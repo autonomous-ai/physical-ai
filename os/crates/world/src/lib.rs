@@ -200,6 +200,7 @@ impl World {
     pub fn voice_gone(&mut self, at_us: u64) {
         self.grown.outcomes.voice_gone(at_us);
         self.signals.lines_over(at_us);
+        self.signals.voice_gone();
         self.voice_unknown();
         if self.voice_gone_at.is_none_or(|gone| at_us > gone) {
             self.voice_gone_at = Some(at_us);

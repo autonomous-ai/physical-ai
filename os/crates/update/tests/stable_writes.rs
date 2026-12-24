@@ -297,13 +297,13 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("3ed73b6daaeacda84d5b624c01ee50bf2fb48025f08f2c8ab933e026ac045754")
         }
         "product/pai-attention.service" => {
-            Some("6c58111185b27307761ab1027ff0d527910c8d68b117d2e2b108b65b0604411c")
+            Some("0576666f262f5808fa5eed382fcc9a5eaaf906b66e82fb3159af084d9679ec13")
         }
         "product/pai-light.service" => {
             Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
         }
         "product/pai-learn.service" => {
-            Some("4586f9d1391553315b43f98d5b0e3f9cd7c504dbdb699b672470cabed047ee5a")
+            Some("fa3ba5950b043c5abb9ba933dd9f29374fad9677192ddc487282d076ae5fdb09")
         }
         "product/pai-act.service" => {
             Some("497d623168fb585d41492733ac76df07377d2c272b734a3997d1186db6159e82")
@@ -402,9 +402,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // lamp's sleep now. Text only: no key or value changes.
         // #12713 (Brain v3): pose has no "okay" of its own: its say step and
         // `speak = true` are gone, so the stand is asked at once.
+        // #12831: night-sleep is no product skill now, and faq's knowledge
+        // doesn't name it. The mind says when the lamp sleeps, and its rest was
+        // refused already, so no lamp does anything else.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "fd05987f670e203186187a006a27902b4fd948eae77b0d9cb1c43b20b0577dd1",
+            "405325aaceeefc902f9e61491ba3b116758903ff15cb5267041a7f07db3b1a21",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -433,10 +436,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // names the settings its descriptions give by their new names, with the
         // gone summary and sooner switches no longer named. Text only. Brain v3
         // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
-        // #12018 adds `own_move` to the core permissions' names.
+        // #12018 adds `own_move` to the core permissions' names. #12831 takes out
+        // the `sleep` grant, `through` and `broken_by`: only night-sleep used them.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "1471379546afd25873433c7783516fea7b1647c6402b562f0a083073dd2b9a91",
+            "e6ffa5fecc28dfdc28a20539673480a9ecdb14a870a154c0e1a6cd7098baf83c",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

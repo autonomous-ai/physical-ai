@@ -1173,7 +1173,7 @@ impl World {
             seen,
             news: None,
             watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
-            signals: Some(self.signals.at(now_us)),
+            signals: Some(self.signals.at(now_us, begun_at)),
             happened: None,
         };
         let called = self

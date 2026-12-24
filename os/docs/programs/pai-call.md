@@ -40,7 +40,7 @@ One question for each line heard: was it for the lamp? The answer is `call/verdi
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `call/verdict` | kept | `pai-act`, `pai-attention`, `pai-gate`, `pai-learn`, `pai-mind`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
+| `call/verdict` | kept | `pai-act`, `pai-gate`, `pai-mind`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 
 ## Its code and tests
 

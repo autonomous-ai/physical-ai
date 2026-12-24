@@ -1,7 +1,7 @@
 // node monitor/moments-test.js: the robot's messages become the right moments (moments.js), on made-up ones.
 "use strict";
 const assert = require("node:assert"), test = require("node:test");
-const { Moments, Words, table } = require("./moments.js");
+const { Moments, Words, tell, table } = require("./moments.js");
 const T = 1766460000000, LESS = 1766000000000, us = t => (t - LESS) * 1000;
 const answers = { seeing: "someone writes", thought: "I stay quiet" };
 function made(items) { const m = new Moments(); m.add(["o", null, T, { unix_less_mono_ms: LESS }]); for (const i of items) m.add(i); return m; }
@@ -87,6 +87,44 @@ test("the thin rows hold what the others did on the same time line", () => {
   assert.equal(rows.heard.length, 1); assert.equal(rows.calls[0].good, true); assert.equal(rows.moves[0].id, "d-4-a1"); assert.equal(rows.reflexes.length, 0);
 });
 
+test("the one list of what happened: each thing once, and each step has what it had read", () => {
+  const e = (n, at, more) => Object.assign({ n, at_us: at * 1000 - LESS * 1000 }, more);
+  const line = e(12, T + 100, { kind: "heard", ref: "h-9", heard: { words: "I need to focus.", faced: true, called: { open: true, why: "conversation" } } });
+  const said = e(13, T + 900, { kind: "said", ref: "a31", said: { text: "Okay.", answers: "h-9", cut: false } });
+  const went = e(14, T + 1200, { kind: "outcome", ref: "a32", went: { who: "body", what: "move.nod", outcome: "did", undone: [] } });
+  const list = (at, ...entries) => msg("world/state", at, { happened: { entries } });
+  const by = (n, at, had) => { const s = step(n, at); if (had) s[3].happened_n = had; return s; };
+  const m = made([by(1, T), list(T + 110, line), list(T + 910, line, said), list(T + 1210, went), by(2, T + 9000)]);
+  assert.deepEqual(m.happened.map(x => x.n), [12, 13, 14]); assert.equal(m.happened[0].at, T + 100);
+  const id = m.steps()[1].id, had = m.open("step", id, []).had.happened;
+  assert.deepEqual([had.exact, had.entries.map(x => x.n)], [false, [12, 13, 14]]);
+  const x = made([by(1, T, 11), list(T + 110, line), list(T + 910, said), list(T + 1210, went), by(2, T + 9000, 13)]);
+  const told = x.open("step", x.steps()[1].id, []).had.happened;
+  assert.deepEqual([told.exact, told.entries.map(y => y.n)], [true, [12, 13]]);
+  assert.deepEqual([tell(line).quote, tell(line).words, tell(line).open], ["I need to focus.", ["turned to it", "for it: conversation"], { open: "line", id: "h-9" }]);
+  assert.deepEqual([tell(said).quote, tell(went).words, tell({ n: 1, kind: "sudden_sound", ref: null, loud: 3 }).words], ["Okay.", ["body: move.nod", "did"], ["sudden sound", "loud 3"]]);
+  // as pai_msgs::WorldHappened writes them (contract 0.145)
+  const none = { n: 1, kind: "heard", ref: "h-1", heard: { faced: false, opened: "touch", sound: { for_ms: 1240, over_room_db: 9 } } };
+  assert.deepEqual([tell(none).quote, tell(none).words], [null, ["no words came: a sound of 1.2 s, 9 dB over the room", "not turned to it", "not judged yet", "opened by touch"]]);
+  const care = { n: 2, kind: "said", said: { text: "", by: "lamp", own: "care", care: true } }, app = { n: 3, kind: "said", ref: "a-1", said: { text: "Tea is ready.", by: "skill", app: "kitchen_timer" } };
+  assert.deepEqual([tell(care).quote, tell(care).words, tell(care).open], [null, ["words it keeps to itself", "its own care line", "care"], null]);
+  assert.deepEqual(tell(app).words, ["by a skill", "for kitchen timer"]);
+  assert.equal(made([step(1, T)]).open("step", made([step(1, T)]).steps()[0].id, []).had.happened, null);      // a build without it
+  x.clear(); assert.equal(x.happened.length, 0);
+});
+test("the place of a face is shown, and only what a person would call a change is one", () => {
+  const world = (at, x, near) => msg("world/state", at, { people: [{ track: "t7", near, face: { at: [x, 0.2] } }], happened: { n: 1, entries: [] } });
+  const m = made([world(T, 0.31, false), world(T + 1000, 0.32, true)]);
+  assert.deepEqual(m.facts(T + 1000, T)[0].values.map(v => [v.name, v.text, v.changed]), [["near", "yes", true], ["face at", "0.32, 0.2", false]]);
+  assert.equal(m.latest("world/state", T + 1000)[1].happened, undefined);
+});
+test("when pai-world alone starts again, its new count is told and nothing of the old one stays", () => {
+  const list = (at, ...ns) => msg("world/state", at, { happened: { n: ns[ns.length - 1], entries: ns.map(n => ({ n, kind: "near", at_us: us(at) + n })) } });
+  const m = made([list(T, 1, 2, 300), list(T + 5000, 1), list(T + 6000, 2, 3)]);
+  assert.deepEqual(m.since({ at: T + 100 }, { at: T + 7000 }).entries.map(e => [e.n, e.came]), [[1, T + 5000], [2, T + 6000], [3, T + 6000]]);
+  assert.deepEqual(made([list(T, 1), list(T + 5000, 1)]).happened.map(e => e.came), [T + 5000]);                // it had come no further
+  assert.equal(made([list(T, 1, 2), list(T, 1, 2), list(T + 9, 3)]).happened.length, 3);                         // the same list again is no new count
+});
 test("ten minutes are kept, and a forget takes everything but the clocks", () => {
   const m = made([...LINE, step(1, T)]);
   m.add(step(2, T + 700000)); m.trim();

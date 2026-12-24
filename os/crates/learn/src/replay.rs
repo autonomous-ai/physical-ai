@@ -2,13 +2,13 @@
 //! own code (Brain v3's test rig): the notes pai-learn would have said, in
 //! the recording's order, with no bus and no clock.
 //!
-//! The recording is read in its order. A message on `robot/outcome`,
-//! `hearing/line` or `world/events` is taken as pai-learn takes it, at the
+//! The recording is read in its order. A message on `robot/outcome` or
+//! `world/state` is taken as pai-learn takes it, at the
 //! time the recorder took it (`recv_us`, else the message's own stamp), and
 //! after each message the watches that ran out by then are closed. Acts
 //! still watched when the recording ends are left unnoted and counted.
-use crate::Learn;
-use pai_msgs::{HearingLine, LearnNote, RobotOutcome, WorldEvent};
+use crate::{Learn, World};
+use pai_msgs::{LearnNote, RobotOutcome, WorldView};
 use serde_json::Value;
 use std::io::{self, BufRead};
 
@@ -20,7 +20,7 @@ pub struct Replay {
     pub notes: Vec<(u64, LearnNote)>,
     /// Each `learn/notes` the recording holds, as said live.
     pub said: Vec<LearnNote>,
-    /// Messages taken on pai-learn's three topics.
+    /// Messages taken on pai-learn's two topics.
     pub taken: u64,
     /// Messages on those topics that were not their type, or did not
     /// check.
@@ -91,16 +91,9 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
                 }
                 _ => false,
             },
-            HearingLine::TOPIC => match serde_json::from_slice::<HearingLine>(&payload) {
-                Ok(line) if line.check().is_ok() => {
-                    learn.line(&line);
-                    true
-                }
-                _ => false,
-            },
-            WorldEvent::TOPIC => match serde_json::from_slice::<WorldEvent>(&payload) {
-                Ok(event) if event.check().is_ok() => {
-                    learn.event(&event);
+            WorldView::TOPIC => match serde_json::from_slice::<World>(&payload) {
+                Ok(view) if view.fits() => {
+                    learn.world(&view, at_us);
                     true
                 }
                 _ => false,

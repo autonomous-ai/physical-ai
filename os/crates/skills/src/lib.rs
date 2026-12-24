@@ -7,9 +7,8 @@
 //! a recording is replayed.
 use pai_bus::Header;
 use pai_msgs::{
-    Activity, Faces, Light, LightPattern, LightRequest, NameHeard, PatternKind, RoomActivity,
-    RoomPresence, SkillEvent, SkillStage, Speech, StoodUp, TouchEvent, Voice, VoiceState,
-    WorldState,
+    Activity, Faces, Light, LightPattern, LightRequest, PatternKind, RoomActivity, RoomPresence,
+    SkillEvent, SkillStage, Speech, StoodUp, Voice, VoiceState, WorldState,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -195,8 +194,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// for the lamp's own thought. `thought/listening` and `call/verdict` are the
 /// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
 /// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
-/// asks of `pai-act`, a talk's or a note's words among them.
-pub const NEVER_READ: [&str; 24] = [
+/// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
+/// (contract 0.155), for `call/verdict`'s reason.
+pub const NEVER_READ: [&str; 25] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -221,15 +221,9 @@ pub const NEVER_READ: [&str; 24] = [
     pai_msgs::ThoughtListening::TOPIC,
     pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,
+    pai_msgs::MindTurn::TOPIC,
 ];
 
-/// The topics a `[[while]]`'s `broken_by` may name, each with its rule
-/// ([`breaks`]): words heard, the lamp's name heard, a new push on the
-/// lamp, and a touch.
-pub const BROKEN_BY: [&str; 4] = ["voice/heard", "name/heard", "body/hand", "controls/touch"];
-
-/// Why a skill reads a `broken_by` topic ([`Skill::listens`]).
-const BROKEN_BY_READ: &str = "a [[while]]'s broken_by";
 /// How a `drops_kept` `[[while]]` reads the privacy slide (#7668): told by
 /// the program on a change ([`Engine::privacy`]), from the bus's newest
 /// `voice/privacy` as the watches read it, never subscribed (the voice
@@ -237,32 +231,6 @@ const BROKEN_BY_READ: &str = "a [[while]]'s broken_by";
 const PRIVACY_TOLD: &str = "the privacy slide, told by the program";
 /// The topic a `drops_kept` `[[while]]` reads ([`Engine::privacy`]).
 pub const PRIVACY_TOPIC: &str = "voice/privacy";
-
-/// Whether `value` on `topic` begins again a clock carried `through`: what
-/// was heard, only with a letter or a digit in it (a sound heard as no words
-/// does not); the lamp's name, any hearing of it, written down or not (El's
-/// and reviewer-two's P2 on #3092: "Hey Lamp" from out of view may come with
-/// no words); a hand, only a new push, pushing where `before` (the topic's
-/// last value that still lasts) was not or there was none (#1672's lamp row
-/// on lamp-06c1: a push held or reported steadily restarted the clock at
-/// every message); a touch, any one the controls say is on (reviewer-two on
-/// #3092: a tap on an awake lamp).
-fn breaks(topic: &str, value: &Value, before: Option<&Value>) -> bool {
-    match topic {
-        "voice/heard" => value["text"]
-            .as_str()
-            .is_some_and(|text| text.chars().any(char::is_alphanumeric)),
-        "name/heard" => serde_json::from_value::<NameHeard>(value.clone())
-            .is_ok_and(|name| name.check().is_ok()),
-        "body/hand" => {
-            let pushed = |value: &Value| value["pushed"].as_bool() == Some(true);
-            pushed(value) && !before.is_some_and(pushed)
-        }
-        "controls/touch" => serde_json::from_value::<TouchEvent>(value.clone())
-            .is_ok_and(|touch| touch.enabled && touch.check().is_ok()),
-        _ => false,
-    }
-}
 
 /// The engine's local clock value, produced internally rather than by a
 /// bus publisher. Clock triggers still pass the usual conditions and gate.
@@ -1259,14 +1227,6 @@ struct TestFile {
     /// as a topic gone quiet (`humans/doing`); a fresh value is judged as
     /// ever, its `for` counted from that value.
     unknown: Option<String>,
-    /// Values of the field its clock is carried through (#1672): during a
-    /// spell of one of them it does not hold, so nothing runs then, but its
-    /// `for` is not begun again either. With `equals` and `for`, and only
-    /// with rest through sounds on; off, read and ignored.
-    through: Option<Vec<toml::Value>>,
-    /// Topics whose messages begin that clock again ([`BROKEN_BY`]): words
-    /// heard, a new push. With `through`.
-    broken_by: Option<Vec<String>>,
     /// A lower `above` while another topic's field is above a line (#6543):
     /// one table or a list of them, each naming its own `above_to`.
     sooner: Option<SoonersFile<WhileSoonerFile>>,
@@ -2227,18 +2187,9 @@ pub struct Permissions {
 /// `skills/run`, so it has no trigger and no tool, and it only moves; and
 /// `prepare_unplug`, the composite unplug operation (`body = {
 /// prepare_unplug = true }`), its reads and the reserved never-mind tool;
-/// and `sleep`, the night's sleep (#940, Night sleep): the creature's own,
-/// so its runs are weighed by nobody, never raised to the choice, and its steps
-/// are its rest alone, no light, sound or words; and `startle`, the glance
-/// at a sudden sound (#2822): its `[startle]` is the move Expression plays
-/// as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 5] = [
-    "onboarding",
-    "own_move",
-    "prepare_unplug",
-    "sleep",
-    "startle",
-];
+/// and `startle`, the glance at a sudden sound (#2822): its `[startle]` is
+/// the move Expression plays as a reflex, and the skill has nothing else.
+pub const CORE_GRANTS: [&str; 4] = ["onboarding", "own_move", "prepare_unplug", "startle"];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -2965,8 +2916,7 @@ impl Skill {
 
     /// The topics the program subscribes to for the skill ([`Engine::topics`]),
     /// once each, and what reads it: its triggers, its `[[while]]`
-    /// conditions and what begins their clocks again (`broken_by`), a look
-    /// at a face (the faces the eyes see), and a tool's
+    /// conditions, a look at a face (the faces the eyes see), and a tool's
     /// `[again]` (what was heard), and a routine's quiet Voice gate. A say's
     /// words come from the voice, so their topic is read ([`Skill::reads`])
     /// and not listened to.
@@ -3048,13 +2998,6 @@ impl Skill {
                 (self.is_routine() && !self.steps.is_empty())
                     .then(|| (VoiceState::TOPIC.to_owned(), "a routine's quiet gate")),
             )
-            // Last, so a topic read for anything else keeps that reason, and
-            // only this one is left unheard with the switch off.
-            .chain(self.conditions.iter().flat_map(|test| {
-                test.broken_by
-                    .iter()
-                    .map(|topic| (topic.clone(), BROKEN_BY_READ))
-            }))
             .collect();
         let mut seen = Vec::new();
         reads.retain(|(topic, _)| {
@@ -3418,10 +3361,6 @@ struct Condition {
     /// It holds too on a value that has run out (`unknown = "holds_stale"`,
     /// #6543): never said or gone stale, the same.
     stale_holds: bool,
-    /// The values its clock is carried through (`through`, #1672).
-    through: Vec<Value>,
-    /// The topics that begin its clock again (`broken_by`).
-    broken_by: Vec<String>,
     /// Its lower `above`s, each while another topic's field is above a line
     /// (#6543); empty without `sooner`. Of those
     /// holding, the lowest wins. Only on an `above` without `for`.
@@ -3448,17 +3387,6 @@ impl Condition {
                 at(value, field).as_f64().is_some_and(|got| got > line)
             }
             _ => self.test.holds(value),
-        }
-    }
-
-    /// Whether `value` is one its clock is carried through (`through`).
-    fn carries(&self, value: &Value) -> bool {
-        match &self.test {
-            Test::Equals(field, _) => {
-                let got = at(value, field);
-                self.through.iter().any(|through| equal(got, through))
-            }
-            _ => false,
         }
     }
 }
@@ -5095,13 +5023,8 @@ fn manifest(
         .as_ref()
         .map(|ask| ask.policy.clone())
         .unwrap_or_default();
-    // An add-on asks nobody here: each proposal goes to its judge. Nor
-    // does the night's sleep (#940): it is the creature's own.
-    let sleep = file.permissions.grants("sleep");
-    if sleep && file.ask.is_some() {
-        return Err("a skill granted core = [\"sleep\"] asks nobody: no [ask]".into());
-    }
-    if !triggers.is_empty() && policy.is_empty() && kind != SkillKind::Addon && !sleep {
+    // An add-on asks nobody here: each proposal goes to its judge.
+    if !triggers.is_empty() && policy.is_empty() && kind != SkillKind::Addon {
         return Err("[ask] names the Policy's question".into());
     }
     if let Some(tool) = &file.tool {
@@ -5341,59 +5264,6 @@ fn manifest(
                 ));
             }
         };
-        let through = match condition.through {
-            None => Vec::new(),
-            Some(_) if !matches!(test, Test::Equals(..)) || condition.lasting.is_none() => {
-                return Err(format!(
-                    "on {}: through goes with a field's equals and a for",
-                    condition.topic
-                ));
-            }
-            Some(values) if values.is_empty() => {
-                return Err(format!(
-                    "on {}: through lists at least one value",
-                    condition.topic
-                ));
-            }
-            Some(values) => {
-                let values: Vec<Value> = values
-                    .into_iter()
-                    .map(|value| serde_json::to_value(value).map_err(|error| error.to_string()))
-                    .collect::<Result<_, _>>()?;
-                // A value it is carried through never holds (reviewer-two's
-                // P3 on #3092).
-                if let Test::Equals(_, wanted) = &test
-                    && values.iter().any(|value| equal(value, wanted))
-                {
-                    return Err(format!(
-                        "on {}: through lists values other than the one it equals",
-                        condition.topic
-                    ));
-                }
-                values
-            }
-        };
-        let broken_by = match condition.broken_by {
-            None => Vec::new(),
-            Some(_) if through.is_empty() => {
-                return Err(format!(
-                    "on {}: broken_by goes with through: it begins again the clock through carries",
-                    condition.topic
-                ));
-            }
-            Some(topics) => {
-                if let Some(other) = topics
-                    .iter()
-                    .find(|topic| !BROKEN_BY.contains(&topic.as_str()))
-                {
-                    return Err(format!(
-                        "on {}: broken_by takes {BROKEN_BY:?}, not {other:?}",
-                        condition.topic
-                    ));
-                }
-                topics
-            }
-        };
         // An invalid selected value must not reset a while's clock and
         // rearm the unchanged tuple. Keep those inputs independent instead
         // of introducing a second set of condition clocks for Changes.
@@ -5486,8 +5356,6 @@ fn manifest(
             for_us: condition.lasting.as_deref().map_or(Ok(0), duration_us)?,
             unknown_holds,
             stale_holds,
-            through,
-            broken_by,
             sooner,
             drops_kept,
         });
@@ -6630,16 +6498,6 @@ fn manifest(
         // release only ([`UnplugLines::built_in`], [`unplug_words`]).
         (None, _) => None,
     };
-    // The night's sleep is its rest alone: nothing a person sees or hears
-    // comes from it beyond what Expression's sleep does (#940).
-    if file.permissions.grants("sleep")
-        && (file.tool.is_some()
-            || steps
-                .iter()
-                .any(|(_, step)| !matches!(step, Step::Call(Call::Rest(_)))))
-    {
-        return Err("a skill granted core = [\"sleep\"] has only rest steps and no tool".into());
-    }
     // A skill with no brief whose one say is a note: the note is its brief,
     // what the mind is told of how to word its impulse (Brain v3: a nudge
     // the mind words at an opening), when it passes the brief's own check.
@@ -7158,26 +7016,36 @@ pub const PUSHED_FROM: &str = ".pushed.json";
 /// The `[budget] group` a folder's `skill.toml` names, read on its own,
 /// at most 64 KiB and never through a link: `None` without one.
 fn budget_group_in(folder: &Path) -> Option<String> {
-    use std::{io::Read, os::unix::fs::OpenOptionsExt};
-    let mut text = String::new();
-    fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(folder.join("skill.toml"))
-        .and_then(|file| file.take(65_536).read_to_string(&mut text))
-        .ok()?;
-    let table: toml::Table = toml::from_str(&text).ok()?;
-    table
+    manifest_in(folder)?
         .get("budget")?
         .get("group")?
         .as_str()
         .map(str::to_owned)
 }
 
-/// The `apart` group a skill's `skill.toml` names, by `[apart] group` or by
-/// `[stop] group` beside a `[stop] apart` (#9053), read as
-/// [`budget_group_in`] reads a `[budget]` group.
-fn apart_group_in(folder: &Path) -> Option<String> {
+/// Whether `folder` is a former core skill's: an update writes the new set but leaves the old
+/// folders in place. Read as written, since the format may no longer take the file. An explicit
+/// installation of the same name has `kind = "installable"` and still runs.
+fn retired(folder: &Path) -> bool {
+    const RETIRED: &[&str] = &[
+        "comfort-break",
+        "dusty-air",
+        "night-sleep",
+        "rest-your-eyes",
+        "sip-of-water",
+        "stand-up",
+        "stretch-break",
+        "stuffy-air",
+        "wind-down",
+    ];
+    let named = folder.file_name().and_then(|name| name.to_str());
+    named.is_some_and(|name| RETIRED.contains(&name))
+        && manifest_in(folder)
+            .is_some_and(|file| file.get("kind").and_then(toml::Value::as_str) == Some("core"))
+}
+
+/// A skill folder's `skill.toml` as it is written, not held to the format.
+fn manifest_in(folder: &Path) -> Option<toml::Table> {
     use std::{io::Read, os::unix::fs::OpenOptionsExt};
     let mut text = String::new();
     fs::OpenOptions::new()
@@ -7186,7 +7054,14 @@ fn apart_group_in(folder: &Path) -> Option<String> {
         .open(folder.join("skill.toml"))
         .and_then(|file| file.take(65_536).read_to_string(&mut text))
         .ok()?;
-    let table: toml::Table = toml::from_str(&text).ok()?;
+    toml::from_str(&text).ok()
+}
+
+/// The `apart` group a skill's `skill.toml` names, by `[apart] group` or by
+/// `[stop] group` beside a `[stop] apart` (#9053), read as
+/// [`budget_group_in`] reads a `[budget]` group.
+fn apart_group_in(folder: &Path) -> Option<String> {
+    let table = manifest_in(folder)?;
     if let Some(group) = table.get("apart").and_then(|apart| apart.get("group")) {
         return group.as_str().map(str::to_owned);
     }
@@ -7596,6 +7471,7 @@ pub fn load_each_among(
 ) -> Vec<(PathBuf, Result<Skill, String>)> {
     let mut loaded: Vec<(PathBuf, Result<Skill, String>)> = folders_in(root)
         .into_iter()
+        .filter(|folder| !retired(folder))
         .map(|folder| {
             let skill = load(&folder).and_then(|skill| match skill.task_step() {
                 // A script only from the Store here (#6305).
@@ -7609,24 +7485,6 @@ pub fn load_each_among(
                 skill
             });
             (folder, skill)
-        })
-        // A bundle update writes the new set but leaves former core folders
-        // in place. Ignore only those old manifests. Explicit installations
-        // of the same names have kind = "installable" and still run.
-        .filter(|(_, result)| {
-            const RETIRED: &[&str] = &[
-                "comfort-break",
-                "dusty-air",
-                "rest-your-eyes",
-                "sip-of-water",
-                "stand-up",
-                "stretch-break",
-                "stuffy-air",
-                "wind-down",
-            ];
-            !result.as_ref().is_ok_and(|skill| {
-                skill.kind == SkillKind::Core && RETIRED.contains(&skill.name.as_str())
-            })
         })
         .collect();
     let here = loaded.len();
@@ -8053,7 +7911,7 @@ pub struct Run {
     /// What a skill starts by itself: its question (`{skill, act}`, with
     /// the hello's `away_min` and `there_s`), which the program raises as an
     /// impulse on `skills/impulses`. The calls wait for the choice's go.
-    /// None for what nobody weighs: a tool's run, an add-on, the lamp's sleep.
+    /// None for what nobody weighs: a tool's run, an add-on.
     pub ask: Option<Value>,
     /// The run is one item's, from a trigger with `each`: with the skill's
     /// last run under way it waits its turn, where any other is let go.
@@ -8249,9 +8107,6 @@ pub struct Engine {
     /// 5 Nov: 912 journal lines a minute). In memory, as the program's own
     /// once a day is.
     reads: HashMap<String, ReadMade>,
-    /// With rest through sounds on: a `[[while]]`'s
-    /// `through` and `broken_by` are kept (#1672).
-    rest_through_sounds: bool,
     /// With [`DESK_TIME_ENVIRONMENT`] on: a note's [`SITTING_SLOT`] says the
     /// current sitting (#7694).
     desk_time: bool,
@@ -8567,7 +8422,6 @@ impl Engine {
             judged: HashMap::new(),
             dropped: Vec::new(),
             reads: HashMap::new(),
-            rest_through_sounds: false,
             desk_time: false,
             lowered: HashMap::new(),
             picked: std::sync::Mutex::default(),
@@ -8582,15 +8436,6 @@ impl Engine {
     /// rearm follow it (`pai_body::energy::GESTURE`); 0 or 1, as written.
     pub fn set_energy(&mut self, level: u8) {
         self.energy = level;
-    }
-
-    /// A `[[while]]` with `through` carries its clock through a spell of
-    /// those values, and only a message its `broken_by` names begins it
-    /// again (`PAI_REST_THROUGH_SOUNDS=on`, #1672). Without it both are
-    /// ignored: any value that does not hold begins the clock again.
-    pub fn resting_through_sounds(mut self) -> Self {
-        self.rest_through_sounds = true;
-        self
     }
 
     /// A note's [`SITTING_SLOT`] says the current sitting
@@ -10438,10 +10283,6 @@ impl Engine {
                     .listens()
                     .into_iter()
                     .filter(|(topic, _)| skill.permissions.refuses_reading(topic).is_none())
-                    // What only begins a carried clock again is heard only
-                    // with the switch on (reviewer-two on #3092): off, the
-                    // engine reads nothing it did not before.
-                    .filter(|(_, why)| self.rest_through_sounds || *why != BROKEN_BY_READ)
                     // The privacy slide is told by the program (#7668).
                     .filter(|(_, why)| *why != PRIVACY_TOLD)
                     .map(|(topic, _)| topic)
@@ -10891,14 +10732,6 @@ impl Engine {
         let before = Self::fresh(&self.latest, topic, now_us).cloned();
         let lasted = before.is_some();
         let routine_voice_lasted = Self::routine_voice_fresh(&self.latest, now_us);
-        // The voice's last value said within the routine's 3 s, whatever it
-        // was: a carried clock never bridges a gap in what the voice said
-        // (reviewer-two's second P2 on #3092), since `voice/state` has a
-        // period and no lifespan.
-        let voice_recent = self
-            .latest
-            .get(VoiceState::TOPIC)
-            .is_some_and(|(_, at, _)| *at <= now_us && now_us - *at < ROUTINE_VOICE_FRESH_US);
         self.latest
             .insert(topic.to_owned(), (value.clone(), now_us, lifespan_us));
         let more = topic == SEEN_MORE_TOPIC;
@@ -10930,30 +10763,13 @@ impl Engine {
                     continue;
                 }
                 let key = (skill.name.clone(), index);
-                // A spell it is carried through (#1672) does not hold now,
-                // but its clock goes on from where it was, while the last
-                // value lasted; and the value after it goes on with it,
-                // though a routine's quiet gate wanted the voice resting
-                // before. For a routine's voice, only while the voice's
-                // last value is within its 3 s: after a gap, it begins again.
-                let recent = !skill.is_routine() || topic != VoiceState::TOPIC || voice_recent;
-                let carried =
-                    self.rest_through_sounds && lasted && recent && condition.carries(&value);
-                let after_carried = self.rest_through_sounds
-                    && recent
-                    && before
-                        .as_ref()
-                        .is_some_and(|before| condition.carries(before));
                 let lasted = lasted
-                    && (!skill.is_routine()
-                        || topic != VoiceState::TOPIC
-                        || routine_voice_lasted
-                        || after_carried);
+                    && (!skill.is_routine() || topic != VoiceState::TOPIC || routine_voice_lasted);
                 if condition.test.holds(&value) && lasted {
                     self.holding.entry(key).or_insert(now_us);
                 } else if condition.test.holds(&value) {
                     self.holding.insert(key, now_us);
-                } else if !carried {
+                } else {
                     self.holding.remove(&key);
                 }
                 if condition.drops_kept && !condition.test.holds(&value) {
@@ -11000,17 +10816,6 @@ impl Engine {
             }
         }
         self.note_lowered(now_us);
-        // Words heard or a new push: the clocks carried through a sound
-        // begin again at the next value that holds.
-        if self.rest_through_sounds && breaks(topic, &value, before.as_ref()) {
-            for skill in &self.skills {
-                for (index, condition) in skill.conditions.iter().enumerate() {
-                    if condition.broken_by.iter().any(|by| by == topic) {
-                        self.holding.remove(&(skill.name.clone(), index));
-                    }
-                }
-            }
-        }
         self.invalidate_changes(now_us);
         // A Stop or mute press starts no skill run (#8651): a person who
         // presses to quiet the lamp gets quiet, every time. A pet still does.
@@ -12766,7 +12571,7 @@ pub const HELLO: &str = "hello";
 
 /// A trigger held: the run is made with `question`, and the program raises
 /// it as an impulse for the choice, which lets it through or not (Brain v3,
-/// contract 0.7). An add-on and the lamp's own sleep are asked of nobody.
+/// contract 0.7). An add-on is asked of nobody.
 fn decide(
     skill: &Skill,
     generation: Option<&Arc<()>>,
@@ -12775,14 +12580,9 @@ fn decide(
     made: impl FnOnce() -> Vec<Call>,
 ) -> Run {
     // An add-on asks nobody here: what it proposes goes to its judge, which
-    // keeps or drops each proposal (`docs/addons.md`). Nor does the night's
-    // sleep (#940): it is the creature's own, as the built-in one was.
-    let unasked = match (skill.kind, skill.permissions.grants("sleep")) {
-        (SkillKind::Addon, _) => Some("an add-on: its proposals go to the judge on addon/proposal"),
-        (_, true) => Some("the lamp's own sleep: asked of nobody"),
-        _ => None,
-    };
-    if let Some(why) = unasked {
+    // keeps or drops each proposal (`docs/addons.md`).
+    if skill.kind == SkillKind::Addon {
+        let why = "an add-on: its proposals go to the judge on addon/proposal";
         let events = vec![
             event(&skill.name, SkillStage::Triggered, held, None),
             event(&skill.name, SkillStage::Answered, why.into(), Some(true)),
@@ -14868,7 +14668,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 53);
+        assert_eq!(all.len(), 52);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14915,7 +14715,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 53);
+        assert_eq!(skills.len(), 52);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

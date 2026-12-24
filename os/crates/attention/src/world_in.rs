@@ -1,0 +1,343 @@
+//! What pai-attention takes from the lamp's one picture (`world/state`), the
+//! only thing it reads.
+//!
+//! `pai-world` says the picture at every change and once a second, and keeps
+//! each signal in it until a newer one, so the same look, name and word of the
+//! mind come many times: each is taken once, by when it was said. An open line
+//! counts each time, as a mouth seen to move later still tells who says it.
+//!
+//! The mind's word said again can be a second old by the time it is read. How
+//! long ago the mind chose what it attends to, and took the picture that shows
+//! it, is counted once, as it comes: counted at each repeat, an old choice
+//! would look newer than whoever came after it.
+use crate::Attention;
+use pai_msgs::{Actor, CallKind, MindState, ThoughtAttends, TurnState, WorldSignals, WorldView};
+
+/// What was taken from the pictures so far.
+#[derive(Clone, Debug, Default)]
+pub struct WorldIn {
+    /// Whether a picture has come since this program began.
+    begun: bool,
+    /// When the newest look of the eyes, and the newest name, were said.
+    look_at: Option<u64>,
+    name_at: Option<u64>,
+    /// When the mind said the newest word taken (`MindState::at_us`).
+    mind_at: Option<u64>,
+    /// What it attends to, and on this part's own clock when it chose that
+    /// and when the picture it names was taken.
+    attends: Option<(ThoughtAttends, u64, Option<u64>)>,
+}
+
+/// Whether what was said at `at_us` is another than the last, which it becomes.
+fn another(last: &mut Option<u64>, at_us: u64) -> bool {
+    last.replace(at_us) != Some(at_us)
+}
+
+impl WorldIn {
+    /// Gives `attention` what is new in `view`, read at `now_us` on this part's
+    /// own clock. True if the eyes have looked again, at nobody too.
+    pub fn feed(&mut self, attention: &mut Attention, view: &WorldView, now_us: u64) -> bool {
+        attention.conversation(view.state.conversation_open);
+        attention.lamp_speaks(view.lamp.as_ref().is_some_and(|lamp| {
+            lamp.doing
+                .iter()
+                .any(|act| act.who == Actor::Voice && act.what == "speaking")
+        }));
+        let first = !std::mem::replace(&mut self.begun, true);
+        let Some(signals) = &view.signals else {
+            return false;
+        };
+        let looked = match &signals.faces {
+            Some(look) if another(&mut self.look_at, look.at_us) => {
+                attention.faces_aged(&look.it, now_us);
+                true
+            }
+            _ => false,
+        };
+        // Where the head of someone whose face is out of the picture must be,
+        // to look up at.
+        attention.body(signals.body.as_ref().map(|body| (&body.it, body.at_us)));
+        self.called(attention, signals, first, now_us);
+        // A line as it begins, before any word of it is known: who says it is
+        // looked at, which shows them the lamp heard.
+        if let Some(turn) = &signals.turn {
+            if turn.state != TurnState::Ended {
+                attention.line_heard(&turn.line, now_us);
+            } else if turn.words == Some(false) {
+                // Room sound, no words: nobody said a line.
+                attention.line_settled(&turn.line);
+            }
+        }
+        if let Some(mind) = &signals.mind {
+            self.attends(attention, mind, now_us);
+        }
+        looked
+    }
+
+    /// The lamp's name rising, while it is still being said, and a line called
+    /// by it, as `pai-call` judged it. Who called is the face seen as it is
+    /// read. In the `first` picture both are from before this program began,
+    /// and nobody is turned to for them.
+    fn called(
+        &mut self,
+        attention: &mut Attention,
+        signals: &WorldSignals,
+        first: bool,
+        now_us: u64,
+    ) {
+        if let Some(name) = &signals.name
+            && another(&mut self.name_at, name.at_us)
+            && !name.sure
+            && !first
+        {
+            let ago_ms = name.at_us.saturating_sub(name.began_us) / 1_000;
+            attention.name_rising(u32::try_from(ago_ms).unwrap_or(u32::MAX), now_us);
+        }
+        if let Some(verdict) = &signals.verdict {
+            if verdict.kind == Some(CallKind::Start) {
+                if first {
+                    attention.line_called_before(&verdict.line);
+                } else {
+                    attention.line_called(&verdict.line, now_us);
+                }
+            }
+            if verdict.settled {
+                attention.line_settled(&verdict.line);
+            }
+        }
+    }
+
+    fn attends(&mut self, attention: &mut Attention, mind: &MindState, now_us: u64) {
+        // The same word again is no sign that the mind still speaks.
+        if !another(&mut self.mind_at, mind.at_us) {
+            return;
+        }
+        let Some(said) = &mind.attends else {
+            self.attends = None;
+            attention.attends_to_nothing();
+            return;
+        };
+        if self.attends.as_ref().is_none_or(|(was, ..)| was != said) {
+            // Both on the mind's own clock, so the age is right on any other.
+            let at = |at: u64| now_us.saturating_sub(mind.at_us.saturating_sub(at));
+            self.attends = Some((
+                said.clone(),
+                at(said.said_at_us.unwrap_or(said.since_us)),
+                said.seen_at_us.map(at),
+            ));
+        }
+        if let Some((said, chosen, taken)) = &self.attends {
+            attention.attends_aged(
+                said,
+                taken.map(|at| now_us.saturating_sub(at)),
+                Some(now_us.saturating_sub(*chosen)),
+                now_us,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_msgs::Faces;
+    use serde_json::json;
+
+    const S: u64 = 1_000_000;
+    const T0: u64 = 1_000 * S;
+    /// The mind's clock is behind this part's, as on a desk.
+    const BEHIND: u64 = 900 * S;
+
+    /// The picture with `signals` in it.
+    fn picture(signals: serde_json::Value) -> WorldView {
+        let view: WorldView = serde_json::from_value(json!({
+                "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+                "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+                "lamp_last_spoke_ms_ago": null, "lamp_last_spoke_kind": null,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+                "at_ms": 1, "seq": 1, "signals": signals,
+        }))
+        .unwrap();
+        view.check().unwrap();
+        view
+    }
+
+    /// The picture with the mind's word of `at_us`, its own clock's time, in it.
+    fn view(at_us: u64, attends: Option<serde_json::Value>) -> WorldView {
+        picture(json!({ "mind": {
+            "at_us": at_us, "thinking": true, "since_us": 1, "attends": attends,
+        } }))
+    }
+
+    fn mug(since_us: u64) -> Option<serde_json::Value> {
+        Some(json!({
+            "step": "s-1", "to": "thing", "since_us": since_us, "seen_at_us": since_us,
+            "at": { "x": 0.75, "y": 0.5 },
+        }))
+    }
+
+    fn look(attention: &mut Attention, at: u64) {
+        let faces: Faces = serde_json::from_value(json!({ "faces": [{
+            "id": "a", "xmin": 0.4, "ymin": 0.3, "xmax": 0.6, "ymax": 0.5,
+            "confidence": 0.9, "looking": true,
+        }] }))
+        .unwrap();
+        attention.faces(&faces, at);
+    }
+
+    /// Somebody comes 500 ms after the stream chose the mug, and its word comes
+    /// again a second later, read late: they are still news to it.
+    #[test]
+    fn a_choice_said_again_stays_older_than_whoever_came_after_it() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let its = T0 - BEHIND;
+        world.feed(&mut attention, &view(its, mug(its)), T0);
+        let aim = attention.aim(T0);
+        assert_eq!(aim.thing.map(|thing| thing.look), Some(1));
+        look(&mut attention, T0 + S / 2);
+        assert!(!attention.aim(T0 + S / 2).let_go, "they have just come");
+        for second in 1..=5 {
+            let read = T0 + second * S + 900_000;
+            world.feed(&mut attention, &view(its + second * S, mug(its)), read);
+            look(&mut attention, read);
+            let aim = attention.aim(read);
+            assert!(!aim.let_go, "second {second}");
+            assert_eq!(aim.thing, None, "second {second}");
+        }
+    }
+
+    /// Said again it is the same look, its picture older each time.
+    #[test]
+    fn a_thing_said_again_is_one_look_and_its_picture_ages() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let its = T0 - BEHIND;
+        for second in 0..4 {
+            let read = T0 + second * S;
+            world.feed(&mut attention, &view(its + second * S, mug(its - S)), read);
+            let thing = attention.aim(read).thing.unwrap();
+            assert_eq!(
+                (thing.look, u64::from(thing.age_ms)),
+                (1, 1_000 + 1_000 * second)
+            );
+        }
+    }
+
+    /// A mind that can't think, or attends to nothing it has named, lets the
+    /// head go at once; one that speaks no more does as its last word runs out,
+    /// however often the picture repeats it.
+    #[test]
+    fn a_mind_that_stops_holds_the_head_on_nothing() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let its = T0 - BEHIND;
+        world.feed(&mut attention, &view(its, mug(its)), T0);
+        assert!(attention.aim(T0).thing.is_some());
+        world.feed(&mut attention, &view(its + S, None), T0 + S);
+        assert_eq!(attention.aim(T0 + S).thing, None);
+        world.feed(&mut attention, &view(its + 2 * S, mug(its)), T0 + 2 * S);
+        assert!(attention.aim(T0 + 2 * S).thing.is_some());
+        for second in 3..=6 {
+            let read = T0 + second * S;
+            world.feed(&mut attention, &view(its + 2 * S, mug(its)), read);
+        }
+        assert_eq!(attention.aim(T0 + 6 * S).thing, None);
+    }
+
+    /// Somebody at the desk who looks at the lamp, in a look of `at_us`.
+    fn someone(at_us: u64) -> serde_json::Value {
+        json!({ "at_us": at_us, "faces": [{
+            "id": "a", "xmin": 0.4, "ymin": 0.3, "xmax": 0.6, "ymax": 0.5,
+            "confidence": 0.9, "looking": true,
+        }], "age_ms": 120 })
+    }
+
+    /// One look is taken once, however often the picture is said, and a look at
+    /// nobody is a look too: the head is aimed after each.
+    #[test]
+    fn a_look_is_taken_once_however_often_the_picture_is_said() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let mut feed = |signals, now_us| world.feed(&mut attention, &picture(signals), now_us);
+        assert!(feed(json!({ "faces": someone(T0) }), T0));
+        for again in 1..=3 {
+            assert!(!feed(json!({ "faces": someone(T0) }), T0 + again * 50_000));
+        }
+        assert!(feed(
+            json!({ "faces": { "at_us": T0 + S, "faces": [] } }),
+            T0 + S
+        ));
+        assert!(!feed(json!({}), T0 + 2 * S));
+        assert!(!feed(json!({}), T0 + 3 * S));
+    }
+
+    /// A call the picture held when this program began was before it, and turns
+    /// the head to nobody; the next line's does, once. Kept in the picture, it
+    /// makes nobody the caller a second time.
+    #[test]
+    fn a_call_from_before_it_began_is_not_answered_and_the_next_is_once() {
+        let called = |line: &str| {
+            json!({ "line": line, "called": { "open": true, "why": "name" }, "waited_ms": 0,
+                    "at_us": T0, "kind": "start", "settled": true })
+        };
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let mut why = |line: &str, now_us| {
+            let said = json!({ "faces": someone(now_us), "verdict": called(line) });
+            world.feed(&mut attention, &picture(said), now_us);
+            attention.focus(now_us).why
+        };
+        assert_ne!(why("l1", T0), Some(crate::Why::Called));
+        assert_ne!(why("l1", T0 + S), Some(crate::Why::Called));
+        assert_eq!(why("l2", T0 + 2 * S), Some(crate::Why::Called));
+        let over = T0 + 3 * S + crate::CALLED_US;
+        assert_ne!(why("l2", over), Some(crate::Why::Called));
+    }
+
+    /// The name rising makes the caller the focus; one the picture held before
+    /// this program began, and the name once it is sure, which the line's call
+    /// answers, do not.
+    #[test]
+    fn a_name_rising_is_taken_once_and_not_from_before_it_began() {
+        let name =
+            |at_us: u64, sure| json!({ "began_us": at_us - 100_000, "at_us": at_us, "sure": sure });
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let mut why = |at_us, sure, now_us| {
+            let said = json!({ "faces": someone(now_us), "name": name(at_us, sure) });
+            world.feed(&mut attention, &picture(said), now_us);
+            attention.focus(now_us).why
+        };
+        let called = Some(crate::Why::Called);
+        assert_ne!(why(T0, false, T0), called);
+        assert_ne!(why(T0, false, T0 + S), called);
+        assert_eq!(why(T0 + 2 * S, false, T0 + 2 * S), called);
+        let over = T0 + 3 * S + crate::RISING_US;
+        assert_ne!(why(T0 + 2 * S, false, over), called);
+        assert_ne!(why(over, true, over), called);
+    }
+
+    /// A line is heard as it begins, and a mouth seen to move only later in it
+    /// still tells who says it, though the picture has said the line before.
+    #[test]
+    fn an_open_line_counts_each_time_and_a_room_sound_holds_nobody() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let mut why = |state: &str, words: Option<bool>, now_us, speaks| {
+            let mut faces = someone(now_us);
+            faces["faces"][0]["looking"] = json!(false);
+            if speaks {
+                faces["faces"][0]["speaking"] = json!({ "state": "yes", "score": 0.05 });
+            }
+            let mut turn = json!({ "line": "l1", "state": state, "since_us": T0 });
+            if let Some(words) = words {
+                turn["words"] = json!(words);
+            }
+            world.feed(
+                &mut attention,
+                &picture(json!({ "faces": faces, "turn": turn })),
+                now_us,
+            );
+            attention.focus(now_us).why
+        };
+        let heard = Some(crate::Why::Heard);
+        assert_ne!(why("speaking", None, T0, false), heard);
+        assert_eq!(why("speaking", None, T0 + 200_000, true), heard);
+        assert_ne!(why("ended", Some(false), T0 + 400_000, false), heard);
+    }
+}

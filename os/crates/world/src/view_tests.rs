@@ -406,7 +406,7 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
-/// `mind/state` is `mind`, as the mind said it (contract 0.152): what it attends to is a new moment
+/// `mind/state` is `signals.mind`, as the mind said it (contract 0.152): what it attends to is a new moment
 /// at once, the same said again isn't, and a mind that has stopped speaking is gone.
 #[test]
 fn what_the_mind_says_back_is_told_as_it_said_it_until_it_is_gone() {
@@ -472,6 +472,35 @@ fn what_the_mind_says_back_is_told_as_it_said_it_until_it_is_gone() {
     assert_eq!(
         gone.signals.as_ref().unwrap().mind,
         run.world.view(T0 + 60 * s, false).signals.unwrap().mind
+    );
+}
+
+/// A mind that hasn't spoken since `pai-world` began isn't known at first: a world that starts again
+/// would else call a mind gone that thinks, and the lamp would fold in front of someone. Silent for as
+/// long as its word lasts, it is gone as any other.
+#[test]
+fn a_mind_not_heard_yet_is_unknown_and_then_gone() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    assert_eq!(run.world.view(T0, false).signals.unwrap().mind, None);
+    assert_eq!(
+        run.world.view(T0 + 3 * s, false).signals.unwrap().mind,
+        None
+    );
+    let gone = run
+        .world
+        .view(T0 + 3 * s + MS, false)
+        .signals
+        .unwrap()
+        .mind
+        .unwrap();
+    assert_eq!(
+        (gone.why.as_deref(), gone.since_us),
+        (Some("gone"), T0 + 3 * s)
+    );
+    assert_eq!(
+        run.world.view(T0 + 60 * s, false).signals.unwrap().mind,
+        Some(gone)
     );
 }
 
@@ -2446,6 +2475,8 @@ fn the_musics_likeliest_styles_come_with_it_in_the_ears_order() {
         let view = serde_json::to_value(run.world.view(at, false)).unwrap();
         view["heard"]["music_style_guess_best_first"].clone()
     };
+    // Watched from the start: a mind never heard is gone by then, and no news later.
+    run.world.view(T0, false);
     let first = json!(["jazz", "classical", "rock", "hip_hop"]);
     song(&mut run, T0, T0 + 5 * S, json!([]));
     song(&mut run, T0 + 5 * S + 500 * MS, T0 + 9 * S, first.clone());
@@ -3450,6 +3481,49 @@ fn a_mute_runs_out_and_a_spoiled_hand_is_not_held() {
     assert_eq!(run.counts.unreadable, 0);
     assert!(signals(&mut run, T0 + MS).held.is_empty());
     assert!(signals(&mut run, T0 + 4 * S).mute.is_none());
+}
+
+/// Somebody leans in, stands up to one side, and pats the head: each is told while it is so, and
+/// the same said again is no change.
+#[test]
+fn leaning_in_standing_up_and_a_pat_are_told_while_they_last() {
+    let mut run = Replay::new();
+    let desk = |state: &str, for_s: u32| json!({"state": state, "for_s": for_s, "sitting_s": 300, "baseline": true});
+    let pat = |now: u64, swaps: u32, ended: bool| {
+        json!({"stamp": {"clock_id": "c", "at_us": now, "sequence": swaps}, "session_id": "s",
+            "reader_session_id": "r", "enabled": true, "contact_id": 4, "began_us": T0 - 9,
+            "petted_us": T0 - 5, "observed_us": T0, "swaps": swaps, "swaps_per_second": 2.0,
+            "resting": ended, "ended": ended})
+    };
+    run.feed(Input::Desk, "eyes", T0, desk("leaning_in", 2))
+        .feed(Input::Pat, "controls", T0, pat(T0, 3, false))
+        .feed(
+            Input::StoodUp,
+            "eyes",
+            T0,
+            json!({"sitting_s": 300, "side": "left"}),
+        );
+    let first = run.world.view(T0, false).signals.unwrap();
+    let leaning = first.desk.unwrap();
+    assert_eq!(leaning.state, pai_msgs::Activity::LeaningIn);
+    assert_eq!(leaning.since_us, T0 - 2 * S);
+    assert_eq!(first.stood_up.unwrap().it.side, Some(pai_msgs::Side::Left));
+    assert_eq!(first.pat.unwrap().contact_id, 4);
+
+    let at = T0 + 100 * MS;
+    run.feed(Input::Desk, "eyes", at, desk("leaning_in", 2))
+        .feed(Input::Pat, "controls", at, pat(at, 4, false));
+    let again = run.world.view(at, false).signals.unwrap();
+    assert_eq!((again.desk, again.pat), (first.desk, first.pat));
+
+    run.feed(Input::Pat, "controls", at + MS, pat(at + MS, 5, true));
+    run.feed(Input::Desk, "eyes", at + S, desk("at_desk", 0));
+    assert_eq!(run.counts.unreadable, 0);
+    let after = run.world.view(at + S, false).signals.unwrap();
+    assert_eq!(after.pat, None, "the hand let go");
+    assert_eq!(after.desk.unwrap().since_us, at + S);
+    let later = run.world.view(at + 10 * S, false).signals.unwrap();
+    assert_eq!((later.desk, later.stood_up), (None, None));
 }
 
 /// With everything at its most, the message still fits the bus: the oldest entries go, never the

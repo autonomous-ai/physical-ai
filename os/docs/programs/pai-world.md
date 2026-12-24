@@ -37,6 +37,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `call/verdict` | kept | `pai-call` |
 | `consent/state` | – | `pai-voice` |
 | `controls/gesture` | – | `pai-controls` |
+| `controls/pet` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
@@ -58,14 +59,17 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
-| `mind/state` | – | `pai-thought` |
+| `mind/state` | kept | `pai-thought` |
+| `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-mind` |
 | `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
 | `robot/health` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
+| `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/state` | – | `pai-voice` |
+| `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
@@ -87,8 +91,8 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 |---|---|---|
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `world/doing` | kept | `pai-mind` |
-| `world/events` | event | `pai-learn`, `pai-thought`; not yet: `pai-skills` |
-| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-voice` |
+| `world/events` | event | `pai-thought`; not yet: `pai-skills` |
+| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-voice` |
 
 ## Its code and tests
 

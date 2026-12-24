@@ -85,3 +85,5 @@ pre{white-space:pre-wrap;word-break:break-word;font:11.5px/1.45 var(--mono);marg
 .ccols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ccols h4{margin:0 0 4px;font-size:12px}
 .kv span{color:var(--soft)}.citem{padding:2px 0;border-bottom:1px solid var(--line)}
 @media (max-width:1000px){.cols,.two{grid-template-columns:minmax(0,1fr)}.col{height:auto}}
+.hap{display:flex;gap:10px;padding:3px 0;border-top:1px solid var(--line)}.hap>span{flex:0 0 11.5em;font-size:11.5px}.hap>div{min-width:0;overflow-wrap:anywhere}
+.seen .hap{display:block}
