@@ -2,7 +2,7 @@
  "model": "lamp-stream",
  "turns": [
   {
-   "when": "- arrived",
+   "when": "ago: arrived",
    "first_ms": 300,
    "every_ms": 5,
    "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: worth a move\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- body: glance"

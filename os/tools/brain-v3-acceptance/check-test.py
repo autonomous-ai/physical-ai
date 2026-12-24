@@ -531,7 +531,7 @@ def thought_test():
         step(r, second_s + 0.3, "s9", cause="clock")
         asks = ([ask(0.5, "say ok."), ask(2.0, "a moment, the room empty")] if opening else []) + (
             [ask(4.8, "a new moment (clock). news: someone arrived just now")] if news_first else []) + [
-            ask(5.0, "a new moment (change). events: - arrived"), ask(second_s, "heard: i'm back." if line else "a moment")]
+            ask(5.0, "a new moment (change). events: - 0 s ago: arrived"), ask(second_s, "heard: i'm back." if line else "a moment")]
         r.files = {"thought.jsonl": stream_asked(asks)}
         return r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-cancel: the slow step ends and the line waits for the next, passes", waited(), 0, "PASS line-waited")
@@ -545,7 +545,7 @@ def thought_test():
     expect("thought-cancel: the next moment without the line fails", waited(line=False), 1, "FAIL line-waited")
     r = Recording().world(1.0)
     step(r, 9.5, "s2")
-    r.files = {"thought.jsonl": stream_asked([{"body": {"messages": [{"role": "user", "content": "- arrived"}]}},
+    r.files = {"thought.jsonl": stream_asked([{"body": {"messages": [{"role": "user", "content": "- 0 s ago: arrived"}]}},
                                               {"body": {"messages": [{"role": "user", "content": "back"}]}}])}
     expect("thought-cancel: asks with no times fail, not pass", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"),
            1, "FAIL asks-timed")

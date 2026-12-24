@@ -1263,10 +1263,10 @@ def scene_thought_cancel(messages, report, args, requests):
     """A new moment during a step waits for the next one (the PM, 23 Dec 06:50, #12464 c7972389981). The arrival's record
     comes slowly (8 s, "slow record"); a line heard 1 s into it doesn't cut it. That step ends with its whole record, the
     next ask comes only after it, and its moment carries the line. The slow ask is the first that lists the arrival among
-    its events ("- arrived", the script's `when`): a clock's step just before it may already have the arrival in its news."""
+    its events ("ago: arrived", the script's `when`): a clock's step just before it may already have the arrival in its news."""
     steps_well_made(messages, report)
     asks = args.thought_requests or []
-    sent = asks[next((i for i, r in enumerate(asks) if "- arrived" in newest_text(r)), len(asks)):]
+    sent = asks[next((i for i, r in enumerate(asks) if "ago: arrived" in newest_text(r)), len(asks)):]
     if not report.check(len(sent) >= 2, "two-asks", f"the stream asked {len(sent)} time(s) from the arrival's ask on"):
         return
     first, second = sent[0], sent[1]
