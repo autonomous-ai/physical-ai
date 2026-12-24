@@ -3022,6 +3022,43 @@ fn the_moment_says_who_chose_the_posture_while_it_is_still_that_one() {
     assert!(!words("standing", 40_000_000, asked).contains("because"));
 }
 
+/// How its body feels is told as the warmest motor's own reading, against when it last stood up or
+/// folded; nothing here says what is warm.
+#[test]
+fn the_moment_tells_the_warmest_motor_as_it_reads() {
+    use crate::stream::Now;
+    let words = |stand: Option<&str>, was: Option<u8>| {
+        let motor = |name: &str, now: u8, was: Option<u8>| {
+            json!({"name": name,
+            "temperature_c": now, "was_c": was})
+        };
+        let mut lamp = json!({"motors": {"folds_at_c": 69, "motors": [
+            motor("base_yaw", 36, was), motor("elbow", 48, was), motor("head_pitch", 40, was)]}});
+        if let Some(stand) = stand {
+            lamp["posture"] = json!({"stand": stand, "share": 0});
+        }
+        let told = Now::of(&json!({"self": lamp})).words(1);
+        told.lines().last().unwrap_or_default().to_owned()
+    };
+    let line = |than: &str| {
+        format!("Your warmest motor, elbow: 48 degrees{than}. At 69 your body folds by itself.")
+    };
+    let up = Some("standing");
+    assert_eq!(
+        words(up, Some(37)),
+        line(", 11 warmer than when you stood up")
+    );
+    assert_eq!(words(up, Some(48)), line(", as when you stood up"));
+    let down = Some("folded");
+    assert_eq!(
+        words(down, Some(60)),
+        line(", 12 cooler than when you folded")
+    );
+    assert_eq!(words(up, None), line(""));
+    assert_eq!(words(None, Some(37)), line(""), "how it stands isn't known");
+    assert_eq!(Now::of(&json!({"self": {}})).words(1), "");
+}
+
 /// Each moment gives the stream's own running notes back to it: as the last step that wrote any
 /// left them, cleared by "nothing", and dropped by a forget (contract 0.91; the PM's 22:30 on
 /// #12464).

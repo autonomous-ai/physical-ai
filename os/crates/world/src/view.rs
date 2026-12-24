@@ -14,9 +14,9 @@ use crate::contract::{
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, DoingNow, Faces, Health, HumanDoingNow,
-    HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle, SpeakingState,
-    SuddenSound, TouchEvent, Voice, WorldDoing, WorldLight, WorldState, consent,
+    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
+    HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
+    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldLight, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -31,6 +31,8 @@ pub const STAY_US: u64 = 60_000_000;
 /// `light/show` and `light/drawn` are said each second, and each holds this
 /// long.
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
+/// `body/motors` is said each second: three periods old, `self.motors` is null.
+const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
 /// is not known, and `self.hand` is null.
 pub const HAND_US: u64 = 1_000_000;
@@ -125,6 +127,10 @@ pub(crate) struct Grown {
     /// Outcomes made by the bridge, for the program to publish.
     made: Vec<RobotOutcome>,
     posture: Option<(u64, BodyPosture)>,
+    /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
+    /// folded.
+    motors: Option<(u64, BodyMotors)>,
+    motors_were: Vec<(String, u8)>,
     /// The body's newest `body/hand`: when it was heard, whether pushed, and
     /// since when it has been so.
     hand: Option<(u64, bool, u64)>,
@@ -511,7 +517,27 @@ impl Grown {
 impl World {
     /// `body/posture`, from `pai-posture`.
     pub fn posture(&mut self, posture: &BodyPosture, at_us: u64) {
+        let down = |stand| stand == pai_msgs::Stand::Folded;
+        if let Some((_, was)) = self.grown.posture
+            && down(was.stand) != down(posture.stand)
+        {
+            self.grown.motors_were = self
+                .grown
+                .motors
+                .iter()
+                .filter(|(at, _)| at_us.saturating_sub(*at) <= MOTORS_US)
+                .flat_map(|(_, said)| &said.motors)
+                .map(|motor| (motor.name.clone(), motor.temperature_c))
+                .collect();
+        }
         self.grown.posture = Some((at_us, *posture));
+    }
+
+    /// `body/motors`, from the body: how its motors are.
+    pub fn motors(&mut self, motors: BodyMotors, at_us: u64) {
+        if motors.check().is_ok() {
+            self.grown.motors = Some((at_us, motors));
+        }
     }
 
     /// `body/hand`, from the body: whether a hand pushes it. A change seen
@@ -948,6 +974,26 @@ impl World {
             .hand
             .filter(|(at, _, _)| fresh(*at, HAND_US))
             .map(|(_, pushed, since_us)| pai_msgs::SelfHand { pushed, since_us });
+        let motors = grown
+            .motors
+            .as_ref()
+            .filter(|(at, _)| fresh(*at, MOTORS_US))
+            .map(|(_, said)| pai_msgs::SelfMotors {
+                motors: said
+                    .motors
+                    .iter()
+                    .map(|motor| pai_msgs::SelfMotor {
+                        name: motor.name.clone(),
+                        temperature_c: motor.temperature_c,
+                        was_c: grown
+                            .motors_were
+                            .iter()
+                            .find(|(name, _)| *name == motor.name)
+                            .map(|(_, was)| *was),
+                    })
+                    .collect(),
+                folds_at_c: said.folds_at_c,
+            });
         let light = grown
             .light
             .as_ref()
@@ -1094,6 +1140,7 @@ impl World {
                 posture,
                 waiting,
                 hand,
+                motors,
                 light,
             }),
             touch,

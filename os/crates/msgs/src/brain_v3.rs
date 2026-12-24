@@ -1402,12 +1402,63 @@ impl MindDecision {
     }
 }
 
+/// One of the body's motors, as it reads itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Motor {
+    /// The joint it turns, as `body/joint_states` names it.
+    pub name: String,
+    /// Its own reading, in degrees Celsius.
+    pub temperature_c: u8,
+    /// How hard it pushes now, of all it can: 0 to 1.
+    pub load: f64,
+}
+
+/// How the body's motors are (`body/motors`, contract 0.142), written by `pai-body` alone, once a
+/// second: readings, and no word for them. Whether that is warm, or tired, is for who reads it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BodyMotors {
+    pub motors: Vec<Motor>,
+    /// The body sits down by itself, whatever was asked, once a motor of the arm reads this.
+    pub folds_at_c: u8,
+}
+
+impl BodyMotors {
+    pub const TYPE: &str = "pai_msgs/BodyMotors";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "body/motors";
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Good for three periods.
+    pub const LASTS: Duration = Duration::from_secs(3);
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = BodyLease::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.motors.is_empty() {
+            return invalid("no motor is told".into());
+        }
+        for motor in &self.motors {
+            check_code("motor", &motor.name)?;
+            if !(0.0..=1.0).contains(&motor.load) {
+                return invalid(format!("load is {}: 0 to 1", motor.load));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Brain v3's topics: what `declaration_of` finds for each.
 pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     let mut topics = vec![
         (BodyPosture::TOPIC, BodyPosture::declaration()),
         (BodyLease::TOPIC, BodyLease::declaration()),
         (BodyNow::TOPIC, BodyNow::declaration()),
+        (BodyMotors::TOPIC, BodyMotors::declaration()),
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
