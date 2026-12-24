@@ -112,11 +112,6 @@ const PARTS: &[(&str, &str)] = &[
         "pai-mind",
         include_str!("../../../deploy/product/pai-mind.service"),
     ),
-    // Its verdict is taken from its own unit alone (`CallVerdict::WRITERS`).
-    (
-        "pai-call",
-        include_str!("../../../deploy/product/pai-call.service"),
-    ),
     // The stream (Dec 22); `thought/step` has its unit as its one writer.
     (
         "pai-thought",

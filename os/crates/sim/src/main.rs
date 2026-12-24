@@ -1641,15 +1641,19 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
-    // The real pai-call: whether each heard line was for the lamp, and to start, stop or pause (kit_parts.rs `call`).
-    match pai_sim::kit_parts::call(&bin, &bus_root) {
-        Ok(part) => {
-            let mut args = part.args;
-            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
-            extras.push((part.name, child));
+    // Whether each heard line was for the lamp, and to stop or pause: the real pai-mind judges it. `--brain` starts the whole
+    // program below; without it, the judge alone (kit_parts.rs `judge`).
+    if mind.is_none() {
+        let judge = pai_sim::brain::claim(None)
+            .map_err(|error| error.to_string())
+            .and_then(|listen| pai_sim::kit_parts::judge(&bin, &bus_root, listen));
+        match judge {
+            Ok(part) => {
+                let child = watched_group(part.program).args(part.args).spawn_part()?;
+                extras.push((part.name, child));
+            }
+            Err(line) => eprintln!("pai-sim: {line}"),
         }
-        Err(line) => eprintln!("pai-sim: {line}"),
     }
     // The real pai-learn, as every lamp runs it: it reads each act's outcome and what just happened, and
     // says on `learn/notes` what the person did next (kit_parts.rs `learn`).

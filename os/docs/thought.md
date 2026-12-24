@@ -118,7 +118,7 @@ step's request appends a new moment, made of:
   `  - 1 s ago: arrived (track-1)`;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   who, and the words and how they sounded once piece 4 adds them to the message, with whether it
-  called the lamp and why as `pai-call` last said it (`call/verdict`, contract 0.114). The line goes
+  called the lamp and why as `pai-mind` last said it (`call/verdict`, contract 0.114). The line goes
   out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
   one that comes after its step began is not.
 
@@ -138,7 +138,7 @@ day, past 24,000 characters with the history's records (`LONG_CHARS`; 300 for ea
 with all its fields, isn't told twice.
 
 - **What people said** (`stream::Heard`, from `hearing/line`, only lines with words). Who a line was for is
-  `pai-call`'s word, whenever it comes: `heard in the room` only once its "not called" is settled, and
+  `pai-mind`'s word, whenever it comes: `heard in the room` only once its "not called" is settled, and
   `they said`, with no guess, until then. Sleep lets people's lines go: nothing said before it is told once
   the lamp wakes.
 - **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
@@ -315,7 +315,7 @@ A step is a **change** when one of ten `world/events` kinds came since the last
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
 
-A line is told with `called` only once `pai-call` has said something of it, or when the voice
+A line is told with `called` only once `pai-mind` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
 before 24 Dec it carried the voice's own `open: false`, which reads as a no nobody had said.
 `said_turned_to_you: true` stands on a line said by someone turned to the lamp (the line's own
@@ -364,7 +364,7 @@ by its fixed rank and carries the act out, and its `robot/outcome` names the act
 for (`record::ASKED`). **What a person says to the lamp is the talker's alone** (the product owner,
 24 Dec, #12831): it hears the same line, answers it and does what they asked, so the stream asks for
 none of it. A `talk`, a `task` and an act marked `(asked)` belong to the line the step is about. When
-the step says that line was for the lamp, or `pai-call` called it, they are left out of the step
+the step says that line was for the lamp, or `pai-mind` called it, they are left out of the step
 (`stream::its_own`) before the rest is packaged, and the journal counts them (`N action(s) left to the
 talker`). The stream's history keeps
 the step without them (`record::without`), as the model writes again what it sees it wrote: with the
@@ -563,7 +563,7 @@ parser gives the note `args.keep`.
 
 Every line `pai-thought` is given gets one answer on `thought/listening`
 (`pai_msgs::ThoughtListening`, contract 0.53 and 0.114), yes or no: `{step, line, for_me, at_us}`. No
-words. `pai-call` calls the line on a yes.
+words. `pai-mind` calls the line on a yes.
 
 - **A yes:** the step's `listening` answer starts with `for me` (`stream::listened`), and the line is the
   only one the step was told, one it names, or one a `talk` or an act marked `(asked)` of the step
@@ -576,7 +576,7 @@ words. `pai-call` calls the line on a yes.
 - **When:** just before the step's record. A yes for the line that started the step goes out sooner
   (the PM's 17:34 plan on #12464, A3): the call watches its answer as it streams in, and says it as
   soon as the `listening` line is whole. One said by someone turned to the lamp starts a step, called
-  or not. It can't be taken back, and needn't be: `pai-call` settles the line on it and `pai-mind`
+  or not. It can't be taken back, and needn't be: `pai-mind`'s judge settles the line on it and `pai-mind`
   starts its answer on that verdict, whatever becomes of the step.
 - **A step that failed on the way** keeps its lines, and nothing is said of them until the next step
   answers.

@@ -1,6 +1,11 @@
-# Was the lamp called? (`pai-call`, `call/verdict`)
+# Was the lamp called? (`call/verdict`)
 
-Scope: `crates/call`. Brain v3's call, first version: a skeleton
+**It runs inside `pai-mind`,** on a thread of its own (the PM's 21:26 on 24 Dec 2026, #12831). Until
+then it was a program of its own, `pai-call`. That name stays on its journal lines (`pai-call: …`, in
+`pai-mind`'s journal) and `call` on `diagnostics`, and this page uses it for the judge. It needs no
+model: a lamp with no key still judges every line, and stops when it is told to.
+
+Scope: `crates/mind/src/call.rs`, `crates/mind/src/call/`. Brain v3's call, first version: a skeleton
 ([brain-v3.md](brain-v3.md), the PM's item after the "Hey Lamp" bridge,
 21 Dec). Its rules are the contract's, under "When a line is called"
 ([brain-v3-contract.md](brain-v3-contract.md)).
@@ -17,7 +22,7 @@ cost, privacy and time).
 
 **On a lamp, it says which lines are answered:** the voice follows it (below),
 and it holds a step's answer to a line. Its
-unit is `deploy/product/pai-call.service`, user `pai`: `pai-choice` takes
+unit is `deploy/product/pai-mind.service`, user `pai`: `pai-act` takes
 `call/verdict` from that unit alone (`CallVerdict::WRITERS`), and lets a
 step's `talk` that answers a line go only if this verdict called it (the
 PM, #11876, 23 Dec 05:05). Its rules are the voice's base ones, the name, a
@@ -59,8 +64,8 @@ stream's yes or no, or, with neither, 14 s after its end. The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 
-**If `pai-call` stops,** the voice asks for no answer until it is back; the button still
-stops the lamp. systemd starts it again 5 s after each failure and never gives up.
+**If `pai-mind` stops,** nobody judges: the voice asks for no answer until it is back; the button still
+stops the lamp. When the judge ends, the program does, and systemd starts it again 5 s after each failure and never gives up.
 Each start is a line in its journal ("pai-call: started"), beside systemd's own
 "restart counter is at N", so a health read can count them.
 
@@ -257,7 +262,7 @@ heard and the false calls over a day.
   It stops on SIGTERM or SIGINT and says so.
 - **`src/tests.rs`**: each rule, its edges, the order and the bounds.
   `tests/program.rs` runs the program on a bus, off Linux. All with
-  `cargo test --locked -p pai-call` from `os/`. `call/verdict`'s shape is
+  `cargo test --locked -p pai-mind call` from `os/`. `call/verdict`'s shape is
   held by `pai-msgs`' contract test.
 
 ## A typed line

@@ -15,6 +15,7 @@ pub mod acts;
 pub mod aloud;
 pub mod app_tools;
 pub mod bus_door;
+pub mod call;
 pub mod caller;
 pub mod clauses;
 pub mod clock;
