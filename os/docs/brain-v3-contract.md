@@ -89,7 +89,7 @@ Every ask to an actor carries `{id, cause: id | null, claim}`. An actor that tak
 - **Who may say `person`.** Only the parts that speak for a person: `pai-mind`, `pai-act` (for an ask with `asked_by` or a talk with `answers`; never for a light), `pai-controls` and the app's bridge. An actor knows its sender by its unit, as the kernel names it; any other sender that claims `person` is refused.
 - A higher claim takes the actor, and the act it ends reports `cut`, with `by` the new claim's source. An ask that cannot be taken reports `dropped`, with `by` the holder. Only the asker cancels its own ask; a person's stop and a higher claim are settled inside the actor.
 
-## What changed, and how it went (1 and 2 built, 3 proposed)
+## What changed, and how it went (0.115, built: #12828, #12830)
 
 Stage 1, seam 3 of the product owner's order of 24 December 2026 (#12464), without the light and `pai-world`'s own events, which are World's half. Where nothing tells a program that something changed, it asks again on a clock. Where nothing tells it how an ask went, it guesses by a time. Both are rules that stand in for a missing message.
 
@@ -115,7 +115,7 @@ Stage 1, seam 3 of the product owner's order of 24 December 2026 (#12464), witho
 
 **2. `skills/changed`** (0.115; the row above). `n` goes up when a skill is added, changed, removed, or turned on or off. A reader then asks `skills/brief` again. No skill is named here.
 
-**3. Every ask ends with exactly one `robot/outcome`, and the one who asked reads it** (proposed).
+**3. Every ask ends with exactly one `robot/outcome`, and the one who asked reads it.**
 
 - **The part that was asked tells it,** a refusal too, as `pai-skills` does today.
 - **`pai-act` tells it only when it knows no part will:** the ask was passed over or withdrawn, or its part is gone (its unit stopped, or started again). `outcome: "dropped"`, `who` the part it was for, `why` the code `act/turns` gives. It never tells one for an ask a part may still tell.
@@ -133,7 +133,7 @@ Stage 1, seam 3 of the product owner's order of 24 December 2026 (#12464), witho
 **What stays:** `pai-skills` looking at its folders every 2 s, since a folder sends no message, and the time an ask waits for an answer. Both are plumbing. When `pai-learn` makes its list is a judgment, so it is stage 2's.
 
 
-## Whose light it is, and what the picture leaves out (proposed, not built)
+## Whose light it is, and what the picture leaves out (0.115, built: #12828, #12830)
 
 World's half of stage 1, seam 3 (#12464). The section above is Brain Loop's half. Nothing here adds a number that decides.
 
@@ -190,7 +190,7 @@ The vision owner's rule (#10529, 20 Dec), kept exactly:
 - **The kind itself travels on `world/doing`,** kept, written by `pai-world`, read by `pai-mind` alone, with the same two guards as the eyes' topic, and cleared on a lapse.
 - **It stays out of the model's prompt.** `pai-mind` may use it on the lamp only, for example to hold an impulse while the person is busy, until the product owner rules whether it may go to the model's provider.
 
-## Facts reach the model with their age (0.116, proposed, not built)
+## Facts reach the model with their age (0.116, built: #12830)
 
 Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A model can weigh an old fact, if it's told how old it is. Where it isn't told, code decides for it: a fixed time after which the fact is hidden, or a feeling is over. Those times stand in for a missing age.
 
@@ -258,7 +258,7 @@ Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A mod
 
 A tap or the window decides at once. The name decides as soon as its hearing is read. A line with neither is not called 3.3 s after its start: 2.5 s, and the 0.8 s `pai-name` may take to say a hearing. The numbers are the voice's own, except that 3.3 s wait, which is new: the real-person session sets it. A line first seen already ended is not judged. A turn a paired computer opened, and one the lamp opened itself, have no topic `pai-call` reads yet: the voice calls those lines itself.
 
-### One judge for "for me", one for "stop" (0.114, not built yet)
+### One judge for "for me", one for "stop" (0.114, built: #12829)
 
 `pai-call` is the only program that judges either. Every other program gives it facts, or acts on what it said. Why there were two judges: a line's words reached `pai-call` only after the voice had judged the line, so the voice needed a rule of its own.
 
@@ -312,7 +312,7 @@ The gate is the one place that says whether the lamp may take anything in. It on
 
 **A scope a reader doesn't know** is passed over, and the scopes it knows still hold (`GateHold::scope_list`), so a newer gate's scope never makes an older reader drop the whole hold. A new scope comes with a contract version.
 
-## One turn-giver, and it queues (proposed, being built)
+## One turn-giver, and it queues (0.113, built in part: #12830; the parts that still ask for themselves are left)
 
 Stage 1, seam 1 of the product owner's order of 24 December 2026 (#12464). Today `pai-act` gives turns only to those who ask it. The talker's own acts (`body/move`, `skills/run`, `actions/call`), a skill's steps and the idle life go straight to the parts, so the body ranks them again by who sent them. An ask that comes second is thrown away as `busy`. That is why "Hey Lamp, do a dance" was refused while the lamp was still turning to the person.
 
