@@ -6,6 +6,7 @@
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
 use crate::model::{Ask, Model, Piece};
+use pai_msgs::{FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -41,6 +42,17 @@ pub enum Turned {
     Away,
 }
 
+/// What the eyes can say of who is here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    /// How many faces they see.
+    Faces(usize),
+    /// The camera may not look.
+    Shut,
+    /// It may, and there is no look to go by.
+    NotKnown,
+}
+
 /// The line, and the room as it was said.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Heard {
@@ -48,10 +60,88 @@ pub struct Heard {
     pub who: Who,
     /// None when that wasn't seen.
     pub turned: Option<Turned>,
-    /// How many people are in view; none while the camera may not look.
-    pub in_view: Option<u8>,
+    pub view: View,
     /// What was said before it, the lamp's own words too, in any order.
     pub before: Vec<Before>,
+}
+
+impl Heard {
+    /// The line, over at `over_us`, with what `world/state` has of the room: all it still tells of
+    /// what was said before, but nothing with `care`. None without words, as nobody can say whom a
+    /// sound was for.
+    pub fn of(line: &HearingLine, over_us: u64, world: &WorldView) -> Option<Self> {
+        let words = line.words.clone()?;
+        let entries = || {
+            let list = world.happened.iter().flat_map(|list| &list.entries);
+            list.filter(move |entry| entry.at_us <= over_us)
+        };
+        let before = entries().filter_map(|entry| {
+            let (who, words) = match (&entry.heard, &entry.said) {
+                (Some(heard), _) if !heard.care && entry.r#ref.as_ref() != Some(&line.line) => {
+                    (who_said(heard.face.as_deref(), world), heard.words.clone()?)
+                }
+                (_, Some(said)) if !said.care => (Who::Lamp, said.text.clone()),
+                _ => return None,
+            };
+            let ago_s = (over_us - entry.at_us) / 1_000_000;
+            Some(Before { ago_s, who, words })
+        });
+        let who = who_said(line.face.as_deref(), world);
+        let turned = || {
+            let Who::Voice(track) = &who else { return None };
+            let last = entries().rev().find(|entry| {
+                matches!(
+                    entry.kind,
+                    WorldEventKind::Facing | WorldEventKind::FacingAway
+                ) && entry.r#ref.as_ref() == Some(track)
+            });
+            let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
+            match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
+                Some((WorldEventKind::Facing, true)) => Some(Turned::AsTheyBegan),
+                Some((WorldEventKind::Facing, false)) => Some(Turned::Already),
+                // They turned away while they spoke: neither is so of the whole line.
+                Some((_, true)) => None,
+                Some((_, false)) => Some(Turned::Away),
+                // No turn is told any more: as they stand now is how they stood.
+                None => {
+                    let them = world.people.iter().find(|person| person.track == *track);
+                    them.map(|person| {
+                        if person.facing {
+                            Turned::Already
+                        } else {
+                            Turned::Away
+                        }
+                    })
+                }
+            }
+        };
+        let signals = world.signals.as_ref();
+        let faces = signals.and_then(|signals| signals.faces.as_ref());
+        Some(Self {
+            turned: turned(),
+            words,
+            view: match (signals.map(|signals| signals.camera), faces) {
+                (Some(false), _) => View::Shut,
+                (_, Some(look)) => View::Faces(look.it.faces.faces.len()),
+                _ => View::NotKnown,
+            },
+            before: before.collect(),
+            who,
+        })
+    }
+}
+
+/// Whose face said it: the person who has it now or had it before, as the eyes give a face they
+/// lost and found again another id.
+fn who_said(face: Option<&str>, world: &WorldView) -> Who {
+    let Some(face) = face else {
+        return Who::Somebody;
+    };
+    let them = world
+        .people
+        .iter()
+        .find(|person| person.track == face || person.ids.iter().any(|id| id == face));
+    Who::Voice(them.map_or(face, |person| &person.track).to_owned())
 }
 
 /// Who the line was said to, as the model says it.
@@ -117,12 +207,13 @@ fn quoted(words: &str) -> String {
 /// What the model is told of the line and the room.
 pub fn told(heard: &Heard) -> String {
     let mut voices = Voices::default();
-    let mut text = match heard.in_view {
-        None => "Your camera is shut, so you can't see who is here.\n".to_owned(),
-        Some(0) => "In view: nobody.\n".to_owned(),
-        Some(1) => "In view: one person.\n".to_owned(),
-        Some(2) => "In view: two people.\n".to_owned(),
-        Some(more) => format!("In view: {more} people.\n"),
+    let mut text = match heard.view {
+        View::Shut => "Your camera is shut, so you can't see who is here.\n".to_owned(),
+        View::NotKnown => String::new(),
+        View::Faces(0) => "In view: nobody.\n".to_owned(),
+        View::Faces(1) => "In view: one person.\n".to_owned(),
+        View::Faces(2) => "In view: two people.\n".to_owned(),
+        View::Faces(more) => format!("In view: {more} people.\n"),
     };
     text.push_str(match heard.turned {
         None => "",
@@ -211,12 +302,138 @@ mod tests {
             words: "The one on the box.".into(),
             who: voice("v7"),
             turned: Some(Turned::Already),
-            in_view: Some(2),
+            view: View::Faces(2),
             before: vec![
                 before(4, voice("v2"), "Which one?"),
                 before(8, voice("v7"), "Can you make the logo a bit brighter?"),
             ],
         }
+    }
+
+    const S: u64 = 1_000_000;
+
+    /// `world/state` with one person, `f1` and before that `f0`, and what happened.
+    fn world(signals: serde_json::Value, entries: serde_json::Value) -> WorldView {
+        let entries = entries.as_array().unwrap().iter().enumerate();
+        let entries: Vec<serde_json::Value> = entries
+            .map(|(at, entry)| {
+                let mut entry = entry.clone();
+                entry["n"] = (at + 1).into();
+                entry["since_us"] = entry["at_us"].clone();
+                entry
+            })
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "people_in_view": 1, "known_in_view": 0, "facing_lamp": 1, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1,
+            "people": [{"track": "f1", "ids": ["f0", "f1"], "known": false, "near": true,
+                "facing": true, "speaking": false, "here_s": 60}],
+            "signals": signals, "happened": {"n": entries.len(), "entries": entries},
+        }))
+        .unwrap()
+    }
+
+    fn line(face: Option<&str>) -> HearingLine {
+        let who = face.map(|_| 1);
+        serde_json::from_value(serde_json::json!({
+            "line": "l-9", "final": true, "called": {"open": false}, "who": who,
+            "face": face, "start_us": 100 * S, "words": "Can you call me back?",
+        }))
+        .unwrap()
+    }
+
+    fn look(faces: usize) -> serde_json::Value {
+        let face = serde_json::json!({"id": "f1", "xmin": 0.3, "ymin": 0.2, "xmax": 0.6,
+            "ymax": 0.6, "confidence": 0.9});
+        serde_json::json!({"camera": true,
+            "faces": {"at_us": 100 * S, "faces": vec![face; faces]}})
+    }
+
+    #[test]
+    fn it_is_filled_from_the_world_with_no_care_and_not_the_line_itself() {
+        let heard = |at: u64, id: &str, words: &str, care: bool| {
+            serde_json::json!({"kind": "heard", "at_us": at * S, "ref": id,
+                "heard": {"words": words, "who": 1, "face": "f0", "faced": true, "care": care}})
+        };
+        let said = |at: u64, text: &str, care: bool| {
+            serde_json::json!({"kind": "said", "at_us": at * S,
+                "said": {"text": text, "by": "lamp", "care": care}})
+        };
+        let world = world(
+            look(1),
+            serde_json::json!([
+                heard(60, "l-1", "Hello?", false),
+                heard(70, "l-2", "a care line", true),
+                said(72, "an answer to it", true),
+                said(80, "Lima.", false),
+                {"kind": "sudden_sound", "at_us": 90 * S},
+                heard(102, "l-9", "Can you call me back?", false),
+                heard(110, "l-10", "said after it", false),
+            ]),
+        );
+        let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+        assert_eq!(
+            told(&heard),
+            "In view: one person.\n\
+             The one who spoke was facing you before they spoke too.\n\
+             Said before, oldest first:\n\
+             - 42 s ago, voice A said: \"Hello?\"\n\
+             - 22 s ago, you said: \"Lima.\"\n\
+             Just now, voice A said: \"Can you call me back?\""
+        );
+        let silent = HearingLine {
+            words: None,
+            ..line(None)
+        };
+        assert_eq!(Heard::of(&silent, 102 * S, &world), None);
+    }
+
+    #[test]
+    fn how_they_stood_is_told_only_of_the_one_who_spoke() {
+        let turn =
+            |kind: &str, at: u64| serde_json::json!({"kind": kind, "at_us": at * S, "ref": "f1"});
+        for (entries, turned) in [
+            (vec![turn("facing", 50)], Some(Turned::Already)),
+            (vec![turn("facing", 100)], Some(Turned::AsTheyBegan)),
+            (
+                vec![turn("facing", 50), turn("facing_away", 60)],
+                Some(Turned::Away),
+            ),
+            (vec![turn("facing", 50), turn("facing_away", 101)], None),
+            (vec![], Some(Turned::Already)),
+        ] {
+            let world = world(look(1), entries.into());
+            let of = |face| Heard::of(&line(face), 102 * S, &world).unwrap();
+            assert_eq!(of(Some("f1")).turned, turned);
+            assert_eq!((of(None).turned, of(None).who), (None, Who::Somebody));
+            // A face nobody has any more is still a voice of its own.
+            assert_eq!(
+                (of(Some("f7")).turned, of(Some("f7")).who),
+                (None, voice("f7"))
+            );
+        }
+    }
+
+    #[test]
+    fn a_shut_camera_and_eyes_that_say_nothing_are_not_an_empty_room() {
+        for (signals, view) in [
+            (look(2), View::Faces(2)),
+            (look(0), View::Faces(0)),
+            (serde_json::json!({"camera": false}), View::Shut),
+            (serde_json::json!({"camera": true}), View::NotKnown),
+        ] {
+            let world = world(signals, serde_json::json!([]));
+            assert_eq!(Heard::of(&line(None), 102 * S, &world).unwrap().view, view);
+        }
+        let nothing_known = Heard {
+            view: View::NotKnown,
+            turned: None,
+            before: Vec::new(),
+            ..logo()
+        };
+        assert!(told(&nothing_known).starts_with("Said before, oldest first:\n- nothing\n"));
     }
 
     async fn answered(turn: Turn) -> Result<To, NoAnswer> {
@@ -242,7 +459,7 @@ mod tests {
             words: "Yes, please.".into(),
             who: Who::Somebody,
             turned: None,
-            in_view: None,
+            view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
         };
         assert_eq!(
@@ -254,7 +471,7 @@ mod tests {
         );
         let first = Heard {
             before: Vec::new(),
-            in_view: Some(0),
+            view: View::Faces(0),
             ..heard
         };
         assert!(
