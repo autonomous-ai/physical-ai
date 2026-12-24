@@ -202,12 +202,14 @@ pub enum Ask {
         seconds: u64,
         priority: Priority,
     },
-    /// A setting, or another act of `pai-actions`' own, by its name.
+    /// A setting of `pai-actions`' own, or a change of `pai-schedule`'s, by its name.
     Call {
         id: String,
         cause: Option<String>,
         name: String,
         args: Map<String, Value>,
+        /// Whose timers and reminders it changes, passed on unread.
+        caller: Option<pai_msgs::ScheduleCaller>,
         priority: Priority,
     },
     /// Ends the move `of`, which its asker took back.
@@ -1262,6 +1264,7 @@ impl Turns {
                 cause,
                 name: what.to_owned(),
                 args: action.args.clone().into_iter().collect(),
+                caller: request.caller.clone(),
                 priority,
             }),
             ActionKind::Talk
@@ -1540,7 +1543,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
         _ => Output::Move,
     };
     // A timer rings, so a hold on sound holds it as one on moves does. It is weighed here alone:
-    // `pai-schedule` does what it is asked.
+    // `pai-schedule` does what it is asked. One a skill's step sets was weighed with its run.
     let rings = match request.action.kind {
         ActionKind::Timer => true,
         ActionKind::Call => {
@@ -1548,6 +1551,9 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
         }
         _ => false,
     };
+    if rings && request.from == ActFrom::Skill {
+        return None;
+    }
     let holds = match (&gate.hold, gate.senses_open) {
         (Some(hold), Some(_)) => {
             hold.holds(act, output) || (rings && hold.holds(act, Output::Speak))

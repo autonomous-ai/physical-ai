@@ -952,6 +952,7 @@ impl Attention {
             drawn: None,
             work: None,
             piece: None,
+            caller: None,
         })
     }
 

@@ -19276,7 +19276,7 @@ const ONE_FACE_REFUSED: &[&str] = &[
 const ONE_FACE_REMINDER_CHANGES: [&str; 3] = [
     "cancel_reminder",
     "snooze_reminder",
-    pai_actions::schedule::MOVE,
+    pai_schedule::tools::MOVE,
 ];
 
 /// What such a call is told instead of running ([`ONE_FACE_REFUSED`]).

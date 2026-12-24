@@ -1,6 +1,7 @@
 //! One bounded JSON request and response per connection. Mutation guards belong
 //! to the local caller, never to the language model.
 use crate::time::When;
+pub use pai_msgs::ScheduleAsker as Asker;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_LINE_BYTES: usize = 8192;
@@ -19,34 +20,6 @@ pub struct Guard {
     pub store_id: String,
     pub revision: u64,
     pub request_id: String,
-}
-
-/// Who a voice line is, for whose reminders it hears and may change
-/// (Reviewer-three's after-merge P2 on #4527, the first builder's (a)): a
-/// reminder set by a person is theirs alone; one set with nobody sure (before
-/// this, or by an unknown face or the room) is the room's, heard and changed
-/// on every line (the first builder on #4710, 3 Nov 10:09: a guest, or an
-/// owner whose face never matches, set one and could not stop it). A request
-/// without one, the app's and the due reminder's own reads, sees every item,
-/// as before.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct Asker {
-    /// The line's memory person id (`p-` and 16 hex digits), when its
-    /// reads are a person's: `None` is the room's.
-    #[serde(default)]
-    pub person: Option<String>,
-    /// The line is the owner's own.
-    #[serde(default)]
-    pub owner: bool,
-}
-
-impl Asker {
-    /// Whether this line hears of, and may change, a reminder `set_by`: a
-    /// person's only on their own line, the room's (set by no one) on all.
-    pub fn may_see(&self, set_by: Option<&str>) -> bool {
-        set_by.is_none_or(|person| self.person.as_deref() == Some(person))
-    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

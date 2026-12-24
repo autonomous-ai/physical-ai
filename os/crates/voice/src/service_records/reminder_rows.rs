@@ -207,7 +207,7 @@ pub fn after_call(
     // A move (#8840) is the new one's set and, when the old one went, its
     // dismissal: its creator's record follows the reminder to its new time.
     // A move whose cancel failed (`old_kept`) keeps both followed.
-    if name == pai_actions::schedule::MOVE && told["status"] == "committed" {
+    if name == pai_schedule::tools::MOVE && told["status"] == "committed" {
         if let Some(old) = told["old_id"].as_u64().filter(|_| told["moved"] == true) {
             let followed = kept::followed(|all| {
                 let at = all.iter().position(|one| one.id == old)?;
@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(set(Some(OWNER), 41, "Go home"), Kept::Written(Deed::Set));
         let move_told = |old: u64, new: u64, moved: bool| {
             after_call(
-                pai_actions::schedule::MOVE,
+                pai_schedule::tools::MOVE,
                 &json!({"text":"go home","time":"16:30"}),
                 Some(&setter(Some(OWNER))),
                 &json!({"moved":moved,"status":"committed","id":new,"old_id":old,"text":"Go home","old_kept":!moved}),

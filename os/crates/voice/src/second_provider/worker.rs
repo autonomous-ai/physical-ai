@@ -11688,7 +11688,7 @@ impl Heeding {
     pub(crate) fn holds_call(&self, request: u64, name: &str) -> bool {
         self.alone == Some(request)
             && crate::schedule_holds::SCHEDULE_HELD.contains(&name)
-            && !matches!(name, "cancel_reminder" | pai_actions::schedule::MOVE)
+            && !matches!(name, "cancel_reminder" | pai_schedule::tools::MOVE)
             && !self.names_the_schedule(request)
     }
 
@@ -28549,7 +28549,7 @@ mod tests {
         assert!(heeding.holds_call(9, "set_reminder"));
         // #8840: a cancel or a move said back to the lamp runs.
         assert!(!heeding.holds_call(9, "cancel_reminder"));
-        assert!(!heeding.holds_call(9, pai_actions::schedule::MOVE));
+        assert!(!heeding.holds_call(9, pai_schedule::tools::MOVE));
         assert!(!heeding.holds_call(9, "the_time"));
         assert!(!heeding.holds_call(8, "set_timer"), "another request");
         assert_eq!(

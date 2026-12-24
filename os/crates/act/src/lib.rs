@@ -532,8 +532,15 @@ impl Act {
         let gate = self.gate(now_us);
         while let Ok(Some(message)) = self.requests.recv(Duration::ZERO) {
             let request = match message.parse::<ActRequest>() {
-                // A talk's words come on `act/ask`, which is private, never on this topic.
-                Ok(request) if request.check().is_ok() && request.piece.is_none() => request,
+                // A talk's words, and whose a reminder is, come on `act/ask`, which is private,
+                // never on this topic.
+                Ok(request)
+                    if request.check().is_ok()
+                        && request.piece.is_none()
+                        && request.caller.is_none() =>
+                {
+                    request
+                }
                 Ok(_) => {
                     (self.note)("act/request: a request out of its bounds, passed over".into());
                     continue;
@@ -1803,10 +1810,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             cause,
             name,
             args,
+            caller,
             priority,
         } => {
-            let asked = json!({"op": "call", "name": name, "args": args, "id": id,
+            let mut asked = json!({"op": "call", "name": name, "args": args, "id": id,
                 "cause": cause, "claim": claim(priority)});
+            if let Some(caller) = caller {
+                asked["caller"] = json!(caller);
+            }
             let (slot, client): (_, fn(&Bus) -> io::Result<Client>) =
                 match pai_msgs::Actor::of_call(&name) {
                     pai_msgs::Actor::Schedule => (clients.schedule, schedule_client),

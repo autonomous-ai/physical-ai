@@ -100,11 +100,11 @@ pub enum ActionKind {
     /// A timer (0.51): `what` is its short label ("tea"), at most
     /// [`ThoughtStep::TIMER_LABEL_MOST`] bytes, and `args.seconds` whole
     /// seconds from now, 1 to [`ThoughtStep::TIMER_SECONDS_MOST`]. `pai-thought`
-    /// asks `pai-actions`' `set_timer` with them, as the talker does.
+    /// asks `pai-schedule`'s `set_timer` with them, as the talker does.
     Timer,
-    /// A setting, or another act of `pai-actions`' own (stage 1, seam 1):
-    /// `actions/call`. `what` is its name (`set_volume`), `args` its
-    /// arguments. The talker's, never a step's.
+    /// A setting (stage 1, seam 1): `actions/call`; or a change of a timer or reminder:
+    /// `schedule/call` ([`crate::Actor::of_call`]). `what` is its name (`set_volume`), `args` its
+    /// arguments. The talker's, the app's or a skill's, never a step's.
     Call,
     /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
     /// that act's own id. Waiting, it leaves its queue; a move under way ends.
@@ -621,6 +621,10 @@ pub struct ActRequest {
     /// [`crate::ActAskReply::SERVICE`] alone, which is private: no topic carries a word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piece: Option<crate::TalkPiece>,
+    /// Whose timers and reminders a change of one is for. None is the room's. It names a person, so
+    /// it comes on [`crate::ActAskReply::SERVICE`] alone, as `piece` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<crate::ScheduleCaller>,
 }
 
 /// The phrase an act goes with ([`ActRequest::when`]).
@@ -695,6 +699,14 @@ impl ActRequest {
                 return invalid("only a talk comes in pieces".into());
             }
             piece.check()?;
+        }
+        if let Some(caller) = &self.caller {
+            if self.action.kind != ActionKind::Call
+                || crate::Actor::of_call(&self.action.what) != crate::Actor::Schedule
+            {
+                return invalid("only a change of a timer or reminder has a caller".into());
+            }
+            caller.check()?;
         }
         self.action.check()
     }

@@ -1,11 +1,11 @@
-//! Real Voice routing and Actions server, with an isolated in-process Schedule
-//! engine behind a fixture socket. No provider, account, audio or lamp is used.
+//! Real Voice routing and Schedule's own tools and engine, isolated in this
+//! process behind a fixture socket. No provider, account, audio or lamp is used.
 use super::*;
-use pai_actions::{Executive, light::Light, schedule::Adapter, sound::Mixer};
 use pai_schedule::{
     engine::{Engine, Persistence},
     protocol::{Guard, Request, refusal},
     time::{ClockSample, When},
+    tools::Ask,
 };
 use std::{
     fs, io,
@@ -57,84 +57,48 @@ fn sample(ms: u64) -> ClockSample {
         wall_trusted: true,
     }
 }
-struct Schedule {
-    root: Temp,
+/// The engine on a store in memory, shared with the socket's worker.
+#[derive(Clone)]
+struct Store {
     engine: Arc<Mutex<Engine<Memory>>>,
     clock: Arc<AtomicU64>,
     lose_mutation: Arc<AtomicBool>,
     calls: Arc<Mutex<Vec<Request>>>,
-    stop: Arc<AtomicBool>,
-    worker: Option<JoinHandle<()>>,
+}
+impl Store {
+    /// `request` done, and whether its reply is lost.
+    fn answer(&self, request: &Request) -> (Value, bool) {
+        self.calls.lock().unwrap().push(request.clone());
+        let reply = self
+            .engine
+            .lock()
+            .unwrap()
+            .answer(request.clone(), &sample(self.clock.load(Ordering::Acquire)))
+            .unwrap_or_else(|error| refusal(error.code, error.message));
+        let lost = request.guard().is_some() && self.lose_mutation.swap(false, Ordering::AcqRel);
+        (reply, lost)
+    }
+}
+struct Schedule(Store);
+impl std::ops::Deref for Schedule {
+    type Target = Store;
+    fn deref(&self) -> &Store {
+        &self.0
+    }
 }
 impl Schedule {
     fn new() -> Self {
-        let root = Temp::new();
-        let listener = UnixListener::bind(root.0.join("schedule.sock")).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let engine = Arc::new(Mutex::new(
-            Engine::open(Memory::default(), "Etc/UTC", &sample(0), STORE).unwrap(),
-        ));
-        let clock = Arc::new(AtomicU64::new(0));
-        let lose_mutation = Arc::new(AtomicBool::new(false));
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let stop = Arc::new(AtomicBool::new(false));
-        let (shared, time, lost, captured, flag) = (
-            engine.clone(),
-            clock.clone(),
-            lose_mutation.clone(),
-            calls.clone(),
-            stop.clone(),
-        );
-        let worker = thread::spawn(move || {
-            while !flag.load(Ordering::Acquire) {
-                let mut stream = match listener.accept() {
-                    Ok((stream, _)) => stream,
-                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                        thread::sleep(Duration::from_millis(1));
-                        continue;
-                    }
-                    Err(error) => panic!("fixture accept: {error}"),
-                };
-                stream.set_nonblocking(false).unwrap();
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(2)))
-                    .unwrap();
-                stream
-                    .set_write_timeout(Some(Duration::from_secs(2)))
-                    .unwrap();
-                let mut line = Vec::new();
-                if BufReader::new(&mut stream)
-                    .read_until(b'\n', &mut line)
-                    .unwrap()
-                    == 0
-                {
-                    continue;
-                }
-                let request = Request::parse(&line).unwrap();
-                captured.lock().unwrap().push(request.clone());
-                let response = shared
-                    .lock()
-                    .unwrap()
-                    .answer(request.clone(), &sample(time.load(Ordering::Acquire)))
-                    .unwrap_or_else(|error| refusal(error.code, error.message));
-                if request.guard().is_some() && lost.swap(false, Ordering::AcqRel) {
-                    continue;
-                }
-                let _ = writeln!(stream, "{response}");
-            }
-        });
-        Self {
-            root,
-            engine,
-            clock,
-            lose_mutation,
-            calls,
-            stop,
-            worker: Some(worker),
-        }
+        Self(Store {
+            engine: Arc::new(Mutex::new(
+                Engine::open(Memory::default(), "Etc/UTC", &sample(0), STORE).unwrap(),
+            )),
+            clock: Arc::new(AtomicU64::new(0)),
+            lose_mutation: Arc::new(AtomicBool::new(false)),
+            calls: Arc::new(Mutex::new(Vec::new())),
+        })
     }
-    fn adapter(&self) -> Adapter {
-        Adapter::new(self.root.0.join("schedule.sock")).unwrap()
+    fn store(&self) -> Store {
+        self.0.clone()
     }
     fn populate(&self, count: usize, text: &str) {
         let mut engine = self.engine.lock().unwrap();
@@ -158,65 +122,48 @@ impl Schedule {
         }
     }
 }
-impl Drop for Schedule {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        self.worker.take().unwrap().join().unwrap();
-    }
-}
-struct NoMixer;
-impl Mixer for NoMixer {
-    fn get(&mut self) -> io::Result<u8> {
-        panic!("fixture has no mixer")
-    }
-    fn set(&mut self, _: u8) -> io::Result<()> {
-        panic!("fixture has no mixer")
-    }
-}
-struct NoLight;
-impl Light for NoLight {
-    fn there(&mut self) -> bool {
-        false
-    }
-    fn shown(&mut self) -> Option<pai_msgs::Light> {
-        None
-    }
-    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
-        panic!("fixture has no light")
-    }
-}
-struct Actions {
+/// Schedule's tools at the voice's own stand-in socket, on `schedule`'s store.
+struct Tools {
     root: Temp,
     stop: Arc<AtomicBool>,
-    worker: Option<JoinHandle<io::Result<()>>>,
+    worker: Option<JoinHandle<()>>,
 }
-impl Actions {
-    fn new(adapter: Option<Adapter>) -> Self {
+impl Tools {
+    fn new(schedule: &Schedule) -> Self {
         let root = Temp::new();
-        let path = root.0.clone();
+        let listener = UnixListener::bind(root.0.join(CALL_SOCKET)).unwrap();
+        listener.set_nonblocking(true).unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
+        let store = schedule.store();
         let worker = thread::spawn(move || {
-            let mut executive = Executive {
-                sound: None::<pai_actions::sound::Volume<NoMixer>>,
-                light: None::<NoLight>,
-            };
-            pai_actions::server::serve_reporting_with_schedule(
-                &path,
-                &mut executive,
-                &flag,
-                None,
-                adapter.as_ref(),
-            )
+            while !flag.load(Ordering::Acquire) {
+                let mut stream = match listener.accept() {
+                    Ok((stream, _)) => stream,
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(1));
+                        continue;
+                    }
+                    Err(error) => panic!("fixture accept: {error}"),
+                };
+                stream.set_nonblocking(false).unwrap();
+                let mut line = String::new();
+                BufReader::new(&mut stream).read_line(&mut line).unwrap();
+                let ask = Ask::of(&serde_json::from_str(&line).unwrap()).unwrap();
+                let lost = std::cell::Cell::new(false);
+                let answer = ask.answer(&|request| {
+                    let (reply, gone) = store.answer(request);
+                    lost.set(lost.get() || gone);
+                    reply
+                });
+                let answer = if lost.get() {
+                    ask.unanswered(true)
+                } else {
+                    answer
+                };
+                let _ = writeln!(stream, "{answer}");
+            }
         });
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !root.0.join(pai_actions::server::READY_FILE).exists() {
-            assert!(
-                Instant::now() < deadline,
-                "Actions fixture did not become ready"
-            );
-            thread::sleep(Duration::from_millis(2));
-        }
         Self {
             root,
             stop,
@@ -245,6 +192,7 @@ impl Actions {
             },
             ASK_DEADLINE,
             Some(&json!({"asker":{"owner":true}})),
+            Some(1),
         )
     }
     /// A call run as the voice runs it, on `lease`'s line.
@@ -260,18 +208,18 @@ impl Actions {
             .0
     }
 }
-impl Drop for Actions {
+impl Drop for Tools {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
-        self.worker.take().unwrap().join().unwrap().unwrap();
+        self.worker.take().unwrap().join().unwrap();
     }
 }
 
 #[test]
-fn every_voice_route_reaches_actual_actions_and_returns_schedule_resolved_results() {
+fn every_voice_route_reaches_schedules_own_tools_and_returns_its_resolved_results() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
-    let declared = declared(&actions.settings(true));
+    let tools = Tools::new(&schedule);
+    let declared = declared(&tools.settings(true));
     assert_eq!(
         declared
             .iter()
@@ -279,7 +227,7 @@ fn every_voice_route_reaches_actual_actions_and_returns_schedule_resolved_result
             .collect::<Vec<_>>(),
         SCHEDULE_NAMES
             .into_iter()
-            .chain([pai_actions::schedule::MOVE])
+            .chain([pai_schedule::tools::MOVE])
             .collect::<Vec<_>>()
     );
     assert!(declared.iter().all(|tool| tool.validate().is_ok()));
@@ -294,20 +242,20 @@ fn every_voice_route_reaches_actual_actions_and_returns_schedule_resolved_result
             json!({"text":"Stretch","time":"12:00","every":"weekly","weekday":"monday","zone":"Etc/UTC"}),
         ),
     ] {
-        let (told, received) = actions.call(name, args);
+        let (told, received) = tools.call(name, args);
         assert!(received && sendable(&told), "{name}: {told}");
         assert_eq!(told["status"], "committed");
         assert!(told["local"].as_str().is_some());
     }
-    let (listed, received) = actions.call("list_reminders", json!({}));
+    let (listed, received) = tools.call("list_reminders", json!({}));
     assert!(received && sendable(&listed));
     assert_eq!(listed["items"].as_array().unwrap().len(), 3);
     schedule.clock.store(1000, Ordering::Release);
-    let (snoozed, received) = actions.call("snooze_reminder", json!({"id":1,"seconds":120}));
+    let (snoozed, received) = tools.call("snooze_reminder", json!({"id":1,"seconds":120}));
     assert!(received && sendable(&snoozed));
     assert_eq!(snoozed["delivery"], 2);
     assert_eq!(snoozed["due_unix_ms"], WALL + 121_000);
-    let (cancelled, received) = actions.call("cancel_reminder", json!({"id":2}));
+    let (cancelled, received) = tools.call("cancel_reminder", json!({"id":2}));
     assert!(received && sendable(&cancelled));
     assert_eq!(cancelled["cancelled"], true);
     let calls = schedule.calls.lock().unwrap();
@@ -336,31 +284,29 @@ fn every_voice_route_reaches_actual_actions_and_returns_schedule_resolved_result
 }
 
 #[test]
-fn voice_off_filters_a_real_enabled_actions_catalog_and_never_routes_schedule_calls() {
+fn voice_off_declares_no_schedule_function_and_never_routes_schedule_calls() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
-    let off = actions.settings(false);
+    let tools = Tools::new(&schedule);
+    let off = tools.settings(false);
     assert!(declared(&off).is_empty());
     for name in SCHEDULE_NAMES {
         assert_eq!(route(&off, name), Route::Nobody);
     }
     assert!(schedule.calls.lock().unwrap().is_empty());
-    let absent_actions = Actions::new(None);
-    assert!(declared(&absent_actions.settings(true)).is_empty());
 }
 
 #[test]
 fn voice_receives_unknown_for_a_lost_durable_mutation_reply_then_can_read_current_items() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let tools = Tools::new(&schedule);
     schedule.lose_mutation.store(true, Ordering::Release);
-    let (told, received) = actions.call(
+    let (told, received) = tools.call(
         "set_timer",
         json!({"text":"Private tea reminder","seconds":60}),
     );
     assert!(
         received,
-        "Actions returned its explicit uncertainty envelope"
+        "Schedule returned its explicit uncertainty envelope"
     );
     assert!(
         told["error"]
@@ -370,7 +316,7 @@ fn voice_receives_unknown_for_a_lost_durable_mutation_reply_then_can_read_curren
     );
     assert!(!told.to_string().contains("Private tea reminder"));
     assert!(sendable(&told));
-    let (listed, received) = actions.call("list_reminders", json!({}));
+    let (listed, received) = tools.call("list_reminders", json!({}));
     assert!(received);
     assert_eq!(listed["items"].as_array().unwrap().len(), 1);
     assert_eq!(listed["items"][0]["text"], "Private tea reminder");
@@ -391,11 +337,11 @@ fn voice_keeps_all_escaped_list_text_across_explicit_sendable_pages() {
     let schedule = Schedule::new();
     let label = "\"\\".repeat(150);
     schedule.populate(8, &label);
-    let actions = Actions::new(Some(schedule.adapter()));
+    let tools = Tools::new(&schedule);
     let mut cursor = 0;
     let mut ids = Vec::new();
     for _ in 0..8 {
-        let (told, received) = actions.call("list_reminders", json!({"after_id":cursor}));
+        let (told, received) = tools.call("list_reminders", json!({"after_id":cursor}));
         assert!(received && sendable(&told));
         for item in told["items"].as_array().unwrap() {
             assert_eq!(item["text"], label);
@@ -417,9 +363,9 @@ fn voice_keeps_all_escaped_list_text_across_explicit_sendable_pages() {
 }
 
 #[test]
-fn voice_actions_boundary_rejects_malformed_model_arguments_without_schedule_ipc() {
+fn schedules_tools_reject_malformed_model_arguments_without_schedule_ipc() {
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let tools = Tools::new(&schedule);
     for (name, args) in [
         ("set_timer", json!({"text":"Tea","seconds":1,"guard":{}})),
         ("set_reminder", json!({"text":"Meeting","time":"25:00"})),
@@ -431,7 +377,7 @@ fn voice_actions_boundary_rejects_malformed_model_arguments_without_schedule_ipc
         ("cancel_reminder", json!({"id":0})),
         ("snooze_reminder", json!({"id":1,"seconds":0})),
     ] {
-        let (told, received) = actions.call(name, args);
+        let (told, received) = tools.call(name, args);
         assert!(received && sendable(&told));
         assert!(told["error"].as_str().is_some());
     }
@@ -448,7 +394,7 @@ fn voice_actions_boundary_rejects_malformed_model_arguments_without_schedule_ipc
 fn voice_lines_hear_and_cancel_only_their_own_reminders() {
     use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
     let schedule = Schedule::new();
-    let actions = Actions::new(Some(schedule.adapter()));
+    let tools = Tools::new(&schedule);
     let line = |snapshot: ScopeSnapshot, request: u64| {
         RequestScope::new(
             RequestKey {
@@ -464,13 +410,13 @@ fn voice_lines_hear_and_cancel_only_their_own_reminders() {
     let unknown = line(ScopeSnapshot::room(), 3);
     // Reminders, at 08:10, 600 s after `WALL`: a short timer set by nobody
     // is every line's.
-    let set = actions.call_on(
+    let set = tools.call_on(
         "set_reminder",
         json!({"text":"Ann's pills","time":"08:10"}),
         &ann.lease(),
     );
     assert_eq!(set["status"], "committed", "{set}");
-    let set = actions.call_on(
+    let set = tools.call_on(
         "set_reminder",
         json!({"text":"Bo's call","time":"08:10"}),
         &bo.lease(),
@@ -485,34 +431,34 @@ fn voice_lines_hear_and_cancel_only_their_own_reminders() {
             .collect()
     };
     assert_eq!(
-        texts(actions.call_on("list_reminders", json!({}), &ann.lease())),
+        texts(tools.call_on("list_reminders", json!({}), &ann.lease())),
         ["Ann's pills"]
     );
     assert_eq!(
-        texts(actions.call_on("list_reminders", json!({}), &bo.lease())),
+        texts(tools.call_on("list_reminders", json!({}), &bo.lease())),
         ["Bo's call"]
     );
-    assert!(texts(actions.call_on("list_reminders", json!({}), &unknown.lease())).is_empty());
-    let refused = actions.call_on("cancel_reminder", json!({"id":1}), &bo.lease());
+    assert!(texts(tools.call_on("list_reminders", json!({}), &unknown.lease())).is_empty());
+    let refused = tools.call_on("cancel_reminder", json!({"id":1}), &bo.lease());
     assert!(
         refused.to_string().contains("no longer active"),
         "{refused}"
     );
-    let cancelled = actions.call_on("cancel_reminder", json!({"id":1}), &ann.lease());
+    let cancelled = tools.call_on("cancel_reminder", json!({"id":1}), &ann.lease());
     assert_eq!(cancelled["cancelled"], true, "{cancelled}");
     // At the stove, no face seen: the room's line finds the timer it set,
     // and cancels it, and still hears none of the reminders.
-    let set = actions.call_on(
+    let set = tools.call_on(
         "set_timer",
         json!({"text":"Pasta","seconds":600}),
         &unknown.lease(),
     );
     assert_eq!(set["status"], "committed", "{set}");
     assert_eq!(
-        texts(actions.call_on("list_reminders", json!({}), &unknown.lease())),
+        texts(tools.call_on("list_reminders", json!({}), &unknown.lease())),
         ["Pasta"]
     );
     let pasta = set["id"].as_u64().unwrap();
-    let cancelled = actions.call_on("cancel_reminder", json!({"id":pasta}), &unknown.lease());
+    let cancelled = tools.call_on("cancel_reminder", json!({"id":pasta}), &unknown.lease());
     assert_eq!(cancelled["cancelled"], true, "{cancelled}");
 }

@@ -512,7 +512,7 @@ pub(crate) fn schedule_arguments(tools: Option<&str>, speak: Option<&str>) -> Ve
 /// The six [`SCHEDULE_NAMES`], and `move_reminder` (#8840), which the
 /// executive's catalog offers after the six.
 pub fn is_schedule_tool(name: &str) -> bool {
-    SCHEDULE_NAMES.contains(&name) || name == pai_actions::schedule::MOVE
+    SCHEDULE_NAMES.contains(&name) || name == pai_schedule::tools::MOVE
 }
 
 fn arguments(
@@ -1219,13 +1219,13 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     }
     if let Some(directory) = &settings.exec {
         let room = bound.saturating_sub(tools.len());
+        // Schedule's own functions, never another part's of their names.
+        let schedule = settings.schedule_tools.then(schedule_tools);
         tools.extend(
             catalog(&directory.join(CATALOG_FILE))
                 .into_iter()
-                .filter(|tool| {
-                    !voices_own(&tool.name)
-                        && (settings.schedule_tools || !is_schedule_tool(&tool.name))
-                })
+                .filter(|tool| !voices_own(&tool.name) && !is_schedule_tool(&tool.name))
+                .chain(schedule.into_iter().flatten())
                 .take(room),
         );
     }
@@ -1233,6 +1233,19 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         crate::skill_recurring::tell_reminders(&mut tools, described);
     }
     tools
+}
+
+/// The timers' and reminders' functions, from Schedule's own catalog.
+fn schedule_tools() -> Vec<Tool> {
+    pai_schedule::tools::catalog()
+        .into_iter()
+        .map(|function| Tool {
+            name: function.name.to_owned(),
+            description: function.description.to_owned(),
+            parameters: function.parameters,
+            silent: false,
+        })
+        .collect()
 }
 
 /// Where the skills' functions are read and called, in order: their own
@@ -2964,10 +2977,16 @@ pub(crate) fn run_call_routed(
             // A length or time the line did not give is asked for, never
             // set as the model chose it (#8182, `PAI_TIMER_ASKS_HOW_LONG`).
             if let Some(told) = crate::reminders::when_not_heard(&call.name, request, heard) {
-                return ("the schedule through the executive", (told, false));
+                return ("the schedule", (told, false));
             }
             let caller = schedule_whose::caller(lease, &call.name);
-            let (mut told, answered) = ask_schedule_for(directory, call, deadline, Some(&caller));
+            let (mut told, answered) = ask_schedule_for(
+                directory,
+                call,
+                deadline,
+                Some(&caller),
+                heard.then_some(request),
+            );
             // A reminder its known creator set, or cancelled, is their
             // linked record (`PAI_SERVICE_RECORDS_REMINDERS`). Read from
             // the schedule's own answer, before any skill line is added.
@@ -2986,7 +3005,7 @@ pub(crate) fn run_call_routed(
             crate::skill_about::with_reminders_here(
                 &call.name, &mut told, answered, request, heard, lease,
             );
-            ("the schedule through the executive", (told, answered))
+            ("the schedule", (told, answered))
         }
         // A face is the person's at the lamp: only words they said there
         // may keep or forget one, never a request the lamp wrote or a text
@@ -3463,21 +3482,47 @@ fn take_requested_audio(
     Some(offer)
 }
 
-/// Only the new Schedule tools use this exchange. A lost or malformed reply
-/// may follow a committed mutation; do not turn it into a claim of failure or
-/// silently repeat the call under a new identity.
-pub fn ask_schedule(directory: &Path, call: &ToolCall, deadline: Duration) -> (Value, bool) {
-    ask_schedule_for(directory, call, deadline, None)
+/// Where the voice asks for timers and reminders: a change of the action
+/// layer, the list of Schedule itself ([`pai_schedule::door`]).
+#[cfg(not(test))]
+pub(crate) fn schedule_door(_: &Path) -> pai_schedule::door::Door {
+    let from = pai_msgs::ActFrom::Talk;
+    match pai_bus::Bus::from_environment() {
+        Ok(bus) => pai_schedule::door::Door::new(bus.root().to_path_buf(), "voice", from),
+        Err(_) => pai_schedule::door::Door::with("voice", from, |_, _, _| {
+            Err(std::io::ErrorKind::NotConnected.into())
+        }),
+    }
 }
 
-/// [`ask_schedule`] for a line's `caller` ([`schedule_whose::caller`]):
-/// whose reminders it hears and changes, and whose one it sets is. With
-/// none, the executive takes the call as nobody's.
+/// [`schedule_door`] in a test: its stand-in's socket in `directory`, which
+/// is sent each call as Schedule takes it.
+#[cfg(test)]
+pub(crate) fn schedule_door(directory: &Path) -> pai_schedule::door::Door {
+    let socket = directory.join(CALL_SOCKET);
+    let from = pai_msgs::ActFrom::Talk;
+    pai_schedule::door::Door::to_a_stand_in("voice", from, move |line, within| {
+        pai_schedule::client::exchange(&socket, line, Instant::now() + within).map_err(|error| {
+            std::io::Error::from(if error.may_have_sent {
+                std::io::ErrorKind::TimedOut
+            } else {
+                std::io::ErrorKind::NotConnected
+            })
+        })
+    })
+}
+
+/// One of Schedule's tools for a line's `caller` ([`schedule_whose::caller`]):
+/// whose reminders it hears and changes, and whose one it sets is; with
+/// none, nobody's. `line`: the request a person asked it in.
+/// A lost or malformed reply may follow a committed mutation; do not turn it
+/// into a claim of failure or silently repeat the call under a new identity.
 pub fn ask_schedule_for(
     directory: &Path,
     call: &ToolCall,
     deadline: Duration,
     caller: Option<&Value>,
+    line: Option<u64>,
 ) -> (Value, bool) {
     if !is_schedule_tool(&call.name) {
         return (unavailable(), false);
@@ -3487,14 +3532,16 @@ pub fn ask_schedule_for(
     if let Some(told) = crate::reminders::cannot_ring(&call.name, |name| pai_env::var_os(name)) {
         return (told, false);
     }
-    let Some(until) = Instant::now().checked_add(deadline) else {
+    let Ok(caller) = caller.cloned().map(serde_json::from_value).transpose() else {
         return (unavailable(), false);
     };
-    let mut line = json!({"op":"call","name":call.name,"args":call.args});
-    if let Some(caller) = caller {
-        line["caller"] = caller.clone();
-    }
-    match pai_schedule::client::exchange(&directory.join(CALL_SOCKET), &line, until) {
+    let line = line.map(|request| format!("voice-{request}"));
+    let who = pai_schedule::door::For {
+        caller: caller.as_ref(),
+        asked_by: line.as_deref(),
+        cause: None,
+    };
+    match schedule_door(directory).call(&call.name, &call.args, who, deadline) {
         Ok(answer) => {
             let told = match answer.get("ok").and_then(Value::as_bool) {
                 Some(true) => answer.get("result").cloned(),
@@ -3509,8 +3556,8 @@ pub fn ask_schedule_for(
                 _ => (schedule_uncertain(), false),
             }
         }
-        Err(error) if error.may_have_sent => (schedule_uncertain(), false),
-        Err(_) => (unavailable(), false),
+        Err(pai_schedule::door::Lost::Unknown) => (schedule_uncertain(), false),
+        Err(pai_schedule::door::Lost::NotAsked) => (unavailable(), false),
     }
 }
 
@@ -4495,10 +4542,10 @@ mod tests {
 
     /// The Schedule's functions, whose calls a later turn's history keeps
     /// with their arguments (lamp-52e6 at 9928, 4 Nov), are the executive's
-    /// own, in its order (`pai_actions::schedule::NAMES`).
+    /// own, in its order (`pai_schedule::tools::NAMES`).
     #[test]
     fn the_schedule_functions_are_the_executives() {
-        assert_eq!(SCHEDULE_NAMES, pai_actions::schedule::NAMES);
+        assert_eq!(SCHEDULE_NAMES, pai_schedule::tools::NAMES);
     }
 
     #[test]
@@ -4725,7 +4772,9 @@ mod tests {
             schedule_tools: true,
             ..off
         };
-        assert_eq!(declared(&on).len(), 7);
+        let offered = declared(&on);
+        assert_eq!(offered.len(), 8);
+        assert!(offered.iter().all(|tool| tool.description != "Stale tool"));
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&on, name), Route::Schedule(dir.clone()));
             assert_eq!(
@@ -4756,7 +4805,7 @@ mod tests {
             args: json!({"text":"Tea","seconds":60}),
         };
         assert_eq!(
-            ask_schedule(&dir, &request, ASK_DEADLINE),
+            ask_schedule_for(&dir, &request, ASK_DEADLINE, None, None),
             (json!({"id":7,"state":"scheduled"}), true)
         );
         assert_eq!(
@@ -5047,10 +5096,8 @@ mod tests {
         // The label questions below are the ones the catalog fixes with the
         // switch on (the Reviewer-lead's P2 on #8274), so the lamp asks them
         // in these words.
-        let on = pai_actions::schedule::asking_how_long(
-            pai_actions::schedule::catalog_with(false),
-            true,
-        );
+        let on =
+            pai_schedule::tools::asking_how_long(pai_schedule::tools::catalog_with(false), true);
         let said = |name: &str| on.iter().find(|f| f.name == name).unwrap().description;
         assert!(
             said("set_reminder").contains(label),
@@ -5192,7 +5239,7 @@ mod tests {
                 args: json!({"id":7}),
             };
             assert_eq!(
-                ask_schedule(&dir, &request, ASK_DEADLINE),
+                ask_schedule_for(&dir, &request, ASK_DEADLINE, None, None),
                 (schedule_uncertain(), false)
             );
             assert_eq!(served.join().unwrap()["name"], "cancel_reminder");
@@ -5211,7 +5258,7 @@ mod tests {
             writeln!(stream, "{answer}").unwrap();
         });
         assert_eq!(
-            ask_schedule(&dir, &call("list_reminders"), ASK_DEADLINE),
+            ask_schedule_for(&dir, &call("list_reminders"), ASK_DEADLINE, None, None),
             (schedule_uncertain(), false)
         );
         served.join().unwrap();

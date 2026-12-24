@@ -133,7 +133,7 @@ pub struct Real {
     pub faces: Option<crate::faces::Eyes>,
     /// The lamp's timers and reminders for the app (#2195,
     /// `crate::schedule`).
-    pub schedule: Option<pai_actions::schedule::Adapter>,
+    pub schedule: Option<pai_schedule::door::Door>,
     /// The lamp's software update for the app
     /// (#2194, `crate::update`).
     pub update_page: bool,
@@ -1000,7 +1000,7 @@ impl Lamp for Real {
         self.faces.clone()
     }
 
-    fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
+    fn schedule(&self) -> Option<&pai_schedule::door::Door> {
         self.schedule.as_ref()
     }
 

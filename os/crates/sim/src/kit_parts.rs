@@ -13,8 +13,6 @@ const SCHEDULE: &[(&str, &str)] = &[];
 /// pai-expression.service's switches, less `LEFT_OUT`.
 #[cfg(test)]
 const EXPRESSION: &[(&str, &str)] = &[];
-/// pai-actions.service's switches for timers, reminders and short answers, given to the pai-actions beside the kit.
-const ACTIONS_SCHEDULE: &[(&str, &str)] = &[("PAI_SCHEDULE_TOOLS", "on")];
 /// The units' switches a desktop lamp does not set, as the container does not: unplugging is set on four parts
 /// together.
 #[cfg(test)]
@@ -374,22 +372,6 @@ pub fn parts(
     Ok((parts, missing))
 }
 
-/// What pai-actions beside the kit is also given when pai-schedule runs there: the unit's switches and the socket.
-pub fn actions_environment(bin: &Path, dir: &Path) -> Vec<(String, String)> {
-    if !bin.join(SCHEDULE_PROGRAM).is_file() {
-        return Vec::new();
-    }
-    let mut env: Vec<(String, String)> = ACTIONS_SCHEDULE
-        .iter()
-        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-        .collect();
-    env.push((
-        "PAI_SCHEDULE_SOCKET".to_owned(),
-        dir.join(crate::SCHEDULE_SOCKET).display().to_string(),
-    ));
-    env
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -431,10 +413,6 @@ mod tests {
                 );
             }
         }
-        let actions = switches(include_str!("../../../deploy/product/pai-actions.service"));
-        for switch in ACTIONS_SCHEDULE {
-            assert!(actions.contains(switch), "{switch:?} differs from the unit");
-        }
         let body = switches(include_str!("../../../deploy/product/pai-body.service"));
         assert!(body.contains(&BODY));
     }
@@ -445,7 +423,6 @@ mod tests {
         let (none, missing) = parts(&dir, &dir.join("bus"), &dir, "boot", true).unwrap();
         assert!(none.is_empty());
         assert_eq!(missing.len(), 2, "{missing:?}");
-        assert!(actions_environment(&dir, &dir).is_empty());
 
         for name in ["pai-schedule", "pai-controls"] {
             std::fs::write(dir.join(name), "#!/bin/sh\n").unwrap();
@@ -457,11 +434,6 @@ mod tests {
         );
         assert!(missing.is_empty());
         assert!(dir.join("schedule/store").is_dir());
-        assert!(
-            actions_environment(&dir, &dir)
-                .iter()
-                .any(|(name, value)| name == "PAI_SCHEDULE_SOCKET" && value.ends_with("call.sock"))
-        );
         // `--controls` or a real voice already runs one.
         let (without, _) = parts(&dir, &dir.join("bus"), &dir, "boot", false).unwrap();
         assert_eq!(without.len(), 1);

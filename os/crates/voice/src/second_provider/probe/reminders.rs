@@ -14,7 +14,7 @@
 //!
 //! - **before**: `list_reminders` as it was described before a question in
 //!   any wording or language, even one heard a word short, was named in it
-//!   ([`BEFORE`], `pai_actions::schedule::LIST_DESCRIBED_BEFORE`, #7987; a
+//!   ([`BEFORE`], `pai_schedule::tools::LIST_DESCRIBED_BEFORE`, #7987; a
 //!   test holds the two the same).
 //! - **now**: as the installed catalog describes it, which must be this
 //!   build's (it has [`NOW_SAYS`]), or the probe refuses to run.
@@ -32,7 +32,7 @@ use std::{collections::BTreeMap, io, path::Path, sync::Arc};
 
 /// `list_reminders`' description before a question in any wording or
 /// language, even one heard a word short, was named in it (#7987;
-/// `pai_actions::schedule::LIST_DESCRIBED_BEFORE`: the voice has the
+/// `pai_schedule::tools::LIST_DESCRIBED_BEFORE`: the voice has the
 /// actions part only for its tests, so a test holds the two the same).
 pub const BEFORE: &str = "Read one bounded page of active timers and reminders, oldest first. Each item's kind is timer (set with set_timer) or reminder. To say what is set, or to find one to cancel, leave pending_only out. If next_after_id is present, use it as after_id to read more; never describe an incomplete page as the whole list. If not_yet_due, how many are set and not yet due in all, is more than 0, timers or reminders are set: list again without pending_only before saying none are. Call this, not recall, for any question about their reminders or timers: what is set, when one is due, or when they set it; never say you do not remember a reminder before calling this. set_day and set_clock say when each was set, as 'yesterday at 09:00'; if they are null, say you don't know when. Never list reminders unasked. said_recently: ones already said; said_day/said_clock: when you said it; waiting_for_answer: said late, unanswered. Asked what was set earlier, use both lists: 'I reminded you at 10:49 about the report', never none set.";
 
@@ -231,7 +231,7 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
         .any(|tool| tool.name == LIST && tool.description.contains(NOW_SAYS))
     {
         return Err(io::Error::other(
-            "this build's list_reminders isn't in the actions part's catalog (PAI_ACTIONS_DIR): run it where this build's pai-actions runs, with PAI_SCHEDULE_TOOLS=on",
+            "this build's list_reminders isn't declared",
         ));
     }
     let chat = |arm: Arm| {
@@ -256,7 +256,7 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
 mod tests {
     use super::*;
 
-    /// This build's actions catalog with the schedule on, written to a
+    /// This build's functions with the schedule on, the actions catalog in a
     /// folder of its own as pai-actions writes it.
     fn functions_built() -> Vec<pai_gemini::Tool> {
         let dir = std::env::temp_dir().join(format!(
@@ -265,8 +265,7 @@ mod tests {
             std::thread::current().id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut offered = pai_actions::catalog(true, true);
-        offered.extend(pai_actions::schedule::catalog());
+        let offered = pai_actions::catalog(true, true);
         std::fs::write(
             dir.join(crate::tools::CATALOG_FILE),
             pai_actions::catalog_file(&offered),
@@ -279,9 +278,9 @@ mod tests {
 
     #[test]
     fn before_is_the_actions_parts_old_description_and_now_is_told_apart() {
-        assert_eq!(BEFORE, pai_actions::schedule::LIST_DESCRIBED_BEFORE);
+        assert_eq!(BEFORE, pai_schedule::tools::LIST_DESCRIBED_BEFORE);
         assert!(!BEFORE.contains(NOW_SAYS));
-        assert!(pai_actions::schedule::LIST_DESCRIBED.contains(NOW_SAYS));
+        assert!(pai_schedule::tools::LIST_DESCRIBED.contains(NOW_SAYS));
     }
 
     #[test]
@@ -301,7 +300,7 @@ mod tests {
         }
         assert_eq!(differ, [LIST]);
         let listing = now.iter().find(|tool| tool.name == LIST).unwrap();
-        assert_eq!(listing.description, pai_actions::schedule::LIST_DESCRIBED);
+        assert_eq!(listing.description, pai_schedule::tools::LIST_DESCRIBED);
     }
 
     #[test]

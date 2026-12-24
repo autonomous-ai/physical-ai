@@ -39,7 +39,7 @@ const SETS: [&str; 4] = [
     "set_timer",
     "set_reminder",
     "repeat_reminder",
-    pai_actions::schedule::MOVE,
+    pai_schedule::tools::MOVE,
 ];
 
 /// The reminder calls that read who set each item (the Schedule's
@@ -48,7 +48,7 @@ const READS: [&str; 4] = [
     "list_reminders",
     "cancel_reminder",
     "snooze_reminder",
-    pai_actions::schedule::MOVE,
+    pai_schedule::tools::MOVE,
 ];
 
 /// `on` exactly; off unless set. The second route's worker reads it.
@@ -127,8 +127,8 @@ pub(crate) fn private_room_record_caller(
     json!({"everyone":true,"setter":setter})
 }
 
-/// The caller the executive is told beside `name`'s call, for this line:
-/// `{"asker":{"person","owner"},"setter"}` (`pai_actions::schedule::Caller`).
+/// The caller Schedule is told beside `name`'s call, for this line:
+/// `{"asker":{"person","owner"},"setter"}` (`pai_schedule::tools::Caller`).
 pub fn caller(lease: Option<&ScopeLease>, name: &str) -> Value {
     // The private room (`person::private_room`): this line sees every item,
     // as the app's calls do, and what it sets is everyone's.
@@ -158,7 +158,7 @@ pub(crate) fn caller_among(
 }
 
 /// After a person's "forget everything about me" emptied their memory, the
-/// reminders they set go too, through the executive's own op
+/// reminders they set go too, through Schedule's own op
 /// (`schedule_forget`), never a model's call. Only the line's own person
 /// (as memory's forget took it); the room's, a held or a revoked line, or a
 /// forget that emptied nothing, leaves them and `told` as they were.
@@ -183,10 +183,10 @@ fn forget_reminders_within(
     let Some(person) = reader(Some(lease)).filter(|_| emptied) else {
         return told;
     };
-    let line = json!({"op":"schedule_forget","person":person});
-    let answer = super::exchange(&directory.join(super::CALL_SOCKET), &line, deadline);
+    let answer = super::schedule_door(directory).forget(&person, deadline);
     match answer
         .as_ref()
+        .ok()
         .filter(|answer| answer["ok"] == true)
         .and_then(|answer| answer["result"]["forgotten"].as_u64())
     {
@@ -238,19 +238,14 @@ mod tests {
         let owners = [id("Ann")];
         let bo = scope(ScopeSnapshot::of("Bo"), 2);
         assert_eq!(
-            caller_among(
-                Some(&bo.lease()),
-                pai_actions::schedule::MOVE,
-                &owners,
-                false
-            ),
+            caller_among(Some(&bo.lease()), pai_schedule::tools::MOVE, &owners, false),
             json!({"asker":{"person":id("Bo"),"owner":false},"setter":id("Bo")})
         );
         let room = scope(ScopeSnapshot::room(), 3);
         assert_eq!(
             caller_among(
                 Some(&room.lease()),
-                pai_actions::schedule::MOVE,
+                pai_schedule::tools::MOVE,
                 &owners,
                 false
             ),
@@ -398,7 +393,7 @@ mod tests {
         for name in READS {
             let told = caller_among(Some(&one_face.lease()), name, &owners, true);
             // A move sets the one moved again, as its mover's (#8840).
-            let setter = (name == pai_actions::schedule::MOVE).then(|| id("Ann"));
+            let setter = (name == pai_schedule::tools::MOVE).then(|| id("Ann"));
             assert_eq!(
                 told,
                 json!({"asker":{"person":id("Ann"),"owner":false},"setter":setter}),
@@ -486,7 +481,7 @@ mod tests {
     }
 
     /// "Forget everything about me": once their memory is emptied, the
-    /// reminders the person set go too, by the executive's own op; the
+    /// reminders the person set go too, by Schedule's own op; the
     /// room's forget, or one that emptied nothing, asks nothing.
     #[test]
     fn a_persons_emptied_forget_cancels_their_reminders_and_says_so() {

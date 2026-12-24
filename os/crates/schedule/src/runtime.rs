@@ -336,12 +336,20 @@ fn report<P: crate::engine::Persistence>(
 fn tell(ask: &Ask, reply: &Value, began_us: u64) {
     let Some(act) = ask.act() else { return };
     use pai_msgs::Went;
+    // Asked by words that name no one item, or an item with no clock time: nothing was changed.
+    let nothing = |done: &str| reply["result"][done] == false;
     let (went, why) = match reply["code"].as_str() {
+        _ if nothing("cancelled") => (Went::Dropped, Some("no_one_match")),
+        // Set again at the new time, with the old one still there.
+        _ if nothing("moved") && reply["result"]["old_kept"] == true => {
+            (Went::Failed, Some("old_kept"))
+        }
+        _ if nothing("moved") => (Went::Dropped, Some("not_moved")),
         _ if reply["ok"] == true => (Went::Did, None),
-        Some("bad_arguments") => (Went::Dropped, Some("bad_request")),
-        Some("conflict" | "not_found") => (Went::Dropped, Some("conflict")),
-        Some("unavailable") => (Went::Failed, Some("unavailable")),
-        _ => (Went::Failed, Some("uncertain")),
+        Some(why @ ("unavailable" | "uncertain")) => (Went::Failed, Some(why)),
+        // Its own no, by its own code: nothing was changed.
+        Some(why) => (Went::Dropped, Some(why)),
+        None => (Went::Failed, Some("uncertain")),
     };
     pai_ipc::robot_outcome::begin_at(act, ask.id.as_deref(), ask.cause.as_deref(), began_us)
         .end(went, why, None);

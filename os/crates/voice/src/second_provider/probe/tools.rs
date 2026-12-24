@@ -1351,8 +1351,8 @@ mod tests {
     }
 
     /// The actions part's catalog as it writes it, in a folder of its own.
-    /// [`heeding_functions`] from a catalog with the light, the volume and the
-    /// schedule, as pai-actions offers them with the schedule on.
+    /// [`heeding_functions`] from pai-actions' catalog, the light and the
+    /// volume, with the schedule's own.
     fn heeding_functions_here() -> Vec<pai_gemini::Tool> {
         let dir = std::env::temp_dir().join(format!(
             "probe-heeding-{}-{:?}",
@@ -1360,8 +1360,7 @@ mod tests {
             std::thread::current().id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut offered = pai_actions::catalog(true, true);
-        offered.extend(pai_actions::schedule::catalog());
+        let offered = pai_actions::catalog(true, true);
         std::fs::write(
             dir.join("tools.json"),
             serde_json::to_string(&json!({"tools": offered})).unwrap(),

@@ -460,7 +460,7 @@ mod tests {
     /// a function's 1,024 bytes, and faq's whole line in `use_skill`.
     #[test]
     fn list_reminders_and_lamp_help_say_which_is_for_their_own_reminders() {
-        let listing = pai_actions::schedule::LIST_DESCRIBED;
+        let listing = pai_schedule::tools::LIST_DESCRIBED;
         for words in [
             "their own reminders or timers at any point",
             "not recall or lamp_help",

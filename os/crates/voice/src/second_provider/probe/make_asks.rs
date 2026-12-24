@@ -730,11 +730,10 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     let model = &config.hosted.deepseek_model;
 
     // The functions a spoken turn declares with this process's environment,
-    // the actions part's catalog its own.
+    // the actions part's catalog its own, and Schedule's as the voice adds it.
     let catalogs = private.0.join("actions");
     std::fs::DirBuilder::new().mode(0o700).create(&catalogs)?;
-    let mut executive = pai_actions::catalog(true, true);
-    executive.extend(pai_actions::schedule::catalog());
+    let executive = pai_actions::catalog(true, true);
     std::fs::write(
         catalogs.join(crate::tools::CATALOG_FILE),
         pai_actions::catalog_file(&executive),

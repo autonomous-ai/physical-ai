@@ -9765,7 +9765,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Step 
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let (said, undone) = pai_skills::remind::set(
-                &sockets.actions,
+                &pai_skills::remind::door(bus),
                 &sockets.may.skill,
                 &sockets.may.permissions,
                 remind,

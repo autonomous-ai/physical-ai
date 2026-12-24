@@ -10,6 +10,7 @@ use crate::{
         When, validate_zone,
     },
 };
+pub use pai_msgs::ScheduleCaller as Caller;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::ffi::OsStr;
@@ -231,29 +232,6 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
             json!(["id", "seconds"]),
         ),
     ]
-}
-
-/// Who a voice line's schedule call is for (Reviewer-three's after-merge P2
-/// on #4527, the first builder's (a)): whose reminders it hears, cancels and
-/// snoozes ([`Asker`]), and who a reminder it sets is kept as. Sent by the
-/// voice beside each call; a call without one is
-/// nobody's: it hears and changes only the room's (set by no one, the first
-/// builder on #4710, 3 Nov 10:09), and what it sets is the room's. The app
-/// says `everyone`: it sees every item, as the owner's.
-#[derive(Clone, Debug, Default, Deserialize, serde::Serialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct Caller {
-    #[serde(default)]
-    pub asker: Asker,
-    /// The memory person id a keep in this line would be written for; none
-    /// when nobody is sure.
-    #[serde(default)]
-    pub setter: Option<String>,
-    /// The line sees and changes every item, as the app's own calls do, and
-    /// what it sets is everyone's: the voice's private room
-    /// (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov).
-    #[serde(default)]
-    pub everyone: bool,
 }
 
 /// The tools on one store: each of a call's reads and its change goes to `ask`, which gives the
@@ -828,12 +806,22 @@ impl Ask {
 
     /// The answer when none came from the store: `started`, it may have been done all the same.
     pub fn unanswered(&self, started: bool) -> Value {
-        failure(if started && self.act().is_some() {
-            Failure::Uncertain
-        } else {
-            Failure::Unavailable
-        })
+        unanswered(started && self.act().is_some())
     }
+}
+
+/// The answer when none came from the store: `may_have`, the change may have been made all the same.
+pub(crate) fn unanswered(may_have: bool) -> Value {
+    failure(if may_have {
+        Failure::Uncertain
+    } else {
+        Failure::Unavailable
+    })
+}
+
+/// The answer to arguments no tool takes.
+pub(crate) fn bad_arguments() -> Value {
+    failure(Failure::BadArguments)
 }
 
 /// Whether the tool `name` changes what is set, so that it ends with a `robot/outcome`: every one
