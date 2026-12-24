@@ -1,2 +1,3 @@
 thought/main.rs LINES_KNOWN	plumbing	the most line ids kept, to know one said again
 thought/stream.rs SAID_ROOM	plumbing	the prompt's size limit for what was said, in characters
+thought/stream.rs someone you don't know	plumbing	how the moment words who was seen saying a line; it decides nothing
