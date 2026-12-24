@@ -306,7 +306,7 @@ pub(crate) static LOOKS_AT: [Clip; 4] = [
 
 /// The look `name` asks for: at a thing ([`LOOKS_AT`]), or, at level 1, a
 /// glance that way ([`LOOKS`]).
-pub(crate) fn look(name: &str, level: Option<u8>) -> Option<&'static Clip> {
+pub fn look(name: &str, level: Option<u8>) -> Option<&'static Clip> {
     let named = |clip: &&Clip| clip.name == name;
     let at = LOOKS_AT.iter().find(named).filter(|_| level != Some(1));
     at.or_else(|| LOOKS.iter().find(named))
@@ -345,7 +345,7 @@ pub(crate) static LOOKS: [Clip; 4] = [
 /// or to say something: no head nod and no turn, which are other moves. At
 /// most 120 counts a second, against the pose's 300. Not one of [`ALL`]:
 /// only asked by name.
-pub(crate) static LEAN: Clip = Clip {
+pub static LEAN: Clip = Clip {
     name: "lean",
     step_ms: 100,
     frames: &lean(),

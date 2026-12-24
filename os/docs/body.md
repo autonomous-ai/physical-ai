@@ -5230,7 +5230,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 | `peek` | the base 70 counts (about 6°) toward a side and the head 25 up, out over 0.3 s, held 0.2 s, back over 0.35 s | one side, then the other |
 | `tilt` | the head's roll 60 counts and 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn; on a unit whose roll reach is 1 count (the product's) only the lift shows |
 | `perk_up` | the head 90 counts up, out over 0.4 s, held 0.6 s, back over 0.5 s | |
-| `bob` | two dips of the head, 35 counts, 0.3 s each | |
+| `bob` | two dips of the head, 52 counts, 0.4 s each | 35 until 24 Dec: less than the head's servos follow every time |
 
 - **The head and the base only.** The arm isn't asked to move, so a curious move never leans the lamp. Each is eased (smoothstep) at both ends.
 - **`level`, 1 to 5, sizes and paces it** the way the energy level does a built-in clip (`energy::TABLE`'s `clip_size` and `clip_pace`, #8153): level 5 is 1.6 times its size and 1.5 times as quick. No `level` means level 1. A `level` outside 1 to 5 is refused by the request's check.

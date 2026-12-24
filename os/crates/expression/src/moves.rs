@@ -7,6 +7,11 @@
 //! wasn't the last one played, so it is not the same twice running; of the head's few moves, the
 //! nearest, taking turns with one that is as near.
 //!
+//! A head's move is as lively as the feeling has energy, on the body's own scale of 1 to 5: a happy
+//! `perk_up` goes higher and quicker than a calm one, and a fright looks away faster than shyness.
+//! As drawn, at 1, the bright ones were too small to be seen (Pipeline's readers on #12872). A gesture
+//! of v1's plays whole, as recorded.
+//!
 //! It is asked of `pai-act` as every move is, at the lowest rank there is: whatever a person, the
 //! talker or the stream asks of the body goes before it. Once for each feeling, as the head first
 //! may show it. One that had begun before this program did has had its move.
@@ -20,16 +25,23 @@ pub struct Moves {
     played: Option<&'static str>,
 }
 
+/// How lively the body plays a move of a feeling with that energy: all of the one scale on all of
+/// the other.
+fn liveliness(energy: f32) -> u8 {
+    1 + (energy.clamp(0.0, 1.0) * 4.0).round() as u8
+}
+
 impl Moves {
     /// The move to ask at `now_us`, if one is due. `may`: the head may begin to show the
     /// feeling (`glow::May::begin`).
     pub fn step(&mut self, now_us: u64, felt: Option<&Felt>, may: bool) -> Option<ActRequest> {
         let from_us = *self.from_us.get_or_insert(now_us);
         let felt = felt?;
+        let dials = felt.dials();
         let near = match felt.strength {
             FeltStrength::Small => return None,
-            FeltStrength::Medium => crate::gesture::nearest_of_the_head(felt.dials()),
-            FeltStrength::Big => crate::gesture::nearest(felt.dials()),
+            FeltStrength::Medium => crate::gesture::nearest_of_the_head(dials),
+            FeltStrength::Big => crate::gesture::nearest(dials),
         };
         let since_us = felt.since_us.filter(|since| *since >= from_us)?;
         if !may || self.since_us == Some(since_us) {
@@ -39,6 +51,10 @@ impl Moves {
         let other = near.iter().find(|gesture| Some(**gesture) != self.played);
         let gesture = *other.or(near.first())?;
         self.played = Some(gesture);
+        // Only these have more than one size: a look has its own, and a gesture plays as recorded.
+        let args = pai_body::curious::NAMES
+            .contains(&gesture)
+            .then(|| ("level".to_owned(), liveliness(dials.energy).into()));
         Some(ActRequest {
             id: format!("feeling-{since_us}"),
             at_us: now_us,
@@ -48,7 +64,7 @@ impl Moves {
             action: StepAction {
                 kind: ActionKind::Body,
                 what: gesture.to_owned(),
-                args: Default::default(),
+                args: args.into_iter().collect(),
                 answers: None,
             },
             when: None,
@@ -135,6 +151,42 @@ mod tests {
             })
             .collect();
         assert!(played.windows(2).all(|two| two[0] != two[1]), "{played:?}");
+    }
+
+    /// As the body will play them. Whoever watches has to see it: the readers of the films saw moves
+    /// of 11 degrees and more, and not those of 3 to 6 (#12872).
+    #[test]
+    fn a_heads_move_is_as_lively_as_the_feeling() {
+        let farthest = |kind: FeltKind| {
+            let mut moves = Moves::default();
+            moves.step(S, None, true);
+            let felt = felt(kind, FeltStrength::Medium, 2 * S);
+            let action = moves.step(2 * S, Some(&felt), true).unwrap().action;
+            let level = action
+                .args
+                .get("level")
+                .map(|level| level.as_u64().unwrap() as u8);
+            let clip = pai_body::clips::look(&action.what, level)
+                .or_else(|| (action.what == "lean").then_some(&pai_body::clips::LEAN))
+                .or_else(|| pai_body::curious::played(&action.what, level?))
+                .unwrap();
+            let counts = clip.frames.iter().flatten().map(|to| to.unsigned_abs());
+            let degrees = f32::from(counts.max().unwrap()) * 360.0 / 4_096.0;
+            let lasts = clip.duration_us() as f32 / 1e6;
+            eprintln!(
+                "{kind:?}: {} at {level:?}, {degrees:.1} degrees, {lasts:.1} s",
+                action.what
+            );
+            degrees
+        };
+        for (kind, name) in FeltKind::NAMED {
+            let least = crate::feeling::SEEN.to_degrees() as f32;
+            assert!(
+                farthest(kind) > least,
+                "{name}: the head's servos don't follow it"
+            );
+        }
+        assert!(farthest(FeltKind::Happy) > 1.5 * farthest(FeltKind::Amused));
     }
 
     /// Begun while the lamp speaks or is held, it waits for the head; begun before this program

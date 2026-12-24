@@ -46,8 +46,8 @@ const DRAWN: [(&str, f32, f32); 17] = [
 /// shyness.
 const OF_THE_HEAD: [(&str, [f32; 3]); 11] = [
     ("perk_up", [1.0, 1.0, 1.0]),
-    ("peek", [0.5, 1.0, 1.0]),
-    ("lean", [0.25, 1.0, 1.0]),
+    ("peek", [0.75, 1.0, 1.0]),
+    ("lean", [0.5, 1.0, 1.0]),
     ("bob", [0.75, 1.0, 0.0]),
     ("tilt", [0.5, 0.0, 0.0]),
     ("look_down", [0.0, -1.0, 0.0]),
@@ -198,7 +198,7 @@ mod tests {
     fn the_designs_feelings_find_a_move_of_the_head() {
         use pai_msgs::FeltKind as Kind;
         for (kind, moves) in [
-            (Kind::Curious, &["peek"][..]),
+            (Kind::Curious, &["lean"][..]),
             (Kind::Happy, &["perk_up"]),
             (Kind::Excited, &["perk_up"]),
             (Kind::Amused, &["bob"]),
