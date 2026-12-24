@@ -889,6 +889,7 @@ fn pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face
             // The stronger claim wins: the lean is cut by the turn, which goes on.
             None => {
                 assert_eq!(stream.by.as_deref(), Some("mind"), "{summary:?}");
+                assert_eq!(stream.by_ask.as_deref(), Some("turn"), "{summary:?}");
                 assert_ne!(turn.outcome, Went::Dropped, "{summary:?}");
             }
             Some((outcome, why)) => {
@@ -901,6 +902,7 @@ fn pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face
                 } else {
                     // A tie keeps the holder: the turn never began, and says who held it.
                     assert_eq!(turn.by.as_deref(), Some("mind"), "{summary:?}");
+                    assert_eq!(turn.by_ask.as_deref(), Some("stream"), "{summary:?}");
                 }
             }
         }
@@ -1961,6 +1963,12 @@ fn after_a_turn(
     assert_eq!(report.stop, Stop::Cancelled);
     let mut ends: Vec<_> = (0..2)
         .map(|_| f.next())
+        .inspect(|end| {
+            // One that lost to the other says which ask that was.
+            let lost = [Some("replaced"), Some(Request::PLAYING)].contains(&end.why.as_deref());
+            let other = if end.ask == "dance" { "next" } else { "dance" };
+            assert_eq!(end.by_ask.as_deref(), lost.then_some(other), "{end:?}");
+        })
         .map(|end| (end.ask, end.outcome, end.why))
         .collect();
     ends.sort_by(|a, b| a.0.cmp(&b.0));

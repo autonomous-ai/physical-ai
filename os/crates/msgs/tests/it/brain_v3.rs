@@ -299,6 +299,28 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         ..read.clone()
     };
     assert_eq!(outranked.check(), Ok(()));
+    // `by_ask` is that one's ask, left out where there is none.
+    assert!(
+        serde_json::to_value(&outranked)
+            .unwrap()
+            .get("by_ask")
+            .is_none()
+    );
+    let by_ask = |id: &str, by: Option<&str>| RobotOutcome {
+        by: by.map(Into::into),
+        by_ask: Some(id.into()),
+        ..outranked.clone()
+    };
+    assert_eq!(by_ask("a1", Some("mind")).check(), Ok(()));
+    assert!(by_ask("a1", None).check().is_err(), "an ask of nobody's");
+    assert!(
+        by_ask(&outranked.ask, Some("mind")).check().is_err(),
+        "its own"
+    );
+    assert!(
+        by_ask("the red one", Some("mind")).check().is_err(),
+        "words"
+    );
     assert_eq!(RobotOutcome::declaration().kind, Kind::Event);
     declared("robot/outcome", RobotOutcome::declaration());
 }
