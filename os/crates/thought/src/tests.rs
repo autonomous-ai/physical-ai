@@ -2642,6 +2642,54 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
     assert!(!words.contains("your act"), "{words}");
 }
 
+/// What was done together with other lamps ends in one line, which says it was meant to; an act of the
+/// plan that failed, and one of no plan, are told as any act.
+#[tokio::test]
+async fn a_shared_lights_end_is_told_once_and_as_meant() {
+    use crate::stream::Did;
+    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let did = |ask: &str, what: &str, went: &str| Did {
+        at_us: 1_000_000,
+        ask: ask.into(),
+        what: what.into(),
+        went: went.into(),
+    };
+    let over: pai_msgs::Happened = serde_json::from_value(json!({
+        "n": 3, "kind": "lamps_plan", "at_us": 1_000_001, "since_us": 1_000_001,
+        "plan": {"code": "ab12", "ask": "a-1", "at_us": 1_000_001, "by": "lamp-1a2b",
+            "with": ["lamp-1a2b"], "index": 1, "of": 2, "start_us": 500_000, "state": "over",
+            "actions": [{"kind": "light", "what": "warm"}]},
+    }))
+    .unwrap();
+    let fresh = Fresh {
+        did: vec![
+            did("ab12-light", "light.warm", "did"),
+            did("cd34-light", "light.blue", "did"),
+            did("ab12-move", "move.nod", "cut"),
+        ],
+        lamps: vec![over],
+        ..Fresh::default()
+    };
+    stream.poll(2_000_000, &awake(), fresh);
+    until_said(&mut stream, 3_000_000, &awake()).await;
+    let words = model.asked()[0].words.clone();
+    let told: Vec<&str> = (words.lines())
+        .filter_map(|line| line.split_once("ago, "))
+        .map(|(_, what)| what)
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "your act: light.blue (did)",
+            "your act: move.nod (cut)",
+            "over, done as agreed: the light warm together with lamp-1a2b; the light ended as it was \
+             meant to",
+        ],
+        "{words}"
+    );
+}
+
 /// What the world said is new once, and stays among what has happened: a knock is still known when
 /// its step is over. What only says that somebody talks isn't kept: the line itself is.
 #[tokio::test]
@@ -2840,6 +2888,22 @@ fn the_moment_says_what_the_light_shows_whose_it_is_and_since_when() {
     assert_eq!(seen.now.words(now), told);
     assert!(!seen.picture.contains("light"), "{}", seen.picture);
     assert_eq!(Now::of(&json!({"self": {}})).words(now), "");
+    // One it does together with other lamps is told as that, by the plan it is of.
+    let mut shared = world;
+    shared["self"]["light"]["ask"] = json!("ab12-light");
+    shared["happened"] = json!({"n": 1, "entries": [{
+        "n": 1, "kind": "lamps_plan", "at_us": 1, "since_us": 1,
+        "plan": {"code": "ab12", "ask": "a-1", "at_us": 1, "by": "lamp-1a2b", "with": ["lamp-1a2b"],
+            "index": 1, "of": 2, "start_us": 1, "state": "agreed",
+            "actions": [{"kind": "light", "what": "warm"}]},
+    }]});
+    assert_eq!(
+        Now::of(&shared).words(now),
+        told.replace(
+            "the light you asked for",
+            "the light you do together with lamp-1a2b"
+        )
+    );
 }
 
 /// A moment shows only pictures of now: the newest alone when nothing changes, the last ten when

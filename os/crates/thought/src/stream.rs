@@ -199,6 +199,8 @@ pub struct Now {
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
     /// for the one it already has.
     pub light: Option<pai_msgs::WorldLight>,
+    /// With which lamps it does that light, when it is one done together.
+    pub light_with: Option<String>,
     /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
     pub waiting: Vec<Waiting>,
 }
@@ -283,6 +285,8 @@ impl Now {
             posture,
             sits: world["signals"]["sits_since_us"].as_u64(),
             hand,
+            light_with: pai_mind::light_of(world)
+                .and_then(|light| pai_mind::lamps::light_with(world, &light)),
             light: pai_mind::light_of(world),
             waiting: Vec::new(),
         }
@@ -364,7 +368,11 @@ impl Now {
             ));
         }
         if let Some(light) = &self.light {
-            text.push_str(&pai_mind::light_now(light, now_us));
+            text.push_str(&pai_mind::light_now(
+                light,
+                self.light_with.as_deref(),
+                now_us,
+            ));
             text.push('\n');
         }
         if !self.doing.is_empty() {
@@ -1673,6 +1681,21 @@ impl Stream {
             let what = learned.what.replace('_', " ");
             format!("they: {what}, {soon:.1} s after")
         };
+        // An act of a plan told here as over, with what it was: one ending, one line.
+        let in_plan = |act: &Act| {
+            act.did.went == "did"
+                && self
+                    .past
+                    .iter()
+                    .filter(within)
+                    .any(|past| match &past.what {
+                        What::Lamps(entry) => entry.plan.as_ref().is_some_and(|plan| {
+                            plan.state == pai_msgs::LampsPlanState::Over
+                                && pai_mind::lamps::of_plan(&act.did.ask, &plan.code)
+                        }),
+                        _ => false,
+                    })
+        };
         let mut all: Vec<(bool, Line)> = Vec::new();
         for past in self.past.iter().filter(within) {
             let mut news = past.is_news();
@@ -1699,6 +1722,7 @@ impl Stream {
                 }
                 // What people did after an act is told with it, or on a line of its own when it came
                 // after the act was told.
+                What::Act(act) if in_plan(act) => continue,
                 What::Act(act) => {
                     let mut told = act.line(past.at_us);
                     for learned in self.past.iter().filter(within) {
@@ -1716,7 +1740,7 @@ impl Stream {
                         What::Act(act) if act.did.ask == learned.after => Some((past, act)),
                         _ => None,
                     });
-                    if act.is_some_and(|(past, _)| within(&past)) {
+                    if act.is_some_and(|(past, act)| within(&past) && !in_plan(act)) {
                         continue;
                     }
                     let its =
