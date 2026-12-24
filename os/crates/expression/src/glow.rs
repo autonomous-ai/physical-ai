@@ -110,6 +110,8 @@ pub(crate) fn ask(
         },
         when: None,
         drawn: None,
+        piece: None,
+        work: None,
     }
 }
 
