@@ -211,7 +211,8 @@ struct ScriptListener {
     flushed: Arc<AtomicUsize>,
     said: Vec<String>,
     said_finals: Vec<bool>,
-    listened_to: Vec<net::Listened>,
+    listened_to: Mutex<VecDeque<net::Listened>>,
+    listened: Mutex<Option<mpsc::UnboundedSender<net::Listened>>>,
     full: Option<Arc<AtomicBool>>,
     own: Arc<AtomicUsize>,
 }
@@ -235,9 +236,7 @@ impl Listener for ScriptListener {
     }
     fn listened(&mut self) -> Option<mpsc::UnboundedReceiver<net::Listened>> {
         let (results, listened) = mpsc::unbounded_channel();
-        for each in std::mem::take(&mut self.listened_to) {
-            let _ = results.send(each);
-        }
+        *self.listened.lock().unwrap() = Some(results);
         Some(listened)
     }
     fn flush(&self) -> net::Result<()> {
@@ -264,6 +263,14 @@ impl Listener for ScriptListener {
             recording.lock().unwrap().extend_from_slice(samples);
         }
         self.samples.fetch_add(samples.len(), Ordering::Relaxed);
+        // A result comes only once the sound it is about was sent.
+        let sent = sent as f64 / f64::from(pai_audio::CAPTURE_RATE);
+        let mut waiting = self.listened_to.lock().unwrap();
+        while let Some(result) = waiting.pop_front_if(|result| result.through <= sent) {
+            if let Some(results) = &*self.listened.lock().unwrap() {
+                let _ = results.send(result);
+            }
+        }
         Ok(())
     }
     fn finish(self: Box<Self>, _request: u64) -> BoxFuture<'static, net::Result<String>> {
@@ -378,12 +385,15 @@ impl Services for Script {
                     .unwrap()
                     .pop_front()
                     .unwrap_or_default(),
-                listened_to: self
-                    .listened_to
-                    .lock()
-                    .unwrap()
-                    .pop_front()
-                    .unwrap_or_default(),
+                listened_to: Mutex::new(
+                    self.listened_to
+                        .lock()
+                        .unwrap()
+                        .pop_front()
+                        .unwrap_or_default()
+                        .into(),
+                ),
+                listened: Mutex::default(),
                 full: (earlier > 0).then(|| self.later_queues_full.clone()),
                 own,
             }) as Box<dyn Listener>),

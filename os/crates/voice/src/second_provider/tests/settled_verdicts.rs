@@ -403,7 +403,11 @@ async fn a_called_line_is_answered_over_a_sound_with_no_words_of_its_own() {
         long_line(&mut engine, base).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         engine.submit(start(base + 1));
-        engine.submit(audio(base + 1, 1));
+        // Half a second of its own, so all of `results` is about sound sent.
+        for sequence in 1..=50 {
+            engine.submit(audio(base + 1, sequence));
+            tokio::task::yield_now().await;
+        }
         let mut ready = false;
         while let Ok(event) = tokio::time::timeout(Duration::from_secs(5), engine.next()).await {
             if let ProviderOutput::AnswerReady {
