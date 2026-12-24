@@ -2423,8 +2423,8 @@ def scene_thought_reply(messages, report, args, requests, over=False):
     if not need(report, lines, "the-reply", "his line"):
         return
     reply = lines[0]
-    first = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice"
-             and (words_began(messages, m) or reply.at_us) < reply.at_us]
+    # From the voice's state, not a line's outcome: one that ends as the answer begins is timed from the answer.
+    first = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us < reply.at_us]
     if not need(report, first, "lamp-spoke-first", "a line of the lamp's spoken before his"):
         return
     speaking = [m for m in on(messages, "voice/state") if m.at_us <= reply.at_us]
