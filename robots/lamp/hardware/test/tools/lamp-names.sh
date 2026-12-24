@@ -6,7 +6,7 @@
 # KIND  old    lampOS up to 21233: units lamp-*, /etc/lampOS
 #       moved  the renamed lampOS (23970 and later), come to by an update: units pai-*, /etc/pai. The old unit names are
 #              aliases there and the old paths links, which only this kind has: nothing in the kit goes by them
-#       born   the renamed lampOS from a card: the new names only
+#       born   the renamed lampOS with the new names only: from a card, or once lampOS has taken the old ones away
 #       mixed  both targets are units, as on a lamp put back by hand. lampOS's own updater takes no build there, and the kit
 #              stops: status 1, with the old names set
 # It is the updater's own test (migration/admission.rs, ordinary): pai.target a unit file, lampos.target nothing or the
@@ -14,7 +14,7 @@
 # while the kit waits for an update under way (lamp-updates.sh).
 #
 # Not here, because they keep their names on every lamp: the updater (lamp-update, /var/lib/lampos-update, /opt/lampOS/update,
-# /etc/lampOS/update), the lamp itself (lamp-1a2b, also its hotspot) and the kit's own (/var/lib/lamp-test, lamp-amp-auto,
+# /etc/lampOS/update), the lamp itself (lamp-ID, also its hotspot) and the kit's own (/var/lib/lamp-test, lamp-amp-auto,
 # lamp-fan).
 #
 # LAMP_ROOT is a folder standing for / (a test's), LAMP_UNITS one standing for /etc/systemd/system.

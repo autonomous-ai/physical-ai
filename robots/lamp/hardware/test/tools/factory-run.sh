@@ -355,11 +355,11 @@ fi
 grep -q /opt/pai/ "$HOME_DIR/steps.sh" && steps_for=pai || steps_for=lamp
 [[ $steps_for == "$PRE" ]] || { body_may_start; fail "steps.sh is for lampOS's $([[ $PRE == pai ]] && echo "old names, and this lamp has the renamed lampOS" || echo "new names, and this lamp has the old ones"): start the run again (bench/frun.sh takes the lamp's own; STEPS=<file> another)"; }
 stage=run
-# On the renamed lampOS the record says so, and by which way it came to it. lamp-guard.sh asks for it: a PASS from before a
-# lamp renamed itself is not one for the lamp it is now.
+# On the renamed lampOS the record says so, and whether the old names are still there as links. lamp-guard.sh asks for it: a
+# PASS from before a lamp renamed itself is not one for the lamp it is now.
 case $MODE$KIND in
   unsetmoved) rec "LAMPOS_NAMES=moved: the renamed lampOS (pai-*, /etc/pai), come to by an update; the old names are links there" ;;
-  unsetborn) rec "LAMPOS_NAMES=born: the renamed lampOS (pai-*, /etc/pai), from its card; no old names" ;;
+  unsetborn) rec "LAMPOS_NAMES=born: the renamed lampOS (pai-*, /etc/pai), with no old names on it" ;;
 esac
 
 if [[ $MODE == selftest ]]; then
