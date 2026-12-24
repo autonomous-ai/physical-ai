@@ -296,23 +296,30 @@ pub const AGENT_URL_ENV: &str = "PAI_SECOND_AGENT_URL";
 /// the one way the voice reaches the mind. The loopback chat door it used
 /// before `mind/hear` is gone, so no other address is taken.
 pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
+/// The address of a mind that hears lines on the bus itself and answers in
+/// `voice/say`'s pieces (contract 0.153): the voice asks it for nothing.
+pub const TALKS_ON_THE_BUS: &str = "bus:voice/say";
 
-/// Where the agent is: the mind on the bus, the only address taken. Checked
+/// Where the agent is: the mind on the bus, by one of two ways. Checked
 /// as a literal, so no alias or normalisation can change where spoken words go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum AgentUrl {
     /// [`MIND_ON_THE_BUS`].
     Mind,
+    /// [`TALKS_ON_THE_BUS`].
+    Talks,
 }
 
 impl AgentUrl {
     fn parse(value: &str) -> io::Result<Self> {
-        if value == MIND_ON_THE_BUS {
-            return Ok(Self::Mind);
+        match value {
+            MIND_ON_THE_BUS => return Ok(Self::Mind),
+            TALKS_ON_THE_BUS => return Ok(Self::Talks),
+            _ => {}
         }
         Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "expected bus:mind/hear (the loopback chat door is gone)",
+            "expected bus:mind/hear or bus:voice/say (the loopback chat door is gone)",
         ))
     }
 }
@@ -1644,6 +1651,8 @@ mod tests {
         assert!(read("").unwrap().agent_url.is_none());
         let mind = read(MIND_ON_THE_BUS).unwrap().agent_url;
         assert_eq!(mind, Some(AgentUrl::Mind));
+        let talks = read(TALKS_ON_THE_BUS).unwrap().agent_url;
+        assert_eq!(talks, Some(AgentUrl::Talks));
         // The loopback chat door is gone: its addresses are refused like any other.
         for url in [
             "http://127.0.0.1:8765/v1",

@@ -747,37 +747,30 @@ fn answer_lines(
     // How much of it was heard, if a person cut it.
     let mut tell = |of: &str, words: &str, marks: &[WordMark]| -> Option<u32> {
         request += 1;
-        let begun = Speech {
-            text: words.to_owned(),
-            finished: true,
-            locale: None,
-            request: Some(request),
-        };
-        // Told on `voice/said` as the words begin, as the real voice tells them.
-        let mut begun_us = bus.now().monotonic_us;
-        let (speech, begins) = std::sync::mpsc::channel::<PhraseCue>();
-        let spoken = std::thread::scope(|scope| {
-            if !marks.is_empty() {
-                scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases));
+        let spoken = |on_begun: &mut dyn FnMut()| match say(say_socket, words, on_begun) {
+            Ok(outcome) => outcome == "spoken",
+            Err(error) => {
+                eprintln!("pai-sim: the voice's answer was not said ({error})");
+                false
             }
-            let on_begun = || {
-                begun_us = bus.now().monotonic_us;
-                let _ = said.publish_json(begun_us, &begun);
-                let _ = speech.send(PhraseCue::Begun(begun_us));
-            };
-            let spoken = match say(say_socket, words, on_begun) {
-                Ok(outcome) => outcome == "spoken",
-                Err(error) => {
-                    eprintln!("pai-sim: the voice's answer was not said ({error})");
-                    false
-                }
-            };
-            let _ = speech.send(PhraseCue::Over(spoken));
-            spoken
-        });
-        let now_us = bus.now().monotonic_us;
-        let _ = lines.publish_json(now_us, &reply_line(of, words, request, !spoken));
-        (!spoken).then(|| heard_of(words, now_us.saturating_sub(begun_us)))
+        };
+        let answer = Said {
+            of,
+            words,
+            marks,
+            request,
+            ask: None,
+        };
+        let told = Told {
+            bus,
+            said: &mut *said,
+            lines: &mut |at_us, line| {
+                let _ = lines.publish_json(at_us, line);
+            },
+            phrases: &mut *phrases,
+        };
+        let (whole, heard) = say_answer(told, &answer, spoken);
+        (!whole).then_some(heard)
     };
     for (n, line, was) in handed {
         // As in the real voice, a newer line or a stop takes the place of an answer not yet begun: none of it is said.
@@ -836,6 +829,82 @@ fn answer_lines(
     }
 }
 
+/// An answer about to be said: the line it is of, its words, trimmed, its marks in them, its request number, and the ask that
+/// says it, for a talk on `voice/say`.
+pub(crate) struct Said<'a> {
+    pub of: &'a str,
+    pub words: &'a str,
+    pub marks: &'a [WordMark],
+    pub request: u64,
+    pub ask: Option<&'a str>,
+}
+
+/// Where the voice tells an answer.
+pub(crate) struct Told<'a> {
+    pub bus: &'a Bus,
+    pub said: &'a mut pai_bus::Publisher,
+    pub lines: &'a mut dyn FnMut(u64, &SaidLine),
+    pub phrases: &'a mut pai_bus::Publisher,
+}
+
+/// Says `answer` by `speak`, which calls what it is given as the sound begins and gives whether it was spoken to its end: its
+/// words are told as they begin, its phrases as they play and its reply line as it is over. Gives whether it was said whole, and
+/// how many of its characters were heard.
+pub(crate) fn say_answer(
+    told: Told<'_>,
+    answer: &Said<'_>,
+    speak: impl FnOnce(&mut dyn FnMut()) -> bool,
+) -> (bool, u32) {
+    let Told {
+        bus,
+        said,
+        lines,
+        phrases,
+    } = told;
+    let &Said {
+        of,
+        words,
+        marks,
+        request,
+        ask,
+    } = answer;
+    let begun = Speech {
+        text: words.to_owned(),
+        finished: true,
+        locale: None,
+        request: Some(request),
+    };
+    // Told on `voice/said` as the words begin, as the real voice tells them.
+    let mut begun_us = bus.now().monotonic_us;
+    let (speech, begins) = std::sync::mpsc::channel::<PhraseCue>();
+    let spoken = std::thread::scope(|scope| {
+        if !marks.is_empty() {
+            scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases));
+        }
+        let mut on_begun = || {
+            begun_us = bus.now().monotonic_us;
+            let _ = said.publish_json(begun_us, &begun);
+            let _ = speech.send(PhraseCue::Begun(begun_us));
+        };
+        let spoken = speak(&mut on_begun);
+        let _ = speech.send(PhraseCue::Over(spoken));
+        spoken
+    });
+    let now_us = bus.now().monotonic_us;
+    let line = SaidLine {
+        ask: ask.map(str::to_owned),
+        ..reply_line(of, words, request, !spoken)
+    };
+    lines(now_us, &line);
+    let heard = if spoken {
+        let said = words.chars().filter(|c| !c.is_whitespace()).count();
+        u32::try_from(said).unwrap_or(u32::MAX)
+    } else {
+        heard_of(words, now_us.saturating_sub(begun_us))
+    };
+    (spoken, heard)
+}
+
 /// What the voice's saying of one answer tells the phrases of it.
 enum PhraseCue {
     /// Its sound began, at this time of the bus.
@@ -850,7 +919,7 @@ fn phrase_after_us(at: u32) -> u64 {
 }
 
 /// `answer`'s marks as they stand in its words with the space around them gone.
-fn marks_of_trimmed(answer: &Answer) -> Vec<WordMark> {
+pub(crate) fn marks_of_trimmed(answer: &Answer) -> Vec<WordMark> {
     let before = answer
         .words
         .chars()
@@ -931,7 +1000,7 @@ pub fn reply_line(of: &str, words: &str, request: u64, cut: bool) -> SaidLine {
 }
 
 /// The mind's answer: its words, the phrases of them a move or a light goes with, and when its first piece came.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answer {
     pub words: String,
     pub marks: Vec<WordMark>,
@@ -1052,7 +1121,7 @@ fn own_id() -> String {
 
 /// Says `text` on the lamp's say socket, as a skill asks the voice, and waits for its outcome (`spoken`, `dropped` ...): the
 /// voice answers `{"event":"begun"}` as the sound begins (`on_begun` is called then, once) and `{"outcome":...}` at its end.
-fn say(socket: &Path, text: &str, mut on_begun: impl FnMut()) -> io::Result<String> {
+fn say(socket: &Path, text: &str, on_begun: &mut dyn FnMut()) -> io::Result<String> {
     let mut stream = UnixStream::connect(socket)?;
     writeln!(stream, "{}", json!({"text": text, "skill": "mind"}))?;
     stream.set_read_timeout(Some(Duration::from_secs(60)))?;
