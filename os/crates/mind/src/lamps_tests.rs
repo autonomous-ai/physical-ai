@@ -1,0 +1,221 @@
+use super::*;
+use pai_msgs::{LampsHeard, LampsInvited, WorldEventKind};
+
+fn entry(n: u64, kind: WorldEventKind) -> Happened {
+    serde_json::from_value(
+        json!({"n": n, "kind": kind, "at_us": n * 1_000_000, "since_us": n * 1_000_000}),
+    )
+    .unwrap()
+}
+
+fn heard(n: u64, to: Option<&str>, mine: bool, in_a_row: u32) -> Happened {
+    Happened {
+        lamp: Some(LampsHeard {
+            id: "m1".into(),
+            from: "lamp-ee17".into(),
+            to: to.map(str::to_owned),
+            mine,
+            text: "say \"hi\"".into(),
+            in_a_row,
+            at_us: n * 1_000_000,
+        }),
+        ..entry(n, WorldEventKind::LampSaid)
+    }
+}
+
+fn wiggle() -> Vec<LampsAct> {
+    vec![LampsAct {
+        kind: LampsActKind::Body,
+        what: "happy_wiggle".into(),
+        args: Default::default(),
+    }]
+}
+
+fn invited(n: u64, can: bool) -> Happened {
+    Happened {
+        invited: Some(LampsInvited {
+            code: "ab12".into(),
+            from: "lamp-ee17".into(),
+            mine: true,
+            actions: wiggle(),
+            start_us: 20_000_000,
+            can,
+            why_not: (!can).then(|| "clock_not_set".into()),
+            at_us: n * 1_000_000,
+        }),
+        ..entry(n, WorldEventKind::LampInvited)
+    }
+}
+
+fn plan(n: u64, state: LampsPlanState) -> Happened {
+    Happened {
+        plan: Some(LampsPlan {
+            code: "ab12".into(),
+            ask: "a-1".into(),
+            at_us: n * 1_000_000,
+            by: "lamp-ee17".into(),
+            with: vec!["lamp-ee17".into()],
+            index: 1,
+            of: 2,
+            actions: wiggle(),
+            start_us: 20_000_000,
+            state,
+            why: (state == LampsPlanState::Off).then(|| "a_person_stopped_it".into()),
+        }),
+        ..entry(n, WorldEventKind::LampsPlan)
+    }
+}
+
+fn list(entries: Vec<Happened>) -> WorldHappened {
+    WorldHappened {
+        picture: None,
+        n: entries.last().map_or(0, |last| last.n),
+        entries,
+    }
+}
+
+#[test]
+fn a_lamps_words_are_told_as_a_lamps() {
+    assert_eq!(
+        told(&heard(1, Some("lamp-75c9"), true, 4)).unwrap(),
+        "lamp-ee17 (another lamp, not a person) said to you: \"say 'hi'\"; the 4th message between lamps \
+         in a row, no person has spoken since"
+    );
+    assert_eq!(
+        told(&heard(1, None, true, 1)).unwrap(),
+        "lamp-ee17 (another lamp, not a person) said to every lamp here: \"say 'hi'\""
+    );
+    assert!(
+        told(&heard(1, Some("lamp-a"), false, 1))
+            .unwrap()
+            .contains("said to lamp-a:")
+    );
+    assert_eq!(told(&entry(1, WorldEventKind::Touch)), None);
+    assert_eq!(
+        [1, 2, 3, 11, 22].map(nth),
+        ["1st", "2nd", "3rd", "11th", "22nd"]
+    );
+}
+
+#[test]
+fn an_invitation_waits_until_it_is_answered_agreed_or_begun() {
+    let open = list(vec![invited(8, true)]);
+    assert_eq!(
+        now(&open, 12_500_000),
+        ["lamp-ee17 waits for your answer: happy wiggle together, code ab12, begins in 8 s."]
+    );
+    assert!(now(&open, 20_000_000).is_empty());
+    assert!(
+        now(&list(vec![invited(8, false)]), 9_000_000)[0]
+            .ends_with("begins in 11 s; you can't join: clock not set.")
+    );
+    let mut answered = entry(9, WorldEventKind::Outcome);
+    answered.went =
+        serde_json::from_value(json!({"who": "lamps", "what": "decline.ab12", "outcome": "did"}))
+            .unwrap();
+    assert!(now(&list(vec![invited(8, true), answered]), 10_000_000).is_empty());
+    let agreed = list(vec![invited(8, true), plan(9, LampsPlanState::Agreed)]);
+    assert_eq!(
+        now(&agreed, 15_000_000),
+        ["You begin happy wiggle together with lamp-ee17 in 5 s, by itself (code ab12)."]
+    );
+    let off = list(vec![
+        invited(8, true),
+        plan(9, LampsPlanState::Agreed),
+        plan(10, LampsPlanState::Off),
+    ]);
+    assert!(now(&off, 15_000_000).is_empty());
+    assert_eq!(
+        told(&off.entries[2]).unwrap(),
+        "called off: happy wiggle together with lamp-ee17 (code ab12): a person stopped it"
+    );
+    assert!(
+        told(&invited(8, false))
+            .unwrap()
+            .ends_with("you can't: clock not set")
+    );
+}
+
+#[test]
+fn the_talker_is_told_of_lamps_only_when_there_are_some() {
+    assert_eq!(note(None, 1), "");
+    let quiet = json!({"happened": list(vec![entry(1, WorldEventKind::Touch)])});
+    assert_eq!(note(Some(&quiet), 1), "");
+    let world = json!({"happened": list(vec![heard(7, None, true, 1), invited(8, true)])});
+    let said = note(Some(&world), 10_000_000);
+    assert!(
+        said.contains("- 3 s ago, lamp-ee17 (another lamp"),
+        "{said}"
+    );
+    assert!(said.ends_with("begins in 10 s."), "{said}");
+}
+
+#[test]
+fn a_call_becomes_one_act_or_a_code() {
+    let call = |name: &str, args: Value| Call {
+        id: "c".into(),
+        name: name.into(),
+        args,
+    };
+    let told = called(&call(TELL, json!({"text": " Lunch! ", "to": "lamp-ee17"}))).unwrap();
+    assert_eq!(
+        (told.what.as_str(), &told.args["do"], &told.args["to"]),
+        ("Lunch!", &json!("tell"), &json!("lamp-ee17"))
+    );
+    let asked = called(&call(
+        TOGETHER,
+        json!({"do": "invite", "move": "nod", "light": "warm", "to": ""}),
+    ))
+    .unwrap();
+    assert_eq!(
+        (asked.what.as_str(), &asked.args["light"]),
+        ("nod", &json!({"what": "warm"}))
+    );
+    assert!(!asked.args.contains_key("to"));
+    let joined = called(&call(TOGETHER, json!({"do": "join", "code": "ab12"}))).unwrap();
+    assert_eq!(
+        (joined.what.as_str(), &joined.args["do"]),
+        ("ab12", &json!("join"))
+    );
+    for (args, why) in [
+        (json!({"do": "invite", "move": "rm -rf"}), "unknown_move"),
+        (json!({"do": "join"}), "no_code"),
+        (json!({"do": "run", "code": "x"}), "do_what"),
+        (json!({}), "do_what"),
+    ] {
+        assert_eq!(called(&call(TOGETHER, args)), Err(why));
+    }
+    assert_eq!(called(&call(TELL, json!({}))), Err("no_words"));
+}
+
+#[test]
+fn who_has_what_it_sent_is_told_by_name() {
+    let sent = |more: Value| {
+        let mut said = json!({"id": "a-1", "got": [], "others": [], "at_us": 1});
+        said.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        told(&Happened {
+            sent: serde_json::from_value(said).unwrap(),
+            ..entry(1, WorldEventKind::LampsSent)
+        })
+        .unwrap()
+    };
+    let told = |rest: &str| format!("what you sent the lamps: {rest}");
+    assert_eq!(
+        sent(json!({"got": ["lamp-a", "lamp-b"]})),
+        told("lamp-a, lamp-b has it")
+    );
+    assert_eq!(
+        sent(json!({"others": ["lamp-c"]})),
+        told("no lamp has it; heard lately: lamp-c")
+    );
+    let no = json!({"joined": ["lamp-a"], "declined": [{"name": "lamp-b", "why": "too_late"}], "got": ["lamp-a", "lamp-b"]});
+    assert_eq!(sent(no), told("lamp-a said yes; lamp-b said no: too late"));
+}
+
+#[test]
+fn a_long_text_in_letters_of_many_bytes_is_cut_and_not_refused() {
+    let act = action(TELL_OP, &"đ".repeat(400), None, None);
+    assert!(act.check().is_ok() && act.what.len() == ThoughtStep::TEXT_MOST);
+}

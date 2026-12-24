@@ -10,11 +10,11 @@ use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict, CameraPermit,
     ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, HeadPet, Health,
-    HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot,
-    MemoryForgotOne, MicrophonePrivacy, MindState, MoodState, NameHeard, RoomActivity,
-    RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, StoodUp, StopHeard,
-    SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState,
-    VoiceTurn,
+    HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, LampsHeard, LampsInvited, LampsPlan,
+    LampsSent, Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState,
+    MoodState, NameHeard, RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue,
+    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState,
+    VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -129,10 +129,15 @@ pub enum Input {
     LightDrawn,
     /// Brain v3: `light/state`, the person's own light as the ring keeps it.
     LightState,
+    /// What other lamps say and ask, and what becomes of it, from `pai-lamps` alone.
+    LampSaid,
+    LampInvited,
+    LampsSent,
+    LampsPlan,
 }
 
 impl Input {
-    pub const ALL: [Input; 55] = [
+    pub const ALL: [Input; 59] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -188,6 +193,10 @@ impl Input {
         Input::LightShow,
         Input::LightDrawn,
         Input::LightState,
+        Input::LampSaid,
+        Input::LampInvited,
+        Input::LampsSent,
+        Input::LampsPlan,
     ];
 
     /// The only senders a topic is taken from, when it names them: the
@@ -205,6 +214,11 @@ impl Input {
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
+            Input::LampSaid | Input::LampInvited | Input::LampsSent | Input::LampsPlan
+                if cfg!(target_os = "linux") =>
+            {
+                Some(LampsHeard::WRITERS)
+            }
             _ => None,
         }
     }
@@ -242,6 +256,10 @@ impl Input {
             Input::LightShow => (LightShow::TOPIC, LightShow::TYPE),
             Input::LightDrawn => (LIGHT_DRAWN, Light::TYPE),
             Input::LightState => (Light::TOPICS[1], Light::TYPE),
+            Input::LampSaid => (LampsHeard::TOPIC, LampsHeard::TYPE),
+            Input::LampInvited => (LampsInvited::TOPIC, LampsInvited::TYPE),
+            Input::LampsSent => (LampsSent::TOPIC, LampsSent::TYPE),
+            Input::LampsPlan => (LampsPlan::TOPIC, LampsPlan::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Bodies => (Bodies::TOPIC, Bodies::TYPE),
             Input::Controls => (ControlsState::TOPIC, ControlsState::TYPE),
@@ -520,6 +538,26 @@ pub fn feed(
         }),
         Input::LightDrawn => message.parse::<Light>().map(|v| world.light_drawn(v, at)),
         Input::LightState => message.parse::<Light>().map(|v| world.light_kept(v, at)),
+        Input::LampSaid => message.parse::<LampsHeard>().map(|v| {
+            if v.check().is_ok() {
+                world.lamp_said(v, at);
+            }
+        }),
+        Input::LampInvited => message.parse::<LampsInvited>().map(|v| {
+            if v.check().is_ok() {
+                world.lamp_invited(v, at);
+            }
+        }),
+        Input::LampsSent => message.parse::<LampsSent>().map(|v| {
+            if v.check().is_ok() {
+                world.lamps_sent(v, at);
+            }
+        }),
+        Input::LampsPlan => message.parse::<LampsPlan>().map(|v| {
+            if v.check().is_ok() {
+                world.lamps_plan(v, at);
+            }
+        }),
         Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
         Input::DoingNow => message
             .parse::<HumanDoingNow>()

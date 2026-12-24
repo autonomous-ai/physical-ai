@@ -733,6 +733,7 @@ fn run(args: Args) -> Result<(), String> {
         let (came_in, came) = std::sync::mpsc::channel();
         // The rule's wakes: a fresh conversation on each.
         let mut waking = stream::Waking::default();
+        let mut lamps = pai_thought::lamps::News::default();
         let mut alive_us: Option<u64> = None;
         let mut known = Known { model: stepping, ..Known::default() };
         while !stop.load(Ordering::Relaxed) {
@@ -1044,6 +1045,10 @@ fn run(args: Args) -> Result<(), String> {
                 if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {
                     view.due = pai_thought::day::due(&routines, minute, weekday);
                 }
+            }
+            fresh.lamps = lamps.take(&view.world);
+            if let Some(entry) = fresh.lamps.iter().find(|entry| pai_thought::lamps::for_this_lamp(entry)) {
+                fresh.cause_id = fresh.cause_id.or_else(|| entry.r#ref.clone());
             }
             let said = stream.poll(now, &view, fresh);
             // Before the record, so a line's answer is there when its talk is weighed.
