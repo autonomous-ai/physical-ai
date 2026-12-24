@@ -120,11 +120,13 @@ fn unbase64(text: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// `state` as JSON, without what a replay can't give: the publisher's count and the news.
+/// `state` as JSON, without what a replay can't give: the publisher's count, the news, and since
+/// when it watched.
 fn comparable(mut state: Value) -> Value {
     if let Value::Object(fields) = &mut state {
         fields.remove("seq");
         fields.remove("news");
+        fields.remove("watching_s");
     }
     state
 }

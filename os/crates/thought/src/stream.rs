@@ -1943,6 +1943,8 @@ pub fn picture(world: &Value) -> String {
         "seen",
         // What changed lately, in one line of `pai-world`'s.
         "news",
+        // For how long it has watched: an age that isn't there hasn't happened in that time.
+        "watching_s",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()
