@@ -341,7 +341,13 @@ fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
         .and_then(|message| message.parse::<Online>().ok())
         .and_then(|online| online.online);
     (known.asleep, known.online, known.world) = (asleep, online, world.is_some());
-    stream::view(world.as_ref(), online, Some(asleep))
+    let mut view = stream::view(world.as_ref(), online, Some(asleep));
+    let act = fresh_latest(bus, pai_msgs::ActNow::TOPIC)
+        .and_then(|act| serde_json::from_value::<pai_msgs::ActNow>(act).ok());
+    if let Some(act) = act.filter(|act| act.check().is_ok()) {
+        view.now.chosen(&act);
+    }
+    view
 }
 
 /// This start's mark in every step's id: the boot's id, short, and the wall clock in
