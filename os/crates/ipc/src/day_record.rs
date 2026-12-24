@@ -30,7 +30,7 @@ const HOURS: u64 = 24;
 const QUEUE: usize = 512;
 /// How often the old files are looked at while nothing is written.
 const LOOKS: Duration = Duration::from_secs(60);
-/// The file with the count of forgets the rows have followed.
+/// The file with the mark of the last forget the rows have followed.
 const FORGOT: &str = "forgot";
 
 /// A long text that seldom changes, named by its hash: a row has `{"part": is}` in its place
@@ -112,7 +112,7 @@ struct Row {
 
 enum Job {
     Row(Box<Row>),
-    Forgot { count: u64, epoch: u64 },
+    Forgot { mark: String, epoch: u64 },
 }
 
 /// The day's rows of one program. Clones write to the same files.
@@ -121,8 +121,8 @@ pub struct DayRecord {
     to: SyncSender<Job>,
     lost: Arc<AtomicU64>,
     epoch: Arc<AtomicU64>,
-    /// The count of forgets followed so far.
-    followed: Arc<Mutex<Option<u64>>>,
+    /// The mark of the last forget followed.
+    followed: Arc<Mutex<Option<String>>>,
 }
 
 impl DayRecord {
@@ -155,17 +155,18 @@ impl DayRecord {
         }
     }
 
-    /// Things were forgotten `count` times, ever (`memory/pages`' `forgot`). Another count than the
-    /// one followed takes every row, also when the forget came while this program was down.
-    pub fn forgot(&self, count: u64) {
+    /// The last forget's mark (`memory/pages`' `forgot`), another after each. One that isn't the one
+    /// followed takes every row, also when the forget came while this program was down.
+    pub fn forgot(&self, mark: &str) {
         let mut followed = self.followed.lock().unwrap_or_else(PoisonError::into_inner);
-        if *followed == Some(count) {
+        if followed.as_deref() == Some(mark) {
             return;
         }
-        *followed = Some(count);
+        *followed = Some(mark.to_owned());
         let epoch = self.epoch.fetch_add(1, Ordering::SeqCst) + 1;
         // Waited for, unlike a row: a forget is never let go.
-        let _ = self.to.send(Job::Forgot { count, epoch });
+        let mark = mark.to_owned();
+        let _ = self.to.send(Job::Forgot { mark, epoch });
     }
 
     fn send(&self, job: Job) {
@@ -184,7 +185,7 @@ fn write(mut day: Day, jobs: &Receiver<Job>, lost: &AtomicU64, log: fn(&str)) {
             Ok(Job::Row(row)) => day.add(&row).inspect_err(|_| {
                 lost.fetch_add(1, Ordering::SeqCst);
             }),
-            Ok(Job::Forgot { count, epoch }) => day.forget(count, epoch),
+            Ok(Job::Forgot { mark, epoch }) => day.forget(&mark, epoch),
             Err(RecvTimeoutError::Timeout) => day.let_go(now_ms()),
             Err(RecvTimeoutError::Disconnected) => return,
         };
@@ -226,13 +227,9 @@ impl Day {
         Ok(day)
     }
 
-    /// The count of forgets kept beside the rows. None: never told one, or it can't be read.
-    fn followed(&self) -> Option<u64> {
-        fs::read_to_string(self.dir.join(FORGOT))
-            .ok()?
-            .trim()
-            .parse()
-            .ok()
+    /// The last forget's mark, kept beside the rows. None: never told one, or it can't be read.
+    fn followed(&self) -> Option<String> {
+        fs::read_to_string(self.dir.join(FORGOT)).ok()
     }
 
     fn add(&mut self, row: &Row) -> io::Result<()> {
@@ -342,9 +339,9 @@ impl Day {
         Ok(())
     }
 
-    /// Every row goes, and only then is `count` kept: one that couldn't go is tried again at the
+    /// Every row goes, and only then is its `mark` kept: one that couldn't go is tried again at the
     /// next start.
-    fn forget(&mut self, count: u64, epoch: u64) -> io::Result<()> {
+    fn forget(&mut self, mark: &str, epoch: u64) -> io::Result<()> {
         self.epoch = epoch;
         self.now = None;
         for (_, path) in self.hours()? {
@@ -357,7 +354,7 @@ impl Day {
             .truncate(true)
             .mode(0o600)
             .open(&new)?;
-        file.write_all(count.to_string().as_bytes())?;
+        file.write_all(mark.as_bytes())?;
         file.sync_all()?;
         fs::rename(&new, self.dir.join(FORGOT))
     }
@@ -462,16 +459,16 @@ mod tests {
         );
     }
 
-    /// A forget takes every row and keeps its count. An answer begun before it has no more words
+    /// A forget takes every row and keeps its mark. An answer begun before it has no more words
     /// written, and a care turn never has any; both keep their ids.
     #[test]
     fn a_forget_takes_the_words_of_what_began_before_it() {
         let folder = Folder::new("forget");
         let mut day = Day::open(&folder.0, "talker", u64::MAX).unwrap();
         day.add(&row("d-1", NOON, 0, &[])).unwrap();
-        day.forget(4, 1).unwrap();
+        day.forget("f-4", 1).unwrap();
         assert!(folder.rows().is_empty());
-        assert_eq!(day.followed(), Some(4));
+        assert_eq!(day.followed().as_deref(), Some("f-4"));
         let part = Part::of("the pages");
         day.add(&row("d-1", NOON, 0, &[&part])).unwrap();
         day.add(&row("d-2", NOON, 1, &[])).unwrap();
@@ -535,15 +532,15 @@ mod tests {
     /// Through the thread: what is said once is followed once, and an answer begun before a forget
     /// loses its words there too.
     #[test]
-    fn the_same_count_is_followed_once() {
+    fn the_same_forget_is_followed_once() {
         let folder = Folder::new("thread");
         let record = DayRecord::open(&folder.0, "talker", u64::MAX, |_| {}).unwrap();
-        record.forgot(2);
+        record.forgot("f-2");
         let first = record.about("d-1");
-        record.forgot(2);
+        record.forgot("f-2");
         let words = || json!({"text": "hello"});
         first.row("answered", 1, json!({}), words(), Vec::new());
-        record.forgot(3);
+        record.forgot("f-3");
         first.row("ended", 2, json!({}), words(), Vec::new());
         record
             .about("d-2")
