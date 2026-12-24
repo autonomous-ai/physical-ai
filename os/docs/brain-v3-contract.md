@@ -10,6 +10,8 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 
 ## Topics
 
+`pai-choice` is gone since 24 December 2026 ([choice.md](choice.md)). Where a row below names it as a writer or a caller, `pai-act` has its place; where a row names it as a reader, nobody reads in its stead.
+
 | Name | Kind | Written by | Read by | Shape |
 |---|---|---|---|---|
 | `body/posture` | kept; on change and each second | `pai-posture` | `pai-world`, `pai-stop`, `pai-call` | `{stand: "folded" \| "rising" \| "standing" \| "folding", share: 0..100, aim: {yaw_rad, pitch_rad}, moving: bool, at_us, since_us, asked: {share: 1..100, at_unix_ms} \| null, by_hand: bool}` (0.82) |
