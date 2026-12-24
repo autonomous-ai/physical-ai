@@ -1,6 +1,6 @@
 {
   "model": "lamp-stream",
   "turns": [
-    {"again": true, "first_ms": 300, "every_ms": 10, "say": "seeing: him, holding up a red mug\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: a red mug\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
+    {"again": true, "first_ms": 300, "every_ms": 10, "say": "seeing: him, holding up a red mug\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
   ]
 }

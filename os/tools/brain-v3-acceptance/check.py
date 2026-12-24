@@ -1264,10 +1264,10 @@ def scene_thought_cancel(messages, report, args, requests):
     """A new moment during a step waits for the next one (the PM, 23 Dec 06:50, #12464 c7972389981). The arrival's record
     comes slowly (8 s, "slow record"); a line heard 1 s into it doesn't cut it. That step ends with its whole record, the
     next ask comes only after it, and its moment carries the line. The slow ask is the first that lists the arrival among
-    its events ("- arrived", the script's `when`): a clock's step just before it may already have the arrival in its news."""
+    its events ("- arrived", or since seam 4 "- 0 s ago: arrived": the script's `when`): a clock's step just before it may already have the arrival in its news."""
     steps_well_made(messages, report)
     asks = args.thought_requests or []
-    sent = asks[next((i for i, r in enumerate(asks) if "- arrived" in newest_text(r)), len(asks)):]
+    sent = asks[next((i for i, r in enumerate(asks) if re.search(r"(- |: )arrived", newest_text(r))), len(asks)):]
     if not report.check(len(sent) >= 2, "two-asks", f"the stream asked {len(sent)} time(s) from the arrival's ask on"):
         return
     first, second = sent[0], sent[1]
@@ -2719,6 +2719,13 @@ def scene_seam_asks_end(messages, report, args, requests):
         report.check(not silent, "ends-timers", "both asks of the timer ended: " + ", ".join(
                      str(ends[0].payload.get("outcome")) for _, ends, _ in timers if ends) if not silent
                      else f"no `robot/outcome` for {len(silent)} of {len(timers)} asks of the timer")
+    stops = on(messages, "gate/stop")
+    if need(report, stops, "stopped", "`gate/stop`"):
+        # `body/gesture` says a move was dropped but not why, so `pai-world` kept it as what the lamp does (24 Dec).
+        after = [r for r in args.thought_requests or [] if request_us(r) > stops[0].at_us + 3_000_000]
+        still = [r for r in after if any(re.search(r"doing now:[^\n]*dance", t) for t in texts(r, newest=True))]
+        report.check(bool(after) and not still, "cut-is-over", "no stream's ask in the recording from 3 s after the stop" if not after
+                     else f"{len(still)} of the stream's {len(after)} asks from 3 s after the stop tell it that it still dances")
     lost, more = unended(asked), [m.payload.get("id") for m, ends, _ in asked if len(ends) > 1]
     report.check(not lost and not more, "every-ask-ends", f"each of {len(asked)} asks had one `robot/outcome` of its own"
                  if not lost and not more else f"of {len(asked)} asks " + "; ".join(

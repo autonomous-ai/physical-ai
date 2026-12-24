@@ -556,7 +556,7 @@ def thought_test():
         for k in range(lines):
             r.add(10 + 2 * k, "hearing/line", {"line": f"l{k}", "final": True, "called": None, "start_us": int((9 + 2 * k) * S)})
         times = [5.2] + [5.2 + every_s * (i + 1) for i in range(int(45 / every_s))]
-        asks = [ask(0.5, "say ok."), ask(5.0, "a new moment: arrived")] + [ask(t - 1.0, "a moment") for t in times[1:]]
+        asks = [ask(0.5, "say ok."), ask(5.0, "a new moment, arrived")] + [ask(t - 1.0, "a moment") for t in times[1:]]
         for i, t in enumerate(times if answered else times[:2]):
             step(r, t, f"s{i}", cause="clock")
         r.files = {"thought.jsonl": stream_asked(asks)}
@@ -1544,7 +1544,7 @@ def giver_test():
     expect("seam-one-giver: no pai-act fails", run(giver_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
-def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None):
+def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing new"):
     """The stream's eight asks, each with its turn and its own end but those in `leave`."""
     r = Recording().world(4.0)
     for at, ident, kind, what, turn, code, outcome in (
@@ -1560,11 +1560,16 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None):
             r.add(at + 3, "robot/outcome", {"ask": ident, "cause": ident[:2], "who": "body", "what": what, "outcome": outcome,
                                             "why": None if outcome == "did" else why or code or "unsaid",
                                             "by": by if outcome == "cut" else None, "at_us": int((at + 3) * S), "took_ms": 0})
+    r.add(31.0, "gate/stop", {"id": "voice-stop-1", "by": "said", "at_us": 31 * S})
+    r.files = {"thought.jsonl": stream_asked([ask(28.0, "What you are doing now: dance_jazz (body, for 1 s)."), ask(40.0, told)])}
     return r.add(96.0, "world/state", {"people": [], "self": {}})
 
 
 def ends_test():
-    run = lambda r: r.run("seam-asks-end")
+    run = lambda r: r.run("seam-asks-end", "--thought-asked", "{dir}/thought.jsonl")
+    expect("seam-asks-end: told of the dance after the stop fails",
+           run(ends_scene(told="What you are doing now: dance_jazz (body, for 13 s).")), 1, "FAIL cut-is-over: 1 of the stream's 1 asks")
+    expect("seam-asks-end: told that it was cut passes", run(ends_scene(told="  - 9 s ago: move.dance_jazz (cut)")), 0, "PASS cut-is-over")
     expect("seam-asks-end: passes", run(ends_scene()), 0, "PASS every-ask-ends")
     expect("seam-asks-end: a passed ask never told fails", run(ends_scene(leave=("s1-0",))), 1, "FAIL ends-passed")
     expect("seam-asks-end: it is named", run(ends_scene(leave=("s1-0",))), 1, "these had none: thought's body, passed (busy) 1")
