@@ -1749,6 +1749,18 @@ fn played_within(
     level: Option<u8>,
     limits: Limits,
 ) -> Vec<(Went, Option<String>, u16)> {
+    played_on(name, level, limits, |lamp| {
+        lamp.floor = stop.map(|at| (PITCH, at, 60));
+    })
+}
+
+/// As [`played_within`], on a lamp `set` as the test wants it.
+fn played_on(
+    name: &str,
+    level: Option<u8>,
+    limits: Limits,
+    set: impl FnOnce(&mut Lamp),
+) -> Vec<(Went, Option<String>, u16)> {
     let mut f = Fixture::new("pai-mind.service");
     let mut waiting = Vec::new();
     for id in ["third", "second", "first"] {
@@ -1765,7 +1777,7 @@ fn played_within(
     let (mut lamp, mut clock) = folded(Duration::from_secs(45));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
-    lamp.floor = stop.map(|at| (PITCH, at, 60));
+    set(&mut lamp);
     let time = clock.time.clone();
     let mut next = Duration::from_secs(12);
     let mut spans: Vec<(u16, u16)> = Vec::new();
@@ -1862,6 +1874,22 @@ fn a_move_the_bodys_own_bound_held_is_told_as_the_reach() {
         for (outcome, why, _) in played_within(None, name, None, held) {
             assert_eq!((outcome, why), (Went::Did, None), "{name}");
         }
+    }
+}
+
+/// A `look_up` whose shoulder and elbow are both blocked where they stand, the
+/// head with no room above it. The body wrote the whole look before it told
+/// the stalled joints to stop pushing, so it's the servos that didn't follow,
+/// never the body's own reach (Peter-actor's read, #12831 c8025395969).
+#[test]
+fn a_look_up_with_the_arm_blocked_is_not_told_as_the_bodys_reach() {
+    let ends = played_on("look_up", None, gesture_limits(), |lamp| {
+        lamp.floor = Some((PITCH, 1_904.0, 60));
+        lamp.walls = vec![(1, 2_654.0), (2, 2_604.0)];
+    });
+    for (outcome, why, _) in ends {
+        assert_ne!(outcome, Went::Did);
+        assert_ne!(why.as_deref(), Some("reach"));
     }
 }
 

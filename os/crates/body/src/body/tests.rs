@@ -58,6 +58,8 @@ struct Lamp {
     register_times: Vec<Duration>,
     /// One servo cannot pass this position and presses on it instead.
     wall: Option<(usize, f32)>,
+    /// Others that cannot pass theirs, as `wall`.
+    walls: Vec<(usize, f32)>,
     /// One servo cannot go under this position, as an arm that meets its
     /// rest before its folded count (a factory lamp's elbow, 23 Nov, 61 counts up, its
     /// head askew under it): it stops there and reads this load while its
@@ -217,6 +219,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             goal_positions: Vec::new(),
             register_times: Vec::new(),
             wall: None,
+            walls: Vec::new(),
             floor: None,
             floor_until: None,
             short: None,
@@ -412,12 +415,11 @@ impl Lamp {
             };
             let moved = (wanted - servo.position).clamp(-rising * step, fastest * step);
             servo.position += moved;
-            if let Some((walled, at)) = self.wall
-                && walled == index
-                && servo.position > at
-            {
-                servo.position = at;
-                servo.load = 300;
+            for &(walled, at) in self.wall.iter().chain(&self.walls) {
+                if walled == index && servo.position > at {
+                    servo.position = at;
+                    servo.load = 300;
+                }
             }
             if let Some((rests, at, load)) = self.floor
                 && rests == index
@@ -5291,7 +5293,7 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
     // The base's yaw at each step, and the person's place, 137 counts round.
     let yaws: Rc<std::cell::RefCell<Vec<(Duration, u16)>>> = Rc::default();
-    let taken_from = yaws.clone();
+    let (taken_from, went) = (yaws.clone(), yaws.clone());
     let mut last = Duration::ZERO;
     let mut steps: Vec<(Duration, u16, f32)> = Vec::new();
     let report = run_alive(
@@ -5326,6 +5328,9 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
             Asked {
                 seen,
                 seen_age: seen.map(|_| age),
+                // Expression's small sway, as at any rest: a glance is
+                // under way when they come.
+                expression: Some([(now.as_secs_f32() * 1.2).sin() * 4.0, 0.0, 0.0]),
                 someone: Some(there),
                 breath: breathes(None),
                 ..Asked::default()
@@ -5346,6 +5351,15 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     assert!((0.2..=0.6).contains(&turned), "{turned}");
     let farthest = steps.iter().map(|step| step.2).fold(0.0, f32::max);
     assert!((68.0..=150.0).contains(&farthest), "{farthest}");
+    // The base itself goes there, not only the look worked out for it.
+    let base = went
+        .borrow()
+        .iter()
+        .filter(|(at, _)| (15.0..19.0).contains(&at.as_secs_f32()))
+        .map(|(_, yaw)| *yaw)
+        .max()
+        .unwrap();
+    assert!((2_083..=2_165).contains(&base), "{base}");
     // It breathes through the turn: no half second of it keeps the arm still.
     let still = steps
         .iter()
