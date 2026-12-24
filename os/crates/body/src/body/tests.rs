@@ -22169,10 +22169,21 @@ fn win_run(
     asks: Vec<ReplaceAsk>,
     flags: fn(Duration) -> Asked,
 ) -> (BodyReport, Fated, Vec<Won>) {
+    win_run_of(stop_at, asks, flags, |_| {})
+}
+
+/// [`win_run`] on a lamp whose servos `prepare` sets up.
+fn win_run_of(
+    stop_at: Duration,
+    asks: Vec<ReplaceAsk>,
+    flags: fn(Duration) -> Asked,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (BodyReport, Fated, Vec<Won>) {
     let (mut lamp, mut clock) = folded(stop_at);
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
     lamp.may_take_hold = true;
+    prepare(&mut lamp);
     let time = clock.time.clone();
     let seen_at = clock.time.clone();
     let mut asks = VecDeque::from(asks);
@@ -22234,6 +22245,54 @@ fn assert_no_jump(seen: &[Won], from: Duration, why: &str) {
                 by <= GESTURE_STEP[3 + joint].ceil() + 2.0,
                 "{why} arm {joint} {pair:?}"
             );
+        }
+    }
+}
+
+/// A gesture that the body has to let go of, whatever for, goes home as one that is replaced does: over
+/// `EASE_OUT`, from the speed it had. The lamp of Bench M2 (b)'s film of 22:12 on 24 Dec (#12872)
+/// went back as fast as a gesture may go, a jerk that could be seen.
+#[test]
+fn a_gesture_let_go_of_eases_home_and_does_not_snap_back() {
+    let ms = Duration::from_millis;
+    // Stretching is at its widest then ([`stop_wins_over_a_playing_and_a_just_replaced_gesture`]).
+    let cut = ms(11_000);
+    // The servo that reads a load over any limit for a second (none: the wire is silent), and what is
+    // told of the gesture.
+    for (strained, told) in [
+        (None, Some(GESTURE_BLIND_FATE)),
+        (Some(4), Some("dropped: a joint could not keep up with it")),
+        (Some(1), None),
+    ] {
+        let asks = vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
+        let prepare = |lamp: &mut Lamp| match strained {
+            Some(servo) => lamp.strains.push((cut, cut + ms(1_000), servo, 990)),
+            None => {
+                lamp.silent_from = Some(cut);
+                lamp.silent_until = Some(cut + ms(300));
+            }
+        };
+        let (report, fates, seen) = win_run_of(ms(16_000), asks, |_| Asked::default(), prepare);
+        let why = format!("{strained:?} {:?} {fates:?}", report.retreats);
+        assert_eq!(fates[0], ("stretching", "taken: it plays"), "{why}");
+        assert_eq!(fates.get(1).map(|fate| fate.1), told, "{why}");
+        let last = seen.iter().rposition(|step| step.1.is_some()).unwrap();
+        // A silent wire has no steps to show, so the last one can be the one before the cut.
+        assert!(seen[last].0.abs_diff(cut) < ms(200), "{why}");
+        // The ease's fastest is one and a half times its mean; two counts are the pose's own.
+        let steps = EASE_OUT.div_duration_f32(TICK);
+        let home = &seen[last + steps as usize + 2];
+        let goals = |step: &Won| [step.2[0], step.2[2], step.3[0], step.3[1]];
+        let far = |joint: usize| f32::from(goals(&seen[last])[joint].abs_diff(goals(home)[joint]));
+        assert!(far(3) > 200.0, "{why}");
+        for pair in seen[last..].windows(2).take(steps as usize) {
+            for joint in 0..4 {
+                let by = f32::from(goals(&pair[1])[joint].abs_diff(goals(&pair[0])[joint]));
+                assert!(
+                    by <= 1.5 * far(joint) / steps + 2.0,
+                    "{why} {joint} {pair:?}"
+                );
+            }
         }
     }
 }
