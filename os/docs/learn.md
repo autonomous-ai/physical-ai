@@ -7,10 +7,14 @@ the person does in the ten seconds after it, and says one note for the act on
 "that went wrong" (the anterior cingulate row in [brain-v3.md](brain-v3.md)),
 and the [contract](brain-v3-contract.md) fixes the shapes.
 
-It reads `robot/outcome`, `hearing/line`, `call/verdict` (which lines were
-said to the lamp) and `world/events`. For the notes,
-`pai-learn` reads only the lines said to the lamp, and never the words
-`hearing/line` carries. Its second job, the list of what it has learned about
+It reads `robot/outcome`, for each act as its actor reports it, and
+`world/state`'s `happened`, the one list `pai-world` keeps of what just happened:
+the lines heard, whether each was for the lamp, and someone leaving. Each entry
+counts once, by its number, and those from before `pai-learn` started not at all.
+The acts come from their actors and not from that list, which doesn't say when an
+act began and leaves out one whose words it has. For the notes,
+`pai-learn` takes only the lines said to the lamp, and none of the words the list
+carries. Its second job, the list of what it has learned about
 the people (below, "The list"), reads the talk from `pai-memory`.
 
 ## The notes
@@ -19,14 +23,14 @@ the people (below, "The list"), reads the talk from `pai-memory`.
 |---|---|---|
 | `cut_in` | The act was cut, and a line said to the lamp began while it ran, or within 1 s of its end (a cut can be told before the line that made it) | from the act's start to the line's start |
 | `repeated` | The act failed, or was dropped and a person's line had asked for it (its `cause`), and a line said to the lamp began within 10 s of its end. A dropped act nobody asked for isn't watched: nobody saw it | from the act's end to the line's start |
-| `left` | `world/events` said `left` within 10 s of the act's end | from the act's end to the leaving |
+| `left` | Someone left within 10 s of the act's end | from the act's end to the leaving |
 | `went_on` | None of these in the 10 s after `pai-learn` took the outcome | 10000 |
 | `corrected`, `thanked` | Not said yet: they need the words, which come with `mind/thread` | |
 
 Each act is noted once, by the first of these to happen. An outcome told again while
 its act is watched is the same act. Some acts are not
 watched: an act with no `cause` by `pai-body` or `pai-light` (a reflex nobody
-asked for). A line counts only when `called.open` is true (said to the lamp),
+asked for). A line counts only once it is known to have been said to the lamp (`called.open`),
 and only once, by its id. A line counts for every act it answers.
 
 Bounds: at most 64 acts are watched at once, and past that the oldest goes
@@ -55,7 +59,7 @@ stays after (`went_on`), and that the stream is told both.
 time and boot id, and the ten seconds are the scene's. An outcome from a part
 still on the host's clock is dated when it is read, with its own `took_ms`.
 `pai-sim run` passes both on a scene. A
-line or a world event not stamped as the scene's is passed over, and counted as
+`world/state` not stamped as the scene's is passed over, and counted as
 `other_clock` in the report: its time can't be set against the scene's. A clock
 file that can't be read ends the start. These are the rig's flags, and the
 product unit passes neither.
@@ -68,7 +72,7 @@ pai-learn replay desk.jsonl           # one line per note it would say
 pai-learn replay desk.jsonl --check   # status 1 if the recording's own learn/notes differ
 ```
 
-The replay takes the recording's three topics at the time the recorder took
+The replay takes `robot/outcome` and `world/state` from the recording, at the time the recorder took
 each message (`recv_us`), with no bus and no clock. The test
 `crates/learn/tests/replay.rs` runs a desk through it in `record-all`'s own
 lines: one act left, one asked again, one cut in on and one let be, plus a

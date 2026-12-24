@@ -747,7 +747,7 @@ impl WorldEventKind {
 /// Something that happened, or a change in the picture (`world/events`).
 /// Each also shows in the kept state, so a lost event costs nothing. Written
 /// by `pai-world`; `pai-thought` steps at once on some
-/// ([`WorldEventKind::starts_a_step`]), and `pai-learn` reads them.
+/// ([`WorldEventKind::starts_a_step`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldEvent {
     pub kind: WorldEventKind,
