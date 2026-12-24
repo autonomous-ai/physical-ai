@@ -1775,6 +1775,22 @@ def need_focus_test():
         return r.world(88.0).run("seam-need-focus", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-need-focus: each step told both, passes", run(), 0, "PASS not-asked-again")
     expect("seam-need-focus: asked again is told as a count", run(again=(40.0, 60.0)), 0, "WARN asked-again")
+    def run_minute(grow):
+        r = Recording().world(4.0).add(12.0, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
+        r.add(22.0, "voice/heard", {"text": "I need to focus"})
+        r.add(23.0, "voice/line", {"text": "Okay, I'll let you work.", "by": "lamp", "source": "reply"}, source="voice")
+        rows = []
+        for k in range(50):
+            at = 29.0 + k
+            if k % 3 == 0:
+                r.add(at, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
+            row = ask(at, both.format(a=int(at - 22), b=int(at - 23)))
+            row["body"]["messages"] = [{"role": "user", "content": "x"}] * (2 * grow * (k // 3)) + row["body"]["messages"]
+            rows.append(row)
+        r.files = {"thought.jsonl": stream_asked(rows)}
+        return r.world(88.0).run("seam-need-focus", "--thought-asked", "{dir}/thought.jsonl")
+    expect("seam-need-focus: the same ask again is one entry, passes", run_minute(0), 0, "PASS a-repeat-folds")
+    expect("seam-need-focus: an entry for each time it repeats itself fails", run_minute(1), 1, "FAIL a-repeat-folds")
     expect("seam-need-focus: his words lost fails", run(told='{b} s ago, you said: "okay, i\'ll let you work."'), 1, "FAIL told-his-words")
     expect("seam-need-focus: told by the time, not by an age, passes", run(told='at 10:00, they said to you: "i need to focus"\nat 10:00, you said: "okay, i\'ll let you work."'),
            0, "PASS told-his-words")
