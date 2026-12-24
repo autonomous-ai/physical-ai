@@ -1674,7 +1674,7 @@ def ends_test():
     run = lambda r: r.run("seam-asks-end", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-asks-end: told of the dance after the stop fails",
            run(ends_scene(told="What you are doing now: dance_jazz (body, for 13 s).")), 1, "FAIL cut-is-over: 1 of the stream's 1 asks")
-    told = "  - 1 s ago: your ask: body somersault (dropped, unknown_move)"
+    told = "  - 0 s ago, your act: body somersault (dropped, unknown move, your ask)"
     expect("seam-asks-end: an unknown move the stream itself ends passes", run(ends_scene(unasked=("s2-1",), told=told)), 0, "PASS ends-no-such-move: the stream's model")
     late = ends_scene(ends={"s4-0": "dropped"}).add(54.0, "mind/decision", {"id": "s4-0", "cause_id": None, "said": False, "quiet": "late"})
     expect("seam-asks-end: a talk that came too late says so", run(late), 1, "by None (the talker: `late`); it was to end `did`")
@@ -1766,16 +1766,19 @@ def waits_test():
     expect("seam-answer-waits: no remark is no case", run(waits_scene(remark=False)), 1, "FAIL case-remark")
 
 
-def age_scene(sight="30 s ago you saw: a red mug", said='11 s ago he said: "hey lamp, what was i holding?"', picture=True):
+def age_scene(sight="30 s ago you saw: a red mug", said='  - 1 s ago: "hey lamp, what was i holding?"', picture=True,
+              kept='At 10:00 on Thursday:\n  - they said to you: "Hey Lamp, what was I holding?"'):
     r = Recording().world(4.0)
     r.add(9.0, "voice/camera_permit", {"allowed": True}).add(20.0, "voice/camera_permit", {"allowed": False})
     r.add(50.0, "voice/heard", {"text": "Hey Lamp, what was I holding?"})
     seen = ask(20.0, "10:00:20")
     if picture:
         seen["body"]["messages"][-1]["content"] = [{"type": "text", "text": "now"}, {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAAA"}}]
+    later = ask(61.0, "A new moment.\nNothing new.")
+    later["body"]["messages"][0] = {"role": "user", "content": kept}
     r.files = {"asked.jsonl": stream_asked([{"scene_us": 51 * S, "body": {"messages": [
                    {"role": "system", "content": "You are the lamp.\n" + sight}, {"role": "user", "content": "Hey Lamp, what was I holding?"}]}}]),
-               "thought.asked.jsonl": stream_asked([seen, ask(61.0, said)])}
+               "thought.asked.jsonl": stream_asked([seen, ask(51.0, said), later])}
     return r
 
 
@@ -1786,7 +1789,11 @@ def age_test():
     expect("seam-sight-age: a wrong age fails", run(age_scene(sight="2 s ago you saw: a red mug")), 1, "FAIL sight-with-its-age")
     expect("seam-sight-age: an age on another line isn't the mug's", run(age_scene(sight="a red mug\n30 s ago: a laugh")), 1, "with no age")
     expect("seam-sight-age: hidden for its age fails", run(age_scene(sight="What you see now: nothing")), 1, "isn't told of the mug at all")
-    expect("seam-sight-age: the stream not told his line again fails", run(age_scene(said="no speech")), 1, "doesn't hold his line")
+    expect("seam-sight-age: the stream never told his line fails", run(age_scene(said="no speech")), 1, "FAIL line-told: 0 of")
+    expect("seam-sight-age: his line told as older than it is fails", run(age_scene(said="  - 40 s ago: what was i holding?")), 1, "tells his line as [40] s ago")
+    expect("seam-sight-age: the history keeps his line", run(age_scene()), 0, "PASS line-keeps-its-time")
+    expect("seam-sight-age: his line gone from the history fails", run(age_scene(kept="At 10:00 on Thursday: nothing new.")), 1, "history has lost his line")
+    expect("seam-sight-age: kept with no time of the day fails", run(age_scene(kept="they said to you: what was I holding?")), 1, "FAIL line-keeps-its-time")
     expect("seam-sight-age: his line with no age fails", run(age_scene(said="he said: what was i holding?")), 1, "holds his line with no age")
     expect("seam-sight-age: no picture is no case", run(age_scene(picture=False)), 1, "FAIL case-seen")
 

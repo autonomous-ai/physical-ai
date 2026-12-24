@@ -2962,9 +2962,9 @@ def scene_seam_asks_end(messages, report, args, requests):
 
     ended("passed", "body", "glance", "dropped", "why")
     # A move the lamp doesn't have reaches no part: the stream ends the ask itself, in its model's next moment.
-    told = [t for r in args.thought_requests or [] for t in texts(r, newest=True) if "somersault (dropped, unknown_move)" in t]
+    told = [t for r in args.thought_requests or [] for t in texts(r, newest=True) if "somersault (dropped, unknown move" in t]
     if told:
-        report.check(True, "ends-no-such-move", "the stream's model is told `body somersault (dropped, unknown_move)`")
+        report.check(True, "ends-no-such-move", "the stream's model is told `body somersault (dropped, unknown move)`")
     else:
         ended("no-such-move", "body", "somersault", "dropped", "why")
     ended("unsaid", "talk", "say something funny", "dropped", "why")
@@ -3076,6 +3076,7 @@ def scene_seam_answer_waits(messages, report, args, requests):
 
 AGE = re.compile(r"(\d+)\s*(s|sec|secs|seconds?|min|mins|minutes?)\s+ago\b")
 AGE_OFF_S = 5   # an age is told in words, rounded
+MOMENT_AT = re.compile(r"at \d\d?:\d\d on \w+")   # how an entry of the stream's history begins, in lower case
 
 
 def texts(request, newest=False):
@@ -3095,7 +3096,8 @@ def age_told(request, words, newest=False):
 
 
 def scene_seam_sight_age(messages, report, args, requests):
-    """Seam 4: a sight reaches the talker with how long ago it was seen, and a line the stream with how long ago it was said."""
+    """Seam 4: a sight reaches the talker with how long ago it was seen, and a line the stream with how long ago it was said,
+    once, in the moment after it; from then on the stream's history keeps it under its time of the day."""
     lines = [m for m in heard_lines(messages) if "holding" in m.payload["text"].lower()]
     shut = [m.at_us for m in on(messages, "voice/camera_permit") if m.payload.get("allowed") is False]
     if not (need(report, lines, "the-line", "his question") and
@@ -3116,13 +3118,19 @@ def scene_seam_sight_age(messages, report, args, requests):
                  "the talker isn't told of the mug at all" if ages is None
                  else f"the talker is told of the mug with no age; it was seen {was_s:.0f} s before he asked" if not ages
                  else f"the talker is told of the mug as {ages} s ago; it was seen {was_s:.0f} s before he asked")
-    later = [r for r in args.thought_requests or [] if (r.get("scene_us") or 0) >= line.at_us + 5_000_000]
+    since = [r for r in args.thought_requests or [] if (r.get("scene_us") or 0) >= line.at_us - 1_000_000]
+    told = [(r, ages) for r in since for ages in [age_told(r, "what was i holding", newest=True)] if ages is not None]
+    if report.check(bool(told), "line-told", f"{len(told)} of the stream's {len(since)} asks since have his line in their newest moment"):
+        first, heard = told[0]
+        ago_s = max(0, first["scene_us"] - line.at_us) / 1e6
+        report.check(any(abs(a - ago_s) <= AGE_OFF_S for a in heard), "line-with-its-age",
+                     f"{ago_s:.0f} s after it the stream's newest moment " + (f"tells his line as {heard} s ago" if heard else "holds his line with no age"))
+    later = [r for r in since if r["scene_us"] >= line.at_us + 5_000_000]
     if report.check(bool(later), "stream-went-on", f"{len(later)} ask(s) of the stream 5 s or more after his line"):
-        heard = age_told(later[0], "what was i holding", newest=True)
-        ago_s = (later[0]["scene_us"] - line.at_us) / 1e6
-        report.check(bool(heard) and any(abs(a - ago_s) <= AGE_OFF_S for a in heard), "line-with-its-age",
-                     f"{ago_s:.0f} s later the stream's newest moment " + ("doesn't hold his line" if heard is None else
-                     "holds his line with no age" if not heard else f"tells his line as {heard} s ago"))
+        kept = [t for t in list(texts(later[0]))[:-1] if "what was i holding" in t]
+        report.check(bool(kept) and all(MOMENT_AT.match(t) for t in kept), "line-keeps-its-time",
+                     "the stream's history has lost his line" if not kept else
+                     f"5 s later its history has his line under `{kept[0].splitlines()[0][:60]}`")
 
 
 # "Nobody has been here for 3 min", or core-loop-m2's words for a lamp that can't tell nobody from a shut camera (0.123):
