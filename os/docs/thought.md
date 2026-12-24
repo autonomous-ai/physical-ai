@@ -142,7 +142,8 @@ conversation still knows what it said a minute ago.
 
 **What the body and the light did** in the last minute is told too, oldest first, each by name
 with how it went and how long ago: `What your body and light did in the last minute, oldest
-first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
+first:`, then `  - 4 s ago: move.look_at_face (did, your ask)`, or `light.pink (did)` when it can't
+be told that a step of this run asked it: a skill's, or the talker's (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
 = 12). They come from `robot/outcome`, the body's and the light's alone, with no words, so the
 stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
 on #12464: 192 looks at one still face in 7 minutes). They start no step. One cut or failed says
@@ -172,17 +173,13 @@ along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464
 product owner heard "you're back" after he had been there a while).
 
 **What the light shows now** is told too, with whose it is and since when: `Your light now: warm at
-level 3, the light you asked for, since 40 s ago.` (`stream::Lit`, `lit_of`). It comes from
-`light/show`, which `pai-light` says each second: the request shown over the person's light if
-there is one, whose by its claim's source (`pai-choice` or `pai-act`: the light you asked for;
-`expression`: your mood's glow; `skill:…`: a skill's light; else another part's), with its
-pattern if it moves, else the person's own light. It is taken from `pai-light.service` alone, as
-the kernel names the sender (`stream::lights`, `LIGHT_SHOWN_BY`), and only what
-`LightShow::check` takes gives words, so a colour outside the ten never reaches the moment
-(Reviewer 1 on #12687). The since changes only when what shows or
-whose it is does, so the stream knows it already has the light it would ask for (the PM's 16:51
-on #12464: 686 light asks in 30 minutes, most of them for the light already showing). A light
-unsaid for `LIT_KEEPS` = 5 s is not told. It starts no step.
+level 3, the light you asked for, since 40 s ago.` It comes from `world/state`'s `self.light`
+(contract 0.115), and the words are `pai_mind::light_now`'s, which the talker is told too: the
+person's own light, the light you asked for, your mood's glow, the light of a skill by its name, of a
+paired computer, of the app, or of another part. A colour or a level there isn't gives no words. The
+since is the picture's: it changes only when the light or whose it is does, so the stream knows it
+already has the light it would ask for (the PM's 16:51 on #12464: 686 light asks in 30 minutes, most
+of them for the light already showing). It starts no step.
 
 **What people did just after its acts** in the last ten minutes is told too, each by the act it
 followed: `What people did just after your acts, in the last 10 minutes:`, then

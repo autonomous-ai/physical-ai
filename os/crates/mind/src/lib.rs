@@ -276,6 +276,48 @@ pub fn feeling(felt: &pai_msgs::StepFelt, now_us: u64) -> String {
     format!("You feel {name}, since {since}.")
 }
 
+/// The light that shows at rest, in `world/state`'s words for it (`self.light`). None when it
+/// says none, or a colour or a level there isn't.
+pub fn light_of(world: &Value) -> Option<pai_msgs::WorldLight> {
+    let light: pai_msgs::WorldLight =
+        serde_json::from_value(world["self"]["light"].clone()).ok()?;
+    light.light.check().ok()?;
+    Some(light)
+}
+
+/// What the light shows now, whose it is and since when, as both models are told it.
+pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
+    use pai_msgs::LightOwner;
+    let mut shows = if light.light.on {
+        format!("{} at level {}", light.light.colour, light.light.level)
+    } else {
+        "off".to_owned()
+    };
+    if let Some(kind) = light.pattern
+        && let Ok(Value::String(kind)) = serde_json::to_value(kind)
+    {
+        shows.push_str(&format!(", {kind}"));
+    }
+    let whose = match (light.whose, &light.skill) {
+        (LightOwner::Person, _) => "the person's own light".to_owned(),
+        (LightOwner::Lamp, _) => "the light you asked for".to_owned(),
+        (LightOwner::Mood, _) => "your mood's glow".to_owned(),
+        (LightOwner::Skill, Some(skill)) => format!("the light of the skill {skill}"),
+        (LightOwner::Skill, None) => "a skill's light".to_owned(),
+        (LightOwner::Computer, _) => "the light a paired computer asked for".to_owned(),
+        (LightOwner::App, _) => "the light the app is showing".to_owned(),
+        (LightOwner::Part, _) => "a light another part of you asked for".to_owned(),
+    };
+    let since = light.since_us.map_or_else(
+        || "since before you started".to_owned(),
+        |since| {
+            let since = Duration::from_micros(now_us.saturating_sub(since));
+            format!("since {}", ago(since))
+        },
+    );
+    format!("Your light now: {shows}, {whose}, {since}.")
+}
+
 /// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
 /// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
 /// and from what it was answered. Nothing when nothing was said.
@@ -512,8 +554,8 @@ my desk. Is it raining?\"\n\
 
 /// What the world view says of the moment that a model can't read from its numbers, in plain words:
 /// how long someone has been here (`here.since_us` is a clock's count) and how the lamp stands now
-/// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose). Facts only; nothing
-/// for what the view doesn't know.
+/// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose), and what its light
+/// shows and whose it is ([`light_now`]). Facts only; nothing for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
     let mut text = String::new();
     let here = &world["here"];
@@ -537,6 +579,12 @@ pub fn now_note(world: &Value) -> String {
         } else {
             format!("\nYou are standing at {share}% of your full height.")
         });
+    }
+    if let Some(at_ms) = world["at_ms"].as_u64()
+        && let Some(light) = light_of(world)
+    {
+        text.push('\n');
+        text.push_str(&light_now(&light, at_ms.saturating_mul(1_000)));
     }
     text
 }

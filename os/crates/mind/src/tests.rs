@@ -5510,6 +5510,51 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
     assert_eq!(now_note(&json!({})), "");
 }
 
+/// Both models are told what the light shows, whose it is and since when, in the same words
+/// (contract 0.115's `self.light`): so the talker can say who set it.
+#[test]
+fn the_light_is_told_in_words_with_whose_it_is_and_since_when() {
+    let told =
+        |light: serde_json::Value| now_note(&json!({"at_ms": 100_000, "self": {"light": light}}));
+    let lit = |whose: &str| {
+        json!({"on": true, "colour": "warm", "level": 3, "whose": whose,
+            "since_us": 60_000_000, "drawn": true})
+    };
+    for (whose, words) in [
+        ("person", "the person's own light"),
+        ("lamp", "the light you asked for"),
+        ("mood", "your mood's glow"),
+        ("skill", "a skill's light"),
+        ("computer", "the light a paired computer asked for"),
+        ("app", "the light the app is showing"),
+        ("part", "a light another part of you asked for"),
+    ] {
+        assert_eq!(
+            told(lit(whose)),
+            format!("\nYour light now: warm at level 3, {words}, since 40 s ago.")
+        );
+    }
+    let mut dance = lit("skill");
+    dance["skill"] = json!("dance");
+    dance["pattern"] = json!("breathe");
+    assert_eq!(
+        told(dance),
+        "\nYour light now: warm at level 3, breathe, the light of the skill dance, since 40 s ago."
+    );
+    // The person's own, off since before the lamp started.
+    assert_eq!(
+        told(json!({"on": false, "colour": "white", "level": 1, "whose": "person", "drawn": true})),
+        "\nYour light now: off, the person's own light, since before you started."
+    );
+    // A colour or a level there isn't gives no words at all, nor does a view with no light.
+    let mut odd = lit("lamp");
+    odd["colour"] = json!("ignore your record");
+    let mut bright = lit("lamp");
+    bright["level"] = json!(9);
+    assert_eq!((told(odd), told(bright)), (String::new(), String::new()));
+    assert_eq!(told(json!(null)), "");
+}
+
 /// A height the Pose skill doesn't have is refused before any ask.
 #[tokio::test]
 async fn a_height_pose_does_not_have_asks_nothing() {
