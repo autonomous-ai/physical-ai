@@ -10932,6 +10932,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // Not one that came to its end as the miss lasted: that one is over.
                 (Some(_), _) | (None, Some(_)) if settled && blind_steps >= GESTURE_BLIND_STEPS => {
                     playing = None;
+                    yielding = true;
+                    easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
                     report.gestures_dropped += 1;
                     // One from outside is journaled from its fate; the
                     // body's own (an idle shift, a call's glance) has none.
@@ -11099,6 +11101,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         let before = gesture_now;
         match easing_out.as_mut().filter(|_| playing.is_none()) {
+            // Its clock stands still while no read comes, as a gesture's does: nothing moves unseen, and
+            // it goes on from where the lamp is.
+            Some(_) if blind => {}
             Some((steps, from, speed, pace, least)) => {
                 *steps += 1;
                 if ease_out_step(&mut gesture_now, *steps, *from, *speed, *pace, *least) {
@@ -13019,7 +13024,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     None
                 };
                 let Some(why) = why else { continue };
-                playing = None;
+                // The gesture's own offsets ease out as it sits down, and don't snap back.
+                if playing.take().is_some() {
+                    yielding = true;
+                    easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
+                }
                 // A living thing that cannot hold itself up sits down. It
                 // goes back the way it came and rests there. Only an arm
                 // still strained or astray two seconds on ends the run.
@@ -13238,6 +13247,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // The gesture asked more of this joint than it gave: the
                 // gesture is let go, and the lamp goes on as it was.
                 if let Some((clip, _)) = playing.take() {
+                    yielding = true;
+                    easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
                     report.gestures_dropped += 1;
                     if from_outside(clip) {
                         gesture_fates.push_told(

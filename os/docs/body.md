@@ -3375,6 +3375,10 @@ so they are the conversation's.
 - A person's hand wins next: a gesture asked while a hand holds a joint
   where it gave way is dropped as `held by a hand`, and one asked of a
   lamp that slumped is dropped as before.
+- A gesture the body itself has to let go of (servo reads missed for a tenth of a
+  second, a joint that can't keep up, an arm that has to sit down) goes home by the
+  same ease as the next one, and no longer as fast as a gesture may go. While no read
+  comes the ease waits.
 - A gesture asked while another plays, at a higher priority than the one
   playing, ends it (`ended: by conversation`): its offsets ease back to
   nothing over 0.7 s (`EASE_OUT`), from the speed they had, on a cubic that
