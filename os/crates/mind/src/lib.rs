@@ -12,6 +12,7 @@
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
 //! with the contract's names and shapes, until they are.
 pub mod acts;
+pub mod aloud;
 pub mod app_tools;
 pub mod bus_door;
 pub mod caller;
@@ -423,6 +424,11 @@ pub trait Senses: Send + Sync + 'static {
     fn heard_words(&self, _line: &str) -> Option<String> {
         None
     }
+    /// The line `line` as it was heard, words and all (`hearing/line`), handed to the mind or not:
+    /// none by default, or for one with no words, too old, or forgotten.
+    fn heard_line(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
+        None
+    }
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
     /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
     /// forgets in.
@@ -526,6 +532,12 @@ pub struct Mind {
     revoked: AtomicU64,
     /// The newest line's turn: an older answer still running stops at its next piece.
     newest: AtomicU64,
+    /// When the line begun last, of those taken, was begun: one judged late may be older.
+    newest_start: AtomicU64,
+    /// How many answers are being said by the mind's own asks ([`aloud`]).
+    aloud: AtomicU64,
+    /// The words the mind's own asks last gave the voice.
+    last_say: std::sync::Mutex<Option<aloud::Said>>,
     /// The newest moment: an older one still running says nothing more.
     moments: AtomicU64,
     /// The newest line's turn whose words took back the answer before it ([`repair::takes_back`]:
@@ -848,6 +860,9 @@ impl Mind {
             offer: std::sync::Mutex::new(None),
             revoked: AtomicU64::new(0),
             newest: AtomicU64::new(0),
+            newest_start: AtomicU64::new(0),
+            aloud: AtomicU64::new(0),
+            last_say: std::sync::Mutex::default(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
@@ -981,6 +996,20 @@ impl Mind {
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        self.hear_as(turn, new_id("d"), line, out, marks).await
+    }
+
+    /// [`Self::hear_marked`] as the turn `turn`, with the decision's id given: who says the words by
+    /// their own ask ([`aloud`]) names it.
+    async fn hear_as(
+        &self,
+        turn: u64,
+        id: String,
+        line: Line,
+        out: mpsc::Sender<String>,
+        marks: Option<WordMarks>,
+    ) -> Heard {
+        self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
                 lines.push_back((earlier.line.clone(), earlier.words.clone(), clock::now_us()));
@@ -1002,7 +1031,6 @@ impl Mind {
             self.held
                 .answering(&line.line, &line.all_words(), clock::now_us());
         }
-        let id = new_id("d");
         let asked = std::time::Instant::now();
         let began_us = clock::now_us();
         let mut answer = Answer {
@@ -2010,6 +2038,10 @@ impl Mind {
         .unwrap_or_else(|_| (false, serde_json::json!({"ok": false, "why": "failed"})));
         let act = asked.then(|| Act::new("apps", "call", Some(app.app.clone())));
         (act, told)
+    }
+
+    fn newest_start_us(&self) -> u64 {
+        self.newest_start.load(Ordering::SeqCst)
     }
 
     async fn world(&self) -> Option<Value> {
