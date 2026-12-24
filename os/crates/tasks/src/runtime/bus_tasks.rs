@@ -184,8 +184,10 @@ fn tell(out: &mut Option<Publisher>, ask: &RunAsk, went: Went, why: Option<&str>
         why,
         by: None,
         by_ask: None,
+        from: None,
         at_us,
         took_ms: at_us.saturating_sub(ask.began_us) / 1_000,
+        undone: Vec::new(),
     };
     if outcome.check().is_ok() {
         let _ = out.publish_json(at_us, &outcome);

@@ -731,6 +731,15 @@ one is chosen) and kept in the thread as the lamp's:
   words came back empty, but its N words on the way were a stop: taken as
   said"). Other interim words allow the usual repeat question. The model
   never receives them as a completed request.
+- **Words on the way, on the agent's route** (hear-m2 on #12831, 24 Dec: 13
+  lines `pai-call` had said were for the lamp lost their words here): when
+  the final is empty, the words speech to text had on the way are the line's
+  own, over the lamp's voice or in the clear. They are told on
+  `hearing/line` as any line's, `pai-call` says who they were for (contract
+  0.114), and the voice does as it says. A segment's last result stands in
+  the place of its earlier ones. The journal: "its final words came back
+  empty; its N words on the way are told as its own". The two bullets
+  around this one are for the voice's own route.
 - **A yes on the way, in the clear** (#6840, lamp-9adf, 13 Nov): the
   owner's "Yes." to a calendar move's read-back came back from speech to
   text with no words, opened nothing, and the waiting write was dropped at

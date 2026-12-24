@@ -44,7 +44,8 @@
 //! stream's and the reflexes' moves, and cuts one under way.
 use pai_bus::{Declaration, Kind};
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, Bodies, Body, Face, Faces, SpeakingState, StepAction,
+    ActFrom, ActRequest, ActionKind, Bodies, Body, Face, Faces, FacesAged, SpeakingState,
+    StepAction,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -192,6 +193,11 @@ pub struct Sight {
 #[serde(deny_unknown_fields)]
 pub struct Gaze {
     pub face: Option<Sight>,
+    /// How old the look's picture was when this was said, in milliseconds, so
+    /// the body can aim from where the head pointed then (contract 0.125).
+    /// Absent when not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age_ms: Option<u32>,
 }
 
 impl Gaze {
@@ -275,6 +281,8 @@ pub struct Attention {
     said: Option<(Option<String>, Option<Why>, u64)>,
     /// When the eyes last looked (any faces, or none).
     looked_us: Option<u64>,
+    /// How old that look's picture already was, if the eyes said.
+    looked_age_ms: Option<u32>,
     /// Whether the last aim made was at someone ([`Self::aim`]).
     aimed_at_someone: bool,
     /// The face the last turn was asked for, and why ([`Self::ask`]).
@@ -291,11 +299,18 @@ impl Attention {
         Self::default()
     }
 
+    /// As [`Self::faces`], with how old the look's picture was at `at_us`.
+    pub fn faces_aged(&mut self, look: &FacesAged, at_us: u64) {
+        self.faces(&look.faces, at_us);
+        self.looked_age_ms = look.age_ms;
+    }
+
     /// A look of the eyes at `at_us`: every face in it is seen now. A face
     /// that follows an earlier track (`follows`) keeps that track's first
     /// sight, and the focus and the caller move to it.
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
         self.looked_us = Some(at_us);
+        self.looked_age_ms = None;
         for face in &faces.faces {
             if face.id.is_empty() {
                 continue;
@@ -581,9 +596,19 @@ impl Attention {
             .person
             .filter(|(_, at)| no_face_in_look && now_us.saturating_sub(*at) <= PERSON_FRESH_US)
             .map(|(sight, _)| sight);
+        // The picture's age is the look's. A person's place is from a run of
+        // the body model, on another picture, whose age isn't said.
+        let age_ms = self
+            .looked_age_ms
+            .filter(|_| face.is_some() || person.is_none())
+            .zip(self.looked_us)
+            .map(|(age, at)| {
+                let since = u32::try_from(now_us.saturating_sub(at) / 1_000);
+                age.saturating_add(since.unwrap_or(u32::MAX))
+            });
         let face = face.or(person);
         self.aimed_at_someone = face.is_some();
-        Gaze { face }
+        Gaze { face, age_ms }
     }
 
     /// Whether the eyes stopped looking ([`LOOKS_STOPPED_US`]) with the last

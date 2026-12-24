@@ -314,7 +314,8 @@ fn admitted(
             })?
         }
         Some(_) => return Err(REFUSED),
-        None => clips::look(&ask.r#move, ask.level)
+        None => clips::posture(&ask.r#move)
+            .or_else(|| clips::look(&ask.r#move, ask.level))
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
@@ -362,6 +363,8 @@ struct Motion {
     name: &'static str,
     ticket: Option<u64>,
     since: u64,
+    /// The body's own, asked by nobody.
+    own: bool,
 }
 #[derive(Clone, Copy)]
 struct End {
@@ -387,6 +390,8 @@ fn reason(why: &str) -> &'static str {
         "replaced"
     } else if why == moves::CANT_STAND {
         "not_standing"
+    } else if why == moves::RAISED {
+        "interrupted"
     } else if why == moves::TURN_TAKEN {
         BodyMoveRequest::PLAYING
     } else if why.contains("servo reads in a row were missed") {
@@ -450,6 +455,7 @@ impl Ledger {
             name,
             ticket: tag(glimpse.gesture_source).map(|t| t.ticket),
             since: at,
+            own: !glimpse.gesture_asked,
         });
         let mut old = self.playing.take();
         // Use raw fates. The legacy gesture topic turns a stalled joint into
@@ -477,9 +483,13 @@ impl Ledger {
                     name,
                     ticket,
                     since: at,
+                    own: crate::idle::is_move_name(name) || name == clips::CALLED.name,
                 }
             };
-            let outcome = if reason(why) == "servo" || why == moves::CANT_STAND {
+            // A `stand` or `fold` that what keeps the lamp as it is doesn't let happen has failed.
+            let kept = clips::posture(name).is_some()
+                && ["hand", "paused", "asleep"].contains(&reason(why));
+            let outcome = if reason(why) == "servo" || why == moves::CANT_STAND || kept {
                 Went::Failed
             } else if interrupted {
                 Went::Cut
@@ -501,7 +511,9 @@ impl Ledger {
             .zip(current)
             .is_some_and(|(a, b)| a.name == b.name && a.ticket == b.ticket);
         if !same && let Some(motion) = old {
-            let cut = !glimpse.gesture_finished || glimpse.hand || current.is_some();
+            // The arm got there, whatever the head does or a hand holds by then.
+            let there = glimpse.gesture_finished && clips::posture(motion.name).is_some();
+            let cut = !there && (!glimpse.gesture_finished || glimpse.hand || current.is_some());
             let (outcome, why) = if cut {
                 (Went::Cut, Some("interrupted"))
             } else if glimpse.gesture_short {
@@ -563,6 +575,7 @@ impl Ledger {
                     name: "called",
                     ticket: None,
                     since: at,
+                    own: true,
                 },
                 outcome: Went::Did,
                 why: None,
@@ -576,6 +589,7 @@ impl Ledger {
                     name: "yield",
                     ticket: None,
                     since: at,
+                    own: true,
                 },
                 outcome: Went::Did,
                 why: Some("hand"),
@@ -875,6 +889,11 @@ impl Door {
                 let mut publish =
                     |end: End, ask: Option<(BodyMoveRequest, u64)>, by_ask: Option<String>| {
                         serial += 1;
+                        let from = ask.is_none().then_some(if end.motion.own {
+                            pai_msgs::OutcomeFrom::Reflex
+                        } else {
+                            pai_msgs::OutcomeFrom::Other
+                        });
                         let (id, cause, since) = ask.map_or_else(
                             || (format!("body-{boot}-{serial}"), None, end.motion.since),
                             |(a, start)| (a.id, a.cause, start),
@@ -893,8 +912,10 @@ impl Door {
                             why: end.why.map(str::to_owned),
                             by: end.by.map(|s| s.as_str().to_owned()),
                             by_ask,
+                            from,
                             at_us: end.at,
                             took_ms: end.at.saturating_sub(since) / 1000,
+                            undone: Vec::new(),
                         };
                         debug_assert!(value.check().is_ok());
                         if outcomes.borrow_mut().publish(&mut value, end.at).is_err() {
@@ -918,8 +939,10 @@ impl Door {
                         why: Some(why.to_owned()),
                         by: None,
                         by_ask: None,
+                        from: None,
                         at_us: now,
                         took_ms: 0,
+                        undone: Vec::new(),
                     };
                     if value.check().is_ok()
                         && outcomes.borrow_mut().publish(&mut value, now).is_err()
@@ -964,6 +987,7 @@ impl Door {
                                     name: active.name,
                                     ticket: Some(key),
                                     since: active.start,
+                                    own: false,
                                 },
                                 outcome: if playing { Went::Cut } else { Went::Dropped },
                                 why: active.why(Some(EXPIRED)),
@@ -1153,6 +1177,7 @@ impl Door {
                                 name,
                                 ticket: None,
                                 since: start,
+                                own: false,
                             },
                             outcome: Went::Dropped,
                             why: Some("stopped"),
@@ -1261,8 +1286,10 @@ mod simulated_tests {
             why: None,
             by: None,
             by_ask: None,
+            from: None,
             at_us: 0,
             took_ms: 600,
+            undone: Vec::new(),
         };
         outcomes.publish(&mut value, 123).unwrap();
         let message = told.recv(Duration::from_secs(3)).unwrap().unwrap();

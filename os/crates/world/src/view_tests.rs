@@ -416,9 +416,9 @@ fn a_hand_on_the_body_is_self_hand_and_its_changes_are_events() {
 /// A line that says a Brain v3 ask (`voice/line`'s `ask`, #11909) is the
 /// voice's to end with its own `robot/outcome`: the bridge tells none for
 /// it, so "spoken" is counted once. The line before it still ends as it
-/// begins, a line whose `ask` is no id is told as before, and a claimed
-/// line takes no decision of the mind's: a skill's, between the decision
-/// and the mind's answer, leaves the answer its cause (Reviewer 4's P2).
+/// begins, a line whose `ask` is no id is told as before, and a skill's
+/// between the mind's decision and its answer leaves the answer its cause
+/// (Reviewer 4's P2).
 #[test]
 fn a_line_that_says_an_ask_is_left_to_the_voices_own_outcome() {
     let mut run = Replay::new();
@@ -455,7 +455,8 @@ fn a_line_that_says_an_ask_is_left_to_the_voices_own_outcome() {
         Input::Line,
         "voice",
         T0 + 4 * S,
-        json!({ "text": "a", "by": "lamp", "source": "reply", "request": 9 }),
+        json!({ "text": "a", "by": "lamp", "source": "reply", "request": 9,
+                "answers": "line-1" }),
     );
     let odd = json!({ "text": "x", "by": "lamp", "source": "cached", "ask": "no id" });
     run.voice(T0 + 5 * S, "speaking");
@@ -1228,68 +1229,67 @@ fn a_view_is_said_on_change_at_most_ten_times_a_second_and_each_second() {
     assert_eq!(held.unwrap().state.seq, 5);
 }
 
+/// The voice says which line a reply answers (`voice/line`, contract 0.124)
+/// and the mind which line it decided on, so a reply's cause is no guess of
+/// times: a decision published after the words began (#11952) is still its
+/// own, and none is another line's.
 #[test]
-fn a_line_the_voice_begins_after_the_minds_decision_carries_it_as_its_cause() {
+fn a_replys_cause_is_the_minds_decision_for_the_line_it_answers() {
     let mut run = Replay::new();
-    let decision = |id: &str, said: bool| {
-        json!({ "id": id, "cause": "moment", "cause_id": "imp-1",
-                "acts": [{ "actor": "voice", "verb": "say", "setting": null }],
-                "said": said, "quiet": null })
+    let decision = |id: &str, cause: &str, line: &str, said: bool| json!({ "id": id, "cause": cause, "cause_id": line, "acts": [], "said": said });
+    let said = |request: u64| json!({ "text": "a", "finished": true, "request": request });
+    let line = |request: u64, answers: &str| {
+        json!({ "text": "a", "by": "lamp", "source": "reply", "request": request,
+                "answers": answers })
     };
-    run.feed(Input::Decision, "mind", T0, decision("dec-1", true));
-    run.feed(
-        Input::Said,
-        "voice",
-        T0 + S,
-        json!({ "text": "a", "finished": true, "request": 9 }),
-    );
-    run.feed(
-        Input::Line,
-        "voice",
-        T0 + 3 * S,
-        json!({ "text": "a", "by": "lamp", "source": "reply", "request": 9 }),
-    );
-    // One decision is the cause of one line only.
-    run.feed(
-        Input::Said,
-        "voice",
-        T0 + 4 * S,
-        json!({ "text": "b", "finished": true, "request": 10 }),
-    );
-    run.feed(
-        Input::Line,
-        "voice",
-        T0 + 5 * S,
-        json!({ "text": "b", "by": "lamp", "source": "reply", "request": 10 }),
-    );
-    // A quiet decision is no line's cause, and an old one is let go.
-    run.feed(
-        Input::Decision,
-        "mind",
-        T0 + 6 * S,
-        decision("dec-2", false),
-    );
-    run.feed(Input::Decision, "mind", T0 + 7 * S, decision("dec-3", true));
-    run.voice(T0 + 13 * S, "speaking");
-    run.feed(
-        Input::Line,
-        "voice",
-        T0 + 13 * S,
-        json!({ "text": "c", "by": "lamp", "source": "exact" }),
-    );
-    run.voice(T0 + 14 * S, "listening");
+    // What the mind says of its own accord is `voice/say`'s, not the next reply's.
+    let own = decision("dec-1", "moment", "imp-1", true);
+    run.feed(Input::Decision, "mind", T0, own);
+    // The words first, and the decision long after: pai-mind's ids carry
+    // its start tag, capitals included.
+    run.feed(Input::Said, "voice", T0 + S, said(1));
+    let first = decision("d-7F3A-a1", "line", "line-1", true);
+    run.feed(Input::Decision, "mind", T0 + 9 * S, first);
+    // The next line's is in before this reply ends: each keeps its own.
+    let mut second = decision("d-7F3A-a2", "line", "line-3", true);
+    // An answer to an earlier line too (0.117) is that line's.
+    second["also"] = json!(["line-2"]);
+    run.feed(Input::Decision, "mind", T0 + 9 * S, second);
+    run.feed(Input::Line, "voice", T0 + 9 * S, line(1, "line-1"));
+    run.feed(Input::Said, "voice", T0 + 30 * S, said(2));
+    run.feed(Input::Line, "voice", T0 + 31 * S, line(2, "line-2"));
+    // The voice's own words to that line, a line the mind stayed quiet to,
+    // and a reply that names none.
+    let mut lost = line(3, "line-3");
+    lost["own"] = json!("turn_lost");
+    run.feed(Input::Line, "voice", T0 + 32 * S, lost);
+    let quiet = decision("d-7F3A-a3", "line", "line-4", false);
+    run.feed(Input::Decision, "mind", T0 + 40 * S, quiet);
+    run.feed(Input::Line, "voice", T0 + 42 * S, line(4, "line-4"));
+    let mut nobodys = line(5, "");
+    nobodys.as_object_mut().unwrap().remove("answers");
+    run.feed(Input::Line, "voice", T0 + 44 * S, nobodys);
+    // A fixed line is no answer of the mind's, whenever it is said.
+    run.voice(T0 + 47 * S, "speaking");
+    let fixed = json!({ "text": "c", "by": "lamp", "source": "exact" });
+    run.feed(Input::Line, "voice", T0 + 47 * S, fixed);
+    run.voice(T0 + 48 * S, "listening");
     let causes: Vec<_> = run
         .world
         .take_outcomes()
         .into_iter()
         .map(|o| (o.ask, o.cause))
         .collect();
+    let of = |ask: &str, cause: Option<&str>| (ask.to_string(), cause.map(str::to_string));
     assert_eq!(
         causes,
         [
-            ("voice-9".to_string(), Some("dec-1".to_string())),
-            ("voice-10".to_string(), None),
-            (format!("voice-line-{}", T0 + 13 * S), None),
+            of("voice-1", Some("d-7F3A-a1")),
+            of("voice-2", Some("d-7F3A-a2")),
+            of("voice-3", None),
+            of("voice-4", None),
+            of("voice-5", None),
+            of(&format!("voice-line-{}", T0 + 47 * S), None),
         ]
     );
 }
@@ -1303,10 +1303,17 @@ fn the_last_acts_carry_each_asks_id_and_cause_and_ids_come_again_on_a_replay() {
             json!({ "id": "dec-7", "cause": "line", "cause_id": "l1", "acts": [], "said": true }));
             run.voice(T0 + S, "speaking");
             run.feed(
-                Input::Line,
+                Input::Said,
                 "voice",
                 T0 + S,
-                json!({ "text": "x", "by": "lamp", "source": "exact" }),
+                json!({ "text": "x", "finished": true, "request": 7 }),
+            );
+            run.feed(
+                Input::Line,
+                "voice",
+                T0 + 2 * S,
+                json!({ "text": "x", "by": "lamp", "source": "reply", "request": 7,
+                        "answers": "l1" }),
             );
             run.voice(T0 + 2 * S, "listening");
             run.feed(
@@ -1333,7 +1340,7 @@ fn the_last_acts_carry_each_asks_id_and_cause_and_ids_come_again_on_a_replay() {
     assert_eq!(
         ids,
         [
-            (format!("voice-line-{}", T0 + S), Some("dec-7".to_string())),
+            ("voice-7".to_string(), Some("dec-7".to_string())),
             (format!("voice-line-{}", T0 + 3 * S), None),
             (format!("voice-line-{}-1", T0 + 3 * S), None),
         ]
@@ -1481,7 +1488,7 @@ fn a_face_the_eyes_say_follows_another_keeps_its_track_and_time() {
     );
     let person = &run.world.view(T0 + 12 * S, false).people[0];
     assert_eq!((person.track.as_str(), person.here_s), ("f1", 12));
-    // Gone and back is someone new.
+    // Missed by a look and back under its id is still them, by the eyes' word.
     run.feed(Input::Faces, "eyes", T0 + 13 * S, json!({ "faces": [] }));
     run.feed(
         Input::Faces,
@@ -1490,7 +1497,71 @@ fn a_face_the_eyes_say_follows_another_keeps_its_track_and_time() {
         json!({ "faces": [face_json("f4", 0.2, true, None)] }),
     );
     let person = &run.world.view(T0 + 15 * S, false).people[0];
-    assert_eq!((person.track.as_str(), person.here_s), ("f4", 1));
+    assert_eq!((person.track.as_str(), person.here_s), ("f1", 15));
+}
+
+/// Two at the desk, and a head that moves: the eyes lose a face for a look
+/// or two and give it a new id that follows the old. Nobody came, and the
+/// stream was told of 54 comers a minute (the product owner's session,
+/// 24 Dec).
+#[test]
+fn a_face_lost_for_a_look_beside_another_is_nobody_new() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    let other = || face_json("f2", 0.2, true, None);
+    let mut events = Vec::new();
+    desk_second(
+        &mut run,
+        T0 + S,
+        0,
+        &[face_json("f1", 0.3, true, None), other()],
+    );
+    desk_second(
+        &mut run,
+        T0 + 2 * S,
+        0,
+        &[face_json("f1", 0.3, true, None), other()],
+    );
+    let mut was = "f1".to_string();
+    for n in 0..20u64 {
+        let id = format!("f{}", n + 3);
+        let mut found = face_json(&id, 0.3, true, None);
+        found["follows"] = json!(was);
+        let at = T0 + (3 + 3 * n) * S;
+        events.extend(desk_second(&mut run, at, 0, &[other()]));
+        events.extend(desk_second(&mut run, at + S, 0, &[found.clone(), other()]));
+        events.extend(desk_second(&mut run, at + 2 * S, 0, &[found, other()]));
+        was = id;
+    }
+    let came = |kind: &&Kind| matches!(kind, Kind::FaceCame | Kind::FaceGone | Kind::Arrived);
+    assert_eq!(events.iter().filter(came).count(), 0, "{events:?}");
+    let view = run.world.view(T0 + 62 * S, false);
+    let tracks: Vec<_> = view.people.iter().map(|p| p.track.as_str()).collect();
+    assert_eq!(tracks, ["f1", "f2"]);
+}
+
+/// The eyes count their ids from one again when they start again, so an id
+/// from before is nobody's.
+#[test]
+fn an_id_from_before_the_eyes_began_again_is_nobodys() {
+    let mut run = Replay::new();
+    let two = |id: &str| json!({ "faces": [face_json(id, 0.3, true, None), face_json("f8", 0.2, true, None)] });
+    run.feed(Input::Faces, "eyes", T0, two("f1"));
+    let mut follows = two("f3");
+    follows["faces"][0]["follows"] = json!("f1");
+    run.feed(Input::Faces, "eyes", T0 + S, follows);
+    assert_eq!(run.world.view(T0 + S, false).people[0].track, "f1");
+    let mut again = message(Input::Faces, "eyes", T0 + 2 * S, two("f3"));
+    again.header.boot = "00000000000000ff".into();
+    let clock = Clock {
+        boot: None,
+        now_us: T0 + 2 * S,
+        now_unix_ms: 1_900_000_000_000,
+    };
+    feed(&mut run.world, Input::Faces, &again, clock, &mut run.counts);
+    let person = &run.world.view(T0 + 2 * S, false).people[0];
+    assert_eq!((person.track.as_str(), person.here_s), ("f3", 0));
 }
 
 #[test]
@@ -1911,113 +1982,6 @@ fn the_body_doors_malformed_move_and_failures_are_told_and_only_its_busy_refusal
                 Went::Failed,
                 Some("io".to_string())
             ),
-        ]
-    );
-}
-
-/// A decision that goes out after its reply's words began (#11952: the
-/// first words are handed over before the decision is published) is still
-/// that reply's cause, once, within [`DECISION_US`]. A reply begun longer
-/// before, or one that has a cause, keeps what it has, and a skill's fixed
-/// line just before is not taken as the mind's.
-#[test]
-fn a_decision_that_lands_after_its_reply_began_is_still_its_cause() {
-    let mut run = Replay::new();
-    let decision = |id: &str| {
-        json!({ "id": id, "cause": "line", "cause_id": "line-1",
-                "acts": [{ "actor": "voice", "verb": "say", "setting": null }],
-                "said": true, "quiet": null })
-    };
-    let said = |request: u64| json!({ "text": "a", "finished": true, "request": request });
-    let line =
-        |request: u64| json!({ "text": "a", "by": "lamp", "source": "reply", "request": request });
-    // The words first, the decision 2 s after, the line's end after both.
-    run.feed(Input::Said, "voice", T0, said(9));
-    run.feed(Input::Decision, "mind", T0 + 2 * S, decision("dec-1"));
-    run.feed(Input::Line, "voice", T0 + 3 * S, line(9));
-    // A skill's fixed line, then a decision 1 s on with no reply begun: the
-    // decision waits for the mind's reply instead of taking the skill's.
-    run.voice(T0 + 10 * S, "speaking");
-    run.feed(
-        Input::Line,
-        "voice",
-        T0 + 10 * S,
-        json!({ "text": "Time to drink.", "by": "skill", "source": "exact", "app": "water" }),
-    );
-    run.feed(Input::Decision, "mind", T0 + 11 * S, decision("dec-2"));
-    run.voice(T0 + 12 * S, "resting");
-    run.feed(Input::Said, "voice", T0 + 12 * S, said(10));
-    run.feed(Input::Line, "voice", T0 + 13 * S, line(10));
-    // A reply begun more than DECISION_US before the decision keeps none.
-    run.feed(Input::Said, "voice", T0 + 20 * S, said(11));
-    run.feed(Input::Decision, "mind", T0 + 26 * S, decision("dec-3"));
-    run.feed(Input::Line, "voice", T0 + 27 * S, line(11));
-    let causes: Vec<_> = run
-        .world
-        .take_outcomes()
-        .into_iter()
-        .map(|o| (o.what, o.cause))
-        .collect();
-    assert_eq!(
-        causes,
-        [
-            ("reply".to_string(), Some("dec-1".to_string())),
-            ("exact".to_string(), None),
-            ("reply".to_string(), Some("dec-2".to_string())),
-            ("reply".to_string(), None),
-        ]
-    );
-}
-
-#[test]
-fn a_decision_said_again_under_its_id_is_the_cause_of_one_line_only() {
-    let mut run = Replay::new();
-    let decision =
-        |id: &str| json!({ "id": id, "cause": "line", "cause_id": "l1", "acts": [], "said": true });
-    // pai-mind's ids carry its start tag, capitals included.
-    run.feed(Input::Decision, "mind", T0, decision("d-7F3A-a1"));
-    run.feed(
-        Input::Said,
-        "voice",
-        T0 + S,
-        json!({ "text": "a", "finished": true, "request": 1 }),
-    );
-    // The same decision said again: no cause for the next line.
-    run.feed(Input::Decision, "mind", T0 + 2 * S, decision("d-7F3A-a1"));
-    run.feed(
-        Input::Said,
-        "voice",
-        T0 + 3 * S,
-        json!({ "text": "b", "finished": true, "request": 2 }),
-    );
-    // A new decision is.
-    run.feed(Input::Decision, "mind", T0 + 4 * S, decision("d-7F3A-a2"));
-    run.feed(
-        Input::Said,
-        "voice",
-        T0 + 5 * S,
-        json!({ "text": "c", "finished": true, "request": 3 }),
-    );
-    for request in 1..=3u64 {
-        run.feed(
-            Input::Line,
-            "voice",
-            T0 + 6 * S,
-            json!({ "text": "x", "by": "lamp", "source": "reply", "request": request }),
-        );
-    }
-    let causes: Vec<_> = run
-        .world
-        .take_outcomes()
-        .into_iter()
-        .map(|o| (o.ask, o.cause))
-        .collect();
-    assert_eq!(
-        causes,
-        [
-            ("voice-1".to_string(), Some("d-7F3A-a1".to_string())),
-            ("voice-2".to_string(), None),
-            ("voice-3".to_string(), Some("d-7F3A-a2".to_string())),
         ]
     );
 }

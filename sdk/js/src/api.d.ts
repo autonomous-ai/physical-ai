@@ -211,7 +211,7 @@ export declare const topics: {
   readonly memory_forgot: Topic<"memory/forgot", MemoryForgot>;
   /** Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. */
   readonly memory_forgot_one: Topic<"memory/forgot_one", MemoryForgotOne>;
-  /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`: whole numbers) and `at_us`… */
+  /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`: whole numbers), `forgot`,… */
   readonly memory_pages: Topic<"memory/pages", MemoryPages>;
   /** What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… */
   readonly memory_rules: Topic<"memory/rules", Rules>;
@@ -223,9 +223,9 @@ export declare const topics: {
   readonly mic2_audio: Topic<"mic2/audio", { audio: Audio; pcm_b64: string }>;
   /** Legacy audio topic. */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
-  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`,… */
+  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
-  /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
+  /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words;… */
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
@@ -334,6 +334,8 @@ export declare const topics: {
   readonly tasks_step: Topic<"tasks/step", TaskStep>;
   /** Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). */
   readonly think_slow_events: Topic<"think/slow/events", unknown>;
+  /** Whether the stream can think (contract 0.119), from `pai-thought.service` alone (`ThoughtNow::WRITERS`): `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`:… */
+  readonly thought_now: Topic<"thought/now", ThoughtNow>;
   /** The app's Check for update (#4153, cloud.md): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. */
   readonly update_check: Topic<"update/check", UpdateCheck>;
   /** The app's install of a missing agent (#6240, cloud.md, "The lamp's agents"): `{"engine": "hermes"}`. */
@@ -350,12 +352,14 @@ export declare const topics: {
   readonly voice_exchange: Topic<"voice/exchange", VoiceExchange>;
   /** Text, whether it is finished, and the locale and the request's number if known. */
   readonly voice_heard: Topic<"voice/heard", Speech>;
-  /** A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; recordi… */
+  /** A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor… */
   readonly voice_line: Topic<"voice/line", SaidLine>;
   /** Ready, or unavailable with one of seven kinds of reason */
   readonly voice_link: Topic<"voice/link", VoiceLink>;
   /** Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… */
   readonly voice_mute: Topic<"voice/mute", VoiceMute>;
+  /** Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. */
+  readonly voice_now: Topic<"voice/now", VoiceNow>;
   /** voice/permission */
   readonly voice_permission: Topic<"voice/permission", unknown>;
   /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),… */
@@ -455,7 +459,7 @@ export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | 
 export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
 
 /** What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second. */
-export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue };
+export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
 
 /** One device's turn, and those waiting behind it, the next first. */
 export type ActQueue = { now?: ActHeld | null; waiting: Array<ActHeld> };
@@ -966,7 +970,7 @@ export type MemoryForgot = { person?: string | null };
 export type MemoryForgotOne = {};
 
 /** Which of memory's pages changed (`memory/pages`). */
-export type MemoryPages = { run: string; pages: PageCounts; at_us: number };
+export type MemoryPages = { run: string; pages: PageCounts; forgot: string; at_us: number };
 
 /** A short text the lamp sends unasked, for the person's phone (`messages/out`): a skill's news while they are away, as guard mode's "Someone was at your desk at 14:31, for about 2 minutes." (`docs/gu`… */
 export type MessageOut = { from: string; text: string; unnamed?: string | null; named?: Array<string> };
@@ -981,10 +985,10 @@ export type MindAct = { actor: Actor; verb: string; setting?: string | null };
 export type MindCause = "line" | "moment" | "repair";
 
 /** What the mind decided (`mind/decision`): names and closed settings, no words. */
-export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; quiet?: string | null };
+export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null };
 
 /** What the mind took of a moment, and whether it said anything. */
-export type MindMomentReply = { taken: Array<string>; said: boolean };
+export type MindMomentReply = { taken: Array<string>; said: boolean; why?: string | null; say?: string | null };
 
 /** Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`, served by `pai-mind`). */
 export type MindMomentRequest = { impulses: Array<string>; opening: Opening; deadline_ms: number; talk?: MindTalk | null };
@@ -1048,11 +1052,17 @@ export type Origin = "person" | "task" | "app" | "system" | "other" | "unknown";
 /** How a turn ended. */
 export type Outcome = "answered" | "stuck" | "refused" | "held" | "asked_again" | "error" | "no_answer" | "lost_answer" | "cancelled";
 
+/** What an act with no ask of its own came from (`RobotOutcome::from`), in the words of `body/now`. */
+export type OutcomeFrom = "reflex" | "other";
+
 /** One temporary ceiling. */
 export type OutputCap = { source: string; token: string; issued_unix_ms: number; valid_until_unix_ms: number; light_channel_max?: number | null; volume_raw_max?: number | null };
 
 /** The one complete Actions snapshot, including an empty list after release. */
 export type OutputCaps = { stamp: ClockStamp; session_id: string; revision: number; entries: Array<OutputCap> };
+
+/** The voice's own lines (`SaidLine::own`): words nobody asked a model for. */
+export type OwnLine = "turn_lost" | "offline" | "back_online" | "service_down" | "call_answered" | "no_words" | "stopped" | "make_let_go" | "reminder" | "care" | "sleep" | "back" | "other";
 
 /** Missing voice state is not evidence that the lamp was quiet. */
 export type OwnVoiceEvidence = "clear" | "present" | "unknown";
@@ -1115,7 +1125,7 @@ export type RingMarkDrawn = { source: string; clock_id: string; at_us: number };
 export type RingTurn = { face?: RingFace | null; offline?: boolean; hidden?: boolean; tapped?: boolean; accent?: RingAccent | null };
 
 /** How one act went (`robot/outcome`): an actor that takes an ask ends it with exactly one of these, whose `ask` is that ask's id. */
-export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; what: string; outcome: Went; why?: string | null; by?: string | null; by_ask?: string | null; at_us: number; took_ms: number };
+export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; what: string; outcome: Went; why?: string | null; by?: string | null; by_ask?: string | null; from?: OutcomeFrom | null; at_us: number; took_ms: number; undone?: Array<Undone> };
 
 /** What the room sounds like. */
 export type Room = "unknown" | "quiet" | "busy";
@@ -1139,7 +1149,7 @@ export type Route = "first" | "second" | "unknown";
 export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; rules: number; hello?: Unprompted; news?: Unprompted; keep_light_on?: boolean };
 
 /** A line the lamp says (`voice/line`, #4209): once, when it begins to play (a reply: when it has played to its end or been cut). */
-export type SaidLine = { text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null };
+export type SaidLine = { text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
 
 /** The oldest actionable notice from the Schedule owner's persistent queue. */
 export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null };
@@ -1303,6 +1313,9 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 /** How a turn's end reads as software, apart from the v1 `outcome`: no value here says the answer was right or that anyone heard it. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
 
+/** Whether the stream can think now (`thought/now`, contract 0.119), from `pai-thought` alone: on a change, and once a second. */
+export type ThoughtNow = { thinking: boolean; why?: string | null; since_us: number };
+
 export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; when_speaking: TouchIntent; when_quiet: TouchIntent; when_asleep?: TouchIntent | null; began_us: number; observed_us: number; released_us?: number | null; active_mask: number; active_names: Array<string>; position?: number | null; toward_pad?: number | null; distance: number; speed: number };
 
 export type TouchGesture = "touch" | "tap" | "stroke" | "hold" | "slide";
@@ -1324,6 +1337,9 @@ export type TurnState = "speaking" | "pausing" | "ended" | "resumed";
 
 /** What the voice made of a turn: answered, or its answer held back as not said to the lamp. */
 export type TurnVerdict = "answered" | "held_back";
+
+/** A step of a run that wasn't done, or not to its end (`RobotOutcome::undone`). */
+export type Undone = { what: string; outcome: Went; why: string; by?: string | null };
 
 /** When the lamp was asked not to say one kind of thing unprompted, every such rule merged, the strictest winning. */
 export type Unprompted = { never: boolean; not_before_minute?: number | null; not_from_minute?: number | null; not_while_talking: boolean };
@@ -1369,6 +1385,9 @@ export type VoiceLink = { state: Link; reason?: LinkFault | null };
 
 /** The voice's software mute (`voice/mute`, #711): whether its microphones are switched off, and why. */
 export type VoiceMute = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; control?: boolean; hears_name?: boolean };
+
+/** `voice/now`: which line of a person's the voice is answering now (contract 0.120), kept, so one lost is made good within a second. */
+export type VoiceNow = { answers?: string | null; at_us: number };
 
 /** `voice/phrase`: a marked phrase plays at `at_us`, or, with `ended`, no more of `of`'s phrases will. */
 export type VoicePhrase = { of: string; mark?: string | null; at_us: number; ended?: PhrasesEnd | null };

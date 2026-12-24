@@ -12,6 +12,7 @@
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
 use pai_msgs::{CallKind, CallVerdict, CutHeard};
+use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -55,19 +56,155 @@ pub struct Telling {
     decision: String,
     words: String,
     began: Instant,
+    /// The same on the lamp's one clock, as a forget is told.
+    began_us: u64,
     /// The person cut it, by the voice's outcome or its next line.
     cut: bool,
     /// How many of its characters were heard, spaces left out, once the voice said.
     heard: Option<u32>,
 }
 
-/// The last answer.
+/// An act an answer asked for.
+struct Called {
+    /// The model's id of the call.
+    id: String,
+    /// The call, as the model wrote it.
+    act: String,
+    /// Why it was not done, once its actor said so.
+    not_done: Option<String>,
+}
+
+/// A line answered, and what was asked for it.
+struct Asked {
+    line: String,
+    /// The person's own words.
+    words: String,
+    began: Instant,
+    /// The same on the bus's clock, which a forget is told by.
+    at_us: u64,
+    /// The acts its answer asked for.
+    acts: Vec<Called>,
+    /// The voice said that nobody heard any of its answer.
+    unheard: bool,
+}
+
+/// The lines [`Held::answering`] keeps: the one answered now, and the few before it.
+const ASKED_KEPT: usize = 4;
+
+/// The last answer, and the last lines answered.
 #[derive(Default)]
 pub struct Held {
     telling: Mutex<Option<Telling>>,
+    asked: Mutex<VecDeque<Asked>>,
 }
 
 impl Held {
+    /// The person's `words`, the line `line`, are answered from now, `at_us`.
+    pub fn answering(&self, line: &str, words: &str, at_us: u64) {
+        if let Ok(mut asked) = self.asked.lock() {
+            while asked.len() >= ASKED_KEPT {
+                asked.pop_front();
+            }
+            asked.push_back(Asked {
+                line: line.to_owned(),
+                words: words.trim().to_owned(),
+                began: Instant::now(),
+                at_us,
+                acts: Vec::new(),
+                unheard: false,
+            });
+        }
+    }
+
+    /// The answer to `line` asks for `act` now, the model's call `id`.
+    pub fn acted(&self, line: &str, id: &str, act: String) {
+        if let Ok(mut asked) = self.asked.lock()
+            && let Some(asked) = asked.iter_mut().rev().find(|asked| asked.line == line)
+        {
+            asked.acts.push(Called {
+                id: id.to_owned(),
+                act,
+                not_done: None,
+            });
+        }
+    }
+
+    /// The act the answer to `line` asked for by the call `id` was not done, and `why`.
+    pub fn not_done(&self, line: &str, id: &str, why: &str) {
+        if let Ok(mut asked) = self.asked.lock()
+            && let Some(act) = asked
+                .iter_mut()
+                .rev()
+                .find(|asked| asked.line == line)
+                .and_then(|asked| asked.acts.iter_mut().rev().find(|act| act.id == id))
+        {
+            act.not_done = Some(why.to_owned());
+        }
+    }
+
+    /// The voice's `cut`, as the next line comes: an answer nobody heard promised them nothing.
+    pub fn told_unheard(&self, cut: Option<&CutHeard>) {
+        if let Some(cut) = cut.filter(|cut| cut.unheard)
+            && let Ok(mut asked) = self.asked.lock()
+        {
+            for asked in asked.iter_mut().filter(|asked| asked.line == cut.line) {
+                asked.unheard = true;
+            }
+        }
+    }
+
+    /// Whether nobody heard any of the answer to `line` ([`Held::told_unheard`]).
+    pub fn nobody_heard(&self, line: &str) -> bool {
+        self.asked.lock().is_ok_and(|asked| {
+            asked
+                .iter()
+                .any(|asked| asked.line == line && asked.unheard)
+        })
+    }
+
+    /// The lines asked from before a forget, at `forgot_us`, go.
+    pub fn forget_asked(&self, forgot_us: u64) {
+        if let Ok(mut asked) = self.asked.lock() {
+            asked.retain(|asked| asked.at_us > forgot_us);
+        }
+    }
+
+    /// The note for the line after one whose answer nobody heard any of, finished or not: that
+    /// line, what was asked for it, and what was worded. So too each line just before that one
+    /// whose answer nobody heard, as its own was then to see to them. None from before a stop.
+    pub fn unheard(&self, cut: &CutHeard, last: Option<&Judged>) -> Option<String> {
+        if !cut.unheard {
+            return None;
+        }
+        let asked = self.asked.lock().ok()?;
+        let at = asked.iter().rposition(|asked| asked.line == cut.line)?;
+        let stopped = last.filter(|last| last.kind == CallKind::Stop);
+        let from = (0..=at)
+            .rev()
+            .take_while(|&one| {
+                (one == at || asked[one].unheard)
+                    && stopped.is_none_or(|stop| stop.at < asked[one].began)
+            })
+            .last()?;
+        let telling = self.telling.lock().ok()?;
+        let lines: Vec<String> = asked
+            .range(from..=at)
+            .map(|asked| {
+                let worded = telling
+                    .as_ref()
+                    .filter(|told| told.line == asked.line)
+                    .map(|told| told.words.trim());
+                unheard(asked, worded)
+            })
+            .collect();
+        Some(format!(
+            "(For you to know: just before this line they said to you, and heard nothing of your \
+answer, as they spoke again:\n{}\nSee to what is still wanted of all of it, and of this line, in \
+this one answer.)",
+            lines.join("\n")
+        ))
+    }
+
     /// `text` of the answer to `line` goes out now.
     pub fn telling(&self, line: &str, decision: &str, text: &str) {
         let Ok(mut telling) = self.telling.lock() else {
@@ -81,10 +218,18 @@ impl Held {
                     decision: decision.to_owned(),
                     words: text.to_owned(),
                     began: Instant::now(),
+                    began_us: crate::clock::now_us(),
                     cut: false,
                     heard: None,
                 });
             }
+        }
+    }
+
+    /// An answer begun before a forget at `forgot_us` may have what was forgotten in it.
+    pub fn forget(&self, forgot_us: u64) {
+        if let Ok(mut telling) = self.telling.lock() {
+            telling.take_if(|told| told.began_us <= forgot_us);
         }
     }
 
@@ -146,6 +291,34 @@ fn note(words: &str, heard: Option<u32>) -> String {
     )
 }
 
+/// What the model is told of `asked`, a line whose answer the voice played nothing of: the acts
+/// asked for it, and its words, if any were written.
+fn unheard(asked: &Asked, worded: Option<&str>) -> String {
+    let (not_done, done): (Vec<_>, Vec<_>) = asked
+        .acts
+        .iter()
+        .partition(|called| called.not_done.is_some());
+    let mut told = format!("- \"{}\"", asked.words);
+    if asked.acts.is_empty() {
+        told.push_str(" You have asked for nothing to be done for it.");
+    }
+    if !done.is_empty() {
+        let done: Vec<_> = done.iter().map(|called| called.act.as_str()).collect();
+        told.push_str(&format!(
+            " For it you have already asked for: {}. Asked again, it would be done twice.",
+            done.join("; ")
+        ));
+    }
+    for called in not_done {
+        let why = called.not_done.as_deref().unwrap_or_default();
+        told.push_str(&format!(" {} was not done: {why}.", called.act));
+    }
+    if let Some(worded) = worded.filter(|words| !words.is_empty()) {
+        told.push_str(&format!(" You had begun to answer: \"{worded}\""));
+    }
+    told
+}
+
 /// What stands in the person's place when no words came of the sound that cut the answer.
 fn no_words(words: &str, heard: u32) -> String {
     let was = was(words, Some(heard));
@@ -195,6 +368,59 @@ mod tests {
         assert_eq!(split("Một hai. Ba.", 7), ("Một hai.", "Ba."));
     }
 
+    /// A line whose answer nobody heard is told with the next one, with what was asked for it and
+    /// what was not, though not a word of it was written. A stop ends it, and so does a forget.
+    #[test]
+    fn a_line_whose_answer_nobody_heard_is_told_with_the_next_one() {
+        let held = Held::default();
+        let cut = |unheard: bool| CutHeard {
+            line: "l-1".into(),
+            heard: 0,
+            unheard,
+        };
+        assert!(held.unheard(&cut(true), None).is_none(), "a line not kept");
+        held.answering("l-1", "Set a timer for ten minutes.", 10);
+        held.answering("l-2", "And turn on the light.", 20);
+        let note = held.unheard(&cut(true), None).expect("told");
+        assert!(note.contains("Set a timer for ten minutes."), "{note}");
+        assert!(note.contains("asked for nothing"), "{note}");
+        assert!(!note.contains("begun to answer"), "{note}");
+        held.acted("l-1", "c-1", "set_timer {\"minutes\":10}".to_owned());
+        held.telling("l-1", "d-1", "Ten minutes.");
+        let note = held.unheard(&cut(true), None).expect("told");
+        assert!(note.contains("set_timer {\"minutes\":10}"), "{note}");
+        assert!(note.contains("\"Ten minutes.\""), "{note}");
+        assert!(note.contains("done twice"), "{note}");
+        held.not_done("l-1", "c-1", "busy");
+        let note = held.unheard(&cut(true), None).expect("told");
+        assert!(note.contains("was not done: busy"), "{note}");
+        assert!(!note.contains("done twice"), "{note}");
+        // A third line, over the second's answer: told of the second, and of the first once
+        // nobody heard that one either.
+        let second = CutHeard {
+            line: "l-2".into(),
+            ..cut(true)
+        };
+        held.told_unheard(Some(&second));
+        let note = held.unheard(&second, None).expect("told");
+        assert!(note.contains("turn on the light"), "{note}");
+        assert!(!note.contains("Set a timer"), "{note}");
+        held.told_unheard(Some(&cut(true)));
+        let note = held.unheard(&second, None).expect("told");
+        let (timer, light) = (note.find("Set a timer"), note.find("turn on the light"));
+        assert!(timer.is_some() && timer < light, "{note}");
+        assert!(
+            held.unheard(&cut(false), None).is_none(),
+            "its first words were played"
+        );
+        let stop = judged(CallKind::Stop);
+        assert!(held.unheard(&cut(true), Some(&stop)).is_none());
+        held.forget_asked(9);
+        assert!(held.unheard(&cut(true), None).is_some());
+        held.forget_asked(10);
+        assert!(held.unheard(&cut(true), None).is_none());
+    }
+
     /// A settled verdict says again what was heard: it is no second pause.
     #[test]
     fn a_settled_verdict_is_no_second_pause() {
@@ -233,6 +459,7 @@ mod tests {
         let cut = CutHeard {
             line: "l-1".into(),
             heard: 7,
+            unheard: false,
         };
         let held = told();
         let pause = || judged(CallKind::Pause);
@@ -258,6 +485,7 @@ mod tests {
             Some(&CutHeard {
                 line: "l-0".into(),
                 heard: 1,
+                unheard: false,
             }),
         );
         assert!(held.for_the_next(Some(&pause())).is_none());

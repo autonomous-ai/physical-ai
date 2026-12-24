@@ -122,6 +122,11 @@ impl World {
         Self::default()
     }
 
+    /// Which start of the eyes' publisher the next look came from.
+    pub fn eyes_boot(&mut self, boot: &str) {
+        self.grown.eyes_boot(boot);
+    }
+
     /// The faces in view: how many, and how many turned to the lamp.
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
         let count = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
@@ -244,6 +249,10 @@ impl World {
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.outcomes.line(line, at_us);
+        // It only says that the care line followed the answer before it.
+        if line.own == Some(pai_msgs::OwnLine::Care) {
+            return;
+        }
         let kind = if line.by == LineBy::Lamp
             && line.source == LineSource::Reply
             && line.request.is_some()

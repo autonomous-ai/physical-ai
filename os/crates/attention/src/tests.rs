@@ -435,6 +435,7 @@ fn the_aim_is_in_the_shape_the_body_takes() {
             size: 0.2,
             turned: 0.0,
         }),
+        age_ms: None,
     };
     // `pai_body::gaze::Seen`, as docs/body.md gives it for `body/gaze_command`.
     assert_eq!(
@@ -442,11 +443,46 @@ fn the_aim_is_in_the_shape_the_body_takes() {
         r#"{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}"#
     );
     assert_eq!(
-        serde_json::to_string(&Gaze { face: None }).unwrap(),
+        serde_json::to_string(&Gaze {
+            face: None,
+            age_ms: None
+        })
+        .unwrap(),
         r#"{"face":null}"#
+    );
+    // `pai_body::targets`: with the picture's age, once it is known.
+    assert_eq!(
+        serde_json::to_string(&Gaze {
+            face: None,
+            age_ms: Some(180)
+        })
+        .unwrap(),
+        r#"{"face":null,"age_ms":180}"#
     );
     assert_eq!(Gaze::TOPIC, "body/gaze_command");
     assert_eq!(Gaze::TYPE, "pai_msgs/BodyGazeCommand");
+}
+
+/// The aim carries its picture's age, with the time since the look was read;
+/// nothing once a look comes with none, as an older `pai-eyes`' does.
+#[test]
+fn an_aim_says_how_old_its_picture_is() {
+    let mut attention = Attention::new();
+    let aged = |age: Option<u32>| -> FacesAged {
+        let mut said = json!({ "faces": [face("f1", 0.7, 0.3)] });
+        if let Some(age) = age {
+            said["age_ms"] = json!(age);
+        }
+        serde_json::from_value(said).unwrap()
+    };
+    attention.faces_aged(&aged(Some(180)), T0);
+    let gaze = attention.aim(T0 + 4 * MS);
+    assert!(gaze.face.is_some());
+    assert_eq!(gaze.age_ms, Some(184));
+    attention.faces_aged(&aged(None), T0 + 250 * MS);
+    let gaze = attention.aim(T0 + 250 * MS);
+    assert!(gaze.face.is_some());
+    assert_eq!(gaze.age_ms, None);
 }
 
 #[test]

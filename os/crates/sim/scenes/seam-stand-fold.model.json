@@ -1,0 +1,8 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "sit down", "first_ms": 400, "calls": [{"name": "move", "arguments": {"move": "fold"}}]},
+    {"role": "tool", "first_ms": 300, "say": "All right, down I go."},
+    {"again": true, "first_ms": 300, "say": "Okay."}
+  ]
+}

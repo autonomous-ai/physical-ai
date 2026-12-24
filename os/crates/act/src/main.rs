@@ -130,6 +130,16 @@ fn open_bus(args: &Args) -> std::io::Result<(Bus, Bus, Now)> {
     Ok((bus, asks, Box::new(move || reading.now().0)))
 }
 
+/// `act` with the day's record (contract 0.124) kept of what it does; without it, it acts as well.
+fn recording(mut act: Act, asks: &Bus) -> Act {
+    let log = |line: &str| eprintln!("pai-act: {line}");
+    match pai_ipc::day_record::DayRecord::open(asks, "act", log) {
+        Ok(hand) => act.recording(hand),
+        Err(error) => eprintln!("pai-act: the day's record isn't kept: {error}"),
+    }
+    act
+}
+
 fn main() -> ExitCode {
     let args = match parse(std::env::args().skip(1)) {
         Ok(args) => args,
@@ -149,7 +159,7 @@ fn main() -> ExitCode {
     while !stop.load(Ordering::Relaxed) {
         let opened = open_bus(&args).and_then(|(bus, asks, now)| {
             Act::open_on(&bus, &asks, Box::new(|line| eprintln!("pai-act: {line}")))
-                .map(|act| (act, now))
+                .map(|act| (recording(act, &asks), now))
         });
         let (mut act, now) = match opened {
             Ok((mut act, now)) => {
