@@ -836,6 +836,9 @@ cargo run --release -p pai-name --example stop_words_replay -- \
   from `--workspace` (default: the current folder, which must be os/),
   into a fresh leaf under its `artifacts/`, removed afterwards. A replay
   without `--linear-output` shows `aec_linear` as "not in the replay".
+- **`linear+only`** is the last two sources heard together: at each step,
+  the average of their two scores before the model's sigmoid. The product
+  hears `aec_only` alone.
 - **The marks** are the plays file: `start_us<TAB>duration_us…` per played
   "Stop.", on the clock of each capture block's `first_read_started_at_us`,
   as the played recordings' `plays.tsv` has it. With no `:PLAYS`, the

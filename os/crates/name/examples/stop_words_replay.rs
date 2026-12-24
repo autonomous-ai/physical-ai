@@ -35,6 +35,9 @@
 //! with its 1 s hold-off. A stop is at the time the lamp read the newest
 //! sample of its step.
 //!
+//! `linear+only` is the last two heard together: the average of their scores
+//! before the model's sigmoid, at each step.
+//!
 //! - **A catch:** the first stop from a line's start to its end + `--after-ms`
 //!   (1 s, as on #828). Its latency is from the line's start.
 //! - **Other:** a second stop in that window, or one in the second before a
@@ -58,6 +61,8 @@ type Result<T> = std::result::Result<T, String>;
 
 /// The canceller's stages, in the order they come from the microphone.
 const SOURCES: [&str; 3] = ["pre_aec", "aec_linear", "aec_only"];
+/// The last two heard together ([`together`]), a row of its own.
+const BOTH: &str = "linear+only";
 /// 20 ms, as the voice puts it on the bus and `pai-name check` gives it.
 const BLOCK: usize = 320;
 const RATE: u64 = 16_000;
@@ -425,6 +430,11 @@ fn hear_bundle<M: Models>(quiet: &mut Quiet<M>, bundle: &Bundle) -> Result<Heard
         seconds = f64::max(seconds, samples.len() as f64 / RATE as f64);
         sources.push((source, Some(scores(quiet, &samples, &clock)?)));
     }
+    let both = match &sources[1..] {
+        [(_, Some(linear)), (_, Some(only))] => Some(together(linear, only)),
+        _ => None,
+    };
+    sources.push((BOTH, both));
     Ok(Heard {
         plays: bundle.plays.clone(),
         seconds,
@@ -453,6 +463,23 @@ fn scores<M: Models>(
         }
     }
     Ok(all)
+}
+
+/// Two sources' scores as one: at each step both were scored, the average of
+/// the two before the model's sigmoid. A step only one was scored at (the
+/// other was too quiet to be heard) is left out.
+fn together(one: &[(u64, f32)], other: &[(u64, f32)]) -> Scores {
+    let before = |score: f32| {
+        let score = f64::from(score).clamp(1e-7, 1.0 - 1e-7);
+        (score / (1.0 - score)).ln()
+    };
+    one.iter()
+        .filter_map(|&(at, a)| {
+            let b = other[other.binary_search_by_key(&at, |(at, _)| *at).ok()?].1;
+            let sum = (before(a) + before(b)) / 2.0;
+            Some((at, (1.0 / (1.0 + (-sum).exp())) as f32))
+        })
+        .collect()
 }
 
 /// Each source at one bar.
@@ -547,7 +574,7 @@ fn report(name: &str, heard: &Heard, bars: &[f32], after_us: u64) -> String {
 fn summary(all: &[Heard], bars: &[f32], after_us: u64) -> String {
     let mut out = format!("all {} bundles\n{HEADER}", all.len());
     for &bar in bars {
-        for source in SOURCES {
+        for source in SOURCES.into_iter().chain([BOTH]) {
             let (mut lines, mut total, mut missing) = (0, Tally::default(), 0);
             for heard in all {
                 match heard.sources.iter().find(|(name, _)| *name == source) {
@@ -738,6 +765,17 @@ mod tests {
 
     fn us(ms: u64) -> u64 {
         T0 + ms * 1_000
+    }
+
+    #[test]
+    fn two_sources_are_averaged_before_the_sigmoid_where_both_were_scored() {
+        let both = together(
+            &[(1, 0.9), (2, 0.5), (3, 0.9)],
+            &[(1, 0.9), (3, 0.1), (4, 1.0)],
+        );
+        assert_eq!(both.iter().map(|(at, _)| *at).collect::<Vec<_>>(), [1, 3]);
+        assert!((both[0].1 - 0.9).abs() < 1e-4, "{both:?}");
+        assert!((both[1].1 - 0.5).abs() < 1e-4, "{both:?}");
     }
 
     /// Three "Stop." lines at 5, 12 and 20 s, 500 ms each. pre_aec hears
