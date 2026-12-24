@@ -11471,13 +11471,11 @@ async fn spoken(
         "opened"
     };
     // The speech split (`SttModel::Split`, the PM's 15:26 on #12464): a line in a conversation
-    // (begun within the reply window of the lamp's words, cutting in or over its voice) is
+    // (begun within the reply window of the lamp's words, or over its voice) is
     // Nova's from its first sound; any other line is Parakeet's, re-read by Nova from its kept
     // sound if it is answered ([`reread`]).
     let heard_by = shared.services.splits().then(|| {
-        let conversation = shared.in_the_reply_window(monotonic_us())
-            || marks.cut_in
-            || marks.over_the_lamps_voice;
+        let conversation = shared.in_the_reply_window(monotonic_us()) || marks.over_the_lamps_voice;
         if conversation {
             crate::second_config::SttModel::Nova
         } else {
