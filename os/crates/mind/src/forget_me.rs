@@ -14,7 +14,7 @@ pub const FORGET_ME: &str = "forget_me";
 pub const CONFIRM: &str = "confirm_forget_me";
 
 /// Told when the eyes can't say whose line it is: nobody's things may go for somebody else's word.
-pub const CANT_TELL_WHO: &str = "Nothing was forgotten: you can't tell who is asking. Ask them to look at you and say it again. If you don't know their face, you have nothing kept under their name.";
+pub const CANT_TELL_WHO: &str = "Nothing was forgotten: you can't tell who is asking. Ask them to look at you and say it again.";
 /// Told of an offer.
 pub const ASKS: &str = "Not done yet. Ask them once, in a few plain words, whether you should: it can't be brought back. Then stop.";
 /// What "everything" leaves, told with what went.
