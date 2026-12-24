@@ -11476,7 +11476,6 @@ async fn spoken(
     // sound if it is answered ([`reread`]).
     let heard_by = shared.services.splits().then(|| {
         let conversation = shared.in_the_reply_window(monotonic_us())
-            || marks.cut_in
             || marks.over_the_lamps_voice;
         if conversation {
             crate::second_config::SttModel::Nova
