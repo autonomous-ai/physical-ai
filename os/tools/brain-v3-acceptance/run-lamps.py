@@ -3,8 +3,8 @@
 
     python3 os/tools/brain-v3-acceptance/run-lamps.py SCENE [--root DIR] [--bin DIR] [--no-build] [--keep]
 
-SCENE is `alive` (both lamps come up and each moves; needs no pai-lamps), `tell`, `join`, `decline`, `stop`, `both`
-(both invite at once) or `all`.
+SCENE is `alive` (both lamps come up and each moves; needs no pai-lamps), `tell`, `join`, `decline`, `stop`
+(and `stop-inviter`, `stop-during`, `stop-during-inviter`, `stop-ask`), `both` (both invite at once), `light` or `all`.
 
 Each lamp is a `pai-sim run --kit --full --brain` of its own folder, on ports found free. One computer has one of
 each port, so each lamp listens on its own `LAMPS_PORT` and says its datagrams to the other's (`LAMPS_TO`). No scene
@@ -90,8 +90,17 @@ class Lamp:
 
     def start(self):
         kit, listen = rs.free_ports(2)
+        # The stream asks its model "was it said to me?" of each line nothing called (#12831): a scene's lines are said to
+        # the lamp. Otherwise it says nothing, as the default script does.
+        script = os.path.join(self.folder, "thought.script.json")
+        with open(os.path.join(rs.OS, "crates", "model-standin", "scripts", "stream.json")) as default:
+            stream = json.load(default)
+        stream["turns"].insert(0, {"when": "Just now, somebody said", "again": True, "first_ms": 100, "say": "lamp"})
+        with open(script, "w") as out:
+            json.dump(stream, out)
         lamp = rs.start(self.pids, "lamp", [self.program("pai-sim"), "run", self.folder, "--listen",
-                        f"127.0.0.1:{listen}", f"--kit={kit}", "--full", "--brain"], "sim.log", self.environment, self.folder)
+                        f"127.0.0.1:{listen}", f"--kit={kit}", "--full", "--brain",
+                        "--thought-script", script], "sim.log", self.environment, self.folder)
         rs.wait_alive(lamp, 12, f"{self.name} (pai-sim run)", self.folder, "sim.log")
         recorder = rs.start(self.pids, "recorder", [self.program("pai-bus"), "--root", self.bus, "record-all",
                             "--max-mb", "200", self.recording], "rec.log", self.environment, self.folder)
@@ -130,15 +139,17 @@ class Lamp:
         ask = f"{self.name}-{self.asked}-{made}"
         body = {"id": ask, "at_us": made, "cause": f"{ask}-line", "asked_by": f"{ask}-line", "from": "talk",
                 "action": {"kind": "lamps", "what": what, "args": args}}
-        command = " ".join(shlex.quote(word) for word in (
-            self.program("pai-sim"), "units", "started", self.bus))
-        call = " ".join(shlex.quote(word) for word in (
-            self.program("pai-bus"), "--root", self.bus, "call", "act/ask", "pai_msgs/ActAsk", json.dumps(body),
-            "--private", "on"))
-        done = subprocess.run(["sh", "-c", f"{command} $$ pai-mind && exec {call}"], env=self.environment,
-                              capture_output=True, text=True, timeout=20)
+        done = self.call_as_mind("act/ask", "pai_msgs/ActAsk", json.dumps(body))
         print(f"  {self.name} asks {args.get('do')} {what!r}: {(done.stdout or done.stderr).strip()[:200]}")
         return ask, made
+
+    def call_as_mind(self, service, stem, body):
+        """One private call whose caller the sim's table names `pai-mind.service`, as the lamp's kernel would."""
+        written = " ".join(shlex.quote(word) for word in (self.program("pai-sim"), "units", "started", self.bus))
+        call = " ".join(shlex.quote(word) for word in (
+            self.program("pai-bus"), "--root", self.bus, "call", service, stem, body, "--private", "on"))
+        return subprocess.run(["sh", "-c", f"{written} $$ pai-mind && exec {call}"], env=self.environment,
+                              capture_output=True, text=True, timeout=20)
 
     def hear(self, text):
         subprocess.run([self.program("pai-sim"), "hear", text, self.folder], env=self.environment,
@@ -247,12 +258,57 @@ def decline(a, b, report):
         report.check(not began(lamp, "nod", since), f"{lamp.name} doesn't move")
 
 
-def stop(a, b, report):
+def stopped(a, b, report, who, during):
+    """A person says "Hey Lamp, stop." to the lamp `who` picks, before the agreed start or while both move."""
     made = agreed(a, b, report)
     if not made:
         return
     code, since = made
-    b.hear("Hey Lamp, stop.")
+    told = who(a, b)
+    if during:
+        for lamp in (a, b):
+            report.check(lamp.wait("body/gesture", lambda p: p.get("name") == "nod" and p.get("state") == "began",
+                                   since, IN_MS / 1000 + WITHIN_S), f"{lamp.name} begins")
+    said = now_us()
+    told.hear("Hey Lamp, stop.")
+    for lamp in (a, b):
+        report.check(plan(lamp, code, "off", since), f"{lamp.name}'s plan is off", f"stop said to {told.name}")
+    time.sleep(IN_MS / 1000 + 2)
+    for lamp in (a, b):
+        if during:
+            ends = [m.payload.get("state") for m in lamp.said("body/gesture", since)
+                    if m.payload.get("name") == "nod" and m.payload.get("state") != "began"]
+            report.check("over" not in ends, f"{lamp.name}'s move is cut", f"{ends} after the stop at {(said - since) // 1000} ms")
+        else:
+            report.check(not began(lamp, "nod", since), f"{lamp.name} doesn't move after the stop")
+
+
+def stop(a, b, report):
+    stopped(a, b, report, lambda a, b: b, False)
+
+
+def stop_inviter(a, b, report):
+    stopped(a, b, report, lambda a, b: a, False)
+
+
+def stop_during(a, b, report):
+    stopped(a, b, report, lambda a, b: b, True)
+
+
+def stop_during_inviter(a, b, report):
+    stopped(a, b, report, lambda a, b: a, True)
+
+
+def stop_ask(a, b, report):
+    """A person's stop that isn't said aloud (a tap, an app): asked of pai-gate on `gate/ask_stop`."""
+    made = agreed(a, b, report)
+    if not made:
+        return
+    code, since = made
+    body = json.dumps({"line": f"stop-{now_us()}", "said_us": now_us()})
+    done = b.call_as_mind("gate/ask_stop", "pai_msgs/GateAskStop", body)
+    report.check('"said":true' in done.stdout, "pai-gate says the stop", (done.stdout or done.stderr).strip()[:200])
+    report.check(b.wait("gate/stop", lambda p: True, since, 3), "gate/stop says it")
     for lamp in (a, b):
         report.check(plan(lamp, code, "off", since), f"{lamp.name}'s plan is off")
     time.sleep(IN_MS / 1000 + 2)
@@ -283,7 +339,32 @@ def both(a, b, report):
                      f"{lamp.name} never agrees the other one", dropped)
 
 
-SCENES = {"alive": alive, "tell": tell, "join": join, "decline": decline, "stop": stop, "both": both}
+def light(a, b, report):
+    """A light alone, no move: for a lamp whose arm can't move. Both light at the start, and neither moves."""
+    since = now_us()
+    a.ask("light", do="invite", in_ms=IN_MS, light={"what": "warm"})
+    invited = invitation(b, a, since)
+    if not report.check(invited, "the other lamp is invited"):
+        return
+    code = invited.payload.get("code")
+    b.ask(code, do="join")
+    for lamp in (a, b):
+        report.check(plan(lamp, code, "agreed", since), f"{lamp.name} has the plan", code)
+    lit = [lamp.wait("light/request", lambda p: True, since, IN_MS / 1000 + WITHIN_S) for lamp in (a, b)]
+    for lamp, seen in zip((a, b), lit):
+        report.check(seen, f"{lamp.name} asks its light", json.dumps(seen.payload)[:160] if seen else "nothing")
+    if all(lit):
+        apart = abs(lit[0].recv_us - lit[1].recv_us) / 1000
+        report.check(apart <= TOGETHER_MS, "the two lights are asked together", f"{apart:.0f} ms (at most {TOGETHER_MS})")
+    for lamp in (a, b):
+        # A light is held longer than a move takes.
+        report.check(plan(lamp, code, "over", since, IN_MS / 1000 + 20), f"{lamp.name}'s plan ends over")
+        report.check(not [m for m in lamp.said("body/gesture", since) if m.payload.get("state") == "began"],
+                     f"{lamp.name} doesn't move")
+
+
+SCENES = {"alive": alive, "tell": tell, "join": join, "decline": decline, "stop": stop, "stop-inviter": stop_inviter, "stop-during": stop_during,
+          "stop-during-inviter": stop_during_inviter, "stop-ask": stop_ask, "both": both, "light": light}
 
 
 def play(scene, root, release, keep):
