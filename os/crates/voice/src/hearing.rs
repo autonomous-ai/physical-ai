@@ -1006,7 +1006,7 @@ pub fn words_unknown(request: u64) {
     }
 }
 
-fn take_unknown(request: u64) -> bool {
+pub(crate) fn take_unknown(request: u64) -> bool {
     let mut kept = UNKNOWN
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);

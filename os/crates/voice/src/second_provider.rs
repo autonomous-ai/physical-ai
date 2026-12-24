@@ -11772,6 +11772,7 @@ async fn spoken(
                 .await;
             // Its words never heard: taken as a person's (#10680).
             crate::make_skill_local::lines_since().worded(request);
+            crate::hearing::words_unknown(request);
             if marks.heard_out() {
                 return;
             }
@@ -11972,6 +11973,7 @@ async fn spoken(
                         shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
                         // Its words never heard: taken as a person's (#10680).
                         crate::make_skill_local::lines_since().worded(request);
+                        crate::hearing::words_unknown(request);
                         if marks.heard_out() {
                             return;
                         }
