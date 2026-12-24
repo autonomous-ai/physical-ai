@@ -1,0 +1,70 @@
+# Lamps together
+
+Lamps on one home network can talk to each other and do something together: one tells the others something, or invites them to dance, and each lamp's own mind decides whether to. It works with no server, no account and no pairing.
+
+```mermaid
+flowchart LR
+    M["the mind<br/>pai-thought, pai-mind"] -- "act/request, kind lamps" --> A["pai-act"]
+    A -- "lamps/ask" --> L["pai-lamps"]
+    L <-- "UDP, this network only" --> O(["other lamps"])
+    L -- "lamps/heard, invited, plan, sent" --> W["pai-world"]
+    W -- "world/state: happened" --> M
+    L -- "lamps/plan" --> A
+    A -- "at the agreed time" --> P["body and light"]
+```
+
+- **`pai-lamps`** carries messages, keeps the books of an invitation and reports. It decides nothing.
+- **The mind** decides everything: what to tell, whom to invite, whether to join, and when to stop. A person asks for it in words, as for anything else.
+- **`pai-act`** asks `pai-lamps` what the mind wants, and starts the agreed acts on time.
+- **`pai-world`** puts what other lamps say into the one picture both minds read.
+
+The types are in `os/crates/msgs/src/brain_lamps.rs`, and the topics in [the contract](brain-v3-contract.md) (0.182, a number reserved and not yet claimed).
+
+## What a lamp can do
+
+| `args.do` | `what` | Also |
+|---|---|---|
+| `tell` | the text, at most 400 characters | `to`, one lamp's name; without it, every lamp |
+| `invite` | the move's name, or `light` for a light alone | `to`; `light`, a light's word or `{what, args}`; `in_ms`, how long until it begins (12 s without it) |
+| `join` | the invitation's code | |
+| `decline`, `stop` | the invitation's code | `why`, in a few words |
+
+A step's or an ask's `what` holds at most 480 bytes, so a text with many accented letters may have to be shorter than 400 characters.
+
+## Doing something together
+
+1. A lamp invites: a move, a light, or one of each. The message has a code, the start time, and what it is.
+2. Each other lamp checks what it can know: it has those acts, the network has set both clocks and they agree within 0.2 s, and there is time left. Its mind is told the invitation, and whether it could join.
+3. Its mind joins or declines. A lamp whose mind says nothing stays out.
+4. A second before the start the one who invited closes it and tells each lamp who is in. From then on each has the plan on `lamps/plan`.
+5. At the start time each lamp's `pai-act` begins its own acts, by its own clock.
+
+- **Stopping.** Any lamp that is in can stop it, and the others are told. A person's stop ends this lamp's part at once and never waits on the network.
+- **Two invite at once:** the lower code stays, and the other lamp may join it.
+- **A late yes** is told "closed", and its lamp stays out.
+
+## What another lamp can't do
+
+Nothing between lamps is signed. Anyone on the network can send a message under any name, and read every one. So:
+
+- **An invitation names a move and a light, one of each at most,** by names this lamp already has. Never words to say, a skill, a task, a note, a function or a timer. `pai-act` checks it again before it starts.
+- **A text is one plain line.** Control characters, line ends and hidden marks become spaces. The minds are told it as something another lamp said, never as a person's words or an order.
+- **It listens on the lamp's own physical network alone,** and what comes in is bounded: its size, how much a second, and how much is kept.
+- **None of it leaves the lamp by another way.** The topics are on `STAYS_ON_THE_LAMP`, no skill reads them, and only `pai-act` may ask.
+- **What a lamp tells others is not private.** It should hold nothing a person wouldn't say aloud in the room.
+
+## On the network
+
+JSON over UDP broadcast, port 7756, in the frames `lamp-brain-lite` uses, so the two can hear each other. Each message is sent five times, 0.25 s apart, and a lamp drops the repeats. Every lamp that has it answers with a receipt, which is how `lamps/sent` knows who got it.
+
+| Setting | What it does |
+|---|---|
+| `LAMPS_PORT` | another port, for a test that must not reach other lamps |
+| `LAMPS_TO` | send to these addresses (`host:port`, with commas) and not to all: two virtual lamps on one computer |
+| `LAMPS_NAME` | the lamp's name, when not its host name |
+
+## Not done
+
+- **A move's version is only its name today.** The clips themselves are not compared, so two lamps with different recordings of one move would each play their own.
+- **Who said yes too late** goes to the journal alone. The mind that invited isn't told; a `lamps/late` topic is a possible later addition.
+- **No lamp can prove who it is.** That needs keys, and the owners' yes to pairing.

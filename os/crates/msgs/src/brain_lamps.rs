@@ -4,7 +4,8 @@
 //!
 //! Nothing between lamps is signed: whoever is on the network can send, under any name. So a text
 //! is only ever what another lamp said, on one line, and an invitation names only acts this lamp
-//! already has ([`LampsAct`]). Contract 0.182, a number reserved and not yet claimed. Every topic here stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+//! already has ([`LampsAct`]). Contract 0.182, a number reserved and not yet claimed. Every topic
+//! here stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
 use crate::brain_v3::{check_code, check_id};
 use crate::{ActionKind, Invalid, StepAction, invalid};
 use pai_bus::{Declaration, Kind, Writer};
@@ -212,7 +213,7 @@ impl LampsAsk {
     /// The ask that `action`, an act of [`ActionKind::Lamps`] asked as `id`, stands for. `args.do`
     /// is the op, and `what` its text (`tell`), its move (`invite`; [`Self::LIGHT_ALONE`] for a
     /// light alone) or its code (`join`, `decline`, `stop`). Beside them `args.to`, `args.in_ms`,
-    /// `args.why`, and `args.light`, `{what, args}`. A setting that isn't its op's is refused.
+    /// `args.why`, and `args.light`: a light's word, or `{what, args}`. A setting that isn't its op's is refused.
     pub fn of(id: &str, action: &StepAction) -> Result<Self, Invalid> {
         let op = action.args.get("do").and_then(|op| op.as_str());
         let allowed: &[&str] = match op {
@@ -261,8 +262,12 @@ impl LampsAsk {
                         #[serde(default)]
                         args: BTreeMap<String, serde_json::Value>,
                     }
-                    let Ok(lit) = serde_json::from_value::<Lit>(light.clone()) else {
-                        return invalid("args.light is {what, args}".into());
+                    let light = match light {
+                        serde_json::Value::String(word) => serde_json::json!({"what": word}),
+                        light => light.clone(),
+                    };
+                    let Ok(lit) = serde_json::from_value::<Lit>(light) else {
+                        return invalid("args.light is a light's word, or {what, args}".into());
                     };
                     actions.push(LampsAct {
                         kind: LampsActKind::Light,
@@ -630,6 +635,12 @@ mod tests {
                 json!({"do": "invite", "in_ms": 9000, "light": {"what": "glow", "args": {"level": 3}}}),
                 json!({"op": "invite", "id": "a-1", "in_ms": 9000, "actions": [
                     {"kind": "body", "what": "nod"}, {"kind": "light", "what": "glow", "args": {"level": 3}}]}),
+            ),
+            (
+                "nod",
+                json!({"do": "invite", "light": "warm"}),
+                json!({"op": "invite", "id": "a-1", "actions": [
+                    {"kind": "body", "what": "nod"}, {"kind": "light", "what": "warm"}]}),
             ),
             (
                 "light",
