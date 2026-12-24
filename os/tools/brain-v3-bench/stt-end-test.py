@@ -6,9 +6,10 @@ import queue
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import wave
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 
@@ -22,7 +23,13 @@ SPEECH_S, GAP_S, BEHIND_S = 0.6, 0.4, 0.8
 class Behind:
     """Each `Finalize` is answered at once; the first short, unless the service had the pause to catch up."""
 
+    open = 0
+
     def __init__(self, url, headers):
+        self.at = []
+        Behind.open += 1
+        Tests.most = max(Tests.most, Behind.open)
+        Behind.last = self
         self.out, self.audio, self.asked, self.told = queue.Queue(), 0, 0, 0.0
         assert headers == {"Authorization": "Token made-up"}
 
@@ -35,6 +42,7 @@ class Behind:
     def send(self, payload, opcode):
         if opcode == 0x2:
             self.audio += len(payload) / 2 / stt_end.RATE
+            self.at.append(time.monotonic())
             return
         kind = json.loads(payload)["type"]
         if kind == "CloseStream":
@@ -52,10 +60,13 @@ class Behind:
         return self.out.get()
 
     def close(self):
+        Behind.open -= 1
         self.out.put(None)
 
 
 class Tests(unittest.TestCase):
+    most = 0
+
     def setUp(self):
         self.real, stt_arm_deepgram.Socket = stt_arm_deepgram.Socket, Behind
         self.listen, stt_end.LISTEN_S = stt_end.LISTEN_S, 0.6
@@ -76,6 +87,15 @@ class Tests(unittest.TestCase):
         self.assertLess(ran["early"]["whole_s"], 0.15)
         self.assertGreater(ran["now"]["whole_s"], 0.19)
 
+    def test_a_burst_goes_at_once_when_it_is_over(self):
+        pcm = b"\1\0" * int(SPEECH_S * stt_end.RATE)
+        started = time.monotonic()
+        stt_end.run("ws://x", {"Authorization": "Token made-up"}, pcm, SPEECH_S, GAP_S, "now", 0.5)
+        at = [t - started for t in Behind.last.at]
+        self.assertGreaterEqual(at[0], 0.5)
+        self.assertLess(at[24] - at[0], 0.1, "the first 0.5 s together")
+        self.assertGreaterEqual(at[-1], SPEECH_S + GAP_S - 0.01, "the rest as it is heard")
+
     def test_the_table_has_counts_and_no_words(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
@@ -93,7 +113,35 @@ class Tests(unittest.TestCase):
         self.assertEqual(rows["now"][:4], ["1", "1", "0", "0"])
         self.assertEqual(rows["early"][:4], ["1", "0", "0", "0"])
         self.assertNotIn("What", out.getvalue())
+        self.assertEqual(self.most, 1, "one stream at a time")
         self.assertNotIn("made-up", out.getvalue())
+
+    def test_a_service_that_gives_no_words_gets_no_more_streams(self):
+        class Down(Behind):
+            opened = 0
+
+            def __init__(self, url, headers):
+                super().__init__(url, headers)
+                Down.opened += 1
+                self.out.put(None)
+
+            def send(self, payload, opcode):
+                pass
+
+        stt_arm_deepgram.Socket = Down
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for name in ("a.wav", "b.wav"):
+                with wave.open(str(d / name), "wb") as w:
+                    w.setnchannels(1), w.setsampwidth(2), w.setframerate(stt_end.RATE)
+                    w.writeframes(bytes(3200))
+            (d / "manifest.tsv").write_text("file\tvoice\tkind\ttext\tspeech_end_s\n"
+                                            "a.wav\tv\tq\tx\t0.1\nb.wav\tv\tq\tx\t0.1\n")
+            (d / "key").write_text("made-up\n")
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()) as told:
+                stt_end.main([str(d), "--url", "ws://x", "--key-file", str(d / "key")])
+        self.assertEqual(Down.opened, 1)
+        self.assertIn("stopped at a.wav", told.getvalue())
 
 
 if __name__ == "__main__":

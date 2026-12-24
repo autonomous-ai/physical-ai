@@ -1,11 +1,12 @@
 //! The seam between the engine and the network: the three services as the
 //! engine uses them, with [`Net`] wrapping the real clients.
-use super::mind_ask::{AgentLine, MindAsk};
+use super::mind_ask::{self, AgentLine, MindAsk};
 use super::net::{
     self, ChatEvent, GeminiTts, PcmTts, SttStream, Tts,
     routes::{self, Routes},
 };
-use crate::second_config::{SecondConfig, Stt};
+use super::talks::Talks;
+use crate::second_config::{AgentUrl, SecondConfig, Stt};
 use futures_util::{
     StreamExt, TryStreamExt,
     future::BoxFuture,
@@ -19,6 +20,12 @@ pub trait Services: Send + Sync + 'static {
     /// A single admitted turn, asked of the mind. Never retry a potentially
     /// side-effecting request.
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>>;
+
+    /// The words of the talk kept as `name`, as they come: for a turn opened
+    /// for that talk alone.
+    fn agent_talk(&self, _name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
+        no_answer("no talks route")
+    }
 
     /// Open speech-to-text for one utterance.
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>>;
@@ -143,12 +150,26 @@ impl Listener for SttStream {
     }
 }
 
+/// An answer that failed before any of it.
+fn no_answer(why: &'static str) -> BoxStream<'static, net::Result<ChatEvent>> {
+    stream::once(async move { Err(net::Error::Protocol(why)) }).boxed()
+}
+
+/// How this lamp's mind is reached (`PAI_SECOND_AGENT_URL`).
+#[derive(Clone)]
+enum Agent {
+    /// The bus, once [`Net::asking_the_mind_on`] has said where it is.
+    Mind(MindAsk),
+    /// The mind's talks as they come, and the bus its lines are named on,
+    /// once [`Net::asking_the_mind_on`] has said where it is.
+    Talks(Talks, Option<pai_bus::Bus>),
+}
+
 /// The real services, from the route's configuration.
 pub struct Net {
     config: Arc<SecondConfig>,
-    /// The mind, on the bus once [`Net::asking_the_mind_on`] has said where
-    /// it is.
-    mind: MindAsk,
+    /// How the mind is reached, by the configured address.
+    agent: Agent,
     tts: Arc<Tts>,
     /// `PAI_SECOND_SPEECH=gemini`: Gemini's voice first, the configured
     /// one when it fails.
@@ -318,18 +339,28 @@ impl Net {
     ) -> std::io::Result<Self> {
         let root = root.ok_or_else(|| {
             std::io::Error::other(format!(
-                "{}={} needs the bus (PAI_BUS, PAI_BUS_ROOT)",
-                crate::second_config::AGENT_URL_ENV,
-                crate::second_config::MIND_ON_THE_BUS
+                "{} needs the bus (PAI_BUS, PAI_BUS_ROOT)",
+                crate::second_config::AGENT_URL_ENV
             ))
         })?;
-        self.mind = MindAsk::on(root)?;
+        self.agent = match self.agent {
+            Agent::Mind(_) => Agent::Mind(MindAsk::on(root)?),
+            Agent::Talks(talks, _) => {
+                let bus = pai_bus::Bus::new(root)?;
+                talks.serve(&bus)?;
+                Agent::Talks(talks, Some(bus))
+            }
+        };
         Ok(self)
     }
 
     pub fn new(config: SecondConfig) -> net::Result<Self> {
         Ok(Self {
-            mind: MindAsk::default(),
+            agent: match config.agent_url {
+                Some(AgentUrl::Talks) => Agent::Talks(Talks::default(), None),
+                // None names no other: the worker refuses to start without one.
+                _ => Agent::Mind(MindAsk::default()),
+            },
             tts: Arc::new(Tts::new(&config)?),
             gemini_tts: None,
             own_gemini: None,
@@ -1169,7 +1200,23 @@ fn listen_on(
 
 impl Services for Net {
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
-        self.mind.send(line)
+        match &self.agent {
+            Agent::Mind(mind) => mind.send(line),
+            Agent::Talks(talks, bus) => {
+                match (bus.as_ref()).and_then(|bus| mind_ask::line_heard(bus, line.request)) {
+                    Some(line) => talks.answer(&line),
+                    // No mind heard it, so none will answer it.
+                    None => no_answer("line on no topic"),
+                }
+            }
+        }
+    }
+
+    fn agent_talk(&self, name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
+        match &self.agent {
+            Agent::Talks(talks, _) => talks.answer(name),
+            Agent::Mind(_) => no_answer("no talks route"),
+        }
     }
 
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {

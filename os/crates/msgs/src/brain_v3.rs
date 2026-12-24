@@ -448,6 +448,10 @@ pub struct RobotOutcome {
     /// `did`, as a dance without its light is.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undone: Vec<Undone>,
+    /// Of a talk (`voice/say` in pieces, contract 0.153): how many of its characters were played to
+    /// their end, spaces left out. Absent for everything else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u32>,
 }
 
 /// A step of a run that wasn't done, or not to its end ([`RobotOutcome::undone`]).
@@ -864,7 +868,7 @@ impl HearingLine {
 pub enum CallKind {
     /// Start: the lamp is called.
     Start,
-    /// Stop what it does: `pai-gate` says it on `gate/stop` at once.
+    /// Stop what it does: `pai-gate` asks it on `act/request` at once.
     Stop,
     /// Pause what it does, to go on after.
     Pause,

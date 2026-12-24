@@ -358,10 +358,12 @@ the clips are recordings and stay on the machine that made them. Only `stt_score
   the `Authorization` header (`Token` by default); it is never printed or written. An env file of
   `NAME=value` lines, such as a relay's key file, needs `--key-var NAME`; a key with a space or a line
   break is refused. When a clip fails, the rows of the clips before it are kept.
-- **How a line is ended, `stt_end.py`,** sends each clip of a set five times at once, each ended in its own
+- **How a line is ended, `stt_end.py`,** sends each clip of a set five times, one after the other, each ended in its own
   way (as the voice does, with `CloseStream` at once, with `Finalize` twice, with `Finalize` alone, and with a
   `Finalize` in the pause too), and prints for each how soon the last words came. Counts and times only.
-  `python3 -I stt_end.py SET_DIR --url WSS_URL --key-file PATH [--key-var NAME]`.
+  `--burst 2.0` sends the first 2 s at once, as the lamp does with what it kept from before a line opened. It opens
+  one stream at a time and stops when one gives no words: lamps share the service.
+  `python3 -I stt_end.py SET_DIR --url WSS_URL --key-file PATH [--key-var NAME] [--burst 2.0] [--ways now,again]`.
 - **The open arms** stream on an emulated real-time clock (`stt_common.Clock`): a chunk is available when
   its last sample would have arrived, and its words come out when this machine finished it. The 120M Parakeet
   streams in its own 160 ms chunks; Parakeet TDT 0.6B, which has no streaming mode, is decoded again every

@@ -19,6 +19,14 @@ base, for example `http://127.0.0.1:18454/v1`. The only other accepted host
 is `[::1]`. An explicit nonzero port is required. A personal chat credential
 conflicts with this route. The product default remains unchanged.
 
+`PAI_SECOND_AGENT_URL=bus:voice/say` asks the mind for nothing: a mind that
+hears the line on `hearing/line` answers it by `voice/say`, a piece at a time
+as it writes (contract 0.153). The door hands each piece to this route by the
+voice's own private ask `voice/talk`, and the talk's `robot/outcome` says how
+much of it was heard. A line only the stream called (`for_me` on
+`call/verdict`) and a remark have no turn of the voice: one is opened for
+their talk. A typed line has no answer this way yet. The product does not use it yet.
+
 `PAI_SECOND_AGENT_URL=bus:mind/hear` hands the line to `pai-mind` on the bus
 instead: by the private ask `mind/hear`, under the line's own id from
 `hearing/turn` (matched by the voice's request number; a typed line, or one
@@ -3588,8 +3596,14 @@ record is written.
   Before, such a worker missed 300 ms in about one mute in five while it
   was answering (a computer's mute, measured on 14967), the cleanup failure
   dropped the mute from the run's result, the voice exited 1 and the restart
-  guard left the lamp muted until the owner unmuted it. A kill or reap that
-  failed is still a failure. Speech to text,
+  guard left the lamp muted until the owner unmuted it. Once reaped, its
+  own two sockets (`second.c.w`, `second.d.w`), which a killed worker can't
+  remove, are removed, only while each is a socket
+  (`Worker::remove_reaped_sockets`); before, they stayed in the cycle's
+  directory, its removal failed (`Directory not empty`) and the voice exited
+  1 all the same (lamp-bde1, 24 Dec 08:52, a physical mute; any board). A
+  path there that isn't a socket keeps the kill a failure. A kill or reap
+  that failed is still a failure. Speech to text,
   the chat and the voice are tasks inside this one process, not children of
   their own; the endpoint is the session's, on either route. Tested
   mid-request and for a worker that ignores Stop
@@ -8787,8 +8801,8 @@ live memory (`PAI_MEMORY_SOCKET`): it applies nights that have already
 passed, so on the live memory what it keeps would land in a real person's
 memory, dated as now, beside what the lamp's own nights kept. For that
 day, their day is noted and the night's clock set to the next day's 03:30
-local (the lamp's zone), quiet with the slide open, so the pass runs as it
-would have that night, past the voice's three days back. With `--chapters
+local (the lamp's zone), nobody talking and the slide open, so the pass runs
+as it would have that night. With `--chapters
 --week MONDAY` it then makes that week's chapter as on the first night
 after it (that Monday 03:30 a week on), from the nightly items already
 kept; run the week's days first. One line a look: Days' accepted and

@@ -2510,7 +2510,7 @@ operation; the model's `proposal` inside `nightly_apply` is lenient.
 |---|---|
 | `nightly_prepare {person, day, after_id?, settle?, knowledge?}` | `{ok:true,input:{job,person,day,generation,records,existing,profile_lines,profile_changes_left,profile_adds_left,more}}`, or `{ok:true,reason:"nothing"}` when the day has no eligible record after `after_id` (no job kept). Only a known person (`p-` and 16 hex digits): the room, a rules scope or anyone else is `bad_person`. `day` is a local `YYYY-MM-DD` not after today (`bad_day`). Records: the person's own active exchanges of that day with nonblank `heard`, or said only and marked `category` `agent_task` (#10672: the lamp's news of what became of work the person handed to their agent; any other said-only line, the lamp's own remark, a reminder or a skill's say, is passed over; one rule, `nightly::NIGHT_READS`), but for those said before a forget of theirs that day or within a minute after it (below, **Forget marks**), and kept things kept that day, by id after `after_id`, at most 128 and 64 KiB of the encoded input (`more:true` when some are left: ask again with the last id). Each record is `{id,at_unix_ms,kind,heard,said,text}`; an agent's task news is `{id,at_unix_ms,kind,tasks:[{asked,state},…]}` instead, the person's words handing each task over and how it ended, never the lamp's line (#10672, above). `existing`: every current profile line, then the newest 32 facts, episodes and ahead items, each `{id,kind,day,text,…}` without quotes. The job keeps ids only, never text. A batch (`day`, `after_id`) prepared again while pending is the same job; applied, it is `done`. At most 8 pending per person (`busy`); a job lasts a day. With `knowledge:true` (#9425, sent by the voice with `PAI_MEMORY_NIGHTLY_PATTERNS` on for the owner's days only), `existing` also lists up to 16 of the person's live patterns (`nightly::KNOWN_PATTERNS`, most recently used first), each with its `days` as a count and its newest day as `last`; an older memory answers `bad_request`. |
 | `nightly_apply {person, job, proposal, patterns?, feelings?}` | `{ok:true,accepted:{episode,fact,profile,pattern,ahead,feeling},dropped:{…},reasons:{…},ids:[…]}`. Each item of `proposal` (`episodes`, `facts`, `profile`, `patterns`, `ahead`, `feelings`; at most 32 of each; unknown fields and arrays ignored; not an object, nothing) is checked alone, in that order; the good ones are written in one transaction and the job is `done`, so a repeat returns the same answer. `patterns` and `feelings` default false: their items are dropped `off`, and an episode's `feeling` is not kept. Another person's job, or one gone, is `stale`. The log line has counts only. A pattern that cites one of the live patterns its prepare listed is that pattern seen again, never a new row: it grows when every other cite is one of the job's own records said or kept by the person, and the pattern's text names no health, money or other person; each record becomes its source and the day joins its `days` (memory.md, "Habits over nights"); refused, it is dropped `shape` (two live patterns cited), `days`, `unknown_source`, `forgotten`, `lamp_words` or `private_kind` (patterns off: `off`); its day already there, `restates`. Every cited record is linked as a source, always (no cap), so a forget of any of them takes the pattern. The cites are not checked for relatedness (no word matching, #10529): an unrelated own record cited with the pattern keeps it told. |
-| `nightly_pending {days_back}` | `{ok:true,pending:[{person,day},…]}`: the known persons (`p-` and 16 hex digits) with active exchanges the night reads (nonblank `heard`, or an agent's task news, `nightly::NIGHT_READS`, #10672) on today or the `days_back` days before it (at most 3), whose day no `nightly_apply` has reached yet (no `nightly_nights` row), newest day first, at most 32. Ids and days only, never words. Read-only. The voice asks it from the night thread's first look with `PAI_NIGHTLY_ANY_QUIET=on` (#9396), again at each look while no answer comes, so a restart loses no day; an older pai-memory answers `unknown_op`. Only ids that are a known person's (`p-` and 16 hex) take one of the 32 places. A day applied in part (a `more:true` batch left) is not named again. |
+| `nightly_pending {}` | `{ok:true,pending:[{person,day,after_id},…]}`: the days before today, however long ago, on which a known person (`p-` and 16 hex digits) has an active exchange the night reads (nonblank `heard`, or an agent's task news, `nightly::NIGHT_READS`, #10672; not one a forget mark covers) that no applied job has read, the oldest day first, at most 32. `after_id` is the last record read of that day (`nightly_read`), 0 for none: the next `nightly_prepare` goes on from it, so a day read in part before a restart is finished. Ids and days only, never words. Read-only. The voice asks it with `PAI_NIGHTLY_ANY_QUIET=on` (#9396) at the night thread's first look, when the local day turns and after each day read; an older pai-memory answers `unknown_op`. A day read by a build before `nightly_read` counts as read when it has a `nightly_nights` row or an item of its night. |
 | `search {…, nightly?}`, `recall {…, nightly?}` | With `nightly:true` the answer adds `nightly:[{id,kind,day,text,…}]`: the person's current items matching the query (the same FTS rules), or the newest with no query, within the request's day or span by the item's day, at most 8 and 4,096 bytes. A plain `search` also lists items among its observations, each with `nightly:{kind,day}`. Without `nightly`, or `false`, the answer is byte for byte as before. |
 
 **Drop reasons**, counted in `reasons`, never with the item's words:
@@ -2598,14 +2598,10 @@ voice's `forget_mark {person}` after a `forget {about}`, found or not
 answers `unknown_op` and the voice goes on). The mark is one
 `nightly_forgets(person, day, at_unix_ms)` row per person and local day,
 the latest forget's time, created `IF NOT EXISTS`, `user_version` still 1.
-Each forget marks today and the `DAYS_BACK` (3) days before it, all at the
-same time: the voice passes a day only on a later night and keeps it
-pending up to 3 days back, so a forget at 00:10 reaches a line said at
-23:40, and a forget before a late pass reaches its day (Thirteen's P2 on
-#5345). The memory's `nightly::DAYS_BACK` mirrors the voice's
-`nightly::DAYS_BACK` (pai-voice never links pai-memory);
-`tests/nightly_days_back.rs` fails when they differ. A day further back is
-not marked: its pass has run or never will.
+Each forget marks today and every earlier day of theirs whose exchanges are
+still kept, all at the same time: a day waits for its pass until it is read,
+so a forget at 00:10 reaches a line said at 23:40, and a forget weeks later
+reaches a day still unread (Thirteen's P2 on #5345).
 `nightly_prepare` passes over that person's exchanges of a marked day said at
 or before the mark plus `FORGET_TURN_MS` (60 s): the forget request is that
 day's exchange too ("forget what I said about my sister" names the topic
@@ -2613,8 +2609,8 @@ again), stamped at its turn, so it is passed over as well (Heron's point
 on #5333). A line said later is read. Kept things are not passed over: the
 person asked for them, and their forget is by id. A forget during a pass
 is respected the same way: apply leaves such an exchange out as
-`forgotten`, with every item citing it. Another person's lines, and a day
-outside the window, are untouched. Latency: the voice sends `forget_mark`
+`forgotten`, with every item citing it. Another person's lines are
+untouched. Latency: the voice sends `forget_mark`
 after the `forget {about}` it follows, within the call's 1.5 s, but given at
 least 250 ms (`FORGET_MARK_WITHIN`) when the forget used it all, so the
 turn's worst case is about 1.75 s on the local socket. `forget_all` and `forget_person` take the person's
@@ -2656,7 +2652,9 @@ text) into the item's `quotes`; the model writes none.
 forgetting and FTS secure deletion are the observations'. Its own fields
 are in `nightly_items(rid PRIMARY KEY REFERENCES entries(rid) ON DELETE
 CASCADE, person, kind, night, expires, detail)`; jobs in `nightly_jobs`,
-a night's profile allowance in `nightly_nights`. All are created `IF NOT
+a night's profile allowance in `nightly_nights`, how far each day was read
+in `nightly_read(person, day, upto)`, both kept as long as the day's
+exchanges. All are created `IF NOT
 EXISTS`, `user_version` stays 1, and an older build passes them over (an
 older build reading an item sees an observation of an unknown category,
 kept as stored, shown as a plain fact; #1680). No row exists until a pass
@@ -2717,10 +2715,10 @@ forget cascades, a forget during a pass, the quarter cap, plan and event
 expiry, fading and giving way at the cap (a kept thing's never), supersession history and search/recall, patterns needing two days
 and the off switches, the input bounds, answers without `nightly`
 unchanged, and forget marks: El's scene, a line after the forget, another
-person and a day past the window, a mark during a pass, every forget's
-mark, a forget after midnight reaching the day before, a forget four days
-later leaving the day alone, `forget_last` with nothing kept);
-`tests/nightly_days_back.rs` (the two `DAYS_BACK` equal);
+person and a day of weeks before, a mark during a pass, every forget's
+mark, a forget after midnight reaching the day before, a forget weeks later
+reaching a day still unread, `forget_last` with nothing kept; every day over
+and unread named, and how far it was read);
 `tests/voice_forget_about.rs`
 (`a_topic_forget_that_matched_nothing_keeps_the_night_off_that_days_lines`,
 through the voice's client and the real store).
@@ -2737,8 +2735,8 @@ week. A chapter never reads an exchange; it cites the items it rests on
   `PAI_MEMORY_NIGHTLY=on` (off unless set; on in the product unit since the
   owner's yes on 16 Nov). Each known person heard in a
   week is queued for it (held in memory only, like the days); after that
-  night's days are done, a week that is over gets one call, in the same
-  hours, quiet, slide and night budget as a day. A week is let go after its
+  night's days are done, a week that is over gets one call, under the same
+  gate and budget as a day. A week is let go after its
   call, or 7 days after its Sunday.
 - **`weekly_prepare`** `{"person","week"}` (`week` a Monday, `YYYY-MM-DD`,
   of a week over; `bad_day` otherwise): the person's current episodes,

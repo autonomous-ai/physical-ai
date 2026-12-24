@@ -116,11 +116,17 @@ pub mod probe;
 pub mod same_caller;
 mod services;
 mod stage_clocks;
+mod talks;
 pub mod wordless_call;
 pub mod worker;
 
 pub use mind_ask::AgentLine;
+#[cfg(test)]
+pub(crate) use net::{ChatEvent as TalkEvent, Error as TalkError};
 pub use services::{Listener, Net, Services};
+#[cfg(test)]
+pub(crate) use talks::Talks;
+pub(crate) use talks::{Hand, Handed};
 
 #[cfg(test)]
 mod tests;
@@ -4923,7 +4929,7 @@ impl Engine {
                 if let Some(cut) = heard_of_cut.filter(|cut| cut.samples > 0)
                     && let Some(heard) = self.shared.said.lock().ok().and_then(|said| {
                         (said.0 == cut.request)
-                            .then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
+                            .then(|| crate::said_as_heard::heard_to_the_cut(&said.1, cut.samples))
                     })
                     && let Ok(mut told) = self.shared.cut_heard.lock()
                 {
@@ -5437,6 +5443,34 @@ impl Engine {
                     marks: Arc::default(),
                     task,
                     memory_scope,
+                    name_rule: self.shared.name_rule.clone(),
+                });
+            }
+            ProviderInput::Talk {
+                request,
+                session,
+                name,
+                ..
+            } => {
+                if !self.begin(request, session) {
+                    return;
+                }
+                // The mind keeps its own talk: none of it is a line of a
+                // person's for the memory here.
+                crate::remember::keep_out(request);
+                let shared = self.shared.clone();
+                let times = Times::new(Instant::now(), shared.measure_stages);
+                let task = tokio::spawn(async move {
+                    agent_reply::talk(&shared, request, name, times).await;
+                });
+                self.turn = Some(Turn {
+                    request,
+                    audio: None,
+                    sound: Arc::default(),
+                    said: Arc::default(),
+                    marks: Arc::default(),
+                    task,
+                    memory_scope: None,
                     name_rule: self.shared.name_rule.clone(),
                 });
             }

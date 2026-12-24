@@ -2926,6 +2926,7 @@ name = "pai-act"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-msgs",
  "serde",
@@ -3796,6 +3797,7 @@ dependencies = [
  "objc2",
  "objc2-avf-audio",
  "objc2-foundation",
+ "pai-act",
  "pai-bus",
  "pai-env",
  "pai-eyes",
@@ -3804,6 +3806,8 @@ dependencies = [
  "pai-mind",
  "pai-model-standin",
  "pai-msgs",
+ "pai-ring",
+ "pai-ring-loop",
  "pai-tasks",
  "pai-voice",
  "rustix",
@@ -4140,6 +4144,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-local-time",
  "pai-msgs",
  "serde",

@@ -110,20 +110,14 @@ pub fn heard(pieces: &[Piece], samples: u64) -> String {
     let mut left = samples;
     let mut cut = false;
     for piece in pieces.iter().filter(|piece| piece.samples > 0) {
-        let words: Vec<&str> = piece
-            .words
-            .as_deref()
-            .unwrap_or_default()
-            .split_whitespace()
-            .collect();
+        let words = piece.words.as_deref().unwrap_or_default();
         if left >= piece.samples {
             left -= piece.samples;
-            said.extend(words);
+            said.extend(words.split_whitespace());
             continue;
         }
-        let share = u128::from(left) * words.len() as u128 / u128::from(piece.samples);
-        let share = usize::try_from(share).unwrap_or(0);
-        said.extend(&words[..share]);
+        let share = share_played(words, left, piece.samples);
+        said.extend(words.split_whitespace().take(share));
         cut = share > 0;
         break;
     }
@@ -169,27 +163,48 @@ pub fn unheard(pieces: &[Piece], samples: u64) -> Vec<String> {
 /// in their first `samples` have: where in the answer's own text the rest
 /// that [`unheard`] gives begins.
 pub fn heard_whole(pieces: &[Piece], samples: u64) -> usize {
+    played(pieces, samples).0
+}
+
+/// [`heard_whole`], and the words of the piece playing at the cut that
+/// [`heard`] gives: how far into the answer's own text the person heard it.
+pub fn heard_to_the_cut(pieces: &[Piece], samples: u64) -> usize {
+    played(pieces, samples).1
+}
+
+/// How many characters, spaces left out, were played: to the end of the last
+/// piece played whole, and to the last word played.
+fn played(pieces: &[Piece], samples: u64) -> (usize, usize) {
+    let characters = |words: &str| words.chars().filter(|c| !c.is_whitespace()).count();
     let mut left = samples;
     let mut heard = 0;
     let mut whole = 0;
     for piece in pieces {
+        let words = piece.words.as_deref().unwrap_or_default();
         if left < piece.samples {
+            let share = share_played(words, left, piece.samples);
+            if share > 0 {
+                let said = words.split_whitespace().take(share);
+                return (whole, heard + said.map(characters).sum::<usize>());
+            }
             break;
         }
         left -= piece.samples;
-        heard += piece
-            .words
-            .as_deref()
-            .unwrap_or_default()
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .count();
+        heard += characters(words);
         // One with no sound yet is skipped only when sound after it played.
         if piece.samples > 0 {
             whole = heard;
         }
     }
-    whole
+    (whole, whole)
+}
+
+/// How many of the words of a piece of `samples` were played in its first
+/// `left`, by their share of its sound, rounded down.
+fn share_played(words: &str, left: u64, samples: u64) -> usize {
+    let words = words.split_whitespace().count();
+    let share = u128::from(left) * words as u128 / u128::from(samples);
+    usize::try_from(share).unwrap_or(0)
 }
 
 /// How many words `pieces` have in all.
@@ -239,6 +254,38 @@ mod tests {
         assert_eq!(held.hold(3, start), Some(2));
         assert_eq!(held.release(), Some(3));
         assert_eq!(held.release(), None);
+    }
+
+    /// Cut 6 s into its third piece, a story was told to the mind as heard to
+    /// the end of its second, and those 6 s were said again (the main test
+    /// lamp, 25 Dec 04:56): what was heard goes on to the last word played,
+    /// as [`heard`] has it, and the rest begins there.
+    #[test]
+    fn what_was_heard_goes_on_into_the_piece_that_was_cut() {
+        let story = [
+            piece(Some("One came. "), 2_400),
+            piece(None, 800),
+            piece(Some("Skipped."), 0),
+            piece(Some("Two came at night."), 2_400),
+            piece(Some("Three."), 0),
+        ];
+        let (one, skipped) = ("Onecame.".len(), "Skipped.".len());
+        for (samples, whole, cut) in [
+            (0, 0, 0),
+            (1_200, 0, "One".len()),
+            (2_400, one, one),
+            // Short of the next piece's first word: none of it.
+            (3_200 + 599, one, one),
+            (3_200 + 1_200, one, one + skipped + "Twocame".len()),
+            (5_599, one, one + skipped + "Twocameat".len()),
+            (5_600, one + skipped + 15, one + skipped + 15),
+        ] {
+            let counted = (
+                heard_whole(&story, samples),
+                heard_to_the_cut(&story, samples),
+            );
+            assert_eq!(counted, (whole, cut), "{samples}");
+        }
     }
 
     /// Three sentences of a story, the second cut halfway: the first whole,

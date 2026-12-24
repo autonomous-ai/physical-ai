@@ -706,6 +706,7 @@ fn provider_peer(
                     }
                 }
                 ProviderInput::Written { .. } => seen.provider.push("written"),
+                ProviderInput::Talk { .. } => seen.provider.push("talk"),
                 ProviderInput::Called { .. } => seen.provider.push("called"),
                 ProviderInput::Voiced { .. } => seen.provider.push("voiced"),
                 ProviderInput::Paused { .. } => seen.provider.push("paused"),

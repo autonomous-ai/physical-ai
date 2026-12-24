@@ -100,7 +100,16 @@ fn a_say_ends_as_the_real_voice_tells_it() {
         cause: Some("d-1".into()),
         claim: serde_json::from_value(minds_claim("skill", 10_000_000)).ok(),
     };
-    let ended = |begun, stopped| went(Ended { begun, stopped }, &ask);
+    let ended = |begun, stopped| {
+        went(
+            Ended {
+                begun,
+                stopped,
+                heard: None,
+            },
+            &ask,
+        )
+    };
     assert_eq!(ended(true, None), (Went::Did, None, None));
     let by = Some("pai-mind".to_owned());
     assert_eq!(
@@ -129,7 +138,19 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
     let state = super::super::standing(&bus, false, None).unwrap();
     {
         let bus = bus.clone();
-        thread::spawn(move || serve(&bus, &bus, lines, state, None));
+        thread::spawn(move || {
+            // Named, as on a virtual lamp the parts' table names it: who asked may cancel.
+            let unit = "pai-mind.service";
+            let caller = pai_bus::service::Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(unit.into()),
+            };
+            let allowed = [Writer::new(unit, "root")];
+            let server =
+                Server::bind_private_for_test(&bus, NAME, TYPE, "voice", &allowed, caller).unwrap();
+            serve_on(server, &bus, lines, state, None)
+        });
     }
     let client = (0..100)
         .find_map(|_| {
@@ -288,4 +309,58 @@ fn the_minds_say_on_the_hosts_clock_is_taken_while_the_voice_speaks_on_a_scenes(
         .unwrap();
     assert_eq!(line.ask.as_deref(), Some("d-9-s1"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A talk comes in pieces and is said once, with what was heard on its one outcome.
+#[test]
+fn a_talk_in_pieces_is_said_whole_and_ends_with_one_outcome() {
+    let (root, bus, mut mind) = door("talk");
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
+        .unwrap();
+    let mut outcomes = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
+        .unwrap();
+    let wait = Duration::from_secs(10);
+    let first = json!({"talk": "t-1", "n": 1, "text": "Hi", "answers_line": "h-1",
+        "cause": "h-1", "claim": minds_claim("person", 20_000_000)});
+    first_goal(&mut mind, "t-1-1", &first).unwrap();
+    let mut more = |id: &str, body: Value| mind.goal(id, &body, wait).unwrap();
+    let gap = more("t-1-3", json!({"talk": "t-1", "n": 3, "text": "?"}));
+    assert_eq!(gap.unwrap_err(), "piece_missing");
+    more(
+        "t-1-2",
+        json!({"talk": "t-1", "n": 2, "text": " you.", "ended": "whole"}),
+    )
+    .unwrap();
+
+    let line: SaidLine = lines.recv(wait).unwrap().unwrap().parse().unwrap();
+    assert_eq!(line.text, "Hi you.");
+    assert_eq!(line.ask.as_deref(), Some("t-1-1"));
+    assert_eq!(line.answers.as_deref(), Some("h-1"));
+    let told: RobotOutcome = outcomes.recv(wait).unwrap().unwrap().parse().unwrap();
+    assert_eq!((told.ask.as_str(), told.outcome), ("t-1-1", Went::Did));
+    assert_eq!(told.heard, Some(6));
+    assert!(outcomes.recv(Duration::from_millis(200)).unwrap().is_none());
+    // Over: more of it is refused.
+    let late = more("t-1-4", json!({"talk": "t-1", "n": 3, "text": " Bye."}));
+    assert_eq!(late.unwrap_err(), "cut");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A talk stopped before its last piece is never said.
+#[test]
+fn a_talk_cancelled_half_written_is_not_said() {
+    let (root, bus, mut mind) = door("talk-cut");
+    let mut outcomes = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
+        .unwrap();
+    let wait = Duration::from_secs(10);
+    let first = json!({"talk": "t-2", "n": 1, "text": "Well,", "answers_line": "h-2",
+        "cause": "h-2", "claim": minds_claim("person", 20_000_000)});
+    let goal = first_goal(&mut mind, "t-2-1", &first).unwrap();
+    mind.cancel("stop", &goal, wait).unwrap();
+    let told: RobotOutcome = outcomes.recv(wait).unwrap().unwrap().parse().unwrap();
+    assert_eq!((told.outcome, told.heard), (Went::Dropped, Some(0)));
+    let _ = std::fs::remove_dir_all(root);
 }

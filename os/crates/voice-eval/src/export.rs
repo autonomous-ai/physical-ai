@@ -803,7 +803,6 @@ const BUS_TOPICS: &[&str] = &[
     "gate/ask_stop/request",
     "gate/hold",
     "gate/senses",
-    "gate/stop",
     "goals/set",
     "goals/state",
     "hearing/line",

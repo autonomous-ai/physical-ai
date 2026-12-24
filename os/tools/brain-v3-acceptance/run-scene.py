@@ -91,12 +91,22 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
+LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
 THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
+MIND_ARRIVES_THOUGHT = os.path.join(SCENE_FILES, "mind-arrives.thought.json")
+MIND_BOTH = os.path.join(SCENE_FILES, "mind-both-know.model.json")
+MIND_BOTH_THOUGHT = os.path.join(SCENE_FILES, "mind-both-know.thought.json")
+MIND_BANG = os.path.join(SCENE_FILES, "mind-bang.model.json")
+MIND_BANG_THOUGHT = os.path.join(SCENE_FILES, "mind-bang.thought.json")
+MIND_QUIET_THOUGHT = os.path.join(SCENE_FILES, "mind-quiet-talk.thought.json")
 REPEAT_FOCUS = os.path.join(SCENE_FILES, "repeat-focus.thought.json")
 REPEAT_QUIET = os.path.join(SCENE_FILES, "repeat-quiet.thought.json")
 REPEAT_LONG = os.path.join(SCENE_FILES, "repeat-long.model.json")
+IDLE_FEELING_THOUGHT = os.path.join(SCENE_FILES, "idle-feeling.thought.json")
+IDLE_SHIFT_THOUGHT = os.path.join(SCENE_FILES, "idle-shift.thought.json")
 SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
 SEAM_STOP_THOUGHT = os.path.join(SCENE_FILES, "seam-asked-stop.thought.json")
@@ -166,6 +176,19 @@ SCENES = {
                         run=("--brain", "--thought-script", REPEAT_QUIET, "--mind-script", REPEAT_LONG)),
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "mind-arrives": dict(file="mind-arrives.scene", at="10:00", speed=1,
+                         run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_ARRIVES_THOUGHT)),
+    "mind-bang": dict(file="mind-bang.scene", at="10:00", speed=1,
+                      run=("--brain", "--mind-script", MIND_BANG, "--thought-script", MIND_BANG_THOUGHT)),
+    "mind-both-know": dict(file="mind-both-know.scene", at="10:00", speed=1,
+                           run=LOOP + ("--mind-script", MIND_BOTH, "--thought-script", MIND_BOTH_THOUGHT)),
+    "mind-quiet-talk": dict(file="mind-quiet-talk.scene", at="10:00", speed=1,
+                            run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_QUIET_THOUGHT)),
+    "idle-sitting": dict(file="idle-sitting.scene", at="10:00", speed=1,
+                         run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "idle-feeling": dict(file="idle-feeling.scene", at="10:00", speed=1,
+                         run=LOOP + ("--thought-script", IDLE_FEELING_THOUGHT)),
+    "idle-shift": dict(file="idle-shift.scene", at="10:00", speed=1, run=LOOP + ("--thought-script", IDLE_SHIFT_THOUGHT)),
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
     "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),
@@ -173,6 +196,8 @@ SCENES = {
                             run=("--brain", "--thought-script", SEAM_STOP_THOUGHT, "--mind-script", SEAM_STOP_MIND)),
     "seam-answer-waits": dict(file="seam-answer-waits.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
+    "seam-stop-waits": dict(file="seam-stop-waits.scene", at="10:00", speed=1,
+                            run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
     "seam-sight-age": dict(file="seam-sight-age.scene", at="10:00", speed=1,
                            run=("--brain", "--thought-script", SEAM_AGE_THOUGHT, "--mind-script", SEAM_AGE_MIND)),
     "seam-nobody-told": dict(file="seam-nobody-told.scene", at="10:00", speed=1,
@@ -197,6 +222,8 @@ SCENES = {
     # Alone, the looks round the room its model chooses are seen: left, right, up and down.
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
+    # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
+    "living-heard": dict(file="living-heard.scene", at="10:00", speed=1, run=("--brain", "--thought-script", LIVING_HEARD)),
     # What he does after the lamp's moves is noted by `pai-learn`, and the stream is told (`docs/learn.md`).
     "thought-learned": dict(file="thought-learned.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LEARNED)),
     # A laugh marked in the lamp's own words plays (`voice/phrase`, contract 0.94 and 0.96).
@@ -254,7 +281,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-")))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-")))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).
@@ -469,7 +496,8 @@ def run(arguments):
         if made.returncode != 0:
             raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
         kit_port, listen_port = free_ports(2)
-        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port), "sim.log",
+        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port)
+                     + (["--ring-film"] if arguments.film else []), "sim.log",
                      environment, folder)
         wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
         recorder = start(pids, "recorder", [
@@ -567,6 +595,8 @@ def main(argv):
     parser.add_argument("--root", default="~/.lampsim", help="where this run's folder is made (private, short)")
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
+    parser.add_argument("--film", action="store_true",
+                        help="keep the ring as the lamp draws it (ring-film.jsonl), for os/tools/lamp-film")
     parser.add_argument("--speed", type=float, help="times real time (default: the scene's own, ten at most)")
     # Timings, for the tests' fast stand-ins and a slow machine.
     parser.add_argument("--settle", type=float, default=20.0, help=argparse.SUPPRESS)

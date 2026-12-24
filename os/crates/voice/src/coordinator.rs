@@ -747,6 +747,15 @@ impl Reply {
             && self.notice.origin() == SpeechOrigin::Provider
     }
 
+    /// Whether this turn, as it ends, had all of its words said. A gap in its
+    /// sound is no cut: every word was played, only later. `voice/line` told as
+    /// cut says to the mind that the person may not have heard it all.
+    fn said_whole(&self) -> bool {
+        matches!(self.cloud.outcome, Some(RequestOutcome::Complete))
+            && self.had_audio
+            && !self.notice.origin().unshown()
+    }
+
     /// Whether this turn, as it ends, was the model's and heard whole:
     /// settled and complete, its audio played with no gap, nobody else
     /// owning the turn, and the mic allowed.
@@ -2312,7 +2321,12 @@ impl Rig {
                                 // (a computer's, mid-answer: 1 in 5 on 14967) must not
                                 // end the voice for it (#8081). Every worker that holds
                                 // hardware keeps the strict rule.
-                                if verified && worker.role == "second" {
+                                // Its own sockets go with it, or the cycle's
+                                // directory can't be removed (lamp-bde1).
+                                let left = (verified && worker.role == "second")
+                                    .then(|| worker.remove_reaped_sockets())
+                                    .and_then(|removed| removed.err());
+                                if verified && worker.role == "second" && left.is_none() {
                                     eprintln!(
                                         "pai-voice: the second route's worker was still busy after {} ms at the stop and was killed and reaped; nothing is held open and the voice goes on ({error})",
                                         grace.as_millis()
@@ -2324,7 +2338,12 @@ impl Rig {
                                     );
                                     continue;
                                 }
-                                error
+                                match left {
+                                    Some(left) => {
+                                        io::Error::new(error.kind(), format!("{error}; {left}"))
+                                    }
+                                    None => error,
+                                }
                             }
                             Err(error) => worker.terminate_and_reap(
                                 io::ErrorKind::Other,
@@ -4106,6 +4125,7 @@ fn flush_provider_input_with(
             | ProviderInput::WalkUnderWay { request, .. }
             | ProviderInput::LongMakeHeard { request, .. }
             | ProviderInput::Reminder { request, .. }
+            | ProviderInput::Talk { request, .. }
             | ProviderInput::Written { request, .. } => *request,
         };
         if request != current.owner.turn() {
@@ -5415,7 +5435,7 @@ thread_local! {
         Option<(crate::bus_out::BusOut, std::sync::Arc<crate::phrases::Phrases>)>,
     > = const { std::cell::RefCell::new(None) };
     /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
-    /// stops (`gate/stop`).
+    /// stops (`act/request`).
     pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
         const { std::cell::RefCell::new(None) };
 }
@@ -6130,8 +6150,8 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     if lifetime.continuous() {
         // The memory's nightly pass through the relay, with
-        // PAI_MEMORY_NIGHTLY=on (`nightly`): idle, at night, with the slide
-        // open; never said.
+        // PAI_MEMORY_NIGHTLY=on (`nightly`): while nobody is talking, with
+        // the slide open; never said.
         crate::nightly::start_from_environment();
         // The memory's night through the relay, with PAI_MEMORY_TIERS
         // (`tiers_night`): idle, at night, with the slide open; never said.
@@ -6140,6 +6160,8 @@ fn conversation_with_gate_inner(
         // PAI_VOICE_DAY_TALLY=on (`day_tally`, #7347): numbers only.
         crate::day_tally::start_from_environment();
     }
+    // No turn is open once this loop is left, however it is left.
+    let _talk_ends = crate::nightly::TalkEnds;
     leases.keep(rig, owner, &mut stalls)?;
     // A legacy level for diagnostics only, with a separate room estimate,
     // the speech blocks of the turn in hand and of the moment before it,
@@ -7101,6 +7123,10 @@ fn conversation_with_gate_inner(
         });
         let spoken_stop = heard_over || stop_heard || asked_stop && speaking;
         let spoken_pause = asked.pause && speaking && !spoken_stop;
+        let act_gone = asked.act_left && speaking;
+        if act_gone {
+            eprintln!("pai-voice: pai-act is gone: what the lamp is saying ends now");
+        }
         // A computer ends the turn it opened (`turn: "end"`): only that
         // turn's own window or the conversation that grew from it, cut as
         // the button's stop cuts. Any other is refused.
@@ -7120,12 +7146,25 @@ fn conversation_with_gate_inner(
         }
         let control_ended = control_end.is_some();
         {
-            if stop || muted || gap_cut || head_stop || spoken_stop || spoken_pause || control_ended
+            if stop
+                || muted
+                || gap_cut
+                || head_stop
+                || spoken_stop
+                || spoken_pause
+                || act_gone
+                || control_ended
             {
                 // A gap alone keeps a make's thinking: it is the stall that
                 // cut the turn (#7418).
                 if make_held.cut(
-                    !(stop || muted || head_stop || spoken_stop || spoken_pause || control_ended),
+                    !(stop
+                        || muted
+                        || head_stop
+                        || spoken_stop
+                        || spoken_pause
+                        || act_gone
+                        || control_ended),
                 ) {
                     make_held_ended(trace, "stopped")?;
                 }
@@ -7206,6 +7245,7 @@ fn conversation_with_gate_inner(
                     && !head_stop
                     && !spoken_stop
                     && !spoken_pause
+                    && !act_gone
                     && !control_ended
                     && !muted
                 {
@@ -7246,8 +7286,8 @@ fn conversation_with_gate_inner(
                 asked_in_busy_room = None;
                 busy_answer_since = None;
                 use crate::receipt_history::{
-                    CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP, HEAD_STOP, SOFTWARE_MUTED,
-                    SPOKEN_PAUSE, SPOKEN_STOP,
+                    ACT_GONE, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_SLEEP, HEAD_STOP,
+                    SOFTWARE_MUTED, SPOKEN_PAUSE, SPOKEN_STOP,
                 };
                 // Only a Stop that cut the lamp's speech: after an idle
                 // Stop, "Lamp?" or "Hi." is taken as always (Second on
@@ -7278,6 +7318,8 @@ fn conversation_with_gate_inner(
                     SPOKEN_STOP
                 } else if spoken_pause {
                     SPOKEN_PAUSE
+                } else if act_gone {
+                    ACT_GONE
                 } else if control_ended {
                     CONTROL_ENDED
                 } else {
@@ -10454,12 +10496,9 @@ fn conversation_with_gate_inner(
                 "start_need_censored":!matches!(current.cloud.outcome,Some(RequestOutcome::Complete))}),
             )?;
             finish_duplex_yield(trace, monotonic_us(), "reply_completed", None, None)?;
-            let sound_finished = current.notice.origin().unshown();
-            let played_whole = matches!(current.cloud.outcome, Some(RequestOutcome::Complete))
-                && current.delivery_outcome() == "audio_written_unscored"
-                && !sound_finished;
+            let played_whole = current.said_whole() && current.playback_gaps == 0;
             if let Some(bus) = bus_out.as_mut() {
-                bus.reply_ended(turn, !played_whole, monotonic_us());
+                bus.reply_ended(turn, !current.said_whole(), monotonic_us());
                 // A reply cut short is taken away before it comes here
                 // ([`crate::phrases::Phrases::tick`]); a gap in its sound is
                 // no cut.
@@ -10648,6 +10687,8 @@ fn conversation_with_gate_inner(
         // pai-skills reads the topic (`PAI_SKILL_SAY_WAITS`, #8773, #9062),
         // and only a person's turn is one.
         let origin = reply.as_ref().map(|current| current.notice.origin());
+        // The memory's nightly pass begins nothing during a person's turn.
+        crate::nightly::talk(persons_turn(snapshot, reply.as_ref()));
         if let Some(talk) = talk.as_mut() {
             talk.voice(
                 crate::bus_out::voice_of(voice_phase(snapshot, origin, held, listen_first)),
@@ -11884,6 +11925,11 @@ fn conversation_with_gate_inner(
                 at_us,
                 owner,
                 reply,
+                (
+                    &mut provider_queue,
+                    unasked_session(&cloud, unasked_paused)
+                        .filter(|_| rig.provider.role == "second"),
+                ),
                 rig.playout_start_now(),
                 trace,
                 bus_out.as_mut(),
@@ -13380,7 +13426,7 @@ fn observe_prospective_heard(
         Activity::End(last) => crate::name_bright::line_ended(last.captured_at_us),
         _ => {}
     }
-    // Speech heard stops the memory's nightly pass at once
+    // Speech heard: whoever is at the lamp has a day for the nightly pass
     // (`PAI_MEMORY_NIGHTLY`); off, one load.
     if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {
         crate::nightly::stir();
@@ -13906,7 +13952,7 @@ fn closes_conversation(reason: &str, muted: bool) -> bool {
 fn own_words(input: &ProviderInput) -> bool {
     matches!(
         input,
-        ProviderInput::Written { .. } | ProviderInput::Reminder { .. }
+        ProviderInput::Written { .. } | ProviderInput::Talk { .. } | ProviderInput::Reminder { .. }
     )
 }
 
@@ -13917,6 +13963,7 @@ fn play_exact_line(
     at_us: u64,
     owner: &mut Controller,
     reply: &mut Option<Reply>,
+    (provider_queue, provider_session): (&mut VecDeque<ProviderInput>, Option<u64>),
     playout_start: PlayoutStart,
     trace: &mut SessionState,
     bus: Option<&mut crate::bus_out::BusOut>,
@@ -13945,7 +13992,9 @@ fn play_exact_line(
     match decided {
         crate::say::ExactNow::Wait(_) => return Ok(None),
         crate::say::ExactNow::Refuse(why) => {
-            if let Some((_, ticket)) = says.take_exact(at_us) {
+            if let Some((_, ticket)) = says.take_talk(at_us) {
+                ticket.answer(crate::say::Outcome::Refused(why.into()));
+            } else if let Some((_, ticket)) = says.take_exact(at_us) {
                 record(
                     trace,
                     json!({"kind":"exact_line","at_us":at_us,"skill":ticket.skill(),"text":ticket.said(),"plays":false,"why":why}),
@@ -13955,6 +14004,47 @@ fn play_exact_line(
             return Ok(None);
         }
         crate::say::ExactNow::Play => {}
+    }
+    if says.talk_next() {
+        // The route that says it is away: it waits for it, or for its end.
+        let Some(session) = provider_session else {
+            return Ok(None);
+        };
+        let Some((name, ticket)) = says.take_talk(at_us) else {
+            return Ok(None);
+        };
+        let snapshot = commit_written_turn(
+            owner,
+            reply,
+            provider_queue,
+            "",
+            false,
+            "mind_talk",
+            session,
+            playout_start,
+            trace,
+            publish,
+        )?;
+        if let Some(input) = provider_queue.back_mut()
+            && let ProviderInput::Written {
+                request,
+                session,
+                privacy_generation,
+                ..
+            } = *input
+        {
+            *input = ProviderInput::Talk {
+                request,
+                session,
+                privacy_generation,
+                name,
+            };
+        }
+        ticket.begun(monotonic_us());
+        if let Some(current) = reply.as_mut() {
+            current.say = Some(ticket);
+        }
+        return Ok(Some(snapshot));
     }
     let Some((samples, ticket)) = says.take_exact(at_us) else {
         return Ok(None);
@@ -18060,7 +18150,7 @@ mod tests {
                     ("PAI_VOICE_ROUTE", "second"),
                     ("PAI_VOICE_SECOND_CONFIG", "/nonexistent/second.json"),
                 ],
-                "PAI_SECOND_AGENT_URL must be bus:mind/hear: pai-mind alone answers",
+                "PAI_SECOND_AGENT_URL must be bus:mind/hear or bus:voice/say: pai-mind alone answers",
             ),
         ] {
             let output = dir.path.join("session");

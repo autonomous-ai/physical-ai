@@ -188,7 +188,9 @@ impl CloudRequest {
                 Ok(())
             }
             // A whole request in writing is its own start and end.
-            ProviderInput::Written { session, .. } | ProviderInput::Reminder { session, .. }
+            ProviderInput::Written { session, .. }
+            | ProviderInput::Talk { session, .. }
+            | ProviderInput::Reminder { session, .. }
                 if !self.start_submitted && *session == self.session =>
             {
                 Ok(())
@@ -199,7 +201,7 @@ impl CloudRequest {
 
     pub(super) fn submitted(&mut self, command: &ProviderInput) -> io::Result<()> {
         self.validate_submission(command)?;
-        // A line handed on stops the memory's nightly pass
+        // A line handed on: its asker has a day for the nightly pass
         // (`PAI_MEMORY_NIGHTLY`); off, one load.
         crate::nightly::stir();
         // A line handed on stops the memory's night (`PAI_MEMORY_TIERS`).
@@ -220,7 +222,9 @@ impl CloudRequest {
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. } => {}
-            ProviderInput::Written { .. } | ProviderInput::Reminder { .. } => {
+            ProviderInput::Written { .. }
+            | ProviderInput::Talk { .. }
+            | ProviderInput::Reminder { .. } => {
                 self.start_submitted = true;
                 self.input_end_submitted = true;
             }

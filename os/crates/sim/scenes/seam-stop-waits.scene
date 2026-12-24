@@ -1,0 +1,11 @@
+# A stop ends an answer that hasn't begun (Reviewer 1's c8031007199 on #12831). As in `seam-answer-waits`, he asks while the lamp's own
+# remark is on its way, the stream's yes comes while the remark plays, and the answer waits for it to end. He says stop meanwhile:
+# the remark ends, and the answer that waited must not begin after it. Run it with
+# `pai-sim run DIR --brain --thought-script seam-answer-waits.thought.json --mind-script seam-answer-waits.model.json`.
+0:05 arrive
+0:08 sit
+0:12 laugh 0:13
+0:13 talk 0:16
+0:14 say what time is my next meeting
+0:20 say Hey Lamp, stop.
+0:45 end

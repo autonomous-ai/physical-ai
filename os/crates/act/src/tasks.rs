@@ -1,0 +1,527 @@
+//! Long work for the lamp's agent (`pai-tasks`), asked for either half of the mind. It moved here
+//! whole from `pai-mind`, with the requests the voice sends (`crates/voice/src/agent_tasks.rs`).
+//!
+//! - An offer: `tasks/status` for the store's guard, then `tasks/prepare` with the work. Nothing
+//!   starts, and the asker reads the work back and asks the person.
+//! - A start, on a later line's yes: `tasks/status`, then the `tasks/run` goal, a `confirm` of what
+//!   was prepared. `pai-tasks` checks that yes itself, against `call/verdict`
+//!   (`crates/tasks/src/runtime/bus_yes.rs`).
+//!
+//! An offer is named by the ask that made it. One nobody says yes to lapses in `pai-tasks`: there
+//! is no `tasks/cancel` here (contract 0.6).
+use crate::BUS_NAME;
+use pai_bus::{Bus, Writer, action};
+use pai_msgs::Claim;
+use serde_json::{Value, json};
+use std::{
+    io,
+    time::{Duration, Instant},
+};
+
+/// Where the target's alias is read, and the alias without it: copies of the voice's
+/// `TARGET_ENVIRONMENT` and `DEFAULT_TARGET` (`crates/voice/src/agent_tasks.rs`).
+pub const TARGET_ENVIRONMENT: &str = "PAI_TASKS_TARGET";
+pub const DEFAULT_TARGET: &str = "office";
+/// The lamp's own target (pai-tasks' `PAI_TARGET`, the voice's #5978): work goes there when no
+/// target is set and pai-tasks has no [`DEFAULT_TARGET`] (a lamp with no computer paired).
+pub const OWN_TARGET: &str = "lamp";
+/// An offer is kept this long: a copy of pai-tasks' `CONFIRM_MS`, past which it has expired there.
+pub const OFFERED_FOR: Duration = Duration::from_secs(120);
+/// The longest one call about work (a prepare or a run, each with its status) waits for
+/// pai-tasks, every try included: a copy of the voice's `agent_tasks::DEADLINE`, longer than
+/// pai-tasks' own 1.1 s so that a change it is unsure of can be asked for again.
+pub const TASK_LIMIT: Duration = Duration::from_millis(3_500);
+/// What pai-tasks answers when it cannot say whether a change was made, or when it never began:
+/// asked again, exactly, which gives back what was done if it was. Copies of the voice's
+/// `ASK_AGAIN` and `AGAIN_AFTER` (`crates/voice/src/agent_tasks.rs`).
+const ASK_AGAIN: [&str; 3] = ["uncertain", "busy", "timeout"];
+const AGAIN_AFTER: Duration = Duration::from_millis(100);
+/// pai-tasks, the one server whose answers about work are taken (`deploy/product/pai-tasks.service`).
+const TASKS: &[Writer] = &[Writer::new("pai-tasks.service", "pai")];
+
+/// One ask about work: its id, the line it came from, and its claim.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TaskAsk {
+    pub id: String,
+    pub cause: Option<String>,
+    pub claim: Claim,
+}
+
+/// Work pai-tasks prepared: its id and digest, which the confirm names.
+#[derive(Debug, Clone)]
+struct Offer {
+    ask: String,
+    id: u64,
+    digest: String,
+    at: Instant,
+}
+
+/// Why a start went no further, with pai-tasks' own code or one of these.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotStarted {
+    pub why: String,
+    /// Whether the goal was sent: pai-tasks then tells its end on `robot/outcome` itself.
+    pub sent: bool,
+    /// Whether the offer still waits for a yes: it surely did not start.
+    pub waits: bool,
+}
+
+/// pai-tasks, as the action layer asks it, and what it has prepared.
+pub struct Work {
+    bus: Bus,
+    /// The target work was last prepared on: [`TARGET_ENVIRONMENT`]'s, else [`DEFAULT_TARGET`]
+    /// until pai-tasks refuses it, then [`OWN_TARGET`].
+    target: String,
+    /// Whether [`TARGET_ENVIRONMENT`] named the target: then it is the only one asked.
+    named_target: bool,
+    offers: Vec<Offer>,
+}
+
+impl Work {
+    pub fn new(bus: Bus) -> Self {
+        let named = pai_env::var(TARGET_ENVIRONMENT)
+            .ok()
+            .filter(|target| !target.is_empty());
+        Self {
+            bus,
+            named_target: named.is_some(),
+            target: named.unwrap_or_else(|| DEFAULT_TARGET.to_owned()),
+            offers: Vec::new(),
+        }
+    }
+
+    /// The work, in the person's words (private: only on the ask), prepared and not started: the
+    /// target it was prepared on, or pai-tasks' short refusal code.
+    pub fn offer(&mut self, ask: &TaskAsk, work: &str) -> Result<String, String> {
+        let id = &ask.id;
+        let until = Instant::now() + TASK_LIMIT;
+        let status = self.ask(until, &format!("{id}-s"), "status", &json!({}))?;
+        let prepare = |target: &str| -> Result<Value, String> {
+            Ok(json!({"guard": guard(&status, "p")?, "text": work,
+                "target": target, "cause": ask.cause, "claim": ask.claim}))
+        };
+        // The ask's bus call id is its ask id (contract 0.6).
+        let prepared = match self.ask(until, id, "prepare", &prepare(&self.target)?) {
+            // No target set and none of that alias here (a lamp with no computer paired): the
+            // lamp's own, once, under a call id of its own, since the bus gives a call id's first
+            // reply back. The refusal changed nothing, so the same status's guard holds.
+            Err(code) if code == "target" && !self.named_target && self.target != OWN_TARGET => {
+                let call = format!("{id}-lamp");
+                let prepared = self.ask(until, &call, "prepare", &prepare(OWN_TARGET)?)?;
+                self.target = OWN_TARGET.to_owned();
+                prepared
+            }
+            other => other?,
+        };
+        let (Some(task), Some(digest)) = (
+            prepared["id"].as_u64(),
+            prepared["prepared_digest"].as_str(),
+        ) else {
+            return Err("not_prepared".to_owned());
+        };
+        self.offers
+            .retain(|offer| offer.at.elapsed() <= OFFERED_FOR);
+        self.offers.push(Offer {
+            ask: id.clone(),
+            id: task,
+            digest: digest.to_owned(),
+            at: Instant::now(),
+        });
+        Ok(self.target.clone())
+    }
+
+    /// The work the ask `of` offered, started: the `tasks/run` goal under this ask's id. An offer
+    /// pai-tasks took, or may have taken, is spent; one that surely did not start waits on.
+    pub fn start(&mut self, ask: &TaskAsk, of: &str) -> Result<(), NotStarted> {
+        let not_sent = |why: String| NotStarted {
+            waits: why != "not_offered",
+            why,
+            sent: false,
+        };
+        let at = self
+            .offers
+            .iter()
+            .position(|offer| offer.ask == of)
+            .ok_or_else(|| not_sent("not_offered".to_owned()))?;
+        let until = Instant::now() + TASK_LIMIT;
+        // Nothing is sent before this status answers, so its failure proves nothing ran.
+        let status = self
+            .ask(until, &format!("{}-c", ask.id), "status", &json!({}))
+            .map_err(|_| not_sent("no_status".to_owned()))?;
+        let confirm = confirm(&status, ask, &self.offers[at]).map_err(not_sent)?;
+        let mut run =
+            action::Client::new_private(&self.bus, "tasks/run", "pai_msgs/TasksRun", BUS_NAME)
+                .map_err(|_| not_sent("not_there".to_owned()))?;
+        // One try: a goal under another call id would be an ask nobody named.
+        let left = until.saturating_duration_since(Instant::now());
+        let code = match run.goal(&ask.id, &confirm, left) {
+            Ok(Ok(_)) => {
+                self.offers.remove(at);
+                return Ok(());
+            }
+            Ok(Err(code)) => code,
+            // pai-tasks is away: the goal never left.
+            Err(error) if error.kind() == io::ErrorKind::NotConnected => {
+                return Err(not_sent("not_there".to_owned()));
+            }
+            Err(error) => refusal(&error),
+        };
+        let waits = STILL_OFFERED.contains(&code.as_str());
+        if !waits {
+            self.offers.remove(at);
+        }
+        Err(NotStarted {
+            why: code,
+            sent: true,
+            waits,
+        })
+    }
+
+    /// One request, its body kept whole (its guard's request id with it) on each try.
+    fn ask(&self, until: Instant, call: &str, op: &str, body: &Value) -> Result<Value, String> {
+        let stem = format!("pai_msgs/Tasks{}{}", op[..1].to_ascii_uppercase(), &op[1..]);
+        let name = format!("tasks/{op}");
+        // The person's words go on `prepare`: on a lamp, only pai-tasks' reply is taken.
+        let mut client = pai_ipc::private_call::client(&self.bus, &name, &stem, BUS_NAME, TASKS)
+            .map_err(|_| "unavailable".to_owned())?;
+        tried(until, call, |id, left| match client.call(id, body, left) {
+            Ok(reply) if reply["ok"] == false => {
+                Err(reply["code"].as_str().unwrap_or("refused").to_owned())
+            }
+            Ok(reply) => Ok(reply),
+            Err(error) => Err(refusal(&error)),
+        })
+    }
+}
+
+/// A run's answers after which the offer still stands, so a later yes may start it: refused by the
+/// bus or pai-tasks' route (`not_allowed`, `untrusted`, `watch_disabled`, `bad_request`,
+/// `wrong_operation`), for want of a yes (`no_yes`, `same_line`, `not_called`), or by its owner
+/// before anything began (the rest). After any other there is nothing for a yes to start: either the
+/// offer is gone there (`not_offered`, `lapsed`, `expired`, `not_found`, `stale_confirmation`), or
+/// the work may have begun (`uncertain`, `storage`, `timed_out`, `unavailable`, `failed`, and `busy`,
+/// which pai-tasks also answers when its goal can't be taken after the owner committed the confirm).
+const STILL_OFFERED: [&str; 13] = [
+    "not_allowed",
+    "untrusted",
+    "watch_disabled",
+    "bad_request",
+    "wrong_operation",
+    "no_yes",
+    "same_line",
+    "not_called",
+    "bad_guard",
+    "conflict",
+    "request_conflict",
+    "stale_session",
+    "not_confirmed",
+];
+
+/// `once` tried with the time left before `until`, and again, as the voice's `ask_until_sure`,
+/// while pai-tasks answers one of [`ASK_AGAIN`] and more than [`AGAIN_AFTER`] is left after the
+/// try, under call ids `call`, `call-a1`, `call-a2`, ...: the bus keeps each call id's reply and
+/// gives it back, so a try under the same id would never reach pai-tasks.
+fn tried<T>(
+    until: Instant,
+    call: &str,
+    mut once: impl FnMut(&str, Duration) -> Result<T, String>,
+) -> Result<T, String> {
+    let left = || until.saturating_duration_since(Instant::now());
+    let mut tries = 0;
+    loop {
+        let id = match tries {
+            0 => call.to_owned(),
+            n => format!("{call}-a{n}"),
+        };
+        tries += 1;
+        match once(&id, left()) {
+            Err(code) if ASK_AGAIN.contains(&code.as_str()) && left() > AGAIN_AFTER => {
+                std::thread::sleep(AGAIN_AFTER);
+            }
+            done => return done,
+        }
+    }
+}
+
+/// A refused call's short code: the server's reason (`not allowed` is `not_allowed`), or
+/// `unavailable` for a pai-tasks away, late or saying more than a code.
+fn refusal(error: &io::Error) -> String {
+    let code = error.to_string().replace(' ', "_");
+    if pai_msgs::is_code(&code) {
+        code
+    } else {
+        "unavailable".to_owned()
+    }
+}
+
+/// A copy of the voice's `nonce()`: request ids that a restarted layer never gives again.
+fn nonce() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos())
+}
+
+/// The store's guard from a status answer, as the voice makes it, its request id unique and within
+/// pai-tasks' 64 bytes.
+fn guard(status: &Value, step: &str) -> Result<Value, String> {
+    match (status["store_id"].as_str(), status["revision"].as_u64()) {
+        (Some(store), Some(revision)) => Ok(json!({"store_id": store, "revision": revision,
+            "request_id": format!("act-{step}-{}", nonce())})),
+        _ => Err("no_store".to_owned()),
+    }
+}
+
+/// The `tasks/run` goal's confirm, from a fresh status, with the ask's cause and claim (contract
+/// 0.6): refused before it is sent when the status has no store or no session, as the voice refuses.
+fn confirm(status: &Value, ask: &TaskAsk, offer: &Offer) -> Result<Value, String> {
+    let session = status["summary"]["session_id"]
+        .as_str()
+        .ok_or_else(|| "no_session".to_owned())?;
+    Ok(
+        json!({"op": "confirm", "guard": guard(status, "r")?, "id": offer.id,
+        "prepared_digest": offer.digest, "session_id": session, "cause": ask.cause,
+        "claim": ask.claim}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_bus::service::Server;
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    /// pai-tasks as far as an ask reaches it, on a bus of its own. Each request is kept, and
+    /// `says` answers a prepare (by its target) and a goal.
+    struct Agent {
+        bus: Bus,
+        root: std::path::PathBuf,
+        seen: Arc<Mutex<Vec<(String, Value)>>>,
+        stop: Arc<AtomicBool>,
+        serving: Option<std::thread::JoinHandle<()>>,
+    }
+
+    type Says = fn(&str, usize) -> Result<Value, &'static str>;
+
+    impl Agent {
+        /// `says(target, n)` for the nth prepare, `says("run", n)` for the nth goal.
+        fn new(name: &str, says: Says) -> Self {
+            let root = std::path::PathBuf::from(format!("/tmp/pact-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let bus = Bus::new(&root).unwrap();
+            let callers = [Writer::same_user()];
+            let bind = |op: &str, stem: &str| {
+                Server::bind_private(&bus, &format!("tasks/{op}"), stem, "tasks", &callers).unwrap()
+            };
+            let mut status = bind("status", "pai_msgs/TasksStatus");
+            let mut prepare = bind("prepare", "pai_msgs/TasksPrepare");
+            let mut run = action::Server::bind_private(
+                &bus,
+                "tasks/run",
+                "pai_msgs/TasksRun",
+                "tasks",
+                &callers,
+            )
+            .unwrap();
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let stop = Arc::new(AtomicBool::new(false));
+            let serving = std::thread::spawn({
+                let (seen, stop) = (seen.clone(), stop.clone());
+                move || {
+                    let (mut prepares, mut goals) = (0, 0);
+                    while !stop.load(Ordering::SeqCst) {
+                        let tick = Duration::from_millis(2);
+                        if let Some(request) = status.recv(tick).unwrap() {
+                            let answer = json!({"ok": true, "store_id": "s", "revision": 1,
+                                "summary": {"session_id": "sess"}});
+                            status.reply(request, Ok(answer)).unwrap();
+                        }
+                        if let Some(request) = prepare.recv(tick).unwrap() {
+                            let target = request.body["target"].as_str().unwrap_or("");
+                            let answer = says(target, prepares).map_err(str::to_owned);
+                            prepares += 1;
+                            seen.lock()
+                                .unwrap()
+                                .push((request.call_id.clone(), request.body.clone()));
+                            prepare.reply(request, answer).unwrap();
+                        }
+                        if let Some(goal) = run.recv_goal(tick).unwrap() {
+                            let kept = (goal.call_id.clone(), goal.body.clone());
+                            seen.lock().unwrap().push(kept);
+                            match says("run", goals) {
+                                Ok(_) => drop(run.accept(goal).unwrap()),
+                                Err(why) => run.refuse(goal, why).unwrap(),
+                            }
+                            goals += 1;
+                        }
+                    }
+                }
+            });
+            Self {
+                bus,
+                root,
+                seen,
+                stop,
+                serving: Some(serving),
+            }
+        }
+
+        fn seen(&self) -> Vec<(String, Value)> {
+            self.seen.lock().unwrap().clone()
+        }
+    }
+
+    impl Drop for Agent {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            if let Some(serving) = self.serving.take() {
+                let _ = serving.join();
+            }
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn ask(id: &str, line: &str) -> TaskAsk {
+        TaskAsk {
+            id: id.to_owned(),
+            cause: Some(line.to_owned()),
+            claim: crate::claim(pai_msgs::Priority::Person),
+        }
+    }
+
+    fn prepared() -> Result<Value, &'static str> {
+        Ok(json!({"ok": true, "id": 9, "prepared_digest": "d"}))
+    }
+
+    /// An offer starts nothing. A start names it by its ask, with the yes's own line, and goes under
+    /// its own id; a yes pai-tasks refuses leaves it for the next one, and one it took is spent.
+    #[test]
+    fn offered_work_starts_once_on_the_yes_pai_tasks_takes() {
+        let agent = Agent::new("tk", |on, n| match (on, n) {
+            ("run", 0) => Err("not_called"),
+            _ => prepared(),
+        });
+        let mut work = Work::new(agent.bus.clone());
+        work.named_target = false;
+        work.target = DEFAULT_TARGET.to_owned();
+        let target = work.offer(&ask("o-1", "l-1"), "tidy my notes");
+        assert_eq!(target.as_deref(), Ok(DEFAULT_TARGET));
+        let seen = agent.seen();
+        assert_eq!(seen.len(), 1, "prepared, and nothing run: {seen:?}");
+        assert_eq!(seen[0].0, "o-1");
+        assert_eq!(seen[0].1["text"], "tidy my notes");
+        assert_eq!(seen[0].1["cause"], "l-1");
+        assert_eq!(seen[0].1["claim"]["source"], crate::SOURCE);
+
+        // Sent, and so told by pai-tasks; and still waiting for a yes.
+        let not = |why: &str, sent| {
+            Err(NotStarted {
+                why: why.to_owned(),
+                sent,
+                waits: sent,
+            })
+        };
+        let other = work.start(&ask("s-0", "l-2"), "o-9");
+        assert_eq!(other, not("not_offered", false), "never sent");
+        let first = work.start(&ask("s-1", "l-2"), "o-1");
+        assert_eq!(first, not("not_called", true));
+        assert_eq!(work.start(&ask("s-2", "l-3"), "o-1"), Ok(()));
+        let again = work.start(&ask("s-3", "l-4"), "o-1");
+        assert_eq!(again, not("not_offered", false), "spent");
+
+        let goals: Vec<_> = agent.seen().split_off(1);
+        let ids: Vec<_> = goals.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["s-1", "s-2"]);
+        assert_eq!(goals[1].1["cause"], "l-3", "the line with the yes");
+        assert_eq!(goals[1].1["id"], 9);
+        assert_eq!(goals[1].1["prepared_digest"], "d");
+    }
+
+    /// An offer pai-tasks no longer has waits for no yes: the lamp can only offer the work again.
+    /// One whose owner refused before anything began waits on.
+    #[test]
+    fn an_offer_waits_only_while_a_yes_can_start_it() {
+        let agent = Agent::new("tg", |on, n| match (on, n) {
+            ("run", 0) => Err("conflict"),
+            ("run", _) => Err("not_offered"),
+            _ => prepared(),
+        });
+        let mut work = Work::new(agent.bus.clone());
+        work.offer(&ask("o-1", "l-1"), "tidy my notes").unwrap();
+        for (id, why, sent, waits) in [
+            ("s-1", "conflict", true, true),
+            ("s-2", "not_offered", true, false),
+            ("s-3", "not_offered", false, false),
+        ] {
+            let not = work.start(&ask(id, id), "o-1").unwrap_err();
+            assert_eq!((not.why.as_str(), not.sent, not.waits), (why, sent, waits));
+        }
+    }
+
+    /// An end that may follow a start spends the offer: the work may be running.
+    #[test]
+    fn work_that_may_have_started_is_never_started_again() {
+        let agent = Agent::new("tu", |on, _| match on {
+            "run" => Err("uncertain"),
+            _ => prepared(),
+        });
+        let mut work = Work::new(agent.bus.clone());
+        work.offer(&ask("o-1", "l-1"), "tidy my notes").unwrap();
+        let first = work.start(&ask("s-1", "l-2"), "o-1").unwrap_err();
+        assert_eq!((first.why.as_str(), first.sent), ("uncertain", true));
+        let again = work.start(&ask("s-2", "l-3"), "o-1").unwrap_err();
+        assert_eq!((again.why.as_str(), again.sent), ("not_offered", false));
+    }
+
+    /// On a lamp with no computer paired, pai-tasks refuses `office` (the main test lamp, 21 Dec):
+    /// with no target set, the work is prepared once on the lamp's own, under a call id of its own
+    /// and a fresh guard, and the lamp is asked first from then on.
+    #[test]
+    fn work_refused_for_no_office_is_prepared_on_the_lamps_own_target() {
+        let agent = Agent::new("tl", |on, n| match (on, n) {
+            (OWN_TARGET, 0 | 1) => prepared(),
+            _ => Err("target"),
+        });
+        let mut work = Work::new(agent.bus.clone());
+        work.named_target = false;
+        work.target = DEFAULT_TARGET.to_owned();
+        let on = work.offer(&ask("o-1", "l-1"), "Build me a weather app");
+        assert_eq!(on.as_deref(), Ok(OWN_TARGET));
+        let again = work.offer(&ask("o-2", "l-2"), "Build me a weather app");
+        assert_eq!(again, Err("target".to_owned()), "a refusal of it as it is");
+        let seen = agent.seen();
+        let asked: Vec<_> = seen
+            .iter()
+            .map(|(id, body)| (id.as_str(), body["target"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            asked,
+            [
+                ("o-1", DEFAULT_TARGET),
+                ("o-1-lamp", OWN_TARGET),
+                ("o-2", OWN_TARGET)
+            ]
+        );
+        assert_ne!(
+            seen[0].1["guard"]["request_id"],
+            seen[1].1["guard"]["request_id"]
+        );
+    }
+
+    /// A prepare pai-tasks is unsure of is asked again, whole, under a call id of its own.
+    #[test]
+    fn an_unsure_prepare_is_asked_again_exactly() {
+        let agent = Agent::new("ta", |_, n| match n {
+            0 => Err("uncertain"),
+            _ => prepared(),
+        });
+        let mut work = Work::new(agent.bus.clone());
+        work.offer(&ask("o-1", "l-1"), "tidy my notes").unwrap();
+        let seen = agent.seen();
+        assert_eq!((seen[0].0.as_str(), seen[1].0.as_str()), ("o-1", "o-1-a1"));
+        assert_eq!(seen[0].1, seen[1].1, "the same body, its guard with it");
+    }
+}

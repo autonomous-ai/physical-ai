@@ -108,6 +108,29 @@ impl Kept {
 /// How a played actor's asks end: this long after the ask, as `went`, with `why`.
 type Ending = (Duration, Went, Option<&'static str>);
 
+/// The parts the action layer has an act done by, as the played actors are scripted.
+const BODY_MOVE: acts::Service = part("body/move");
+const SKILLS_RUN: acts::Service = part("skills/run");
+const ACTIONS_CALL: acts::Service = part("actions/call");
+
+const fn part(name: &'static str) -> acts::Service {
+    acts::Service {
+        name,
+        stem: "",
+        private: true,
+    }
+}
+
+/// An act as the mind asks it of the action layer for the line `line`.
+fn act_asked(id: &str, line: &str, kind: &str, what: &str, args: Value) -> Value {
+    let mut asked = json!({"id": id, "at_us": 1_000_000, "cause": line, "asked_by": line,
+        "from": "talk", "action": {"kind": kind, "what": what}});
+    if args != json!({}) {
+        asked["action"]["args"] = args;
+    }
+    asked
+}
+
 /// The lamp's actors, played: each ask kept, each answered as scripted by service.
 #[derive(Default)]
 struct Stage {
@@ -194,6 +217,7 @@ impl acts::Actors for Stage {
                     at_us: 1,
                     took_ms: after.as_millis() as u64,
                     undone: Vec::new(),
+                    heard: None,
                 });
             });
         }
@@ -203,6 +227,28 @@ impl acts::Actors for Stage {
             .get(service.name)
             .cloned()
             .unwrap_or_else(|| Err("not_there".into()))
+    }
+    fn act(&self, request: &pai_msgs::ActRequest) -> Result<pai_msgs::ActAskReply, String> {
+        request.check().unwrap();
+        let part = match request.action.kind {
+            pai_msgs::ActionKind::Body => BODY_MOVE,
+            pai_msgs::ActionKind::Skill => SKILLS_RUN,
+            pai_msgs::ActionKind::Call => ACTIONS_CALL,
+            other => panic!("the talker asks for no {other:?}"),
+        };
+        let mut asked = json!(request);
+        asked["at_us"] = json!(1_000_000);
+        let reply = self.ask(part, &request.id, &asked)?;
+        // As the action layer passes its part's answer on.
+        let taken = reply["accepted"] == true || reply["ok"] == true;
+        let error = (reply.get("error")).map(|error| json!({"error": error}));
+        Ok(pai_msgs::ActAskReply {
+            turn: if taken { "given" } else { "refused" }.into(),
+            behind: None,
+            why: (!taken).then(|| reply["why"].as_str().unwrap_or("refused").to_owned()),
+            next: reply["next"].as_str().map(str::to_owned),
+            result: reply.get("result").cloned().or(error),
+        })
     }
     fn settings(&self) -> Vec<Value> {
         self.settings.clone()
@@ -250,6 +296,7 @@ impl acts::Actors for Stage {
                 at_us: 1,
                 took_ms: 1,
                 undone: Vec::new(),
+                heard: None,
             });
         }
         Ok(format!("goal-{call_id}"))
@@ -1088,8 +1135,10 @@ fn a_large_world_view_is_cut_to_its_bytes() {
     let text = prompt(Some(&world), None, &[]);
     assert!(text.ends_with(" (cut)"));
     assert!(text.len() < PERSONA.len() + marks::note().len() + MOST_WORLD_BYTES + 200);
-    // Which passing ids a face has had is for programs, not for the model (contract 0.139).
-    let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"]}]});
+    // Which passing ids a face has had, and whose it is, are for programs, not for the model
+    // (contracts 0.139 and 0.159).
+    let world =
+        json!({"people": [{"track": "f1", "ids": ["f1", "f9"], "person": "p-0123456789abcdef"}]});
     let text = prompt(Some(&world), None, &[]);
     assert!(text.contains(r#"{"people":[{"track":"f1"}]}"#), "{text}");
 }
@@ -2090,15 +2139,10 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
         ..Stage::default()
     }
     .answering(
-        acts::ACTIONS_CALL,
+        ACTIONS_CALL,
         Ok(json!({"ok": true, "result": {"volume": 40}})),
     )
-    .ending(
-        acts::ACTIONS_CALL,
-        Duration::from_millis(5),
-        Went::Did,
-        None,
-    );
+    .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
     // No words before the act: what it came to is worded in a second call.
     let (mind, model, kept, stage) = acting(
         vec![
@@ -2114,10 +2158,13 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
         [(
             "actions/call",
             format!("{}-a1", decision.id),
-            json!({"op": "call", "name": "volume_down", "args": {"step": "small"},
-                "id": format!("{}-a1", decision.id), "cause": "l-20",
-                "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
-                    "until_us": 1_000_000 + acts::CLAIM_US}})
+            act_asked(
+                &format!("{}-a1", decision.id),
+                "l-20",
+                "call",
+                "volume_down",
+                json!({"step": "small"})
+            )
         )]
     );
     assert_eq!(
@@ -2173,15 +2220,10 @@ async fn words_before_acts_that_all_did_are_the_whole_answer_in_one_call() {
         ..Stage::default()
     }
     .answering(
-        acts::ACTIONS_CALL,
+        ACTIONS_CALL,
         Ok(json!({"ok": true, "result": {"volume": 40}})),
     )
-    .ending(
-        acts::ACTIONS_CALL,
-        Duration::from_millis(5),
-        Went::Did,
-        None,
-    );
+    .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
     let (mind, model, kept, _) = acting(
         vec![
             Turn::says(&["Sure, a little quieter."])
@@ -2224,9 +2266,9 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
             settings: vec![volume_down()],
             ..Stage::default()
         }
-        .answering(acts::ACTIONS_CALL, Ok(reply));
+        .answering(ACTIONS_CALL, Ok(reply));
         if let Some(went) = went {
-            stage = stage.ending(acts::ACTIONS_CALL, Duration::from_millis(5), went, None);
+            stage = stage.ending(ACTIONS_CALL, Duration::from_millis(5), went, None);
         }
         let (mind, model, _, _) = acting(
             vec![
@@ -2261,7 +2303,7 @@ async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
         }),
         ..Stage::default()
     }
-    .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    .answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![Turn::says(&["You've got this!"]).calling("give_pep_talk", json!({"mood": "loud"}))],
         stage,
@@ -2273,8 +2315,8 @@ async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
     );
     let asked = stage.asked();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].2["skill"], "pep-talk");
-    assert_eq!(asked[0].2["args"], json!({"mood": "loud"}));
+    assert_eq!(asked[0].2["action"]["what"], "pep-talk");
+    assert_eq!(asked[0].2["action"]["args"], json!({"mood": "loud"}));
     let asked = model.asked();
     let offered: Vec<&str> = asked[0].tools.iter().map(String::as_str).collect();
     assert_eq!(
@@ -2305,7 +2347,7 @@ async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
         }),
         ..Stage::default()
     }
-    .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    .answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, ..) = acting(
         vec![
             Turn::says(&[]).calling("give_pep_talk", json!({})),
@@ -2336,10 +2378,10 @@ async fn a_skills_note_is_worded_by_the_talker() {
         ..Stage::default()
     }
     .answering(
-        acts::SKILLS_RUN,
+        SKILLS_RUN,
         Ok(json!({"accepted": true, "next": "Answer from these notes: it dances."})),
     )
-    .ending(acts::SKILLS_RUN, Duration::ZERO, Went::Did, None);
+    .ending(SKILLS_RUN, Duration::ZERO, Went::Did, None);
     let (mind, model, ..) = acting(
         vec![
             Turn::says(&["Ooh, lots."]).calling("lamp_help", json!({})),
@@ -2369,7 +2411,7 @@ async fn a_note_beside_a_long_skill_is_worded_without_waiting_for_its_end() {
         ..Stage::default()
     }
     .answering(
-        acts::SKILLS_RUN,
+        SKILLS_RUN,
         Ok(json!({"accepted": true, "next": "Give a short pep talk."})),
     );
     let (mind, model, ..) = acting(
@@ -2443,9 +2485,9 @@ async fn words_before_a_motion_under_way_are_not_said_again() {
         (None, vec!["Like this!"], 1),
         (Some(Went::Failed), vec!["Like this!", " Hm."], 2),
     ] {
-        let mut stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+        let mut stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
         if let Some(went) = went {
-            stage = stage.ending(acts::BODY_MOVE, Duration::from_millis(5), went, None);
+            stage = stage.ending(BODY_MOVE, Duration::from_millis(5), went, None);
         }
         let (mind, model, _, _) = acting(
             vec![
@@ -2792,7 +2834,7 @@ async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
         .asked()
         .iter()
         .filter(|(service, _, _)| *service == "body/move")
-        .map(|(_, _, body)| body["move"].as_str().unwrap().to_owned())
+        .map(|(_, _, body)| body["action"]["what"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(moved, ["headshake", "look_left"]);
     let settings: Vec<_> = decision
@@ -2821,8 +2863,8 @@ async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
 async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
     for name in pai_msgs::BodyMoveRequest::NAMED {
         let stage = Stage::default()
-            .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
-            .ending(acts::BODY_MOVE, Duration::ZERO, Went::Did, None);
+            .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+            .ending(BODY_MOVE, Duration::ZERO, Went::Did, None);
         let (mind, _, _, stage) = acting(
             vec![
                 Turn::says(&[]).calling("move", json!({"move": name})),
@@ -2834,8 +2876,8 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
         let asked = stage.asked();
         assert_eq!(asked.len(), 1, "{name}");
         assert_eq!(asked[0].0, "body/move", "{name}");
-        assert_eq!(asked[0].2["move"], name);
-        assert_eq!(asked[0].2["claim"]["priority"], "person", "{name}");
+        assert_eq!(asked[0].2["action"]["what"], name);
+        assert_eq!(asked[0].2["asked_by"], "l-60", "{name}");
     }
     let tools = acts::tools(&[], &[]);
     let told = tools[0]["function"]["description"].as_str().unwrap();
@@ -2859,7 +2901,7 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
 /// `robot/outcome` under its ask id. The model is told it is for a person asking to be looked at.
 #[tokio::test]
 async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[]).calling("move", json!({"move": "look_at_face"})),
@@ -2876,7 +2918,7 @@ async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
         (asked[0].0, asked[0].1.as_str()),
         ("body/move", a1.as_str())
     );
-    assert_eq!(asked[0].2["move"], "look_at_face");
+    assert_eq!(asked[0].2["action"]["what"], "look_at_face");
     assert_eq!(asked[0].2["cause"], "l-50");
     assert_eq!(
         decision.acts,
@@ -2901,7 +2943,7 @@ async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
 
 #[tokio::test]
 async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
-    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[])
@@ -2916,7 +2958,6 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     );
     let (decision, out) = hear(&mind, line("l-21", "nod and dance")).await;
     assert_eq!(out, ["Here is a calm dance."]);
-    let claim = json!({"source": "pai-mind", "priority": "person", "clock_id": "boot-1", "until_us": 11_000_000});
     let (a1, a2) = (format!("{}-a1", decision.id), format!("{}-a2", decision.id));
     assert_eq!(
         stage.asked(),
@@ -2924,13 +2965,18 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
             (
                 "body/move",
                 a1.clone(),
-                json!({"id": a1, "cause": "l-21", "claim": claim, "said_us": 1, "move": "nod"})
+                act_asked(&a1, "l-21", "body", "nod", json!({}))
             ),
             (
                 "skills/run",
                 a2.clone(),
-                json!({"id": a2, "cause": "l-21", "claim": claim, "said_us": 1, "skill": "dance",
-                    "args": {"style": "calm", "times": 2}})
+                act_asked(
+                    &a2,
+                    "l-21",
+                    "skill",
+                    "dance",
+                    json!({"style": "calm", "times": 2})
+                )
             ),
         ]
     );
@@ -3009,7 +3055,7 @@ async fn an_act_outside_the_list_is_refused_before_any_ask() {
 
 #[tokio::test]
 async fn an_act_with_nothing_said_is_quiet_as_acted_and_the_second_round_never_acts() {
-    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
@@ -3111,7 +3157,7 @@ fn a_streams_tool_calls_are_read_whole_from_their_fragments() {
 /// restart (each id carries the process's start), so no actor answers a new act from what it kept.
 #[tokio::test]
 async fn two_minds_one_after_the_other_never_make_the_same_act_id() {
-    let stage = || Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let stage = || Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let turns = || {
         vec![
             Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
@@ -3266,8 +3312,8 @@ async fn no_scope_the_gate_holds_holds_an_act_in_a_persons_turn() {
             settings: vec![volume_down()],
             ..Stage::default()
         }
-        .answering(acts::ACTIONS_CALL, Ok(json!({"ok": true})))
-        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})));
         let (mind, model, _, stage) = acting_in(
             world,
             vec![
@@ -3295,7 +3341,7 @@ async fn the_gates_own_hold_never_holds_a_persons_line() {
     // ask, so its acts are asked.
     let mut world = standing();
     world["hold"] = json!([{"scope": "own", "why": "asleep"}]);
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, _, _, stage) = acting_in(
         world,
         vec![
@@ -3393,7 +3439,7 @@ fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
 async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
     // R1, R4, R5 on the chat door: the voice cuts the line (talked over, "stop", a hand) before
     // the model has written a word, and the model then asks a nod. The nod is never asked.
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, _, kept, stage) = acting(
         vec![
             Turn::says(&[""])
@@ -3466,13 +3512,8 @@ async fn the_decision_is_said_with_the_first_words() {
 async fn each_ask_of_the_model_is_timed_for_the_journal() {
     // The run fails, so what it came to is worded in a second call.
     let stage = Stage::default()
-        .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})))
-        .ending(
-            acts::SKILLS_RUN,
-            Duration::from_millis(5),
-            Went::Failed,
-            None,
-        );
+        .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
+        .ending(SKILLS_RUN, Duration::from_millis(5), Went::Failed, None);
     let (mind, _, _, _) = acting(
         vec![
             Turn::says(&["Sure. ", "Here goes. "])
@@ -3569,7 +3610,7 @@ async fn a_read_is_timed_by_itself() {
 /// voice would say its failure line for.
 #[tokio::test]
 async fn an_act_with_nothing_said_ends_whole_on_the_chat_door() {
-    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, _, kept, _) = acting(
         vec![
             Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
@@ -3704,7 +3745,7 @@ async fn a_hold_that_begins_between_two_acts_of_a_persons_turn_holds_neither() {
             settings: vec![volume_down()],
             ..Stage::default()
         }
-        .answering(acts::ACTIONS_CALL, Ok(json!({"ok": true}))),
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true}))),
     );
     let model = Scripted::new(vec![
         Turn::says(&[])
@@ -4132,13 +4173,8 @@ fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
 async fn parts_of_words_stay_whole_and_only_the_words_after_acts_get_a_space() {
     // The run fails, so what it came to is worded in a second call.
     let stage = Stage::default()
-        .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})))
-        .ending(
-            acts::SKILLS_RUN,
-            Duration::from_millis(5),
-            Went::Failed,
-            None,
-        );
+        .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
+        .ending(SKILLS_RUN, Duration::from_millis(5), Went::Failed, None);
     let (mind, _, _, _) = acting(
         vec![
             Turn::says(&["stand", "ing", ", and", " on."])
@@ -4564,7 +4600,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
         ..Stage::default()
     }
     .answering(
-        acts::ACTIONS_CALL,
+        ACTIONS_CALL,
         Ok(json!({"ok": true, "result": {"at": "14:31"}})),
     );
     let (mind, model, _, stage) = acting(
@@ -4581,10 +4617,13 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
     assert_eq!(asked[0].0, "actions/call");
     assert_eq!(
         asked[0].2,
-        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60},
-            "id": format!("{}-a1", decision.id), "cause": "l-70",
-            "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
-                "until_us": 1_000_000 + acts::CLAIM_US}})
+        act_asked(
+            &format!("{}-a1", decision.id),
+            "l-70",
+            "call",
+            "set_timer",
+            json!({"label": "stretch", "seconds": 60})
+        )
     );
     assert_eq!(decision.acts[0].actor, "actions");
     assert_eq!(decision.acts[0].verb, "set_timer");
@@ -4746,9 +4785,9 @@ fn told_of_acts(model: &Scripted) -> Vec<Value> {
 #[tokio::test]
 async fn an_act_the_body_took_and_could_not_do_is_told_as_failed() {
     let stage = Stage::default()
-        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})))
         .ending(
-            acts::BODY_MOVE,
+            BODY_MOVE,
             Duration::from_millis(50),
             Went::Failed,
             Some("stalled"),
@@ -4777,8 +4816,8 @@ async fn an_act_the_body_took_and_could_not_do_is_told_as_failed() {
 #[tokio::test]
 async fn an_outcome_that_comes_releases_the_words_at_once() {
     let stage = Stage::default()
-        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
-        .ending(acts::BODY_MOVE, Duration::from_millis(100), Went::Did, None);
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+        .ending(BODY_MOVE, Duration::from_millis(100), Went::Did, None);
     let (mind, model, _, _) = acting(
         vec![
             Turn::says(&[]).calling("move", json!({"move": "nod"})),
@@ -4801,8 +4840,8 @@ async fn an_outcome_that_comes_releases_the_words_at_once() {
 #[tokio::test]
 async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
     let stage = Stage::default()
-        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
-        .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+        .answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, _, _) = acting(
         vec![
             Turn::says(&[])
@@ -4839,7 +4878,7 @@ async fn a_read_is_told_at_once_with_no_state() {
         ..Stage::default()
     }
     .answering(
-        acts::ACTIONS_CALL,
+        ACTIONS_CALL,
         Ok(json!({"ok": true, "result": {"reminders": []}})),
     );
     let (mind, model, _, _) = acting(
@@ -4867,7 +4906,7 @@ async fn a_read_is_told_at_once_with_no_state() {
 // Long work for the lamp's agent (`tasks`): offered, then started on the same person's yes (R12).
 
 use crate::repair;
-use crate::tasks::{CONFIRM_TASK, DECLINED_NOTE, Prepared, START_TASK, TaskAsk, Tasks};
+use crate::tasks::{CONFIRM_TASK, DECLINED_NOTE, NotRun, Prepared, START_TASK, TaskAsk, Tasks};
 
 /// Long work handed over: each ask kept with its verb and work. A prepare is taken, its id 6
 /// plus the asks so far (7 for the first), unless its work says "fail"; a run is answered as
@@ -4917,16 +4956,27 @@ impl Tasks for Handed {
         if task.contains("slow") {
             std::thread::sleep(Duration::from_millis(1_500));
         }
-        Ok(Prepared {
-            id: 6 + asks.len() as u64,
-            digest: "digest".into(),
-        })
+        Ok(prepared(6 + asks.len()))
     }
-    fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), String> {
-        let kept = ("run", ask.clone(), prepared.id.to_string());
+    fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), NotRun> {
+        let kept = ("run", ask.clone(), prepared.offer.clone());
         self.asks.lock().unwrap().push(kept);
         std::thread::sleep(self.run_wait);
-        self.answer.clone()
+        self.answer.clone().map_err(|why| NotRun {
+            waits: STILL_OFFERED.contains(&why.as_str()),
+            why,
+        })
+    }
+}
+
+/// The codes here with which the action layer says that the offer still waits.
+const STILL_OFFERED: [&str; 3] = ["conflict", "no_status", "not_confirmed"];
+
+/// Work offered by the ask `offer`, for the computer.
+fn prepared(offer: impl ToString) -> Prepared {
+    Prepared {
+        offer: offer.to_string(),
+        target: "office".into(),
     }
 }
 
@@ -5136,7 +5186,7 @@ async fn a_confirm_in_the_offers_own_answer_starts_nothing() {
 /// prepared work. A `tasks/status` that failed before the goal (`no_status`) is one.
 #[tokio::test]
 async fn a_run_refused_before_its_commit_keeps_the_offer() {
-    for code in ["stale_confirmation", "no_status", "not_confirmed"] {
+    for code in ["conflict", "no_status", "not_confirmed"] {
         let handed = Handed::answering(Err(code.to_owned()));
         let script = turns(vec![
             offering("Build me a weather app").into(),
@@ -5232,10 +5282,7 @@ async fn an_offer_revoked_while_it_runs_does_not_come_back() {
         ("Make a game instead", offering("fail at a game").into()),
     ];
     for (revoking, revoker) in revokers {
-        let handed = Handed::slow(
-            Err("stale_confirmation".to_owned()),
-            Duration::from_millis(400),
-        );
+        let handed = Handed::slow(Err("conflict".to_owned()), Duration::from_millis(400));
         let script = turns(vec![
             offering("Build me a weather app").into(),
             vec![Turn::says(&[]).calling(CONFIRM_TASK, json!({}))],
@@ -5308,53 +5355,6 @@ fn a_plain_no_is_only_a_no() {
     }
 }
 
-/// The confirm is refused before it is sent when the status names no session, as the voice;
-/// its guard's request id stays within pai-tasks' 64 bytes.
-#[test]
-fn a_confirm_needs_the_status_session() {
-    let prepared = Prepared {
-        id: 7,
-        digest: "d".into(),
-    };
-    let ask = TaskAsk {
-        id: "d-1-a1".into(),
-        cause: Some("l-1".into()),
-        claim: pai_msgs::Claim {
-            source: "pai-mind".into(),
-            priority: pai_msgs::Priority::Person,
-            clock_id: "b".into(),
-            until_us: 1,
-        },
-    };
-    let status = json!({"store_id": "s", "revision": 2, "summary": {"session_id": "sess"}});
-    let body = tasks::confirm(&status, &ask, &prepared).unwrap();
-    // The ask's cause and claim ride with it (contract 0.6).
-    assert_eq!(body["cause"], "l-1");
-    assert_eq!(body["claim"]["priority"], "person");
-    assert_eq!(
-        (body["op"].as_str(), body["session_id"].as_str()),
-        (Some("confirm"), Some("sess"))
-    );
-    assert_eq!(body["guard"]["revision"], 2);
-    let request_id = body["guard"]["request_id"].as_str().unwrap();
-    assert!(request_id.starts_with("mind-r-"), "{request_id}");
-    assert!(request_id.len() <= "mind-r-".len() + 20 && request_id.len() <= 64);
-    for status in [
-        json!({"store_id": "s", "revision": 2}),
-        json!({"store_id": "s", "revision": 2, "summary": {}}),
-    ] {
-        assert_eq!(
-            tasks::confirm(&status, &ask, &prepared).unwrap_err(),
-            "no_session"
-        );
-    }
-    let no_store = json!({"summary": {"session_id": "sess"}});
-    assert_eq!(
-        tasks::confirm(&no_store, &ask, &prepared).unwrap_err(),
-        "no_store"
-    );
-}
-
 /// The longest ask id (a decision's id with the most a start tag and its count can hold, and an
 /// act's place), with a step's longest suffix, is still an id the contract takes.
 #[test]
@@ -5367,244 +5367,115 @@ fn the_longest_ask_id_is_an_id() {
     assert!(pai_msgs::is_id(&format!("{}-a4-c-a34", new_id("d"))));
 }
 
-/// On the bus, against a stand-in pai-tasks: `uncertain` after pai-tasks' own 1.1 s is asked
-/// again under a new call id with the same body (its guard's request id with it), within the
-/// voice's 3.5 s, so the try reaches pai-tasks instead of the bus's kept reply; then the work is
-/// offered. A `tasks/run` goal is tried once: refused `stale_confirmation`, which proves nothing
-/// ran, the offer stays and the next yes starts it. A lapsed offer is let go, and no cancel
-/// reaches pai-tasks (pai-mind is no caller of `tasks/cancel`). The requests take only `pai-tasks.service`'s replies, the stand-in's named so by the bus's test seam, so this
-/// runs the lamp's path on Linux too.
+/// On the bus, against a stand-in `pai-act`: an offer is a `task` with the whole work, under its
+/// act's own id, asked in the person's line, and starts nothing. A start names the ask that offered
+/// it. Refused with the offer still waiting, the next yes starts it; a lapsed one is let go.
 #[tokio::test]
-async fn pai_tasks_unsure_is_asked_again_and_a_lapsed_offer_let_go() {
-    use pai_bus::action;
+async fn work_is_offered_and_started_by_the_action_layer() {
     use pai_bus::service::{Server, Writer};
+    use pai_msgs::{ActAskReply, ActRequest};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let callers = [Writer::same_user()];
-    let bind = |op: &str, stem: &str| {
-        Server::bind_private(&bus, &format!("tasks/{op}"), stem, "tasks", &callers).unwrap()
-    };
-    let mut status = bind("status", "pai_msgs/TasksStatus");
-    let mut prepare = bind("prepare", "pai_msgs/TasksPrepare");
-    let mut cancel = bind("cancel", "pai_msgs/TasksCancel");
-    let mut run =
-        action::Server::bind_private(&bus, "tasks/run", "pai_msgs/TasksRun", "tasks", &callers)
-            .unwrap();
-    #[derive(Default)]
-    struct Seen {
-        prepares: Vec<(String, Value)>,
-        goals: Vec<String>,
-        cancels: Vec<Value>,
-    }
-    let seen = Arc::new(Mutex::new(Seen::default()));
+    let mut door = Server::bind_private(
+        &bus,
+        ActAskReply::SERVICE,
+        ActAskReply::STEM,
+        "act",
+        &[Writer::same_user()],
+    )
+    .unwrap();
+    let seen = Arc::new(Mutex::new(Vec::<ActRequest>::new()));
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let serving = std::thread::spawn({
         let (seen, stop) = (seen.clone(), stop.clone());
         move || {
-            let mut keys = Vec::new();
+            let mut starts = 0;
             while !stop.load(Ordering::SeqCst) {
-                let tick = Duration::from_millis(2);
-                if let Some(request) = status.recv(tick).unwrap() {
-                    let answer = json!({"ok": true, "store_id": "s", "revision": 1,
-                        "summary": {"session_id": "sess"}});
-                    status.reply(request, Ok(answer)).unwrap();
-                }
-                if let Some(request) = prepare.recv(tick).unwrap() {
-                    let mut seen = seen.lock().unwrap();
-                    seen.prepares
-                        .push((request.call_id.clone(), request.body.clone()));
-                    let answer = match seen.prepares.len() {
-                        1 => {
-                            // Unsure after pai-tasks' own REQUEST_DEADLINE.
-                            std::thread::sleep(Duration::from_millis(1_100));
-                            Err("uncertain".to_owned())
-                        }
-                        n => Ok(json!({"ok": true, "id": 7 + n, "prepared_digest": "d"})),
-                    };
-                    prepare.reply(request, answer).unwrap();
-                }
-                if let Some(request) = cancel.recv(tick).unwrap() {
-                    seen.lock().unwrap().cancels.push(request.body.clone());
-                    cancel.reply(request, Ok(json!({"ok": true}))).unwrap();
-                }
-                if let Some(goal) = run.recv_goal(tick).unwrap() {
-                    let mut seen = seen.lock().unwrap();
-                    seen.goals.push(goal.call_id.clone());
-                    if seen.goals.len() == 1 {
-                        run.refuse(goal, "stale_confirmation").unwrap();
-                    } else {
-                        keys.push(run.accept(goal).unwrap());
+                let Some(call) = door.recv(Duration::from_millis(2)).unwrap() else {
+                    continue;
+                };
+                let request: ActRequest = serde_json::from_value(call.body.clone()).unwrap();
+                request.check().unwrap();
+                let start = request.action.args.contains_key(ActRequest::START);
+                starts += usize::from(start);
+                let answer = match start {
+                    false => {
+                        json!({"turn": "given", "result": {"prepared": true, "target": "lamp"}})
                     }
-                }
+                    true if starts == 1 => {
+                        json!({"turn": "refused", "why": "not_called", "result": {"waits": true}})
+                    }
+                    true => json!({"turn": "given"}),
+                };
+                seen.lock().unwrap().push(request);
+                door.reply(call, Ok(answer)).unwrap();
             }
         }
     });
-    // The scripted fast model (the stand-in) on the real wire, two rounds a line.
-    let script = r#"{"turns": [{"when": "weather app", "role": "user", "again": true,
-        "first_ms": 20, "every_ms": 5, "say": "Let me see.",
-        "calls": [{"name": "start_agent_task", "arguments": {"task": "Build me a weather app"}}]},
-      {"when": "yes", "role": "user", "again": true, "first_ms": 20, "every_ms": 5,
-        "say": "Right.", "calls": [{"name": "confirm_agent_task"}]},
-      {"role": "tool", "again": true, "first_ms": 20, "every_ms": 5, "say": "Okay."}]}"#;
-    let standin =
-        pai_model_standin::Standin::start(pai_model_standin::Script::parse(script).unwrap())
-            .unwrap();
-    let route = crate::model::Route {
-        url: format!("{}/chat/completions", standin.base_url()),
-        model: MODEL_NAME.into(),
-        extra: serde_json::Map::new(),
-        deepseek: false,
-    };
-    let model = Arc::new(crate::model::ChatModel::new(route, standin.token()).unwrap());
+    let work = format!(
+        "Build me a weather app. {}",
+        "It rains a lot here. ".repeat(40)
+    );
+    let script = turns(vec![
+        offering(&work).into(),
+        confirming().into(),
+        confirming().into(),
+        offering("Build me a game").into(),
+        confirming().into(),
+    ]);
+    let model = Scripted::new(script);
     let senses = Given {
         world: None,
         recalled: vec![],
         recall_wait: Duration::ZERO,
     };
-    let bus_tasks = Arc::new(tasks::BusTasks::named_for_test(bus.clone()));
+    let act = Arc::new(tasks::ActTasks::new(bus.clone()));
     let kept = Arc::new(Kept::default());
-    let mind = Mind::with_tasks(model, Arc::new(senses), kept, Stage::none(), bus_tasks);
+    let mind = Mind::with_tasks(model, Arc::new(senses), kept, Stage::none(), act);
 
     let (offer, _) = hear(&mind, said_by("l-80", "Build me a weather app", Some(1))).await;
     assert_eq!(offer.acts, [task("prepare", "accepted")]);
     let held = mind.offer.lock().unwrap().clone().expect("offered");
-    assert_eq!(held.prepared.id, 9);
-    let (busy, _) = hear(&mind, said_by("l-81", "yes", Some(1))).await;
-    assert_eq!(busy.acts, [task("run", "stale_confirmation")]);
+    assert_eq!(held.prepared.target, "lamp", "where it says the work goes");
+    let (first, _) = hear(&mind, said_by("l-81", "yes", Some(1))).await;
+    assert_eq!(first.acts, [task("run", "not_called")]);
     let (yes, _) = hear(&mind, said_by("l-82", "yes", Some(1))).await;
     assert_eq!(yes.acts, [task("run", "accepted")]);
 
-    hear(&mind, said_by("l-83", "Build me a weather app", Some(1))).await;
+    hear(&mind, said_by("l-83", "Build me a game", Some(1))).await;
     if let Some(offer) = mind.offer.lock().unwrap().as_mut() {
         offer.at -= tasks::CONFIRM_WITHIN + Duration::from_secs(1);
     }
     let (late, _) = hear(&mind, said_by("l-84", "yes", Some(1))).await;
     assert_eq!(late.acts, [task("run", "no_offer")]);
-    // A moment for any cancel to arrive, were one sent.
-    tokio::time::sleep(Duration::from_millis(200)).await;
     stop.store(true, Ordering::SeqCst);
     serving.join().unwrap();
 
     let seen = seen.lock().unwrap();
+    let asked: Vec<_> = seen
+        .iter()
+        .map(|request| {
+            let start = request.action.args.get(ActRequest::START);
+            let start = start.and_then(Value::as_str);
+            (request.id.as_str(), request.asked_by.as_deref(), start)
+        })
+        .collect();
+    let ids = [&offer, &first, &yes].map(|said| format!("{}-a1", said.id));
+    assert_eq!(asked[0], (ids[0].as_str(), Some("l-80"), None));
+    assert_eq!(seen[0].work.as_deref(), Some(work.trim()), "whole");
     assert_eq!(
-        seen.prepares.len(),
-        3,
-        "the first asked again, then the second offer"
-    );
-    // The prepare's call id is its ask id, a retry's that with `-a1`; the body carries the
-    // ask's cause and claim.
-    assert_eq!(seen.prepares[0].0, format!("{}-a1", offer.id));
-    assert_eq!(seen.prepares[0].1["cause"], "l-80");
-    assert_eq!(seen.prepares[0].1["claim"]["source"], "pai-mind");
-    assert_eq!(
-        seen.prepares[1].0,
-        format!("{}-a1", seen.prepares[0].0),
-        "a new call id"
+        asked[1],
+        (ids[1].as_str(), Some("l-81"), Some(ids[0].as_str()))
     );
     assert_eq!(
-        seen.prepares[0].1, seen.prepares[1].1,
-        "the same body, its guard's id with it"
+        asked[2],
+        (ids[2].as_str(), Some("l-82"), Some(ids[0].as_str()))
     );
-    assert_eq!(seen.goals.len(), 2, "one try each yes");
-    // Each goal under its act's own id, never a retry's.
     assert_eq!(
-        seen.goals,
-        [format!("{}-a1", busy.id), format!("{}-a1", yes.id)]
+        asked.len(),
+        4,
+        "and the game's offer: the lapsed one is never asked"
     );
-    assert!(seen.goals.iter().all(|id| pai_msgs::is_id(id)));
-    assert!(seen.cancels.is_empty(), "no cancel reaches pai-tasks");
-}
-
-/// On a lamp with no computer paired, pai-tasks has no `office` and refuses it `target` (the main
-/// test lamp, 21 Dec): with no target set, the work is prepared once on the lamp's own, under a
-/// call id of its own and a fresh guard, and the note names where it went. A refusal of the lamp
-/// too comes back as it is.
-#[test]
-fn work_refused_for_no_office_is_prepared_on_the_lamps_own_target() {
-    use pai_bus::service::{Server, Writer};
-    use tasks::Tasks;
-    let root = bus_root();
-    let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let callers = [Writer::same_user()];
-    let bind = |op: &str, stem: &str| {
-        Server::bind_private(&bus, &format!("tasks/{op}"), stem, "tasks", &callers).unwrap()
-    };
-    let mut status = bind("status", "pai_msgs/TasksStatus");
-    let mut prepare = bind("prepare", "pai_msgs/TasksPrepare");
-    let seen = Arc::new(Mutex::new(Vec::<(String, Value)>::new()));
-    let lamp_too = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let serving = std::thread::spawn({
-        let (seen, lamp_too, stop) = (seen.clone(), lamp_too.clone(), stop.clone());
-        move || {
-            while !stop.load(Ordering::SeqCst) {
-                let tick = Duration::from_millis(2);
-                if let Some(request) = status.recv(tick).unwrap() {
-                    let answer = json!({"ok": true, "store_id": "s", "revision": 1,
-                        "summary": {"session_id": "sess"}});
-                    status.reply(request, Ok(answer)).unwrap();
-                }
-                if let Some(request) = prepare.recv(tick).unwrap() {
-                    let target = request.body["target"].as_str().unwrap_or("").to_owned();
-                    seen.lock()
-                        .unwrap()
-                        .push((request.call_id.clone(), request.body.clone()));
-                    let answer = if target == tasks::OWN_TARGET && !lamp_too.load(Ordering::SeqCst)
-                    {
-                        Ok(json!({"ok": true, "id": 5, "prepared_digest": "d"}))
-                    } else {
-                        Err("target".to_owned())
-                    };
-                    prepare.reply(request, answer).unwrap();
-                }
-            }
-        }
-    });
-    let ask = |id: &str| TaskAsk {
-        id: id.into(),
-        cause: Some("l-1".into()),
-        claim: pai_msgs::Claim {
-            source: "pai-mind".into(),
-            priority: pai_msgs::Priority::Person,
-            clock_id: "b".into(),
-            until_us: 1,
-        },
-    };
-    let bus_tasks = tasks::BusTasks::named_for_test(bus.clone());
-    assert_eq!(bus_tasks.target(), tasks::DEFAULT_TARGET);
-    let prepared = bus_tasks
-        .prepare(&ask("d-1-a1"), "Build me a weather app")
-        .unwrap();
-    assert_eq!(prepared.id, 5);
-    assert_eq!(
-        bus_tasks.target(),
-        tasks::OWN_TARGET,
-        "the note names the lamp"
-    );
-    {
-        let seen = seen.lock().unwrap();
-        assert_eq!(seen.len(), 2, "{seen:?}");
-        assert_eq!(seen[0].0, "d-1-a1");
-        assert_eq!(seen[0].1["target"], tasks::DEFAULT_TARGET);
-        assert_eq!(seen[1].0, "d-1-a1-lamp");
-        assert_eq!(seen[1].1["target"], tasks::OWN_TARGET);
-        assert_eq!(seen[1].1["cause"], "l-1");
-        assert_ne!(
-            seen[0].1["guard"]["request_id"], seen[1].1["guard"]["request_id"],
-            "a fresh request id"
-        );
-    }
-    // The lamp is asked first now, and a refusal of it comes back as it is.
-    lamp_too.store(true, Ordering::SeqCst);
-    assert_eq!(
-        bus_tasks.prepare(&ask("d-2-a1"), "Build me a weather app"),
-        Err("target".to_owned())
-    );
-    stop.store(true, Ordering::SeqCst);
-    serving.join().unwrap();
-    let seen = seen.lock().unwrap();
-    assert_eq!(seen.len(), 3, "{seen:?}");
-    assert_eq!(seen[2].1["target"], tasks::OWN_TARGET);
 }
 
 /// A refusal's code reaches the decision and the model only as a short code: free text, or one
@@ -5630,10 +5501,7 @@ async fn a_refusal_that_is_no_short_code_is_refused() {
             json!({"ok": false, "why": "refused"}).to_string()
         );
     }
-    assert_eq!(
-        tasks::short_code("stale_confirmation"),
-        "stale_confirmation"
-    );
+    assert_eq!(tasks::short_code("conflict"), "conflict");
 }
 
 /// An offer waits for a yes only after a whole answer that said something: one whose rounds
@@ -5655,8 +5523,12 @@ async fn an_offer_nobody_heard_is_not_kept() {
         .lock()
         .unwrap()
         .as_ref()
-        .map(|offer| offer.prepared.id);
-    assert_eq!(held, Some(7), "kept after a whole, said answer");
+        .map(|offer| offer.prepared.offer.clone());
+    assert_eq!(
+        held.as_deref(),
+        Some("7"),
+        "kept after a whole, said answer"
+    );
     let (silent, _) = hear(&mind, said_by("l-151", "Build me a game", Some(1))).await;
     assert!(!silent.said);
     assert_eq!(silent.acts, [task("prepare", "accepted")]);
@@ -5674,10 +5546,7 @@ async fn keeping_an_offer_replaces_an_older_one() {
     let offer = |id: u64| tasks::Offer {
         line: format!("l-{id}"),
         who: Some(1),
-        prepared: Prepared {
-            id,
-            digest: "d".into(),
-        },
+        prepared: prepared(id),
         at: std::time::Instant::now(),
         generation: mind.revoked.load(Ordering::SeqCst),
     };
@@ -5688,8 +5557,8 @@ async fn keeping_an_offer_replaces_an_older_one() {
         .lock()
         .unwrap()
         .as_ref()
-        .map(|offer| offer.prepared.id);
-    assert_eq!(held, Some(21));
+        .map(|offer| offer.prepared.offer.clone());
+    assert_eq!(held.as_deref(), Some("21"));
 }
 
 /// An offer that lapses while the yes line's model is answering (offered no confirm in its last
@@ -5770,10 +5639,7 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
     let fresh = tasks::Offer {
         line: "l-190".into(),
         who: Some(1),
-        prepared: Prepared {
-            id: 30,
-            digest: "d".into(),
-        },
+        prepared: prepared(30),
         at: std::time::Instant::now(),
         generation: mind.revoked.load(Ordering::SeqCst),
     };
@@ -5781,6 +5647,22 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
     mind.revoked.fetch_add(1, Ordering::SeqCst);
     mind.keep(fresh);
     assert!(mind.offer.lock().unwrap().is_none());
+}
+
+/// Every setting `pai-actions` offers fits an act with all its arguments, a repeated reminder's
+/// nine too.
+#[test]
+fn every_setting_fits_an_act() {
+    let settings = acts::settings();
+    assert!(!settings.is_empty());
+    for setting in settings {
+        let args = setting["parameters"]["properties"].clone();
+        let args = if args.is_null() { json!({}) } else { args };
+        let name = setting["name"].as_str().unwrap();
+        let asked = act_asked("d1-a1", "l-1", "call", name, args);
+        let act: pai_msgs::ActRequest = serde_json::from_value(asked).unwrap();
+        assert_eq!(act.check(), Ok(()), "{setting}");
+    }
 }
 
 /// The PM's item 2 (#11876, 05:39): a person's stand goes to the Pose skill by `skills/run`
@@ -5796,7 +5678,7 @@ async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
         ("get a bit lower", "lower"),
         ("sit down", "sit"),
     ] {
-        let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+        let stage = Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
         let (mind, model, _, stage) = acting(
             vec![
                 Turn::says(&[]).calling(acts::SET_POSE, json!({"pose": pose})),
@@ -5810,11 +5692,10 @@ async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
         let (service, ask, body) = &asked[0];
         assert_eq!(*service, "skills/run", "{words}");
         assert_eq!(*ask, format!("{}-a1", decision.id));
-        assert_eq!(body["skill"], "pose", "{words}");
-        assert_eq!(body["args"], json!({"pose": pose}), "{words}");
+        assert_eq!(body["action"]["what"], "pose", "{words}");
+        assert_eq!(body["action"]["args"], json!({"pose": pose}), "{words}");
         assert_eq!(body["cause"], "l-170");
-        assert_eq!(body["said_us"], 1, "the line's own time");
-        assert!(body["impulse"].is_null(), "a person asked: no impulse");
+        assert_eq!(body["asked_by"], "l-170", "a person asked");
         assert_eq!(
             decision.acts,
             [Act::new("skills", "run", Some("pose".into()))]
@@ -6003,6 +5884,7 @@ fn words_ended(decision: &str, what: &str, went: Went, by: Option<&str>) -> Robo
         at_us: 1,
         took_ms: 800,
         undone: Vec::new(),
+        heard: None,
     }
 }
 
@@ -6379,7 +6261,7 @@ fn the_rest_of_its_own_words_has_longer_to_begin_than_the_first() {
 /// nothing more is said: no second round.
 #[tokio::test]
 async fn a_superseded_answer_still_does_what_its_heard_words_promised() {
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&["Sure, a nod. ", " "])
@@ -6416,7 +6298,7 @@ async fn a_superseded_answer_still_does_what_its_heard_words_promised() {
 /// too: a stop ends the acts too, so nothing more is asked.
 #[tokio::test]
 async fn a_cut_answer_asks_no_act_after_it() {
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, _, _, stage) = acting(
         vec![
             Turn::says(&["Sure, a nod. ", "Here it comes. "])
@@ -6454,7 +6336,7 @@ async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
                     .calling("move", json!({"move": "nod"})),
                 Turn::says(&["Okay."]),
             ],
-            Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))),
+            Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true}))),
         );
         let (tx, mut rx) = mpsc::channel(16);
         let older = tokio::spawn({
@@ -6529,8 +6411,8 @@ impl Senses for Hearing {
 fn acting_hearing(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Hearing>, Arc<Stage>) {
     let stage = Arc::new(
         Stage::default()
-            .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
-            .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true}))),
+            .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+            .answering(SKILLS_RUN, Ok(json!({"accepted": true}))),
     );
     let hearing = Arc::new(Hearing::default());
     let mind = Mind::new(
@@ -6604,8 +6486,7 @@ async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_t
 #[tokio::test]
 async fn a_line_over_an_answer_nobody_heard_takes_its_acts_over_at_once() {
     for waits in [true, false] {
-        let stage =
-            Arc::new(Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true}))));
+        let stage = Arc::new(Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true}))));
         let hearing = Arc::new(Hearing::default());
         let model = Scripted::new(vec![
             Turn::says(&["Sure, a story. ", " ", " "])
@@ -6881,7 +6762,7 @@ async fn an_answer_superseded_before_its_words_asks_nothing() {
                 .calling("move", json!({"move": "nod"})),
             Turn::says(&["The time is ten."]),
         ],
-        Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))),
+        Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true}))),
     );
     let (tx, _rx) = mpsc::channel(16);
     let older = tokio::spawn({
@@ -8230,6 +8111,63 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     }
 }
 
+/// A sound with no words that cut the answer reaches the model with what its own `hearing/line` told
+/// of it, by the bus, and one that line says nothing of is told as before.
+#[tokio::test]
+async fn the_model_is_told_what_the_sound_that_cut_it_was() {
+    use pai_msgs::HearingLine;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = Arc::new(bus_door::BusSenses::new(bus.clone()));
+    let mut heard = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let model = Scripted::new(vec![
+        Turn::says(&["Once upon a time. ", "Then a ship came."]),
+        Turn::says(&["[quiet]"]),
+        Turn::says(&["[quiet]"]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    hear(&mind, line("l-1", "tell me a story")).await;
+    for (id, more) in [
+        (
+            "l-2",
+            json!({"faced": true, "sound": {"for_ms": 640, "over_room_db": 21}}),
+        ),
+        ("l-3", json!({})),
+    ] {
+        let mut told = json!({"line": id, "final": true, "called": {"open": false}, "start_us": 1});
+        for (key, value) in more.as_object().unwrap() {
+            told[key] = value.clone();
+        }
+        heard.publish_json(crate::clock::now_us(), &told).unwrap();
+        assert!(senses.heard_words(id).is_none(), "it has no words");
+        let sound = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+                unheard: false,
+            }),
+            ..line(id, "")
+        };
+        hear_how(&mind, sound).await;
+    }
+    let asked = model.asked();
+    let known = "Of that sound you know: what sounded like speech in it lasted 0.6 s; it was 21 dB louder than the room; \
+somebody was turned to you as it came. ";
+    assert!(asked[1].words.contains(known), "{}", asked[1].words);
+    assert!(
+        !asked[2].words.contains("Of that sound"),
+        "{}",
+        asked[2].words
+    );
+}
+
 /// "Forget about the party" lets go of every line heard in the room and all the lamp said, its answer
 /// to that very line too, though the voice tells it after the forget.
 /// A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
@@ -8747,7 +8685,7 @@ async fn a_stop_the_talker_finds_in_the_words_is_asked_of_the_gate() {
 /// start, and a gate that doesn't answer is asked again.
 #[tokio::test]
 async fn a_stop_goes_before_what_is_asked_beside_it() {
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[])
