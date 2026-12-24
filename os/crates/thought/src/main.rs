@@ -422,6 +422,10 @@ fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
         view.now.chosen(&act);
         view.now.waits(&act);
     }
+    view.now.sits = fresh_latest(bus, pai_msgs::BodyNow::TOPIC)
+        .and_then(|body| serde_json::from_value::<pai_msgs::BodyNow>(body).ok())
+        .filter(|body| body.check().is_ok())
+        .and_then(|body| body.sits_since_us);
     view
 }
 
@@ -653,10 +657,19 @@ fn run(args: Args) -> Result<(), String> {
             SOURCE,
         )
         .map_err(|error| format!("{}: {error}", pai_msgs::ThoughtNow::TOPIC))?;
+    // What it attends to when nothing asks for the head: no words, beside the record.
+    let mut attends = bus
+        .publisher_declared(
+            pai_msgs::ThoughtAttends::TOPIC,
+            &pai_msgs::ThoughtAttends::declaration(),
+            SOURCE,
+        )
+        .map_err(|error| format!("{}: {error}", pai_msgs::ThoughtAttends::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
         listening.stamp_monotonic_clock();
         thinks.stamp_monotonic_clock();
+        attends.stamp_monotonic_clock();
         acts.stamp_monotonic_clock();
     }
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
@@ -666,6 +679,7 @@ fn run(args: Args) -> Result<(), String> {
     eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
         let mut thinking = Thinking::default();
+        let mut attending = pai_thought::attends::Attending::default();
         if let Some(chat) = &chat {
             // A real chat on the stream's own route, not the service's model list: a route or
             // a field it refuses shows here, before any step (#11876 c7968944048).
@@ -806,13 +820,9 @@ fn run(args: Args) -> Result<(), String> {
             for message in take(&mut said) {
                 if let Ok(line) = message.parse::<SaidLine>()
                     && !line.text.trim().is_empty()
-                    && !line.answers.is_some_and(|of| lines_forgotten.contains(&of))
+                    && !(line.answers.as_ref()).is_some_and(|of| lines_forgotten.contains(of))
                 {
-                    fresh.said.push(stream::Said {
-                        at_us: now,
-                        text: line.text.trim().to_owned(),
-                        cut: line.cut,
-                    });
+                    fresh.said.push(stream::Said::told(&line, now));
                 }
             }
             // One thing's forget is as everything's here: the conversation may hold it anywhere, so
@@ -985,8 +995,8 @@ fn run(args: Args) -> Result<(), String> {
             eyes_were_open = eyes_open;
             let wall_ms = pai_mind::clock::wall_ms();
             match glimpses.taken() {
-                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct)) if view.awake && eyes_open => {
-                    let frame = stream::Frame { at_us: now, jpeg, changed_pct };
+                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct, large)) if view.awake && eyes_open => {
+                    let frame = stream::Frame { at_us: now, jpeg, changed_pct, large };
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
                     }
@@ -1121,6 +1131,15 @@ fn run(args: Args) -> Result<(), String> {
                 && let Err(error) = thinks.publish_json(now, &now_said)
             {
                 eprintln!("pai-thought: {} not said: {error}", pai_msgs::ThoughtNow::TOPIC);
+            }
+            let held = stream.attends().filter(|_| thinking.thinks(known));
+            if let Some(held) = attending.say(held, now)
+                && let Err(error) = attends.publish_json(now, &held)
+            {
+                eprintln!(
+                    "pai-thought: {} not said: {error}",
+                    pai_msgs::ThoughtAttends::TOPIC
+                );
             }
             if seen_said.elapsed() >= Duration::from_secs(60) {
                 let (steps, seeing) = stream.take_seen_counts();

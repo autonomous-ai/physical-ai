@@ -92,6 +92,8 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
+THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
+THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 REPEAT_FOCUS = os.path.join(SCENE_FILES, "repeat-focus.thought.json")
 REPEAT_QUIET = os.path.join(SCENE_FILES, "repeat-quiet.thought.json")
@@ -151,6 +153,9 @@ SCENES = {
     "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
+    "thought-lets-go": dict(file="thought-lets-go.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LETS_GO)),
+    "thought-finds-thing": dict(file="thought-finds-thing.scene", at="10:00", speed=1,
+                                run=("--brain", "--thought-script", THOUGHT_FINDS_THING)),
     # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
     # The repeat, held by the programs (the PM's c8030143274 on #12831): what a model is sent grows by what happened.
     "repeat-focus": dict(file="repeat-focus.scene", at="10:00", speed=1,

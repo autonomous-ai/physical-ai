@@ -105,7 +105,7 @@ body/move/reply body/move/request body/posture body/request brain/calls brain/co
 brain/turn cloud/model_calls gate/hold gate/senses gate/stop hearing/turn learn/notes memory/ahead
 mind/decision mind/moment/reply mind/moment/request
 robot/outcome skills/changed skills/impulses skills/run/reply skills/run/request
-tasks/approvals thought/now world/events
+tasks/approvals thought/attends thought/now world/events
 act/ask/reply act/ask/request act/now act/turns body/lease body/motors body/now memory/forgot_one
 memory/pages voice/now voice/phrase voice/stt
 """.split())

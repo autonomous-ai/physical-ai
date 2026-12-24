@@ -148,12 +148,32 @@ impl Targets<MoodCommand> {
 pub struct Aimed {
     pub seen: Seen,
     pub age: Option<Duration>,
+    /// The face is there, and the head isn't to follow it (contract 0.143).
+    pub let_go: bool,
+    /// The thing to look at instead (contract 0.134).
+    pub thing: Option<Thing>,
+}
+
+/// A thing in a picture: from its middle, -1 to 1 across and down, and how old
+/// that picture is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Thing {
+    pub x: f32,
+    pub y: f32,
+    pub age: Duration,
+    /// Which look it is: the same number is the same look said again.
+    pub look: u32,
 }
 
 impl From<Seen> for Aimed {
     /// One with no picture's age, as the gaze socket's are.
     fn from(seen: Seen) -> Self {
-        Self { seen, age: None }
+        Self {
+            seen,
+            age: None,
+            let_go: false,
+            thing: None,
+        }
     }
 }
 
@@ -167,13 +187,41 @@ impl Targets<Aimed> {
             face: Option<Sight>,
             #[serde(default)]
             age_ms: Option<u32>,
+            #[serde(default)]
+            let_go: bool,
+            #[serde(default)]
+            thing: Option<Place>,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Place {
+            x: f32,
+            y: f32,
+            age_ms: u32,
+            look: u32,
         }
         Self::on(bus, Seen::TOPIC, Seen::TYPE, GAZE, |m, waited| {
-            let Command { face, age_ms } = m.parse().ok()?;
+            let Command {
+                face,
+                age_ms,
+                let_go,
+                thing,
+            } = m.parse().ok()?;
+            let thing = match thing {
+                Some(at) if ![at.x, at.y].iter().all(|part| part.abs() <= 1.0) => return None,
+                thing => thing.map(|at| Thing {
+                    x: at.x,
+                    y: at.y,
+                    age: Duration::from_millis(at.age_ms.into()) + waited,
+                    look: at.look,
+                }),
+            };
             Some(Aimed {
                 seen: Seen { face },
                 // Said as the aim was sent: its wait since is added.
                 age: age_ms.map(|ms| Duration::from_millis(ms.into()) + waited),
+                let_go,
+                thing,
             })
         })
     }
@@ -695,6 +743,22 @@ mod tests {
         std::thread::sleep(Duration::from_millis(40));
         let age = input.newest().and_then(|aimed| aimed.age).expect("an age");
         assert!(age >= said + Duration::from_millis(39), "{age:?}");
+        // There, and the head isn't to follow them.
+        assert!(!aimed.let_go);
+        aged["let_go"] = json!(true);
+        eyes.publish_json(7, &aged).unwrap();
+        let aimed = input.newest().expect("the aim");
+        assert_eq!((aimed.seen, aimed.let_go), (face, true));
+        // A thing to look at, with its own picture's age (0.134); one outside
+        // the picture is no aim.
+        aged["thing"] = json!({"x": -0.1, "y": 0.6, "age_ms": 1_500, "look": 1});
+        eyes.publish_json(8, &aged).unwrap();
+        let thing = input.newest().and_then(|aimed| aimed.thing).expect("it");
+        assert_eq!((thing.x, thing.y), (-0.1, 0.6));
+        assert!(thing.age >= Duration::from_millis(1_500), "{thing:?}");
+        aged["thing"] = json!({"x": -1.1, "y": 0.6, "age_ms": 1_500, "look": 2});
+        eyes.publish_json(9, &aged).unwrap();
+        assert_eq!(input.newest(), None);
     }
 
     fn face_at(x: f32) -> Seen {
