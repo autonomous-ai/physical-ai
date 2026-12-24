@@ -2498,9 +2498,11 @@ struct Shared {
     /// The request whose answer was cut last, and how many characters of it,
     /// spaces left out, were played: told to the mind with the next line.
     cut_heard: Mutex<Option<(u64, u32)>>,
-    /// When each marked phrase plays (`voice/phrase`), told by the
-    /// coordinator.
+    /// The rest of the mind's own line a newer line cut
+    /// ([`crate::phrases::Phrases::rest_of`]).
     phrases: Arc<crate::phrases::Phrases>,
+    /// The last request a phrase was marked in (`ProviderOutput::Marked`).
+    marked: AtomicU64,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -4462,7 +4464,9 @@ async fn play_words(
             }
         }
     }
-    shared.phrases.piece_over(request);
+    if !shared.piece_over(request).await {
+        return None;
+    }
     if played == 0 {
         eprintln!(
             "pai-voice second: request {request}: its fixed line could not be said: the voice gave no sound for it twice ({why})"
@@ -5547,6 +5551,7 @@ impl Engine {
                 kept_in_place: Mutex::new(None),
                 cut_heard: Mutex::new(None),
                 phrases: crate::phrases::shared(),
+                marked: AtomicU64::new(u64::MAX),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -10814,6 +10819,8 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
+        | ProviderOutput::Marked { request, .. }
+        | ProviderOutput::PieceOver { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::StayedQuiet { request } => Some(*request),
         ProviderOutput::Transcript { request, .. } => *request,
@@ -11120,7 +11127,17 @@ impl Shared {
                 return false;
             }
         }
+        if let ProviderOutput::Marked { request, .. } = &event {
+            self.marked.store(*request, Ordering::Relaxed);
+        }
         self.out.send(event).await.is_ok()
+    }
+
+    /// The newest piece of `request`'s answer has all its sound sent, told
+    /// where a phrase waits on it. False when the turn is gone.
+    async fn piece_over(&self, request: u64) -> bool {
+        self.marked.load(Ordering::Relaxed) != request
+            || self.emit(ProviderOutput::PieceOver { request }).await
     }
 
     /// Waits while `request`'s answer is kept back for its pause's grace
@@ -11237,7 +11254,6 @@ impl Shared {
     /// A piece of `request`'s answer begins: its words, none for a wait
     /// sound. The first of a newer request's starts its record afresh.
     fn said_piece(&self, request: u64, words: Option<&str>) {
-        self.phrases.piece(request, words);
         // Any piece but the wait sound, which marks itself after this.
         if let Ok(mut only) = self.wait_sound_only.lock() {
             *only = None;
@@ -11269,7 +11285,6 @@ impl Shared {
 
     /// `samples` more of `request`'s newest piece sent.
     fn said_samples(&self, request: u64, samples: usize) {
-        self.phrases.samples(request, samples);
         if let Ok(mut said) = self.said.lock()
             && said.0 == request
             && let Some(piece) = said.1.last_mut()
@@ -27559,7 +27574,9 @@ impl Playback<'_> {
                     }
                 }
             }
-            shared.phrases.piece_over(request);
+            if !shared.piece_over(request).await {
+                return Err(Stop::Gone);
+            }
             if answering && played {
                 pieces_said += 1;
                 eprintln!("{}", piece_audio_line(request, pieces_said, piece_samples));

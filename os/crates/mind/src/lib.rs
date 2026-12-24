@@ -242,11 +242,6 @@ pub fn own_lines_note(lines: &[Own]) -> String {
     text
 }
 
-/// The most marked moves and lights of one answer that go at once, with no phrase to wait for: they
-/// play one after another as fast as `pai-act` gives them, so a story's twenty would still be going
-/// after its words. Most short answers have one or two (#12464, 24 Dec).
-const AT_ONCE_MOST: usize = 2;
-
 /// The slowest the lamp speaks, in characters a second, and what it may wait before it begins: how
 /// long an answer is taken as still being said when no [`Senses::own_lines`] tells it is over.
 const SPOKEN_CHARS: u64 = 10;
@@ -1114,16 +1109,11 @@ impl Mind {
     }
 
     /// The marks waiting, asked of `pai-act`: with the phrase that begins `at` characters into the
-    /// answer, when it has words and its caller says when they begin; else at once, and then only
-    /// the first [`AT_ONCE_MOST`].
+    /// answer, when it has words and its caller says when they begin; else at once.
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
-        let most = match answer.marks_out {
-            Some(_) => pai_msgs::WordMark::MOST,
-            None => AT_ONCE_MOST,
-        };
         for mark in std::mem::take(&mut answer.waiting) {
             let Some(act) = mark.act() else { continue };
-            if answer.marked as usize == most {
+            if answer.marked as usize == pai_msgs::WordMark::MOST {
                 break;
             }
             answer.marked += 1;
