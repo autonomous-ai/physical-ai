@@ -523,7 +523,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: \\\"Oh, you're back!\\\"")
+            .contains("ago, you said: \\\"Oh, you're back!\\\"")
     }) {
         assert!(Instant::now() < deadline, "the lamp's own line never told");
         thread::sleep(Duration::from_millis(50));
