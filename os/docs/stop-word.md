@@ -947,6 +947,9 @@ In the order I would look:
    `listen.py` prints each hearing with its time. The "suppressed" columns
    are the guess for this; the plain columns are what to expect if the
    canceller leaves the lamp's voice whole.
+   For each played word, `os/tools/stop-sound/score.py` says whether blocks were
+   lost, how loud the word was over what is left of the lamp's voice, and whether
+   the played sound can still be found, before the canceller and after it.
 3. **The microphone chip, and played words.** A loudspeaker's "Stop." is
    not a person's, and the second microphone's chip treats a live voice
    differently ([duplex-listening.md](duplex-listening.md)).
