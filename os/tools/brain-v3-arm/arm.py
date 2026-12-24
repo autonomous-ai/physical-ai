@@ -41,19 +41,19 @@ SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
         "pai-name"]
 # pai-mind talks and thinks: the Dec 22 design's stream (#11876 c7959402467) runs inside it.
-# pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that
-# answers a line is held as not for the lamp (the PM's 05:05, item 2).
+# It judges whether a line was for the lamp too, on call/verdict: without that every talk the stream asks
+# that answers a line is held as not for the lamp (the PM's 05:05, item 2).
 # pai-act is the shared action layer (the Curious Lamp, 23 Dec 2026): the one writer of what the
 # lamp's minds ask the parts, in pai-choice's place, so the step's acts are carried out once.
-# pai-stop says stop/heard to pai-call (contract 0.50): the stop model is in the program, and its two
+# pai-stop says stop/heard to pai-mind (contract 0.50): the stop model is in the program, and its two
 # front-end files are the ones the lamp has for pai-name.
 NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-call", "pai-act", "pai-stop", "pai-search"]
+       "pai-act", "pai-stop", "pai-search"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999),
 # pai-mood, whose sleep rule and feeling are the stream's (`mood/state`, 23 Dec 2026), and
-# pai-thought, the stream as a program of its own, which runs inside pai-mind (24 Dec 2026). The
+# pai-thought and pai-call, the stream and the judge as programs of their own, which run inside pai-mind (24 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
-STOP = ["pai-policy", "pai-mood", "pai-thought"]
+STOP = ["pai-policy", "pai-mood", "pai-thought", "pai-call"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the

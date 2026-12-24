@@ -121,7 +121,7 @@ pub struct BusSenses {
     said: Arc<Mutex<SaidLately>>,
 }
 
-/// `call/verdict`, from its one writer (`pai-call.service`), checked by the kernel on a lamp.
+/// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
@@ -133,7 +133,7 @@ pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subs
     )
 }
 
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-call.service`: typed only.
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-mind.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;

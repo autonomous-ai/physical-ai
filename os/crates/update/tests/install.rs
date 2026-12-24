@@ -1673,8 +1673,9 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // published at boot (pai-setup-language, #10709's A41); 39 since pai-mood
     // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
     // product by ruling 1 of 23 Dec 2026, and pai-act in pai-choice's place; 43 with
-    // pai-search, the mind's web look-ups; 42 since pai-thought runs inside pai-mind.
-    assert_eq!(gated.len(), 42, "{gated:?}");
+    // pai-search, the mind's web look-ups; 42 since pai-thought runs inside pai-mind,
+    // and 41 since pai-call does.
+    assert_eq!(gated.len(), 41, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }

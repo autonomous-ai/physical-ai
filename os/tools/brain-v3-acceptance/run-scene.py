@@ -50,7 +50,7 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-call", "pai-learn", "pai-memory", "pai-bus", "pai-update")
+            "pai-mind", "pai-learn", "pai-memory", "pai-bus", "pai-update")
 # The shared action layer (the Curious Lamp): built once its crate is on the branch.
 if os.path.isfile(os.path.join(OS, "crates", "act", "Cargo.toml")):
     PACKAGES += ("pai-act",)

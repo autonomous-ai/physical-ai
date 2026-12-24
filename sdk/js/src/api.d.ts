@@ -157,7 +157,7 @@ export declare const topics: {
   readonly gate_hold: Topic<"gate/hold", GateHold>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
-  /** A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-call` judged a stop; `touch`: a press the controls read as one), `at_us`. */
+  /** A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-mind` judged a stop; `touch`: a press the controls read as one), `at_us`. */
   readonly gate_stop: Topic<"gate/stop", GateStop>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   readonly hearing_turn: Topic<"hearing/turn", HearingTurn>;

@@ -51,7 +51,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `memory/rules` | – | `pai-voice` |
 | `mind/decision` | event | `pai-mind` |
 | `mood/state` | kept | `pai-mind` |
-| `name/heard` | – | `pai-name` |
+| `name/heard` | – | `pai-name`, `pai-voice`; by the design, not seen in the code: `pai-controls` |
 | `onboarding/pending` | – | `pai-voice` |
 | `ring/unplug_state` | – | `pai-voice` |
 | `robot/health` | – | – |
@@ -89,9 +89,9 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `light/request` | event | `pai-light` |
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-learn`, `pai-mind`, `pai-world` |
 | `skills/changed` | kept | `pai-mind` |
-| `skills/events` | – | `pai-call`, `pai-cloud`, `pai-peek`, `pai-stop` |
+| `skills/events` | – | `pai-cloud`, `pai-mind`, `pai-peek`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
 | `skills/impulses` | kept | `pai-mind`, `pai-world` |
 | `skills/tasks` | – | `pai-peek` |

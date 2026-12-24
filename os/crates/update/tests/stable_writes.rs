@@ -308,13 +308,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-act.service" => {
             Some("497d623168fb585d41492733ac76df07377d2c272b734a3997d1186db6159e82")
         }
-        // Ruling 1 of 23 Dec 2026: the mind, the stream and the call verdict
-        // move from their crates' folders into the product, as the B arm ran them.
+        // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
+        // product, as the B arm ran it. It thinks and judges each line too.
         "product/pai-mind.service" => {
-            Some("822764d9e9b41ee9157a032000f979c68c988e5b4904d04509b766e355a6370c")
-        }
-        "product/pai-call.service" => {
-            Some("f007fe31ab82c7ce2d3304fb823bf57499db7d68eb0d5ace4b6a6b0362b79ec3")
+            Some("eb2d4da548de7871d3fd3297fc84b9bd7be0cf5acafe09bdd53293a0ee8a02ad")
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
@@ -1352,8 +1349,9 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
     // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    // `pai-search` (#12578). `pai-thought` retired: it runs inside `pai-mind`.
-    assert_eq!(install::PRODUCT.len(), 73);
+    // `pai-search` (#12578). `pai-thought` and `pai-call` retired: they run
+    // inside `pai-mind`.
+    assert_eq!(install::PRODUCT.len(), 72);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1392,8 +1390,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    // `pai-thought` retired: it runs inside `pai-mind`.
-    assert_eq!(build.units.len(), 88);
+    // `pai-thought` and `pai-call` retired: they run inside `pai-mind`.
+    assert_eq!(build.units.len(), 87);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

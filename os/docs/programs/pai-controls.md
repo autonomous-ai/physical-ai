@@ -39,8 +39,9 @@ From the hardware: touch pads, button, slide.
 | `controls/gesture` | – | `pai-control`, `pai-expression`, `pai-voice` |
 | `controls/pet` | – | `pai-control`, `pai-skills` |
 | `controls/state` | – | `pai-body`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-voice` |
-| `controls/touch` | – | `pai-call`, `pai-control`, `pai-expression`, `pai-gate`, `pai-setup`, `pai-skills`, `pai-voice`, `pai-world` |
+| `controls/touch` | – | `pai-control`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-voice`, `pai-world` |
 | `controls/touch_state` | – | `pai-body`, `pai-expression`, `pai-selftest`, `pai-voice` |
+| `name/heard` (the design's; not seen in the code) | – | `pai-body`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-voice`, `pai-world`; not yet: `pai-attention` |
 | `robot/shutdown_request` | – | `pai-setup` |
 
 ## Asks
@@ -55,7 +56,7 @@ From the hardware: touch pads, button, slide.
 - **On a lamp:** `os/deploy/product/pai-controls.service`
 - **Tests:** beside the code and in `os/crates/controls/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-controls`
-- **Scenes that check a topic it writes:** none
+- **Scenes that check a topic it writes:** `act-turns`
 
 <!-- /facts -->
 

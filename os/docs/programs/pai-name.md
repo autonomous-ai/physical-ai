@@ -16,7 +16,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 ## What it never does
 
-- It does not decide that the lamp was called. `pai-call` does, from this score
+- It does not decide that the lamp was called. `pai-mind` does, from this score
   and other facts.
 - It does not turn the head. `pai-attention` asks for that and `pai-body` moves.
 - It does not hear "stop". `pai-stop` does, with its own model and this crate's
@@ -35,8 +35,8 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `name/heard` | – | `pai-body`, `pai-call`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-voice`, `pai-world`; not yet: `pai-attention` |
-| `name/near` | – | `pai-call`, `pai-voice` |
+| `name/heard` | – | `pai-body`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-voice`, `pai-world`; not yet: `pai-attention` |
+| `name/near` | – | `pai-mind`, `pai-voice` |
 | `name/rising` | – | `pai-attention`, `pai-voice` |
 | `name/step` | – | `pai-voice` |
 

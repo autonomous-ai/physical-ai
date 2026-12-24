@@ -3052,18 +3052,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-call"
-version = "0.1.0"
-dependencies = [
- "pai-bus",
- "pai-env",
- "pai-msgs",
- "serde",
- "serde_json",
- "signal-hook",
-]
-
-[[package]]
 name = "pai-camera"
 version = "0.1.0"
 dependencies = [
@@ -3438,6 +3426,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "signal-hook",
  "tempfile",
  "tokio",
  "webpki-roots 1.0.9",

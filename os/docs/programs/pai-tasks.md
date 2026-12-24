@@ -4,7 +4,7 @@
 
 It hands long work to an agent, such as a coding agent on the person's computer or the lamp's own, and follows it to the end.
 
-- **The person's yes:** work is prepared first, and starts only after a fresh yes. A yes that comes through `pai-act` is checked here against `pai-call`'s verdict.
+- **The person's yes:** work is prepared first, and starts only after a fresh yes. A yes that comes through `pai-act` is checked here against `pai-mind`'s verdict.
 - **One start:** the start is saved before it is sent, so a restart never sends the same work twice.
 - **What is known of the work:** what the agent did, asked and answered, and what the person was told.
 - **The agent's part of a skill:** the steps of a skill that need an agent, kept inside limits.
@@ -23,7 +23,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `call/verdict` | kept | `pai-call` |
+| `call/verdict` | kept | `pai-mind` |
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
 | `mood/state` | kept | `pai-mind` |
 | `world/state` | kept | `pai-world` |
@@ -39,7 +39,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `brain/reply` | – | no program |
 | `brain/run` | – | no program |
 | `brain/turn` | – | no program |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-world` |
 | `skills/tasks` | – | `pai-peek` |
 | `tasks/approvals` | – | no program |
 | `tasks/engines` | – | no program |

@@ -119,7 +119,7 @@ pub struct StepAction {
     pub what: String,
     /// The line it answers (`hearing/line`'s `line`): for a
     /// [`ActionKind::Talk`], the line spoken to, and such a talk goes only once
-    /// `pai-call` says that line was for the lamp; for any other act, the line
+    /// `pai-mind` says that line was for the lamp; for any other act, the line
     /// in which a person asked for it (stage 1, seam 1). None is the lamp's own
     /// idea, answering nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]

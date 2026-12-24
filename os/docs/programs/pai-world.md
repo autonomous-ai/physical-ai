@@ -14,7 +14,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 ## What it never does
 
 - It does not decide whether to speak or act now. That is `pai-thought` and `pai-mind`.
-- It does not judge whether a line was meant for the lamp. That is `pai-call`.
+- It does not judge whether a line was meant for the lamp. That is `pai-mind`.
 - It does not see or recognise faces (`pai-eyes`), or choose which face the lamp attends to (`pai-attention`).
 - It does not remember past days. That is `pai-memory`.
 
@@ -48,7 +48,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 | `mind/decision` | event | `pai-mind` |
 | `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
 | `mood/state` | kept | `pai-mind` |
-| `name/heard` | – | `pai-name` |
+| `name/heard` | – | `pai-name`, `pai-voice`; by the design, not seen in the code: `pai-controls` |
 | `robot/health` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
 | `room/presence` | – | `pai-eyes` |
@@ -70,7 +70,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills` |
+| `robot/outcome` | event | `pai-act`, `pai-learn`, `pai-mind`, `pai-skills` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-learn`, `pai-mind`; not yet: `pai-skills` |
 | `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-voice` |
@@ -93,9 +93,9 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 |---|---|
 | Someone out of sight still counts as here for 60 s (`STAY_US`) | `pai-eyes` stops losing a seated person. The picture says "last seen N s ago" |
 | A second arrival within 10 s isn't told (`ARRIVED_US`) | It is told, with its age |
-| Its own copies of the conversation's 20 s (`WINDOW_US`) and a call's 15 s (`CALL_CARRIES_US`) | `pai-call`'s verdict, and how long ago the lamp was called and spoke |
+| Its own copies of the conversation's 20 s (`WINDOW_US`) and a call's 15 s (`CALL_CARRIES_US`) | `pai-mind`'s verdict, and how long ago the lamp was called and spoke |
 | "Someone is talking" for 2 s after a line or a speech score of 0.6 (`TALKING_US`, `SPEECH_SCORE`) | `pai-ears` owns that bar. This program gives the age |
-| Who a line was meant for is guessed from the voice's verdict and the faces in view (`VERDICT_US`) | `pai-call`'s verdict, with its age |
+| Who a line was meant for is guessed from the voice's verdict and the faces in view (`VERDICT_US`) | `pai-mind`'s verdict, with its age |
 | Only the nearest face can be "known" (`people`) | `pai-eyes` says who, for each face |
 
 ## Run it alone

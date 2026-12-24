@@ -34,9 +34,9 @@ class Fixture:
         os.makedirs(self.artifact)
         os.makedirs(os.path.join(self.root, "os", "deploy", "product"))
         os.makedirs(os.path.join(self.root, "os", "crates", "mind"))
-        os.makedirs(os.path.join(self.root, "os", "crates", "call"))
+        os.makedirs(os.path.join(self.root, "os", "crates", "learn"))
         sums = []
-        for name in ("pai-world", "pai-voice", "pai-mind", "pai-call", "pai-bus", "pai-other",
+        for name in ("pai-world", "pai-voice", "pai-mind", "pai-learn", "pai-bus", "pai-other",
                      "pai-same-voice", "pai-turn-end", "pai-body", "pai-body-measure", "pai-body-mood"):
             data = ("binary " + name).encode()
             with open(os.path.join(self.artifact, name), "wb") as f:
@@ -49,7 +49,7 @@ class Fixture:
         for name in ("pai-world", "pai-voice"):
             self.unit(os.path.join("os", "deploy", "product"), name)
         self.unit(os.path.join("os", "crates", "mind"), "pai-mind")
-        self.unit(os.path.join("os", "crates", "call"), "pai-call")
+        self.unit(os.path.join("os", "crates", "learn"), "pai-learn")
 
     def unit(self, folder, name, text=None):
         part = name[len("pai-"):]
@@ -383,10 +383,10 @@ class OnTheLamp(unittest.TestCase):
         b1 = self.running()
         for n in ("pai-mind", "pai-voice", "pai-world"):
             self.assertEqual(b1[n], os.path.join(b, n))
-        two = self.run_script("on", new=("pai-mind", "pai-call"))
+        two = self.run_script("on", new=("pai-mind", "pai-learn"))
         self.assertEqual(two.returncode, 0, two.stderr)
-        self.assertIn("pai-call", self.running())
-        back = self.run_script("previous", new=("pai-mind", "pai-call"))
+        self.assertIn("pai-learn", self.running())
+        back = self.run_script("previous", new=("pai-mind", "pai-learn"))
         self.assertEqual(back.returncode, 0, back.stdout + back.stderr)
         self.assertIn("the previous B is on", back.stdout)
         self.assertEqual(self.running(), b1)
@@ -402,8 +402,8 @@ class OnTheLamp(unittest.TestCase):
         first = os.path.join(self.f.dir, "b1-steps.sh")
         shutil.copy(os.path.join(self.f.dir, "barm-steps.sh"), first)
         shutil.rmtree(os.path.join(self.lamp, "runs"))
-        self.assertEqual(self.run_script("on", new=("pai-mind", "pai-call")).returncode, 0)
-        named = self.run_script("previous", new=("pai-mind", "pai-call"), extra=(first, self.f.artifact))
+        self.assertEqual(self.run_script("on", new=("pai-mind", "pai-learn")).returncode, 0)
+        named = self.run_script("previous", new=("pai-mind", "pai-learn"), extra=(first, self.f.artifact))
         self.assertEqual(named.returncode, 0, named.stdout + named.stderr)
         self.assertEqual(self.running(), b1)
         self.assertEqual(self.run_script("back").returncode, 0)

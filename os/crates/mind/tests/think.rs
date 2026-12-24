@@ -10,7 +10,6 @@ use pai_msgs::{
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -453,8 +452,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         thread::sleep(Duration::from_millis(20));
     };
     let stderr = program.stderr();
-    // Ended by the signal itself, as systemd stops it: nothing it does holds a stop up.
-    assert_eq!(status.signal(), Some(15), "{status}: {stderr}");
+    // It ends as soon as it is asked to: nothing it does holds a stop up.
+    assert!(status.success(), "{status}: {stderr}");
     assert!(
         stderr.contains("pai-thought: its model answers (HTTP 200)"),
         "{stderr}"

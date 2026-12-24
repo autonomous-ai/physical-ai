@@ -1,4 +1,4 @@
-//! pai-call: was the lamp called? (Brain v3, `docs/call.md`).
+//! Was the lamp called? (Brain v3, `docs/call.md`). It was `pai-call`, a program of its own.
 //!
 //! For each line a person begins (`hearing/turn`), one verdict on
 //! `call/verdict`. Three things call a line faster than a thought could, by
@@ -39,6 +39,7 @@
 //! (contract 0.114): what the line was, for good. A line a paired computer
 //! opened has that one alone.
 mod asked;
+pub mod run;
 pub use asked::opens_with;
 
 use pai_msgs::{
@@ -47,11 +48,11 @@ use pai_msgs::{
 };
 use std::collections::VecDeque;
 
-/// The bus name pai-call publishes under.
+/// The bus name the judge publishes under.
 pub const PUBLISHER: &str = "call";
 /// The bus name it reads its topics under.
 pub const SUBSCRIBER: &str = "call";
-/// Every name pai-call publishes under.
+/// Every name the judge publishes under.
 pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
 /// Every name it subscribes under.
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];

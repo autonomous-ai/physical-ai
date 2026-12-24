@@ -321,7 +321,7 @@ pub struct MindTalk {
     pub id: String,
     /// What to say, as the stream wrote it ("greet him").
     pub what: String,
-    /// The person's line it answers, asked only when `pai-call` said that
+    /// The person's line it answers, asked only when `pai-mind` said that
     /// line was for the lamp; none for the lamp's own line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,

@@ -61,6 +61,8 @@ macro_rules! embedded {
 /// and `mood/state` are the stream's. It kept nothing on disk. `pai-thought`,
 /// the stream, runs inside `pai-mind` (the PM's 19:29, 24 Dec 2026): one
 /// program thinks and talks. Its state folder stays, `pai-mind`'s now.
+/// `pai-call`, the judge of whether a line was for the lamp, runs there too;
+/// it kept nothing on disk.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -70,6 +72,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-thought.service", &["/opt/pai/thought"]),
+    ("pai-call.service", &["/opt/pai/call"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -120,9 +123,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // Brain v3's mind: the talker, which answers every line the voice hands it on `mind/hear`
     // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
     embedded!("pai-mind.service"),
-    // The Dec 22 design's stream, which thinks all the time (docs/thought.md).
-    // The one writer of `call/verdict`: whether a heard line is for the lamp (docs/call.md).
-    embedded!("pai-call.service"),
+    // It thinks all the time too (docs/thought.md), and judges whether a heard line is for the lamp (docs/call.md).
     // Quick web look-ups for the mind and the voice (docs/mind.md, "Quick web searches").
     embedded!("pai-search.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
@@ -229,7 +230,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
-    "pai-call.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",

@@ -112,11 +112,6 @@ const PARTS: &[(&str, &str)] = &[
         "pai-mind",
         include_str!("../../../deploy/product/pai-mind.service"),
     ),
-    // Its verdict is taken from its own unit alone (`CallVerdict::WRITERS`).
-    (
-        "pai-call",
-        include_str!("../../../deploy/product/pai-call.service"),
-    ),
     // The shared action layer: the parts take its asks by its name.
     (
         "pai-act",
@@ -266,7 +261,7 @@ mod tests {
         assert!(users.contains(&("pai-bridge", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
         assert!(users.contains(&("pai-mind", "pai")), "{users:?}");
-        // The mind's row is what the bus names as `thought/step`'s writer.
+        // The mind's row is what the bus names as `thought/step`'s writer, and `call/verdict`'s.
         assert_eq!(
             part_of(&Command::new("/opt/bin/pai-mind")),
             Some(("pai-mind.service".into(), "pai"))

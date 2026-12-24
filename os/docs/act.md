@@ -36,7 +36,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `thought/now`, from `pai-mind` alone: whether the stream can think
     ([below](#a-lamp-nobody-can-think-for));
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
-  - `call/verdict` from `pai-call` alone, and `robot/outcome`.
+  - `call/verdict` from `pai-mind` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
   `talk` and `skills/run`, plus `act/turns`, what became of each request,
   `act/now`, what holds the head, the voice and the skills and what waits for
@@ -256,9 +256,9 @@ Only safety and privacy, never a pace:
   lamp's own. A `gate/hold` holds its scope.
 - A talk waits while `gate/senses` is shut, and the voice's mute and the slide
   (`world/state`) hold the lamp's own speech.
-- A talk that answers a line waits for `pai-call`'s verdict on that line,
+- A talk that answers a line waits for `pai-mind`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
-  the lamp. A pause `pai-call` is still `unsure` of is no verdict: "Hey Lamp"
+  the lamp. A pause `pai-mind` is still `unsure` of is no verdict: "Hey Lamp"
   itself can sound like a stop, so the talk waits for the next one. With no
   verdict within 8 s it's passed over.
 - A person's own app (`from: app`) is never held by the lamp's own holds, nor

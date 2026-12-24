@@ -38,7 +38,7 @@
 | `gate/stop` | kept | `pai-gate` |
 | `hearing/turn` | kept | `pai-voice` |
 | `mood/state` | kept | `pai-mind` |
-| `name/heard` | – | `pai-name` |
+| `name/heard` | – | `pai-name`, `pai-voice`; by the design, not seen in the code: `pai-controls` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
 | `room/state` | – | `pai-voice` |
@@ -57,12 +57,12 @@ From the hardware: the servos' own readings.
 | `body/gesture` | – | `pai-control`, `pai-skills`, `pai-world` |
 | `body/hand` | – | `pai-control`, `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-peek`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-voice` |
-| `body/lease` | kept | `pai-act`, `pai-call` |
+| `body/lease` | kept | `pai-act`, `pai-mind` |
 | `body/limits` | – | `pai-control`, `pai-posture`, `pai-skills`, `pai-voice` |
 | `body/motors` | – | `pai-world` |
-| `body/now` | – | `pai-act`, `pai-call`, `pai-mind` |
+| `body/now` | – | `pai-act`, `pai-mind` |
 | `body/unplug_state` | – | `pai-expression`, `pai-skills`, `pai-voice` |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-world` |
 
 To the hardware: the servos.
 
@@ -99,7 +99,7 @@ The ruling is in [design-rules.md](../design-rules.md). Marked by the program's 
 | A waiting move is dropped after 3 s (`GESTURE_WAIT`) | It waits until the lamp stands, or ends `failed` and says why |
 | The ranks (`wins`, `socket_rank`, `by_the_person_again`), `FILLS`, `held_while_answering`, and dropping a waiting move on a new energy level | `pai-act` alone gives turns |
 | `CALLED_EVERY` 10 s, `ASKED_MOVE_REST` 15 s, `GLANCE_AFTER_TALK` 2.5 s | `act/now`: what the lamp is doing |
-| Its own test of a call: `HEARD_WITHIN`, `OPENED_AFTER`, `OPENED_ALONE_EVERY` | `pai-call`'s settled verdict |
+| Its own test of a call: `HEARD_WITHIN`, `OPENED_AFTER`, `OPENED_ALONE_EVERY` | `pai-mind`'s settled verdict |
 | The shifts and their waits, `LIVELY_FOR`, `SHIFT_QUIET`, the energy levels, `EXPRESSION_REACH`, `LET_GO_US`, `MOVE_HEADROOM` | The stream asks for each small move, with its size and pace |
 | Fold after 90 s (`--awake-seconds`) or 15 min (`QUIET_STAND`); stand after 6 looks (`COMPANY_SIGHTS`) | The stream decides to stand or fold |
 

@@ -2,7 +2,7 @@
 
 ## What it owns
 
-The lamp's words, what it does because a person asked, and what it thinks by itself. Two halves run side by side in it, so neither waits for the other.
+The lamp's words, what it does because a person asked, and what it thinks by itself. Two halves run side by side in it, so neither waits for the other, and beside them the judge of each line.
 
 **The talking half**
 
@@ -20,10 +20,17 @@ The lamp's words, what it does because a person asked, and what it thinks by its
 - **The feeling held, and awake or asleep,** on `mood/state`. Sleep is parked in the code today: the lamp is always awake, though [brain-v3.md](../brain-v3.md) still describes the sleep rule.
 - **Its own notes of what it saw today,** in words, kept for one day.
 
+**The judge.** One question for each line heard: was it for the lamp? The answer is `call/verdict`, and no other program judges it. Its journal lines begin `pai-call:`, the name it had as a program of its own, and it needs no model.
+
+- **Called or not, and why:** the name, a touch, the talk still open after the lamp spoke, or the stream saying the line was for it.
+- **What kind of line it is:** a stop, a pause, or something to answer. A stop heard in the sound comes first; the words come after. When the sound can't tell "stop" from "wait", it says `unsure` until the words do.
+- **Early, then settled.** A call or a stop is said at once, so others can act on it. Then each line gets one `settled` verdict after its words are read. The voice answers by that one.
+- **The time the talk stays open** after a call and after the lamp's own words.
+
 ## What it never does
 
 - It does not hear or speak. That is `pai-voice`.
-- It does not judge whether a line was for the lamp, or was a stop. That is `pai-call`; only a called line is handed over.
+- It does not hear the name or a stop itself: `pai-name` and `pai-stop` hear them in the sound. It does not stop anything either: `pai-gate` turns a stop into `gate/stop`, and `pai-voice` cuts the speech.
 - It does not decide whose turn it is. That is `pai-act`.
 - The stream does not write the lamp's words. It says "greet him"; the talking half writes the line.
 - It does not work out who is there or hold the camera. That is `pai-world` and `pai-eyes`. What the lamp remembers past today is `pai-memory`'s.
@@ -38,9 +45,12 @@ The lamp's words, what it does because a person asked, and what it thinks by its
 | `act/now` | – | `pai-act` |
 | `apps/called` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
+| `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
-| `call/verdict` | kept | `pai-call` |
+| `body/posture` | kept | `pai-posture` |
+| `call/verdict` | kept | – |
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
+| `controls/touch` | – | `pai-controls` |
 | `gate/stop` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
@@ -50,16 +60,21 @@ The lamp's words, what it does because a person asked, and what it thinks by its
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
-| `name/heard` | – | `pai-name` |
+| `name/heard` | – | `pai-name`, `pai-voice`; by the design, not seen in the code: `pai-controls` |
+| `name/near` | – | `pai-name` |
 | `robot/online` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
+| `skills/events` | – | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
+| `stop/heard` | event | `pai-stop` |
+| `thought/listening` | – | – |
 | `thought/step` | event | – |
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
+| `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
 | `world/doing` | kept | `pai-world` |
 | `world/events` | event | `pai-world` |
@@ -71,11 +86,12 @@ The lamp's words, what it does because a person asked, and what it thinks by its
 |---|---|---|
 | `act/request` | event | `pai-act` |
 | `apps/call` | – | `pai-control` |
+| `call/verdict` | kept | `pai-act`, `pai-attention`, `pai-gate`, `pai-learn`, `pai-tasks`, `pai-voice` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mood/state` | kept | `pai-body`, `pai-control`, `pai-expression`, `pai-gate`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `thought/attends` | kept | `pai-attention` |
-| `thought/listening` | – | `pai-call` |
+| `thought/listening` | – | no program |
 | `thought/now` | – | `pai-act` |
 | `thought/step` | event | no program |
 
@@ -110,9 +126,9 @@ The lamp's words, what it does because a person asked, and what it thinks by its
 
 - **Code:** `os/crates/mind`
 - **On a lamp:** `os/deploy/product/pai-mind.service`
-- **Tests:** beside the code and in `os/crates/mind/tests/opening40.rs`, `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`, `os/crates/mind/tests/think.rs`
+- **Tests:** beside the code and in `os/crates/mind/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-joke`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `seam-answer-waits`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-reply`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `seam-answer-waits`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-reply`, `thought-welcome`
 
 <!-- /facts -->
 
@@ -140,19 +156,40 @@ In the thinking half, the same audit read 76 and marked 36 to go:
 | A talk that names no line is tied to the newest one (`answered`) | The model names the line it answers, or none |
 | At most 3 moves go inside a talk (`MOVES_MOST`), and "glance" goes left and right in turn | `pai-act` gives the body's turn, and the model names the side |
 
+The judge's, marked by its builder on #12831, 24 Dec:
+
+| Rule | What replaces it |
+|---|---|
+| The stop and pause words: `STOPS`, `PAUSES`, `PAUSE_PAIRS`, `WITH_IT`, `ASKS`, `SHORT` (4 words), `NOT` | One action, `stop`, for `pai-mind`'s model, sent through `pai-gate`. With the line it is told two facts: what the lamp was saying or doing as the line began, and that `pai-stop` may have heard a stop. The lists go only once a lamp shows that the model does better |
+| `WINDOW_US` (20 s after the lamp's words) and `CALL_CARRIES_US` (15 s after a call): any line in that time is for the lamp | The model's judgment. It is the product owner's own rule, so it is theirs to change |
+| "Hey Lamp" found in the words (`GREETINGS`, `NAMES`), and a near hearing of it (`NEAR_SCORE`, 0.8) | Nothing: it goes when `pai-name` alone is good enough |
+| `STREAM_WITHIN_US` (14 s): how long a line waits when the stream gives no answer | Mostly gone since group 20: the stream answers for each line once, so its no ends the wait. What is left is for a stream that is down |
+
+By the same marks, the stop heard in the sound stays a reflex, and matching a name, a touch or a stop to its line by time is plumbing and stays.
+
 ## Run it alone
 
 ```sh
-os/tools/program-pages/alone.sh pai-mind pai-call
+os/tools/program-pages/alone.sh pai-mind
 ```
 
-It builds both programs and runs them beside `pai-sim`, the virtual lamp, until Ctrl-C. `pai-call` is there because the virtual lamp's voice hands a line over only once `pai-call` says it was for the lamp. It needs Rust. It prints the bus folder: `BUS` below. `LAMP` is the folder above it, and `pai-bus` and `pai-sim` are in `LAMP/alone/`. In another terminal:
+It builds the program and runs it beside `pai-sim`, the virtual lamp, until Ctrl-C. It needs Rust. It prints the bus folder: `BUS` below. `LAMP` is the folder above it, and `pai-bus` and `pai-sim` are in `LAMP/alone/`. In another terminal:
 
 ```sh
 pai-bus --root BUS tap mind/decision      # leave this running
 pai-bus --root BUS tap voice/line         # in a third terminal: what the lamp said
 pai-sim hear "Hey Lamp, hello" LAMP       # one decision, and one line said
 ```
+
+To watch it judge, with nothing said for 30 s before the second line, so the talk is no longer open:
+
+```sh
+pai-bus --root BUS tap call/verdict                       # leave this running
+pai-sim hear "Hey Lamp, what time is it?" LAMP            # called, why `name`; then the same line `settled`
+pai-sim hear "The kettle is on" LAMP                      # not called, once the thinking half says so
+```
+
+The scene for it is `seam-one-judge`: "stop the timer" is a request, "stop" is a stop, and "the bus stop is far" is neither.
 
 The model here is scripted: a line with "timer" in it gets a timer, any other gets "Sorry, could you say that again?". Your own script goes after `--`, as `--mind-script FILE`.
 
@@ -196,3 +233,10 @@ The thinking half:
 - `os/crates/mind/src/think/record.rs`: the model's answer, read into answers and actions.
 - `os/crates/mind/src/think/rest.rs`: the feeling held, and the parked sleep rule. `os/crates/mind/src/think/run.rs` is the loop around it all.
 - The long page is [thought.md](../thought.md).
+
+The judge:
+
+- `os/crates/mind/src/call.rs`: all of the judging, with no bus. Read the notes at the top, then the `Call` type: one method for each thing it hears.
+- `os/crates/mind/src/call/asked.rs`: the word lists: what a line's words ask for.
+- `os/crates/mind/src/call/run.rs`: the topics in and out, and the loop.
+- The long page is [call.md](../call.md).

@@ -8,7 +8,7 @@
 //!
 //! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same ([`hand_over`]), in a process of its own that the parts' table names as `pai-voice`, the
-//! one caller the mind takes; so `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-call` settles
+//! one caller the mind takes; so `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-mind` settles
 //! as called reaches the mind and its answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
@@ -53,7 +53,6 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-attention",
     "pai-gate",
     "pai-mind",
-    "pai-call",
     "pai-body",
     "pai-light",
     "pai-memory",
@@ -480,7 +479,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     // When someone was turned to the lamp, for a line's `faced`, as the real voice reads it.
     let mut faced = FacedLooks::default();
     let mut speaking = false;
-    // The lines said and not yet settled by `pai-call`.
+    // The lines said and not yet settled by `pai-mind`.
     let mut unsettled: Vec<HearingLine> = Vec::new();
     // As the real voice: with the privacy slide closed nothing is heard, so a line said then is on no topic and answered by nobody.
     let mut shut = false;
@@ -573,7 +572,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 continue;
             }
             // Said at once, whatever the mind is still answering: every line heard reaches the stream. Whether it was for
-            // the lamp is `pai-call`'s to say, once it has read the words.
+            // the lamp is `pai-mind`'s to say, once it has read the words.
             let unjudged = Called {
                 open: false,
                 why: None,
@@ -586,7 +585,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 eprintln!("pai-sim: a heard line of {bytes} bytes is passed over ({why})");
                 continue;
             }
-            // Its turn before its words, under the same id, so `pai-call` judges it.
+            // Its turn before its words, under the same id, so `pai-mind` judges it.
             let turn = HearingTurn {
                 line: line.line.clone(),
                 state: TurnState::Speaking,
@@ -641,7 +640,7 @@ fn is_the_minds(verdict: &CallVerdict) -> bool {
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).
 const PAUSE_FRESH_US: u64 = 1_000_000;
 
-/// A pause or a stop `pai-call` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
+/// A pause or a stop `pai-mind` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
 /// the stop from `gate/stop`): nothing is said back.
 fn cut_as_judged(verdict: &CallVerdict, speaking: bool, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
@@ -1318,7 +1317,6 @@ mod tests {
             ("pai-attention", include_str!("../../attention/src/main.rs")),
             ("pai-gate", include_str!("../../gate/src/main.rs")),
             ("pai-mind", include_str!("../../mind/src/main.rs")),
-            ("pai-call", include_str!("../../call/src/main.rs")),
             ("pai-body", include_str!("../../body/src/bin/pai-body.rs")),
             ("pai-light", include_str!("../../light/src/main.rs")),
             ("pai-memory", include_str!("../../memory/src/main.rs")),
@@ -1499,7 +1497,7 @@ mod tests {
         why: Some(CalledWhy::Window),
     };
 
-    /// `pai-call` as these tests need it: each line's verdict, `judge`d from its words. A stop or a pause is said first, and
+    /// `pai-mind` as these tests need it: each line's verdict, `judge`d from its words. A stop or a pause is said first, and
     /// the settled verdict after it.
     fn called_by(bus: &Bus, judge: fn(&str) -> (Option<CalledWhy>, Option<CallKind>)) {
         let mut lines = bus
@@ -1657,7 +1655,7 @@ mod tests {
         };
         let cut = reply();
         assert!(cut.cut && cut.text == LONG, "{cut:?}");
-        // At once here, by `pai-call`'s verdict; 15 s if it weren't cut. A busy machine's slow bus writes
+        // At once here, by `pai-mind`'s verdict; 15 s if it weren't cut. A busy machine's slow bus writes
         // took 2 s of it (23 Dec).
         assert!(
             stopped.elapsed() < Duration::from_secs(5),
@@ -1778,7 +1776,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// `pai-call`'s pause cuts the stand-in voice's answer at once with nothing said back, and the next line goes to the mind with
+    /// `pai-mind`'s pause cuts the stand-in voice's answer at once with nothing said back, and the next line goes to the mind with
     /// how much of it was heard.
     #[test]
     fn a_pause_cuts_the_answer_and_the_next_line_says_what_was_heard() {
@@ -1853,7 +1851,7 @@ mod tests {
             .unwrap()
             .expect("voice/said");
         assert_eq!(begun.parse::<Speech>().unwrap().text, LONG);
-        // `pai-call` judges a line by its turn, which ends under the line's own id.
+        // `pai-mind` judges a line by its turn, which ends under the line's own id.
         let line = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
         let line = line.parse::<HearingLine>().unwrap().line;
         assert_eq!(ended.join().unwrap(), line);

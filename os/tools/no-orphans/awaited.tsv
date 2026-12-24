@@ -9,4 +9,5 @@ policy/decisions	reader	pai-learn, the contract's reader (its old reader, the vo
 humans/seems	reader	none since pai-mood went (23 Dec 2026): the eyes' owner takes the read out, or pai-thought takes it (asked on #12464)
 voice/stt	reader	tests-9674's split scenes: which model heard a line, and a re-read's time (#12779)
 act/ask	caller	Core Loop-88a8's talker: its move, run_skill and settings ask here (seam 1, #12821)
+thought/listening	reader	pai-mind itself: its judge reads what its thinking half says of a line, until the judge asks by itself (step 3 of first/one-mind, 2b, #12831)
 thought/step	reader	pai-mind itself: its talking half reads what its thinking half says, until both share one history (step 3 of first/one-mind, #12831)

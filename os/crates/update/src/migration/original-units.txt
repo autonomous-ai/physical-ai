@@ -62,6 +62,5 @@ lamp-learn.service pai-learn.service
 lamp-act.service pai-act.service
 lamp-light.service pai-light.service
 lamp-mind.service pai-mind.service
-lamp-call.service pai-call.service
 lamp-search.service pai-search.service
 lamp-setup-language.service pai-setup-language.service

@@ -12,7 +12,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 
 ## What it never does
 
-- It does not decide that a person said stop. That is `pai-call`, which also reads the words. Without `pai-stop` the lamp still stops, later, by the words.
+- It does not decide that a person said stop. That is `pai-mind`, which also reads the words. Without `pai-stop` the lamp still stops, later, by the words.
 - It does not stop anything. `pai-gate` says `gate/stop`; `pai-voice` cuts the speech, `pai-body` the move.
 - It does not hear the lamp's name. That is `pai-name`; the two share its listening code.
 - It does not hold the microphone, or take the lamp's own voice out of the sound. That is `pai-voice`.
@@ -35,7 +35,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `stop/heard` | event | `pai-call`, `pai-voice` |
+| `stop/heard` | event | `pai-mind`, `pai-voice` |
 
 ## Its code and tests
 
