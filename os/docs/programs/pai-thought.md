@@ -48,6 +48,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/request` | event | `pai-act` |
+| `mind/state` | – | `pai-world` |
 | `mood/state` | kept | `pai-body`, `pai-control`, `pai-expression`, `pai-gate`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `thought/attends` | kept | `pai-attention` |
 | `thought/listening` | – | `pai-call` |

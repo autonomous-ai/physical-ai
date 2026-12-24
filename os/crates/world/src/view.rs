@@ -15,8 +15,9 @@ use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
-    HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
-    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldLight, WorldState, consent,
+    HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MindState,
+    MusicStyle, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldLight, WorldState,
+    consent,
 };
 use std::collections::VecDeque;
 
@@ -33,6 +34,8 @@ pub const STAY_US: u64 = 60_000_000;
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
+/// `mind/state` is said each second: three periods old, the mind is gone.
+const MIND_US: u64 = MindState::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
 /// is not known, and `self.hand` is null.
 pub const HAND_US: u64 = 1_000_000;
@@ -125,6 +128,8 @@ pub(crate) struct Grown {
     /// folded.
     motors: Option<(u64, BodyMotors)>,
     motors_were: Vec<(String, u8)>,
+    /// The mind's newest `mind/state`, and when it came.
+    mind: Option<(u64, MindState)>,
     /// The body's newest `body/hand`: when it was heard, whether pushed, and
     /// since when it has been so.
     hand: Option<(u64, bool, u64)>,
@@ -513,6 +518,14 @@ impl World {
                 .collect();
         }
         self.grown.posture = Some((at_us, *posture));
+    }
+
+    /// `mind/state`, from the program that thinks: passed on as it said it.
+    pub fn mind(&mut self, mind: MindState, at_us: u64) {
+        // Gone is this program's own word for a mind that says nothing.
+        if mind.check().is_ok() && mind.why.as_deref() != Some(MindState::GONE) {
+            self.grown.mind = Some((at_us, mind));
+        }
     }
 
     /// `body/motors`, from the body: how its motors are.
@@ -1127,6 +1140,15 @@ impl World {
             seen,
             news: None,
             watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
+            // Gone from the moment its last word ran out, so that it is one state and not a new one
+            // at every look.
+            mind: grown.mind.as_ref().map(|(at, mind)| {
+                if fresh(*at, MIND_US) {
+                    mind.clone()
+                } else {
+                    MindState::gone(at.saturating_add(MIND_US))
+                }
+            }),
         };
         let called = self
             .called_at
@@ -1230,7 +1252,8 @@ impl World {
 }
 
 /// Two views say the same moment: everything but when, which, how long ago
-/// the touch, a laugh or a word was, and how long each person has been there.
+/// the touch, a laugh or a word was, how long each person has been there, and
+/// when the mind said the same again.
 /// `news` is told with the event it is made of.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
@@ -1244,6 +1267,18 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
         && heard_same(a.heard.as_ref(), b.heard.as_ref())
         && seen_same(a.seen.as_ref(), b.seen.as_ref())
+        && mind_same(a.mind.as_ref(), b.mind.as_ref())
+}
+
+/// The mind said the same: everything but when it said so.
+fn mind_same(a: Option<&MindState>, b: Option<&MindState>) -> bool {
+    let without = |mind: Option<&MindState>| {
+        mind.map(|mind| MindState {
+            at_us: 0,
+            ..mind.clone()
+        })
+    };
+    without(a) == without(b)
 }
 
 /// The same was heard: everything but how long ago, or for how long, and in

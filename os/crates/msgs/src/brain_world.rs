@@ -11,8 +11,8 @@ use crate::brain_v3::{
     Actor, AskedStand, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
 use crate::{
-    AirFeel, FamiliarLevel, FeltKind, Invalid, Light, MusicStyle, PatternKind, TouchGesture,
-    WorldState, invalid,
+    AirFeel, FamiliarLevel, FeltKind, Invalid, Light, MindState, MusicStyle, PatternKind,
+    TouchGesture, WorldState, invalid,
 };
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -412,6 +412,10 @@ pub struct WorldView {
     /// absent hasn't happened in that time, which after a start is not "never".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching_s: Option<u64>,
+    /// What the mind last said of itself (contract 0.152): whether it can think, and what it attends
+    /// to. Once it has stopped speaking, `gone`. Absent until it has spoken since pai-world began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mind: Option<MindState>,
 }
 
 /// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
@@ -517,6 +521,7 @@ impl WorldView {
             seen: None,
             news: None,
             watching_s: None,
+            mind: None,
         }
     }
 
@@ -572,6 +577,9 @@ impl WorldView {
         }
         if let Some(focus) = &self.focus {
             check_id("focus.track", &focus.track)?;
+        }
+        if let Some(mind) = &self.mind {
+            mind.check()?;
         }
         Ok(())
     }
