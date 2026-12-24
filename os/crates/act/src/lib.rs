@@ -2821,7 +2821,8 @@ mod tests {
             Some("s1-1".to_owned()),
         );
         assert_eq!(sent, [mind, mood.clone(), mood]);
-        let back = still_lit(&mut act.lit, pai_ipc::monotonic_us());
+        let now = pai_ipc::monotonic_us();
+        let back = still_lit(&mut act.lit, now, now);
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].1["colour"], "blue");
         let _ = std::fs::remove_dir_all(&root);
