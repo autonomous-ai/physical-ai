@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
-A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict` or `robot/outcome` (`NEVER_READ`).
+A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `world/asked`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict` or `robot/outcome` (`NEVER_READ`).
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this

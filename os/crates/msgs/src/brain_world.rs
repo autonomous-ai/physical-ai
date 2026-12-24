@@ -1044,12 +1044,86 @@ impl WorldDoing {
     }
 }
 
+/// What people asked of the lamp that still holds (`world/asked`, contract
+/// 0.138): "leave me to work" is no line to answer once, but true until it is
+/// over. The stream or the talker says so, as whoever understood it
+/// ([`ActionKind::Asked`]), and one of them ends it. `pai-world` only keeps
+/// it: it never judges one, ends one for its age or holds anything back.
+/// It has what a person meant in words, so it stays on the lamp, for
+/// `pai-thought` and `pai-mind` alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldAsked {
+    /// The oldest first.
+    pub asks: Vec<StandingAsk>,
+}
+
+/// One of them, named by the line it was asked in: a line makes one, whoever
+/// of the two said so first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StandingAsk {
+    /// The line it was asked in (`hearing/line`'s `line`), its name.
+    pub line: String,
+    /// What was asked, in the model's few words.
+    pub what: String,
+    /// Who asked, as `world/state`'s `people[]` names them. Absent when the
+    /// eyes didn't see who said the line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<String>,
+    /// When they said it, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
+impl WorldAsked {
+    pub const TYPE: &str = "pai_msgs/WorldAsked";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "world/asked";
+    /// The most kept: past it the oldest goes.
+    pub const ASKS_MOST: usize = 8;
+    /// Said at once on a change, and each second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Not renewed for three periods, it isn't known.
+    pub const LASTS: Duration = Duration::from_secs(3);
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.asks.len() > Self::ASKS_MOST {
+            return invalid(format!(
+                "{} asks: at most {}",
+                self.asks.len(),
+                Self::ASKS_MOST
+            ));
+        }
+        for (at, ask) in self.asks.iter().enumerate() {
+            check_id("asks.line", &ask.line)?;
+            if let Some(track) = &ask.track {
+                check_id("asks.track", track)?;
+            }
+            if ask.what.trim().is_empty() || ask.what.len() > crate::ThoughtStep::TEXT_MOST {
+                return invalid(format!(
+                    "the ask of line {} has no words, or too many",
+                    ask.line
+                ));
+            }
+            if self.asks[..at].iter().any(|before| before.line == ask.line) {
+                return invalid(format!("line {} asks twice", ask.line));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// The world's, the learning's and the gate's Brain v3 topics. `world/state`
 /// is not among them: it is declared once, as [`WorldState`]'s.
 pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (WorldEvent::TOPIC, WorldEvent::declaration()),
         (WorldDoing::TOPIC, WorldDoing::declaration()),
+        (WorldAsked::TOPIC, WorldAsked::declaration()),
         (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),

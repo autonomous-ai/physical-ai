@@ -24,6 +24,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/request` | event | `pai-attention`, `pai-mind`, `pai-thought`; not yet: `pai-expression` |
 | `actions/done` | – | – |
 | `air/state` | – | `pai-air` |
 | `attention/focus` | kept | `pai-attention` |
@@ -41,12 +42,17 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
+| `light/drawn` | – | – |
+| `light/show` | kept | `pai-light` |
+| `light/state` | – | – |
+| `memory/forgot` | – | `pai-memory` |
+| `memory/forgot_one` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
 | `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
 | `room/presence` | – | `pai-eyes` |
 | `room/state` | – | `pai-voice` |
 | `schedule/due` | – | `pai-schedule` |
@@ -61,12 +67,14 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
+| `world/asked` | kept | – |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought` |
+| `world/asked` | kept | by the design, not seen in the code: `pai-mind`, `pai-thought` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-learn`, `pai-thought`; not yet: `pai-skills` |
 | `world/state` | kept | `pai-act`, `pai-attention`, `pai-expression`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-voice` |
@@ -77,7 +85,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-world`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `posture`, `reminder`, `sleep-muted`, `task`, `thought-knock`, `thought-laugh`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `posture`, `reminder`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `thought-knock`, `thought-laugh`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

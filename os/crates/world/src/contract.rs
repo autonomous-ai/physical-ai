@@ -77,6 +77,13 @@ pub struct LineSeen {
         skip_serializing
     )]
     pub worded: bool,
+    /// Whose face said it, by the eyes' own id (contract 0.137).
+    #[serde(default, skip_serializing)]
+    pub face: Option<String>,
+    /// Its words say a person might harm themselves (contract 0.121): nothing
+    /// of it is kept.
+    #[serde(default, skip_serializing)]
+    pub care: bool,
 }
 
 /// Whether a field says anything: what it says is let go here.

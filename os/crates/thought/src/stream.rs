@@ -2118,11 +2118,12 @@ pub fn without_words(why: &str) -> String {
     why[..cut].trim_end_matches([' ', ':']).to_owned()
 }
 
-/// Whether nothing may keep what `action` says: a `note` of a step told a line of self-harm, or
+/// Whether nothing may keep what `action` says: a `note`, or a person's ask that goes on, of a step told a line of self-harm, or
 /// that may have been, since it may say those words again (contract 0.121). It goes to no page and
 /// no kept moment. All else such a step does goes on: a person in need is answered.
 pub fn kept_nowhere(step: &ThoughtStep, action: &record::Action) -> bool {
-    action.kind == ActionKind::Note && step.withheld == Some(Withheld::Care)
+    matches!(action.kind, ActionKind::Note | ActionKind::Asked)
+        && step.withheld == Some(Withheld::Care)
 }
 
 /// The acts a published step asks of `pai-act` (`act/request`): one per action, in the
@@ -2185,7 +2186,7 @@ fn answered(
         if action.kind != record::Kind::Talk {
             // Asked for by a person, in the line the step is about; with no line told, nobody
             // asked, and it is the lamp's own.
-            if record.asked.contains(&n) {
+            if record.asked.contains(&n) || action.kind == ActionKind::Asked {
                 action.answers = started_by_a_line.clone();
             }
             continue;

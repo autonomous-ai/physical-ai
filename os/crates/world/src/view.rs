@@ -14,9 +14,10 @@ use crate::contract::{
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, DoingNow, Faces, Health, HumanDoingNow,
-    HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle, SpeakingState,
-    SuddenSound, TouchEvent, Voice, WorldDoing, WorldLight, WorldState, consent,
+    ActRequest, ActionDone, ActionKind, AirState, BodyGesture, ConsentState, DoingNow, Faces,
+    Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
+    MusicStyle, SpeakingState, StandingAsk, SuddenSound, TouchEvent, Voice, WorldAsked, WorldDoing,
+    WorldLight, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -57,6 +58,8 @@ pub const DOING_US: u64 = 15_000_000;
 /// The consents are said each second, each good for three
 /// (`ConsentState::LASTS`): older, the seen-activity yes has lapsed.
 pub const CONSENT_US: u64 = 3_000_000;
+/// At most this many lines are remembered, for an ask to name.
+const LINES_KEPT: usize = 64;
 /// At most this many faces' tracks are remembered.
 const TRACKS_KEPT: usize = 16;
 /// A laughter score over this, in a window the lamp wasn't speaking in, is a
@@ -92,6 +95,18 @@ pub const SOUND_US: u64 = 3_000_000;
 /// `world/events`: both hands up at once are two gestures of the eyes, and a
 /// hand they lost for most of a second and found again is another.
 pub const HAND_APART_US: u64 = 3_000_000;
+
+/// A line heard, as an ask names it: no words.
+#[derive(Clone, Debug)]
+struct LineKept {
+    line: String,
+    start_us: u64,
+    /// The track of the face that said it, when the eyes saw one.
+    track: Option<String>,
+    care: bool,
+    /// What was asked in it is over: whoever says it again, late, is.
+    over: bool,
+}
 
 /// One face in view, as the world keeps it: no box, no picture.
 #[derive(Clone, Debug)]
@@ -151,6 +166,10 @@ pub(crate) struct Grown {
     /// Each face's passing id, the track it is kept as, and since when it
     /// is in view. One out of view is kept, for the id that follows it.
     tracks: VecDeque<(String, String, u64)>,
+    /// The lines heard lately, the newest last: which a person's ask names.
+    lines: VecDeque<LineKept>,
+    /// What people asked that still holds, the oldest first.
+    asks: Vec<StandingAsk>,
     /// Which start of the eyes' publisher the ids are of.
     eyes_boot: String,
     mood: Option<(u64, MoodSeen)>,
@@ -499,6 +518,35 @@ impl Grown {
         self.faces = Some((at_us, seen));
     }
 
+    /// Keeps a line for an ask to name: its times and whose it is.
+    fn line(&mut self, line: &LineSeen) {
+        if !pai_msgs::is_id(&line.line) {
+            return;
+        }
+        let track = (line.face.as_deref())
+            .and_then(to_code)
+            .and_then(|id| self.track_of(&id))
+            .map(|(track, _)| track);
+        if let Some(kept) = self.lines.iter_mut().find(|kept| kept.line == line.line) {
+            kept.track = track.or(kept.track.take());
+            kept.care |= line.care;
+            if line.care {
+                self.asks.retain(|ask| ask.line != line.line);
+            }
+            return;
+        }
+        self.lines.push_back(LineKept {
+            line: line.line.clone(),
+            start_us: line.start_us,
+            track,
+            care: line.care,
+            over: false,
+        });
+        if self.lines.len() > LINES_KEPT {
+            self.lines.pop_front();
+        }
+    }
+
     /// The track a passing id is kept as, and since when.
     fn track_of(&self, id: &str) -> Option<(String, u64)> {
         self.tracks
@@ -793,6 +841,63 @@ impl World {
         }
     }
 
+    /// An act that says a person's ask still holds, or is over (contract
+    /// 0.138). One of a line never heard, or of one nothing may keep, is
+    /// passed over; one of a line that has an ask changes nothing.
+    pub fn asked(&mut self, request: &ActRequest) {
+        let grown = &mut self.grown;
+        let action = &request.action;
+        match action.kind {
+            ActionKind::Asked => {
+                let heard = grown.lines.iter().find(|kept| {
+                    Some(&kept.line) == request.asked_by.as_ref() && !kept.care && !kept.over
+                });
+                let Some(heard) = heard else { return };
+                if grown.asks.iter().any(|ask| ask.line == heard.line) {
+                    return;
+                }
+                grown.asks.push(StandingAsk {
+                    line: heard.line.clone(),
+                    what: action.what.trim().to_owned(),
+                    track: heard.track.clone(),
+                    since_us: heard.start_us,
+                });
+                if grown.asks.len() > WorldAsked::ASKS_MOST {
+                    grown.asks.remove(0);
+                }
+            }
+            ActionKind::AskedOver => {
+                grown.asks.retain(|ask| ask.line != action.what);
+                for kept in &mut grown.lines {
+                    kept.over |= kept.line == action.what;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Memory let something go: every ask goes with it, as nobody can tell
+    /// here which one held it, and no line heard before makes one again.
+    pub fn forget_asked(&mut self) {
+        self.grown.asks.clear();
+        self.grown.lines.clear();
+    }
+
+    /// `world/asked`, for `pai-thought` and `pai-mind` alone.
+    pub fn asked_view(&self) -> WorldAsked {
+        WorldAsked {
+            asks: self.grown.asks.clone(),
+        }
+    }
+
+    /// What held before `pai-world` began again, from its own last word. One
+    /// from another boot's clock, or not as it should be, is none.
+    pub fn asked_before(&mut self, asked: WorldAsked, now_us: u64) {
+        if asked.check().is_ok() && asked.asks.iter().all(|ask| ask.since_us <= now_us) {
+            self.grown.asks = asked.asks;
+        }
+    }
+
     /// `attention/focus`, from `pai-attention`.
     pub fn focus(&mut self, focus: &FocusSeen, at_us: u64) {
         self.grown.focus = Some((at_us, focus.clone()));
@@ -879,6 +984,7 @@ impl World {
         if line.worded {
             self.grown.spoke(at_us);
         }
+        self.grown.line(line);
         let from = line.start_us.saturating_sub(FACED_BEFORE_US);
         let looks = &self.grown.faced;
         if line.r#final
@@ -1333,6 +1439,24 @@ impl DoingCadence {
         }
         self.last = Some((doing.clone(), now_us));
         Some(doing)
+    }
+}
+
+/// When `world/asked` is said: at once when it changes, and once a second.
+#[derive(Debug, Default)]
+pub struct AskedCadence {
+    last: Option<(WorldAsked, u64)>,
+}
+
+impl AskedCadence {
+    pub fn take(&mut self, asked: WorldAsked, now_us: u64) -> Option<WorldAsked> {
+        let due = self.last.as_ref().is_none_or(|(last, at)| {
+            *last != asked || now_us.saturating_sub(*at) >= crate::HEARTBEAT_US
+        });
+        due.then(|| {
+            self.last = Some((asked.clone(), now_us));
+            asked
+        })
     }
 }
 

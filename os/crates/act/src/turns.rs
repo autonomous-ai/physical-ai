@@ -85,6 +85,8 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         | ActionKind::Timer
         | ActionKind::Call
         | ActionKind::Withdraw
+        | ActionKind::Asked
+        | ActionKind::AskedOver
         | ActionKind::Intention => None,
     }
 }
@@ -321,7 +323,11 @@ impl Turns {
         now_us: u64,
     ) -> Taken {
         let action = &request.action;
-        if action.kind == ActionKind::Intention {
+        // What a person asked that still holds is for `pai-world` to keep.
+        if matches!(
+            action.kind,
+            ActionKind::Intention | ActionKind::Asked | ActionKind::AskedOver
+        ) {
             return Taken::Passed("not_ours");
         }
         // A note moves nothing and says nothing aloud: it waits for no turn
@@ -990,9 +996,12 @@ impl Turns {
                 args: Value::Object(action.args.clone().into_iter().collect()),
                 priority,
             }),
-            ActionKind::Talk | ActionKind::Skill | ActionKind::Withdraw | ActionKind::Intention => {
-                None
-            }
+            ActionKind::Talk
+            | ActionKind::Skill
+            | ActionKind::Withdraw
+            | ActionKind::Asked
+            | ActionKind::AskedOver
+            | ActionKind::Intention => None,
             ActionKind::Timer if !what.is_empty() => Some(Ask::Timer {
                 id,
                 cause,

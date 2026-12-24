@@ -162,7 +162,11 @@ impl Ended {
                 (Actor::Actions, name.unwrap_or_else(|| "call".to_owned()))
             }
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
-            ActionKind::Note | ActionKind::Withdraw | ActionKind::Intention => return None,
+            ActionKind::Note
+            | ActionKind::Withdraw
+            | ActionKind::Asked
+            | ActionKind::AskedOver
+            | ActionKind::Intention => return None,
         };
         Some(Self {
             ask: request.id.clone(),
@@ -470,6 +474,13 @@ impl Act {
                 let _ = self.withdraw(&request, now_us);
                 continue;
             }
+            // Nothing to do or to take a turn for: `pai-world` reads it (contract 0.138).
+            if matches!(
+                request.action.kind,
+                ActionKind::Asked | ActionKind::AskedOver
+            ) {
+                continue;
+            }
             if request.when.is_some() {
                 let taken = self
                     .phrases
@@ -636,7 +647,11 @@ impl Act {
         if request.when.is_some()
             || matches!(
                 request.action.kind,
-                ActionKind::Talk | ActionKind::Task | ActionKind::Note
+                ActionKind::Talk
+                    | ActionKind::Task
+                    | ActionKind::Note
+                    | ActionKind::Asked
+                    | ActionKind::AskedOver
             )
         {
             self.reply(call, refused("not_carried"));

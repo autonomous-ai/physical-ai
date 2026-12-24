@@ -2654,3 +2654,108 @@ fn the_longest_news_fits() {
     assert_eq!(view.news.as_ref().unwrap().split(", ").count(), 4);
     view.check().unwrap();
 }
+
+/// "Leave me to work" holds until a model says it is over (contract 0.138):
+/// not until the next step, not for a time, and not until he speaks again.
+#[test]
+fn what_a_person_asked_holds_until_it_is_said_to_be_over() {
+    let act = |id: &str, kind: &str, what: &str, asked_by: Option<&str>| {
+        json!({"id": id, "at_us": T0, "asked_by": asked_by, "from": "thought",
+            "action": {"kind": kind, "what": what}})
+    };
+    let line = |id: &str, start: u64, care: bool| {
+        json!({"line": id, "final": true, "called": {"open": false}, "start_us": start,
+            "face": "f2", "words": "a private thing", "care": care})
+    };
+    let mut run = Replay::new();
+    let asks = |run: &Replay| -> Vec<String> {
+        let asked = run.world.asked_view();
+        assert_eq!(asked.check(), Ok(()));
+        asked.asks.into_iter().map(|ask| ask.line).collect()
+    };
+    let mut found = face_json("f2", 0.3, true, None);
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0,
+        json!({"faces": [face_json("f1", 0.3, true, None)]}),
+    );
+    found["follows"] = json!("f1");
+    run.feed(Input::Faces, "eyes", T0 + S, json!({"faces": [found]}));
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 2 * S,
+        line("l-1", T0 + S, false),
+    );
+    run.feed(
+        Input::Asked,
+        "thought",
+        T0 + 3 * S,
+        act("s1-0", "asked", "leave him to work", Some("l-1")),
+    );
+    // The talker understood the same line: one ask, not two.
+    run.feed(
+        Input::Asked,
+        "mind",
+        T0 + 3 * S,
+        act("m1-0", "asked", "no talking", Some("l-1")),
+    );
+    let asked = run.world.asked_view();
+    assert_eq!(
+        serde_json::to_value(&asked).unwrap(),
+        json!({"asks": [{"line": "l-1", "what": "leave him to work", "track": "f1",
+            "since_us": T0 + S}]})
+    );
+    // An hour on, and spoken to since: it still holds, and a second stands beside it.
+    let later = T0 + 3_600 * S;
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        later,
+        line("l-2", later, false),
+    );
+    run.feed(
+        Input::Asked,
+        "thought",
+        later,
+        act("s9-0", "asked", "no news before nine", Some("l-2")),
+    );
+    assert_eq!(asks(&run), ["l-1", "l-2"]);
+    // A line never heard, one nobody named and one of self-harm make none.
+    run.feed(Input::HearingLine, "voice", later, line("l-3", later, true));
+    for (id, by) in [("s9-1", Some("l-9")), ("s9-2", None), ("s9-3", Some("l-3"))] {
+        run.feed(Input::Asked, "thought", later, act(id, "asked", "stay", by));
+    }
+    assert_eq!(asks(&run), ["l-1", "l-2"]);
+    // Over, and a step that was late doesn't bring it back.
+    run.feed(
+        Input::Asked,
+        "thought",
+        later,
+        act("s10-0", "asked_over", "l-1", None),
+    );
+    run.feed(
+        Input::Asked,
+        "mind",
+        later,
+        act("m2-0", "asked", "no talking", Some("l-1")),
+    );
+    assert_eq!(asks(&run), ["l-2"]);
+    // `pai-world` begins again: what held, holds. From another boot, nothing does.
+    let mut again = World::new();
+    again.asked_before(run.world.asked_view(), later + S);
+    assert_eq!(again.asked_view(), run.world.asked_view());
+    let mut booted = World::new();
+    booted.asked_before(run.world.asked_view(), S);
+    assert!(booted.asked_view().asks.is_empty());
+    // A forget lets it go, and the line makes none again.
+    run.feed(Input::ForgotOne, "memory", later + S, json!({}));
+    run.feed(
+        Input::Asked,
+        "thought",
+        later + S,
+        act("s11-0", "asked", "no news", Some("l-2")),
+    );
+    assert!(asks(&run).is_empty());
+}

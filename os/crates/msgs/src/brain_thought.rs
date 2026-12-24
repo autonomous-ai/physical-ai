@@ -109,6 +109,13 @@ pub enum ActionKind {
     /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
     /// that act's own id. Waiting, it leaves its queue; a move under way ends.
     Withdraw,
+    /// A person asked something of the lamp that goes on being true, like to be
+    /// left to work (contract 0.138). `what` is it in a few words, and the act
+    /// names the line they asked it in. `pai-world` keeps it (`world/asked`).
+    Asked,
+    /// Such an ask is over: `what` is the line it was asked in.
+    #[serde(rename = "asked_over")]
+    AskedOver,
 }
 
 /// One action of a step.
@@ -138,6 +145,9 @@ impl StepAction {
         }
         if self.kind == ActionKind::Withdraw {
             check_id("the act withdrawn", &self.what)?;
+        }
+        if self.kind == ActionKind::AskedOver {
+            check_id("the line of the ask that is over", &self.what)?;
         }
         if self.args.len() > ThoughtStep::ARGS_MOST {
             return invalid(format!(
@@ -530,6 +540,9 @@ impl ActRequest {
         }
         if self.action.kind == ActionKind::Intention {
             return invalid("an intention stays in the stream".into());
+        }
+        if self.action.kind == ActionKind::Asked && self.asked_by.is_none() {
+            return invalid("what a person asked names the line they asked it in".into());
         }
         self.action.check()
     }

@@ -1554,6 +1554,17 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         ..step.clone()
     };
     assert!(act_requests(&rest, 9).is_empty());
+    // What a person asked that still holds names its line, or it is no such act (contract 0.138).
+    let mut asked = acts[0].clone();
+    asked.action.kind = ActionKind::Asked;
+    assert!(asked.check().is_err());
+    asked.asked_by = Some("line-1".into());
+    asked.check().unwrap();
+    asked.action.kind = ActionKind::AskedOver;
+    assert_eq!(
+        serde_json::to_value(&asked).unwrap()["action"]["kind"],
+        "asked_over"
+    );
     // An intention is refused on the topic itself.
     let mut intention = acts[0].clone();
     intention.action.kind = ActionKind::Intention;

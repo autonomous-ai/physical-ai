@@ -8,10 +8,11 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HearingLine,
-    HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MicrophonePrivacy, MoodState,
-    NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, SuddenSound,
-    TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    ActRequest, ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HearingLine,
+    HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot, MemoryForgotOne,
+    MicrophonePrivacy, MoodState, NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue,
+    SoundClasses, Speech, SuddenSound, TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -61,6 +62,12 @@ pub enum Input {
     HearingTurn,
     /// Brain v3: `hearing/line`, a line over: never what was said.
     HearingLine,
+    /// Brain v3: `act/request`, for what a person asked that still holds
+    /// (contract 0.138). Every other act is passed over.
+    Asked,
+    /// `memory/forgot` and `memory/forgot_one`: those asks go too.
+    Forgot,
+    ForgotOne,
     /// Brain v3: an actor's own `robot/outcome`.
     Outcome,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
@@ -98,7 +105,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 38] = [
+    pub const ALL: [Input; 41] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -122,6 +129,9 @@ impl Input {
         Input::Air,
         Input::HearingTurn,
         Input::HearingLine,
+        Input::Asked,
+        Input::Forgot,
+        Input::ForgotOne,
         Input::Outcome,
         Input::Decision,
         Input::Mood,
@@ -147,6 +157,7 @@ impl Input {
         match self {
             Input::Consent => Some(ConsentState::WRITERS),
             Input::LightShow if cfg!(target_os = "linux") => Some(LIGHT_SHOWN_BY),
+            Input::Asked if cfg!(target_os = "linux") => Some(ActRequest::WRITERS),
             _ => None,
         }
     }
@@ -165,6 +176,9 @@ impl Input {
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
+            Input::Asked => (ActRequest::TOPIC, ActRequest::TYPE),
+            Input::Forgot => (MemoryForgot::TOPIC, MemoryForgot::TYPE),
+            Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
             Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
@@ -337,6 +351,17 @@ pub fn feed(
         Input::HearingLine => message
             .parse::<LineSeen>()
             .map(|v| world.hearing_line(&v, at)),
+        Input::Asked => message.parse::<ActRequest>().map(|v| {
+            if v.check().is_ok() {
+                world.asked(&v);
+            }
+        }),
+        Input::Forgot => message
+            .parse::<MemoryForgot>()
+            .map(|_| world.forget_asked()),
+        Input::ForgotOne => message
+            .parse::<MemoryForgotOne>()
+            .map(|_| world.forget_asked()),
         Input::Mood => message.parse::<MoodSeen>().map(|v| world.mood(&v, at)),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),

@@ -4,10 +4,10 @@
 //! that it stops on purpose.
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
-use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
+use pai_msgs::{Diagnostic, Level, WorldAsked, WorldDoing, WorldState};
 use pai_world::contract::{RobotOutcome, WorldEvent};
 use pai_world::read::{Counts, Input, look_on, unix_ms};
-use pai_world::{DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World};
+use pai_world::{AskedCadence, DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -127,6 +127,12 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     let mut doing_out =
         bus.publisher_declared(WorldDoing::TOPIC, &WorldDoing::declaration(), PUBLISHER)?;
     let mut doing_cadence = DoingCadence::default();
+    // What people asked that still holds, for pai-thought and pai-mind alone
+    // (contract 0.138).
+    let before = bus.latest(WorldAsked::TOPIC)?;
+    let mut asked_out =
+        bus.publisher_declared(WorldAsked::TOPIC, &WorldAsked::declaration(), PUBLISHER)?;
+    let mut asked_cadence = AskedCadence::default();
     let mut events =
         bus.publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), PUBLISHER)?;
     let mut diagnostics =
@@ -140,6 +146,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             &mut out,
             &mut outcomes,
             &mut doing_out,
+            &mut asked_out,
             &mut events,
             &mut diagnostics,
         ] {
@@ -147,6 +154,12 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         }
     }
     let mut world = World::new();
+    if let Some(Ok(asked)) = before
+        .filter(|message| message.header.source == PUBLISHER)
+        .map(|message| message.parse::<WorldAsked>())
+    {
+        world.asked_before(asked, now().0);
+    }
     let mut cadence = ViewCadence::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
@@ -178,6 +191,11 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             && doing.check().is_ok()
         {
             let _ = doing_out.publish_json(now, &doing);
+        }
+        if let Some(asked) = asked_cadence.take(world.asked_view(), now)
+            && asked.check().is_ok()
+        {
+            let _ = asked_out.publish_json(now, &asked);
         }
         let news = world.take_events();
         if let Some(view) = cadence.take(view, now, !news.is_empty())
