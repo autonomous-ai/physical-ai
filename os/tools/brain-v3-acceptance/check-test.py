@@ -1782,20 +1782,27 @@ def need_focus_test():
 
 
 def looks_line_test():
-    def run(begins, asks=10, look_s=1.6):
+    def run(begins, asks=10, look_s=1.6, yaw=lambda s: 380):
         r = Recording().world(4.0)
-        for i in range(asks):
-            r.add(14.0 + i, "attention/focus", {"track": f"scene{i}", "why": "arrived"})
-            r.add(14.0 + i, "act/request", {"id": f"attention-{i}", "from": "attention", "cause": "attention",
-                                            "action": {"kind": "body", "what": "look"}}, source="attention")
-        for i, at in begins:
-            r.outcome(at + look_s, f"attention-{i}", "attention", who="body", what="move.look_at_face", outcome="did",
-                      took_ms=int(look_s * 1000))
+        rows = [(14.0 + i, "ask", i) for i in range(asks)] + [(at + look_s, "end", i) for i, at in begins]
+        rows += [(14.0 + k / 5, "yaw", k) for k in range(100)]
+        for at, what, i in sorted(rows, key=lambda row: row[0]):
+            if what == "yaw":
+                r.add(at, "body/joint_states", {"name": ["base_yaw", "shoulder"], "position": [yaw(at) * 2 * math.pi / 4096, 0]})
+            elif what == "end":
+                r.outcome(at, f"attention-{i}", "attention", who="body", what="move.look_at_face", outcome="did", took_ms=int(look_s * 1000))
+            else:
+                r.add(at, "attention/focus", {"track": f"scene{i}", "why": "arrived"})
+                r.add(at, "act/request", {"id": f"attention-{i}", "from": "attention", "cause": "attention",
+                                          "action": {"kind": "body", "what": "look"}}, source="attention")
         return r.world(45.0).run("seam-looks-line")
-    expect("seam-looks-line: only the newest asked for is played, passes", run([(0, 14.1), (1, 15.7), (3, 17.4), (9, 23.2)]), 0,
-           "PASS newest-played")
+    newest = [(0, 14.1), (1, 15.7), (3, 17.4), (9, 23.2)]
+    expect("seam-looks-line: only the newest asked for is played, and the base stays, passes", run(newest), 0, "PASS no-swing")
     expect("seam-looks-line: each played in its turn, later and later, fails", run([(i, 14.1 + 1.65 * i) for i in range(10)]), 1,
            "FAIL newest-played")
+    expect("seam-looks-line: a base that goes out and back each 1.6 s fails", run(newest, yaw=lambda s: 380 + 70 * math.sin(s * 4)), 1,
+           "FAIL no-swing")
+    expect("seam-looks-line: a base that settles by a few counts passes", run(newest, yaw=lambda s: 380 + 12 * math.sin(s)), 0, "PASS no-swing")
     expect("seam-looks-line: too few asked is no case", run([(0, 14.1)], asks=2), 1, "FAIL case-asked")
     expect("seam-looks-line: none played is no case", run([]), 1, "FAIL case-played")
 

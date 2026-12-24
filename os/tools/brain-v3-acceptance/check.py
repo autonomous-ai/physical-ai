@@ -3122,9 +3122,28 @@ def scene_seam_need_focus(messages, report, args, requests):
         report.check(True, "not-asked-again", "the question wasn't said again")
 
 
+def turned_back(path, least):
+    """Each time the base goes `least` counts or more back the way it came: [(s, counts back)], from [(s, counts)]."""
+    back, way, far = [], 0, path[0][1] if path else 0
+    for at, now in path:
+        if way == 0:
+            way = (now - far >= least) - (far - now >= least)
+            far = now if way else far
+        elif (now - far) * way > 0:
+            far = now
+        elif (far - now) * way >= least:
+            back.append((at, abs(far - now)))
+            way, far = -way, now
+    return back
+
+
+# A swing back that a person sees: 5 degrees. The breath and the settling of a turn are well under it.
+SWING_COUNTS = 60
+
+
 def scene_seam_looks_line(messages, report, args, requests):
     """The eyes lose and find his face each second under a new id, so attention asks for one turn after another. A turn that is
-    played was the newest asked for as it began: one asked for a face the lamp no longer attends to isn't played after it."""
+    played was the newest asked for as it began, and the base, which is on him already, doesn't swing."""
     turns = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention"
              and (m.payload.get("action") or {}).get("what") == "look"]
     faces = {m.payload.get("track") for m in on(messages, "attention/focus") if m.payload.get("track")}
@@ -3143,6 +3162,17 @@ def scene_seam_looks_line(messages, report, args, requests):
     report.check(not stale, "newest-played", f"{len(stale)} of {len(played)} turns were played after a newer one had been asked "
                  f"for, the latest {max(stale):.1f} s after its ask" if stale
                  else f"each of the {len(played)} turns played was the newest asked for as it began")
+    held = sum(end.payload.get("took_ms") or 0 for end in played) / 1000
+    report.say("INFO", "held", f"the {len(played)} turns held the head for {held:.0f} s in all")
+    # The base, from the second turn on: the first is the one that goes to him.
+    states = [m for m in on(messages, "body/joint_states") if m.payload.get("position") and m.recv_us > turns[1].recv_us]
+    zero = min(m.recv_us for m in messages)
+    path = [((m.recv_us - zero) / 1e6, m.payload["position"][head_joints(m.payload)[0]] * COUNTS_A_RADIAN) for m in states]
+    if not report.check(len(path) > 1, "case-yaw", f"`body/joint_states` said the base's place {len(path)} times"):
+        return
+    back = turned_back(path, SWING_COUNTS)
+    report.check(not back, "no-swing", f"the base swung back {len(back)} time(s), the most {max(c for _, c in back):.0f} counts, "
+                 f"first at {back[0][0]:.1f} s" if back else f"the base never went {SWING_COUNTS} counts back the way it came")
 
 
 def scene_seam_forget(messages, report, args, requests):
