@@ -1914,7 +1914,9 @@ impl Stream {
                             }
                             if step.check().is_ok() {
                                 for action in &step.actions {
-                                    if action.kind == record::Kind::Note {
+                                    if action.kind == record::Kind::Note
+                                        && !kept_nowhere(&step, action)
+                                    {
                                         self.notes.push_back((now_us, action.what.clone()));
                                     }
                                 }
@@ -2056,6 +2058,13 @@ pub fn without_words(why: &str) -> String {
     why[..cut].trim_end_matches([' ', ':']).to_owned()
 }
 
+/// Whether nothing may keep what `action` says: a `note` of a step told a line of self-harm, or
+/// that may have been, since it may say those words again (contract 0.121). It goes to no page and
+/// no kept moment. All else such a step does goes on: a person in need is answered.
+pub fn kept_nowhere(step: &ThoughtStep, action: &record::Action) -> bool {
+    action.kind == ActionKind::Note && step.withheld == Some(Withheld::Care)
+}
+
 /// The acts a published step asks of `pai-act` (`act/request`): one per action, in the
 /// record's order, each `<step>-<n>` (`n` its place) with the step as its cause. A rest asks
 /// nothing, and an `intention` stays in the stream: the stream holds, rests and follows
@@ -2064,7 +2073,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
     step.actions
         .iter()
         .enumerate()
-        .filter(|(_, action)| action.kind != pai_msgs::ActionKind::Intention)
+        .filter(|(_, action)| action.kind != ActionKind::Intention && !kept_nowhere(step, action))
         .map(|(n, action)| {
             let mut action = action.clone();
             // The line in which a person asked for it: a talk's is the line it answers, which
