@@ -5462,6 +5462,42 @@ async fn a_cut_with_no_words_is_the_models_to_answer() {
     assert_eq!(model.asked().len(), 3, "neither asks the model");
 }
 
+/// Once the lamp has gone on after a sound with no words, the cut is over: the next line isn't told
+/// that the rest wasn't heard. After a quiet it wasn't, so that line is.
+#[tokio::test]
+async fn a_line_after_the_lamp_went_on_is_not_told_of_the_cut() {
+    for (says, told) in [("Then a ship came.", false), ("[quiet]", true)] {
+        let (mind, model, _, stage) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&[says]),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default(),
+        );
+        let (first, _) = hear(&mind, line("l-1", "tell me a story")).await;
+        stage
+            .outcomes
+            .keep(words_ended(&first.id, repair::REPLY, Went::Cut, None));
+        let sound = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+            }),
+            ..line("l-2", "")
+        };
+        hear(&mind, sound).await;
+        hear(&mind, line("l-3", "nice story")).await;
+        let asked = model.asked();
+        assert_eq!(asked.len(), 3);
+        assert_eq!(
+            asked[2].system.contains(repair::CUT_NOTE),
+            told,
+            "after {says}"
+        );
+    }
+}
+
 fn judged_as(line: &str, open: bool, kind: Option<pai_msgs::CallKind>) -> pai_msgs::CallVerdict {
     pai_msgs::CallVerdict {
         line: line.into(),
