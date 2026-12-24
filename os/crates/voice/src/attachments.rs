@@ -66,14 +66,6 @@ static INBOX: Mutex<Inbox> = Mutex::new(Inbox {
 /// The listener's bus, for the faces in view as a line begins.
 static BUS: Mutex<Option<pai_bus::Bus>> = Mutex::new(None);
 
-#[cfg(test)]
-thread_local! {
-    /// A test's photo from the app, carried by the next spoken line on this
-    /// thread, whoever it is.
-    pub(crate) static TEST_PHOTO: std::cell::RefCell<Option<Vec<u8>>> =
-        const { std::cell::RefCell::new(None) };
-}
-
 fn inbox() -> MutexGuard<'static, Inbox> {
     INBOX.lock().unwrap_or_else(PoisonError::into_inner)
 }
