@@ -387,18 +387,18 @@ fn the_other_lamps_name_is_told_as_a_code() {
     let data = json!({"act": "invite", "code": "c1", "version": "v1", "start": 1012.0,
         "actions": [{"kind": "body", "what": "nod"}]});
     l[1].inv
-        .hear("Lamp-75C9", true, Some(0.0), &data, at(0.0), &V1);
+        .hear("Lamp-3C4D", true, Some(0.0), &data, at(0.0), &V1);
     l[1].inv.join("j", "c1", at(2.0)).unwrap();
     let stop = json!({"act": "stop", "code": "c1"});
     let out = l[1]
         .inv
-        .hear("Lamp-75C9", true, Some(0.0), &stop, at(3.0), &V1);
+        .hear("Lamp-3C4D", true, Some(0.0), &stop, at(3.0), &V1);
     let want = ended(
         "j",
         "join.c1".into(),
         false,
         Some("stopped"),
-        Some("Lamp-75C9"),
+        Some("Lamp-3C4D"),
     );
     assert_eq!(out, vec![want]);
     assert!(matches!(&out[0], Out::Ended { by: Some(by), .. } if by == "lamp-3c4d"));
