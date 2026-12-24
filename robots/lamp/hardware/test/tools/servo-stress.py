@@ -60,6 +60,14 @@
 # shoulder +701, elbow +342, head pitch -810. Yaw and roll stay at home. On
 # f76a (rest 2042/2049, pitch 2012): lower 2473/2050/1018, high 2743/2391/1202.
 # BODY_V2_LOWER and BODY_V2_HIGH (SHOULDER,ELBOW,PITCH offsets) replace them.
+# Servo benchmark (kyle-aus, 24 Dec 2026, lamp-a024: "full range of servo 1 4 5, keep 2 3 as normal ...
+# record movement, log everything"): SERVO_STRESS_FULL=1,4,5 swings those servos over their whole
+# calibrated range (registers 9-12, FULL_INSET inside, so no stop is pushed) in place of the +-250 and
+# +-300 swings, and goes on swinging them through the v2 hold. The shoulder and elbow do what they
+# always do. The head's full nod is for the high stand only: at the lower stand it stops at
+# home-216 (LOW_NOD), where the CAD gives 30 mm to the lower arm; past home-30 it would touch it.
+# SERVO_STRESS_CSV=FILE logs every goal, read, clean temperature and torque change of all five
+# (position, speed, load, volt, temperature, current), for the servo life estimate.
 # Prints RECORD KEY=value lines for factory-run.sh. Run as root, with
 # lamp-body stopped (it owns the servo port otherwise).
 import atexit, glob, os, re, select, signal, subprocess, sys, termios, threading, time
@@ -81,6 +89,13 @@ YAW_SWING = 250
 READ_LOST, REST_LOST = 30.0, 300.0
 V2_MOVE_MIN, HOLD_CHECK = float(os.environ.get("BODY_V2_MOVE_MIN", "5")), 30.0
 ROLL_SWING = 300
+FULL = tuple(int(x) for x in os.environ.get("SERVO_STRESS_FULL", "").split(",") if x.strip())
+FULL_INSET, LOW_NOD = 60, 216
+if any(sid not in (1, 4, 5) for sid in FULL):
+    sys.exit("servo-stress: SERVO_STRESS_FULL takes servos 1, 4 and 5 only (2 and 3 carry the arm)")
+if 5 in FULL and os.environ.get("BODY_V2", "no") != "yes":
+    sys.exit("servo-stress: the head's full nod was checked against the CAD for the v2 arm's stands only (BODY_V2=yes)")
+CSV = os.environ.get("SERVO_STRESS_CSV", "")
 PORT = os.environ.get("SERVO_PORT", "/dev/ttyACM0")
 ENV_FILE = "/etc/lampOS/body/lamp.env"
 LOG = "/var/lib/lamp-test/servo-stress.log"
@@ -364,8 +379,40 @@ def state(sid):
     return d[0] | d[1] << 8, (d[4] | d[5] << 8) & 0x3FF, v[0] / 10, v[1]
 
 
+trace = open(CSV, "a", buffering=1 << 16) if CSV else None
+if trace:
+    trace.write("t,kind,phase,cycle,servo,goal,pos,speed,load,volt,temp,current\n")
+T0, phase, cyc, goals_now = time.time(), ["start"], [0], {}
+
+
+def row(kind, sid, *v):
+    """One line of the benchmark log: g goal, s read, t clean temperature, q torque. Nothing without SERVO_STRESS_CSV."""
+    if trace:
+        trace.write(f"{time.time() - T0:.3f},{kind},{phase[0]},{cyc[0]},{sid},{goals_now.get(sid, '')}," + ",".join(str(x) for x in v) + "\n")
+
+
+def signed(v, bit):
+    return -(v & (bit - 1)) if v & bit else v
+
+
+def full_state(sid):
+    """state() with the speed and the current as well, logged."""
+    d = read(sid, 56, 6); v = read(sid, 62, 2); c = read(sid, 69, 2)
+    if d is None or v is None or v[1] > 100 or not 50 <= v[0] <= 160:
+        return None
+    pos, load = d[0] | d[1] << 8, d[4] | d[5] << 8
+    row("s", sid, pos, signed(d[2] | d[3] << 8, 0x8000), signed(load, 0x400), v[0] / 10, v[1],
+        "" if c is None else signed(c[0] | c[1] << 8, 0x8000))
+    return pos, load & 0x3FF, v[0] / 10, v[1]
+
+
+def torque(sid, on):
+    write(sid, 40, [on]); row("q", sid, "", "", on, "", "", "")
+
+
 def goal(sid, pos, speed=SPEED):
     write(sid, 41, [ACCEL]); write(sid, 42, [pos & 0xFF, pos >> 8, 0, 0, speed & 0xFF, speed >> 8])
+    goals_now[sid] = pos; row("g", sid, "", speed, "", "", "", "")
 
 
 log = open(LOG, "a")
@@ -401,7 +448,7 @@ def note(text):
 
 def sample(sid, dt):
     """One read of sid into the peaks and counts; its position, or None."""
-    s = state(sid); now = time.time()
+    s = full_state(sid) if trace else state(sid); now = time.time()
     if s is None:
         events["missed reads"] += 1
         if now - last_read[sid] >= READ_LOST and not fatal[0]:
@@ -431,6 +478,10 @@ def watch(goals, timeout):
             pos = sample(sid, dt)
             if pos is None or abs(pos - g) > NEAR[sid]:
                 done = False
+        if trace:   # the benchmark logs the ones that hold still as well
+            for sid in FOLD:
+                if sid not in goals:
+                    sample(sid, dt)
         if done:
             return True
         if now > end:
@@ -458,7 +509,7 @@ def temp_clean(sid):
 def rest_check():
     """Folded on its stops: torque off 1.5 s, temperatures read clean, torque on."""
     for sid in range(1, 6):
-        write(sid, 40, [0])
+        torque(sid, 0)
     time.sleep(1.5)
     for sid in range(1, 6):
         t = temp_clean(sid)
@@ -474,13 +525,13 @@ def rest_check():
                 note(f"servo {sid}: one read {reads[0]} C, median {t} C of {reads}")
         if t is None:
             continue
-        last_temp[sid] = time.time(); peak_temp[sid] = max(peak_temp[sid], t)
+        last_temp[sid] = time.time(); peak_temp[sid] = max(peak_temp[sid], t); row("t", sid, "", "", "", "", t, "")
         if t >= TEMP_MAX and not fatal[0]:
             fatal[0] = f"servo {sid}: {t} C at rest"
     for sid in FOLD:
         goal(sid, FOLD[sid])
     for sid in range(1, 6):
-        write(sid, 40, [1])
+        torque(sid, 1)
     stale = [sid for sid in range(1, 6) if time.time() - last_temp[sid] >= REST_LOST]
     if stale and not fatal[0]:
         fatal[0] = f"no clean temperature for {REST_LOST / 60:g} min from servo {stale[0]}"
@@ -496,7 +547,7 @@ def fold_and_release(reason):
         say("NOT folded: torque left on so the arm does not drop")
         return
     for sid in range(1, 6):
-        write(sid, 40, [0])
+        torque(sid, 0)
     say("folded; torque off on all five")
 
 
@@ -526,6 +577,17 @@ if BODY_V2:
     if out:
         record(**{"": "FAIL body v2 stands outside this lamp's limits: " + "; ".join(out)}); sys.exit(2)
     record(BODY=f"v2: rest -> lower {V2_STANDS[0][2]}/{V2_STANDS[0][3]}/{V2_STANDS[0][5]} -> high {V2_STANDS[1][2]}/{V2_STANDS[1][3]}/{V2_STANDS[1][5]} (shoulder/elbow/pitch)")
+SPAN = {}
+for sid in FULL:
+    d = read(sid, 9, 4)
+    lo, hi = (d[0] | d[1] << 8, d[2] | d[3] << 8) if d else (0, 4095)
+    if d is None or (lo, hi) == (0, 4095) or hi - lo < 600:
+        record(**{"": f"FAIL servo {sid}: no calibrated limits ({lo}-{hi}), its full range is not known"}); sys.exit(2)
+    SPAN[sid] = (lo + FULL_INSET, hi - FULL_INSET)
+if FULL:
+    say("full range: " + ", ".join(f"servo {sid} {lo}-{hi} ({(hi - lo) * 360 / 4096:.0f} degrees)" for sid, (lo, hi) in SPAN.items())
+        + (f"; at the lower stand servo 5 to {FOLD[5] - LOW_NOD} at most" if 5 in SPAN else ""))
+    record(FULL=" ".join(f"{sid}:{lo}-{hi}" for sid, (lo, hi) in SPAN.items()))
 # Temperatures at the start, read clean (torque off) only when the arm already
 # rests folded, so nothing drops; a lamp already warm (lamp-a786 started at
 # 48-53 C) shows here.
@@ -537,6 +599,8 @@ if all(p is not None and abs(p - FOLD[sid]) <= 60 for sid, p in now_pos.items())
     time.sleep(1.5)
     for sid in range(1, 6):
         v = read(sid, 62, 2); start_temp[sid] = v[1] if v and v[1] <= 100 else None
+        if start_temp[sid] is not None:
+            row("t", sid, "", "", "", "", start_temp[sid], "")
 # Each goal set to where the joint stands before torque comes on (review #12331
 # A5): a goal left from an earlier run would snap the arm there at full speed.
 for sid in range(1, 6):
@@ -545,7 +609,7 @@ for sid in range(1, 6):
         record(**{"": f"FAIL servo {sid}: position not read, torque not turned on"}); sys.exit(2)
     goal(sid, p)
 for sid in range(1, 6):
-    write(sid, 40, [1])
+    torque(sid, 1)
 finished = [False]
 
 
@@ -575,13 +639,22 @@ if RING_ON:
 
 
 def swing(at):
-    """Base yaw +-YAW_SWING, then wrist roll +-ROLL_SWING, back to where they stood."""
-    for y in (at[1] + YAW_SWING, at[1] - YAW_SWING, at[1]):
+    """Base yaw +-YAW_SWING, then wrist roll +-ROLL_SWING, back to where they stood; with
+    SERVO_STRESS_FULL those servos, and the head's nod, over their whole range."""
+    lo, hi = SPAN.get(1, (at[1] - YAW_SWING, at[1] + YAW_SWING))
+    for y in (hi, lo, at[1]):
         goal(1, y); watch({1: y}, MOVE_TIMEOUT)
     # wrist roll turns too (kyle-aus, 3 Dec): folded and standing share its goal,
     # so without this swing servo 4 only ever held still
-    for r in (at[4] + ROLL_SWING, at[4] - ROLL_SWING, at[4]):
+    lo, hi = SPAN.get(4, (at[4] - ROLL_SWING, at[4] + ROLL_SWING))
+    for r in (hi, lo, at[4]):
         goal(4, r); watch({4: r}, MOVE_TIMEOUT)
+    if 5 in SPAN:
+        lo, hi = SPAN[5]
+        if at[3] - FOLD[3] < 300:   # the lower stand: the head would meet the lower arm
+            hi = min(hi, FOLD[5] - LOW_NOD)
+        for p in (hi, lo, at[5]):
+            goal(5, p); watch({5: p}, MOVE_TIMEOUT)
 
 
 t0 = time.time(); cycles = 0
@@ -602,6 +675,7 @@ MOVE_MIN = min(MINUTES, V2_MOVE_MIN) if BODY_V2 else MINUTES
 while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
     if BODY_V2:
         for pose in V2_STANDS:
+            phase[0] = "lower" if pose is V2_STANDS[0] else "high"
             for sid in FOLD:
                 goal(sid, pose[sid])
             watch(pose, MOVE_TIMEOUT); hold(pose, HOLD)
@@ -611,6 +685,7 @@ while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
             goal(sid, STAND[sid])
         watch(STAND, MOVE_TIMEOUT); hold(STAND, HOLD)
         swing(STAND)
+    phase[0] = "fold"
     for sid in FOLD:
         goal(sid, FOLD[sid])
     folded = watch(FOLD, MOVE_TIMEOUT)
@@ -618,7 +693,7 @@ while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
         hold(FOLD, 1.0); rest_check()  # torque off only on the stops, so nothing drops
     elif not fatal[0] and any(time.time() - last_temp[sid] >= REST_LOST for sid in range(1, 6)):
         fatal[0] = f"arm not folded for {REST_LOST / 60:g} min: no clean temperature"
-    cycles += 1
+    cycles += 1; cyc[0] = cycles
     if cycles % 5 == 0:  # about a minute
         say(f"cycle {cycles} at {int((time.time() - t0) / 60)} min: peak load {peak_load} "
             f"peak temp {peak_temp} min supply {vmin[0]} V; {events}; SoC {soc_temp()} C CPU {soak.state}; "
@@ -630,14 +705,18 @@ if BODY_V2 and folded and not fatal[0] and MINUTES > MOVE_MIN:
     say(f"hold: the lower stand {lower} until {MINUTES:g} min, the shoulder loaded")
     for sid in FOLD:
         goal(sid, lower[sid])
+    phase[0] = "hold"
     watch(lower, MOVE_TIMEOUT); h0 = time.time(); last_say = h0
     while not fatal[0] and time.time() < end:
-        hold(lower, max(0.0, min(HOLD_CHECK, end - time.time())))
+        check = time.time() + min(HOLD_CHECK, end - time.time())
+        if FULL:
+            swing(lower)   # 2 and 3 hold the stand, the others go on over their range
+        hold(lower, max(0.0, check - time.time()))
         hot = []
         for sid in range(1, 6):
             reads = [r for r in (temp_clean(sid) for _ in range(5)) if r is not None]
             if reads:
-                hold_peak[sid] = max(hold_peak[sid], min(reads))
+                hold_peak[sid] = max(hold_peak[sid], min(reads)); row("t", sid, "", "", "", "", min(reads), "")
                 if min(reads) >= TEMP_MAX:
                     hot.append(f"servo {sid} {min(reads)} C")
         if hot and not fatal[0]:
@@ -655,7 +734,7 @@ if BODY_V2 and folded and not fatal[0] and MINUTES > MOVE_MIN:
             last_say = time.time()
             say(f"hold {int((time.time() - h0) / 60)} min: peak load {peak_load} standing temp (lowest of 5) "
                 f"{hold_peak} min supply {vmin[0]} V; {events}; SoC {soc_temp()} C CPU {soak.state}")
-    held = time.time() - h0
+    held = time.time() - h0; phase[0] = "fold"
     for sid in FOLD:
         goal(sid, FOLD[sid])
     folded = watch(FOLD, MOVE_TIMEOUT)
@@ -669,12 +748,13 @@ never = [sid for sid in range(1, 6) if not peak_temp[sid]]
 if never and not fatal[0]:
     fatal[0] = f"servo {never[0]}: no clean temperature read in the whole run"
 finished[0] = True  # from here this ending folds and records itself
+phase[0] = "end"
 reason = fatal[0]
 if reason or not folded:
     fold_and_release(reason or "end with the arm not folded")
 else:
     for sid in range(1, 6):
-        write(sid, 40, [0])
+        torque(sid, 0)
 mins = int((time.time() - t0) / 60)
 st = "/".join(str(start_temp[i]) for i in range(1, 6))
 summary = (f"{cycles} cycles in {mins} min" + (f" ({MOVE_MIN:g} min cycling, then the lower stand held "
@@ -688,5 +768,7 @@ record(CPU=soak.summary() if CPU_ON else "off (SERVO_STRESS_CPU=0)")
 cpu = soak.verdict() if CPU_ON else "NOT RUN (SERVO_STRESS_CPU=0)"
 record(CPU_RESULT=cpu)
 ring.stop()
+if trace:
+    trace.close()
 record(RING=ring.summary() if RING_ON else "off (SERVO_STRESS_RING=0)")
 sys.exit(1 if reason else 3 if cpu.startswith("FAIL") else 0)
