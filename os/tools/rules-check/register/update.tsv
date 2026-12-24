@@ -1,0 +1,5 @@
+update/migration/host/settings/carry_21233.rs SETTINGS_21233	plumbing	where each of an old build's settings goes in the new layout
+update/migration/job.rs V2_TRACES	plumbing	the files the factory leaves only on a HAT v2 board
+update/migration/job/switch.rs FENCE_ASKS	plumbing	how many times an unread grant is asked for again
+update/migration/job/switch.rs FENCE_PAUSE	plumbing	the wait between those asks
+update/rollout.rs ROLLOUT_LEVEL	plumbing	the first updater that knows a staged release's signature
