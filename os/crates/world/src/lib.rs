@@ -122,6 +122,11 @@ impl World {
         Self::default()
     }
 
+    /// Which start of the eyes' publisher the next look came from.
+    pub fn eyes_boot(&mut self, boot: &str) {
+        self.grown.eyes_boot(boot);
+    }
+
     /// The faces in view: how many, and how many turned to the lamp.
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
         let count = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
