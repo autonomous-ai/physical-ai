@@ -231,6 +231,8 @@ export declare const topics: {
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
+  /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us`, `thinking`, `why` and `since_us` as `thought/now` has them, and `attends`… */
+  readonly mind_state: Topic<"mind/state", MindState>;
   /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. */
   readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
@@ -1010,6 +1012,9 @@ export type MindMomentReply = { taken: Array<string>; said: boolean; why?: strin
 
 /** Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`, served by `pai-mind`). */
 export type MindMomentRequest = { impulses: Array<string>; opening: Opening; deadline_ms: number; talk?: MindTalk | null };
+
+/** What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, and what it attends to when nothing asks for its head. */
+export type MindState = { at_us: number; thinking: boolean; why?: string | null; since_us: number; attends?: ThoughtAttends | null };
 
 /** A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`, which asks it only while speech is open, one at a time. */
 export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null };
