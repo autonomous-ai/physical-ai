@@ -162,6 +162,8 @@ struct Line {
     /// verdict is said, once.
     heard: bool,
     settled: bool,
+    /// It was said, early, that only the stream can still call it.
+    waits: bool,
     /// Its name was said on a verdict (`kind` `start`).
     named: bool,
 }
@@ -253,6 +255,7 @@ impl Call {
             called: None,
             heard: false,
             settled: false,
+            waits: false,
             named: false,
         });
         while self.lines.len() > LINES_KEPT {
@@ -406,25 +409,9 @@ impl Call {
                 };
                 self.more.push(verdict);
             }
-            // It was "wait": the pause stands, and the body needn't hold. Not
-            // the pause again, which a reader would act on twice.
-            (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => {
-                line.unsure = false;
-                let verdict = CallVerdict {
-                    line: line.id.clone(),
-                    called: Called {
-                        open: false,
-                        why: None,
-                    },
-                    score: None,
-                    waited_ms: waited_ms(line.start_us, now_us),
-                    at_us: now_us,
-                    kind: None,
-                    unsure: false,
-                    settled: false,
-                };
-                self.more.push(verdict);
-            }
+            // It was "wait": the pause stands, and is not asked again. The
+            // settled verdict says so, and ends the body's hold (`pai-gate`).
+            (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => line.unsure = false,
             (_, Some(kind)) => {
                 if kind == CallKind::Stop {
                     line.unsure = false;
@@ -639,6 +626,12 @@ impl Call {
             }
             let start_us = line.start_us;
             let Some((called, score)) = self.judge(line, now_us) else {
+                // Its words are read and only the stream can still call it:
+                // said once, so the voice lets the turn go meanwhile.
+                if line.heard && !line.waits {
+                    self.lines[index].waits = true;
+                    verdicts.push(verdict_on(&self.lines[index], false, now_us));
+                }
                 continue;
             };
             let a_call = matches!(
@@ -658,6 +651,13 @@ impl Call {
             line.named |= kind == Some(CallKind::Start);
             // A computer's line has its settled verdict alone.
             if called.why == Some(CalledWhy::Computer) {
+                continue;
+            }
+            // A stop or a pause was said as one, and its words may still ask
+            // more ("Stop, what time is it?"): no "not called" of it, which
+            // would end the voice's turn. One still `unsure` only names the
+            // line of a stop heard before it began, for `pai-gate`.
+            if line.asked.is_some() && !line.unsure {
                 continue;
             }
             verdicts.push(CallVerdict {

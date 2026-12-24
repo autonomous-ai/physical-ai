@@ -1085,14 +1085,13 @@ fn label_of(request: &ActRequest) -> String {
     request.action.what.trim().to_lowercase()
 }
 
-/// `pai-call`'s newest verdict on a line. A pause it is still unsure of (`unsure`: "Hey Lamp" itself
-/// can sound like a stop) decides nothing: a talk answering the line waits for the next verdict, up to
-/// [`turns::VERDICT_WITHIN_US`], and isn't passed over for good. Nor does a "not called" that is not
-/// settled (contract 0.114): the stream may still take that line as for the lamp.
+/// `pai-call`'s newest verdict on a line. A no is one only once it is settled (contract 0.114): before
+/// that the stream may still call the line, and a pause it is still unsure of ("Hey Lamp" itself can
+/// sound like a stop) decides nothing. A talk answering the line waits for the next verdict, up to
+/// [`turns::VERDICT_WITHIN_US`], and isn't passed over for good.
 fn judged(lines: &mut VecDeque<(String, bool)>, verdict: pai_msgs::CallVerdict) {
     lines.retain(|(id, _)| *id != verdict.line);
-    let may_be_called = verdict.unsure || (verdict.kind.is_none() && !verdict.settled);
-    if may_be_called && !verdict.called.open {
+    if !verdict.settled && !verdict.called.open {
         return;
     }
     lines.push_back((verdict.line, verdict.called.open));
