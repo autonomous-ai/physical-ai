@@ -7,7 +7,7 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActRequest, Actor, CallVerdict, HearingLine, LearnNote, LightShow, Online, RobotOutcome,
-    SaidLine, ThoughtListening, ThoughtStep, WorldEvent, WorldState,
+    SaidLine, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -304,6 +304,34 @@ fn event_told(event: &WorldEvent) -> String {
         Some(reference) => format!("{kind} ({reference})"),
         None => kind,
     }
+}
+
+/// How an act ended, for the next moment. One the body or the light began is told by what it did,
+/// for as long as that is told. One that never began, and every other part's, is told once, as
+/// something that happened: so an act that wasn't done never takes the place of one that was.
+/// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
+/// other nothing is said: a talk of its own that was said ends under the voice's id.
+fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
+    let mut went = named(&outcome.outcome);
+    if let Some(why) = &outcome.why {
+        went.push_str(&format!(", {why}"));
+    }
+    if let Some(by) = &outcome.by {
+        went.push_str(&format!(", by {by}"));
+    }
+    let what = outcome.what.clone();
+    if matches!(outcome.who, Actor::Body | Actor::Light) && outcome.outcome != Went::Dropped {
+        fresh.did.push(stream::Did {
+            at_us: now_us,
+            ask: outcome.ask.clone(),
+            what,
+            went,
+        });
+        return;
+    }
+    let own = outcome.ask.starts_with(&format!("{run}-"));
+    let whose = if own { "your ask: " } else { "" };
+    fresh.own.push(format!("{whose}{what} ({went})"));
 }
 
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
@@ -650,7 +678,9 @@ fn run(args: Args) -> Result<(), String> {
                     // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
                     // otherwise start the next step at once), and not the `talking`, `paused`
                     // and `conversation` every line in a busy room brings.
-                    if !event.kind.starts_a_step() {
+                    if event.kind == WorldEventKind::Outcome {
+                        // Told below from `robot/outcome` itself, which says what and why.
+                    } else if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event));
                     } else {
                         if let Some(reference) = &event.r#ref {
@@ -692,17 +722,9 @@ fn run(args: Args) -> Result<(), String> {
             }
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
-                    && matches!(outcome.who, Actor::Body | Actor::Light)
+                    && outcome.check().is_ok()
                 {
-                    fresh.did.push(stream::Did {
-                        at_us: now,
-                        ask: outcome.ask.clone(),
-                        what: outcome.what.clone(),
-                        went: serde_json::to_value(outcome.outcome)
-                            .ok()
-                            .and_then(|went| went.as_str().map(str::to_owned))
-                            .unwrap_or_default(),
-                    });
+                    outcome_told(&outcome, &run, now, &mut fresh);
                 }
             }
             for message in take(&mut notes) {
@@ -1177,6 +1199,58 @@ mod tests {
         assert_eq!(late, at_start);
         assert!(late.ends_with(skills));
         assert_eq!(with_skills(&opening, None), opening);
+    }
+
+    /// Every ask that ended is told with why: an act that never began apart from those that did,
+    /// and whose ask it was.
+    #[test]
+    fn an_ask_that_never_began_is_told_with_why_and_apart_from_what_was_done() {
+        let ended = |ask: &str, who: &str, what: &str, went: &str, why: Option<&str>| {
+            let outcome: RobotOutcome = serde_json::from_value(serde_json::json!({
+                "ask": ask, "who": who, "what": what, "outcome": went, "why": why,
+                "at_us": 5, "took_ms": 1,
+            }))
+            .unwrap();
+            outcome.check().unwrap();
+            outcome
+        };
+        let mut fresh = Fresh::default();
+        for outcome in [
+            ended("run-4-0", "body", "move.nod", "did", None),
+            ended(
+                "run-4-1",
+                "body",
+                "move.look_at_face",
+                "dropped",
+                Some("busy"),
+            ),
+            ended("run-5-0", "skills", "dance", "cut", Some("stop")),
+            ended("run-5-1", "voice", "say", "dropped", Some("not_said")),
+            ended(
+                "other-1",
+                "actions",
+                "set_timer",
+                "failed",
+                Some("no_answer"),
+            ),
+        ] {
+            outcome_told(&outcome, "run", 9, &mut fresh);
+        }
+        let did: Vec<_> = (fresh.did.iter())
+            .map(|did| (did.what.as_str(), did.went.as_str()))
+            .collect();
+        assert_eq!(did, [("move.nod", "did")]);
+        assert_eq!(
+            fresh.own,
+            [
+                "your ask: move.look_at_face (dropped, busy)",
+                "your ask: dance (cut, stop)",
+                "your ask: say (dropped, not_said)",
+                "set_timer (failed, no_answer)",
+            ]
+        );
+        // None is among those that start a step.
+        assert!(fresh.events.is_empty());
     }
 
     /// The skills' list closes the opening: one line a skill, its steps named, nothing for none.
