@@ -77,6 +77,9 @@ pub const KIT_UNIT: &str = "pai-bridge.service";
 pub const MEMORY_UNIT: &str = "pai-memory.service";
 /// pai-mind's unit, run as `pai`: it asks that one face be let go, on that person's own yes.
 pub const MIND_UNIT: &str = "pai-mind.service";
+/// pai-world's unit, run as `pai`: whose face is in view, by memory's id
+/// (contract 0.159).
+pub const WORLD_UNIT: &str = "pai-world.service";
 /// pai-memory's own user.
 pub const MEMORY_USER: &str = "pai-memory";
 
@@ -115,11 +118,12 @@ pub const ASKERS: &[pai_bus::Writer] = &[
 ];
 
 /// The callers the bus's `eyes/known` takes a call from at all: the parts
-/// that wait for who is known (the voice and pai-skills), and root by
-/// hand. Each call is then held to what its caller may ask ([`takes`]).
+/// that wait for who is known (the voice, pai-skills and pai-world), and
+/// root by hand. Each call is then held to what its caller may ask ([`takes`]).
 pub const KNOWN_ASKERS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new(VOICE_UNIT, "root"),
     pai_bus::Writer::new(SKILLS_UNIT, "pai"),
+    pai_bus::Writer::new(WORLD_UNIT, "pai"),
     pai_bus::Writer::by_hand(),
 ];
 
@@ -147,6 +151,9 @@ pub enum Asker {
     Memory,
     /// [`MIND_UNIT`] as `pai`: one face let go by its id, and nothing else.
     Mind,
+    /// [`WORLD_UNIT`] as `pai`: the waits for who is known, given no name,
+    /// and nothing else.
+    World,
     /// Root in a login session: a person's own root shell.
     ByHand,
 }
@@ -176,6 +183,8 @@ pub fn asker_of(
         Some(Asker::Memory)
     } else if caller::is_unit_as(caller, pai, MIND_UNIT) {
         Some(Asker::Mind)
+    } else if caller::is_unit_as(caller, pai, WORLD_UNIT) {
+        Some(Asker::World)
     } else {
         caller
             .filter(|caller| in_session && caller.uid == 0 && caller.unit.is_none())
@@ -192,7 +201,7 @@ pub use pai_ipc::caller::{in_login_session, login_session};
 /// on a product lamp, and root by hand any. Every request is named here, so
 /// a new one is nobody's until it is placed.
 pub fn may(asker: Asker, ask: &Ask) -> bool {
-    use Asker::{Cloud, Kit, Memory, Mind, Skills, Voice};
+    use Asker::{Cloud, Kit, Memory, Mind, Skills, Voice, World};
     let askers: &[Asker] = match ask {
         // The voice's remember_my_face; the kit's documented remember.
         Ask::Remember(_) | Ask::RememberOne { .. } => &[Voice, Kit],
@@ -216,7 +225,9 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         // skills' and pai-memory's, the name and id alone
         // ([`known_in_full`]). pai-memory asks once a line, and never waits.
         Ask::Known => &[Voice, Skills, Memory],
-        Ask::KnownSubscribe | Ask::KnownWait(_) => &[Voice, Skills],
+        Ask::KnownSubscribe => &[Voice, Skills],
+        // pai-world's too, with no name in its answer (`known_now::Of::told`).
+        Ask::KnownWait(_) => &[Voice, Skills, World],
         // A yes to being named, checked as a named text (from an older
         // sender) goes to the broker: the cloud's alone (#2562, #10152).
         Ask::TellableCheck(_) => &[Cloud],
@@ -384,7 +395,7 @@ mod tests {
     /// Every legacy request on the wire, as its caller sends it, with the
     /// askers that may send it.
     fn requests() -> Vec<(&'static str, &'static [Asker])> {
-        use Asker::{Cloud, Kit, Memory, Skills, Voice};
+        use Asker::{Cloud, Kit, Memory, Skills, Voice, World};
         vec![
             (r#"{"remember":"Generated Person"}"#, &[Voice, Kit]),
             (
@@ -407,6 +418,7 @@ mod tests {
             (r#"{"who":true}"#, &[Voice, Kit]),
             (r#"{"known":true}"#, &[Voice, Skills, Memory]),
             (r#"{"known_subscribe":true}"#, &[Voice, Skills]),
+            (r#"{"known_wait":null}"#, &[Voice, Skills, World]),
             (r#"{"tellable_check":["p-be9688998f085098"]}"#, &[Cloud]),
             (r#"{"forget_id":"p-be9688998f085098"}"#, &[Mind]),
         ]
@@ -422,6 +434,7 @@ mod tests {
             (Asker::Kit, caller(LAMPOS, Some(KIT_UNIT)), false),
             (Asker::Memory, caller(MEMORY, Some(MEMORY_UNIT)), false),
             (Asker::Mind, caller(LAMPOS, Some(MIND_UNIT)), false),
+            (Asker::World, caller(LAMPOS, Some(WORLD_UNIT)), false),
             (Asker::ByHand, caller(0, None), true),
         ]
     }
@@ -447,6 +460,7 @@ mod tests {
             // pai-memory as pai, or as root, is not pai-memory.
             Some(caller(LAMPOS, Some(MEMORY_UNIT))),
             Some(caller(0, Some(MEMORY_UNIT))),
+            Some(caller(0, Some(WORLD_UNIT))),
         ]
     }
 
@@ -560,14 +574,14 @@ mod tests {
     #[test]
     fn each_request_kind_is_taken_only_from_its_askers() {
         let lines = requests();
-        assert_eq!(lines.len(), 17, "every request kind");
+        assert_eq!(lines.len(), 18, "every request kind");
         let mut kinds: Vec<&str> = lines
             .iter()
             .map(|(line, _)| kind(Some(&ask_of(line.as_bytes()).expect(line))))
             .collect();
         kinds.sort_unstable();
         kinds.dedup();
-        assert_eq!(kinds.len(), 17, "one line of each kind: {kinds:?}");
+        assert_eq!(kinds.len(), 18, "one line of each kind: {kinds:?}");
         for (line, allowed) in lines {
             let ask = ask_of(line.as_bytes()).expect(line);
             for (asker, named, in_session) in askers() {
@@ -605,7 +619,7 @@ mod tests {
     fn the_known_answer_is_in_full_only_for_the_voice_and_root_by_hand() {
         assert!(known_in_full(Some(Asker::Voice)));
         assert!(known_in_full(Some(Asker::ByHand)));
-        for asker in [Asker::Skills, Asker::Cloud, Asker::Kit] {
+        for asker in [Asker::Skills, Asker::Cloud, Asker::Kit, Asker::World] {
             assert!(!known_in_full(Some(asker)), "{asker:?}");
         }
         assert!(!known_in_full(None));

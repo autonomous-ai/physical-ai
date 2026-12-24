@@ -1207,7 +1207,7 @@ In the repository: [conversation-latency.md](conversation-latency.md),
 [provider-control-20261011](verification/provider-control-20261011/README.md),
 [continuation-service-20261011](verification/continuation-service-20261011/README.md),
 [strict-continuation-20261011](verification/strict-continuation-20261011/README.md),
-`deploy/lamp-4ace/pai-voice.service` and `RUNBOOK.md`,
+`deploy/lamp-4ace/RUNBOOK.md` and that lamp's voice unit (since removed),
 `crates/gemini/src/{config,wire,lib}.rs`, and the V1 measurement in
 `docs/realtime-voice.md` at the repository root.
 

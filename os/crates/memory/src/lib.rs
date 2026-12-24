@@ -32,6 +32,7 @@ pub mod summaries;
 pub mod tidy;
 pub mod tiers;
 pub mod tiers_log;
+pub mod told;
 
 pub use protocol::{Request, Response, handle};
 pub use server::Server;

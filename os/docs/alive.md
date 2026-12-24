@@ -202,14 +202,14 @@ Calm is the lamp with nothing added. The sizes are in
   within 2 s, the time the head takes to go back.
 - **Nothing over a light they put out.** A colour they chose, any but white and
   warm, stays: there the brightness and the breath say it.
-- **Theirs comes first.** It asks on `light/request` at `idle`, under every
-  other asker. A person who changes their light has it back
+- **Theirs comes first.** It asks on `act/request`, and `pai-act` gives it
+  to the ring at `idle`, under every other asker. A person who changes their light has it back
   until the lamp feels something anew.
 - **As long as it is felt,** at any hour: the lamp's own feeling decides, with
   no quiet hours and no limits of the ring's (the PM's rulings 2 and 5 on
   #12464, 23 Dec). After a nod or a thought it comes back with the head.
 
-The request's source is `expression`, and names no feeling. Its colour and its
+At the ring its source is `expression-feeling`, which names no feeling. Its colour and its
 breath can still be read from it on the bus, as with a skill's
 ([privacy-switch.md](privacy-switch.md)).
 
@@ -247,8 +247,8 @@ the light answers first (`crates/expression/src/notice.rs`).
   `light/command`), it lifts the light the ring rests in then: warm at its
   lowest, to warm 2. Nothing when their light is off,
   while the gate holds the lamp's own light, paused, in shadow, or as the lamp
-  is put down to unplug. It asks on `light/request` at `idle` under its own
-  source, `expression-notice`, so a turn's, a skill's or a person's light
+  is put down to unplug. It asks on `act/request`, and `pai-act` gives it to the
+  ring at `idle` as `expression-notice`, a source of its own, so a turn's, a skill's or a person's light
   comes before it, and the glow's renewals don't cut it. One seen when it
   couldn't be shown is passed over, never shown late. It runs while the
   feeling's light can be asked for (`with_feeling_light`), on the same
@@ -527,8 +527,8 @@ Smallest first. Nothing below moves the lamp until step 3.
    before the lamp restarts, or give that boot's id.)
 2. **Install the catalogue** (copied to
    `/opt/pai/expression/catalogues/alive-lamp-4ace.json`) and add to
-   the `pai-expression serve` command lamp-4ace runs (the unit made from
-   `deploy/units/pai-expression.service`, with `--enable`):
+   the `pai-expression serve` command lamp-4ace runs (`pai-expression.service`,
+   with `--enable`):
    `--catalogue /opt/pai/expression/catalogues/alive-lamp-4ace.json --utc-offset-minutes 420`.
    The body keeps `PAI_EXPRESSION_BODY=on` and `--rest-glance on` (without
    it a resting lamp takes nothing from Expression). For one idle author,

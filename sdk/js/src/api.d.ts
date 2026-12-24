@@ -1157,7 +1157,7 @@ export type RingMarkDrawn = { source: string; clock_id: string; at_us: number };
 export type RingTurn = { face?: RingFace | null; offline?: boolean; hidden?: boolean; tapped?: boolean; accent?: RingAccent | null };
 
 /** How one act went (`robot/outcome`): an actor that takes an ask ends it with exactly one of these, whose `ask` is that ask's id. */
-export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; what: string; outcome: Went; why?: string | null; by?: string | null; by_ask?: string | null; from?: OutcomeFrom | null; at_us: number; took_ms: number; undone?: Array<Undone> };
+export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; what: string; outcome: Went; why?: string | null; by?: string | null; by_ask?: string | null; from?: OutcomeFrom | null; at_us: number; took_ms: number; undone?: Array<Undone>; heard?: number | null };
 
 /** What the room sounds like. */
 export type Room = "unknown" | "quiet" | "busy";

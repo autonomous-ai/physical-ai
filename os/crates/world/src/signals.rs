@@ -1,10 +1,11 @@
 //! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
-    AtDesk, Bodies, BodyNow, CallKind, CallVerdict, CameraPermit, ControlGesture, ControlIntent,
-    ControlsState, FacesAged, HandHeld, HeadPet, HearingTurn, Light, MindState, MoodState,
-    NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SlideSaid, StoodUp, StopAsked,
-    StopBy, StopHeard, SuddenSound, TouchEvent, TouchState, TurnState, VoiceMute, WorldSignals,
+    Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, CameraPermit, ControlGesture,
+    ControlIntent, ControlsState, FacesAged, HandHeld, HeadPet, HearingTurn, Light, MindState,
+    MoodState, NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SlideSaid, StoodUp,
+    StopAsked, StopBy, StopHeard, SuddenSound, TouchEvent, TouchState, TurnState, VoiceMute,
+    WorldSignals,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -22,6 +23,8 @@ pub struct Signals {
     stopped_line: Option<String>,
     body_at: u64,
     desk_at: u64,
+    /// The sitting's last count, in seconds.
+    sat_s: u32,
     pat_at: u64,
 }
 
@@ -204,10 +207,20 @@ impl Signals {
         let was = self.now.desk.filter(|_| still);
         self.desk_at = at_us;
         // The eyes count in whole seconds: the first count stands, so that one state is no change.
-        self.now.desk = was.filter(|was| was.state == seen.state).or(Some(AtDesk {
+        let began = |count_s: u32| at_us.saturating_sub(u64::from(count_s) * 1_000_000);
+        // A count that went back is another sitting's.
+        let same_sitting = std::mem::replace(&mut self.sat_s, seen.sitting_s) <= seen.sitting_s;
+        self.now.desk = Some(AtDesk {
             state: seen.state,
-            since_us: at_us.saturating_sub(u64::from(seen.for_s) * 1_000_000),
-        }));
+            since_us: was
+                .filter(|was| was.state == seen.state)
+                .map_or(began(seen.for_s), |was| was.since_us),
+            sitting_since_us: (seen.state != Activity::Away).then(|| {
+                was.filter(|_| same_sitting)
+                    .and_then(|was| was.sitting_since_us)
+                    .unwrap_or(began(seen.sitting_s))
+            }),
+        });
     }
 
     pub fn stood_up(&mut self, stood: &StoodUp, at_us: u64) {

@@ -16223,7 +16223,9 @@ light = { colour = "green", level = 3, for = "20s" }
             while let Some(at) = rest.find("pub const ") {
                 rest = &rest[at + "pub const ".len()..];
                 let (name, after) = rest.split_once(':').unwrap();
-                if !name.ends_with("TOPIC") && !name.ends_with("TOPICS") {
+                // `PEOPLE_TOPICS` is how each person's own topic begins, and no topic itself.
+                if !name.ends_with("TOPIC") && !name.ends_with("TOPICS") || name == "PEOPLE_TOPICS"
+                {
                     continue;
                 }
                 let value = &after[..after.find(';').unwrap()];

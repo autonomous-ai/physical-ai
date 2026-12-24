@@ -142,6 +142,18 @@ impl Line {
             .then_some(person)
     }
 
+    /// Everybody known who said something that is answered here, each once, in the order they spoke.
+    fn people(&self, world: Option<&Value>) -> Vec<String> {
+        let earlier = self.earlier.iter().map(|line| line.face.as_deref());
+        let mut people = Vec::new();
+        for face in earlier.chain([self.face.as_deref()]) {
+            if let Some(person) = whose_face(face, world).filter(|one| !people.contains(one)) {
+                people.push(person);
+            }
+        }
+        people
+    }
+
     /// When it was asked: as it ended, or, where nobody said when that was, as it began.
     fn said_us(&self) -> u64 {
         let ended = self.was.as_ref().and_then(|was| was.ended_us);
@@ -491,8 +503,8 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// What `person` asked of the lamp from then on ([`asked`]), or the room with nobody named: none
     /// by default, or while memory doesn't say it.
-    fn asked(&self, _person: Option<&str>) -> Vec<pai_msgs::memory_asked::Asked> {
-        Vec::new()
+    fn asked(&self, _person: Option<&str>) -> asked::List {
+        asked::List::default()
     }
     /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
@@ -809,7 +821,8 @@ const FULL_SHARE: u64 = 95;
 const NOT_TOLD: [&str; 4] = ["/signals", "/happened", "/memory", "/self/motors"];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
-/// face has had (0.139), which is for the programs that match a line to its person.
+/// face has had (0.139) and memory's id for them (0.159), which are for the programs that match a
+/// line to its person.
 fn told_world(world: &Value) -> Value {
     let mut told = world.clone();
     for path in NOT_TOLD {
@@ -822,6 +835,7 @@ fn told_world(world: &Value) -> Value {
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             person.remove("ids");
+            person.remove("person");
         }
     }
     told
@@ -1408,7 +1422,7 @@ impl Mind {
         answer.asked = if line.is_note() {
             self.asked_here(world.as_ref()).await
         } else {
-            self.asked_by(answer.person.iter().cloned().collect()).await
+            self.asked_by(line.people(world.as_ref())).await
         };
         system.push_str(&answer.asked.note(!line.is_note()));
         system.push_str(&own_lines_note(&own.0));
@@ -1469,14 +1483,14 @@ impl Mind {
             app_tools::offered(&running, &named, &line.all_words(), &taken)
         };
         tools.extend(app_tools::functions(&apps));
-        if let Some(tasks) = &self.tasks {
+        if self.tasks.is_some() {
             let waiting = if self.declined(line, answer) {
                 system.push_str("\n\n");
                 system.push_str(tasks::DECLINED_NOTE);
                 false
-            } else if self.waiting(line) {
+            } else if let Some(target) = self.waiting(line) {
                 system.push_str("\n\n");
-                system.push_str(&tasks::pending_note(&tasks.target()));
+                system.push_str(&tasks::pending_note(&target));
                 true
             } else {
                 false
@@ -2002,7 +2016,6 @@ impl Mind {
                 continue;
             }
             let actors = self.actors.clone();
-            let said_us = line.said_us();
             let (ask, cause, settings, call, person) = (
                 format!("{id}-a{}", at + 1),
                 cause.to_owned(),
@@ -2013,8 +2026,14 @@ impl Mind {
                 answer.person_of_all.clone(),
             );
             let done = tokio::task::spawn_blocking(move || {
-                let (cause, person) = ((cause.as_str(), said_us), person.as_deref());
-                acts::act(actors.as_ref(), &settings, &call, &ask, cause, person)
+                acts::act(
+                    actors.as_ref(),
+                    &settings,
+                    &call,
+                    &ask,
+                    &cause,
+                    person.as_deref(),
+                )
             })
             .await;
             match done {
@@ -2106,19 +2125,18 @@ impl Mind {
     /// Whether a yes on this line could start the prepared work waiting
     /// ([`tasks::unconfirmable`]), with time left for the model's answer
     /// ([`tasks::ANSWER_MARGIN`]): only then is the model told of it and offered
-    /// [`tasks::CONFIRM_TASK`]. A lapsed offer is let go here.
-    fn waiting(&self, line: &Line) -> bool {
-        let Ok(mut offer) = self.offer.lock() else {
-            return false;
-        };
-        match offer.as_ref() {
-            None => false,
-            Some(held) if held.at.elapsed() <= tasks::CONFIRM_WITHIN => {
-                tasks::unconfirmable(held, &line.line, tasks::ANSWER_MARGIN).is_none()
+    /// [`tasks::CONFIRM_TASK`]. Gives where the work goes. A lapsed offer is let go here.
+    fn waiting(&self, line: &Line) -> Option<String> {
+        let mut offer = self.offer.lock().ok()?;
+        match offer.as_ref()? {
+            held if held.at.elapsed() <= tasks::CONFIRM_WITHIN => {
+                tasks::unconfirmable(held, &line.line, tasks::ANSWER_MARGIN)
+                    .is_none()
+                    .then(|| held.prepared.target.clone())
             }
-            Some(_) => {
+            _ => {
                 *offer = None;
-                false
+                None
             }
         }
     }
@@ -2197,8 +2215,8 @@ impl Mind {
     /// one waits for a yes once this answer ends whole. [`tasks::CONFIRM_TASK`] takes the offer
     /// out, so no overlapping line can start or let it go while it runs, only on a later line than the
     /// offer's, within [`tasks::CONFIRM_WITHIN`], with no check of who said it (R12, as the
-    /// voice's `may_confirm` and contract 0.6's consent); otherwise nothing is asked. A run refused with a code that proves nothing ran
-    /// ([`tasks::NOTHING_RAN`]) puts the offer back for the next yes, unless a start or a no
+    /// voice's `may_confirm` and contract 0.6's consent); otherwise nothing is asked. A run that surely
+    /// started nothing ([`tasks::NotRun::waits`]) puts the offer back for the next yes, unless a start or a no
     /// revoked it meanwhile (then it is let go); any other end forgets it, since the work may
     /// run. Work let go is never cancelled in pai-tasks (pai-mind is no caller of
     /// `tasks/cancel`): it lapses there. Each ask carries its id, its cause (this line) and a claim at the
@@ -2284,10 +2302,15 @@ impl Mind {
                 "pai-mind: tasks: line {}: a yes from slot {:?} starts the work offered by slot {:?}",
                 line.line, line.who, offer.who
             );
-            let ran = blocking(move || tasks.run(&ask, &prepared)).await;
-            if let Err(code) = &ran
-                && tasks::NOTHING_RAN.contains(&code.as_str())
-            {
+            let ran = tokio::task::spawn_blocking(move || tasks.run(&ask, &prepared))
+                .await
+                .unwrap_or_else(|_| {
+                    Err(tasks::NotRun {
+                        why: "failed".to_owned(),
+                        waits: false,
+                    })
+                });
+            if ran.as_ref().is_err_and(|not| not.waits) {
                 // Revoked meanwhile, or replaced: let go.
                 if let Ok(mut held) = self.offer.lock() {
                     let revoked = self.revoked.load(Ordering::SeqCst) != generation;
@@ -2296,7 +2319,7 @@ impl Mind {
                     }
                 }
             }
-            ("run", ran)
+            ("run", ran.map_err(|not| not.why))
         };
         let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
         let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());
@@ -2453,7 +2476,7 @@ impl Mind {
     /// One call that changes what the person asked of the lamp ([`asked::act`]).
     async fn asked_call(&self, call: &Call, ask: String, answer: &Answer) -> Value {
         let (actors, call) = (self.actors.clone(), call.clone());
-        let (person, told) = (answer.person.clone(), answer.asked.clone());
+        let (person, told) = (answer.person_of_all.clone(), answer.asked.clone());
         tokio::task::spawn_blocking(move || {
             asked::act(actors.as_ref(), &call, &ask, person.as_deref(), &told)
         })

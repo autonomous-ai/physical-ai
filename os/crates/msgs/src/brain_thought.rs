@@ -139,7 +139,8 @@ impl StepAction {
         if self.kind == ActionKind::Withdraw {
             check_id("the act withdrawn", &self.what)?;
         }
-        if self.args.len() > ThoughtStep::ARGS_MOST {
+        // How many a setting takes is `pai-actions`' to say, which checks each of its own.
+        if self.kind != ActionKind::Call && self.args.len() > ThoughtStep::ARGS_MOST {
             return invalid(format!(
                 "{} args: at most {}",
                 self.args.len(),
@@ -611,6 +612,15 @@ pub struct ActRequest {
     /// `pai-act` passes it on unread, and what a joint may do is the body's to judge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn: Option<DrawnMove>,
+    /// The work for the agent, whole and in the person's words, for a task longer than `what`
+    /// holds: `what` then only names it. How long it may be is `pai-tasks`' to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<String>,
+    /// The words themselves, for a talk its asker writes: a piece of it, as it is written (contract
+    /// 0.153). `what` then only names it. The first piece's request is the whole talk's. On
+    /// [`crate::ActAskReply::SERVICE`] alone, which is private: no topic carries a word.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece: Option<crate::TalkPiece>,
 }
 
 /// The phrase an act goes with ([`ActRequest::when`]).
@@ -626,6 +636,11 @@ impl ActRequest {
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
+    /// A task's arg that starts work: the id of the ask that offered it.
+    pub const START: &str = "start";
+    /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
+    /// all. Without it the talk waits as long as others go before it.
+    pub const BEGINS_BY: &str = "start_before_us";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-thought.service", "root"),
@@ -633,7 +648,14 @@ impl ActRequest {
         pai_bus::Writer::new("pai-mind.service", "pai"),
         // Turning to someone who called, came or speaks.
         pai_bus::Writer::new("pai-attention.service", "pai"),
+        // The ring's lift for someone, and the light of a feeling.
+        pai_bus::Writer::new("pai-expression.service", "pai"),
     ];
+
+    /// The `cause` of a feeling's light. It shows for as long as the feeling is
+    /// felt, renewed under its id, and is no act of its own: its end is told to
+    /// nobody, as the head's side of it isn't.
+    pub const FEELING: &str = "feeling";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -665,6 +687,21 @@ impl ActRequest {
         }
         if self.action.kind == ActionKind::Intention {
             return invalid("an intention stays in the stream".into());
+        }
+        if self.action.kind == ActionKind::Task {
+            match self.action.args.get(Self::START) {
+                Some(serde_json::Value::String(of)) => check_id("args.start", of)?,
+                Some(_) => return invalid("args.start is an ask's id".into()),
+                None => {}
+            }
+        } else if self.work.is_some() {
+            return invalid("only a task has work".into());
+        }
+        if let Some(piece) = &self.piece {
+            if self.action.kind != ActionKind::Talk {
+                return invalid("only a talk comes in pieces".into());
+            }
+            piece.check()?;
         }
         self.action.check()
     }

@@ -195,8 +195,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
 /// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
 /// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
-/// (contract 0.155), for `call/verdict`'s reason.
-pub const NEVER_READ: [&str; 25] = [
+/// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
+/// what the lamp remembers of the days, the room's words and what it asked for among them.
+pub const NEVER_READ: [&str; 27] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -222,6 +223,8 @@ pub const NEVER_READ: [&str; 25] = [
     pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,
     pai_msgs::MindTurn::TOPIC,
+    pai_msgs::MemoryToday::TOPIC,
+    pai_msgs::MemoryWeek::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
@@ -13833,13 +13836,21 @@ mod tests {
             "signals.stop",
             "happened",
             "memory",
+            "people",
+            "people.person",
         ] {
             assert!(reads("world/state", path), "{path}");
         }
         for path in ["felt", "felt.kind"] {
             assert!(reads("mood/state", path), "{path}");
         }
-        for path in ["self.mood.energy", "self.moods", "sel", "people", "here"] {
+        for path in [
+            "self.mood.energy",
+            "self.moods",
+            "sel",
+            "people.near",
+            "here",
+        ] {
             assert!(!reads("world/state", path), "{path}");
         }
         assert!(!reads("mood/state", "energy"));

@@ -158,14 +158,8 @@ unit from before it still passes `--permit-socket` to the eyes, which is
 taken once and ignored, and still sets `PAI_EYES_PERMIT_SOCKET` to the
 socket's path, which the voice takes as before for "given eyes" and says once
 it no longer uses. The eyes subscribe as they start; after a start the camera
-opens with the voice's next yes, within 0.5 s. Two dev lamps keep the socket
-for now: lamp-4ace's and lamp-52e6's own units (`deploy/lamp-4ace`,
-`deploy/lamp-52e6`, owned by first and fifth) pin October voice and eyes
-builds that pair over it, and are left as they are until both parts are
-re-pinned together; one re-pinned alone would leave the camera shut there
-(`only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket`, and the
-socket's row in `tools/private-path-check/paths.tsv` stays `keep` until
-then).
+opens with the voice's next yes, within 0.5 s. No unit in the
+repository names the socket (`no_unit_names_the_permit_socket`).
 
 **Only the voice service is heard there.** Any part in the bus's group
 (`pai`: pai-skills, pai-cloud, pai-tasks' agents and the rest) and
@@ -381,10 +375,8 @@ pai-eyes: --sight-from-look is no longer used: the eyes keep no sight file (#101
 ```
 
 Either one given twice is refused, as any option is ("unknown or duplicate
-option"). The product unit (`deploy/product/pai-eyes.service`) and the
-template (`deploy/units/pai-eyes.service`) pass neither. lamp-4ace's and
-lamp-52e6's units pin eyes builds from before #10152 and still pass
-`--sight-file /run/pai-eyes/sight.jpg`, so those builds still write it.
+option"). The product unit (`deploy/product/pai-eyes.service`) passes
+neither.
 
 An update switches the parts one at a time, so old and new builds meet. A
 new pai-control with old eyes works: old eyes say `camera/image` too. An
@@ -1964,7 +1956,8 @@ this room" until someone asks to be recognised.
     `pai-cloud.service`, pai-skills `pai-skills.service`, pai-mind
     `pai-mind.service` and the kit's
     bridge `pai-bridge.service`, each run as `pai` (its uid read from
-    `/etc/passwd` at start: with none, none of them may ask); pai-memory is
+    `/etc/passwd` at start: with none, none of them may ask), and pai-world
+    `pai-world.service` as `pai` (the waits on `eyes/known` alone); pai-memory is
     `pai-memory.service` run as its own user, `pai-memory` (its uid read the
     same way: with none, it may not ask). The bridge only while the app's Connect SDK is on
     (`pai_msgs::kit::on`, read at each of its requests, as the skills'
@@ -2040,7 +2033,7 @@ this room" until someone asks to be recognised.
   they are there; nobody is kept when nobody is near (with
   `PAI_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)).
   It is asked of the eyes on the bus, `{"known":true}` on `eyes/who` and the
-  waits on `eyes/known` (the voice's and pai-skills'), never read from a
+  waits on `eyes/known` (the voice's, pai-skills' and pai-world's), never read from a
   file ([below](#who-is-known-asked-10152)). With `PAI_MEMORY_STABLE_ID=on`
   the person's memory id is given beside the name (`id`); off, the name
   alone, as before.
@@ -2166,9 +2159,9 @@ no longer pass it.
   stopped from eyes with nothing new. Each answer also carries `changed_us`,
   when who is known last changed on the host's monotonic clock (a renewal
   is no change), for the voice's count of how late it heard a change. The
-  eyes keep at most 8 waits, each caller
+  eyes keep at most 10 waits, each caller
   within its own share (`known_now::Of::most`): 5 for the voice, 2 for
-  pai-skills and 1 for root by hand. A caller past its own share is
+  pai-skills, 2 for pai-world and 1 for root by hand. A caller past its own share is
   answered `{"error":"busy"}`, so a pai-skills that waits again and again
   never takes the voice's room ([below](#who-is-asked-on-the-bus-10152)).
 - **`{"tellable_check":[IDS]}`**, 1 to 20 memory ids (`person_id` of a
@@ -2180,7 +2173,10 @@ no longer pass it.
   from pai-skills, given
   the name, its id, its age and `names_rev` alone
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
-  unsure, the v2 record or `changed_us`. `tellable_check` from pai-cloud
+  unsure, the v2 record or `changed_us`. pai-world may wait too, and is
+  given the id, the face it goes with, its age and `names_rev`, and no name
+  (`KnownAnswer::for_world`, contract 0.159;
+  [world.md](world.md#whose-a-face-is)). `tellable_check` from pai-cloud
   alone. Root by hand may ask all three, in full. None is journaled.
   `known_subscribe`, the old who socket's, is answered `not_understood` on
   the bus.
@@ -5709,7 +5705,7 @@ with the known face's id the eyes give with the name
     READ_RT=21, the voice's playback no worse (gaps 1.5 an answer against
     2.0, no underrun or xrun); 19 with the main thread kept on CPUs 6 and 7
     instead, the fast cores pai-name is kept on at Nice=5
-    (`deploy/units/pai-name.service`), so that way is not kept. Host tests:
+    (`CPUAffinity=6 7` in a unit since removed), so that way is not kept. Host tests:
     `read_rt::tests`.
   - **Each frame cut to its faces' rows (always; no switch, #10241).** The
     region decode below, given the whole frame, still entropy-decodes every
@@ -6869,8 +6865,7 @@ and no `--device` (#4074), and its helper the same ids, no port either
 lamp-4ace and lamp-52e6 but `3-1.3.4` on lamp-a63e and lamp-dbda, and the
 hardware can't change that. Every pai-eyes since 20 Oct (#2190) takes
 `--usb` with the ids alone, so an older binary beside this unit opens the
-camera too; a second camera with the same ids is refused, never guessed. The per-lamp units (`deploy/units/`, lamp-4ace,
-lamp-52e6) still give `--device` with the port, checked at open as before. The
+camera too; a second camera with the same ids is refused, never guessed. The
 lock directory must be private to the user it runs as. A camera that does not open, or fails, is tried again every five
 seconds while permission lasts. A start is given a 2 s budget (`OPEN_BUDGET_US`)
 and a close 250 ms, so a camera slow to answer after a close is opened rather

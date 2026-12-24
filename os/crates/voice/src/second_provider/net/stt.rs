@@ -3886,7 +3886,7 @@ mod tests {
         assert!(
             at_end.ends_with(
                 "of 1000 ms sent, pending=interim 600 ms after the last final, last final none, \
-                 finalize answered in 0 ms to 300 ms, results 3 with words, 1 without, words from=close_stream"
+                 1 words before the wait, sound to 1000 ms, finalize answered in 0 ms to 300 ms, results 3 with words, 1 without, words from=close_stream"
             ),
             "{at_end}"
         );

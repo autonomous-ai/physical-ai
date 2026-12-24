@@ -780,7 +780,7 @@ impl Senses for BusSenses {
         message.json().ok()
     }
 
-    fn asked(&self, person: Option<&str>) -> Vec<pai_msgs::memory_asked::Asked> {
+    fn asked(&self, person: Option<&str>) -> crate::asked::List {
         crate::asked::kept(&self.bus, person)
     }
 

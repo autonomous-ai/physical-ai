@@ -1,0 +1,244 @@
+use super::*;
+use crate::store::LocalTime;
+use crate::{Options, days::Days};
+use std::fs;
+use std::os::unix::fs::DirBuilderExt;
+use std::path::PathBuf;
+
+const PERSON: &str = "p-0123456789abcdef";
+/// 2026-12-22 09:05 at UTC+7.
+const NOW: u64 = 1_797_905_100_000;
+const DAY_MS: u64 = 86_400_000;
+
+struct Lamp {
+    dir: PathBuf,
+    bus: Bus,
+    pages: Pages,
+    store: Days,
+    told: ToldOut,
+}
+
+impl Drop for Lamp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Lamp {
+    fn new(name: &str) -> Self {
+        let dir = PathBuf::from(format!("/tmp/pmt-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        for made in ["", "bus", "memory"] {
+            fs::DirBuilder::new()
+                .mode(0o700)
+                .create(dir.join(made))
+                .unwrap();
+        }
+        fs::write(dir.join("owner"), "Mai\n").unwrap();
+        let local = || LocalTime::Offset(420);
+        let store = Days::open(
+            Options {
+                dir: dir.join("memory"),
+                keep_days: 30,
+                local: local(),
+            },
+            NOW,
+        )
+        .unwrap();
+        let pages = Pages::open(&dir.join("memory"), local(), 30)
+            .unwrap()
+            .owner_file(Some(dir.join("owner")));
+        let told = ToldOut::on_clock(&dir.join("bus"), Clock::Host).unwrap();
+        Self {
+            bus: Bus::new(dir.join("bus")).unwrap(),
+            dir,
+            pages,
+            store,
+            told,
+        }
+    }
+
+    fn tell(&mut self, now: u64) {
+        self.told.tell(&self.pages, &mut self.store, now).unwrap();
+    }
+
+    fn ask(&mut self, ask: Value) -> Value {
+        let answer = self.store.answer(ask.to_string().as_bytes(), NOW);
+        let answer: Value = serde_json::from_str(&answer.line).unwrap();
+        assert_eq!(answer["ok"], true, "{answer}");
+        answer
+    }
+
+    /// What is kept on `topic` and which message of its writer's it is.
+    fn said(&self, topic: &str) -> Option<(u64, Value)> {
+        let message = self.bus.latest(topic).unwrap()?;
+        Some((message.header.seq, message.json().unwrap()))
+    }
+
+    fn person(&self, id: &str) -> Option<MemoryPerson> {
+        let topic = pai_msgs::person_topic(id).unwrap();
+        let (_, said) = self.said(&topic)?;
+        let person: MemoryPerson = serde_json::from_value(said).unwrap();
+        assert_eq!(person.check(), Ok(()));
+        Some(person)
+    }
+
+    fn keep(&mut self, person: Option<&str>, text: &str) {
+        let keep = pai_msgs::memory_asked::Keep::of(person, NOW, text).unwrap();
+        let ask = crate::asked::keep(&serde_json::to_value(keep).unwrap()).unwrap();
+        self.ask(ask);
+    }
+}
+
+fn day(name: &str) -> i64 {
+    pai_local_time::day_of(name).unwrap()
+}
+
+#[test]
+fn the_tests_day_is_the_one_they_name() {
+    assert_eq!(LocalTime::Offset(420).day(NOW), day("2026-12-22"));
+}
+
+#[test]
+fn today_and_the_week_are_said_once_a_change_and_turn_with_the_day() {
+    let mut lamp = Lamp::new("days");
+    lamp.pages.note(NOW - DAY_MS, "rain all day").unwrap();
+    lamp.pages.note(NOW, "the first coffee").unwrap();
+    lamp.keep(None, "Never whistle.");
+    lamp.tell(NOW);
+    let (first, said) = lamp.said(MemoryToday::TOPIC).unwrap();
+    let today: MemoryToday = serde_json::from_value(said).unwrap();
+    assert_eq!(today.check(), Ok(()));
+    assert_eq!(today.day, "2026-12-22");
+    assert!(today.text.ends_with("the first coffee\n"), "{}", today.text);
+    assert_eq!(today.asked[0].text, "Never whistle.");
+    let week = |lamp: &Lamp| -> MemoryWeek {
+        let week: MemoryWeek =
+            serde_json::from_value(lamp.said(MemoryWeek::TOPIC).unwrap().1).unwrap();
+        assert_eq!(week.check(), Ok(()));
+        week
+    };
+    let days = |week: &MemoryWeek| -> Vec<String> {
+        week.days.iter().map(|day| day.day.clone()).collect()
+    };
+    assert_eq!(days(&week(&lamp)), ["2026-12-21"], "today is not in it");
+    lamp.tell(NOW + 1_000);
+    assert_eq!(lamp.said(MemoryToday::TOPIC).unwrap().0, first, "no news");
+    // Nobody asks anything, and the day turns.
+    lamp.tell(NOW + DAY_MS);
+    let (_, said) = lamp.said(MemoryToday::TOPIC).unwrap();
+    assert_eq!(
+        (&said["day"], &said["text"]),
+        (&json!("2026-12-23"), &json!(""))
+    );
+    assert_eq!(days(&week(&lamp)), ["2026-12-21", "2026-12-22"]);
+    lamp.tell(NOW + 7 * DAY_MS);
+    assert_eq!(
+        days(&week(&lamp)),
+        ["2026-12-22"],
+        "seven days back, no more"
+    );
+}
+
+#[test]
+fn a_long_week_keeps_its_newest_days() {
+    let lamp = Lamp::new("long");
+    for back in 1..=3 {
+        for n in 0..40 {
+            let text = format!("{back} days ago, {n}: {}", "x".repeat(80));
+            lamp.pages.note(NOW - back * DAY_MS + n, &text).unwrap();
+        }
+    }
+    let week = lamp.pages.week(NOW).unwrap();
+    assert_eq!(week.check(), Ok(()));
+    let yesterday = week.days.last().unwrap();
+    assert_eq!(yesterday.day, "2026-12-21");
+    assert!(yesterday.text.contains(", 0: "), "yesterday is whole");
+    let oldest = &week.days[0];
+    assert!(oldest.text.contains(", 39: ") && !oldest.text.contains(", 0: "));
+}
+
+#[test]
+fn each_person_has_their_own_topic_and_nothing_of_another() {
+    let mut lamp = Lamp::new("people");
+    let owner = known::person_id("Mai");
+    lamp.pages
+        .note_about("owner", NOW, "likes oolong tea")
+        .unwrap();
+    lamp.pages.note_about(PERSON, NOW, "plays chess").unwrap();
+    lamp.keep(Some(&owner), "Be a pirate.");
+    lamp.keep(Some(PERSON), "Never tell me the weather.");
+    lamp.tell(NOW);
+    let mai = lamp.person(&owner).unwrap();
+    assert_eq!(mai.name.as_deref(), Some("Mai"));
+    assert_eq!(mai.about, "- 2026-12-22 likes oolong tea");
+    assert_eq!(mai.asked.len(), 1);
+    assert_eq!(mai.asked[0].text, "Be a pirate.");
+    let other = lamp.person(PERSON).unwrap();
+    assert_eq!(other.name, None);
+    assert_eq!(other.about, "- 2026-12-22 plays chess");
+    assert_eq!(other.asked[0].text, "Never tell me the weather.");
+    let (_, today) = lamp.said(MemoryToday::TOPIC).unwrap();
+    assert_eq!(today["asked"], json!([]), "theirs are not the room's");
+}
+
+#[test]
+fn a_name_alone_is_told_to_nobody() {
+    let mut lamp = Lamp::new("name");
+    lamp.tell(NOW);
+    assert_eq!(lamp.person(&known::person_id("Mai")), None);
+}
+
+#[test]
+fn a_forgotten_person_leaves_an_empty_topic_also_when_memory_started_again() {
+    for again in [false, true] {
+        let mut lamp = Lamp::new(if again { "again" } else { "forget" });
+        lamp.pages.note_about(PERSON, NOW, "plays chess").unwrap();
+        lamp.keep(Some(PERSON), "Be a pirate.");
+        lamp.tell(NOW);
+        assert_ne!(lamp.person(PERSON).unwrap(), MemoryPerson::default());
+        if again {
+            lamp.told = ToldOut::on_clock(&lamp.dir.join("bus"), Clock::Host).unwrap();
+        }
+        lamp.ask(json!({"op": "forget_person", "person": PERSON}));
+        lamp.pages.forget_person(PERSON).unwrap();
+        lamp.tell(NOW);
+        assert_eq!(lamp.person(PERSON).unwrap(), MemoryPerson::default());
+    }
+}
+
+#[test]
+fn a_clock_not_set_yet_has_no_day() {
+    let mut lamp = Lamp::new("unset");
+    lamp.tell(1_000);
+    assert_eq!(lamp.said(MemoryToday::TOPIC), None);
+    assert_eq!(lamp.said(MemoryWeek::TOPIC), None);
+}
+
+#[test]
+fn about_keeps_the_routines_and_the_newest_within_its_bound() {
+    let routine = "- 09:10 mon-fri: sits down at the desk";
+    assert!(routines::Routine::parse(routine).is_some());
+    let mut page = format!("# owner\n\n{}\n{routine}\n\n", routines::HEADING);
+    for n in 0..200 {
+        page.push_str(&format!("- 2026-12-01 note {n}\n"));
+    }
+    let summary = "They paint. They have two cats. ".repeat(100);
+    let told = about(&page, &summary);
+    assert!(told.len() <= ABOUT_BYTES && told.lines().count() <= ABOUT_LINES);
+    assert_eq!(routines::of_page(&told).len(), 1);
+    assert!(told.contains("They paint."), "{told}");
+    assert!(told.ends_with("- 2026-12-01 note 199"), "{told}");
+    assert!(!told.contains("note 0\n") && !told.contains("# owner"));
+    let who = told.lines().find(|line| line.starts_with("They")).unwrap();
+    assert!(who.ends_with('.'), "whole sentences: {who}");
+    // One alone has the whole room.
+    assert!(about("", &summary).len() > ABOUT_BYTES - 40);
+    assert_eq!(about("", ""), "");
+    assert_eq!(
+        about("# owner\n\n- tea\n", "They paint."),
+        "They paint.\n\n- tea"
+    );
+    // Nothing that is one long run of words is cut in its middle.
+    assert_eq!(about("", &"word ".repeat(1_000)), "");
+}

@@ -489,8 +489,10 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     assert_eq!(told["people_in_view"], 1);
     assert_eq!(told["mood"]["awake"], 0.8);
     assert!(told.get("seq").is_none() && told.get("room").is_none());
-    // Which passing ids a face has had is for programs, not for the model (contract 0.139).
-    let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"], "near": true}]});
+    // Which passing ids a face has had, and whose it is, are for programs, not for the model
+    // (contracts 0.139 and 0.159).
+    let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"],
+        "person": "p-0123456789abcdef", "near": true}]});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told, json!({"people": [{"track": "f1", "near": true}]}));
 }
@@ -550,6 +552,7 @@ async fn what_they_asked_of_the_lamp_is_told_in_every_moment() {
     let asked = View {
         asked: pai_mind::asked::Told(vec![pai_mind::asked::List {
             person: Some("p-0123456789abcdef".into()),
+            name: Some("Ada".into()),
             asked: serde_json::from_value(json!([{"id": 4, "text": "Never tell me the weather."}]))
                 .unwrap(),
         }]),
@@ -564,7 +567,8 @@ async fn what_they_asked_of_the_lamp_is_told_in_every_moment() {
         words.matches("- Never tell me the weather.\n").count()
     };
     assert_eq!(told(0), 1);
-    assert!(model.asked()[0].words.contains("What they asked of you"));
+    let first = model.asked()[0].words.clone();
+    assert!(first.contains("What they asked of you") && first.contains("\nAda asked:\n- Never"));
     assert_eq!(told(model.asked().len() - 1), 0);
 }
 

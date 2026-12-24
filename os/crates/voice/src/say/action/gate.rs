@@ -37,6 +37,8 @@ pub(super) const HELD: &str = "held";
 /// The part that weighed its run before it asked.
 const SKILLS: &str = "pai-skills.service";
 const MIND: &str = "pai-mind.service";
+/// Asks for the lamp's minds, each act weighed as the mind's.
+const ACT: &str = "pai-act.service";
 const CONTROLS: &str = "pai-controls.service";
 /// The units whose every say is a person's: the app's two doors, and the
 /// voice's own parts.
@@ -66,8 +68,8 @@ pub(super) fn held_in(message: Option<Message>) -> Option<GateHold> {
 pub(super) fn whose(unit: &str, priority: Option<Priority>) -> Option<ActFor> {
     match unit {
         SKILLS => None,
-        MIND if priority == Some(Priority::Skill) => None,
-        MIND | CONTROLS if priority == Some(Priority::Person) => Some(ActFor::Person),
+        MIND | ACT if priority == Some(Priority::Skill) => None,
+        MIND | ACT | CONTROLS if priority == Some(Priority::Person) => Some(ActFor::Person),
         unit if PERSONS.contains(&unit) => Some(ActFor::Person),
         unit if OWED.contains(&unit) => Some(ActFor::Owed),
         _ => Some(ActFor::Own),

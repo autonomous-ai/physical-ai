@@ -448,6 +448,10 @@ pub struct RobotOutcome {
     /// `did`, as a dance without its light is.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undone: Vec<Undone>,
+    /// Of a talk (`voice/say` in pieces, contract 0.153): how many of its characters were played to
+    /// their end, spaces left out. Absent for everything else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u32>,
 }
 
 /// A step of a run that wasn't done, or not to its end ([`RobotOutcome::undone`]).
@@ -1548,6 +1552,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     topics.extend(crate::brain_vision_topics());
     topics.extend(crate::brain_thought_topics());
     topics.extend(crate::brain_act_topics());
+    topics.extend(crate::memory_told_topics());
     // A private channel moved onto the bus (#10709's A41).
     topics.extend(crate::setup_language_topics());
     topics
