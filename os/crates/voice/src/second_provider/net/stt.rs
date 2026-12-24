@@ -363,8 +363,9 @@ pub struct Listened {
     pub word_at: Option<f64>,
 }
 
-/// Where the last word of a `Results` message begins, in seconds: the start of
-/// the result when it has words and no times for them.
+/// Where the last word of a `Results` message begins, in seconds: the end of
+/// the result when it has words and no times for them, so they are never taken
+/// for words from before it.
 fn last_word_at(text: &str) -> Option<f64> {
     let message = serde_json::from_str::<serde_json::Value>(text).ok()?;
     let best = &message["channel"]["alternatives"][0];
@@ -378,8 +379,8 @@ fn last_word_at(text: &str) -> Option<f64> {
         .as_array()
         .and_then(|words| words.last())
         .and_then(|word| word["start"].as_f64())
-        .or_else(|| message["start"].as_f64())
-        .or(Some(0.0))
+        .or_else(|| Some(message["start"].as_f64()? + message["duration"].as_f64()?))
+        .or(Some(f64::INFINITY))
 }
 
 /// One `Results` message: the best alternative's words (empty for
@@ -1859,8 +1860,8 @@ mod tests {
 
     /// Parakeet is the relay's own socket with the same query as Nova's;
     /// Deepgram's own address stays Deepgram's whatever is chosen.
-    /// Where a result's last word begins: by its own time, else by the
-    /// result's; none for a result with no words.
+    /// Where a result's last word begins: by its own time, else where the
+    /// result ends; none for a result with no words.
     #[test]
     fn a_results_last_word_has_its_place_in_the_sound() {
         let result = |best: &str| {
@@ -1870,7 +1871,7 @@ mod tests {
         };
         for (best, expected) in [
             (r#"{"transcript":""}"#, None),
-            (r#"{"transcript":"a story"}"#, Some(1.5)),
+            (r#"{"transcript":"a story"}"#, Some(2.0)),
             (
                 r#"{"transcript":"a story","words":[{"start":1.6},{"start":1.8}]}"#,
                 Some(1.8),

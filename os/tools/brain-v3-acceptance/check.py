@@ -20,6 +20,7 @@ import argparse
 import base64
 import bisect
 import datetime
+import glob
 import json
 import math
 from collections import Counter
@@ -39,7 +40,7 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record",
            "seam-one-judge",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
@@ -1526,6 +1527,81 @@ def scene_first_arrival(messages, report, args, requests, which=0):
         report.check(light_us <= head.recv_us, "light-then-head", f"light at {(light_us - came[0].recv_us) / 1000:.0f} ms, "
                      f"head at {(head.recv_us - came[0].recv_us) / 1000:.0f} ms (host time)")
 
+def record_rows(folder):
+    """The day's record, in the order it was kept: (its rows, the hashes named with no text of theirs before them in the
+    same file). A row's words are read here and never printed."""
+    rows, bare = [], set()
+    for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl"))):
+        had = set()
+        with open(path) as lines:
+            for line in lines:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue   # a last line cut as the lamp stopped
+                if row.get("what") == "part":
+                    had.add(row.get("is"))
+                    continue
+                bare |= set(re.findall(r'\{"part": "([0-9a-f]+)"\}', json.dumps(row))) - had
+                # What a row says of itself is apart from its facts and words, which may have fields of the same names.
+                rows.append({**(row.get("facts") or {}), **{k: v for k, v in row.items() if k not in ("facts", "words")}})
+    return rows, bare
+
+
+def scene_seam_record(messages, report, args, requests):
+    """The one record of what the lamp does and why (contract 0.124): each program's rows are there; all that the bus shows
+    the lamp asked, did and said is in it; each model's ask has its answer and the facts it was given; and an act leads back
+    to the ask of the model that wanted it. What came in the last 3 s may still have been on its way to the disk."""
+    folder = args.record or ""
+    rows, bare = record_rows(folder)
+    if not report.check(bool(rows), "record-there", f"{len(rows)} rows in the day's record" if rows
+                        else "no day's record: `pai-memory` kept no row (contract 0.124 not built here?)"):
+        return
+    by = {name: sum(row.get("by") == name for row in rows) for name in ("stream", "talker", "act")}
+    for name, count in by.items():
+        report.check(count > 0, f"record-{name}", f"{count} rows of the {name}'s" if count else f"no row of the {name}'s")
+    modes = [oct(os.stat(path).st_mode & 0o777) for path in [folder] + sorted(glob.glob(os.path.join(folder, "day.*")))]
+    report.check(modes[0] == "0o700" and set(modes[1:]) == {"0o600"}, "record-private",
+                 f"the folder is {modes[0]}, its files {', '.join(sorted(set(modes[1:])))}")
+    until = max(m.recv_us for m in messages) - 3_000_000
+    def whole(name, topic, wanted, had, what):
+        lost = [(m, key) for m, key in wanted if key not in had]
+        report.check(bool(wanted) and not lost, name, f"all {len(wanted)} {what} are in the record" if wanted and not lost
+                     else f"{len(lost)} of {len(wanted)} {what} aren't in the record: "
+                     + ", ".join(f"{key} (n={m.n})" for m, key in lost[:6]) if wanted else f"no `{topic}` in the recording")
+    seen = lambda topic: [m for m in on(messages, topic) if m.recv_us <= until]
+    kept = lambda what: [row for row in rows if row.get("what") == what]
+    whole("asks-in-record", "act/request", [(m, m.payload.get("id")) for m in seen("act/request")],
+          {row["id"] for row in kept("turn")}, "asks of `pai-act`")
+    whole("ends-in-record", "robot/outcome", [(m, f"{m.payload.get('ask')} {m.payload.get('outcome')}")
+                                              for m in seen("robot/outcome")],
+          {f"{row['id']} {row.get('outcome')}" for row in kept("did")}, "ends of acts")
+    whole("lines-in-record", "voice/line", [(m, m.payload.get("ask") or m.payload.get("answers") or "voice")
+                                            for m in seen("voice/line")], {row["id"] for row in kept("said")}, "lines it said")
+    asked = {(row["id"], row.get("round", 1)) for row in kept("asked")}
+    answered = {(row["id"], row.get("round", 1)) for row in kept("answered")}
+    last = max(row["at_ms"] for row in rows) - 10_000   # an ask of the last seconds may not have ended yet
+    open_ = sorted({(row["id"], row.get("round", 1)) for row in kept("asked") if row["at_ms"] <= last} - answered)
+    report.check(bool(asked) and not open_, "asked-answered", f"each of the {len(asked)} asks of a model has its answer"
+                 if asked and not open_ else f"{len(open_)} of {len(asked)} asks have no answer: "
+                 + ", ".join(f"{name} round {n}" for name, n in open_[:6]) if asked else "no ask of a model in the record")
+    facts = {row["id"] for row in kept("facts")}
+    # A step asked before there was any `world/state` had none to be told from.
+    first = min((m.at_us for m in on(messages, "world/state")), default=0)
+    without = sorted({row["id"] for row in kept("asked") if row["at_us"] >= first} - facts)
+    report.check(bool(asked) and not without, "asked-with-facts", "each answer has the facts it was told from" if asked and
+                 not without else f"{len(without)} have no facts: {', '.join(map(str, without[:6]))}")
+    # The way back: an act's id begins with its step's or decision's (`4520-0`, `d-9-a1`), whose own rows say the rest.
+    askers = {name for name, _ in asked}
+    mine = {row["id"] for row in kept("turn") if row.get("from") in ("thought", "talk")}
+    adrift = sorted(name for name in mine if name.rsplit("-", 1)[0] not in askers)
+    report.check(bool(mine) and not adrift, "way-back", f"each of the {len(mine)} acts a model wanted leads back to its ask"
+                 if mine and not adrift else f"{len(adrift)} of {len(mine)} lead nowhere: {', '.join(adrift[:6])}" if mine
+                 else "no act of a model's in the record")
+    report.check(not bare, "parts-there", "each long text a row names is in its file" if not bare
+                 else f"{len(bare)} long texts are named and not there")
+
+
 def scene_first_arrival_awake(messages, report, args, requests):
     """An arrival at a lamp already up (the bar's own case): he sat, left and came back while it still stood. The lamp is
     standing at the return, and the light lifts, then the head turns, each begun within 1 s of it."""
@@ -1545,7 +1621,9 @@ def scene_first_arrival_awake(messages, report, args, requests):
         return
     aims = [m for m in on(messages, "body/gaze_command") if m.payload.get("face") and m.recv_us >= back.recv_us
             and m.source == "attention"]   # a skill's look has no picture
-    bare = [m for m in aims if "age_ms" not in m.payload]
+    # A camera that gave one look no time: the aim from that look rightly has none (Reviewer 1).
+    bare = [m for m in aims if "age_ms" not in m.payload
+            and "age_ms" in (latest_before(messages, "humans/faces/tracked", m.at_us) or m).payload]
     report.check(bool(aims) and not bare, "aim-says-age", f"all {len(aims)} aims say how old their picture is" if aims and
                  not bare else f"{len(bare)} of {len(aims)} aims don't say how old their picture is, first at {ns(bare)}"
                  if aims else "no aim at a face after the return")
@@ -3170,6 +3248,7 @@ def main(argv):
     parser.add_argument("--thought-asked", help="the stream's scripted model's thought.asked.jsonl")
     parser.add_argument("--line", help="the line the scene says (default: the first heard)")
     parser.add_argument("--pages", help="memory's pages folder (the note scene): `DIR/memory/Pages`")
+    parser.add_argument("--record", help="the day's record (contract 0.124): `DIR/memory/Record`")
     parser.add_argument("--stand", default="standing", help="the posture the posture scene expects")
     parser.add_argument("--yes", help=f"the words of the task scene's yes (default: {TASK_YES!r})")
     parser.add_argument("--speed", type=float, default=1.0,

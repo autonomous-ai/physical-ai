@@ -4,8 +4,9 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, MemoryForgot, MemoryForgotOne, MoodState, StepCause as Cause,
-    ThoughtListening, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    Called, CalledWhy, HearingLine, MemoryForgot, MemoryForgotOne, MemoryPages, MoodState,
+    PageCounts, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent, WorldEventKind,
+    WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -305,6 +306,29 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             asked.last().unwrap().body.to_string().contains("line-7"),
             "the conversation goes on"
         );
+        // Memory's mark of its last forget: this day has none of its own, so it can't tell
+        // whether it was down for that one. It is let go, and the mark is kept beside it.
+        bus.publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), "memory")
+            .unwrap()
+            .publish_json(
+                monotonic_us(),
+                &MemoryPages {
+                    run: "18a".into(),
+                    pages: PageCounts::default(),
+                    forgot: "17f".into(),
+                    at_us: monotonic_us(),
+                },
+            )
+            .unwrap();
+        let by = Instant::now() + Duration::from_secs(5);
+        while std::fs::read_to_string(seen_dir.join("forgot"))
+            .ok()
+            .as_deref()
+            != Some("17f")
+        {
+            assert!(Instant::now() < by, "memory's mark isn't kept");
+            thread::sleep(Duration::from_millis(20));
+        }
     }
     let mut forgets = bus
         .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")

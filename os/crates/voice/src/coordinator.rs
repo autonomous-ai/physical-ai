@@ -8443,6 +8443,11 @@ fn conversation_with_gate_inner(
                         .as_ref()
                         .filter(|current| current.owner.turn() == request)
                     {
+                        // It had words after all: what was held back for the
+                        // answer is a person going on, and takes the turn.
+                        if !ready && answer_ready == Some(request) {
+                            detector.begin_held();
+                        }
                         answer_ready = ready.then_some(request);
                         if ready && !current.local_input_ended {
                             detector.answer_ready();
@@ -9813,12 +9818,13 @@ fn conversation_with_gate_inner(
                         });
                     // Nor for a sound that goes on where one was ended for an
                     // answer that is ready, until that answer begins.
-                    let holding = holding
-                        || reply.as_ref().is_some_and(|current| {
-                            answer_ready == Some(current.owner.turn())
-                                && current.local_input_ended
-                                && current.playback.is_none()
-                        });
+                    // It is not dropped: the next line begins with it.
+                    let for_the_answer = reply.as_ref().is_some_and(|current| {
+                        answer_ready == Some(current.owner.turn())
+                            && current.local_input_ended
+                            && current.playback.is_none()
+                    });
+                    let holding = holding || for_the_answer;
                     // A line ending before a name can carry its continuation
                     // through normal admission, including the busy-room checks.
                     let goes_on_from_name = open_name::goes_on(
@@ -9855,12 +9861,18 @@ fn conversation_with_gate_inner(
                         continue;
                     }
                     if holding {
+                        let held_back = for_the_answer
+                            .then(|| admission.pending_audio(candidate.id).map(<[_]>::to_vec))
+                            .flatten();
                         // Read the clock again: the admission's own must
                         // not be handed a time before its last.
                         if let Some(rejection) = admission.release_prospective(monotonic_us())? {
                             record_input_rejection(trace, rejection)?;
                         }
-                        detector.clear_prospective();
+                        match held_back {
+                            Some(audio) => detector.hold_back(&audio),
+                            None => detector.clear_prospective(),
+                        }
                         let turn = reply.as_ref().map(|current| current.owner.turn());
                         if floor_held_for != turn {
                             floor_held_for = turn;

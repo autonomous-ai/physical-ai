@@ -323,12 +323,18 @@ async fn stream_reply(
         return Err(Stop::Held);
     }
     shared.services.open_speech_ahead(request);
+    let unheard = kept_round::unheard_ahead(shared, request).await;
+    if stale() {
+        return Err(Stop::Held);
+    }
     let why = called_why(playback, &said);
     let chat = shared.services.agent_chat(AgentLine {
         request,
         words: said,
         why,
-        cut: shared.cut_heard.lock().ok().and_then(|cut| *cut),
+        cut: unheard
+            .map(|of| (of, 0))
+            .or_else(|| shared.cut_heard.lock().ok().and_then(|cut| *cut)),
         earlier: shared.overtaken.beside(request),
         // Marked before the answer is asked, alone or for a line beside it.
         care: shared
