@@ -224,6 +224,10 @@ pub struct Gaze {
     /// sight, as attention says after any look that missed, is not gone) or
     /// a look is asked elsewhere ([`Gaze::look_asked`], [`Gaze::look_away`]).
     asked: bool,
+    /// Since when the face the stream asked to look at has been off to one
+    /// side ([`Gaze::look_due`]): the lamp waits for that turn [`OWED_US`]
+    /// at most, and again only once it has been near the middle.
+    look_off_at: Option<u64>,
     /// When someone last arrived ([`Gaze::arrive`]).
     arrived_at: Option<u64>,
     /// An arrival that found the lamp folded or folding: when it was said
@@ -267,6 +271,7 @@ impl Gaze {
             last_us: None,
             attended_at: None,
             asked: false,
+            look_off_at: None,
             arrived_at: None,
             owed: None,
             judged: None,
@@ -451,6 +456,11 @@ impl Gaze {
             }
         }
         self.turned = self.offset != before;
+        self.look_off_at = if self.look_off(now_us) {
+            self.look_off_at.or(Some(now_us))
+        } else {
+            None
+        };
         self.offset
     }
 
@@ -506,8 +516,16 @@ impl Gaze {
     }
 
     /// Whether the face the stream asked to look at is still off to one
-    /// side, with room left to turn to it: the turn waits for stillness.
+    /// side, with room left to turn to it: the turn waits for stillness, and
+    /// the lamp for the turn, as long as an arrival's is owed ([`OWED_US`]).
     pub fn look_due(&self, now_us: u64) -> bool {
+        self.look_off(now_us)
+            && self
+                .look_off_at
+                .is_none_or(|at| now_us.saturating_sub(at) <= OWED_US)
+    }
+
+    fn look_off(&self, now_us: u64) -> bool {
         self.asked
             && self
                 .face_at
@@ -732,6 +750,40 @@ mod tests {
         gaze.look_asked();
         gaze.look_away();
         assert!(!gaze.following_asked());
+    }
+
+    /// A look whose turn can't be made (here the lamp is never still) is
+    /// waited for `OWED_US` and no longer, asked again or not; a face that has
+    /// been near the middle since is waited for anew.
+    #[test]
+    fn a_look_that_cannot_be_made_is_not_waited_for_for_ever() {
+        let mut gaze = Gaze::new(LOOKING);
+        let sight = |x| {
+            Some(Seen {
+                face: Some(Sight {
+                    x,
+                    y: 0.0,
+                    size: 0.2,
+                    turned: 0.0,
+                }),
+            })
+        };
+        let mut at = 0;
+        let mut run = |gaze: &mut Gaze, x: f32, for_us: u64| {
+            let until = at + for_us;
+            while at < until {
+                at += 100_000;
+                gaze.step(sight(x), Mood::Resting, true, 0, at);
+            }
+            gaze.look_due(at)
+        };
+        gaze.look_asked();
+        assert!(run(&mut gaze, 0.5, OWED_US - 1_000_000));
+        assert!(!run(&mut gaze, 0.5, 2_000_000), "waited for ever");
+        gaze.look_asked();
+        assert!(!run(&mut gaze, 0.5, 1_000_000), "asked again, waited again");
+        assert!(!run(&mut gaze, 0.05, 500_000));
+        assert!(run(&mut gaze, 0.5, 500_000), "off to one side anew");
     }
 
     #[test]
