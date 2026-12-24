@@ -96,7 +96,8 @@ ready. To touch the virtual lamp:
 ~/.lampsim/controls/alone/pai-sim button press ~/.lampsim/controls
 ```
 
-Watch them with `tap controls/touch`. **`pai-sim` says these in the program's
+Watch the tap with `tap controls/touch`, and the button with
+`tap controls/gesture`. **`pai-sim` says these in the program's
 place:** they try who listens, not this code. For the real gesture code, run the
 tests above, or replay a file, from `os/`:
 

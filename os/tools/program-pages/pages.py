@@ -283,7 +283,7 @@ def index(shown):
              "it; `--check` says which page no longer fits the code. In the tables, \"by the design, not seen in the code\" is an end that the "
              "design names and no code was found for, \"not yet\" is one the design itself says is still to come, and a – under Kind means "
              "the contract has no row for the topic.", "",
-             "To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh pai-NAME`. Each page says what to look for.", ""]
+             "To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh pai-NAME`. Each page says what to look for. Run one at a time. A tap that says \"no publisher is alive\" only means that nothing was said for a few seconds.", ""]
     return "\n".join(lines + table(("Program", "What it does"), [(f"[`{p}`]({p}.md)", role) for p, role in shown]))
 
 

@@ -91,9 +91,9 @@ The audit of the same day read 96 fixed rules here and marked 27 to go.
 
     os/tools/program-pages/alone.sh pai-expression
 
-It builds the program and runs it beside `pai-sim`, the virtual lamp, until Ctrl-C. It needs Rust. In another terminal, see the head breathe:
+It builds the program and runs it beside `pai-sim`, the virtual lamp, until Ctrl-C. It needs Rust. In another terminal, see the head breathe (it says about 40 lines a second, so take a few):
 
-    ~/.lampsim/expression/alone/pai-bus --root ~/.lampsim/expression/bus tap expression/body
+    ~/.lampsim/expression/alone/pai-bus --root ~/.lampsim/expression/bus tap expression/body --count 3
 
 For the light's first answer, tap `light/request`. In a third terminal empty the room, wait about 30 s, and let someone come:
 

@@ -3,12 +3,15 @@
 #
 #     os/tools/program-pages/alone.sh pai-act [pai-world ...] [-- more arguments of `pai-sim run`]
 #
-# pai-sim starts each part whose binary is beside it, so this builds the named programs, puts them alone beside pai-sim in
+# pai-sim starts each part whose binary is beside it, so this builds the programs, puts the named ones alone beside pai-sim in
 # a folder of their own, and starts the lamp from there. It runs until Ctrl-C. In another terminal:
 #
 #     pai-bus --root BUS topics          what is on the bus          (this script prints BUS and pai-bus' path)
 #     pai-bus --root BUS tap TOPIC       what a program says, as it says it
 #     pai-bus --root BUS pub TOPIC event|latest JSON    say it something
+#
+# One at a time: a second one needs a door of its own, `-- --listen 127.0.0.1:PORT`. A tap that says "no publisher is alive"
+# only means that nothing was said for a few seconds.
 #
 # Not here: pai-voice, pai-eyes, pai-ears, pai-name, pai-stop and pai-air need a microphone, a camera, a model or a sensor,
 # and pai-tasks an agent; their pages say how. Works where Rust builds: macOS or Linux.
@@ -18,7 +21,7 @@ BRAIN="pai-act pai-attention pai-body pai-call pai-expression pai-gate pai-learn
 KIT="pai-actions pai-controls pai-memory pai-schedule pai-skills"
 BY_ITSELF="pai-search"
 
-usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
 [ $# -gt 0 ] || usage
 programs="" flags="--brain" after=""
 while [ $# -gt 0 ]; do
@@ -40,8 +43,9 @@ first=$(echo $programs | cut -d' ' -f1)
 lamp="${LAMPSIM:-$HOME/.lampsim}/${first#pai-}"    # short: a socket under the bus has a path of 103 bytes at most
 target="${CARGO_TARGET_DIR:-$os/target}"
 build="-p pai-sim -p pai-body -p pai-control -p pai-bus"
-case "$flags" in *--kit*) build="$build -p lamp-bridge" ;; esac
-for program in $programs; do build="$build -p $program"; done
+# Always the same packages: cargo picks features from the whole list, so a changing list rebuilds pai-sim each time.
+build="$build -p lamp-bridge"
+for program in $BRAIN $KIT $BY_ITSELF; do build="$build -p $program"; done
 (cd "$os" && cargo build --locked --features pai-bus/sim-paths,pai-sim/sim-paths $build)
 
 mkdir -p -m 700 "$(dirname "$lamp")" "$lamp" "$lamp/alone"

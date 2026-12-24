@@ -100,9 +100,11 @@ The model here is scripted, and by default it answers that nothing happens. To s
 
 ```sh
 os/tools/program-pages/alone.sh pai-thought pai-world -- --thought-script "$PWD/os/crates/sim/scenes/thought-step.thought.json"
-pai-sim people 0 LAMP     # wait 5 s or more
+pai-sim people 0 LAMP     # wait 90 s: pai-world must say "left" first
 pai-sim people 1 LAMP     # the arrival begins a step, with actions
 ```
+
+Steps come a few a second and most have no action. To see only the others, add `| grep -v '"actions":\[\]'` to the tap.
 
 The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-step`: a person arrives, and the step's actions reach the head, the light and the voice. It needs no key.
 

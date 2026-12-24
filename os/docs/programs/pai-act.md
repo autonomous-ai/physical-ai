@@ -91,7 +91,7 @@ pai-bus --root BUS tap act/turns     # leave this running
 pai-bus --root BUS pub act/request event '{"id":"try-1","at_us":1,"cause":null,"from":"app","action":{"kind":"body","what":"nod"}}' --type pai_msgs/ActRequest
 ```
 
-On a Mac the request should show as `given`, and the virtual lamp nods. Use a new `id` each time. With `"from":"thought"` it should show as passed over, `held`: `pai-gate` isn't running, and without it the lamp's own acts are held. On Linux `pai-act` takes requests only from the units that may send them, so use the scene there.
+On a Mac the request should show as `given`, and the virtual lamp nods. A folded lamp stands up first, so the first nod comes several seconds later. Use a new `id` each time. With `"from":"thought"` it should show as passed over, `held`: `pai-gate` isn't running, and without it the lamp's own acts are held. On Linux `pai-act` takes requests only from the units that may send them, so use the scene there.
 
 The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py act-turns`. Moves of the stream meet a turn to a caller, then a stop. It needs no key: the models are scripted.
 
