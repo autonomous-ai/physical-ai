@@ -21,6 +21,9 @@ pub struct Record {
     /// Actions left out, each as the model wrote it and why: no move of the body's, or a timer with
     /// no whole seconds. The rest of the record stands, and the model is told of these.
     pub dropped: Vec<(String, &'static str)>,
+    /// The places in `actions` of those the model marked as asked for by a person ([`ASKED`]).
+    /// Which line asked is the stream's to say, as it knows what the step was told.
+    pub asked: Vec<usize>,
 }
 
 /// Why a record was refused: a short reason for the journal, never the model's words.
@@ -68,6 +71,22 @@ fn labelled(line: &str) -> Option<(String, &str)> {
     // the lamp, and `**actions:** none` as no action, the whole record refused (tests-9674 on #12464).
     // A whole line in bold leaves its end after the value, which the talker would be handed.
     Some((label, rest.trim().trim_matches('*').trim()))
+}
+
+/// What the model writes after an act a person asked for: `- skill: dance (asked)`.
+pub const ASKED: &str = "(asked)";
+
+/// `line` without [`ASKED`] at its end, in any case, and whether it was there.
+fn marked(line: &str) -> (&str, bool) {
+    let act = line.trim_end_matches(|c: char| c.is_whitespace() || c == '*' || c == '.');
+    match act
+        .len()
+        .checked_sub(ASKED.len())
+        .and_then(|at| act.split_at_checked(at))
+    {
+        Some((act, mark)) if mark.eq_ignore_ascii_case(ASKED) => (act, true),
+        _ => (line, false),
+    }
 }
 
 fn action(line: &str) -> Result<Option<Action>, Refused> {
@@ -246,9 +265,12 @@ fn after<'a>(head: &str, text: &'a str) -> Option<&'a str> {
     start.eq_ignore_ascii_case(head).then_some(rest.trim())
 }
 
-fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
+fn push(record: &mut Record, action: Action, asked: bool) -> Result<(), Refused> {
     if record.actions.len() == MOST_ACTIONS {
         return Err(Refused("more actions than a step may carry"));
+    }
+    if asked {
+        record.asked.push(record.actions.len());
     }
     record.actions.push(action);
     Ok(())
@@ -276,8 +298,10 @@ pub fn empty(text: &str) -> bool {
 /// a step speaks, its moves, its light and its feeling go in the talk's own `args` (`moves`,
 /// `light`, `feeling`), and no longer as acts of their own, so nothing plays twice and `pai-talk`
 /// has the last say. What the talker has no mark for, a light's `level` too, stays the step's own
-/// act, so it still plays. A step with no talk keeps its acts, and so does one whose package the
-/// contract would refuse: the talk always goes. `left` is the side a `glance` takes.
+/// act, so it still plays, and so does a move or a light a person asked for (`answers`): a mark in
+/// the lamp's words is the lamp's own idea. A step with no talk keeps its acts, and so does one
+/// whose package the contract would refuse: the talk always goes. `left` is the side a `glance`
+/// takes.
 ///
 /// Its task goes there too (`task`, contract 0.109): the talker asks before any work starts, and
 /// the person's yes comes to the talker. A step with a task and no talk asks it with one.
@@ -299,6 +323,8 @@ pub fn packaged(record: Record, left: bool) -> Record {
     // One already made the talk above is not among the acts any more.
     let mut offered = talks.is_none();
     packed.actions.retain(|act| match act.kind {
+        // Asked for by a person: an act of its own, that says so.
+        Kind::Body | Kind::Light if act.answers.is_some() => true,
         Kind::Body if moves.len() < MOVES_MOST => match body_name(&act.what, left) {
             Some(name) => {
                 moves.push(Value::from(name));
@@ -381,10 +407,11 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             continue;
         }
         if in_actions {
-            match action(line) {
-                Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => leave_out(&mut record, line, why),
+            let (act, asked) = marked(line);
+            match action(act) {
+                Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => leave_out(&mut record, act, why),
                 Err(why) => return Err(why),
-                Ok(Some(action)) => push(&mut record, action)?,
+                Ok(Some(action)) => push(&mut record, action, asked)?,
                 Ok(None) if empty(line) => {}
                 Ok(None) => return Err(Refused("a line under actions that is no action")),
             }
@@ -409,12 +436,13 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 any = true;
                 // `actions: none` (or `nothing`), or one action, on the same line.
                 if !empty(rest) {
-                    match action(rest) {
+                    let (act, asked) = marked(rest);
+                    match action(act) {
                         Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => {
-                            leave_out(&mut record, rest, why);
+                            leave_out(&mut record, act, why);
                         }
                         Err(why) => return Err(why),
-                        Ok(Some(action)) => push(&mut record, action)?,
+                        Ok(Some(action)) => push(&mut record, action, asked)?,
                         Ok(None) => return Err(Refused("a line under actions that is no action")),
                     }
                 }

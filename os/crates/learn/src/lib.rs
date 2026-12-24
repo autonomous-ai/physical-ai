@@ -113,6 +113,12 @@ impl Learn {
         if !watched(outcome) || self.watched.iter().any(|act| act.ask == outcome.ask) {
             return;
         }
+        // Nobody saw an act that never began, so nobody's line or leaving answers it: only someone
+        // who asked for it can ask again. (`pai-act` tells the ends of the lamp's own ideas too.)
+        let asked = |cause: &String| self.lines.iter().any(|line| line.id == *cause);
+        if outcome.outcome == Went::Dropped && !outcome.cause.as_ref().is_some_and(asked) {
+            return;
+        }
         let ended_us = outcome.at_us;
         let started_us = ended_us.saturating_sub(outcome.took_ms.saturating_mul(1_000));
         // A line that came before the outcome did: the cut it made, or the

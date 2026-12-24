@@ -6073,7 +6073,7 @@ Topics no group above takes.
 
 **Type** `pai_msgs/ActRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-One act a mind of the lamp asks of `pai-act`, the shared action layer (`WRITERS`: `pai-thought.service` as root, `pai-mind.service` and `pai-attention.service` as `pai`; each other sender adds its own): `id` (`<step>-<n>` for a step's act, unique across restarts), `at_us`, `cause` (the step's id, a reflex's own cause, or null), `from` (`thought`, `attention`, `expression`, `talk`, and `app` for a person's own app once one sends here: what `pai-act` ranks by), `action` (a `StepAction` as `thought/step` carries it, never an `intention`), and, for a move or a light marked in the lamp's words, `when` (`of` the speech, `mark` the phrase), which `pai-act` waits for on `voice/phrase`. `pai-act` alone reads it and says done or cut on `robot/outcome` by `id`. **Carries words**, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no skill reads it
+One act a mind of the lamp asks of `pai-act`, the shared action layer (`WRITERS`: `pai-thought.service` as root, `pai-mind.service` and `pai-attention.service` as `pai`; each other sender adds its own): `id` (`<step>-<n>` for a step's act, unique across restarts), `at_us`, `cause` (the step's id, a reflex's own cause, or null), `from` (`thought`, `attention`, `expression`, `talk`, `skill` for a step of a skill's run, and `app` for a person's own app once one sends here: what `pai-act` ranks by), `asked_by` (the line, touch or app's ask in which a person asked for it, or absent: the lamp's own idea), `action` (a `StepAction` as `thought/step` carries it, never an `intention`), and, for a move or a light marked in the lamp's words, `when` (`of` the speech, `mark` the phrase), which `pai-act` waits for on `voice/phrase`. `pai-act` alone reads it and says done or cut on `robot/outcome` by `id`. **Carries words**, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no skill reads it
 
 Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 
@@ -6082,6 +6082,7 @@ Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 | `id` | string | — | Unique across the writer's restarts: a step's act is `<step>-<n>`, `n` its place. |
 | `at_us` | integer | µs | — |
 | `cause` | string (may be absent) | — | What it is for: the step's id, or a reflex's own cause; none for an act with no cause to name (the PM's 10:46 on #12464). |
+| `asked_by` | string (may be absent) | — | The line in which a person asked for this act, or the touch or the app's ask that did. None is the lamp's own idea, as a move the talker marks in its words is (stage 1, seam 1). |
 | `from` | one of `thought`, `attention`, `expression`, `talk`, `app` | — | — |
 | `action` | object, see [`StepAction`](#type-stepaction) | — | The act, as a step's record gives it. |
 | `when` | object, see [`ActWhen`](#type-actwhen) (may be absent) | — | When it goes: as the voice begins this phrase (`voice/phrase`), for a move or a light the talker marks in its words. |

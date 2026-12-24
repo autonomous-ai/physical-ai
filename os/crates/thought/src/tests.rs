@@ -1119,6 +1119,25 @@ async fn a_talk_in_a_step_a_line_started_answers_that_line() {
     assert_eq!(step.actions[0].answers, None);
 }
 
+/// A task with no talk of its own goes as one, about the line its step was: so it waits for that
+/// line's verdict as an answer does. With no line told, the offer is the lamp's own.
+#[tokio::test]
+async fn a_task_offered_in_a_step_a_line_started_answers_that_line() {
+    let task = "thought: x\nactions:\n- task: find a pancake recipe\n";
+    for (fresh, line) in [
+        (heard("I want pancakes"), Some("line-3")),
+        (Fresh::default(), None),
+    ] {
+        let out = talk_step(task, fresh).await;
+        let [Out::Step(step, _)] = out.as_slice() else {
+            panic!("{out:?}");
+        };
+        assert_eq!(step.actions.len(), 1);
+        assert_eq!(step.actions[0].args["task"], "find a pancake recipe");
+        assert_eq!(step.actions[0].answers.as_deref(), line);
+    }
+}
+
 #[tokio::test]
 async fn a_talk_may_name_a_line_the_moment_told_and_no_other() {
     let named = "thought: x\nactions:\n- talk: answer {\"answers\": \"line-3\", \"soft\": true}\n";
@@ -3065,6 +3084,77 @@ fn every_move_the_opening_names_is_a_move() {
             "{name}"
         );
     }
+}
+
+/// An act a person asked for is marked `(asked)` by the model, whatever its kind and however it is
+/// written; the mark never reaches the act's own words.
+#[test]
+fn an_act_a_person_asked_for_is_told_from_the_lamps_own() {
+    let record = record::parse(
+        "listening: for me: dance, and time my tea\nactions:\n- skill: dance (asked)\n\
+         - timer: tea {\"seconds\": 600} (Asked).\n- body: nod\n- **light: warm (asked)**\n",
+    )
+    .unwrap();
+    assert_eq!(record.asked, [0, 1, 3]);
+    let what: Vec<&str> = record.actions.iter().map(|act| act.what.as_str()).collect();
+    assert_eq!(what, ["dance", "tea", "nod", "warm"]);
+    assert_eq!(record.actions[1].args["seconds"], 600);
+    let one = record::parse("actions: body: nod (asked)").unwrap();
+    assert_eq!((one.asked.as_slice(), one.dropped.len()), (&[0][..], 0));
+    // An act with no mark keeps its words to the last.
+    let own = record::parse("actions:\n- talk: say what he asked.\n").unwrap();
+    assert_eq!(
+        (own.asked.len(), own.actions[0].what.as_str()),
+        (0, "say what he asked.")
+    );
+}
+
+/// What a person asked for goes to `pai-act` with the line that asked, and stays an act of its own
+/// beside a talk; the lamp's own move goes with its words, and names nobody.
+#[tokio::test]
+async fn an_asked_act_names_the_line_that_asked() {
+    use crate::stream::act_requests;
+    let turn = Turn::says(&[
+        "listening: for me: he wants a nod\nactions:\n- body: nod (asked)\n\
+         - light: warm\n- skill: dance\n- talk: say yes, gladly\n",
+    ]);
+    let mut stream = Stream::new(Scripted::new(vec![turn]), "opening".into());
+    stream.poll(1_000_000, &awake(), called("nod for me"));
+    let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+    let step = outs
+        .iter()
+        .find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        })
+        .expect("a step");
+    assert_eq!(step.check(), Ok(()));
+    let acts: Vec<_> = act_requests(step, 9)
+        .into_iter()
+        .map(|act| (act.action.kind, act.asked_by, act.action.answers))
+        .collect();
+    let line = || Some("line-3".to_owned());
+    assert_eq!(
+        acts,
+        [
+            (Kind::Body, line(), None),
+            (Kind::Skill, None, None),
+            (Kind::Talk, line(), line()),
+        ]
+    );
+}
+
+/// With no line told, nobody asked: the mark alone makes no person's ask.
+#[tokio::test]
+async fn an_act_marked_asked_with_no_line_is_the_lamps_own() {
+    let turn = Turn::says(&["listening: nothing\nactions:\n- skill: dance (asked)\n"]);
+    let mut stream = Stream::new(Scripted::new(vec![turn]), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+    let Some(Out::Step(step, _)) = outs.first() else {
+        panic!("a step: {outs:?}");
+    };
+    assert_eq!(step.actions[0].answers, None);
 }
 
 /// A step that speaks hands its move, its light and its feeling over in the talk's `args`, and

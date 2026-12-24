@@ -75,7 +75,10 @@ pub fn for_a_person(unit: Option<&str>, root: bool, priority: Option<&str>) -> b
             | "pai-tasks.service"
             | "pai-setup.service",
         ) => true,
-        Some("pai-mind.service" | "pai-controls.service") => priority == Some("person"),
+        // `pai-act` carries a person's ask from the talker or the stream.
+        Some("pai-mind.service" | "pai-act.service" | "pai-controls.service") => {
+            priority == Some("person")
+        }
         Some(_) => false,
         None => root,
     }
@@ -157,9 +160,10 @@ mod tests {
                         "{scope} {unit} {operation}"
                     );
                 }
-                // The mind's setting for a line said to the lamp.
-                let mind = Some("pai-mind.service");
-                assert!(!holds(&hold, operation, mind, false, Some("person")));
+                // The mind's setting for a line said to the lamp, itself or by `pai-act`.
+                for unit in ["pai-mind.service", "pai-act.service"] {
+                    assert!(!holds(&hold, operation, Some(unit), false, Some("person")));
+                }
                 // A root shell at the lamp is a person.
                 assert!(!holds(&hold, operation, None, true, None));
             }
@@ -168,6 +172,7 @@ mod tests {
         for (unit, priority) in [
             (Some("pai-mind.service"), Some("idle")),
             (Some("pai-mind.service"), None),
+            (Some("pai-act.service"), Some("conversation")),
             (Some("pai-learn.service"), Some("person")),
             (None, Some("person")),
         ] {

@@ -1,8 +1,7 @@
 //! `memory/note` (the Dec 22 build, piece I, #12464 c7976733406): a note the
 //! stream chose to keep, handed to `pai-memory` by `pai-act`, the shared action
 //! layer and the one writer of each part's request. `pai-memory` writes it on
-//! today's page, or on the person's page when it is about them, as the stream's
-//! `note` action did before `pai-act`. The service is private: only `pai-memory`
+//! today's page, or on the person's page when it is about them. The service is private: only `pai-memory`
 //! subscribes, and the answer goes to the caller alone.
 //!
 //! The ask is `{"id", "cause", "what", "about"?}`: `id` is the act's own (the
@@ -34,6 +33,29 @@ pub struct Note {
 }
 
 impl Note {
+    /// The note a `note` action asks to be kept (`act/request`), under the act's `id` and its step's
+    /// `cause`: its `what`, with `args.text` after a colon if it has one, as one line. It is about
+    /// `args.about` when that is a person id as memory keeps them, else it is of the day. None when it
+    /// has no words.
+    pub fn of(id: &str, cause: &str, action: &crate::StepAction) -> Option<Self> {
+        let arg = |name: &str| action.args.get(name).and_then(serde_json::Value::as_str);
+        let what = action.what.trim();
+        let more = arg("text").unwrap_or("").trim();
+        let text = match (what.is_empty(), more.is_empty()) {
+            (false, false) => format!("{what}: {more}"),
+            (false, true) => what.to_owned(),
+            (true, _) => more.to_owned(),
+        };
+        Some(Self {
+            id: id.to_owned(),
+            cause: cause.to_owned(),
+            what: one_line(&text)?,
+            about: arg("about")
+                .filter(|who| crate::memory_page::person_id(who))
+                .map(str::to_owned),
+        })
+    }
+
     /// Its own sense: an id and a cause of plain characters, a note of one line
     /// of 1 to [`MOST_CHARS`] characters, and `about` one of memory's person ids.
     pub fn check(&self) -> Result<(), crate::Invalid> {
@@ -62,6 +84,37 @@ impl Note {
     }
 }
 
+/// `text` as a page's one line: breaks, controls and direction marks out, cut to [`MOST_CHARS`].
+/// None when nothing is left.
+pub fn one_line(text: &str) -> Option<String> {
+    let mut out = String::new();
+    for word in text
+        .split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|word| !word.is_empty())
+    {
+        let word: String = word.chars().filter(|c| !turns(*c)).collect();
+        if word.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(&word);
+    }
+    if out.chars().count() > MOST_CHARS {
+        out = out.chars().take(MOST_CHARS).collect();
+        out = out.trim_end().to_owned();
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// A mark that turns the direction of text, or a line or paragraph break of its own.
+pub fn turns(c: char) -> bool {
+    matches!(c, '\u{200e}' | '\u{200f}' | '\u{2028}' | '\u{2029}')
+        || ('\u{202a}'..='\u{202e}').contains(&c)
+        || ('\u{2066}'..='\u{2069}').contains(&c)
+}
+
 /// The answer.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -82,6 +135,49 @@ mod tests {
             what: "the window is open".into(),
             about: None,
         }
+    }
+
+    #[test]
+    fn a_note_action_is_one_short_line_about_someone_or_of_the_day() {
+        let of = |action: serde_json::Value| {
+            let action = serde_json::from_value(action).unwrap();
+            let note = Note::of("s-1-0", "s-1", &action)?;
+            assert_eq!(note.check(), Ok(()));
+            Some((note.about, note.what))
+        };
+        let owner = Some("owner".to_owned());
+        for (action, about, what) in [
+            (
+                serde_json::json!({"kind": "note", "what": "the window was open"}),
+                None,
+                "the window was open",
+            ),
+            (
+                serde_json::json!({"kind": "note", "what": "tea", "args": {"text": "she drinks it without sugar"}}),
+                None,
+                "tea: she drinks it without sugar",
+            ),
+            (
+                serde_json::json!({"kind": "note", "what": "", "args": {"text": "two\nlines"}}),
+                None,
+                "two lines",
+            ),
+            (
+                serde_json::json!({"kind": "note", "what": "likes tea", "args": {"about": "owner"}}),
+                owner,
+                "likes tea",
+            ),
+            (
+                serde_json::json!({"kind": "note", "what": "a bad name", "args": {"about": "../place"}}),
+                None,
+                "a bad name",
+            ),
+        ] {
+            assert_eq!(of(action), Some((about, what.to_owned())), "{what}");
+        }
+        assert_eq!(of(serde_json::json!({"kind": "note", "what": "  "})), None);
+        let long = of(serde_json::json!({"kind": "note", "what": "x".repeat(MOST_CHARS + 50)}));
+        assert_eq!(long.unwrap().1.chars().count(), MOST_CHARS);
     }
 
     #[test]

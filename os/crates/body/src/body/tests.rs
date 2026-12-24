@@ -16953,6 +16953,8 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
                 source.claim = Some(crate::moves::MoveTag {
                     ticket,
                     until_us: u64::MAX,
+                    asked_at_us: None,
+                    instead: crate::moves::Instead::Unsaid,
                 });
                 source
             })
@@ -24975,6 +24977,8 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                         source.claim = Some(crate::moves::MoveTag {
                             ticket: 1,
                             until_us: u64::MAX,
+                            asked_at_us: None,
+                            instead: crate::moves::Instead::Unsaid,
                         });
                         source
                     })
