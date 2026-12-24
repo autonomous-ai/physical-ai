@@ -5485,14 +5485,15 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
         .max()
         .unwrap();
     assert!((2_083..=2_165).contains(&base), "{base}");
-    // It breathes through the turn: no half second of it keeps the arm still.
+    // The arm keeps still under a move of the head alone (`crate::breath`), and
+    // breathes on once the look, 1.7 s long, is over.
     let still = steps
         .iter()
-        .filter(|step| (15.0..18.0).contains(&step.0.as_secs_f32()))
+        .filter(|step| (17.2..19.0).contains(&step.0.as_secs_f32()))
         .collect::<Vec<_>>()
         .windows(50)
         .any(|steps| steps.iter().all(|step| step.1 == steps[0].1));
-    assert!(!still, "the breath stopped for the arrival");
+    assert!(!still, "the breath did not go on after the look");
 }
 
 /// Someone sits still, 137 counts round, from `there` on, and a look at them is
