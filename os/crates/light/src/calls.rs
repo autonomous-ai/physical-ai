@@ -46,8 +46,12 @@ struct Waiting {
 pub struct Calls {
     bus: Bus,
     server: Server,
-    /// Wakes the loop as the ring says its light; what it says is read anew.
+    /// Wakes the loop as the ring says its light.
     state: Subscriber,
+    /// The newest light the ring said, as it reached here: the bus stores a
+    /// value only after it has sent it, so on waking the stored one is still
+    /// the one before.
+    newest: Option<Message>,
     wanted: Publisher,
     outcomes: Outcomes,
     waiting: Option<Waiting>,
@@ -77,6 +81,7 @@ impl Calls {
             bus: bus.clone(),
             server,
             state: bus.subscribe_typed(STATE, SOURCE, Light::TYPE)?,
+            newest: None,
             wanted: bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), SOURCE)?,
             outcomes: match scene {
                 Some(scene) => Outcomes::on_scene(bus, scene)?,
@@ -109,7 +114,9 @@ impl Calls {
     /// up, and take the next, at `now_us`. True when a light was asked for: it
     /// is on `light/command`, to be settled at once.
     pub fn look(&mut self, now_us: u64) -> bool {
-        while let Ok(Some(_)) = self.state.recv(Duration::ZERO) {}
+        while let Ok(Some(said)) = self.state.recv(Duration::ZERO) {
+            self.newest = Some(said);
+        }
         if let Some(waiting) = self.waiting.take() {
             let outcome = if self.shown().as_ref() == Some(&waiting.wanted) {
                 Outcome::Done(waiting.said)
@@ -160,17 +167,19 @@ impl Calls {
 
     /// The light the ring says it shows, while it says it.
     fn shown(&self) -> Option<Light> {
-        light_in(self.bus.latest(STATE))
-            .filter(|(_, expired)| !expired)
-            .map(|(light, _)| light)
+        self.newest
+            .as_ref()
+            .filter(|said| !said.header.expired_by(&self.bus.now()))
+            .and_then(light_in)
     }
 
     /// Whether something is drawn over the person's light. The newest drawn
     /// counts whatever its age: during a turn the ring draws the turn's faces
     /// and says nothing of its light.
     fn covered(&self) -> bool {
-        match (light_in(self.bus.latest(DRAWN)), self.shown()) {
-            (Some((drawn, _)), Some(shown)) => drawn != shown,
+        let drawn = self.bus.latest(DRAWN).ok().flatten();
+        match (drawn.as_ref().and_then(light_in), self.shown()) {
+            (Some(drawn), Some(shown)) => drawn != shown,
             _ => false,
         }
     }
@@ -219,13 +228,11 @@ fn since(from_us: u64, now_us: u64) -> Duration {
     Duration::from_micros(now_us.saturating_sub(from_us))
 }
 
-/// A light there is, in the newest message of a topic, and whether its life is
-/// over.
-fn light_in(latest: io::Result<Option<Message>>) -> Option<(Light, bool)> {
-    let message = latest.ok()??;
+/// The light a message says, if there is such a light.
+fn light_in(message: &Message) -> Option<Light> {
     let light = message.parse::<Light>().ok()?;
     light.check().ok()?;
-    Some((light, message.expired))
+    Some(light)
 }
 
 #[cfg(test)]

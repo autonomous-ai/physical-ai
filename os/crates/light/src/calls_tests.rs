@@ -132,6 +132,34 @@ fn done_is_answered_once_the_ring_shows_it_and_the_loop_never_waits() {
     );
 }
 
+/// The ring's word is enough by itself. The bus stores a value a moment after it
+/// has sent it, so the look the word wakes finds the light before it stored:
+/// the answer doesn't wait for the next look, and the next step goes on from
+/// the new light.
+#[test]
+fn the_rings_word_is_taken_before_the_bus_has_stored_it() {
+    let mut rig = Rig::new();
+    rig.ring.publish_json(1, &light("pink", 2)).unwrap();
+    let first = rig.ask("ask-1", "light_brighter", json!({}));
+    rig.until(|_, asked| asked.then_some(()));
+    let stored = rig.bus.root().join(STATE).join("latest");
+    let before = std::fs::read(&stored).unwrap();
+    rig.ring.publish_json(2, &light("pink", 3)).unwrap();
+    std::fs::write(&stored, before).unwrap();
+    let kept: Light = rig.bus.latest(STATE).unwrap().unwrap().parse().unwrap();
+    assert_eq!(kept, light("pink", 2), "stored as before the word");
+
+    rig.calls.look(pai_bus::monotonic_us());
+    let told = first.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert_eq!(
+        told["result"]["result"],
+        "My light is a step brighter, at level 3 of 5."
+    );
+    let _second = rig.ask("ask-2", "light_brighter", json!({}));
+    rig.until(|_, asked| asked.then_some(()));
+    assert_eq!(rig.wanted(), light("pink", 4));
+}
+
 /// Two steps asked at once are two steps: the second is worked out from the
 /// light the first left.
 #[test]
