@@ -1076,6 +1076,12 @@ pub struct Asked {
     pub seen: Option<Seen>,
     /// How long ago the picture `seen` is from was taken, if that is known.
     pub seen_age: Option<Duration>,
+    /// The face in `seen` is there, but the head isn't to follow it: the stream
+    /// attends to something else (`body/gaze_command`'s `let_go`). It still keeps
+    /// the lamp up, answers a call and is there for a look.
+    pub let_go: bool,
+    /// The thing the stream attends to, to look at (contract 0.134).
+    pub thing: Option<crate::targets::Thing>,
     pub gesture: Option<&'static Clip>,
     /// What the part that plans what the lamp shows asks now
     /// (`crate::expression_in`, `docs/expression.md`): encoder counts to
@@ -1180,14 +1186,10 @@ pub struct Asked {
     /// 1 for today. Only with the energy level; taken only once the
     /// lamp is settled (no gesture, the pose and the arm still).
     pub energy: u8,
-    /// Someone is at the lamp, or was within `presence_in::GRACE_S`
-    /// (`room/presence`, `crate::presence_in`, #7301). Only with
-    /// presence; taken only under [`Limits::presence`].
-    pub present: bool,
-    /// `room/presence`'s own `someone` while fresh, `None` when not known
-    /// (stale, missing, the camera closed; `presence_in::someone_in`). A
+    /// Whether someone is at the lamp, by `world/state`'s `here` (#7301), `None` when not known
+    /// (stale, missing, no `pai-world`; `presence_in::someone_in`). A
     /// fresh `false` becoming `true` is an arrival: the head turns to them
-    /// (`gaze::ARRIVAL_US`), unless kept quiet or still.
+    /// (`gaze::ARRIVAL_US`), unless kept quiet or still. Only with presence.
     pub someone: Option<bool>,
     /// The lamp keeps still for someone (`{"quiet":true}` on the mood
     /// socket, the voice's care hold, `PAI_CARE_LINE`, #7689): no shift at
@@ -1263,6 +1265,8 @@ impl Asked {
     pub const PAUSED: Asked = Asked {
         seen: Some(Seen { face: None }),
         seen_age: None,
+        let_go: false,
+        thing: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -1288,7 +1292,6 @@ impl Asked {
         lively: false,
         app: false,
         energy: 0,
-        present: false,
         someone: None,
         quiet: false,
         heard: false,
@@ -1305,6 +1308,8 @@ impl Asked {
     pub const ASLEEP: Asked = Asked {
         seen: Some(Seen { face: None }),
         seen_age: None,
+        let_go: false,
+        thing: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -1330,7 +1335,6 @@ impl Asked {
         lively: false,
         app: false,
         energy: 0,
-        present: false,
         someone: None,
         quiet: false,
         heard: false,
@@ -2073,6 +2077,9 @@ pub struct Glimpse {
     /// body last wrote them, or else as found.
     pub stands: bool,
     pub stand: f32,
+    /// It has settled into one of its postures at rest (`crate::rest`) and
+    /// still sits in it.
+    pub sits: bool,
     /// Fresh physical folded evidence, only after this step passed safety checks.
     pub unplug_safe: bool,
     /// Why this step is not folded evidence: an index into
@@ -6163,6 +6170,8 @@ pub(crate) fn run_looking(
     let asked = move || Asked {
         seen: eyes(),
         seen_age: None,
+        let_go: false,
+        thing: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -6188,7 +6197,6 @@ pub(crate) fn run_looking(
         lively: false,
         app: false,
         energy: 0,
-        present: false,
         someone: None,
         quiet: false,
         heard: false,
@@ -7921,6 +7929,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut face_target = crate::gaze::FaceTarget::default();
     // A look at the face was asked, and has not begun to play.
     let mut face_look_waits = false;
+    // The look at a thing the head was last sent on.
+    let mut thing_looked: Option<u32> = None;
     let mut look = [0.0f32; 2];
     // The gaze's look on the last step: a change wakes the head.
     let mut gaze_look_was = [0.0f32; 2];
@@ -7928,7 +7938,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // hold has stopped it where the head was (`Asked::held_still`).
     let mut gaze_look_from = [0.0f32; 2];
     let mut look_stopped = false;
-    // `room/presence`'s `someone` on the last step, for an arrival: a fresh
+    // `world/state`'s `here` on the last step, for an arrival: a fresh
     // false becoming true.
     let mut someone_was: Option<bool> = None;
     // The lease holder's look as last taken, to wake the head only when it
@@ -8365,20 +8375,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // a sway or a wander apart, when the picture's age says which pose it
         // was taken from.
         let mut placed = false;
-        if let (Some(seen), Some(age), Some(lens)) = (asked_now.seen, asked_now.seen_age, looking) {
-            let goal = [
-                wanted_of[2] - passing[2],
-                f32::from(arm_written[0]),
-                f32::from(arm_written[1]),
-                wanted_of[1] - passing[1],
-                wanted_of[0] - passing[0],
-            ];
-            if let Some(seen) = poses.place(seen, age, now, goal, lens) {
-                asked_now.seen = Some(seen);
-                placed = true;
-            }
+        let goal = [
+            wanted_of[2] - passing[2],
+            f32::from(arm_written[0]),
+            f32::from(arm_written[1]),
+            wanted_of[1] - passing[1],
+            wanted_of[0] - passing[0],
+        ];
+        if let (Some(seen), Some(age), Some(lens)) = (asked_now.seen, asked_now.seen_age, looking)
+            && let Some(seen) = poses.place(seen, age, now, goal, lens)
+        {
+            asked_now.seen = Some(seen);
+            placed = true;
         }
         face_target.observe(now, asked_now.seen, looking, look);
+        if asked_now.seen.is_some()
+            && let Some(gaze) = gaze.as_mut()
+        {
+            gaze.let_go(asked_now.let_go);
+        }
         // A whole-arm look (`aim_run`, contract 0.71): its marker swapped for the move made from
         // the pose the lamp is in, held to the reach it has now: the base inside the body's own
         // span around home, the head inside its bounds, the arm inside its window, none farther
@@ -8412,6 +8427,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }) && let Some(gaze) = gaze.as_mut()
         {
             gaze.look_away();
+        }
+        // A folded lamp has no way of sitting to change, and it doesn't stand up for one.
+        if stand <= 0.0
+            && let Some(clip) = asked_now
+                .gesture
+                .take_if(|clip| std::ptr::eq(*clip, &clips::SHIFT))
+        {
+            gesture_fates.push_told(
+                (clip.name, crate::moves::FOLDED),
+                Told {
+                    source: asked_source.take(),
+                    by: None,
+                },
+            );
         }
         if asked_now
             .gesture
@@ -8756,7 +8785,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         };
         // Talk, a call, or someone arriving (#7301): the lively minutes and
         // the quiet ones count from the last of them.
-        let present = limits.presence && asked_now.present;
+        let present = limits.presence && asked_now.someone == Some(true);
         if mood != Mood::Resting || (present && !was_present) {
             stirred_at = Some(now);
         }
@@ -11123,7 +11152,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // the arm (a hold lasts only while what is wanted of the arm does not change), a read missed, an app's own move, or stillness asked. Never lower
         // than a head held far down has room for.
         if let Some(up) = standing.filter(|_| !slumped && !arm_rests) {
-            let shifts = playing.is_none_or(|(clip, _)| idle::is_move(clip));
+            // A shift asked for is the posture's own: it leaves the one it is in as the shift begins.
+            let asked_shift = playing.filter(|(clip, _)| std::ptr::eq(*clip, &clips::SHIFT));
+            if asked_shift.is_some_and(|(_, since)| since == now) {
+                rest.leave();
+            }
+            let shifts =
+                playing.is_none_or(|(clip, _)| idle::is_move(clip)) || asked_shift.is_some();
             let may = limits.rest_glance
                 && upright
                 && !asked_now.held
@@ -11162,8 +11197,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
                 // Its posture is its own while nothing has hold of it. A
                 // feeling, a move of the arm or an app takes it out, and it
-                // settles into another once that is over. A talk and a move
-                // of the head alone leave it as it sits.
+                // settles into another once that is over. So does a shift
+                // asked for. A talk and a move of the head alone leave it as
+                // it sits.
                 match look.map(|asked| asked.rest) {
                     None | Some(None) => rest.step(None, step),
                     Some(energy) if shifts && mood == Mood::Resting => rest.step(energy, step),
@@ -11315,7 +11351,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             None
         };
         // Someone arriving (the Dec 22 design's first second, the same rule
-        // as Expression's light): `room/presence`'s `someone` from a fresh
+        // as Expression's light): `world/state`'s `here` from a fresh
         // false to true. Not known is no arrival. The head turns to them only
         // at rest (`gaze::ARRIVAL_US`), and never while the voice's care hold
         // keeps the lamp quiet or Expression keeps it still for someone
@@ -11367,7 +11403,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // A look at the face begins: the turn is measured now and not
                 // as it was asked. The lamp may have risen in between, or the
                 // gate held it, and the gaze turned part of the way itself. A
-                // face the head is already on turns nothing.
+                // face the head is already on turns nothing, and that look is
+                // done as it begins: held for its whole length, each new id of
+                // one person's face kept every other move waiting (36 s of
+                // looks in 30 s, tests-9674 on #12831).
                 if face_look_waits
                     && playing.is_some_and(|(clip, _)| std::ptr::eq(clip, &clips::FACE_LOOK))
                 {
@@ -11379,7 +11418,50 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         })
                     {
                         gaze.look_to(turn);
+                    } else if let Some((clip, from)) = playing.as_mut() {
+                        *from = now.saturating_sub(Duration::from_micros(clip.duration_us()));
                     }
+                }
+                let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);
+                if !awake_now {
+                    thing_looked = None;
+                } else if asked_now.seen.is_some() {
+                    gaze.still_at_thing(asked_now.thing.is_some(), now_us);
+                    if asked_now.thing.is_none() {
+                        thing_looked = None;
+                    }
+                }
+                // A thing the stream attends to: turned to once, from where the
+                // head pointed as its picture was taken, however often it is
+                // said. One in a picture older than the poses kept isn't.
+                if awake_now
+                    && let (Some(thing), Some(lens)) = (asked_now.thing, looking)
+                    && thing_looked != Some(thing.look)
+                    && let Some(there) = poses.place(
+                        Seen {
+                            face: Some(crate::gaze::Sight {
+                                x: thing.x,
+                                y: thing.y,
+                                size: 0.0,
+                                turned: 0.0,
+                            }),
+                        },
+                        thing.age,
+                        now,
+                        goal,
+                        lens,
+                    )
+                    && let Some(there) = there.face
+                {
+                    thing_looked = Some(thing.look);
+                    // One the head is already on turns nothing, as a face:
+                    // the stream may place it anew at every step.
+                    let turn = [there.x * lens.turn[0], there.y * lens.turn[1]];
+                    let on_it = turn
+                        .iter()
+                        .zip(ALREADY_LOOKING)
+                        .all(|(turn, near)| turn.abs() <= near);
+                    gaze.look_at_thing(if on_it { [0.0; 2] } else { turn }, now_us);
                 }
                 look = gaze.step_placed(
                     seen,
@@ -12544,6 +12626,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             stands: standing.is_some(),
             stand_ask: report.stand_ask,
             stand,
+            sits: rest.posture().is_some(),
             arm_goals: arm_written,
             arm_led,
             arm_positions: ARM.map(|joint| samples[joint.index()].position),
@@ -13733,6 +13816,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // replay the old gesture's offsets on the lamp just taken up.
             (easing_out, yielding, gesture_moved) = (None, false, [0.0; 5]);
             (face_target, face_look_waits) = (crate::gaze::FaceTarget::default(), false);
+            thing_looked = None;
             (gaze, look, faces_running) = (looking.map(Gaze::new), [0.0; 2], 0);
             (heard, awake_until) = (None, None);
             started = bus.runtime.now();

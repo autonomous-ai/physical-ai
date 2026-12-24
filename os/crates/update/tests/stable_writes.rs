@@ -297,7 +297,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("3ed73b6daaeacda84d5b624c01ee50bf2fb48025f08f2c8ab933e026ac045754")
         }
         "product/pai-attention.service" => {
-            Some("3f51d58a6e3393767d3f509092b4c8b676c998ade721c194d6bcb71744d17353")
+            Some("6c58111185b27307761ab1027ff0d527910c8d68b117d2e2b108b65b0604411c")
         }
         "product/pai-light.service" => {
             Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
@@ -821,9 +821,9 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     (
         "product/pai-body.service",
-        "at most 15 quiet minutes and never with a warm arm; its\n\
+        "# Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its\n\
          # shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).\n",
-        "at most 15 quiet minutes and never with a warm arm\n\
+        "# Someone at the lamp (world/state) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm\n\
          # (#7301, body.md).\n\
          # --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and\n\
          # it moves when something makes it move.\n",

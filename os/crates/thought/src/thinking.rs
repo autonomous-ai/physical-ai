@@ -28,6 +28,11 @@ impl Thinking {
         self.unanswered = !answered;
     }
 
+    /// Whether it can think now.
+    pub fn thinks(&self, known: Known) -> bool {
+        self.why(known).is_none()
+    }
+
     fn why(&self, known: Known) -> Option<&'static str> {
         if !known.model {
             Some(ThoughtNow::NO_MODEL)

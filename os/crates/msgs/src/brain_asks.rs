@@ -11,8 +11,8 @@
 //! `person`, its source and until when on which clock. The actor that takes
 //! it ends it with exactly one `robot/outcome` whose `ask` is that id.
 use crate::brain_v3::{
-    Called, Fact, Opening, PersonSlot, check_code, check_facts, check_id, check_name, check_skill,
-    is_code,
+    Called, Fact, Opening, PersonSlot, check_code, check_face, check_facts, check_id, check_name,
+    check_skill, is_code,
 };
 use crate::{Claim, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
@@ -69,6 +69,9 @@ pub struct MindHearRequest {
     pub words: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
+    /// The eyes' own id of the face `who` is, as `hearing/line`'s `face` (contract 0.140).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<String>,
     pub called: Called,
     pub start_us: u64,
     /// The mind's answer that was cut last, and how much of it was heard, so
@@ -98,6 +101,9 @@ pub struct EarlierLine {
     pub words: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
+    /// As [`MindHearRequest::face`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<String>,
     pub called: Called,
     pub start_us: u64,
     /// As [`MindHearRequest::early`].
@@ -115,6 +121,7 @@ impl EarlierLine {
             ));
         }
         self.called.check()?;
+        check_face(self.face.as_deref(), self.who)?;
         if self.start_us == 0 {
             return invalid("earlier.start_us is 0".into());
         }
@@ -160,6 +167,7 @@ impl MindHearRequest {
             return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
         }
         self.called.check()?;
+        check_face(self.face.as_deref(), self.who)?;
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
         }
@@ -647,6 +655,8 @@ impl BodyMoveRequest {
     pub const STAND: &str = "stand";
     /// Down to the folded pose.
     pub const FOLD: &str = "fold";
+    /// Out of the way it sits at rest, and into another (contract 0.148).
+    pub const SHIFT: &str = "shift";
     /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
     /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
@@ -656,10 +666,12 @@ impl BodyMoveRequest {
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
     /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
-    /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it.
-    pub const NAMED: [&str; 45] = [
+    /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
+    /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
+    pub const NAMED: [&str; 46] = [
         Self::STAND,
         Self::FOLD,
+        Self::SHIFT,
         "nod",
         "headshake",
         "look_left",

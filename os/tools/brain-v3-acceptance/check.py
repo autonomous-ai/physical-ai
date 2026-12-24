@@ -39,7 +39,7 @@ HELLO_SKILL = "welcome-back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
-           "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
+           "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "repeat-focus", "repeat-quiet", "repeat-long", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -2711,6 +2711,110 @@ def scene_thought_look_stays(messages, report, args, requests):
     if report.check(abs(out) >= LOOK_STAYS_COUNTS, "look-turned", f"the look turned the head {out:.0f} counts"):
         report.check(stays * out > 0 and abs(stays) >= LOOK_STAYS_COUNTS, "look-stays",
                      f"2 to 4 s after the look the head is {stays:.0f} counts from where it was (the look went {out:.0f})")
+
+
+LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after talk, then goes back: judged once it has
+CALLED_BACK_US = 5_000_000               # and is turned to him again this long after his call
+
+
+def scene_thought_lets_go(messages, report, args, requests):
+    """While the stream attends to a thing, the head no longer follows him, though every aim still says he is there; his call
+    brings it back. By receipt: joints are on the host's clock."""
+    things = [m for m in on(messages, "thought/attends") if m.payload.get("to") == "thing"]
+    if not need(report, things, "attends", "`thought/attends` to a thing"):
+        return
+    since = things[0].recv_us
+    calls = [m for m in on(messages, "call/verdict") if m.payload.get("kind") == "start" and m.recv_us > since]
+    if not need(report, calls, "called", "`call/verdict` kind start after it"):
+        return
+    call = calls[0].recv_us
+    # From the first word on he may be looked at already, before the call is judged.
+    lines = [m.recv_us for m in on(messages, "hearing/turn") if since + LETS_GO_US[0] < m.recv_us < call]
+    spoke = min(lines, default=call)
+    aims = [m for m in on(messages, "body/gaze_command") if m.source == "attention"]
+    held = [m for m in aims if since + 1_000_000 < m.recv_us < spoke and m.payload.get("face")]
+    following = [m for m in held if m.payload.get("let_go") is not True]
+    report.check(bool(held) and not following, "aims-let-go", f"all {len(held)} aims at him say `let_go`" if held and not following
+                 else f"{len(following)} of {len(held)} aims at him have the head follow ({ns(following)})" if held
+                 else "no aim says he is there while the stream attends to the thing")
+    back = [m for m in aims if call + 1_000_000 < m.recv_us <= call + CALLED_BACK_US and m.payload.get("face")]
+    kept = [m for m in back if m.payload.get("let_go") is True]
+    report.check(bool(back) and not kept, "aims-back", f"called, {len(back)} aims have the head follow him again" if back and not kept
+                 else f"called, {len(kept)} of {len(back)} aims still let go of him")
+    yaws = []
+    for m in sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us):
+        now, yaw = m.payload.get("position") or [], head_joints(m.payload)[0]
+        if len(now) > yaw:
+            yaws.append((m.recv_us, now[yaw] * COUNTS_A_RADIAN))
+
+    def between(start, end):
+        found = sorted(y for at, y in yaws if start <= at <= end)
+        return found[len(found) // 2] if found else None
+    front = yaws[0][1] if yaws else None
+    on_him = between(since - 2_000_000, since)
+    let_go = between(since + LETS_GO_US[0], min(since + LETS_GO_US[1], spoke))
+    called = between(call + CALLED_BACK_US - 1_000_000, call + CALLED_BACK_US)
+    if not report.check(None not in (front, on_him, let_go, called), "yaw-known",
+                        "`body/joint_states` before the thing, during it and after his call"):
+        return
+    if not report.check(abs(on_him - front) >= LOOK_STAYS_COUNTS, "followed-first", f"on him first, the head was {on_him - front:.0f} "
+                        "counts round"):
+        return
+    report.check(abs(let_go - front) < LOOK_STAYS_COUNTS, "head-lets-go", f"while it attends to the thing the head is "
+                 f"{let_go - front:.0f} counts round, from {on_him - front:.0f}")
+    report.check((called - front) * (on_him - front) > 0 and abs(called - front) >= LOOK_STAYS_COUNTS, "head-back",
+                 f"{CALLED_BACK_US // 1_000_000} s after his call the head is {called - front:.0f} counts round")
+
+
+THING_AT_US = (3_000_000, 6_000_000)     # the head is at the thing this long after its place is known,
+THING_STAYS_US = (17_000_000, 20_000_000)   # and still there after two more steps have asked again where it is
+
+
+def scene_thought_finds_thing(messages, report, args, requests):
+    """A step names a thing, a question of its own finds it, and the head goes there from him and stays, though each step asks
+    again where it is. By receipt: joints are on the host's clock."""
+    things = [m for m in on(messages, "thought/attends") if m.payload.get("to") == "thing"]
+    if not need(report, things, "attends", "`thought/attends` to a thing"):
+        return
+    placed = [m for m in things if m.payload.get("at")]
+    if not need(report, placed, "found", "`thought/attends` with where the thing is"):
+        return
+    said = [m for m in steps(messages) if (m.payload.get("attends") or {}).get("to") == "thing"]
+    report.check(all(m.payload.get("seen_at_us") for m in placed), "with-its-picture", f"each of {len(placed)} place(s) has its picture's time")
+    looks = {(m.payload.get("thing") or {}).get("look") for m in on(messages, "body/gaze_command") if m.payload.get("thing")}
+    report.check(len(looks) >= 2, "asked-again", f"{len(looks)} place(s) went to the body over {len(said)} step(s) that had the thing")
+
+    def words(request):
+        last = ((request.get("body", request).get("messages") or [{}])[-1]).get("content")
+        return " ".join(p.get("text", "") for p in last if isinstance(p, dict)) if isinstance(last, list) else str(last)
+    where = [r for r in args.thought_requests or [] if words(r).startswith("Where is ")]
+    alone = [r for r in where if has_picture(r) and len(r.get("body", r)["messages"]) == 1]
+    report.check(bool(where) and len(alone) == len(where), "asked-alone",
+                 f"{len(alone)} of {len(where)} question(s) of where it is go with a picture and nothing of the conversation")
+    since, found = things[0].recv_us, placed[0].recv_us
+    yaws = []
+    for m in sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us):
+        now, yaw = m.payload.get("position") or [], head_joints(m.payload)[0]
+        if len(now) > yaw:
+            yaws.append((m.recv_us, now[yaw] * COUNTS_A_RADIAN))
+
+    def between(start, end):
+        turns = sorted(y for at, y in yaws if start <= at <= end)
+        return turns[len(turns) // 2] if turns else None
+    front = yaws[0][1] if yaws else None
+    on_him = between(since - 2_000_000, since)
+    there, later = (between(found + a, found + b) for a, b in (THING_AT_US, THING_STAYS_US))
+    if not report.check(None not in (front, on_him, there, later), "yaw-known",
+                        "`body/joint_states` before the thing and at it, twice"):
+        return
+    if not report.check(abs(on_him - front) >= LOOK_STAYS_COUNTS, "followed-first", f"on him first, the head was {on_him - front:.0f} "
+                        "counts round"):
+        return
+    # He is on one side of the picture and the thing on the other, so the head goes back past where it was for him.
+    way = math.copysign(1, on_him - front)
+    report.check((on_him - there) * way >= LOOK_STAYS_COUNTS and (front - there) * way >= LOOK_STAYS_COUNTS, "head-at-thing",
+                 f"from {on_him - front:.0f} counts round on him the head goes to {there - front:.0f}, on the thing's side")
+    report.check(abs(later - there) < LOOK_STAYS_COUNTS, "head-stays", f"after more steps it is {later - there:.0f} counts from there")
 
 
 # Each look alone: the joint it turns (yaw 0, pitch 1 of `head_joints`), the way it goes, and at least how far, half of

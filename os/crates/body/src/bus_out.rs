@@ -1285,6 +1285,7 @@ mod tests {
             stalls: [0; 5],
             stands: true,
             stand: 1.0,
+            sits: false,
             // Shoulder, elbow.
             arm_goals: [2_657, 2_602],
             arm_led: [0.0; 2],
