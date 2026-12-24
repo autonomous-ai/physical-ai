@@ -38,8 +38,8 @@
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
-    CallKind, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateHold, GateScope,
-    GateSenses, GateStop, MoodState, StopBy, TouchEvent,
+    CallKind, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateAskStopRequest, GateHold,
+    GateScope, GateSenses, GateStop, MoodState, StopBy, TouchEvent,
 };
 
 pub mod mute;
@@ -97,6 +97,11 @@ pub struct Gate {
     stop: Option<GateStop>,
     /// Someone has spoken to the lamp, or touched it, since that stop.
     called_since: bool,
+    /// The newest line said to the lamp that asked for no stop, and when: a
+    /// stop a model finds in an earlier line comes after it.
+    last_called: Option<(String, u64)>,
+    /// When a hand last came to the lamp.
+    last_touch: Option<u64>,
     /// The newest press the controls read as a stop, by its session and
     /// sequence: `None` until the controls are first read. The press kept
     /// in the first reading is an old one, never acted on.
@@ -188,15 +193,17 @@ impl Gate {
     /// the stop, so it ends no hold. A computer's line has no other verdict.
     fn called(&mut self, verdict: &CallVerdict, now_us: u64) {
         let fresh = now_us.saturating_sub(verdict.at_us) < GateStop::FRESH.as_micros() as u64;
-        if let Some(stop) = &self.stop
-            && fresh
+        if fresh
             && verdict.called.open
             && (!verdict.settled || verdict.called.why == Some(CalledWhy::Computer))
             && !verdict.unsure
             && matches!(verdict.kind, None | Some(CallKind::Start))
-            && verdict.at_us > stop.at_us
         {
-            self.called_since = true;
+            self.last_called = Some((verdict.line.clone(), verdict.at_us));
+            self.called_since |= self
+                .stop
+                .as_ref()
+                .is_some_and(|stop| verdict.at_us > stop.said());
         }
     }
 
@@ -205,12 +212,12 @@ impl Gate {
     /// it never does.
     pub fn touched(&mut self, touch: &TouchEvent, now_us: u64) {
         let fresh = now_us.saturating_sub(touch.observed_us) < GateStop::FRESH.as_micros() as u64;
-        if let Some(stop) = &self.stop
-            && fresh
-            && touch.enabled
-            && touch.began_us > stop.at_us
-        {
-            self.called_since = true;
+        if fresh && touch.enabled {
+            self.last_touch = self.last_touch.max(Some(touch.began_us));
+            self.called_since |= self
+                .stop
+                .as_ref()
+                .is_some_and(|stop| touch.began_us > stop.said());
         }
     }
 
@@ -240,10 +247,40 @@ impl Gate {
             id,
             by,
             at_us: now_us,
+            said_us: Some(now_us),
         };
         self.stop = Some(stop.clone());
         self.called_since = false;
         stop
+    }
+
+    /// The model that answered a line found it a stop (`gate/ask_stop`,
+    /// contract 0.122), read at `now_us`: the stop to say on `gate/stop`, or
+    /// none when one asked no earlier has ended all this one would, so an ask
+    /// repeated stops nothing twice. Who was called, or touched the lamp,
+    /// since the line has ended the quiet after it already.
+    pub fn ask_stop(&mut self, ask: &GateAskStopRequest, now_us: u64) -> Option<GateStop> {
+        if self
+            .stop
+            .as_ref()
+            .is_some_and(|stop| stop.said() >= ask.said_us)
+        {
+            return None;
+        }
+        let stop = GateStop {
+            id: ask.line.clone(),
+            by: StopBy::Said,
+            at_us: now_us,
+            said_us: Some(ask.said_us),
+        };
+        self.called_since = self
+            .last_called
+            .as_ref()
+            .is_some_and(|(line, at_us)| *line != ask.line && *at_us > ask.said_us)
+            || self.last_touch.is_some_and(|began| began > ask.said_us);
+        self.stopped_line = Some(ask.line.clone());
+        self.stop = Some(stop.clone());
+        Some(stop)
     }
 
     /// A person's mute, as kept ([`mute::load`]) or as just asked: it shuts
@@ -310,7 +347,7 @@ impl Gate {
     pub fn hold(&self, now_us: u64) -> GateHold {
         if let Some(stop) = &self.stop
             && (!self.called_since
-                || now_us.saturating_sub(stop.at_us) < GateStop::HOLDS.as_micros() as u64)
+                || now_us.saturating_sub(stop.said()) < GateStop::HOLDS.as_micros() as u64)
         {
             return GateHold {
                 scopes: vec![GateScope::All.as_str().to_owned()],

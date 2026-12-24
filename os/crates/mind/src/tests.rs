@@ -5820,6 +5820,8 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
         kind: Some(kind),
         unsure: false,
         settled: false,
+        over: Vec::new(),
+        stop_sound: false,
     }
 }
 
@@ -5851,6 +5853,8 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         kind: Some(pai_msgs::CallKind::Pause),
         unsure: false,
         settled: false,
+        over: Vec::new(),
+        stop_sound: false,
     };
     call.publish_json(pai_bus::monotonic_us(), &verdict)
         .unwrap();

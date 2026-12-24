@@ -101,6 +101,7 @@ mod tests {
             id: id.into(),
             by: StopBy::Said,
             at_us: 7,
+            said_us: None,
         }
     }
 

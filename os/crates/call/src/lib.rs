@@ -39,8 +39,8 @@ mod asked;
 pub use asked::opens_with;
 
 use pai_msgs::{
-    CallKind, CallVerdict, Called, CalledWhy, HearingLine, OpenedBy, ThoughtListening, TurnState,
-    Voice, Went,
+    CallKind, CallVerdict, Called, CalledWhy, HearingLine, OpenedBy, OverWhat, ThoughtListening,
+    TurnState, Voice, Went,
 };
 use std::collections::VecDeque;
 
@@ -406,6 +406,8 @@ impl Call {
                     kind: None,
                     unsure: false,
                     settled: false,
+                    over: Vec::new(),
+                    stop_sound: false,
                 };
                 self.more.push(verdict);
             }
@@ -485,6 +487,8 @@ impl Call {
             kind: Some(kind),
             unsure,
             settled: false,
+            over: Vec::new(),
+            stop_sound: false,
         });
     }
 
@@ -670,6 +674,8 @@ impl Call {
                 kind,
                 unsure: line.unsure,
                 settled: false,
+                over: Vec::new(),
+                stop_sound: false,
             });
         }
         for index in 0..self.lines.len() {
@@ -811,6 +817,14 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
         _ => (none, None),
     };
     let start = (called.open && line.named).then_some(CallKind::Start);
+    // Facts for the model that answers the line, once it is over.
+    let mut over = Vec::new();
+    if settled && (line.over_words || line.in_a_pause) {
+        over.push(OverWhat::Words);
+    }
+    if settled && line.over_a_move {
+        over.push(OverWhat::Move);
+    }
     CallVerdict {
         line: line.id.clone(),
         kind: line.asked.or(start),
@@ -820,6 +834,8 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
         at_us: now_us,
         unsure: false,
         settled,
+        over,
+        stop_sound: settled && line.stop_at_us.is_some(),
     }
 }
 

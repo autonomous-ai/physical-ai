@@ -1322,3 +1322,42 @@ fn a_late_name_never_shortens_a_newer_calls_carry() {
     begun(&mut call, "l-3", 120 * S);
     assert_eq!(why(&mut call, 120 * S), Some(CalledWhy::Window));
 }
+
+/// Contract 0.122: the model that answers a line is told what the lamp was at
+/// and that the sound may have been a stop. An early verdict says neither.
+#[test]
+fn a_settled_verdict_says_what_the_line_was_over() {
+    use OverWhat::{Move, Words};
+    for (speaks, moves, heard, over) in [
+        (false, false, false, vec![]),
+        (true, false, false, vec![Words]),
+        (true, false, true, vec![Words]),
+        (false, true, true, vec![Move]),
+        (true, true, true, vec![Words, Move]),
+    ] {
+        let mut call = Call::new();
+        if speaks {
+            call.voice(Voice::Speaking, 99 * S);
+        }
+        if moves {
+            call.acting(100 * S);
+        }
+        begun(&mut call, "l-1", 100 * S);
+        if heard {
+            assert!(call.stop_heard(None, 100 * S + 400 * MS));
+        }
+        let mut verdicts = call.take(100 * S + 400 * MS);
+        // On none of the lists: a model has to read it.
+        words(&mut call, "l-1", "Be quiet.", 102 * S);
+        // The stream calls it, where nothing else does.
+        call.thought(&self::heard(true, "l-1"));
+        verdicts.extend(call.take(102 * S));
+        let settled = verdicts.pop().expect("settled last");
+        assert!(settled.settled && settled.check() == Ok(()), "{settled:?}");
+        assert_eq!((settled.over, settled.stop_sound), (over, heard));
+        for early in verdicts {
+            assert!(early.over.is_empty() && !early.stop_sound, "{early:?}");
+            assert!(!early.settled, "{early:?}");
+        }
+    }
+}

@@ -83,7 +83,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.119 | `stand` and `fold` as moves the stream can ask for, and `thought/now`, whether the lamp can think | the idle life | Quiet | the lines are read; not built | no |
 | 0.120 | `voice/phrase` tells every answer's beginning and end, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | the lines are being read | no |
 | 0.121 | `care` on `mind/hear`: a turn with words of self-harm says so, and the mind doesn't journal it | stage 1, seam 2 | Hearing | #12830 | yes |
-| 0.122 | a stop in the words is the talker's to judge: an action `stop` | stage 2 | Stop | the lines are being read | no |
+| 0.122 | a stop in the words is the model's to judge: an action `stop`, asked of `pai-gate` (`gate/ask_stop`) | stage 2 | Stop | the gate's and `pai-call`'s parts are built, nobody asks yet | no |
 | 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | the design is read | no |
 
 The next free number is 0.124: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.

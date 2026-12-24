@@ -196,6 +196,8 @@ mod tests {
                 kind,
                 unsure: false,
                 settled: false,
+                over: Vec::new(),
+                stop_sound: false,
             };
             call.publish_json(at_us, &verdict).unwrap();
         };
@@ -219,6 +221,7 @@ mod tests {
                 id: id.into(),
                 by,
                 at_us,
+                said_us: None,
             };
             gate.publish_json(at_us, &stop).unwrap();
         };

@@ -210,6 +210,8 @@ mod tests {
             kind: Some(CallKind::Pause),
             unsure: false,
             settled,
+            over: Vec::new(),
+            stop_sound: false,
         };
         let calls = Calls::default();
         calls.keep(&verdict(true));

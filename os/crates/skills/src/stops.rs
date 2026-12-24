@@ -116,6 +116,7 @@ mod tests {
             id: id.into(),
             by: StopBy::Said,
             at_us: 10_000_000,
+            said_us: None,
         };
         let mut taker = Taker::default();
         assert!(taker.take(&stop("line-1")));
@@ -169,6 +170,7 @@ mod tests {
                 id: id.into(),
                 by: StopBy::Said,
                 at_us: 7,
+                said_us: None,
             };
             out.publish_json(7, &stop).unwrap();
         };

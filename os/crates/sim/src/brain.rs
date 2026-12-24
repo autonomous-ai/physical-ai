@@ -1495,6 +1495,8 @@ mod tests {
                         kind,
                         unsure: false,
                         settled,
+                        over: Vec::new(),
+                        stop_sound: false,
                     };
                     verdict.check().unwrap();
                     if call.publish_json(at_us, &verdict).is_err() {
@@ -1529,6 +1531,8 @@ mod tests {
             kind,
             unsure: false,
             settled: true,
+            over: Vec::new(),
+            stop_sound: false,
         };
         for why in [CalledWhy::Name, CalledWhy::Window, CalledWhy::Touch] {
             assert!(is_the_minds(&verdict(Some(why), None)), "{why:?}");
