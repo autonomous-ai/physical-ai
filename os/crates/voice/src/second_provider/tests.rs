@@ -82,6 +82,8 @@ use std::sync::atomic::AtomicUsize;
 struct Script {
     /// What each line handed to the mind said was cut before it.
     cuts: Mutex<Vec<Option<(u64, u32)>>>,
+    /// Whether each was told that none of that answer was played.
+    unheard: Mutex<Vec<bool>>,
     recording: Option<Arc<Mutex<Vec<i16>>>>,
     agent_route: bool,
     listen_error: Option<net::Error>,
@@ -182,6 +184,10 @@ struct Script {
     /// Whether each of those results was final ([`Listener::said_finals`]);
     /// none told when empty.
     said_finals: Mutex<VecDeque<Vec<bool>>>,
+    /// How far each listener's results have listened ([`Listener::listened`]).
+    listened_to: Mutex<VecDeque<Vec<net::Listened>>>,
+    /// How long before each of those comes: at once if none.
+    listened_every: Option<Duration>,
     /// Each chat measured for a cut-in's prompt block
     /// ([`Services::measured`], `PAI_CUT_IN_PROMPT_LOG`): its messages' words.
     measured: Mutex<Vec<Vec<String>>>,
@@ -207,6 +213,9 @@ struct ScriptListener {
     flushed: Arc<AtomicUsize>,
     said: Vec<String>,
     said_finals: Vec<bool>,
+    listened_to: Mutex<VecDeque<net::Listened>>,
+    listened: Mutex<Option<mpsc::UnboundedSender<net::Listened>>>,
+    listened_every: Option<Duration>,
     full: Option<Arc<AtomicBool>>,
     own: Arc<AtomicUsize>,
 }
@@ -227,6 +236,21 @@ impl Listener for ScriptListener {
             let _ = finals.send((finished, 0.0));
         }
         Some(said_finals)
+    }
+    fn listened(&mut self) -> Option<mpsc::UnboundedReceiver<net::Listened>> {
+        let (results, listened) = mpsc::unbounded_channel();
+        if let Some(every) = self.listened_every {
+            let told = std::mem::take(&mut *self.listened_to.lock().unwrap());
+            tokio::spawn(async move {
+                for each in told {
+                    tokio::time::sleep(every).await;
+                    let _ = results.send(each);
+                }
+            });
+        } else {
+            *self.listened.lock().unwrap() = Some(results);
+        }
+        Some(listened)
     }
     fn flush(&self) -> net::Result<()> {
         self.flushed.fetch_add(1, Ordering::Relaxed);
@@ -252,6 +276,14 @@ impl Listener for ScriptListener {
             recording.lock().unwrap().extend_from_slice(samples);
         }
         self.samples.fetch_add(samples.len(), Ordering::Relaxed);
+        // A result comes only once the sound it is about was sent.
+        let sent = sent as f64 / f64::from(pai_audio::CAPTURE_RATE);
+        let mut waiting = self.listened_to.lock().unwrap();
+        while let Some(result) = waiting.pop_front_if(|result| result.through <= sent) {
+            if let Some(results) = &*self.listened.lock().unwrap() {
+                let _ = results.send(result);
+            }
+        }
         Ok(())
     }
     fn finish(self: Box<Self>, _request: u64) -> BoxFuture<'static, net::Result<String>> {
@@ -282,12 +314,18 @@ impl Services for Script {
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         assert!(self.agent_route);
         self.cuts.lock().unwrap().push(line.cut);
+        self.unheard.lock().unwrap().push(line.unheard);
         let words = vec![Message::user(line.words)];
         self.asked.lock().unwrap().push(words);
         let events = self.chats.lock().unwrap().pop_front().unwrap();
         let delay = self.first_event_after;
         let each = self.piece_gap;
-        stream::once(async move {
+        // Held: the agent isn't done with it, as one whose act waits.
+        let held = self.hold_chat
+            && !events
+                .iter()
+                .any(|event| matches!(event, Ok(ChatEvent::Done)));
+        let answer = stream::once(async move {
             if let Some(delay) = delay {
                 tokio::time::sleep(delay).await;
             }
@@ -298,8 +336,12 @@ impl Services for Script {
                 tokio::time::sleep(each).await;
             }
             event
-        }))
-        .boxed()
+        }));
+        if held {
+            answer.chain(stream::pending()).boxed()
+        } else {
+            answer.boxed()
+        }
     }
 
     fn agent_route(&self) -> bool {
@@ -356,6 +398,16 @@ impl Services for Script {
                     .unwrap()
                     .pop_front()
                     .unwrap_or_default(),
+                listened_every: self.listened_every,
+                listened_to: Mutex::new(
+                    self.listened_to
+                        .lock()
+                        .unwrap()
+                        .pop_front()
+                        .unwrap_or_default()
+                        .into(),
+                ),
+                listened: Mutex::default(),
                 full: (earlier > 0).then(|| self.later_queues_full.clone()),
                 own,
             }) as Box<dyn Listener>),
@@ -706,6 +758,9 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             }
             ProviderOutput::WordsEnd { unfinished, .. } => {
                 (format!("words_end:{unfinished:?}"), false)
+            }
+            ProviderOutput::AnswerReady { request, ready, .. } => {
+                (format!("answer_ready:{request}:{ready}"), false)
             }
             ProviderOutput::StepCallHeard { request } => (format!("step_call:{request}"), false),
             ProviderOutput::PersonTranscript { request, .. } => {

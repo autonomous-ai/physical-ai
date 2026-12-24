@@ -27,13 +27,13 @@ from pai import _version, client
 HERE = Path(__file__).resolve().parents[1]
 # The last published build: its version, and the digest of its files at its release. Only a release
 # commit writes this line.
-RELEASED = ("0.1.113rc8", "69420ac4569e9224")
+RELEASED = ("0.1.113rc14", "ead9f99eabefd202")
 
 
 def build_files() -> list[Path]:
     """What a build is made of: the library's own files (but _version.py, which names the build),
     its pyproject.toml and setup.py, the websockets the robot's bridge builds in beside it, and
-    Mirror's pages, which the wheel carries for pai sim."""
+    Mirror's pages, which the wheel carries for python -m pai.sim_worker."""
     found = [HERE / "pyproject.toml", HERE / "setup.py", HERE / "README.md"]
     for folder in (HERE / "src" / "pai", HERE / "vendor", HERE.parent / "scenes", HERE.parent / "apps" / "mirror" / "dist"):
         found += [

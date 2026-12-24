@@ -24,12 +24,20 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 |---|---|---|
 | `act/request` | event | `pai-attention`, `pai-mind`, `pai-thought`; not yet: `pai-expression` |
 | `body/lease` | kept | `pai-body` |
+| `body/now` | – | `pai-body` |
+| `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | `pai-call` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
 | `gate/stop` | kept | `pai-gate` |
-| `light/state` | – | – |
+| `light/show` | kept | `pai-light` |
+| `light/state` | – | `pai-voice` |
+| `mind/decision` | event | `pai-mind` |
 | `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `room/presence` | – | `pai-eyes` |
+| `thought/now` | – | `pai-thought` |
+| `voice/line` | – | `pai-voice` |
+| `voice/now` | – | `pai-voice` |
 | `voice/phrase` | event | `pai-voice` |
 | `world/state` | kept | `pai-world` |
 
@@ -37,17 +45,23 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `act/now` | – | `pai-body`, `pai-thought` |
 | `act/turns` | event | no program |
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | by the design, not seen in the code: `pai-learn` |
+| `robot/outcome` | event | `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
+
+| It answers | Asked by |
+|---|---|
+| `act/ask` | no program |
 
 | It asks | Answered by |
 |---|---|
 | `actions/call` | `pai-actions` |
 | `body/move` | `pai-body` |
-| `memory/note` (the design's; not seen in the code) | `pai-memory` |
+| `memory/note` | `pai-memory` |
 | `mind/moment` | `pai-mind` |
 | `skills/run` | `pai-skills` |
 | `tasks/prepare` (not yet) | `pai-tasks` |
@@ -60,7 +74,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 - **On a lamp:** `os/deploy/product/pai-act.service`
 - **Tests:** beside the code
 - **Run them,** from `os/`: `cargo test --locked -p pai-act`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `first-joke`, `seam-answer-waits`, `seam-asks-end`, `seam-one-giver`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-giver`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

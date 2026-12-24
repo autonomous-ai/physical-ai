@@ -28,11 +28,16 @@
 //!   speaking through the open line (`humans/faces/tracked`, by the voice's
 //!   own rule, [`crate::speaking_faces::SpeakingFaces::speakers`]) must be
 //!   one face, numbered as the world view numbers its people (nearest
-//!   first, [`slot_of`]). A line placed, or whose placement changes or is
+//!   first, [`slot_of`]), and told with the eyes' own id of it (`face`),
+//!   as the number is somebody else's once people move. A line placed, or whose placement changes or is
 //!   taken back, while it is open is said again, not final, so memory
 //!   recalls ahead of the turn (`memory/ahead`); the final line keeps the
 //!   last placement. The voice's own ask of the mind (`mind/hear`) carries
 //!   the same `who` ([`placed`]).
+//!
+//! - **Whether someone was turned to the lamp as it was said** (`faced`, on the
+//!   final line): a fact of the same looks, whoever it was
+//!   ([`pai_msgs::FacedLooks`]), so that no reader judges the line without it.
 //!
 //! - **Every line heard while awake is said**, to the lamp or not: the final
 //!   one carries what was said (`words`) and how it
@@ -79,7 +84,7 @@ struct Open {
     /// What the line was last said to be called by.
     called: Called,
     /// Who the line was last said to be placed on ([`Hearing::seen`]).
-    who: Option<PersonSlot>,
+    who: Option<Speaker>,
     /// When the person was last heard speaking in it.
     spoken_at: u64,
     /// The loudest of it over the room's quiet.
@@ -95,8 +100,16 @@ struct Waiting {
     ended_at: u64,
     /// When its ended turn says it ended.
     since_us: u64,
-    who: Option<PersonSlot>,
+    who: Option<Speaker>,
     sound: Option<HeardSound>,
+}
+
+/// Who the eyes saw saying a line: their place among the people in view, and the face itself, by
+/// the eyes' own id made a code. The place moves as people do; the id stays with the face.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Speaker {
+    pub at: PersonSlot,
+    pub face: String,
 }
 
 /// Whether what was heard has a word in it, not marks alone.
@@ -127,6 +140,8 @@ pub struct Hearing {
     shut_since: bool,
     /// The requests the engine began, newest last ([`Self::begun`]).
     begun: VecDeque<u64>,
+    /// When someone was turned to the lamp ([`Self::faces`]).
+    looks: pai_msgs::FacedLooks,
 }
 
 impl Hearing {
@@ -307,18 +322,24 @@ impl Hearing {
     }
 
     /// Who the eyes saw saying the open line so far (`None`: nobody, or
-    /// more than one face). A change is said at once, the line not final;
-    /// the same placement is said once.
-    pub fn seen(&mut self, who: Option<PersonSlot>) {
+    /// more than one face). A change is said at once, the line not final:
+    /// another place, or another face in the same place. The same is said once.
+    pub fn seen(&mut self, who: Option<Speaker>) {
         let Some(open) = &mut self.open else {
             return;
         };
         if open.who == who {
             return;
         }
-        open.who = who;
+        open.who.clone_from(&who);
         let (line, called, start_us) = (open.line.clone(), open.called, open.start_us);
         self.say_line(&line, false, called, who, start_us);
+    }
+
+    /// The eyes' look, read at `at_us`: whether someone is turned to the lamp, for the lines'
+    /// `faced`.
+    pub fn faces(&mut self, faces: &Faces, at_us: u64) {
+        self.looks.look(faces, at_us);
     }
 
     /// Its name heard (`name/heard`). Heard while a line is open (the name
@@ -347,8 +368,12 @@ impl Hearing {
             open: true,
             why: Some(why),
         };
-        let (line, called, who, start_us) =
-            (open.line.clone(), open.called, open.who, open.start_us);
+        let (line, called, who, start_us) = (
+            open.line.clone(),
+            open.called,
+            open.who.clone(),
+            open.start_us,
+        );
         self.say_line(&line, false, called, who, start_us);
     }
 
@@ -439,6 +464,7 @@ impl Hearing {
                 for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
                 over_room_db: open.over_room_db,
                 heard_by: None,
+                early: false,
             }),
         });
     }
@@ -497,9 +523,11 @@ impl Hearing {
         } else {
             OpenedBy::Person
         };
+        let (who, face) = apart(waiting.who);
         let mut sound = waiting.sound;
         if let Some(sound) = sound.as_mut() {
             sound.heard_by = heard_by;
+            sound.early = take_early(waiting.request);
         }
         let mut most = words.len().min(HearingLine::WORDS_MOST);
         while !words.is_char_boundary(most) {
@@ -511,7 +539,9 @@ impl Hearing {
             line: waiting.line,
             r#final: true,
             called,
-            who: waiting.who,
+            who,
+            face,
+            faced: self.looks.during(waiting.start_us, waiting.ended_at),
             start_us: waiting.start_us.max(1),
             words: (most > 0).then(|| words[..most].to_owned()),
             sound,
@@ -571,6 +601,8 @@ impl Hearing {
             r#final: true,
             called,
             who: None,
+            face: None,
+            faced: false,
             start_us: at_us.max(1),
             words: Some(words.to_owned()),
             sound: None,
@@ -585,14 +617,17 @@ impl Hearing {
         line: &str,
         r#final: bool,
         called: Called,
-        who: Option<PersonSlot>,
+        who: Option<Speaker>,
         start_us: u64,
     ) {
+        let (who, face) = apart(who);
         self.push(HearingLine {
             line: line.to_owned(),
             r#final,
             called,
             who,
+            face,
+            faced: false,
             start_us: start_us.max(1),
             words: None,
             sound: None,
@@ -606,6 +641,11 @@ impl Hearing {
             self.lines.push(said);
         }
     }
+}
+
+/// Who said a line, as `hearing/line` has it: `who` and `face`.
+fn apart(who: Option<Speaker>) -> (Option<PersonSlot>, Option<String>) {
+    who.map(|who| (who.at, who.face)).unzip()
 }
 
 fn not_called() -> Called {
@@ -624,7 +664,7 @@ pub fn slot_of(faces: &Faces, id: &str) -> Option<PersonSlot> {
     let mut seen: Vec<(&str, f32)> = faces
         .faces
         .iter()
-        .filter(|face| makes_a_code(&face.id))
+        .filter(|face| code_of(&face.id).is_some())
         .map(|face| (face.id.as_str(), (face.ymax - face.ymin).clamp(0.0, 1.0)))
         .collect();
     seen.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -634,25 +674,38 @@ pub fn slot_of(faces: &Faces, id: &str) -> Option<PersonSlot> {
         .and_then(|at| PersonSlot::try_from(at).ok())
 }
 
-/// Whether `pai-world` makes `id` a code and so numbers its face
+/// The code `pai-world` makes of `id`, by which it keeps and numbers its face
 /// (`contract::to_code`: trimmed, lower case, anything but a letter, digit,
 /// `_`, `-`, `:` or `.` as `_`, cut to [`pai_msgs::BRAIN_CODE_MOST`], and
-/// something left once `_` is trimmed from both ends).
-fn makes_a_code(id: &str) -> bool {
-    id.trim()
+/// `_` trimmed from both ends). None when nothing is left.
+fn code_of(id: &str) -> Option<String> {
+    let made: String = id
+        .trim()
         .chars()
         .take(pai_msgs::BRAIN_CODE_MOST)
         .map(|c| c.to_ascii_lowercase())
-        .any(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-:.".contains(c))
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() || "_-:.".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let made = made.trim_matches('_');
+    (!made.is_empty()).then(|| made.to_owned())
 }
 
-/// The one face read speaking through a line (`speakers`), as a slot of
+/// The one face read speaking through a line (`speakers`), with its place among
 /// `faces`; none when no face or more than one was.
-pub fn who_said(speakers: &[String], faces: Option<&Faces>) -> Option<PersonSlot> {
-    match (speakers, faces) {
-        ([one], Some(faces)) => slot_of(faces, one),
-        _ => None,
-    }
+pub fn who_said(speakers: &[String], faces: Option<&Faces>) -> Option<Speaker> {
+    let ([one], Some(faces)) = (speakers, faces) else {
+        return None;
+    };
+    Some(Speaker {
+        at: slot_of(faces, one)?,
+        face: code_of(one)?,
+    })
 }
 
 /// How many lines' placements [`placed`] keeps: more than wait for their words.
@@ -663,10 +716,12 @@ const PLACED_MOST: usize = 16;
 /// lines push out the one a test still waits for.
 const FINALS_MOST: usize = if cfg!(test) { 4096 } else { PLACED_MOST };
 
-/// The newest lines said, who each was placed on and when it began, for the voice's own
-/// ask of the mind ([`placed`]). Memory only, ids and slots.
-static PLACED: std::sync::Mutex<VecDeque<(String, Option<PersonSlot>, u64)>> =
-    std::sync::Mutex::new(VecDeque::new());
+/// A line said: its id, who it was placed on, when it began and whether its words are early ones.
+type Placed = (String, Option<PersonSlot>, u64, bool);
+
+/// The newest lines said, for the voice's own ask of the mind ([`placed`]). Memory only, ids and
+/// slots.
+static PLACED: std::sync::Mutex<VecDeque<Placed>> = std::sync::Mutex::new(VecDeque::new());
 
 /// Who `hearing/line` last placed the line `line` on: what the voice's ask
 /// of the mind (`mind/hear`) says of the same line. None for a line not
@@ -678,7 +733,7 @@ pub fn placed(line: &str) -> Option<PersonSlot> {
     kept.iter()
         .rev()
         .find(|(said, ..)| said == line)
-        .and_then(|(_, who, _)| *who)
+        .and_then(|(_, who, ..)| *who)
 }
 
 /// When the line `line` began, as `hearing/line` last said it.
@@ -689,7 +744,33 @@ pub fn began(line: &str) -> Option<u64> {
     kept.iter()
         .rev()
         .find(|(said, ..)| said == line)
-        .map(|(.., start_us)| *start_us)
+        .map(|(_, _, start_us, _)| *start_us)
+}
+
+/// Whether the line `line`'s words are those speech to text had while it was
+/// being said, as `hearing/line` last said it.
+pub fn is_early(line: &str) -> bool {
+    let kept = PLACED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.iter()
+        .rev()
+        .find(|(said, ..)| said == line)
+        .is_some_and(|(.., early)| *early)
+}
+
+/// `request`'s line was read again, whole: what the mind is asked is no early
+/// reading.
+pub fn read_whole(request: u64) {
+    let Some(line) = line_of(request) else {
+        return;
+    };
+    let mut kept = PLACED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for (.., early) in kept.iter_mut().filter(|(said, ..)| *said == line) {
+        *early = false;
+    }
 }
 
 /// Keeps `line`'s newest placement for [`placed`].
@@ -698,7 +779,8 @@ fn keep_placed(line: &HearingLine) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     kept.retain(|(said, ..)| *said != line.line);
-    kept.push_back((line.line.clone(), line.who, line.start_us));
+    let early = line.sound.is_some_and(|sound| sound.early);
+    kept.push_back((line.line.clone(), line.who, line.start_us, early));
     while kept.len() > PLACED_MOST {
         kept.pop_front();
     }
@@ -827,6 +909,35 @@ fn take_heard_by(request: u64) -> Option<HeardBy> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let at = kept.iter().position(|(of, _)| *of == request)?;
     kept.remove(at).map(|(_, model)| model)
+}
+
+/// The requests whose words are those speech to text had on the way, until
+/// their line is said final. Memory only.
+static EARLY: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
+
+/// `request`'s final words came back empty, and those told as its own
+/// ([`words`]) are the ones speech to text had on the way: its final line says
+/// so in `sound.early`.
+pub fn early(request: u64) {
+    let mut kept = EARLY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|of| *of != request);
+    kept.push_back(request);
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_early(request: u64) -> bool {
+    let mut kept = EARLY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(at) = kept.iter().position(|of| *of == request) else {
+        return false;
+    };
+    kept.remove(at);
+    true
 }
 
 /// The requests whose turn a paired computer opened, until their line is
@@ -971,6 +1082,8 @@ pub fn words(request: u64, text: &str) {
 
 /// The engine began `request` (`Engine::telling_each_start`).
 pub fn begun(request: u64) {
+    // Requests count from 1 again after a mute.
+    take_early(request);
     TOLD.begun(request);
 }
 
@@ -1056,6 +1169,11 @@ struct Microphones {
     generation: Option<u64>,
     /// How many of `voice/mute` had come too old to be read, so far.
     mutes_expired: u64,
+    /// The same for `voice/privacy`.
+    leases_expired: u64,
+    /// The newest leases came too old to be read, and none since: nobody
+    /// knows whether the slide is open, so they are shut.
+    lease_unread: bool,
 }
 
 /// The lease is renewed every 10 ms: none for this long, and it is shut
@@ -1092,17 +1210,23 @@ impl Microphones {
             self.mutes_expired = mute.expired();
             self.opened_us = self.opened_us.max(pai_bus::monotonic_us());
         }
+        let mut read = false;
         while let Ok(Some(message)) = lease.recv(std::time::Duration::ZERO) {
             // The lease lasts 50 ms, so one read late is still the newest
             // word on the slide: its own time says how old.
             if let Ok(value) = message.parse::<MicrophonePrivacy>() {
                 self.lease(&value, message.header.at_us);
+                read = true;
             }
         }
+        // Those passed over as too old may have said the slide is shut. One
+        // that is read tells it, by its generation too.
+        self.lease_unread = !read && (self.lease_unread || lease.expired() != self.leases_expired);
+        self.leases_expired = lease.expired();
     }
 
     fn shut(&self, now_us: u64) -> bool {
-        self.muted || self.lease_shut(now_us)
+        self.muted || self.lease_unread || self.lease_shut(now_us)
     }
 
     fn lease_shut(&self, now_us: u64) -> bool {
@@ -1269,6 +1393,7 @@ pub fn run(
                         if let Ok(faces) = message.parse::<Faces>() {
                             let frame = (message.header.boot.as_str(), message.header.seq);
                             eyes.look(std::time::Instant::now(), Some((frame, &faces)));
+                            hearing.faces(&faces, now);
                             faces_now = Some(faces);
                             faces_at = Some(std::time::Instant::now());
                         }

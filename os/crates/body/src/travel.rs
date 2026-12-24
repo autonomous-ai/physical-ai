@@ -7,6 +7,12 @@
 //! held short (the head's upward floor or window, the reach) is told apart
 //! from one a servo didn't follow (Peter-actor on #12464, c7994411350: a
 //! `look_up` held at a bound was told as a servo that failed).
+//!
+//! The pose under a move goes on moving: the breath, the face it follows. So
+//! a joint is counted as gone, or sent, only as far as it both moved and
+//! moved apart from that pose. Without that, a look cut to nothing was told
+//! as done on the breath alone (tests-9674 on #12831, c8024682340); and a
+//! head pushed against its stop parts from its pose without moving.
 use crate::{JOINT_COUNT as JOINTS, Joint};
 
 /// The least a joint is asked to travel, in counts, to say anything of the
@@ -30,8 +36,14 @@ fn wide(span: Span) -> f32 {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Travel {
     asked: [Span; JOINTS],
-    sent: [Span; JOINTS],
-    went: [Span; JOINTS],
+    sent: [[Span; 2]; JOINTS],
+    went: [[Span; 2]; JOINTS],
+}
+
+/// How far a joint moved, and how far apart from the pose under the move:
+/// the less of the two is the move's.
+fn moved(spans: [Span; 2]) -> f32 {
+    wide(spans[0]).min(wide(spans[1]))
 }
 
 /// A move that was not made: the joint it asked the most of, how far that
@@ -49,13 +61,23 @@ pub(crate) struct Short {
 
 impl Travel {
     /// One step of it: what the move lays over the pose, the goal the body
-    /// writes for each joint once its bounds are kept, and where each joint
-    /// is read.
-    pub(crate) fn step(&mut self, laid: [f32; JOINTS], sent: [u16; JOINTS], read: [u16; JOINTS]) {
+    /// writes for each joint once its bounds are kept, where each joint is
+    /// read, and the pose it is laid over.
+    pub(crate) fn step(
+        &mut self,
+        laid: [f32; JOINTS],
+        sent: [u16; JOINTS],
+        read: [u16; JOINTS],
+        pose: [f32; JOINTS],
+    ) {
         for index in 0..JOINTS {
             self.asked[index] = widened(self.asked[index], laid[index]);
-            self.sent[index] = widened(self.sent[index], f32::from(sent[index]));
-            self.went[index] = widened(self.went[index], f32::from(read[index]));
+            for (spans, at) in [
+                (&mut self.sent[index], f32::from(sent[index])),
+                (&mut self.went[index], f32::from(read[index])),
+            ] {
+                *spans = [widened(spans[0], at), widened(spans[1], at - pose[index])];
+            }
         }
     }
 
@@ -66,14 +88,14 @@ impl Travel {
         let mut most: Option<Short> = None;
         let mut bound = true;
         for (index, joint) in ORDER.into_iter().enumerate() {
-            let (went, asked) = (wide(self.went[index]), wide(self.asked[index]));
+            let (went, asked) = (moved(self.went[index]), wide(self.asked[index]));
             if asked < LEAST {
                 continue;
             }
             if went * 2.0 >= asked {
                 return None;
             }
-            let sent = wide(self.sent[index]);
+            let sent = moved(self.sent[index]);
             bound &= sent * 2.0 < asked;
             if most.is_none_or(|other| asked > other.asked) {
                 most = Some(Short {
@@ -102,12 +124,14 @@ pub(crate) const ORDER: [Joint; JOINTS] = [
 mod tests {
     use super::*;
 
+    const POSE: [f32; 5] = [1_904.0, 2_044.0, 2_015.0, 2_650.0, 2_600.0];
+
     /// Each joint's goal written as asked, as when no bound holds it.
     fn travel(asked: &[[f32; 5]], read: &[[u16; 5]]) -> Travel {
         let mut travel = Travel::default();
         for (laid, read) in asked.iter().zip(read) {
             let sent = std::array::from_fn(|index| (1_000.0 + laid[index]) as u16);
-            travel.step(*laid, sent, *read);
+            travel.step(*laid, sent, *read, POSE);
         }
         travel
     }
@@ -163,9 +187,9 @@ mod tests {
             [-20.0, 0.0, 0.0, 0.0, 0.0],
             [-40.0, 0.0, 0.0, 0.0, 0.0],
         ] {
-            held.step(laid, still, still);
+            held.step(laid, still, still, POSE);
             let pitch = (1_904.0 + laid[0]) as u16;
-            fought.step(laid, [pitch, 2_044, 2_015, 2_650, 2_600], still);
+            fought.step(laid, [pitch, 2_044, 2_015, 2_650, 2_600], still, POSE);
         }
         assert_eq!(held.short(), short(Joint::WristPitch, 0.0, 40.0, 0.0, true));
         assert_eq!(
@@ -179,6 +203,7 @@ mod tests {
                 [laid, 0.0, 0.0, 0.0, 0.0],
                 [pitch, 2_044, 2_015, 2_650, 2_600],
                 still,
+                POSE,
             );
         }
         assert!(some.short().is_some_and(|short| short.bound));
@@ -192,8 +217,39 @@ mod tests {
                 [1_904, 2_044, 2_075, 2_650, 2_600],
             ),
         ] {
-            mixed.step(laid, sent, still);
+            mixed.step(laid, sent, still, POSE);
         }
         assert!(mixed.short().is_some_and(|short| !short.bound));
+    }
+
+    /// The pose goes 30 up while a look up is held to 5 of its 40: what the
+    /// breath moved is no part of the look. A look that goes all its way over
+    /// the same pose is made, and a head pushed 40 past its stop, the pose
+    /// still, went nowhere.
+    #[test]
+    fn what_the_pose_does_under_a_move_is_not_the_moves() {
+        let play = |sent: f32, read: f32, breath: f32| {
+            let mut travel = Travel::default();
+            for step in 0..=10u8 {
+                let part = f32::from(step) / 10.0;
+                let mut pose = POSE;
+                pose[0] -= breath * part;
+                let at = |went: f32| {
+                    let mut at = POSE.map(|at| at as u16);
+                    at[0] = (pose[0] - went * part).round() as u16;
+                    at
+                };
+                let laid = [-40.0 * part, 0.0, 0.0, 0.0, 0.0];
+                travel.step(laid, at(sent), at(read), pose);
+            }
+            travel.short()
+        };
+        let cut = play(5.0, 5.0, 30.0).expect("the look was cut");
+        assert!(cut.bound, "{cut:?}");
+        assert!(cut.went <= 6.0 && cut.sent <= 6.0, "{cut:?}");
+        assert_eq!(play(40.0, 40.0, 30.0), None);
+        // The pose goes down as far as the look goes up: read where it was.
+        assert!(play(40.0, 30.0, -30.0).is_some());
+        assert!(play(40.0, 0.0, 0.0).is_some_and(|short| !short.bound));
     }
 }

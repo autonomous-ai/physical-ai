@@ -1389,6 +1389,18 @@ pub enum ProviderOutput {
         request: u64,
         unfinished: Option<crate::unfinished_words::Trailing>,
     },
+    /// The second route only: `request` is a sound still heard, with no words
+    /// so far, and the answer to the line before it can be said. The
+    /// coordinator ends the sound, and gives no newer one the turn until that
+    /// answer begins. Not `ready`: the sound had words after all, so it is a
+    /// line of its own, and the turn is free again.
+    AnswerReady {
+        request: u64,
+        ready: bool,
+        /// When the newest of its sound that speech to text has listened to
+        /// was read from the microphone. It says so again as it listens on.
+        listened_us: u64,
+    },
     TurnFailed {
         request: u64,
         stage: FailedStage,
@@ -1750,6 +1762,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::PieceOver { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::WordsEnd { request, .. }
+        | ProviderOutput::AnswerReady { request, .. }
         | ProviderOutput::StayedQuiet { request }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         };

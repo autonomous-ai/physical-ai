@@ -4,8 +4,9 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, MemoryForgot, MemoryForgotOne, MoodState, StepCause as Cause,
-    ThoughtListening, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
+    MoodState, PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
+    WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -203,6 +204,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                     why: Some(CalledWhy::Window),
                 },
                 who: None,
+                face: None,
+                faced: true,
                 start_us: now - 1_000_000,
                 words: Some("what time is it".into()),
                 sound: None,
@@ -242,8 +245,20 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         "{:?}",
         heard_at.elapsed()
     );
-    // The stand-in was asked with the call in the moment, after the history.
+    // The stand-in was asked with the call in the moment, after the opening.
     let asked = standin.asked();
+    // The line itself says that it was said by someone turned to the lamp.
+    let told = |words: &str| {
+        asked.iter().any(|asked| {
+            let messages = asked.body["messages"].as_array().unwrap();
+            messages
+                .last()
+                .and_then(|last| last["content"].as_str())
+                .is_some_and(|last| last.contains("line-7") && last.contains(words))
+        })
+    };
+    assert!(told("\"said_turned_to_you\":true"));
+    assert!(!told("\"faced\""));
     let body = asked
         .iter()
         .map(|asked| &asked.body)
@@ -257,6 +272,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .expect("the call's step was asked");
     let messages = body["messages"].as_array().unwrap();
     assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
+    // The opening, an entry at least with its record, and the moment.
     assert!(messages.len() >= 4, "{messages:?}");
     // The line itself was told in the first step to start after it came: nonstop, that may be
     // the call's or one just before it.
@@ -275,7 +291,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     // nothing from before the forget. Off Linux only: there the kernel names this test as the
     // sender, not `pai-memory.service`, so the program rightly refuses it.
     let forgets_taken = cfg!(not(target_os = "linux"));
-    // One thing forgotten first (contract 0.108): what it saw goes, the conversation doesn't.
+    // One thing forgotten first (contract 0.108): what it saw goes, and the conversation with it.
     if forgets_taken {
         assert!(
             std::fs::read_to_string(&seen_file)
@@ -298,13 +314,69 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             );
             thread::sleep(Duration::from_millis(20));
         }
-        next_step(&mut steps, &mut program);
-        next_step(&mut steps, &mut program);
-        let asked = standin.asked();
-        assert!(
-            asked.last().unwrap().body.to_string().contains("line-7"),
-            "the conversation goes on"
-        );
+        // A step asked just before the forget may still be told of: the next ones hold nothing of it.
+        let by = Instant::now() + Duration::from_secs(5);
+        while (standin.asked().last()).is_none_or(|asked| asked.body.to_string().contains("line-7"))
+        {
+            assert!(Instant::now() < by, "the conversation went on");
+            next_step(&mut steps, &mut program);
+        }
+        // The reply to a line from before it may name what was forgotten: it isn't told. The lamp's
+        // next words are.
+        let mut line = bus
+            .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+            .unwrap();
+        for (text, answers) in [
+            ("I let the party go", Some("line-7".to_owned())),
+            ("Look, a bird", None),
+        ] {
+            let said = SaidLine {
+                text: text.into(),
+                by: LineBy::Lamp,
+                source: LineSource::Reply,
+                app: None,
+                request: None,
+                cut: false,
+                scope: None,
+                ask: None,
+                own: None,
+                answers,
+            };
+            line.publish_json(monotonic_us(), &said).unwrap();
+        }
+        let told = |words: &str| {
+            let asked = standin.asked();
+            (asked.iter()).any(|asked| asked.body.to_string().contains(words))
+        };
+        let by = Instant::now() + Duration::from_secs(5);
+        while !told("Look, a bird") {
+            assert!(Instant::now() < by, "its next words were never told");
+            next_step(&mut steps, &mut program);
+        }
+        assert!(!told("I let the party go"));
+        // Memory's mark of its last forget: this day has none of its own, so it can't tell
+        // whether it was down for that one. It is let go, and the mark is kept beside it.
+        bus.publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), "memory")
+            .unwrap()
+            .publish_json(
+                monotonic_us(),
+                &MemoryPages {
+                    run: "18a".into(),
+                    pages: PageCounts::default(),
+                    forgot: "17f".into(),
+                    at_us: monotonic_us(),
+                },
+            )
+            .unwrap();
+        let by = Instant::now() + Duration::from_secs(5);
+        while std::fs::read_to_string(seen_dir.join("forgot"))
+            .ok()
+            .as_deref()
+            != Some("17f")
+        {
+            assert!(Instant::now() < by, "memory's mark isn't kept");
+            thread::sleep(Duration::from_millis(20));
+        }
     }
     let mut forgets = bus
         .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
@@ -319,6 +391,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 why: Some(CalledWhy::Window),
             },
             who: None,
+            face: None,
+            faced: false,
             start_us: now - 1_000_000,
             words: Some(line.into()),
             sound: None,
@@ -340,7 +414,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         thread::sleep(Duration::from_millis(100));
         call(&after);
         while next_step(&mut steps, &mut program).cause_id.as_deref() != Some(after.as_str()) {}
-        // The call's step after the forget, and the history it was asked with, hold nothing
+        // The call's step after the forget, and the opening it was asked with, hold nothing
         // from before it. (The line itself may come while the forget asks memory again, and is
         // then let go as said before the forget, so the call's event is what's looked for.)
         let asked = standin.asked();
@@ -542,7 +616,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: move.look_at_face (did)")
+            .contains("ago, your act: move.look_at_face (did)")
     }) {
         assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));
@@ -554,7 +628,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: cut_in, 0.8 s after move.look_at_face")
+            .contains("they: cut in, 0.8 s after")
     }) {
         assert!(
             Instant::now() < deadline,

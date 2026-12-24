@@ -50,7 +50,7 @@ impl Aims {
 
     /// The aim for this step at `now_us`: `topic`, the topic's newest this
     /// step, and `socket`, the newest datagram this step.
-    pub fn pick(&mut self, now_us: u64, topic: Option<Seen>, socket: Option<Seen>) -> Option<Seen> {
+    pub fn pick<T>(&mut self, now_us: u64, topic: Option<T>, socket: Option<T>) -> Option<T> {
         if topic.is_some() {
             self.topic_us = Some(now_us);
             return topic;
@@ -78,6 +78,18 @@ fn fresh(header: &Header, now: Now<'_>) -> bool {
             .checked_sub(header.at_unix_ms)
             .is_some_and(|age| age <= lifetime),
         StampClock::OtherBoot => false,
+    }
+}
+
+/// How long ago a fresh message was sent, on the clock [`fresh`] judged it by:
+/// what it waited on the bus and in the queue before this step read it.
+fn waited(header: &Header, now: Now<'_>) -> Duration {
+    match header.stamp_clock(&now) {
+        StampClock::Monotonic => {
+            Duration::from_micros(now.monotonic_us.saturating_sub(header.at_us))
+        }
+        StampClock::Wall => Duration::from_millis(now.unix_ms.saturating_sub(header.at_unix_ms)),
+        StampClock::OtherBoot => Duration::ZERO,
     }
 }
 
@@ -116,7 +128,7 @@ impl Seen {
 pub struct Targets<T> {
     input: Subscriber,
     expected: &'static str,
-    decode: fn(&Message) -> Option<T>,
+    decode: fn(&Message, Duration) -> Option<T>,
     /// A virtual lamp's scene ([`Targets::on_scene`]): the same topic read
     /// on the scene's clock, for what the scene's parts stamp on it.
     scene: Option<Subscriber>,
@@ -124,13 +136,48 @@ pub struct Targets<T> {
 
 impl Targets<MoodCommand> {
     pub fn moods(bus: &Bus) -> io::Result<Self> {
-        Self::on(bus, MoodCommand::TOPIC, MoodCommand::TYPE, MOOD, |m| {
+        Self::on(bus, MoodCommand::TOPIC, MoodCommand::TYPE, MOOD, |m, _| {
             m.parse().ok()
         })
     }
 }
 
-impl Targets<Seen> {
+/// An aim as `body/gaze_command` carries it: the look, and how old its
+/// picture is when that is known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Aimed {
+    pub seen: Seen,
+    pub age: Option<Duration>,
+    /// The face is there, and the head isn't to follow it (contract 0.143).
+    pub let_go: bool,
+    /// The thing to look at instead (contract 0.134).
+    pub thing: Option<Thing>,
+}
+
+/// A thing in a picture: from its middle, -1 to 1 across and down, and how old
+/// that picture is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Thing {
+    pub x: f32,
+    pub y: f32,
+    pub age: Duration,
+    /// Which look it is: the same number is the same look said again.
+    pub look: u32,
+}
+
+impl From<Seen> for Aimed {
+    /// One with no picture's age, as the gaze socket's are.
+    fn from(seen: Seen) -> Self {
+        Self {
+            seen,
+            age: None,
+            let_go: false,
+            thing: None,
+        }
+    }
+}
+
+impl Targets<Aimed> {
     pub fn gaze(bus: &Bus) -> io::Result<Self> {
         // Only explicit null releases a look. A missing field is malformed.
         #[derive(Deserialize)]
@@ -138,10 +185,44 @@ impl Targets<Seen> {
         struct Command {
             #[serde(deserialize_with = "Deserialize::deserialize")]
             face: Option<Sight>,
+            #[serde(default)]
+            age_ms: Option<u32>,
+            #[serde(default)]
+            let_go: bool,
+            #[serde(default)]
+            thing: Option<Place>,
         }
-        Self::on(bus, Seen::TOPIC, Seen::TYPE, GAZE, |m| {
-            let Command { face } = m.parse().ok()?;
-            Some(Seen { face })
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Place {
+            x: f32,
+            y: f32,
+            age_ms: u32,
+            look: u32,
+        }
+        Self::on(bus, Seen::TOPIC, Seen::TYPE, GAZE, |m, waited| {
+            let Command {
+                face,
+                age_ms,
+                let_go,
+                thing,
+            } = m.parse().ok()?;
+            let thing = match thing {
+                Some(at) if ![at.x, at.y].iter().all(|part| part.abs() <= 1.0) => return None,
+                thing => thing.map(|at| Thing {
+                    x: at.x,
+                    y: at.y,
+                    age: Duration::from_millis(at.age_ms.into()) + waited,
+                    look: at.look,
+                }),
+            };
+            Some(Aimed {
+                seen: Seen { face },
+                // Said as the aim was sent: its wait since is added.
+                age: age_ms.map(|ms| Duration::from_millis(ms.into()) + waited),
+                let_go,
+                thing,
+            })
         })
     }
 }
@@ -152,7 +233,7 @@ impl<T> Targets<T> {
         topic: &str,
         expected: &'static str,
         writers: &'static [Writer],
-        decode: fn(&Message) -> Option<T>,
+        decode: fn(&Message, Duration) -> Option<T>,
     ) -> io::Result<Self> {
         // Checked subscriptions never read the unauthenticated retained file.
         let input = bus.subscribe_from(topic, crate::ask::SOURCE, expected, writers)?;
@@ -209,7 +290,7 @@ impl<T> Targets<T> {
     fn newest_of(
         input: &mut Subscriber,
         expected: &'static str,
-        decode: fn(&Message) -> Option<T>,
+        decode: fn(&Message, Duration) -> Option<T>,
         deadline: Instant,
         most: usize,
     ) -> Option<T> {
@@ -230,15 +311,15 @@ impl<T> Targets<T> {
     fn accept(
         input: &Subscriber,
         expected: &'static str,
-        decode: fn(&Message) -> Option<T>,
+        decode: fn(&Message, Duration) -> Option<T>,
         message: &Message,
     ) -> Option<T> {
-        let h = &message.header;
+        let (h, now) = (&message.header, input.now());
         let wanted = h.kind == Kind::Latest
             && h.type_name.as_deref() == Some(expected)
-            && fresh(h, input.now())
+            && fresh(h, now)
             && message.payload.len() <= 512;
-        wanted.then(|| decode(message)).flatten()
+        wanted.then(|| decode(message, waited(h, now))).flatten()
     }
 }
 
@@ -365,7 +446,7 @@ mod tests {
                 .publisher_declared(Seen::TOPIC, &Seen::declaration(), "attention")
                 .unwrap();
             attention.publish_json(1, &sight).unwrap();
-            assert_eq!(gaze.newest(), taken.then_some(sight), "{unit}");
+            assert_eq!(gaze.newest(), taken.then_some(sight.into()), "{unit}");
             assert_eq!(gaze.input.refused(), u64::from(!taken), "{unit}");
         }
     }
@@ -570,7 +651,7 @@ mod tests {
                 .unwrap();
             assert!(attention.stamp_monotonic_clock());
             attention.publish_json(2_000_000, &face_at(0.2)).unwrap();
-            assert_eq!(gaze.newest(), on_scene.then(|| face_at(0.2)));
+            assert_eq!(gaze.newest(), on_scene.then(|| face_at(0.2).into()));
             attention.publish_json(1_000_000, &face_at(0.3)).unwrap();
             assert_eq!(gaze.newest(), None);
             let mut skill = host()
@@ -578,7 +659,7 @@ mod tests {
                 .unwrap();
             assert!(skill.stamp_monotonic_clock());
             skill.publish_json(9_000_000, &face_at(0.4)).unwrap();
-            assert_eq!(gaze.newest(), Some(face_at(0.4)));
+            assert_eq!(gaze.newest(), Some(face_at(0.4).into()));
         }
     }
 
@@ -642,12 +723,41 @@ mod tests {
         let gone = Seen { face: None };
         eyes.publish_json(1, &gone).unwrap();
         eyes.publish_json(2, &face).unwrap();
-        assert_eq!(input.newest(), Some(face));
+        assert_eq!(input.newest(), Some(face.into()));
         assert_eq!(input.newest(), None);
         eyes.publish_json(3, &json!({})).unwrap();
         assert_eq!(input.newest(), None);
         eyes.publish_json(4, &gone).unwrap();
-        assert_eq!(input.newest(), Some(gone));
+        assert_eq!(input.newest(), Some(gone.into()));
+        assert_eq!(input.newest(), None);
+        // With its picture's age, as pai-attention says it.
+        let mut aged = serde_json::to_value(face).unwrap();
+        aged["age_ms"] = json!(180);
+        eyes.publish_json(5, &aged).unwrap();
+        let aimed = input.newest().expect("the aim");
+        assert_eq!(aimed.seen, face);
+        let said = Duration::from_millis(180);
+        assert!(aimed.age.is_some_and(|age| age >= said), "{aimed:?}");
+        // What it waited in the queue is part of its picture's age.
+        eyes.publish_json(6, &aged).unwrap();
+        std::thread::sleep(Duration::from_millis(40));
+        let age = input.newest().and_then(|aimed| aimed.age).expect("an age");
+        assert!(age >= said + Duration::from_millis(39), "{age:?}");
+        // There, and the head isn't to follow them.
+        assert!(!aimed.let_go);
+        aged["let_go"] = json!(true);
+        eyes.publish_json(7, &aged).unwrap();
+        let aimed = input.newest().expect("the aim");
+        assert_eq!((aimed.seen, aimed.let_go), (face, true));
+        // A thing to look at, with its own picture's age (0.134); one outside
+        // the picture is no aim.
+        aged["thing"] = json!({"x": -0.1, "y": 0.6, "age_ms": 1_500, "look": 1});
+        eyes.publish_json(8, &aged).unwrap();
+        let thing = input.newest().and_then(|aimed| aimed.thing).expect("it");
+        assert_eq!((thing.x, thing.y), (-0.1, 0.6));
+        assert!(thing.age >= Duration::from_millis(1_500), "{thing:?}");
+        aged["thing"] = json!({"x": -1.1, "y": 0.6, "age_ms": 1_500, "look": 2});
+        eyes.publish_json(9, &aged).unwrap();
         assert_eq!(input.newest(), None);
     }
 
@@ -681,7 +791,7 @@ mod tests {
         eyes.publish_json(1, &Seen { face: None }).unwrap();
         eyes.publish_json(2, &face_at(0.2)).unwrap();
         let passed = Instant::now();
-        assert_eq!(input.newest_before(passed, 32), Some(face_at(0.2)));
+        assert_eq!(input.newest_before(passed, 32), Some(face_at(0.2).into()));
         assert_eq!(input.newest_before(passed, 32), None);
     }
 
@@ -702,8 +812,8 @@ mod tests {
             eyes.publish_json(at, &face_at(x)).unwrap();
         }
         let passed = Instant::now();
-        assert_eq!(input.newest_before(passed, 2), Some(face_at(0.2)));
-        assert_eq!(input.newest_before(passed, 2), Some(face_at(0.3)));
+        assert_eq!(input.newest_before(passed, 2), Some(face_at(0.2).into()));
+        assert_eq!(input.newest_before(passed, 2), Some(face_at(0.3).into()));
     }
 
     #[test]

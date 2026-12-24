@@ -26,13 +26,15 @@ The lamp's words, and what it does because a person asked.
 | `apps/called` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
 | `call/verdict` | kept | `pai-call` |
+| `gate/stop` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
-| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `skills/changed` | kept | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
 | `thought/step` | event | `pai-thought` |
 | `voice/line` | – | `pai-voice` |
@@ -47,7 +49,7 @@ The lamp's words, and what it does because a person asked.
 |---|---|---|
 | `act/request` | event | `pai-act` |
 | `apps/call` | – | `pai-control` |
-| `mind/decision` | event | `pai-skills`, `pai-world`; not yet: `pai-learn` |
+| `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 
 ## Asks
@@ -80,7 +82,7 @@ The lamp's words, and what it does because a person asked.
 - **On a lamp:** `os/deploy/product/pai-mind.service`
 - **Tests:** beside the code and in `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-joke`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `seam-answer-waits`, `seam-one-judge`, `split-room`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-joke`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `seam-answer-waits`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
 
 <!-- /facts -->
 

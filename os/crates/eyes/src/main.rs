@@ -3266,7 +3266,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 let captured_us = if frame_us > 0 { frame_us } else { now_us };
                 let age_ms = now_us.saturating_sub(captured_us) / 1_000;
                 let frame_unix_ms = pai_eyes::full_look::unix_ms().saturating_sub(age_ms);
-                (joint_history.head_moved_at(frame_unix_ms), age_ms)
+                (
+                    joint_history.head_moved_at(frame_unix_ms),
+                    age_ms,
+                    joint_history.aim_at(frame_unix_ms),
+                )
             });
             // Held to the cadence: a look begun within one of the old turns
             // of its due time counts from that time, so a turn's own work
@@ -3523,14 +3527,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             bus.set_mesh_scale(mesh_scale);
                             bus.set_line_heard(heard.speech(now_us));
                             bus.set_span(heard.span(now_us));
-                            if let Some((moved, age_ms)) = head_at_frame {
+                            if let Some((moved, age_ms, aim)) = head_at_frame {
                                 bus.set_head_moved(moved, age_ms);
+                                bus.set_aim(aim);
                             }
                             // The gazes read beside the looks since the last,
                             // into their faces' votes.
                             if let Some(worker) = gaze_worker.as_ref() {
                                 bus.gazed(&worker.reads());
                             }
+                            bus.set_taken(frame_us);
                             bus.saw(&faces, &opens, picture.filled, now);
                             if gaze_on
                                 && let Some(index) = pai_eyes::mesh::largest_face(&heights)

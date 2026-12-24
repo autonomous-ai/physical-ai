@@ -8,6 +8,7 @@
 pub mod ahead;
 pub mod app_facts;
 pub mod chapters;
+pub mod day_record;
 pub mod days;
 pub mod days_protocol;
 pub mod forgot;

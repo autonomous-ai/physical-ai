@@ -12,10 +12,10 @@
 //! as called reaches the mind and its answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
-    AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, HearingLine, HearingTurn,
-    LineBy, LineSource, MicrophonePrivacy, MindHearReply, MindHearRequest, MindWordsReply,
-    MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice, VoiceNow,
-    VoicePhrase, VoiceState, WordMark,
+    AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, FacedLooks, Faces, HearingLine,
+    HearingTurn, LineBy, LineSource, MicrophonePrivacy, MindHearReply, MindHearRequest,
+    MindWordsReply, MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice,
+    VoiceNow, VoicePhrase, VoiceState, WordMark,
 };
 use serde_json::{Value, json};
 use std::{
@@ -44,7 +44,7 @@ pub const MIND_PROGRAM: &str = "pai-mind";
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag. `pai-body` takes it for its
 /// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock. So does `pai-light`: every claim on a light
 /// stays on the host's. `pai-memory` (with `--full`) takes it for
-/// its watcher and `memory/ahead`: its store, its services and `memory/forgot` stay on the host's clock. `pai-thought` takes it for
+/// its watcher, `memory/ahead` and the forgets it tells: its store and its services stay on the host's clock. `pai-thought` takes it for
 /// its steps: it reads `world/events` and the world view on the scene's clock, so without it a scene's stream never stepped.
 /// `pai-expression` takes it for what it reads and says; what it asks of the light and the body, and the body's joints, stay on the host's.
 pub const SCENE_CLOCK_PARTS: &[&str] = &[
@@ -497,6 +497,9 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     )?;
     let mut verdicts =
         bus.subscribe_typed(CallVerdict::TOPIC, "sim_mind_hand_over", CallVerdict::TYPE)?;
+    let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_mind_hand_over", Faces::TYPE)?;
+    // When someone was turned to the lamp, for a line's `faced`, as the real voice reads it.
+    let mut faced = FacedLooks::default();
     let mut speaking = false;
     // The lines said and not yet settled by `pai-call`.
     let mut unsettled: Vec<HearingLine> = Vec::new();
@@ -539,6 +542,11 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                     ..turn
                 };
                 turns.publish_json(now_us, &ended)?;
+            }
+            while let Some(look) = looks.recv(Duration::ZERO)? {
+                if let Ok(faces) = look.parse::<Faces>() {
+                    faced.look(&faces, now_us);
+                }
             }
             while let Some(state) = speaks.recv(Duration::ZERO)? {
                 if let Ok(state) = state.parse::<VoiceState>() {
@@ -591,7 +599,8 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 open: false,
                 why: None,
             };
-            let line = heard_line(own_id(), &line.text, unjudged, now_us);
+            let faced = faced.during(now_us, now_us);
+            let line = heard_line(own_id(), &line.text, unjudged, faced, now_us);
             if let Err(why) = line.check() {
                 // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
                 let bytes = line.words.as_deref().unwrap_or_default().len();
@@ -645,7 +654,7 @@ const TURN_OPEN: Duration = Duration::from_millis(100);
 /// How often it is looked at while a line waits for its settled verdict.
 const SETTLE_LOOK: Duration = Duration::from_millis(10);
 
-/// Whether a settled `verdict` hands its line to the mind: a called one, but for one the stream's own talk answers.
+/// Whether a settled `verdict` hands its line to the mind: a called one, but for one the stream took, which the mind starts on by itself.
 fn is_the_minds(verdict: &CallVerdict) -> bool {
     verdict.called.open && verdict.called.why != Some(CalledWhy::ForMe)
 }
@@ -692,12 +701,21 @@ fn stop_saying(socket: &Path) -> io::Result<()> {
 
 /// A whole line as the real voice says it on `hearing/line` (`crates/voice/src/hearing.rs`), with its words and what called it.
 /// The stand-ins hear no sound and see nobody say it.
-pub fn heard_line(line: String, words: &str, called: Called, at_us: u64) -> HearingLine {
+/// `faced`: whether someone was turned to the lamp as it was said, by the looks the sim's faces were read by.
+pub fn heard_line(
+    line: String,
+    words: &str,
+    called: Called,
+    faced: bool,
+    at_us: u64,
+) -> HearingLine {
     HearingLine {
         line,
         r#final: true,
         called,
         who: None,
+        face: None,
+        faced,
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
         sound: None,
@@ -758,7 +776,7 @@ fn answer_lines(
             spoken
         });
         let now_us = bus.now().monotonic_us;
-        let _ = lines.publish_json(now_us, &reply_line(words, request, !spoken));
+        let _ = lines.publish_json(now_us, &reply_line(of, words, request, !spoken));
         (!spoken).then(|| heard_of(words, now_us.saturating_sub(begun_us)))
     };
     for (n, line) in handed {
@@ -775,6 +793,7 @@ fn answer_lines(
             cut: cut.clone(),
             earlier: Vec::new(),
             care: false,
+            early: false,
         };
         answers(Some(line.line.clone()));
         match ask_mind_unless(asks, &request, &newer) {
@@ -802,6 +821,7 @@ fn answer_lines(
                     cut = Some(CutHeard {
                         line: line.line.clone(),
                         heard,
+                        unheard: false,
                     });
                 }
             }
@@ -892,8 +912,8 @@ fn tell_phrases(
 }
 
 /// The reply as the real voice tells it on `voice/line` once it went out (`bus_out.rs`): the lamp's, `source: reply`, its
-/// request, and `cut` when it was not spoken to its end.
-pub fn reply_line(words: &str, request: u64, cut: bool) -> SaidLine {
+/// request, the line `of` it answers, and `cut` when it was not spoken to its end.
+pub fn reply_line(of: &str, words: &str, request: u64, cut: bool) -> SaidLine {
     SaidLine {
         text: words.to_owned(),
         by: LineBy::Lamp,
@@ -904,7 +924,7 @@ pub fn reply_line(words: &str, request: u64, cut: bool) -> SaidLine {
         scope: None,
         ask: None,
         own: None,
-        answers: None,
+        answers: Some(of.to_owned()),
     }
 }
 
@@ -1563,7 +1583,7 @@ mod tests {
         )
     }
 
-    /// Only a line settled as called goes to the mind, and not one the stream's own talk answers.
+    /// Only a line settled as called goes to the mind, and not one the stream took, which the mind starts on by itself.
     #[test]
     fn the_settled_verdict_says_which_lines_the_mind_is_handed() {
         let verdict = |why: Option<CalledWhy>, kind| CallVerdict {
@@ -1881,7 +1901,14 @@ mod tests {
         let next = asked_of_mind.join().unwrap();
         assert_eq!(next.words, "go on");
         // "Lamps began as shells and stones." has 28 characters, spaces left out.
-        assert_eq!(next.cut, Some(CutHeard { line, heard: 28 }));
+        assert_eq!(
+            next.cut,
+            Some(CutHeard {
+                line,
+                heard: 28,
+                unheard: false
+            })
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2057,6 +2084,7 @@ mod tests {
             cut: None,
             earlier: Vec::new(),
             care: false,
+            early: false,
         }
     }
 

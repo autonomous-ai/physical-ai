@@ -1079,13 +1079,13 @@ that build could never be promoted. Now:
   release eligible for stable promotion.
 
 `min_updater` remains a signed level, not the build sequence:
-`manifest::UPDATER` is 17 (2 reads models, 3 settings, 4 image, 5 reset plans,
+`manifest::UPDATER` is 18 (2 reads models, 3 settings, 4 image, 5 reset plans,
 6 product service units, 7 a part's templates, sockets and timers, 8 a
 product unit the lamp lacks added, 9 the switch in the build's own order,
 which every product build asks for: `ORDER_UPDATER`, #4582, 10 the Skills
 Store's switch file among the settings: `STORE_ENV_UPDATER`, 11 the models
 switch file among the settings: `MODELS_ENV_UPDATER`, 12 lamp-update's own
-switch file among the settings: `UPDATE_ENV_UPDATER`, #6607, 13 the factory's acceleration drop-in admitted and moved aside, which every product build asks for since: `ACCELERATION_UPDATER`, #7946; 14 adds the developer Bridge unit and lifecycle: `DEVELOPER_KIT_UPDATER`, #9438; 15 the HAT v2 kit's privacy drop-in admitted and kept, which every product build asks for since: `HATV2_DEV_PRIVACY_UPDATER`, #9865. Level 16 distinguishes missing parts from skill errors). With its product deploy tree, this workflow now
+switch file among the settings: `UPDATE_ENV_UPDATER`, #6607, 13 the factory's acceleration drop-in admitted and moved aside, which every product build asks for since: `ACCELERATION_UPDATER`, #7946; 14 adds the developer Bridge unit and lifecycle: `DEVELOPER_KIT_UPDATER`, #9438; 15 the HAT v2 kit's privacy drop-in admitted and kept, which every product build asks for since: `HATV2_DEV_PRIVACY_UPDATER`, #9865. Level 16 distinguishes missing parts from skill errors; 17 authenticated rollout of the renamed product; 18 #12550's fixes, the old layout's first update read at once and the voice started again, which every renamed build asks for so a lamp already on 17 climbs to them first: `rollout::LEVEL`, R12e on #12192). With its product deploy tree, this workflow now
 carries ordinary service templates, allowlisted settings and the reset plan
 by default. Models and image inputs remain separate; publication does not
 enable their lamp switches. The manifest CLI can specify `--min-updater N`;
@@ -1747,6 +1747,46 @@ Tests (`crates/update/tests/round.rs`):
 `product_skills_go_only_into_installs_folder_and_only_when_it_can_be_written`;
 and `product_skills::tests`, `publish::tests`.
 
+### The lamp's hardware
+
+`update/status` also carries `hardware`, which `system.info` and the health
+report pass on ([cloud.md](cloud.md)):
+
+```json
+"hardware": {"hat": "v1", "body": "unknown", "hat_from": "board", "sound_cards": ["c-media", "usb-mic"]}
+```
+
+`hat` and `body` are `v1`, `v2` or `unknown`; `hat_from` is `board`,
+`factory` or `none`. It is only told: no update, hold or voice decision may
+read it, and its fields are private to the message so that no crate can. The
+HAT v2 hold asks the board itself, as before.
+
+- **HAT.** The board's answer (the line the hold reads, only ever as an
+  input). If the board is unsure or has no chip, the last `HAT=` line of
+  `/var/lib/lamp-test/factory.env`. With neither, `unknown`: never a guessed
+  v1.
+- **Body.** Told by the arm, from `factory.env` alone: the first word of the
+  last `ARM=` line, `v1` or `v2`. Else the head pitch servo's range in the last
+  `SERVO_CAL=` line (`5:offset/low-high`), with the factory kit's bounds: `v2`
+  for a low end of 600 to 999 and a high end under 2650, `v1` for a low end
+  over 1100 and a high end of 2651 to 3299. Anything else, `unknown`.
+- **Sound cards.** Every card below that ALSA lists under `/proc/asound`, in
+  this order, whatever the HAT says: `c-media` (`device_cmedia`),
+  `respeaker-lite` (`Lite`), `basic-dac` (`lamp_dac`), `usb-mic`
+  (`device_micro2`). A card is known by that ALSA id, or by its USB id
+  (`/proc/asound/card<N>/usbid`): `0d8c:0014`, `2886:0019`, `001f:0b23` and
+  `4c4a:4155` in the same order, and said once. `[]` is a list read with none
+  of them; no `sound_cards` field, a list that could not be read. Other cards
+  are not named. They are read each time the status is made, as a USB card can
+  come late or drop off, so a change is said with the next status and causes
+  no extra one.
+
+lamp-update asks the board once per start; only while it was unsure, it asks
+again as a round starts. The record is read at the same moments, never as the
+status is said again. It is read as one regular file of at most 64 KiB, never
+through a link, and nothing of it but those fixed words is said. A
+lamp-update that does not say `hardware` leaves it out of both answers.
+
 ### The commands
 
 ```text
@@ -1898,7 +1938,8 @@ bus instead: a round that acts says `update/status` (#2194,
 `pai_update::status`) as each phase begins (`checking`, `fetching`,
 `switching`, `watching`, and `restoring` for a rollback's put-back) and
 `idle` with its outcome's name and build when it ends, with the build
-`state.json` says the lamp runs and no reason text. For a round that refused,
+`state.json` says the lamp runs, the running updater's level and hash (`updater`) and
+no reason text. For a round that refused,
 failed, rolled back, was unreachable or found no quiet moment, the end also
 says where it stopped by a fixed name (`reason`: the last phase it said, or
 `models` for `WaitsForModels`). A refusal, failure or rollback also keeps
@@ -2148,6 +2189,23 @@ on lamp-e82d on 11 Nov.
    `{"at_unix_ms": <ms>}` (`pai_msgs::FIRST_UPDATE_FILE`). It is owed for
    20 minutes from `at_unix_ms` (`pai_msgs::FirstUpdate::owed`), and the
    voice holds the walk's beginning while it is there.
+   On a lamp not yet renamed (no `pai.target`), the old product's setup
+   writes it under its own name (`first_update::LEGACY_FILE`, in the old setup folder), and
+   the new updater, which runs on that product until the migration job
+   moves it, reads it there (`first_update::file`, as `setup_lifecycle`
+   finds the done marker). Before, it looked only at the renamed name, so
+   on such a lamp the first update was never owed and the walk held the
+   migration job for up to 8 rounds (#12192, lamp-bde1 on 18890). Its
+   updater-only loop, which runs no ordinary round, also starts its try at
+   once for each owed file (`first_update::owed_at`), `the first update
+   after setup is owed: a migration try now`, instead of after its 900 s.
+   And once a try, that loop starts `lampos-setup-done.path` again on an
+   old product that is set up, with no migration under way, when both that
+   path unit and `lampos.target` are inactive (`left_stopped.rs`): 18890's
+   reset in place stopped the path unit with the target, so the next
+   setup's marker started nothing and the voice never came (lamp-bde1). A
+   person's stop keeps the path unit, and a shutdown reads `deactivating`,
+   so neither is started.
 2. A `serve` with `--apply on` looks for the file at each second of its
    wait between rounds (`first_update.rs`, the same looks as the app's
    Check for update), and once as each round begins. Owed, a round starts
@@ -2740,7 +2798,7 @@ A build can carry the models its parts read (`models.rs`, #1680): a
 an optional `archive` for a file inside a pinned `.tgz`).
 `lamp-update manifest --models deploy/product/models.json` writes it and
 raises `min_updater` to 2 (`manifest::MODELS_UPDATER`), so an updater from
-before the field climbs first. The current `UPDATER` is 17; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
+before the field climbs first. The current `UPDATER` is 18; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
 without models doesn't write the field and is byte for byte what it was.
 Product model and voice notice destinations in `deploy/product/models.json`
 are under `/opt/pai/`. Their download URLs, sizes, archive members and digests
@@ -3212,7 +3270,7 @@ production key after any round on the channel, because every round writes the
 file again. A test-environment Store check needs a lamp off the channel. Settings alone need
 `min_updater` 3 (`manifest::SETTINGS_UPDATER`); `--settings on` also carries
 the reset plan described below and therefore raises the floor to 5
-(`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 17; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
+(`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 18; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
 A manifest without settings doesn't write the field. A path must be
 `/etc/pai/records.json`, `/etc/tmpfiles.d/pai.conf`,
 `/etc/pai/skills/store.env` (from updater 10), `/etc/lampOS/models.env`
@@ -3573,7 +3631,7 @@ by install as "this lamp's own" and never carried by a round.
 - **Carried.** `lamp-update manifest --settings on` also writes
   `reset_plan`, the fixture `crates/setup/fixtures/reset-plan-product.json`
   as one setting (`install::reset_plan_setting`), 0644, and raises
-  `min_updater` to 5 (`manifest::RESET_PLAN_UPDATER`). `UPDATER` is 17. It
+  `min_updater` to 5 (`manifest::RESET_PLAN_UPDATER`). `UPDATER` is 18. It
   is a field of its own, not in `settings`, for the image's reason: a
   lamp-update-back from before it refuses a setting path it doesn't know,
   and passes over a field it doesn't know. Its path must be the plan's,
@@ -4882,7 +4940,7 @@ The [developer kit product lifecycle](developer-kit-product.md) describes the sh
 The current updater level is 17. A build carrying `pai-bridge.service` requires
 `manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
 installing the kit unit and reconciling developer mode. The skill parts check requires
-level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 17. Connect SDK defaults to
+level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 18 (`rollout::LEVEL`). Connect SDK defaults to
 On after a fresh setup. The migration from 21233 or 21434 treats a missing
 legacy developer flag as Off, because both releases deleted the file when
 the owner disabled access. This also covers a lamp that never enabled it.
@@ -4942,10 +5000,50 @@ round. A subsequent attempt requires fresh authorization.
 
 After the switch the updater checks the feed, grant, installed baseline
 and service health again before scheduling a separate systemd migration
-job. Stable requires a live stable allocation. A pinned GitHub gate feed
+job. Stable requires a live stable allocation, or a gate grant naming the lamp (the gate before a wave). A pinned GitHub gate feed
 requires the exact confirmed sequence and a live grant naming the lamp.
 A clean gate baseline without step-up intent still needs the manual
 gate procedure. The manual commands never accept a stable grant.
+
+While the old product runs, the updater-only loop is the lamp's only
+teller of `update/status` (#12192), from its start: the self-confirm a
+climb ends with is said as the last end, so the old product's update
+alerts tell `self-confirmed`. Each try of the automatic migration is said
+too, by fixed values only, never the deferral's text, which may name
+paths. A try that starts the job says `switching`, with the build it goes
+to. A deferred try ends `refused` for the feed's build (its `sequence`,
+once the envelope was read), and its `reason` is the step it reached
+(`job::Said`):
+
+| `reason` | Where the try stopped |
+|---|---|
+| `checking` | the lamp's own checks (Auto update and the setup walk, the settled old product, the confirmed updater) or reading the feed |
+| `fetching` | the rollout grant: none yet, or the lamp is outside its share |
+| `switching` | after the grant, up to starting the job |
+
+A lamp below 21233 that installs the signed 21233 step goes through the
+checks again after it, so a try that stops there says `checking`.
+
+The same deferral every 900 s is the same end, so the old product's alerts
+tell it once, and again only when the step changes. With Auto update off
+the try still ends `not-quiet`, its build waiting for Update now. The
+deferral's own text stays in lamp-update's journal, as `automatic
+migration deferred: …`.
+
+The setup walk holds a try of the automatic migration as it holds an
+ordinary round (#3689): at most `walk::MOST_HELD` tries, counted in the
+same `walk-held` file, then the try goes on. With Auto update off, the
+owner's Update now is counted the same way. The updater-only loop runs
+no ordinary round, so the migration counts its own tries; without that, a
+walk left unfinished would hold it for good (#12192).
+
+The check of the reviewed `/run` entries reads the host's mount table,
+PID 1's, not the updater's own. On the old product, the updater service's
+sandbox binds the old product's bus folder onto itself (`ReadWritePaths`),
+so in the updater's own table the bus is a mount point on every lamp. That refused
+every automatic try with `unverified product runtime path`. The job and a
+person's `migrate --check` run in the host's namespace, where both tables
+agree (#12192).
 
 A kept switch (`migration-kept.json`), a pending updater (`self.json`) or
 a reversal after the fence (`migration-reversed.json` from Stopping, Graph,
@@ -5008,6 +5106,8 @@ check health and current authorization.
 The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration moves the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
 
 The migration carries the lamp's own `controls/controls.json`, `controls/controls-pins.json` and `expression/expression.json` from `/etc/lampOS/` into `/etc/pai/`, in place of the build's defaults. The build's pins are the v1 board's, so a HAT v2 lamp would otherwise read its privacy slide backwards, and every lamp would lose its factory head calibration (`head_pads`, `head_rest`). The old files stay untouched, and a return removes only the new copies. `records.json` names paths, so it stays the build's. A HAT v2 lamp's carried pins gain `button_chip` by the same rule a round uses (`hatv2_buttons::given_text`, #9865), unless a unit that is not the kit's own sits at `/etc/systemd/system/lamp-hatv2-reset.service`. When the carried pins then read BT_3, the switch stops the kit's reset stand-in and sets its unit aside by digest as `lamp-hatv2-reset.service.before-pai`, leaving its enablement link, so the renamed Controls reads the reset straight after the switch. Every return puts the unit back byte for byte and starts it again, because the old Controls cannot read BT_3.
+
+The speaker's level unit moves with its drop-ins (`migration/speaker_unit.rs`). The image lays that unit down and a release leaves the image's files out, while the move renames its two drop-ins, `zz-factory-speaker.conf` (the factory's level) and `zzz-loudness-boost.conf`, into `pai-cmedia-speaker.service.d/`. On a lamp made from an older image no unit had that name, so the old udev rule started the old unit without them: the speaker was at the image's -28 dB from the first power-on after the move. Now the lamp's own `lamp-cmedia-speaker.service` takes the name `pai-cmedia-speaker.service`, and the old name is its alias, so the old rule starts the new unit with both drop-ins. The move does this before the lamp's next power-on. A lamp that had already moved gets it from its next round, which reloads systemd and restarts the unit once when the speaker's card is there, so the level is back without a power-on. The text is the lamp's own, so a variant's level or a hand edit stays; where both units are there and differ, both are left and the round says so. No drop-in is put back at its old name: the next factory reset would take it for an unfinished move and refuse. A return needs no step, as systemd loads an alias's drop-ins too.
 
 A lamp the hardware kit gave lamp body v2 on 21233 has one drop-in on `lamp-body`, `zz-hw-body-v2.conf`, that runs the kit's own v2 `lamp-body` on the low stand in `/opt/hw-first/body-v2/stand.env`; the kit never changes `lamp.env`. The switch sets every `*.conf` in `lamp-body.service.d` aside by its actual digest as `<name>.before-pai`, with Body stopped, and gives each back byte for byte on a return; none is judged or refused. `lamp-body.service` becomes an alias of `pai-body.service`, and systemd loads an alias's drop-ins, so a file left there would run the new Body with the old start line. Only its pinned `exit-note.conf` is checked by bytes, as on every old unit. A drop-in there that is not a plain file, or whose `.before-pai` name is already taken, is left as found, as on every old unit (#11562); only the kit's own `zz-hw-body-v2.conf.before-pai` already taken stops the capture by its path. The migration then recognises exactly the kit (`migration/host/body_v2.rs`): the drop-in byte for byte as the kit writes it for this lamp's name and 21233's `lamp-body` start line, the stand file as the kit derives it from this lamp's `lamp.env` (pitch 994 under home, shoulder 431 and elbow 1 over the fold, its own roll and yaw), and the kit's binary by its digest. For that lamp, once the move is committed, the switch also keeps the moved `/etc/pai/body/lamp.env` beside as `lamp.env.before-pai` and writes in its place the same file with the kit's stand and `--body v2` on its poses line, under one comment line: the form a v2 lamp has on this product ([body.md](body.md), "The low stand"), so the renamed Body stands as low and lets go at rest. A return withdraws that file and puts the lamp's own `lamp.env` and the drop-in back byte for byte before the old product starts, so the kit's `lamp-body` runs again. A `lamp.env` changed since the switch refuses an optional return, as a changed robot profile does. Anything at the drop-in's path that is not exactly the kit's is set aside the same way but not carried: that lamp's Body runs the poses its own `lamp.env` has, the same servos on the default stand. The carried `lamp.env` needs a Body with lamp body v2, so this rides in the same build as it.
 
@@ -5203,13 +5303,54 @@ new OS's first round installs what the agent asks for.
 
 ## Signed product waves
 
-A renamed product requires level 17, a carried `lamp-update` and signed
-`rollout_bps=1000`. Old readers can take the updater alone. A dry check can
+A renamed product requires level 18 (`rollout::LEVEL`), a carried `lamp-update` and signed
+`rollout_bps=1000`. **18 since R12e** (#12192, c7987985849): 23970's updater is level 17, and so was the one #12550 fixed, so a lamp already on 23970's 17 never took the fix before a product switch. A build asking 18 makes such a lamp climb to the build's own updater first, as any older lamp does; the climb asks no grant. A staged release still needs only 17 to be read (`rollout::ROLLOUT_LEVEL`, `check_policy`), so an updater at 18 reads one that asks 17. Old readers can take the updater alone. A dry check can
 confirm that updater before the product wave opens. Product admission requires
 a separate signed `lampos-rollout.json` for the exact release. The grant binds
 both mirror hashes and one revision. Both feeds use the same assignment.
 A missing or expired grant, a pause, a changed identity or an older revision
 leaves the product waiting. Admission is checked again before switching.
+The last of those checks comes after the fence, once the old OS is stopped
+and the stores have moved, where a reversal is never tried again. There, a
+grant that can't be read (Wi-Fi back after a drop, the feed's 5xx, the
+signer swapping the grant) or one not yet this release's is asked again
+every 20 s, 30 times: about 10 to 20 minutes, as each unanswered fetch
+spends its own retries too (`switch::approved_after_fence`, #12192).
+A pause or another refusal stands at once.
+
+Waves and grants are for the crossing from 21233 alone (the product owner,
+22 Dec, #12192). A lamp already on the renamed product takes a later renamed
+release as an ordinary update, with no grant, and a pause doesn't hold it
+(`rollout::ordinary_grant`). A bad release is fixed by promoting a newer one:
+a lamp never takes a build older than the one it runs. A lamp still on 21233
+crosses only under a grant for the build stable serves, so a promote meant to
+carry it also signs one. A staged release that isn't renamed still asks a grant.
+A dry look (`lamp-update check`, and the new updater's own confirmation) stops
+before the product of any staged release, renamed or not: on a lamp still on
+21233 a renamed product planned beside the old units would name one part
+twice, and the new updater could not confirm itself (build 24132).
+
+### Which lamps a stable share takes
+
+A lamp on the stable feed takes a Stable grant: it names no lamps, and its
+`share_bps` is any whole number from 0 (a pause) to 10,000 (all) basis points, so 500 is 5% (`rollout.rs` `admit`). A larger share takes every lamp a smaller one took, so a lamp inside at 5% stays inside at 30%, 75% and 100%. The release envelope itself still declares 1,000; the grant's share decides. An updater before this change took only 0, 1,000 or 10,000, but the updater that judges a build's grant is that build's own, which a lamp takes alone before the grant (below). It
+also takes a gate grant, which moves only the lamps it lists: that is how one
+guest moves on the stable feed by its own rounds before a wave (#12192, the
+gate before a wave, below). Which lamps a 10%
+share takes is fixed by each lamp's hostname and the release envelope's
+SHA-256 (`member`), so it is known once the envelope is signed, before the
+grant is published:
+
+    python3 -IB .github/scripts/lampos-rollout-members.py \
+        --envelope-sha256 <github_envelope_sha256> [--share-bps 1000] < hosts.txt
+
+It reads hostnames (`lamp-xxxx`) on standard input and prints the members and
+their count (a line no lamp can have, as the updater takes a grant only on a
+`lamp-xxxx` hostname, is counted as refused); nothing is fetched or sent, so the customer list stays on the
+machine that runs it. Its test and `rollout.rs`'s
+`the_members_script_names_the_lamps_a_share_takes` pin the same list, so the
+two cannot drift. The lamps cannot be chosen this way: to name them, point each
+one at the pinned release folder and give it a gate grant (below).
 
 ### A single Gate authorization for a pinned build
 
@@ -5246,6 +5387,70 @@ dispatch a later grant only while no listed lamp is mid-switch: each phase of
 the migration job checks its admission again. If upload verification fails,
 inspect the pinned asset before any further action. Expiry closes admission.
 This workflow cannot renew a grant, start migration or promote a release.
+
+### A stable wave grant for the promoted build
+
+`lampos-stable-grant.yml` signs the grant that opens a promoted build to
+stable lamps, with the same protected environment and key as the Gate grant.
+Dispatch it on `main` **after** the promotion and its CDN mirror. The grant
+binds both envelopes' hashes, and a lamp keeps the first grant it reads for a
+build: it refuses a later one that names other hashes. A grant signed before
+the CDN envelope exists would stop every lamp that read it. Between the
+promotion and the grant, lamps take the level-18 updater alone and wait.
+
+Give the build's sequence, the share in basis points (`0` to pause, `500`
+for 5%, `3000`, `7500`, `10000` for every lamp; any whole number from 0 to 10000), the SHA-256 of GitHub stable's
+`lampos-manifest.json` bytes and of the CDN's, and an absolute Unix expiry
+within 365 days. A stable lamp may be offline for months and still find its
+move, so the lease is a year.
+A pause is a later grant with share 0, and every lamp takes a later revision
+over the one it holds. Before signing it checks:
+
+- GitHub stable's envelope is byte for byte the pinned build's own
+  (`lampos-lamp-voice-<seq>`), and carries level 18, `lamp-update` and 1,000 bps (the four grant scripts check exactly 18 since R12e: a build from before the bump can no longer be granted or promoted);
+- the CDN's envelope verifies with the same key and is its mirror: the same
+  manifest but for the files and model URLs, with its files under
+  `lampos/stable/<seq>/files/`;
+- both given hashes match what the two feeds serve;
+- the two feeds serve the same live grant, if any.
+
+The live grant must be stable or gate, for this build or an older one. For
+this build it must bind the same hashes, and the new grant takes its next
+revision.
+
+**The gate before a wave (#12192).** Before any stable wave, one stable-like
+21233 guest moves by its own rounds on the stable feed. Give `gate_ids`, the
+guest's rollout identity hashes (`sha256("lampos-rollout/1\0<hostname>")`,
+1 to 32, never a customer's), with share `10000` and an expiry within 6
+hours. The grant is `audience: gate` on both stable feeds: only the lamps it
+lists move, and every other lamp waits, `outside gate`. Once the guest's
+switch has passed, the wave is the next run without `gate_ids`, a stable
+grant at the next revision. Nothing checks the guest for you, so check it
+first: its `update/status` names the build as installed. A guest still
+between its rounds' checks when the wave opens falls under the wave's share
+like any lamp. The run's summary says so whenever a stable grant follows a
+gate grant. A gate grant never follows the build's stable
+grant, because it would take the wave's admission from every lamp it doesn't
+list, a lamp mid-switch too. A later gate grant keeps every lamp the live one
+lists. The
+membership is the updater's own `member()` of GitHub's envelope hash and the
+lamp's hostname, so a wave's lamps can be named from that hash before it
+opens.
+
+It writes GitHub first, then the CDN, and reads each back. On GitHub the new
+grant goes up as `lampos-rollout-<seq>-r<N>.json`, the live one is renamed
+aside to its own kept name (kept, never deleted), and the new one is renamed
+to `lampos-rollout.json`. On the CDN each revision is put once at
+`lampos/stable/lampos-rollout-<seq>-r<N>.json`, never rewritten, then at
+`lampos/stable/lampos-rollout.json` with `no-cache`. The publish job runs in
+the CDN mirror's concurrency group, never beside a mirror. If a later run
+finds the two feeds serving different grants, it signs nothing. That happens
+when the CDN write fails after GitHub's. Finish it by hand: copy the bytes of
+GitHub's live `lampos-rollout.json` to the CDN's
+`lampos/stable/lampos-rollout-<seq>-r<N>.json` and
+`lampos/stable/lampos-rollout.json` (with `no-cache`), then read both back.
+Until then, a pause reaches only the lamps reading GitHub.
+Reruns are refused. This workflow cannot promote a release or mirror it.
 
 ### The development lamps' feed
 
@@ -5405,14 +5610,95 @@ On a gate lamp, run the confirmed updater through
 Use the pinned folder and the SHA256 of its reviewed signed envelope. The
 check takes the update lock, uses the installed public key and hostname,
 and requires a completed setup, independent recovery, the exact confirmed
-updater and a live gate grant naming this lamp. A lamp with the HAT v2
-factory kit is refused until its handoff to the renamed Controls is part of
-the switch (#9865): any unit at `/etc/systemd/system/lamp-hatv2-reset.service`
-(the kit's reset stand-in, which reads BT_3 through the old setup paths the
-switch moves), or the kit's older dev drop-in `zz-hatv2-dev.conf` in
-`lamp-controls.service.d` or `pai-controls.service.d` (which copies the
-kit's pins over Controls' at each start). A stable grant cannot
-substitute. The command neither switches the product nor saves approval.
+updater and a live gate grant naming this lamp. **For now every HAT v2 lamp
+is held** (Leo on #12192, c7984578274): a lamp with any trace of the kit (its
+reset stand-in, its privacy reader, the pins its dev way kept aside, or the
+dev drop-in under either Controls unit) is refused "HAT v2 reset kit present;
+rename held for its handoff" before the checks below, as on 23970, until the
+HAT v2 hearing rows (R11) pass. **The board is asked too** (`hat_board.rs`),
+because a new lamp set up from the app has no file of the kit: one moved with
+v1's pins, and its privacy slide read backwards (#12192, c8022344962). PL4
+(`/dev/gpiochip1` line 4) is wired on v2, to the slide's second end, and holds
+its level whichever pull is set; on v1 it follows the pull. The updater reads
+it with each pull, twice, as an input, never driven. A lamp that is v2 by its
+board is refused "HAT v2 board; rename held". One that cannot be told (the
+line is in use, cannot be read, or changed while it was read) is refused
+"cannot tell a HAT v1 board from a v2; rename held", with the cause, and is
+asked again at the next round. With no such chip under the root, as in a
+snapshot of a disk, only the kit's files are read. That is `HATV2_MOVES` in
+`migration/job.rs`, off; on, the checks below decide. **Gate lamps are the
+exception** (Lead, #12192 c7991906886, so R11a, R11d and R11e2 test the real
+moves): a HAT v2 lamp that a live gate grant names for the release on offer
+is not held, and the checks below decide whether it moves (`hatv2_held`, the
+gate check's reading, which records nothing). A customer lamp is never named
+by a gate grant, so every customer HAT v2 lamp stays held, and a release or
+grant that can't be read holds the lamp too. Both the manual job and the
+automatic round (Update now, the 21233 step-up) read it. The offline
+`precheck` reads no grant, so it still says every HAT v2 lamp is held; for a
+named gate lamp, the manual `check` gives the answer. A lamp with the HAT v2
+factory kit (#9865, #11461) passes only when the switch hands its reset,
+BT_3, to the renamed Controls: the unit at
+`/etc/systemd/system/lamp-hatv2-reset.service` is the kit's own stand-in,
+and the lamp's carried pins then read BT_3 (the same decision the switch
+records, above). The stand-in reads BT_3 through the old setup paths the
+switch moves. It is refused, "HAT v2 reset kit present; rename held for
+its handoff", when:
+- any other unit is at that path;
+- the pins would not read BT_3, such as pins without v2's slide section;
+- or the kit's older dev drop-in `zz-hatv2-dev.conf` is in
+  `pai-controls.service.d`, or in `lamp-controls.service.d` but not as the
+  kit wrote it.
+
+That dev drop-in is on the HAT v2 lamps the factory kit set up its first
+way (9–11 Dec), whatever their names. It copies the kit's
+pins over Controls' at each start and has the old Controls read the slide
+from the kit's reader, `lamp-dev-privacy.service`. Such a lamp passes when
+the drop-in in `lamp-controls.service.d` is the kit's bytes (SHA-256
+`314ae6d5…`), the reader is the kit's own or absent, and the unit at the
+stand-in's path is the kit's own or absent (both kits on one lamp move
+together). The switch then parks the drop-in with the old units' other
+drop-ins, stops the reader and sets its unit aside by digest, as it does the
+stand-in, and carries the lamp's
+pins with v2's slide section and `button_chip` (BT_2 the primary, BT_3 the
+reset), so the renamed Controls reads both itself. The kit's pins hold v1's
+slide section, so they are never carried as they are. The sound board is
+read as the kit reads it, from `/proc/asound`'s cards
+(`hatv2_buttons::sound`):
+- **The ReSpeaker Lite** (card `Lite`): a lamp with no
+  `/etc/autonomous/hardware-profile` is given `pro-respeaker-lite`, as the
+  kit gives it, so the new OS writes ReSpeaker's image files.
+- **The Basic variant** (the kit's DAC, card `lamp_dac`): no profile, as the
+  kit writes none. It has no image variant yet, so the lamp stays `standard`
+  and its kit-written `asound.conf` stays its own.
+- **Neither:** the lamp keeps its product, "early HAT v2 lamp with neither
+  the ReSpeaker Lite nor the Basic DAC; rename held".
+
+A profile the lamp has is its own. A return puts the drop-in
+and the reader back byte for byte and starts the reader, and takes away a
+profile the switch gave, unchanged; the lamp's old pins were never changed.
+The reader counts as the kit's only when its unit is the kit's bytes
+exactly (`hatv2_buttons::DEV_PRIVACY_SHA256`, `e27f8290…`: the one version
+of `robots/lamp/hardware/test/tools/hatv2/lamp-dev-privacy.service`, which
+`hatv2-setup.sh` installs as it is). A lamp with any other unit at its
+path is refused.
+
+HAT v2's slide is on v1's line, the other way round, and the switch carries
+the lamp's own pins as they are. So a lamp the kit marked as HAT v2 (its
+reset stand-in, its privacy reader `lamp-dev-privacy.service`, or the pins
+its dev way kept aside, `controls-pins.before-hatv2-dev.json`, anything at
+one of those paths) moves only when its own `controls-pins.json` reads v2's
+slide: chip 1 line 9, `active_low: false`. Otherwise the renamed Controls
+would read privacy ON as open and allow the microphones. Such a lamp is
+refused, "HAT v2 board whose pins read v1's slide; rename held", as is one
+with no pins of its own, since the build's are v1's (#12192). The kit's
+privacy reader, left on after its dev drop-in is taken off, holds the
+slide's line, and the switch sets it aside only on an early lamp it moves,
+so it keeps any other lamp too ("HAT v2 reset kit present"). An early lamp
+the switch moves (above) is past both checks: its pins on disk are the
+kit's, with v1's slide, but the switch carries them with v2's and sets the
+reader aside. A v1 lamp has none of these and moves as before.
+
+A stable grant cannot substitute. The command neither switches the product nor saves approval.
 
 The gate operator starts the independent job as root outside
 `lamp-update.service` using the same executable and arguments with
@@ -5879,7 +6165,7 @@ after reboot, and the volatile guest marker recreated.
 * On an untouched committed clone, `restore` fences both names, checks the
   original and copied stores and account records, and restores the old
   graph, identities, boot rules and build record. A changed store blocks
-  withdrawal. Restart to test the old build. The updater remains at level 17.
+  withdrawal. Restart to test the old build. The updater remains at its level (18).
   The restore never authorizes an ordinary downgrade or a reset. Inactive
   staged programs and settings can remain on the disposable disk.
 

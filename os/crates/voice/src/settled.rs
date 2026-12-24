@@ -11,7 +11,7 @@ use crate::{
     attention::Verdict,
     second_provider::worker::{SIMPLE_CALLED, SIMPLE_GOING_ON},
 };
-use pai_bus::Bus;
+use pai_bus::{Bus, Subscriber};
 use pai_msgs::{CallKind, CallVerdict, CalledWhy, Diagnostic};
 use std::{
     collections::VecDeque,
@@ -37,9 +37,9 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 pub const NO_LINE: &str = "said as no line, so nobody judged it";
 /// Why a line is not answered: `pai-call` didn't take it as for the lamp.
 pub const NOT_CALLED: &str = "not for the lamp, pai-call says";
-/// Why a line is not answered here: the stream took it, and its own talk
-/// answers.
-pub const THE_STREAMS: &str = "the stream took it as for the lamp: its own talk answers";
+/// Why a line is not answered here: only the stream could tell it was for the
+/// lamp, after this turn was over, so the mind answers it by its own asks.
+pub const THE_STREAMS: &str = "the stream took it as for the lamp: the mind answers it by itself";
 /// Why a stop is not handed on: it is done once it is said.
 pub const STOPPED: &str = "a stop, pai-call says";
 /// Why a pause is not handed on: the mind keeps what it was saying, and is
@@ -60,7 +60,7 @@ pub fn answered(said: &CallVerdict) -> Verdict {
 
 /// Whether the voice's part in the line is known from `verdict`: it is
 /// settled, or only the stream can still call it. That one is no line of the
-/// voice's either way, as the stream answers what it calls by its own talk, so
+/// voice's either way, as the mind answers what the stream calls by its own asks, so
 /// the turn ends and leaves the lamp's voice free for it. One `pai-call` is
 /// `unsure` of was said from the sound, before the line's words were read, and
 /// decides nothing.
@@ -136,26 +136,32 @@ impl Settled {
 }
 
 /// `pai-call`'s settled verdicts, kept by a thread of their own from the bus
-/// at `root`.
+/// at `root`. A bus that can't be read is tried again until it can: the lines
+/// wait for their verdict as while `pai-call` is not running, and nobody else
+/// judges them. An error only when `root` is no bus or no thread starts.
 pub fn start(root: &Path) -> io::Result<Arc<Settled>> {
     let bus = Bus::new(root)?;
-    #[cfg(all(target_os = "linux", not(test)))]
-    let mut verdicts = bus.subscribe_from(
-        CallVerdict::TOPIC,
-        SUBSCRIBER,
-        CallVerdict::TYPE,
-        CallVerdict::WRITERS,
-    )?;
-    // Off Linux no sender is named, and a test on Linux is no `pai-call`, so a
-    // writer list would take nothing.
-    #[cfg(not(all(target_os = "linux", not(test))))]
-    let mut verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
-    let mut health = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
     let settled = Arc::new(Settled::default());
     let kept = Arc::downgrade(&settled);
     std::thread::Builder::new()
         .name("pai-voice-call".into())
         .spawn(move || {
+            let mut told = false;
+            let (mut verdicts, mut health) = loop {
+                match listen(&bus) {
+                    Ok(both) => break both,
+                    Err(error) => {
+                        if !told {
+                            eprintln!("pai-voice second: pai-call's verdicts can't be read, so lines wait for them: {error}");
+                            told = true;
+                        }
+                    }
+                }
+                if kept.strong_count() == 0 {
+                    return;
+                }
+                std::thread::sleep(LOOK_EVERY);
+            };
             // The `pai-call` that runs, by its publisher's start.
             let mut runs: Option<String> = None;
             // Until the turns that read it are gone.
@@ -181,6 +187,23 @@ pub fn start(root: &Path) -> io::Result<Arc<Settled>> {
             }
         })?;
     Ok(settled)
+}
+
+/// The verdicts, and `pai-call`'s health, on `bus`.
+fn listen(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
+    #[cfg(all(target_os = "linux", not(test)))]
+    let verdicts = bus.subscribe_from(
+        CallVerdict::TOPIC,
+        SUBSCRIBER,
+        CallVerdict::TYPE,
+        CallVerdict::WRITERS,
+    )?;
+    // Off Linux no sender is named, and a test on Linux is no `pai-call`, so a
+    // writer list would take nothing.
+    #[cfg(not(all(target_os = "linux", not(test))))]
+    let verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
+    let health = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
+    Ok((verdicts, health))
 }
 
 #[cfg(test)]

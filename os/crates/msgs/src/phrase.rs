@@ -95,11 +95,12 @@ impl VoiceNow {
     pub const TYPE: &str = "pai_msgs/VoiceNow";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/now";
+    /// How often it is said, beside on a change.
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
     /// When it changes, and once a second.
     pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(std::time::Duration::from_secs(1))
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {

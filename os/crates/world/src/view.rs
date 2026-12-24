@@ -14,9 +14,9 @@ use crate::contract::{
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, DoingNow, Faces, Health, HumanDoingNow,
-    HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle, SpeakingState,
-    SuddenSound, TouchEvent, Voice, WorldDoing, WorldLight, WorldState, consent,
+    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
+    HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
+    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldLight, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -31,6 +31,8 @@ pub const STAY_US: u64 = 60_000_000;
 /// `light/show` and `light/drawn` are said each second, and each holds this
 /// long.
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
+/// `body/motors` is said each second: three periods old, `self.motors` is null.
+const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
 /// is not known, and `self.hand` is null.
 pub const HAND_US: u64 = 1_000_000;
@@ -63,12 +65,6 @@ const TRACKS_KEPT: usize = 16;
 /// laugh: the laugh-glance skill's `above` (`skills/laugh-glance/skill.toml`,
 /// `crates/ears/examples/score_wav.rs`).
 pub const LAUGHTER_ABOVE: f32 = 0.05;
-/// The faces of a line are looked for from this long before it began: the
-/// eyes look every 250 to 600 ms, so a short line still has a look or two.
-pub const FACED_BEFORE_US: u64 = 1_000_000;
-/// At most this many looks with someone turned to the lamp are remembered:
-/// a minute or more of them, longer than a line.
-const FACED_KEPT: usize = 256;
 /// A laugh after none for this long is a new one, told on `world/events`.
 pub const LAUGH_APART_US: u64 = 3_000_000;
 /// A sudden sound after none for this long is a new one: a door's slam and
@@ -125,6 +121,10 @@ pub(crate) struct Grown {
     /// Outcomes made by the bridge, for the program to publish.
     made: Vec<RobotOutcome>,
     posture: Option<(u64, BodyPosture)>,
+    /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
+    /// folded.
+    motors: Option<(u64, BodyMotors)>,
+    motors_were: Vec<(String, u8)>,
     /// The body's newest `body/hand`: when it was heard, whether pushed, and
     /// since when it has been so.
     hand: Option<(u64, bool, u64)>,
@@ -145,12 +145,11 @@ pub(crate) struct Grown {
     changes: Changes,
     /// The faces in view, and when the eyes said them.
     faces: Option<(u64, Vec<FaceSeen>)>,
-    /// When the eyes last saw a face turned to the lamp whose mouth they
-    /// did not see still: times only.
-    faced: VecDeque<u64>,
     /// Each face's passing id, the track it is kept as, and since when it
-    /// is in view.
+    /// is in view. One out of view is kept, for the id that follows it.
     tracks: VecDeque<(String, String, u64)>,
+    /// Which start of the eyes' publisher the ids are of.
+    eyes_boot: String,
     mood: Option<(u64, MoodSeen)>,
     health: Option<(u64, String)>,
     impulses: Option<(u64, Vec<Impulse>)>,
@@ -405,6 +404,15 @@ impl Grown {
         }
     }
 
+    /// The start of the eyes' publisher a look came from: another one counts
+    /// its ids from one again, so the old ids are nobody's.
+    pub(crate) fn eyes_boot(&mut self, boot: &str) {
+        if self.eyes_boot != boot {
+            self.eyes_boot = boot.into();
+            self.tracks.clear();
+        }
+    }
+
     /// The faces in view: each kept by its track, a face the eyes say
     /// follows another kept as that one, with when it came into view.
     pub(crate) fn faces(&mut self, faces: &Faces, at_us: u64) {
@@ -436,9 +444,6 @@ impl Grown {
                 .unwrap_or_else(|| (id.clone(), at_us));
             if held.is_none() {
                 self.tracks.push_back((id, track.clone(), since));
-                while self.tracks.len() > TRACKS_KEPT {
-                    self.tracks.pop_front();
-                }
             }
             if alone {
                 self.lone = Some((track.clone(), since, at_us));
@@ -450,22 +455,19 @@ impl Grown {
                 speaking: face.speaking.map(|speaking| speaking.state),
             });
         }
-        // A face gone is someone to see as new when they come back, but for
-        // the lone one kept above.
-        let ids: Vec<String> = faces
-            .faces
-            .iter()
-            .filter_map(|face| to_code(&face.id))
-            .collect();
-        self.tracks.retain(|(id, _, _)| ids.contains(id));
-        if seen
-            .iter()
-            .any(|face| face.facing && face.speaking != Some(SpeakingState::No))
+        // One a look missed keeps its track: whether an id is that face again,
+        // or a new one follows it, is the eyes' to say. The oldest out of
+        // view goes for room.
+        let in_look = |id: &String| {
+            faces
+                .faces
+                .iter()
+                .any(|f| to_code(&f.id).as_ref() == Some(id))
+        };
+        while self.tracks.len() > TRACKS_KEPT
+            && let Some(gone) = self.tracks.iter().position(|(id, _, _)| !in_look(id))
         {
-            self.faced.push_back(at_us);
-            if self.faced.len() > FACED_KEPT {
-                self.faced.pop_front();
-            }
+            self.tracks.remove(gone);
         }
         seen.sort_by(|a, b| b.height.total_cmp(&a.height));
         if let Some(face) = faces
@@ -497,7 +499,27 @@ impl Grown {
 impl World {
     /// `body/posture`, from `pai-posture`.
     pub fn posture(&mut self, posture: &BodyPosture, at_us: u64) {
+        let down = |stand| stand == pai_msgs::Stand::Folded;
+        if let Some((_, was)) = self.grown.posture
+            && down(was.stand) != down(posture.stand)
+        {
+            self.grown.motors_were = self
+                .grown
+                .motors
+                .iter()
+                .filter(|(at, _)| at_us.saturating_sub(*at) <= MOTORS_US)
+                .flat_map(|(_, said)| &said.motors)
+                .map(|motor| (motor.name.clone(), motor.temperature_c))
+                .collect();
+        }
         self.grown.posture = Some((at_us, *posture));
+    }
+
+    /// `body/motors`, from the body: how its motors are.
+    pub fn motors(&mut self, motors: BodyMotors, at_us: u64) {
+        if motors.check().is_ok() {
+            self.grown.motors = Some((at_us, motors));
+        }
     }
 
     /// `body/hand`, from the body: whether a hand pushes it. A change seen
@@ -859,18 +881,12 @@ impl World {
     }
 
     /// `hearing/line`, once it is over: news when someone was turned to the
-    /// lamp as it was said. A face whose mouth the eyes saw still did not say
-    /// it: someone at the desk while others talk. A mouth not read counts.
+    /// lamp as it was said, as the line itself says (`faced`, contract 0.141).
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
         if line.worded {
             self.grown.spoke(at_us);
         }
-        let from = line.start_us.saturating_sub(FACED_BEFORE_US);
-        let looks = &self.grown.faced;
-        if line.r#final
-            && pai_msgs::is_id(&line.line)
-            && looks.iter().any(|look| (from..=at_us).contains(look))
-        {
+        if line.r#final && line.faced && pai_msgs::is_id(&line.line) {
             self.grown
                 .event(WorldEventKind::FacedLine, at_us, Some(line.line.clone()));
         }
@@ -888,11 +904,9 @@ impl World {
         self.grown.settle();
     }
 
-    /// `mind/decision`: the cause of the voice's next line.
-    pub fn decision(&mut self, decision: &crate::contract::MindDecision, at_us: u64) {
-        self.grown
-            .outcomes
-            .decision(&decision.id, decision.said, at_us);
+    /// `mind/decision`: the cause of the reply to the line it answers.
+    pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
+        self.grown.outcomes.decision(decision);
     }
 
     /// An actor's own `robot/outcome`.
@@ -936,6 +950,26 @@ impl World {
             .hand
             .filter(|(at, _, _)| fresh(*at, HAND_US))
             .map(|(_, pushed, since_us)| pai_msgs::SelfHand { pushed, since_us });
+        let motors = grown
+            .motors
+            .as_ref()
+            .filter(|(at, _)| fresh(*at, MOTORS_US))
+            .map(|(_, said)| pai_msgs::SelfMotors {
+                motors: said
+                    .motors
+                    .iter()
+                    .map(|motor| pai_msgs::SelfMotor {
+                        name: motor.name.clone(),
+                        temperature_c: motor.temperature_c,
+                        was_c: grown
+                            .motors_were
+                            .iter()
+                            .find(|(name, _)| *name == motor.name)
+                            .map(|(_, was)| *was),
+                    })
+                    .collect(),
+                folds_at_c: said.folds_at_c,
+            });
         let light = grown
             .light
             .as_ref()
@@ -1082,6 +1116,7 @@ impl World {
                 posture,
                 waiting,
                 hand,
+                motors,
                 light,
             }),
             touch,

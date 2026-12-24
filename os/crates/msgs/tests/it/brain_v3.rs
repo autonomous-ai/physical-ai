@@ -145,6 +145,27 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
     declared("body/now", BodyNow::declaration());
 }
 
+/// Contract 0.144: readings, and no word for them.
+#[test]
+fn the_bodys_motors_are_told_as_they_read() {
+    let read: BodyMotors = contract(
+        json!({"motors": [{"name": "elbow", "temperature_c": 48, "load": 0.25}],
+            "folds_at_c": 69}),
+        &["motors", "folds_at_c"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    let with = |change: fn(&mut BodyMotors)| {
+        let mut said = read.clone();
+        change(&mut said);
+        said.check()
+    };
+    assert!(with(|said| said.motors.clear()).is_err());
+    assert!(with(|said| said.motors[0].load = 1.5).is_err());
+    assert!(with(|said| said.motors[0].name = "the elbow".into()).is_err());
+    assert_eq!(BodyMotors::WRITERS[0].unit, "pai-body.service");
+    declared("body/motors", BodyMotors::declaration());
+}
+
 #[test]
 fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
@@ -299,6 +320,34 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         ..read.clone()
     };
     assert_eq!(outranked.check(), Ok(()));
+    // A run that was done, without one of its steps; and no step is undone by being done.
+    let light = Undone {
+        what: "light".into(),
+        outcome: Went::Failed,
+        why: "not_reached".into(),
+        by: None,
+    };
+    let danced = |step: Undone| RobotOutcome {
+        undone: vec![step],
+        ..read.clone()
+    };
+    assert_eq!(danced(light.clone()).check(), Ok(()));
+    for bad in [
+        Undone {
+            outcome: Went::Did,
+            ..light.clone()
+        },
+        Undone {
+            why: "The ring was away".into(),
+            ..light.clone()
+        },
+        Undone {
+            what: String::new(),
+            ..light
+        },
+    ] {
+        assert!(danced(bad).check().is_err());
+    }
     // `by_ask` is that one's ask, left out where there is none.
     assert!(
         serde_json::to_value(&outranked)
@@ -454,6 +503,15 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     )
     .unwrap();
     assert_eq!(not_called.check(), Ok(()));
+    // The face of who said it is told beside their place, and a line without says nothing.
+    assert_eq!(not_called.face, None);
+    let placed: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+        "called": {"open": false}, "who": 0, "face": "f3", "start_us": 1}))
+    .unwrap();
+    assert_eq!(
+        (placed.face.as_deref(), placed.check()),
+        (Some("f3"), Ok(()))
+    );
     // Words of self-harm are told as that, and a line without says nothing.
     assert!(!not_called.care);
     assert!(
@@ -498,6 +556,25 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         },
         HearingLine {
             words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
+            ..read.clone()
+        },
+        // Whether they faced the lamp is known once it is over.
+        HearingLine {
+            r#final: false,
+            words: None,
+            sound: None,
+            faced: true,
+            ..read.clone()
+        },
+        // The face of nobody, and an id that is no code.
+        HearingLine {
+            who: None,
+            face: Some("f3".into()),
+            ..read.clone()
+        },
+        HearingLine {
+            who: Some(0),
+            face: Some("A face".into()),
             ..read.clone()
         },
         HearingLine {
@@ -821,6 +898,12 @@ fn a_mind_decision_names_acts_and_never_words() {
     assert_eq!(quiet.check(), Ok(()));
     assert!(quiet.acts.is_empty());
     let act = read.acts[1].clone();
+    // All its acts, however many: a long story marks a move at many of its lines (hear-m2's, 24 Dec).
+    let story = MindDecision {
+        acts: vec![act.clone(); 19],
+        ..read.clone()
+    };
+    assert_eq!(story.check(), Ok(()));
     for bad in [
         MindDecision {
             quiet: Some("busy".into()),
@@ -832,10 +915,6 @@ fn a_mind_decision_names_acts_and_never_words() {
             ..read.clone()
         },
         MindDecision {
-            acts: vec![act.clone(); 9],
-            ..read.clone()
-        },
-        MindDecision {
             acts: vec![MindAct {
                 setting: Some("a little nod".into()),
                 ..act
@@ -844,6 +923,10 @@ fn a_mind_decision_names_acts_and_never_words() {
         },
         MindDecision {
             also: vec![String::new()],
+            ..read.clone()
+        },
+        MindDecision {
+            says: vec![String::new()],
             ..read.clone()
         },
         MindDecision {
@@ -878,6 +961,7 @@ fn view() -> Value {
                              "by_hand": false},
                  "waiting": [{"kind": "mind", "since_us": 4}],
                  "hand": {"pushed": true, "since_us": 5},
+                 "motors": {"motors": [{"name": "elbow", "temperature_c": 48, "was_c": 37}], "folds_at_c": 69},
                  "light": {"on": true, "colour": "blue", "level": 3, "pattern": "breathe",
                            "whose": "skill", "skill": "calm", "ask": "run-4", "since_us": 6,
                            "drawn": true}},
@@ -1335,6 +1419,7 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
             cut: Some(pai_msgs::CutHeard {
                 line: String::new(),
                 heard: 1,
+                unheard: false,
             }),
             ..ask.clone()
         },
@@ -1375,6 +1460,13 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
         ..after.clone()
     };
     assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
+    // Early words say so, and any others say nothing of it (contract 0.133).
+    assert_eq!(serde_json::to_value(&after).unwrap().get("early"), None);
+    let early = MindHearRequest {
+        early: true,
+        ..after.clone()
+    };
+    assert_eq!(serde_json::to_value(&early).unwrap()["early"], json!(true));
     // No words, of a sound that cut an answer (contract 0.110).
     let wordless = MindHearRequest {
         words: String::new(),
@@ -1446,9 +1538,10 @@ fn a_moment_takes_only_what_it_was_asked() {
     };
     assert_eq!(said(true, None, Some("d-1-s1")).check(), Ok(()));
     assert_eq!(said(false, Some("late"), None).check(), Ok(()));
+    // The voice was asked and gave no answer.
+    assert_eq!(said(false, Some("late"), Some("d-1-s1")).check(), Ok(()));
     for bad in [
         said(true, Some("late"), None),
-        said(false, None, Some("d-1-s1")),
         said(false, Some("Too late!"), None),
         said(true, None, Some("")),
     ] {
@@ -2451,6 +2544,27 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         ..seen
     };
     assert!(no_time.check().is_err());
+    // What it last saw, for a step shown no picture (0.123): never beside one, nor after the step.
+    let mut blind = step();
+    blind["last_saw"] = json!({"at_us": 4, "what": "a mug"});
+    let blind: ThoughtStep = serde_json::from_value(blind).unwrap();
+    assert!(blind.check().is_ok());
+    for (seen_at_us, at_us, what) in [
+        (Some(4), 4, "a mug"),
+        (None, 0, "a mug"),
+        (None, blind.at_us + 1, "a mug"),
+        (None, 4, " "),
+    ] {
+        let wrong = ThoughtStep {
+            seen_at_us,
+            last_saw: Some(pai_msgs::StepSaw {
+                at_us,
+                what: what.into(),
+            }),
+            ..blind.clone()
+        };
+        assert!(wrong.check().is_err(), "{seen_at_us:?} {at_us} {what}");
+    }
     // The feeling it holds, and since when (0.116): never after the step.
     let mut felt = step();
     felt["felt"] = json!({"kind": "happy", "since_us": 1_000_000});
@@ -2461,6 +2575,25 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         let mut wrong = felt.clone();
         wrong.felt.as_mut().unwrap().since_us = since_us;
         assert!(wrong.check().is_err(), "{since_us}");
+    }
+    // What it attends to, and since when (0.143): a thing by its name, nothing without one.
+    let mut attends = step();
+    attends["attends"] = json!({"to": "thing", "what": "the mug", "since_us": 1_000_000});
+    let attends: ThoughtStep = serde_json::from_value(attends).unwrap();
+    assert!(attends.check().is_ok());
+    for (to, what, since_us) in [
+        ("thing", None, 1),
+        ("thing", Some(" \n"), 1),
+        ("nothing", Some("the mug"), 1),
+        ("person", None, 0),
+        ("person", None, attends.at_us + 1),
+    ] {
+        let wrong = ThoughtStep {
+            attends: serde_json::from_value(json!({"to": to, "what": what, "since_us": since_us}))
+                .unwrap(),
+            ..attends.clone()
+        };
+        assert!(wrong.check().is_err(), "{to} {what:?} {since_us}");
     }
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.cause, StepCause::Change);
@@ -2631,6 +2764,61 @@ fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
         ThoughtListening { at_us: 0, ..read },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
+    }
+}
+
+/// What the lamp attends to, kept, with none of the step's words (0.143).
+#[test]
+fn a_thought_attends_is_kept_and_has_no_words() {
+    use pai_msgs::{AttendsTo, ThoughtAttends};
+    let read: ThoughtAttends = contract(
+        json!({"step": "s-1", "to": "thing", "since_us": 5, "seen_at_us": 4}),
+        &["step", "to", "since_us"],
+    );
+    assert_eq!((read.check(), read.to), (Ok(()), AttendsTo::Thing));
+    assert_eq!(ThoughtAttends::declaration().kind, Kind::Latest);
+    declared("thought/attends", ThoughtAttends::declaration());
+    assert_eq!(ThoughtAttends::WRITERS, ThoughtStep::WRITERS);
+    for (step, since_us, seen_at_us) in [("", 5, None), ("s-1", 0, None), ("s-1", 5, Some(0))] {
+        let wrong = ThoughtAttends {
+            step: step.into(),
+            since_us,
+            seen_at_us,
+            ..read.clone()
+        };
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+    // Said again by a later step, never by an earlier one.
+    for (said_at_us, right) in [(Some(9), true), (Some(4), false)] {
+        let again = ThoughtAttends {
+            said_at_us,
+            ..read.clone()
+        };
+        assert_eq!(again.check().is_ok(), right, "{again:?}");
+    }
+    // Where the thing is, in that picture alone (0.134).
+    let at = |x: f32, y: f32| Some(pai_msgs::Place { x, y });
+    let placed = ThoughtAttends {
+        at: at(0.46, 0.8),
+        ..read.clone()
+    };
+    assert_eq!(placed.check(), Ok(()));
+    let wrong = [
+        ThoughtAttends {
+            at: at(1.2, 0.5),
+            ..read.clone()
+        },
+        ThoughtAttends {
+            seen_at_us: None,
+            ..placed.clone()
+        },
+        ThoughtAttends {
+            to: AttendsTo::Person,
+            ..placed
+        },
+    ];
+    for wrong in wrong {
+        assert!(wrong.check().is_err(), "{wrong:?}");
     }
 }
 

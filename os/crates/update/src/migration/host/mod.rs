@@ -10,10 +10,14 @@ mod parents;
 mod precheck;
 pub(super) use parents::Parents;
 pub(super) use precheck::check_files;
+pub(super) use settings::{early_lamp_of_unknown_sound, hands_bt3_over, moves_early_lamp};
 pub mod programs;
 pub(super) mod sdk;
 mod settings;
 pub(in crate::migration) mod texts;
+/// The old OS's Hermes MCP entry and the program it ran, for pai-tasks's
+/// own write of Hermes's settings to take out where an early move left it.
+pub use texts::{OLD_MCP, OLD_MCP_COMMAND};
 
 use super::{catalog, graph::Graph};
 use crate::{
@@ -348,6 +352,13 @@ impl Baseline {
         self.settings.stand_in_aside()
     }
 
+    /// Whether the switch sets the kit's privacy reader aside on an early
+    /// HAT v2 lamp, so the job stops it with the stand-in and starts it
+    /// again on return.
+    pub fn dev_privacy_aside(&self) -> bool {
+        self.settings.dev_privacy_aside()
+    }
+
     /// After graph.prepare, while both generations are stopped.
     pub fn install(&self, root: &Path, build: &Manifest, next: &mut State) -> Result<(), String> {
         self.settings.install(root, build, next, &self.rules)?;
@@ -395,6 +406,11 @@ impl Baseline {
         if forward {
             for line in super::program_links::forward(root) {
                 eprintln!("lamp-update: {line}");
+            }
+            // The speaker's level unit follows its drop-ins, before the
+            // lamp's first power-on under the new names.
+            if let Err(why) = super::speaker_unit::forward(root) {
+                eprintln!("lamp-update: {why}");
             }
             Ok(())
         } else {
