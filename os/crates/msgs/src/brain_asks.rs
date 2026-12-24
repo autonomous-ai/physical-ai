@@ -12,6 +12,7 @@
 //! it ends it with exactly one `robot/outcome` whose `ask` is that id.
 use crate::brain_v3::{
     Called, Fact, Opening, PersonSlot, check_code, check_facts, check_id, check_name, check_skill,
+    is_code,
 };
 use crate::{Claim, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
@@ -394,10 +395,17 @@ impl MindMomentRequest {
 }
 
 /// What the mind took of a moment, and whether it said anything.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindMomentReply {
     pub taken: Vec<String>,
     pub said: bool,
+    /// Why nothing was said, by its short code; never when it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// The `voice/say` ask that carries the words, when something was said: its `robot/outcome` is
+    /// how a talk ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub say: Option<String>,
 }
 
 impl MindMomentReply {
@@ -427,6 +435,17 @@ impl MindMomentReply {
         }
         if self.said && self.taken.is_empty() {
             return invalid("said something of no impulse".into());
+        }
+        if let Some(why) = &self.why
+            && (self.said || !is_code(why))
+        {
+            return invalid("why is a short code, of what wasn't said".into());
+        }
+        if let Some(say) = &self.say {
+            check_id("say", say)?;
+            if !self.said {
+                return invalid("a say of nothing said".into());
+            }
         }
         Ok(())
     }
