@@ -24,6 +24,7 @@
 
 pub mod opening;
 pub mod phrases;
+mod record;
 mod talks;
 pub mod turns;
 
@@ -263,6 +264,10 @@ pub struct Act {
     /// The newest line called for the lamp: why, and when.
     called: Option<(pai_msgs::CalledWhy, u64)>,
     timers: Timers,
+    /// The day's record, and the two topics read for it alone.
+    record: record::Record,
+    lines_said: Subscriber,
+    light_shown: Subscriber,
 }
 
 impl Act {
@@ -394,7 +399,25 @@ impl Act {
             lines: VecDeque::new(),
             called: None,
             timers: Timers::default(),
+            record: record::Record::default(),
+            lines_said: one_writer(
+                bus,
+                pai_msgs::SaidLine::TOPIC,
+                pai_msgs::SaidLine::TYPE,
+                VOICE_PHRASE_WRITERS,
+            )?,
+            light_shown: one_writer(
+                bus,
+                pai_msgs::LightShow::TOPIC,
+                pai_msgs::LightShow::TYPE,
+                record::LIGHT_SHOW_WRITERS,
+            )?,
         })
+    }
+
+    /// Hands what becomes of each act to the day's record from now on (contract 0.124).
+    pub fn recording(&mut self, hand: pai_ipc::day_record::DayRecord) {
+        self.record.keep(hand);
     }
 
     /// On a scene's clock: what it says of its own (`act/turns`,
@@ -772,6 +795,7 @@ impl Act {
         {
             self.end(ended, Went::Dropped, why, now_us);
         }
+        self.record.turn(request, turn, why, now_us);
         let told = ActTurn {
             id: request.id.clone(),
             cause: request.cause.clone(),
@@ -905,6 +929,7 @@ impl Act {
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+                self.record.verdict(&verdict, now_us);
                 if let Some(why) = verdict.called.why {
                     self.called = Some((why, verdict.at_us));
                 }
@@ -943,12 +968,23 @@ impl Act {
                     self.turns
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
                 );
+                self.record.did(&outcome, now_us);
                 self.talks.ended(&outcome);
             }
         }
         while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
             if let Ok(decision) = message.parse::<pai_msgs::MindDecision>() {
                 self.talks.decided(decision);
+            }
+        }
+        while let Ok(Some(message)) = self.lines_said.recv(Duration::ZERO) {
+            if let Ok(line) = message.parse::<Value>() {
+                self.record.said(&line, now_us);
+            }
+        }
+        while let Ok(Some(message)) = self.light_shown.recv(Duration::ZERO) {
+            if let Ok(show) = message.parse::<Value>() {
+                self.record.light(&show, now_us);
             }
         }
         while let Ok(Answer { id, replied, talk }) = self.answers.try_recv() {
@@ -989,6 +1025,7 @@ impl Act {
     /// just after a stop.
     fn stop(&mut self, stop: &pai_msgs::GateStop, now_us: u64) {
         self.stopped = Some(stop.id.clone());
+        self.record.stop(stop, now_us);
         let mut dropped = self.turns.stop(stop.at_us);
         dropped.extend(self.phrases.clear());
         (self.note)(format!(

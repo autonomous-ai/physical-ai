@@ -313,6 +313,8 @@ pub mod memory_note;
 pub mod memory_page;
 /// `memory/person`: a person's name, memory's private service (#10709's A42).
 pub mod memory_person;
+/// `memory/record`: what the lamp did and why, a row at a time, kept for a day (contract 0.124).
+pub mod memory_record;
 /// A person's routines in their page's one form (the Dec 22 build, "Routines").
 pub mod routines;
 
@@ -868,6 +870,22 @@ impl Faces {
         }
         Cow::Owned(serde_json::to_vec(&value).unwrap_or_default())
     }
+}
+
+/// [`Faces`] as the eyes say them, with how old their picture is: the same
+/// topic, type and shape, and one field more, which a reader of [`Faces`]
+/// passes over. The camera is in the lamp's head, so a face's place in the
+/// picture means a place in the room only with where the head pointed when
+/// the picture was taken.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FacesAged {
+    #[serde(flatten)]
+    pub faces: Faces,
+    /// How long before this was said the picture was taken, in
+    /// milliseconds. An age and not a time, since the writer and the reader
+    /// may be on different clocks (the virtual lamp's). Absent is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age_ms: Option<u32>,
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
@@ -3699,6 +3717,22 @@ mod tests {
         round_trip(&Faces { faces: vec![] }, "{\"faces\":[]}");
         needs::<Faces>(text, "faces");
         assert_eq!(faces.check(), Ok(()));
+        // With the picture's age: said when known, left out when not, and
+        // passed over by a reader that doesn't know it.
+        let aged = FacesAged {
+            faces: Faces { faces: vec![] },
+            age_ms: Some(180),
+        };
+        round_trip(&aged, "{\"faces\":[],\"age_ms\":180}");
+        assert_eq!(
+            serde_json::from_str::<Faces>("{\"faces\":[],\"age_ms\":180}").unwrap(),
+            aged.faces
+        );
+        let unknown = FacesAged {
+            faces: faces.clone(),
+            age_ms: None,
+        };
+        round_trip(&unknown, text);
         // A field a later version adds to one face is passed over as well.
         let later = "{\"faces\":[{\"id\":\"f7\",\"xmin\":0.25,\"ymin\":0.125,\"xmax\":0.5,\
                      \"ymax\":0.625,\"confidence\":0.875,\"age\":31}]}";

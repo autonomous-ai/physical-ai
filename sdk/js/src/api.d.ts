@@ -225,7 +225,7 @@ export declare const topics: {
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`,… */
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
-  /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
+  /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the words, only… */
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
@@ -350,12 +350,14 @@ export declare const topics: {
   readonly voice_exchange: Topic<"voice/exchange", VoiceExchange>;
   /** Text, whether it is finished, and the locale and the request's number if known. */
   readonly voice_heard: Topic<"voice/heard", Speech>;
-  /** A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; recordi… */
+  /** A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; the two… */
   readonly voice_line: Topic<"voice/line", SaidLine>;
   /** Ready, or unavailable with one of seven kinds of reason */
   readonly voice_link: Topic<"voice/link", VoiceLink>;
   /** Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… */
   readonly voice_mute: Topic<"voice/mute", VoiceMute>;
+  /** Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. */
+  readonly voice_now: Topic<"voice/now", VoiceNow>;
   /** voice/permission */
   readonly voice_permission: Topic<"voice/permission", unknown>;
   /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),… */
@@ -984,7 +986,7 @@ export type MindCause = "line" | "moment" | "repair";
 export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; quiet?: string | null };
 
 /** What the mind took of a moment, and whether it said anything. */
-export type MindMomentReply = { taken: Array<string>; said: boolean };
+export type MindMomentReply = { taken: Array<string>; said: boolean; why?: string | null; say?: string | null };
 
 /** Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`, served by `pai-mind`). */
 export type MindMomentRequest = { impulses: Array<string>; opening: Opening; deadline_ms: number; talk?: MindTalk | null };
@@ -1053,6 +1055,9 @@ export type OutputCap = { source: string; token: string; issued_unix_ms: number;
 
 /** The one complete Actions snapshot, including an empty list after release. */
 export type OutputCaps = { stamp: ClockStamp; session_id: string; revision: number; entries: Array<OutputCap> };
+
+/** The voice's own lines (`SaidLine::own`): words nobody asked a model for. */
+export type OwnLine = "turn_lost" | "offline" | "back_online" | "service_down" | "call_answered" | "no_words" | "stopped" | "make_let_go" | "reminder" | "care" | "sleep" | "back" | "other";
 
 /** Missing voice state is not evidence that the lamp was quiet. */
 export type OwnVoiceEvidence = "clear" | "present" | "unknown";
@@ -1139,7 +1144,7 @@ export type Route = "first" | "second" | "unknown";
 export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; rules: number; hello?: Unprompted; news?: Unprompted; keep_light_on?: boolean };
 
 /** A line the lamp says (`voice/line`, #4209): once, when it begins to play (a reply: when it has played to its end or been cut). */
-export type SaidLine = { text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null };
+export type SaidLine = { text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
 
 /** The oldest actionable notice from the Schedule owner's persistent queue. */
 export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null };
@@ -1369,6 +1374,9 @@ export type VoiceLink = { state: Link; reason?: LinkFault | null };
 
 /** The voice's software mute (`voice/mute`, #711): whether its microphones are switched off, and why. */
 export type VoiceMute = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; control?: boolean; hears_name?: boolean };
+
+/** `voice/now`: which line of a person's the voice is answering now (contract 0.120), kept, so one lost is made good within a second. */
+export type VoiceNow = { answers?: string | null; at_us: number };
 
 /** `voice/phrase`: a marked phrase plays at `at_us`, or, with `ended`, no more of `of`'s phrases will. */
 export type VoicePhrase = { of: string; mark?: string | null; at_us: number; ended?: PhrasesEnd | null };
