@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use pai_msgs::{
-    BodyMoveRequest, LampsAct, LampsActKind, LampsAsk, LampsInvited, LampsNo, LampsPlan,
+    BodyMoveRequest, Claim, LampsAct, LampsActKind, LampsAsk, LampsInvited, LampsNo, LampsPlan,
     LampsPlanState, is_lamp_name,
 };
 use serde_json::{Value, json};
@@ -27,7 +27,11 @@ const CLOCKS_S: f64 = 0.2;
 const FAR_US: u64 = 24 * 3600 * 1_000_000 + 60_000_000;
 /// A yes not yet counted is said again this often: the index back may be lost.
 const AGAIN_US: u64 = 1_500_000;
-/// A started plan whose end nobody told is forgotten after this.
+/// A plan's acts begin at its start or not at all, and each ends with its
+/// claim: no claim is longer than this. A plan still here this long after its
+/// start has lost its end (a lost outcome, `pai-act` gone), and is closed.
+const END_BY_US: u64 = Claim::MOST_US;
+/// A yes to one of this lamp's codes is answered this long after its start.
 const FORGET_US: u64 = 600_000_000;
 /// Size limits.
 const MOST_LAMPS: usize = 8;
@@ -324,9 +328,8 @@ impl Invitations {
         let Some(m) = self.mine.as_ref() else {
             return Vec::new();
         };
-        if now.mono_us >= m.start_us.saturating_add(FORGET_US) {
-            self.mine = None;
-            return Vec::new();
+        if now.mono_us >= m.start_us.saturating_add(END_BY_US) {
+            return self.off("no_outcome", None);
         }
         if m.settled {
             return Vec::new();

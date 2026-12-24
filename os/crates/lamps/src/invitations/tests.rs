@@ -470,3 +470,24 @@ fn an_invitation_with_no_time_starts_in_the_default() {
         [Out::Ended { did: false, .. }]
     ));
 }
+
+#[test]
+fn a_plan_that_hears_no_end_is_closed_once_every_claim_has_lapsed() {
+    let mut l = pair();
+    invite(&mut l, 0, "i", "c1", "b");
+    join(&mut l, 1, "j", "c1");
+    // The start is at 12 s; the longest claim an act can have is 30 s.
+    for (i, x) in l.iter_mut().enumerate() {
+        assert!(x.inv.tick(at(41.9)).is_empty(), "lamp {i}");
+        let out = x.inv.tick(at(42.0));
+        assert!(
+            matches!(&out[..], [Out::Plan(p)] if p.state == LampsPlanState::Off
+                && p.why.as_deref() == Some("no_outcome")),
+            "lamp {i}: {out:?}"
+        );
+        assert!(x.inv.played("c1", true, "").is_empty());
+    }
+    // Free for the next one.
+    invite(&mut l, 0, "i2", "c2", "b");
+    assert!(l[1].inv.join("j2", "c2", at(2.0)).is_ok());
+}
