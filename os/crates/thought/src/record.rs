@@ -18,8 +18,9 @@ use serde_json::{Map, Value};
 pub struct Record {
     pub answers: Answers,
     pub actions: Vec<Action>,
-    /// Body actions left out for naming no move of the body's: the rest of the record stands.
-    pub dropped: usize,
+    /// Actions left out, each as the model wrote it and why: no move of the body's, or a timer with
+    /// no whole seconds. The rest of the record stands, and the model is told of these.
+    pub dropped: Vec<(String, &'static str)>,
 }
 
 /// Why a record was refused: a short reason for the journal, never the model's words.
@@ -253,6 +254,18 @@ fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
     Ok(())
 }
 
+/// An action the record goes on without, with the code its ask ends with.
+fn leave_out(record: &mut Record, line: &str, why: &str) {
+    let why = if why == NOT_A_MOVE {
+        "unknown_move"
+    } else {
+        "no_seconds"
+    };
+    let ask =
+        labelled(line).map_or_else(|| line.to_owned(), |(kind, what)| format!("{kind} {what}"));
+    record.dropped.push((cut(&ask), why));
+}
+
 /// No action: empty, `none` or `nothing`, the word the nine lines use for "nothing to say".
 pub fn empty(text: &str) -> bool {
     let text = text.trim().trim_end_matches('.');
@@ -369,7 +382,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
         }
         if in_actions {
             match action(line) {
-                Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
+                Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => leave_out(&mut record, line, why),
                 Err(why) => return Err(why),
                 Ok(Some(action)) => push(&mut record, action)?,
                 Ok(None) if empty(line) => {}
@@ -397,7 +410,9 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 // `actions: none` (or `nothing`), or one action, on the same line.
                 if !empty(rest) {
                     match action(rest) {
-                        Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
+                        Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => {
+                            leave_out(&mut record, rest, why);
+                        }
                         Err(why) => return Err(why),
                         Ok(Some(action)) => push(&mut record, action)?,
                         Ok(None) => return Err(Refused("a line under actions that is no action")),

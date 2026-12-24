@@ -154,6 +154,9 @@ of the next moment: `your ask: move.look_at_face (dropped, busy)`, or the act al
 learns that the ask ended, and why, and an act that wasn't done takes no place among those that
 were. They come from `robot/outcome`;
 `pai-world`'s own `outcome` event, which has only the id, is left out. They start no step.
+An action the record leaves out, a move the body doesn't have or a timer without its seconds, reaches
+no part, so the stream tells its end itself, the same way: `your ask: body somersault (dropped,
+unknown_move)`.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`

@@ -194,7 +194,7 @@ fn a_body_move_is_one_of_the_moves_and_its_aim_goes_in_at() {
         (down.what.as_str(), face.what.as_str()),
         ("look_down", "look_at_face")
     );
-    assert_eq!(record.dropped, 0);
+    assert_eq!(record.dropped.len(), 0);
     // Only light is held to nothing here.
     let light = record::parse("thought: x\nactions:\n- light: warm and low").unwrap();
     assert_eq!(light.actions[0].what, "warm and low");
@@ -217,11 +217,11 @@ fn a_look_that_names_its_side_keeps_it_with_words_after() {
         };
         assert_eq!(look.what, name, "{said}");
         assert_eq!(look.args.get("at"), Some(&json!(at)), "{said}");
-        assert_eq!(record.dropped, 0, "{said}");
+        assert_eq!(record.dropped.len(), 0, "{said}");
     }
     // A side run into a word names none.
     let loose = record::parse("thought: x\nactions:\n- body: look leftover at it").unwrap();
-    assert_eq!((loose.actions.len(), loose.dropped), (0, 1));
+    assert_eq!((loose.actions.len(), loose.dropped.len()), (0, 1));
 }
 
 #[test]
@@ -235,10 +235,10 @@ fn the_curious_moves_are_moves_and_take_an_aim_and_a_level() {
     assert_eq!(record.actions[0].args.get("at"), Some(&json!("at the mug")));
     assert_eq!(record.actions[1].args.get("level"), Some(&json!(2)));
     assert_eq!(record.actions[4].args.get("level"), Some(&json!(5)));
-    assert_eq!(record.dropped, 0);
+    assert_eq!(record.dropped.len(), 0);
     // Run into a word, it is no move.
     let loose = record::parse("thought: x\nactions:\n- body: peeking\n- talk: hi").unwrap();
-    assert_eq!((loose.actions.len(), loose.dropped), (1, 1));
+    assert_eq!((loose.actions.len(), loose.dropped.len()), (1, 1));
 }
 
 #[test]
@@ -256,14 +256,14 @@ fn a_body_action_naming_no_move_is_left_out_and_the_step_stands() {
             "thought: x\nactions:\n- body: {loose}\n- talk: ask how it went"
         ))
         .unwrap();
-        assert_eq!(record.dropped, 1, "{loose}");
+        assert_eq!(record.dropped.len(), 1, "{loose}");
         let [talk] = &record.actions[..] else {
             panic!("{loose}: only the talk: {:?}", record.actions);
         };
         assert_eq!(talk.kind, Kind::Talk);
     }
     let inline = record::parse("thought: x\nactions: body: shrug").unwrap();
-    assert_eq!((inline.actions.len(), inline.dropped), (0, 1));
+    assert_eq!((inline.actions.len(), inline.dropped.len()), (0, 1));
     // A kind not on the list still refuses the record.
     assert!(record::parse("thought: x\nactions:\n- dance: a little").is_err());
 }
@@ -1608,7 +1608,11 @@ fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
             "thought: x\nactions:\n- timer: {loose}\n- talk: say it's set"
         ))
         .unwrap();
-        assert_eq!((record.actions.len(), record.dropped), (1, 1), "{loose}");
+        assert_eq!(
+            (record.actions.len(), record.dropped.len()),
+            (1, 1),
+            "{loose}"
+        );
     }
 }
 
@@ -1841,6 +1845,34 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
         words.contains("you said: \"Is it") && !words.contains("a long 'day'"),
         "{words}"
     );
+}
+
+/// A move the body doesn't have reaches no part, so the stream itself tells the model that its ask
+/// ended, and why: once, and as nothing that starts a step (Bench M2 (b)'s `somersault` on #12464).
+#[tokio::test]
+async fn an_act_left_out_is_told_to_the_model_once() {
+    let model = Scripted::new(vec![
+        Turn::says(&["thought: x\nactions:\n- body: somersault\n- timer: tea"]),
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1, &awake(), Fresh::default());
+    let out = until_said(&mut stream, 2, &awake()).await;
+    assert!(matches!(out[0], Out::Dropped(_, 2)), "{out:?}");
+    let out = until_said(&mut stream, 3, &awake()).await;
+    let Some(Out::Step(step, _)) = out.first() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Clock);
+    let words = model.asked()[1].words.clone();
+    assert!(
+        words.contains("your ask: body somersault (dropped, unknown_move)")
+            && words.contains("your ask: timer tea (dropped, no_seconds)"),
+        "{words}"
+    );
+    until_said(&mut stream, 4, &awake()).await;
+    assert!(!model.asked()[2].words.contains("your ask: body somersault"));
 }
 
 /// What the body and the light did in the last minute is told in every moment, with how long
@@ -3027,7 +3059,11 @@ fn every_move_the_opening_names_is_a_move() {
     }
     for name in moves {
         let record = record::parse(&format!("actions:\n- body: {name}\n")).unwrap();
-        assert_eq!((record.actions.len(), record.dropped), (1, 0), "{name}");
+        assert_eq!(
+            (record.actions.len(), record.dropped.len()),
+            (1, 0),
+            "{name}"
+        );
     }
 }
 
