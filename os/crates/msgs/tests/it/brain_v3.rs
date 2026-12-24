@@ -120,7 +120,16 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
         fields,
     );
     assert_eq!(other.check(), Ok(()));
+    let sits: BodyNow = contract(
+        json!({"ask": null, "reflex": null, "other": false, "since_us": 9, "sits_since_us": 7}),
+        fields,
+    );
+    assert_eq!((sits.check(), sits.sits_since_us), (Ok(()), Some(7)));
     for bad in [
+        BodyNow {
+            sits_since_us: Some(0),
+            ..sits
+        },
         BodyNow {
             other: true,
             ..ask.clone()
@@ -1017,6 +1026,13 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
                 .collect()
         }),
         with(&|v| v.people[0].known = false),
+        with(&|v| {
+            let mut second = v.people[0].clone();
+            second.track = "f99".into();
+            v.people[0].ids = vec!["f9".into()];
+            second.ids = vec!["f9".into()];
+            v.people = vec![v.people[0].clone(), second];
+        }),
         with(&|v| v.lamp.as_mut().unwrap().posture.as_mut().unwrap().share = 101),
         with(&|v| {
             let last = v.lamp.as_ref().unwrap().last[0].clone();

@@ -949,10 +949,13 @@ impl Mind {
         })
         .await
         .unwrap_or_else(|_| Err("failed".to_owned()));
-        if taken.is_ok()
-            && let Ok(mut last) = self.last_say.lock()
-        {
-            *last = Some(said);
+        match &taken {
+            Ok(_) => {
+                if let Ok(mut last) = self.last_say.lock() {
+                    *last = Some(said);
+                }
+            }
+            Err(why) => eprintln!("pai-mind: {}: the voice didn't take it: {why}", said.ask),
         }
         taken
     }

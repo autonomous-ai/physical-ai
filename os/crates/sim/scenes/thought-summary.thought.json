@@ -1,11 +1,211 @@
 {
-  "model": "lamp-stream",
-  "turns": [
-    {
-      "again": true,
-      "first_ms": 300,
-      "every_ms": 5,
-      "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
-    }
-  ]
+ "model": "lamp-stream",
+ "turns": [
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: dim"
+  },
+  {
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  },
+  {
+   "again": true,
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: someone at the desk, writing in a notebook, a mug by the left hand, the lamp's light on the page and the window behind, the afternoon going slowly over the wall\nlistening: nothing said, the pen on the paper and the room's hum, a chair somewhere behind the door and steps that go past it without stopping\nthe people: one, alone, busy with the page, the same person who came in at the start and sat down without a word\nthe mood: calm\nawareness: the page is fuller than it was a moment ago, and the mug has moved a little nearer to the edge of the desk\nthought: the writing is going well, and a little more light on the page would help it along while the window gets darker\nhabits: writes at this hour, drinks from the mug between two lines\naction selection: a small light, no words, so as not to break in\nlearning: the mug moves nearer to the edge each time it is put down\nactions:\n- light: warm"
+  }
+ ]
 }
