@@ -164,7 +164,7 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
         decisions,
         Arc::new(BusActors::new(asks.clone()).with_skills(args.skills.clone())),
-        Arc::new(pai_mind::tasks::BusTasks::new(asks.clone())),
+        Arc::new(pai_mind::tasks::ActTasks::new(asks.clone())),
     );
     // What it asks, is answered and does, for the day's record (contract 0.124): without it the
     // mind answers as well.

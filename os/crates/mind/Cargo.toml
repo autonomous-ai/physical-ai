@@ -32,17 +32,11 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = "1"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
-[features]
-# `BusTasks::named_for_test` for another crate's test (pai-sim's tasks stand-in, played against the
-# mind's own client): pai-bus's seam, which names a reply's sender in the kernel's place.
-test-seam = ["pai-bus/test-seam"]
-
 [dev-dependencies]
 tempfile = "3"
 # The day's record handed to a test in memory's place (`DayRecord::for_test`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
-# `Server::bind_for_test`: a test names the caller the kernel would (off Linux none does); and a
-# stand-in pai-tasks' replies named as `pai-tasks.service`'s.
+# `Server::bind_for_test`: a test names the caller the kernel would (off Linux none does).
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # The scripted model, for the program test on the scene's clock, the first words' time and the tasks'
 # answers (tests only).

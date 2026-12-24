@@ -63,8 +63,9 @@ sim-paths = ["pai-bus/sim-paths"]
 
 [dev-dependencies]
 pai-tasks = { path = "../tasks" }
-# The tasks stand-in's run, played against Brain v3's mind's own client (`tasks/run/tests.rs`): tested
+# The tasks stand-in's run, played against the action layer's own client (`tasks/run/tests.rs`): tested
 # against, never linked into pai-sim.
+pai-act = { path = "../act" }
 pai-mind = { path = "../mind", features = ["test-seam"] }
 # A stand-in on a test bus: a private service's caller is named only by a test.
 pai-bus = { path = "../bus", features = ["test-seam"] }

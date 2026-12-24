@@ -3234,11 +3234,9 @@ fn made_for(
 /// `mind/moment` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
-        // The shared action layer, which carries the stream's `skill` acts out
-        // (`pai-act`, in pai-choice's place since it was retired, 23 Dec 2026).
+        // The shared action layer, which carries out the skills the stream and
+        // the talker ask for (`pai-act`).
         pai_bus::Writer::new("pai-act.service", "pai"),
-        // The mind runs as pai, its key a credential of its unit.
-        pai_bus::Writer::new("pai-mind.service", "pai"),
     ])
 }
 
@@ -10096,19 +10094,18 @@ mod tests {
         assert_eq!(next(), Some(3), "removed");
     }
 
-    /// `skills/run` takes the action layer's asks and the mind's, each from
-    /// its own unit and user: on a lamp the kernel names them, so a skill
-    /// the stream asks through `pai-act` runs, and the retired choice's unit
-    /// asks nothing (Reviewer 1 on #12548).
+    /// `skills/run` takes the action layer's asks alone, from its own unit and
+    /// user: on a lamp the kernel names it, so a skill the stream or the talker
+    /// asks through `pai-act` runs, and neither the talker nor the retired
+    /// choice's unit asks one itself (Reviewer 1 on #12548).
     #[test]
-    fn skills_run_takes_the_action_layer_and_the_mind() {
+    fn skills_run_takes_the_action_layer_alone() {
         let callers = skills_run_callers();
         assert!(callers.contains(&pai_bus::Writer::new("pai-act.service", "pai")));
-        assert!(callers.contains(&pai_bus::Writer::new("pai-mind.service", "pai")));
-        assert!(
-            !callers.contains(&pai_bus::Writer::new("pai-choice.service", "pai")),
-            "the retired choice still asks skills/run"
-        );
+        for other in ["pai-mind.service", "pai-choice.service"] {
+            let asks = callers.contains(&pai_bus::Writer::new(other, "pai"));
+            assert!(!asks, "{other} still asks skills/run");
+        }
     }
 
     /// #10709's A42: the owner's name is memory's `memory/person`; with no

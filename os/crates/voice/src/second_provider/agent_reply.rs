@@ -397,6 +397,7 @@ async fn stream_reply(
                     .care
                     .as_ref()
                     .is_some_and(|care| care.is_turn(request)),
+                was: was_of(shared, request),
             };
             (shared.services.agent_chat(line), unheard)
         }

@@ -1,6 +1,6 @@
 //! The stand-in's `tasks/run` for Brain v3's mind, as pai-tasks serves it
 //! (`crates/tasks/src/runtime/bus_tasks.rs`, `goal` and `tell`): a goal is a
-//! `confirm` of work the mind prepared, taken only from `pai-mind.service`.
+//! `confirm` of work the action layer prepared, taken only from `pai-act.service`.
 //! Each goal is an ask, and ends with one `robot/outcome` of the tasks
 //! (`what: run`): its `ask` the goal's call id, its `cause` the confirm's.
 //! A confirm the stand-in refuses is `dropped` with its code; a confirmed one

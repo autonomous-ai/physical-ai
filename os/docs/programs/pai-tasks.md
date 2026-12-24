@@ -50,9 +50,9 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | It answers | Asked by |
 |---|---|
-| `tasks/prepare` | `pai-cloud`, `pai-control`, `pai-mind`; not yet: `pai-act` |
-| `tasks/run` | `pai-cloud`, `pai-control`, `pai-mind`; not yet: `pai-act` |
-| `tasks/status` | `pai-cloud`, `pai-control`, `pai-mind`; not yet: `pai-act` |
+| `tasks/prepare` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
+| `tasks/run` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
+| `tasks/status` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
 
 | It asks | Answered by |
 |---|---|
