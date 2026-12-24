@@ -12,8 +12,8 @@
 #   - an update or the rename under way. A reset or a power-off cuts it, and the third cut in a row refuses that build for good.
 #     And a factory run, a servo benchmark, the wire test or a burn-in: the arm may be up.
 #   - a build newer than the installed one refused, an install that was cut, or a mark a rename left behind: no factory reset
-#     takes them away, and the lamp would not update again. A run that stopped a part in the middle of the step to 21233 did
-#     this (24 Dec).
+#     takes them away, and the lamp would not update again by itself. A run that stopped a part in the middle of the step to
+#     21233 did this (24 Dec). By the old names only 21233 and the renamed builds count: the updater passes the others by.
 #   - both the old and the renamed lampOS's target as units (lamp-names.sh, mixed): no update takes such a lamp.
 #   - on the renamed lampOS, something at a moved store's old name that is not the move's own link, or an old settings folder that
 #     is not a real one (lamp-names.sh, lamp_old_folders). Its factory reset takes the set-up marker away first, then refuses for
@@ -22,7 +22,8 @@
 #     would not hear, or would hear with privacy on.
 # ship   for a lamp that goes to a customer on the lead's word (SHIP_VERDICT, noted after the last run), also what no word of
 #        his covers: the CPU stress and the inputs passed, on HAT v2 also the fan and the board setup, all in the last run and on
-#        this board (MAC_END0); a slide that can be read; the stable feed (lamp_feed).
+#        this board (MAC_END0); a slide that can be read; the stable feed (lamp_feed); a HAT v2 on 21233 or later. A PASS that is
+#        not this kit's needs his word as a run without one does.
 # pass   and the whole record: PASS by a kit that says which one it is (KIT, frun.sh), and no self-test that failed since. On the
 #        renamed lampOS the PASS is one given under it (LAMPOS_NAMES): the rename takes the speaker's level away from the unit
 #        that a lamp made from an older image starts, and an earlier PASS says nothing of that.
@@ -62,24 +63,28 @@ under_way() {
 }
 
 left_behind() {
-  local said bad once cut f b began back how
+  local said bad once cut past f b began back how
   [ $KIND != mixed ] || no "$MIXED"
   # Builds at or below the installed one do no harm. A record that cannot be read is no answer. The updater tries again by itself,
   # once, a build refused because a part was held still ("held", records.rs, lapse_held), and on the renamed lampOS one whose
   # part did not start, while that try is armed (retry_for). By the old names it also refuses the rename for good while an
-  # install that was cut has left work open (migration/job.rs, ready_for).
+  # install that was cut has left work open (migration/job.rs, ready_for). There it goes to 21233 from any build before it, and from
+  # there to the renamed ones, all above 21525 (job/automatic.rs): only their refusals stop it.
   said=$(jq -er --argjson renamed $(renamed && echo true || echo false) 'if (.installed.sequence | type) != "number" then error("no installed build") else . end
     | . as $s | .installed.sequence as $on | (.held_retried // []) as $again
     | [(.refused // [])[] | select(.sequence > $on) | .sequence as $n
-        | {said: "\(.sequence) (\(.why // .kind // "no reason"))", once: (.retried != true and
+        | {said: "\(.sequence) (\(.why // .kind // "no reason"))", stops: ($renamed or $n == 21233 or $n > 21525), once: (.retried != true and
             ((.kind == "held" and ($again | index($n)) == null) or ($renamed and .kind == "part_unwell"
               and $s.startup.armed == true and $s.startup.target.sequence == $n and ($s.spent_through // 0) < $n)))}]
-    | (map(select(.once | not)), map(select(.once)) | map(.said) | join(", ")),
-      (if ($renamed | not) and ($s.systemd_owed == true or ($s.settings_writing // {}) != {} or $s.startup != null) then "cut" else "" end)' \
+    | (map(select(.stops and (.once | not))), map(select(.stops and .once)) | map(.said) | join(", ")),
+      (if ($renamed | not) and ($s.systemd_owed == true or ($s.settings_writing // {}) != {} or $s.startup != null) then "cut" else "" end),
+      (map(select(.stops | not) | .said) | join(", "))' \
     "$R/state.json" 2>/dev/null) || no "the updater's record (state.json) cannot be read"
-  { read -r bad; read -r once; read -r cut; } <<<"$said"
-  if [ -n "${bad:-}" ] && renamed; then no "lampOS refused an update, and a reset keeps that: $bad. It takes only a newer build than that one: wait for it, or flash the lamp again"
-  elif [ -n "${bad:-}" ]; then no "lampOS refused an update for good, and a reset keeps that: $bad. Flash the lamp again"; fi
+  { read -r bad; read -r once; read -r cut; read -r past; } <<<"$said"
+  [ -z "${past:-}" ] || echo "NOTE|lampOS refused $past and goes on past it, to 21233: nothing to do"
+  # its owner's retry in the app (update.check, retry) takes a refusal back: records.rs, forget_refusal
+  if [ -n "${bad:-}" ] && renamed; then no "lampOS refused an update, and a reset keeps that: $bad. It takes a newer build by itself, or this one when the app asks it to try again$held; or flash the lamp again"
+  elif [ -n "${bad:-}" ]; then no "lampOS refused an update, and a reset keeps that: $bad. It takes it only when the app asks it to try again$held; or flash the lamp again"; fi
   [ -n "${once:-}" ] && no "lampOS put an update back and tries it once more after a reboot: $once. Let it do that first$held"
   [ -n "${cut:-}" ] && no "an install of lampOS was cut and has left work open in state.json: this lamp would never take the rename. Flash it again"
   # A new lamp-update put back on another boot than it began on is taken once more (own.rs, refused_for_good): a pulled plug does that.
@@ -265,9 +270,12 @@ lead_since() {
 
 record() {
   local r v at kit mac now
-  r=$(get RESULT_UNSET); at=$(get RESULT_UNSET_AT)
+  r=$(get RESULT_UNSET); at=$(get RESULT_UNSET_AT); kit=$(get KIT)
+  # The kit that gave the PASS, not one named by another run: an older copy of the kit says nothing of itself.
   if [ "$r" != PASS ]; then
     pass "the factory record is not PASS (${r:-no run in it})"; lead_since RESULT_UNSET_AT
+  elif ! [[ $kit =~ ^[0-9a-f]{7,40}(\+changed)?$ && $(get RESULT_UNSET_KIT) == "$kit $at" ]]; then
+    pass "the record does not say which kit gave this PASS (KIT): run factory env again with this kit (bench/frun.sh)"; lead_since RESULT_UNSET_AT
   fi
   r=$(get RESULT_SELFTEST)
   if [[ $r == FAIL* ]] && after RESULT_SELFTEST RESULT_UNSET_AT; then
@@ -281,10 +289,10 @@ record() {
     [[ $v == PASS* ]] || ship "no $r=PASS in the record (${v:0:80}): run factory env again"
   done
   v=$(get HAT); case $BOARD in v1|v2) [ "${v%% *}" = "$BOARD" ] || ship "the record is of a HAT ${v:-that no run has read}, and this lamp has a HAT $BOARD: run factory env again" ;; esac
-  # The kit that gave this PASS, not one named by another run: an older copy of the kit says nothing of itself.
-  kit=$(get KIT)
-  [[ $kit =~ ^[0-9a-f]{7,40}(\+changed)?$ && $(get RESULT_UNSET_KIT) == "$kit $at" ]] ||
-    pass "the record does not say which kit gave this PASS (KIT): run factory env again with this kit (bench/frun.sh)"
+  if [ "$BOARD" = v2 ] && ! renamed; then      # as the run refuses it at its start
+    v=$(jq -r .installed.sequence "$R/state.json" 2>/dev/null)
+    [ "$v" -ge 21233 ] 2>/dev/null || ship "a HAT v2 lamp on build ${v:-not known} gets no update of lampOS any more: flash it with 23970 or later"
+  fi
   mac=$(get MAC_END0); now=$(cat "$X/sys/class/net/end0/address" 2>/dev/null)
   if [ -z "$now" ]; then ship "this board's end0 address cannot be read, so nothing says that the record is its own"
   elif [ -z "$mac" ]; then ship "the record does not say which board it is of (MAC_END0): run factory env again"
