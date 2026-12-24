@@ -43,8 +43,7 @@ pai-voice = { path = "../voice" }
 # said, from pai-services' own catalogue (`pai_services::spoken`).
 pai-services = { path = "../services" }
 # The startle's `[startle]` (#2822), held to Expression's own check, so that
-# what loads is what Expression plays. Night sleep's replay
-# (`tests/it/night_sleep.rs`, #940) tests against its planner too.
+# what loads is what Expression plays.
 pai-expression = { path = "../expression" }
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 # A skill's package for the Skills Store (src/package.rs): a tar of its

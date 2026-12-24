@@ -110,7 +110,7 @@ From the hardware: microphone 2.
 | `chat/out` | – | `pai-cloud` |
 | `consent/state` | – | `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
-| `hearing/line` | event | `pai-call`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-call`, `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-body`, `pai-call`, `pai-mind`, `pai-world` |
 | `light/command` | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-world` |
 | `light/drawn` | – | `pai-actions`, `pai-control`, `pai-selftest`, `pai-world` |

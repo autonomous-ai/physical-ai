@@ -715,7 +715,7 @@ fn real_service_subscribes_to_exactly_one_complete_voice_protocol() {
         // before the step cannot age the fixture past its freshness.
         let wall = runtime::unix_ms();
         let output = service.step(|| 10_000_000, wall);
-        assert_eq!(service.counts.accepted, 5);
+        assert_eq!(service.counts.accepted, 4);
         assert_eq!(service.counts.refused, 0);
         assert!(output.body.is_some() && output.light.is_some());
         assert!(

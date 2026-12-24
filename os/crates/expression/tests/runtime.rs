@@ -1449,6 +1449,8 @@ mod feeling_light {
         /// says them.
         holds: Vec<&'static str>,
         here: Option<bool>,
+        /// Since when someone says a line, as the world says it.
+        line_since: Option<u64>,
         /// Whether the world still says anything, and as whom.
         world_says: bool,
         /// Whether the voice still says where it is.
@@ -1464,6 +1466,8 @@ mod feeling_light {
         /// The ring's lifts for a person (`notice.rs`).
         lifts: usize,
         head: Option<&'static str>,
+        /// Listening, it knows of nobody who talks.
+        no_line: bool,
     }
 
     impl Lamp {
@@ -1499,6 +1503,7 @@ mod feeling_light {
                 felt: None,
                 holds: Vec::new(),
                 here: None,
+                line_since: None,
                 world_says: true,
                 voice_says: true,
                 _root: root,
@@ -1536,6 +1541,12 @@ mod feeling_light {
                         kind,
                         until_us: self.now_us + 60_000_000,
                     }),
+                    turn: self.line_since.map(|since_us| {
+                        serde_json::from_value(serde_json::json!({
+                            "line": "l1", "state": "speaking", "since_us": since_us
+                        }))
+                        .unwrap()
+                    }),
                     ..Default::default()
                 });
                 self.world.publish_json(self.now_us, &view).unwrap();
@@ -1543,7 +1554,8 @@ mod feeling_light {
             let mut timing = voice(self.now_us);
             timing.stamp = stamp;
             timing.state = self.state;
-            timing.accepting_input = false;
+            // It takes what someone says while they say it.
+            timing.accepting_input = self.line_since.is_some();
             if self.voice_says {
                 self.voice.publish_json(self.now_us, &timing).unwrap();
             }
@@ -1581,6 +1593,11 @@ mod feeling_light {
                 head: names
                     .into_iter()
                     .find(|name| output.state.behaviours.iter().any(|said| said == name)),
+                no_line: output
+                    .state
+                    .missing
+                    .iter()
+                    .any(|what| what == "fresh person activity"),
             }
         }
 
@@ -1733,16 +1750,35 @@ mod feeling_light {
         );
     }
 
-    /// A hold is over once the world that told it has said nothing for 3 s.
+    /// What the world told is over once it has said nothing for 3 s: a feeling
+    /// it told is asked of the ring until then, and not after.
     #[test]
-    fn a_hold_lasts_only_while_the_world_tells_it() {
+    fn what_the_world_told_is_over_once_it_goes_quiet() {
         let mut lamp = Lamp::new(NOON);
-        lamp.holds = vec!["own"];
-        lamp.run(1);
         lamp.felt = Some(FeltKind::Happy);
+        assert!(!asked(&lamp.run(10)).is_empty(), "it is felt");
         lamp.world_says = false;
-        assert!(asked(&lamp.run(2)).is_empty(), "the hold is fresh");
-        assert!(!asked(&lamp.run(5)).is_empty(), "the world is gone");
+        assert!(!asked(&lamp.run(2)).is_empty(), "its word is fresh");
+        lamp.run(2);
+        assert!(asked(&lamp.run(5)).is_empty(), "the world is gone");
+    }
+
+    /// The world says its picture at a change and else once a second, and a
+    /// line being said counts for less than that: someone who talks on is
+    /// still talking between two pictures, and no longer once the world is
+    /// gone.
+    #[test]
+    fn a_line_goes_on_between_two_pictures() {
+        let mut lamp = Lamp::new(NOON);
+        lamp.state = Voice::Listening;
+        assert!(lamp.run(1).iter().all(|step| step.no_line), "nobody talks");
+        lamp.line_since = Some(lamp.now_us);
+        assert!(!lamp.step().no_line, "the line has begun");
+        lamp.world_says = false;
+        let lost = lamp.run(2).iter().filter(|step| step.no_line).count();
+        assert_eq!(lost, 0, "steps in which the line was lost");
+        lamp.run(2);
+        assert!(lamp.step().no_line, "the world is gone");
     }
 
     /// The ring lifts once, in the step that hears from the world that someone

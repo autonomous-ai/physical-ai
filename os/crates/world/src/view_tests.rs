@@ -3380,6 +3380,49 @@ fn a_mute_runs_out_and_a_spoiled_hand_is_not_held() {
     assert!(signals(&mut run, T0 + 4 * S).mute.is_none());
 }
 
+/// Somebody leans in, stands up to one side, and pats the head: each is told while it is so, and
+/// the same said again is no change.
+#[test]
+fn leaning_in_standing_up_and_a_pat_are_told_while_they_last() {
+    let mut run = Replay::new();
+    let desk = |state: &str, for_s: u32| json!({"state": state, "for_s": for_s, "sitting_s": 300, "baseline": true});
+    let pat = |now: u64, swaps: u32, ended: bool| {
+        json!({"stamp": {"clock_id": "c", "at_us": now, "sequence": swaps}, "session_id": "s",
+            "reader_session_id": "r", "enabled": true, "contact_id": 4, "began_us": T0 - 9,
+            "petted_us": T0 - 5, "observed_us": T0, "swaps": swaps, "swaps_per_second": 2.0,
+            "resting": ended, "ended": ended})
+    };
+    run.feed(Input::Desk, "eyes", T0, desk("leaning_in", 2))
+        .feed(Input::Pat, "controls", T0, pat(T0, 3, false))
+        .feed(
+            Input::StoodUp,
+            "eyes",
+            T0,
+            json!({"sitting_s": 300, "side": "left"}),
+        );
+    let first = run.world.view(T0, false).signals.unwrap();
+    let leaning = first.desk.unwrap();
+    assert_eq!(leaning.state, pai_msgs::Activity::LeaningIn);
+    assert_eq!(leaning.since_us, T0 - 2 * S);
+    assert_eq!(first.stood_up.unwrap().it.side, Some(pai_msgs::Side::Left));
+    assert_eq!(first.pat.unwrap().contact_id, 4);
+
+    let at = T0 + 100 * MS;
+    run.feed(Input::Desk, "eyes", at, desk("leaning_in", 2))
+        .feed(Input::Pat, "controls", at, pat(at, 4, false));
+    let again = run.world.view(at, false).signals.unwrap();
+    assert_eq!((again.desk, again.pat), (first.desk, first.pat));
+
+    run.feed(Input::Pat, "controls", at + MS, pat(at + MS, 5, true));
+    run.feed(Input::Desk, "eyes", at + S, desk("at_desk", 0));
+    assert_eq!(run.counts.unreadable, 0);
+    let after = run.world.view(at + S, false).signals.unwrap();
+    assert_eq!(after.pat, None, "the hand let go");
+    assert_eq!(after.desk.unwrap().since_us, at + S);
+    let later = run.world.view(at + 10 * S, false).signals.unwrap();
+    assert_eq!((later.desk, later.stood_up), (None, None));
+}
+
 /// With everything at its most, the message still fits the bus: the oldest entries go, never the
 /// newest.
 #[test]

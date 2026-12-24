@@ -466,6 +466,24 @@ fn a_voice_that_stops_while_speaking_does_not_keep_the_window() {
     assert_eq!(minute.lamp_last_spoke_ms_ago, Some(60_000));
 }
 
+#[test]
+fn a_voice_gone_or_begun_again_takes_its_line_with_it() {
+    for state in [pai_msgs::TurnState::Speaking, pai_msgs::TurnState::Ended] {
+        let mut world = World::new();
+        let turn = pai_msgs::HearingTurn {
+            line: "l-1".into(),
+            state,
+            since_us: T0,
+            request: None,
+            words: None,
+        };
+        world.signals.turn(&turn, T0);
+        assert_eq!(world.signals.at(T0).turn, Some(turn));
+        world.voice_gone(T0);
+        assert_eq!(world.signals.at(T0).turn, None);
+    }
+}
+
 /// The voice gone (the bus's notice) or begun again (a new publisher's
 /// first state, through `feed`): the window it kept goes with it, and the
 /// voice begun again opens its own.
