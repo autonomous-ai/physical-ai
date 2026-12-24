@@ -62,6 +62,10 @@ const ANSWER_SAMPLES: usize = 6 * 24_000;
 /// and past its end.
 const MARKS: [(&str, u32); 3] = [("first", 0), ("noon", 6), ("end", 11)];
 
+/// How long after "first" plays "noon" may be told to: 4 characters at 15 a second (266,667 us), and what the
+/// speaker's figures, which move a few packets at a time, make of it by when enough of the sound has come.
+const NOON_US: std::ops::RangeInclusive<i64> = 240_000..=293_000;
+
 /// Who answers: the voice's own route, whose marks the test puts there, or the mind, whose marks come with its words.
 #[derive(Clone, Copy, PartialEq)]
 enum Answers {
@@ -166,7 +170,7 @@ fn answer_reaches_the_speaker() {
     assert_eq!(phrases[3].ended, Some(pai_msgs::PhrasesEnd::Done));
     assert!(told[0].1.abs() <= 30_000, "{told:?}");
     let noon = told[1].1 - told[0].1;
-    assert!((260_000..=275_000).contains(&noon), "{told:?}");
+    assert!(NOON_US.contains(&noon), "{told:?}");
     assert!((5_900_000..=6_500_000).contains(&told[3].1), "{told:?}");
     assert_eq!(run.finished(1)["outcome"], "audio_written_unscored");
     assert_eq!(run.events("turn_finished").len(), 1);
@@ -220,7 +224,7 @@ fn the_phrases_the_mind_marks_are_told_by_the_other_process() {
     assert_eq!(phrases[3].ended, Some(pai_msgs::PhrasesEnd::Done));
     assert!(told[0].1.abs() <= 30_000, "{told:?}");
     let noon = told[1].1 - told[0].1;
-    assert!((260_000..=275_000).contains(&noon), "{told:?}");
+    assert!(NOON_US.contains(&noon), "{told:?}");
 }
 
 /// Talked over, what the mind marked after the cut is never told, and its end says so: its moves are dropped.
