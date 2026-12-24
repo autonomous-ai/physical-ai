@@ -71,12 +71,14 @@ impl Overtaken {
         });
     }
 
-    /// `request`'s words, as a second reading heard them.
-    pub(super) fn read_again(&self, request: u64, words: &str) {
+    /// `request`'s words, as a second reading heard them, and whether they
+    /// say a person might harm themselves.
+    pub(super) fn read_again(&self, request: u64, words: &str, harm: bool) {
         if let Some(line) = &mut self.lines().in_hand
             && line.request == request
         {
             words.clone_into(&mut line.words);
+            line.harm = harm;
         }
     }
 
@@ -221,7 +223,7 @@ mod tests {
         assert_eq!(overtaken.take(3).await, []);
         overtaken.heard_out(1);
         overtaken.keep(2, "and tomorow".to_owned(), false, Arc::default());
-        overtaken.read_again(2, "and tomorrow?");
+        overtaken.read_again(2, "and tomorrow?", false);
         assert_eq!(overtaken.apart(2).unwrap().words, "and tomorrow?");
         assert!(!overtaken.asked(2));
         assert!(overtaken.asked(3));
