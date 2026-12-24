@@ -62,6 +62,23 @@ fn a_sender_without_a_lamps_name_is_ignored() {
 }
 
 #[test]
+fn an_asks_id_comes_back_whole() {
+    let (mut a, mut b) = (lamp("lamp-a"), lamp("lamp-b"));
+    let now = Instant::now();
+    let long = "a".repeat(64);
+    a.send(text(&long, "", "shall we?"), now).unwrap();
+    // The same id again is another message, not a repeat.
+    a.send(text(&long, "", "well?"), now).unwrap();
+    let (heard, ended) = run(&mut a, &mut b, now);
+    assert_eq!(heard.len(), 2);
+    assert_eq!(ended.len(), 2);
+    for one in ended {
+        assert_eq!(one.id, long);
+        assert_eq!(one.to, ["lamp-b"]);
+    }
+}
+
+#[test]
 fn a_message_is_heard_once_and_who_has_it_is_said() {
     let (mut a, mut b) = (lamp("lamp-a"), lamp("lamp-b"));
     let now = Instant::now();

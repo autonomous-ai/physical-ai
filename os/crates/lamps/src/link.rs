@@ -127,6 +127,9 @@ struct Lamp {
 
 struct Sending {
     message: Outgoing,
+    /// What it goes under on the network, short and never used twice; `message.id` stays the
+    /// caller's whole.
+    wire: String,
     hop: u64,
     rounds: u32,
     next: Instant,
@@ -145,6 +148,8 @@ pub struct Link {
     taken: VecDeque<(Instant, IpAddr, bool)>,
     sending: Vec<Sending>,
     in_a_row: u64,
+    /// Messages taken to send: the last one's wire id.
+    wired: u64,
 }
 
 impl Link {
@@ -159,6 +164,7 @@ impl Link {
             taken: VecDeque::new(),
             sending: Vec::new(),
             in_a_row: 0,
+            wired: 0,
         }
     }
 
@@ -186,7 +192,6 @@ impl Link {
 
     /// Takes a message to send; [`Link::tick`] says it, and how it ended.
     pub fn send(&mut self, mut message: Outgoing, now: Instant) -> Result<(), Refused> {
-        message.id = lamps_line(&message.id, MOST_ID);
         message.to = lamps_line(&message.to, MOST_NAME);
         message.text = lamps_line(&message.text, MOST_CHARS);
         if message.id.is_empty() || message.text.is_empty() {
@@ -206,8 +211,10 @@ impl Link {
         if message.data.is_none() {
             self.in_a_row = (self.in_a_row + 1).min(MOST_HOP);
         }
+        self.wired += 1;
         self.sending.push(Sending {
             message,
+            wire: self.wired.to_string(),
             hop,
             rounds: 0,
             next: now,
@@ -252,7 +259,7 @@ impl Link {
             frame.insert("boot".into(), json!(self.boot));
             frame.insert("name".into(), json!(self.name));
             frame.insert("at".into(), json!(wall));
-            frame.insert("id".into(), json!(sending.message.id));
+            frame.insert("id".into(), json!(sending.wire));
             frame.insert("to".into(), json!(sending.message.to));
             frame.insert("text".into(), json!(sending.message.text));
             frame.insert("hop".into(), json!(sending.hop));
@@ -314,7 +321,7 @@ impl Link {
             // Only a receipt for something of ours, still being said, says anything.
             let mut ours = false;
             for sending in &mut self.sending {
-                if sending.message.id == got && sending.has.len() < MOST_KNOWN {
+                if sending.wire == got && sending.has.len() < MOST_KNOWN {
                     ours = true;
                     if !sending.has.iter().any(|(a, _)| *a == from) {
                         sending.has.push((from, name.clone()));
