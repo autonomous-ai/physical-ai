@@ -7799,7 +7799,7 @@ fn lamp_has(topic: &str) -> bool {
 
 /// The topics `pai_msgs` declares a type for that
 /// [`pai_msgs::declaration_of`] doesn't list, each by its own `TOPIC`.
-const DECLARED_BESIDE: [&str; 14] = [
+const DECLARED_BESIDE: [&str; 16] = [
     pai_msgs::AirState::TOPIC,
     pai_msgs::MoodState::TOPIC,
     pai_msgs::RoomSound::TOPIC,
@@ -7814,6 +7814,8 @@ const DECLARED_BESIDE: [&str; 14] = [
     pai_msgs::UpdateCheck::TOPIC,
     pai_msgs::NameHeard::STEP_TOPIC,
     pai_msgs::NameHeard::QUIET_TOPIC,
+    pai_msgs::MemoryPages::TOPIC,
+    pai_msgs::SkillsChanged::TOPIC,
 ];
 
 /// How a repair of a read the lamp doesn't have begins ([`unread`]).
