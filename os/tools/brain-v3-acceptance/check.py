@@ -2463,6 +2463,10 @@ def scene_thought_look_stays(messages, report, args, requests):
         return
     out = max((y - before[0] for y in during), key=abs)
     stays = after[len(after) // 2] - before[0]
+    if abs(out) < LOOK_STAYS_COUNTS and any(abs(y - yaws[0][1]) >= LOOK_STAYS_COUNTS for y in before):
+        # Already on them from their arrival: a look at them is no new move, and the head has only to stay.
+        report.check(abs(stays) < LOOK_STAYS_COUNTS, "look-stays", f"already turned to them, and {stays:.0f} counts from there 2 to 4 s later")
+        return
     if report.check(abs(out) >= LOOK_STAYS_COUNTS, "look-turned", f"the look turned the head {out:.0f} counts"):
         report.check(stays * out > 0 and abs(stays) >= LOOK_STAYS_COUNTS, "look-stays",
                      f"2 to 4 s after the look the head is {stays:.0f} counts from where it was (the look went {out:.0f})")
@@ -2500,12 +2504,14 @@ def scene_first_joke(messages, report, args, requests):
             report.say("INFO", f"{word}-at-once", f"the {word} is asked with no phrase to wait for")
         told = [m.payload for m in turns.get(ask.payload.get("id")) or []]
         said = ", ".join(f"{t.get('turn')}" + (f" ({t.get('why')})" if t.get("why") else "") for t in told) or "no turn"
-        report.check(any(t.get("turn") == "given" for t in told), f"{word}-given", f"the {word}'s turn: {said}")
+        turned = ("given",) if when else ("given", "follows")   # asked at once, the nod follows the laugh
+        report.check(any(t.get("turn") in turned for t in told), f"{word}-given", f"the {word}'s turn: {said}")
         ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body" and m.payload.get("ask") == ask.payload.get("id")]
         if not need(report, ends, f"{word}-outcome", f"`robot/outcome` of the {word}"):
             continue
-        starts = ends[0].at_us - int(ends[0].payload.get("took_ms") or 0) * 1000
-        after = starts - (began[0].payload["at_us"] if when else ask.at_us)
+        # By receipt: the body's outcome and the voice's phrase may be on different clocks in a scene.
+        starts = ends[0].recv_us - int(ends[0].payload.get("took_ms") or 0) * 1000
+        after = starts - (began[0].recv_us if when else ask.recv_us)
         on_time = abs(after) <= MARKED_WITHIN_US * args.speed if when or word == "laugh" else True   # an unphrased nod follows the laugh
         report.check(ends[0].payload.get("outcome") == "did" and on_time, f"{word}-played",
                      f"the {word} {ends[0].payload.get('outcome')}, begun {after / 1000:.0f} ms after {'its phrase' if when else 'it was asked'}")
