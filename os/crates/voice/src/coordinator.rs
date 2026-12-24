@@ -15080,14 +15080,7 @@ fn play_exact_line(
 /// sound has none.
 fn tell_line(bus: Option<&mut crate::bus_out::BusOut>, ticket: &crate::say::Ticket) {
     if let (Some(bus), Some(line)) = (bus, ticket.spoken_line()) {
-        bus.line_played(
-            &line.text,
-            line.by,
-            line.source,
-            line.app.as_deref(),
-            line.ask.as_deref(),
-            monotonic_us(),
-        );
+        bus.line_played(line, monotonic_us());
     }
 }
 
