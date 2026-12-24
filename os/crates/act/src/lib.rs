@@ -512,7 +512,11 @@ impl Act {
             }
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
-            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+            // A settled one repeats how a line was called, and is no "no" to a line the stream may
+            // still take as for the lamp.
+            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>()
+                && !verdict.settled
+            {
                 if let Some(why) = verdict.called.why {
                     self.called = Some((why, verdict.at_us));
                 }

@@ -45,7 +45,11 @@ pub struct Calls(Mutex<Option<Judged>>);
 impl Calls {
     /// `verdict`, come now. The newest for a line stands: one that calls the line a pause or a
     /// stop was judged on opens it again.
+    /// A `settled` one repeats it (contract 0.114), and is no newer pause.
     pub fn keep(&self, verdict: CallVerdict) {
+        if verdict.settled {
+            return;
+        }
         let Ok(mut last) = self.0.lock() else {
             return;
         };

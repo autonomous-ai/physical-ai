@@ -658,6 +658,7 @@ const PAUSE_FRESH_US: u64 = 1_000_000;
 /// the stop from `gate/stop`): nothing is said back.
 fn cut_as_judged(verdict: &CallVerdict, calls: &Calls, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
+        && !verdict.settled
         && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
         && calls.speaking
         && let Err(error) = stop_saying(say_socket)
