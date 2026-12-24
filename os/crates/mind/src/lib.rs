@@ -1184,8 +1184,7 @@ impl Mind {
         let ended = if wordless && line.cut.is_none() {
             quiet::NO_WORDS
         } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
-            self.answer_no_words(turn, &line.line, cut, &mut answer)
-                .await
+            self.answer_no_words(turn, &line, cut, &mut answer).await
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
@@ -1467,15 +1466,16 @@ impl Mind {
     async fn answer_no_words(
         &self,
         turn: u64,
-        line: &str,
+        line: &Line,
         cut: &pai_msgs::CutHeard,
         answer: &mut Answer,
     ) -> &'static str {
         // The last lines first: they let go of an answer from before a forget.
         let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
         // The voice tells the line before it asks, so it is here by now.
-        let sound = (self.senses.heard_sound(line)).and_then(|line| held::sound(&line));
-        let Some(asked) = self.held.for_no_words(cut, sound.as_deref()) else {
+        let heard = self.senses.heard_sound(&line.line);
+        let sound = held::sound(heard.as_ref(), line.was.as_ref());
+        let Some(asked) = self.held.for_no_words(cut, &sound) else {
             return quiet::NO_WORDS;
         };
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);

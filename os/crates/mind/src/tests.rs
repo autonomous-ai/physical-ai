@@ -8070,7 +8070,7 @@ async fn the_model_is_told_what_the_sound_that_cut_it_was() {
         hear_how(&mind, sound).await;
     }
     let asked = model.asked();
-    let known = "Of that sound you know: it lasted 0.6 s; it was 21 dB louder than the room; \
+    let known = "Of that sound you know: what sounded like speech in it lasted 0.6 s; it was 21 dB louder than the room; \
 somebody was turned to you as it came. ";
     assert!(asked[1].words.contains(known), "{}", asked[1].words);
     assert!(

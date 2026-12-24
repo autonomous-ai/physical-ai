@@ -11,7 +11,7 @@
 //!
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
-use pai_msgs::{CallKind, CallVerdict, CutHeard, GateStop, HearingLine, StopBy};
+use pai_msgs::{CallKind, CallVerdict, CutHeard, GateStop, HearingLine, LineWas, OverWhat, StopBy};
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -295,10 +295,10 @@ this one answer.)",
     /// heard, what was not, and the choice, which is the model's. The answer stays held after a
     /// quiet, for the next such sound. None when that answer is not the one held. `sound`: what is
     /// known of it ([`sound`]).
-    pub fn for_no_words(&self, cut: &CutHeard, sound: Option<&str>) -> Option<String> {
+    pub fn for_no_words(&self, cut: &CutHeard, sound: &str) -> Option<String> {
         let telling = self.telling.lock().ok()?;
         let told = telling.as_ref().filter(|told| told.line == cut.line)?;
-        Some(no_words(&told.words, cut.heard, sound.unwrap_or_default()))
+        Some(no_words(&told.words, cut.heard, sound))
     }
 
     /// The note for the line after a pause. The last answer is let go here, paused or not: any
@@ -364,41 +364,48 @@ fn unheard(asked: &Asked, worded: Option<&str>) -> String {
     told
 }
 
-/// What `hearing/line` told of `line`, a sound with no words, in words: how long, how loud, whether
-/// somebody was turned to the lamp, and whether speech to text failed on it. Facts for the model to
-/// judge by, with no judgment here: a short word and a knock look the same without them. None when
-/// nothing is known of it.
-pub fn sound(line: &HearingLine) -> Option<String> {
+/// What is known of a sound with no words, for the model to judge by, with no judgment here: what
+/// `hearing/line` told of it (`line`), and what the lamp was at (`was`). Empty when nothing is.
+pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>) -> String {
     let mut known = Vec::new();
-    if let Some(sound) = &line.sound {
-        if sound.for_ms > 0 {
-            known.push(format!(
-                "it lasted {:.1} s",
+    if let Some(sound) = line.and_then(|line| line.sound.as_ref()) {
+        known.push(if sound.for_ms == 0 {
+            "nothing in it went on like speech".to_owned()
+        } else {
+            format!(
+                "what sounded like speech in it lasted {:.1} s",
                 f64::from(sound.for_ms) / 1_000.0
-            ));
-        }
+            )
+        });
         if let Some(over) = sound.over_room_db {
             known.push(format!("it was {over} dB louder than the room"));
         }
     }
-    if line.faced {
+    if line.is_some_and(|line| line.faced) {
         known.push("somebody was turned to you as it came".to_owned());
     }
-    if line.words_unknown {
-        known.push("your hearing failed on it, so there may have been words in it".to_owned());
+    if was.is_some_and(|was| was.stop_sound) {
+        known.push("it sounded as if it might be a stop".to_owned());
     }
-    (!known.is_empty()).then(|| format!("Of that sound you know: {}. ", known.join("; ")))
+    if was.is_some_and(|was| was.over.contains(&OverWhat::Move)) {
+        known.push("you were moving too, which makes a sound of its own".to_owned());
+    }
+    if known.is_empty() {
+        return String::new();
+    }
+    format!("Of that sound you know: {}. ", known.join("; "))
 }
 
 /// What stands in the person's place when no words came of the sound that cut the answer.
 fn no_words(words: &str, heard: u32, sound: &str) -> String {
     let was = was(words, Some(heard));
     format!(
-        "(Nobody's words: a sound cut in while you were speaking, and you stopped. More often than not \
-it is only a noise in the room, or your own voice or your own moving; now and then it is a person, \
-too short or unclear to make out. {sound}{was} Choose as a person would. Most would just go on from where \
-they were, with the words not heard yet and nothing before them. Or ask in a few words whether they \
-said something. Or, if you had said enough, write only [quiet].)"
+        "(Nobody's words: a sound came while you were speaking, and you stopped. No words could be made \
+out in it. It may be a person, whose words can be lost under yours; your own voice, which your \
+microphones hear too; or a noise. {sound}{was} What you say next is heard right after that. You can \
+leave it there, as when somebody wanted you to stop: write only [quiet]. You can ask in a few words \
+whether they said something. Or you can go on, with the words not heard yet and nothing before them. \
+Choose as a person would.)"
     )
 }
 
@@ -423,9 +430,9 @@ fn was(words: &str, heard: Option<u32>) -> String {
 mod tests {
     use super::*;
 
-    /// Only what the line itself told, and nothing made up for what it didn't.
+    /// Only what is known of it, and nothing made up for what isn't.
     #[test]
-    fn a_sound_is_told_by_what_its_line_says_of_it() {
+    fn a_sound_is_told_by_what_is_known_of_it() {
         let line = |more: serde_json::Value| -> HearingLine {
             let mut line = serde_json::json!({"line": "l-2", "final": true,
                 "called": {"open": false}, "start_us": 1});
@@ -434,15 +441,26 @@ mod tests {
             }
             serde_json::from_value(line).unwrap()
         };
-        let word = line(serde_json::json!({"faced": true, "words_unknown": true,
+        let word = line(serde_json::json!({"faced": true,
             "sound": {"for_ms": 640, "over_room_db": 21}}));
+        let was = LineWas {
+            over: vec![OverWhat::Words, OverWhat::Move],
+            stop_sound: true,
+            ended_us: None,
+        };
         assert_eq!(
-            sound(&word).unwrap(),
-            "Of that sound you know: it lasted 0.6 s; it was 21 dB louder than the room; somebody \
-was turned to you as it came; your hearing failed on it, so there may have been words in it. "
+            sound(Some(&word), Some(&was)),
+            "Of that sound you know: what sounded like speech in it lasted 0.6 s; it was 21 dB louder \
+than the room; somebody was turned to you as it came; it sounded as if it might be a stop; you were \
+moving too, which makes a sound of its own. "
         );
-        let bare = line(serde_json::json!({"sound": {"for_ms": 0}}));
-        assert_eq!(sound(&bare), None);
+        let knock = line(serde_json::json!({"sound": {"for_ms": 0}}));
+        assert_eq!(
+            sound(Some(&knock), Some(&LineWas::default())),
+            "Of that sound you know: nothing in it went on like speech. "
+        );
+        assert_eq!(sound(Some(&line(serde_json::json!({}))), None), "");
+        assert_eq!(sound(None, None), "");
     }
 
     fn judged(kind: CallKind) -> Judged {
