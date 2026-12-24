@@ -4,8 +4,8 @@
 #   1. slow, 9 degrees a second, 3 times each way (left out with "quick")
 #   2. at the arm stress's speed, 53 degrees a second, 8 times each way
 #   3. each servo that dropped it: at 18, 26 and 40 degrees a second, 3 times each way, to see from where it starts
-# The lamp's body and updates stay off for the test and after it, until the next boot: hands may be on the arm then.
-ID=$1; HOW=${2:-full}; H=${BENCH_HOME:-/home/orangepi}; R=${BENCH_DIR:-/var/lib/lamp-test/wire-test}; U=${BENCH_UNITS:-/etc/systemd/system}; RUN=${BENCH_RUN:-/run}; UPD=${BENCH_UPD:-/var/lib/lampos-update}
+# lampOS's own parts stay off for the test and after it, until the next boot (bench-hold.sh): hands may be on the arm then.
+ID=$1; HOW=${2:-full}; H=${BENCH_HOME:-/home/orangepi}; R=${BENCH_DIR:-/var/lib/lamp-test/wire-test}; U=${BENCH_UNITS:-/etc/systemd/system}; UPD=${BENCH_UPD:-/var/lib/lampos-update}
 [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
 D=$R/$(date +%Y%m%d-%H%M%S); mkdir -p "$D"; ln -sfn "$D" "$R/last"; exec > "$D/test.log" 2>&1
 say() { echo "$(date +%H:%M:%S) $*"; }
@@ -13,10 +13,9 @@ end() { say "$*"; echo "$*" > "$R/status"; chmod -R a+rX "$R"; exit "${rc:-0}"; 
 echo "RUNNING" > "$R/status"; chmod a+rx "$R" "$D"; rc=1
 for f in journal self migration-active; do [ -e "$UPD/$f.json" ] && end "STOPPED: a lampOS update is under way ($f.json)"; done
 systemctl is-active -q lamp-product-migration.service && end "STOPPED: the rename is under way"
-B=lamp-body; [ -f "$U/pai.target" ] && [ ! -L "$U/pai.target" ] && B=pai-body
-BF=$RUN/lamp-test/hold-body; BH=$RUN/systemd/system/$B.service.d/zz-bench-hold.conf
-systemctl stop lamp-update; mkdir -p "${BF%/*}" "${BH%/*}"; : > "$BF"; printf '[Unit]\nConditionPathExists=!%s\n' "$BF" > "$BH"; systemctl daemon-reload; systemctl stop $B
-systemctl is-active -q $B && end "STOPPED: $B did not stop"
+PRE=lamp; [ -f "$U/pai.target" ] && [ ! -L "$U/pai.target" ] && PRE=pai
+. "$H/bench-hold.sh" || end "STOPPED: no bench-hold.sh in $H"
+bench_hold $PRE || end "STOPPED: $HELD_WHY"
 echo "servo,speed,up,drops_up,down,drops_down,at,lost" > "$D/result.csv"; n=0; export WIRE_FREE=$D/free.json
 step() {   # PASSES SPEED SERVOS
   n=$((n + 1)); say "servo ${3//,/, } alone, $((($2 * 360 + 2048) / 4096)) degrees a second, $1 times each way"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # servo-bench.sh ID MINUTES — on the lamp, as root, as the unit servo-bench (bench/servo-bench.sh starts it):
 # servo-stress.py with SERVO_STRESS_FULL=1,4,5 and every read logged. The hostname first: a wrong lamp is never moved.
-# BENCH_HELD=1: servo-bench-loop.sh already keeps the lamp's body and updates off (HELD is lamp-names.sh's). CPU=0: without the processor load.
+# BENCH_HELD=1: servo-bench-loop.sh already keeps lampOS's own parts off (bench-hold.sh; HELD is lamp-names.sh's). CPU=0: without the processor load.
 ID=$1; MIN=$2; H=/home/orangepi
 [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
 D=/var/lib/lamp-test/servo-bench/$(date +%Y%m%d-%H%M%S); mkdir -p "$D" && ln -sfn "$D" /var/lib/lamp-test/servo-bench/last
@@ -12,12 +12,8 @@ B=$PRE-body
 for f in journal self migration-active; do [ -e /var/lib/lampos-update/$f.json ] && { say "STOPPED: a lampOS update is under way ($f.json)"; exit 1; }; done
 systemctl is-active -q lamp-product-migration.service && { say "STOPPED: the rename is under way"; exit 1; }
 if [ "${BENCH_HELD:-0}" != 1 ]; then
-systemctl stop lamp-update
-# the lamp's own body off by a condition on a hold file (a runtime mask does not work on lamps), so nothing starts it mid-run, nor after it
-# while hands may be on the arm: both files are under /run, and the next boot clears them
-BF=/run/lamp-test/hold-body; BH=/run/systemd/system/$B.service.d/zz-bench-hold.conf
-mkdir -p "${BF%/*}" "${BH%/*}"; : > $BF; printf '[Unit]\nConditionPathExists=!%s\n' $BF > "$BH"; systemctl daemon-reload
-systemctl stop $B
+  . $H/bench-hold.sh || { say "STOPPED: no bench-hold.sh in $H"; exit 1; }
+  bench_hold $PRE || { say "STOPPED: $HELD_WHY"; exit 1; }
 fi
 systemctl is-active -q $B && { say "STOPPED: $B did not stop"; exit 1; }
 echo "lampOS $(jq -c '[.installed.sequence]' /var/lib/lampos-update/state.json 2>/dev/null), $B stopped; SoC $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)"
