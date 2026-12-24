@@ -2801,6 +2801,65 @@ async fn the_lamp_is_told_it_spoke_last() {
     assert_eq!(told(40_000_000, Fresh::default()).await, None);
 }
 
+/// Talk in the room that `pai-call` says wasn't for the lamp is no answer to it: the moment still
+/// says it waits for one. A line for it ends that, and one not judged yet is no word either way.
+#[tokio::test]
+async fn talk_not_for_the_lamp_is_no_answer_to_it() {
+    use crate::stream::{Heard, Said};
+    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut told = async |now_us: u64, fresh: Fresh| {
+        stream.poll(now_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let line = words
+            .lines()
+            .find(|line| line.starts_with("You ") && line.contains("spoke"));
+        line.map(str::to_owned)
+    };
+    let line = |at_us: u64, id: &str| Fresh {
+        heard: vec![Heard {
+            at_us,
+            line: id.into(),
+            text: "is lunch here?".into(),
+            to_lamp: None,
+        }],
+        ..heard("is lunch here?")
+    };
+    let verdict = |id: &str, open: bool| {
+        let called = pai_msgs::Called {
+            open,
+            why: open.then_some(pai_msgs::CalledWhy::Window),
+        };
+        vec![(id.to_owned(), called)]
+    };
+    let said = Fresh {
+        said: vec![Said {
+            at_us: 4_000_000,
+            text: "Is it nearly done?".into(),
+            cut: false,
+        }],
+        ..Fresh::default()
+    };
+    assert!(told(10_000_000, said).await.is_some());
+    assert_eq!(told(12_000_000, line(12_000_000, "l-1")).await, None);
+    let judged = Fresh {
+        called: verdict("l-1", false),
+        ..Fresh::default()
+    };
+    assert_eq!(
+        told(24_000_000, judged).await.as_deref(),
+        Some(
+            "You last spoke 20 s ago, and what was said since was not to you: nobody has answered yet."
+        )
+    );
+    let answered = Fresh {
+        called: verdict("l-2", true),
+        ..line(26_000_000, "l-2")
+    };
+    assert_eq!(told(26_000_000, answered).await, None);
+}
+
 /// A forget drops what the stream said it saw: the first picture after it comes with no "What
 /// you saw before" (Reviewer 1's HOLD on #12745).
 #[tokio::test]

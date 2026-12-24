@@ -1505,13 +1505,26 @@ impl Stream {
         // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
         // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
         // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
-        if let Some(said) = self.said.iter().map(|said| said.at_us).max()
-            && self.heard_us.is_none_or(|heard| heard < said)
-        {
-            text.push_str(&format!(
-                "You spoke last, {}, and nobody has answered yet.\n",
-                ago(now_us.saturating_sub(said))
-            ));
+        // Talk in the room that `pai-call` settled as not for the lamp is no answer to it: it took this
+        // line away, and what the lamp waits to hear with it.
+        if let Some(said) = self.said.iter().map(|said| said.at_us).max() {
+            let mut since = self
+                .heard
+                .iter()
+                .filter(|heard| heard.at_us >= said)
+                .peekable();
+            if self.heard_us.is_none_or(|heard| heard < said) {
+                text.push_str(&format!(
+                    "You spoke last, {}, and nobody has answered yet.\n",
+                    ago(now_us.saturating_sub(said))
+                ));
+            } else if since.peek().is_some() && since.all(|heard| heard.to_lamp == Some(false)) {
+                text.push_str(&format!(
+                    "You last spoke {}, and what was said since was not to you: nobody has \
+                     answered yet.\n",
+                    ago(now_us.saturating_sub(said))
+                ));
+            }
         }
         if !self.did.is_empty() {
             text.push_str("What your body and light did in the last minute, oldest first:\n");

@@ -236,7 +236,8 @@ camera went unremarked). **A long quiet with someone there** is told too: `Nothi
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
 in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`,
 while the lamp's own words are the last said, so it can leave the others their turn. A line with no
-words in it is no answer. **A picture alone is no news to the history:** it never makes a rest keep its own
+words in it is no answer, and nor is talk `pai-call` said was not for the lamp: `You last spoke 20 s
+ago, and what was said since was not to you: nobody has answered yet.` **A picture alone is no news to the history:** it never makes a rest keep its own
 exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
