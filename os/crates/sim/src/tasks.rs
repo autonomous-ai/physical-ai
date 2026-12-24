@@ -237,6 +237,10 @@ fn reply(
             refused("untrusted", "This operation requires pai-control's route.")
         }
         Some("prepare") => {
+            // This stand-in advertises only the lamp. Keep target-less socket fixtures working.
+            if request.get("target").is_some_and(|target| target != "lamp") {
+                return refused("target", "Choose a provisioned target alias.");
+            }
             let Some(text) = request["text"]
                 .as_str()
                 .filter(|text| !text.trim().is_empty())
@@ -371,6 +375,13 @@ mod tests {
         // Prepare and confirm: the app socket's alone.
         let public = reply(&json!({"op": "prepare", "text": "x"}), false, &store, none);
         assert_eq!(public["ok"], false);
+        let unknown = reply(
+            &json!({"op": "prepare", "text": "x", "target": "office"}),
+            true,
+            &store,
+            none,
+        );
+        assert_eq!(refused_as_code(unknown), Err("target".into()));
         let prepared = reply(
             &json!({"op": "prepare", "text": "tidy my notes"}),
             true,

@@ -26,10 +26,9 @@ use std::time::{Duration, Instant};
 pub const START_TASK: &str = "start_agent_task";
 /// The prepared work started, on the person's yes, by `tasks/run`.
 pub const CONFIRM_TASK: &str = "confirm_agent_task";
-/// Where the target's alias is read, and the alias without it: copies of the voice's
-/// `TARGET_ENVIRONMENT` and `DEFAULT_TARGET` (`crates/voice/src/agent_tasks.rs`).
+/// Explicit destination, as in the voice. Otherwise use pai-tasks' own lamp alias.
 pub const TARGET_ENVIRONMENT: &str = "PAI_TASKS_TARGET";
-pub const DEFAULT_TARGET: &str = "office";
+pub const DEFAULT_TARGET: &str = "lamp";
 /// A yes counts this long after the work was prepared: a copy of the voice's `CONFIRM_WITHIN`
 /// and pai-tasks' `CONFIRM_MS`, past which the prepared work has expired.
 pub const CONFIRM_WITHIN: Duration = Duration::from_secs(120);
@@ -261,8 +260,7 @@ pub struct BusTasks {
 }
 
 impl BusTasks {
-    /// The target from [`TARGET_ENVIRONMENT`], else [`DEFAULT_TARGET`], as the voice reads it. The
-    /// voice's pick of the lamp's own target when pai-tasks has one (#5978) is not made here.
+    /// Never redirect work to another computer when the chosen target is unavailable.
     pub fn new(bus: Bus) -> Self {
         let target = pai_env::var(TARGET_ENVIRONMENT)
             .ok()

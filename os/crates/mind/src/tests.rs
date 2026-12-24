@@ -173,6 +173,10 @@ impl acts::Actors for Stage {
     fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
     }
+    fn task_outcomes(&self) -> Option<&crate::outcomes::Kept> {
+        Some(&self.outcomes)
+    }
+
     fn cut(&self, decisions: &[String]) -> Option<String> {
         self.outcomes.cut_of(decisions)
     }
@@ -3249,6 +3253,100 @@ fn turns(lines: Vec<Vec<Turn>>) -> Vec<Turn> {
     lines.into_iter().flatten().collect()
 }
 
+#[tokio::test]
+async fn a_confirmed_runs_news_reaches_the_next_prompt_once() {
+    let handed = Handed::answering(Ok(()));
+    let (mut mind, model, _) = tasked(
+        turns(vec![
+            offering("private work").into(),
+            confirming().into(),
+            vec![Turn::says(&["Yes."]), Turn::says(&["Okay."])],
+        ]),
+        &handed,
+    );
+    let stage = Stage::none();
+    Arc::get_mut(&mut mind).unwrap().actors = stage.clone();
+    hear(&mind, line("ask", "please do this")).await;
+    hear(&mind, line("yes", "yes")).await;
+    let end = RobotOutcome {
+        ask: handed.runs()[0].id.clone(),
+        who: pai_msgs::Actor::Tasks,
+        ..words_ended("yes", "run", Went::Did, None)
+    };
+    stage.outcomes.keep(end.clone());
+    for _ in 0..=outcomes::KEPT {
+        stage
+            .outcomes
+            .keep(words_ended("elsewhere", "say", Went::Did, None));
+    }
+    hear(&mind, line("next", "any news?")).await;
+    stage.outcomes.keep(end);
+    hear(&mind, line("again", "hello")).await;
+    let prompts = model.asked();
+    assert!(prompts[4].system.contains("agent task finished"));
+    assert!(!prompts[4].system.contains("private work"));
+    assert!(!prompts[5].system.contains("agent task"));
+    assert_eq!(handed.runs().len(), 1);
+}
+
+#[test]
+fn task_news_requires_acceptance_actor_verb_ask_and_cause() {
+    let log = outcomes::Kept::default();
+    let mut system = String::new();
+    let end = RobotOutcome {
+        ask: "ask".into(),
+        who: pai_msgs::Actor::Tasks,
+        why: Some("private_code".into()),
+        ..words_ended("yes", "run", Went::Failed, None)
+    };
+    log.watch_run("ask", "yes");
+    log.keep(end.clone());
+    log.take_news(&mut system);
+    assert!(system.is_empty());
+    log.run_reply("ask", false);
+    log.take_news(&mut system);
+    assert!(system.is_empty());
+    for (state, expected) in [
+        (Went::Failed, "failed"),
+        (Went::Cut, "stopped"),
+        (Went::Dropped, "did not start"),
+    ] {
+        log.watch_run("ask", "yes");
+        for other in [
+            RobotOutcome {
+                who: pai_msgs::Actor::Voice,
+                ..end.clone()
+            },
+            RobotOutcome {
+                what: "prepare".into(),
+                ..end.clone()
+            },
+            RobotOutcome {
+                ask: "other".into(),
+                ..end.clone()
+            },
+            RobotOutcome {
+                cause: None,
+                ..end.clone()
+            },
+        ] {
+            log.keep(RobotOutcome {
+                outcome: Went::Did,
+                ..other
+            });
+        }
+        log.keep(RobotOutcome {
+            outcome: state,
+            ..end.clone()
+        });
+        log.run_reply("ask", true);
+        log.take_news(&mut system);
+        assert!(system.contains(expected), "{system}");
+        assert!(!system.contains("private_code"));
+        system.clear();
+    }
+}
+
 /// R12: work asked for is prepared and read back, never started on the offer; the same
 /// person's later yes starts it, the yes line its cause. The task functions and the voice's note
 /// reach the model only as they apply.
@@ -3292,7 +3390,7 @@ async fn work_is_offered_then_started_on_the_same_persons_yes() {
         assert!(!published.contains("weather"), "no words");
     }
     let asked = model.asked();
-    let note = tasks::pending_note("office");
+    let note = tasks::pending_note("lamp");
     // The offer's line: START_TASK alone, no note; the model told the prepare was taken.
     assert!(asked[0].tools.contains(&START_TASK.to_owned()));
     assert!(!asked[0].tools.contains(&CONFIRM_TASK.to_owned()));
@@ -3338,7 +3436,7 @@ async fn a_yes_from_another_person_starts_the_work() {
     assert_eq!(handed.runs()[0].cause.as_deref(), Some("l-31"));
     let asked = model.asked();
     assert!(asked[2].tools.contains(&CONFIRM_TASK.to_owned()));
-    assert!(asked[2].system.ends_with(&tasks::pending_note("office")));
+    assert!(asked[2].system.ends_with(&tasks::pending_note("lamp")));
 }
 
 /// No start after the offer lapsed: it is let go before the model is asked (it lapses in

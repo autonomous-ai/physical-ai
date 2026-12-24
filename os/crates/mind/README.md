@@ -206,12 +206,20 @@ fields), and pai-tasks puts the confirm's cause in the `tasks/run` goal's outcom
 ids are
 `mind-<step>-<nonce>`, 31 bytes at most, within pai-tasks' 64.
 
-**The target** is `PAI_TASKS_TARGET`, else `office`, as the voice reads it. The voice's further
-pick (the lamp's own target when pai-tasks has one, #5978, and a person naming who does the work)
-is not made here.
+**The target** is a nonempty `PAI_TASKS_TARGET`, otherwise `lamp`, the local alias provisioned
+by pai-tasks. An unavailable alias fails without retrying on another computer. The simulator
+advertises only `lamp` and rejects other explicit aliases.
+
+The outcome subscriber uses the topics’ clock, including the scene clock in pai-sim. Requests
+and claims use the host clock so the actor can check their deadlines.
+
+**Task news** uses the existing outcome reader. It registers the ask before sending the goal
+and admits its end only on acceptance. A separate queue holds up to 64 runs, oldest evicted
+first. The next line gets each matching terminal state once, even after unrelated outcomes
+have filled the ordinary queue. No task text, answer or reason enters this note.
 
 **Copies of the voice's constants**, since pai-mind doesn't depend on pai-voice: `CONFIRM_WITHIN`
-(120 s, also pai-tasks' `CONFIRM_MS`), `TARGET_ENVIRONMENT` and `DEFAULT_TARGET`, the
+(120 s, also pai-tasks' `CONFIRM_MS`), `TARGET_ENVIRONMENT`, the
 `pending_note` and `DECLINED_NOTE` texts, `plain_no` with its `NO_WORDS` and `NO_BESIDE`,
 `ASK_AGAIN` and `AGAIN_AFTER`, `nonce()`, and `TASK_LIMIT`, the voice's `agent_tasks::DEADLINE`
 (3.5 s). The voice's corrected-ask and new-ask notes and its other task functions are not here.

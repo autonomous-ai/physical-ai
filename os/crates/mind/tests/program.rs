@@ -229,11 +229,8 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
         .unwrap();
     let clock = root.path().join("scene-clock");
     let ahead = 600_000_000;
-    std::fs::write(
-        &clock,
-        format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
-    )
-    .unwrap();
+    let scene_us = pai_bus::monotonic_us() + ahead;
+    std::fs::write(&clock, format!("{scene_us} 1800000000000\n")).unwrap();
     // The body, as the kernel would name the mind (off Linux, a test names it).
     let host = Bus::new(root.path().join("bus")).unwrap();
     let mut body = Server::bind_for_test(
@@ -306,6 +303,7 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
     }
     let asked = asked.expect("the mind asked the body to move");
     let claim = asked.body["claim"].clone();
+    let ask = asked.call_id.clone();
     body.reply(asked, Ok(serde_json::json!({"accepted": true})))
         .unwrap();
     let host_boot = pai_bus::kernel_boot_id().unwrap_or("host");
@@ -316,5 +314,40 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
         until > now && until < now + ahead,
         "on the host's clock: {until} against {now}"
     );
-    let _ = asker.join();
+    // The same act ends on the scene's clock, as a confirmed task does in scene 11.
+    let desk = host
+        .clone()
+        .clocks(|| 1_800_000_000_000, move || scene_us)
+        .boot_id(Some("pai-sim-scene"));
+    let mut outcomes = desk
+        .publisher_declared(
+            pai_msgs::RobotOutcome::TOPIC,
+            &pai_msgs::RobotOutcome::declaration(),
+            "body",
+        )
+        .unwrap();
+    assert!(outcomes.stamp_monotonic_clock());
+    let end = pai_msgs::RobotOutcome {
+        ask,
+        cause: None,
+        who: pai_msgs::Actor::Body,
+        what: "move".into(),
+        outcome: pai_msgs::Went::Did,
+        why: None,
+        by: None,
+        at_us: scene_us,
+        took_ms: 25,
+    };
+    end.check().unwrap();
+    outcomes.publish_json(scene_us, &end).unwrap();
+    asker.join().unwrap();
+    let requests = standin.asked();
+    let messages = requests.last().unwrap().body["messages"]
+        .as_array()
+        .unwrap();
+    let result = messages.last().unwrap()["content"].as_str().unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(result).unwrap()["state"],
+        "done"
+    );
 }

@@ -138,7 +138,7 @@ fn run(args: Args) -> Result<(), String> {
         model,
         Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
         decisions,
-        Arc::new(BusActors::new(asks.clone())),
+        Arc::new(BusActors::reading(&bus, asks.clone())),
         Arc::new(pai_mind::tasks::BusTasks::new(asks.clone())),
     );
     if let Some(chat) = warmed {

@@ -57,8 +57,20 @@ Câu tiếp theo trong vòng 20 s được thêm một ghi chú, một lần: ng
 điều họ nói bây giờ được ưu tiên, và phần bị cắt chỉ được nhắc lại khi họ hỏi, thật ngắn.
 
 Bên nào đang nhận bộ óc hôm nay được ghi trên #11876: `pai-body` và `pai-voice` có; `pai-actions`
-chưa; `pai-skills` có trong #11808; `pai-memory` chỉ cho gợi lại (#11841). Tác tử (`tasks/run`, cần
-người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách của bộ óc.
+chưa; `pai-skills` có trong #11808; `pai-memory` chỉ cho gợi lại (#11841).
+
+## Công việc dài
+
+Bộ óc lấy thông tin kiểm tra từ `tasks/status` rồi gửi `tasks/prepare` để đề nghị công việc.
+Đích mặc định là `lamp` trên đèn, trừ khi `PAI_TASKS_TARGET` chỉ định đích khác. Nếu đích
+không tồn tại, yêu cầu bị từ chối và không chuyển sang máy khác. Khi có chỉ định đích,
+đèn ảo chỉ nhận `lamp`.
+Trong mô phỏng, lời gọi và quyền thực hiện dùng đồng hồ máy chủ. Bộ đọc kết quả dùng đồng hồ của cảnh.
+Chỉ lời đồng ý ở câu sau mới cho phép chạy `tasks/run`. Bộ óc theo dõi tối đa 64 lượt
+trong bộ nhớ, bỏ lượt cũ nhất khi đầy. Nó đối chiếu `robot/outcome` theo tác tử, thao tác,
+mã yêu cầu và câu xác nhận. Với lượt đã được nhận, lần hỏi mô hình tiếp theo sau khi kết
+thúc chỉ nhận trạng thái một lần (hoàn tất, thất bại, bị dừng hoặc chưa khởi chạy).
+Bộ óc không chờ tác tử hoàn tất và không chuyển nội dung câu trả lời trong thông báo này.
 
 ## Nó trả lời gì
 

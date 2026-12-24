@@ -55,8 +55,18 @@ person may not have heard the rest, what they say now comes first, and what was 
 only if they ask, briefly.
 
 Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do; `pai-actions`
-doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only (#11841). Agents
-(`tasks/run`, the person's later yes first) are #11875's, not in the mind's list.
+doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only (#11841).
+
+## Long work
+
+The mind asks `tasks/status` for a guard and `tasks/prepare` for an offer. It uses the lamp's
+own `lamp` alias unless `PAI_TASKS_TARGET` names a destination. An unknown alias fails without
+redirecting work. The simulator accepts only `lamp` when an alias is supplied.
+In a simulation, calls and claims use the host clock. The outcome reader uses the scene clock.
+Only a later yes can start `tasks/run`. The mind follows up to 64 runs in memory, oldest
+evicted first. It matches `robot/outcome` by actor, verb, ask and confirmation line. After
+acceptance the next prompt following completion gets the state once (finished, failed,
+stopped or never started). This adds no wait for the agent and passes no answer text.
 
 ## What it answers
 

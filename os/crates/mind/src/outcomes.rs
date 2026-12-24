@@ -36,11 +36,72 @@ const SUBSCRIBER: &str = "mind";
 pub struct Kept {
     outcomes: Mutex<VecDeque<RobotOutcome>>,
     arrived: Condvar,
+    // A task can finish many ordinary outcomes before the next conversation.
+    runs: Mutex<VecDeque<Run>>,
+}
+
+struct Run {
+    ask: String,
+    cause: String,
+    accepted: bool,
+    end: Option<Went>,
 }
 
 impl Kept {
+    /// Register before sending. The actor can finish before the goal reply arrives.
+    pub(crate) fn watch_run(&self, ask: &str, cause: &str) {
+        if let Ok(mut runs) = self.runs.lock() {
+            if runs.len() >= KEPT {
+                runs.pop_front();
+            }
+            runs.push_back(Run {
+                ask: ask.into(),
+                cause: cause.into(),
+                accepted: false,
+                end: None,
+            });
+        }
+    }
+
+    pub(crate) fn run_reply(&self, ask: &str, accepted: bool) {
+        if let Ok(mut runs) = self.runs.lock() {
+            if accepted {
+                if let Some(run) = runs.iter_mut().find(|run| run.ask == ask) {
+                    run.accepted = true;
+                }
+            } else {
+                runs.retain(|run| run.ask != ask);
+            }
+        }
+    }
+
+    /// Only the terminal state goes into the next prompt, once. No text from the agent.
+    pub(crate) fn take_news(&self, system: &mut String) {
+        if let Ok(mut runs) = self.runs.lock() {
+            runs.retain(|run| {
+                let (true, Some(end)) = (run.accepted, run.end) else { return true };
+                system.push_str(match end {
+                    Went::Did => "\n\nA previously confirmed agent task finished. Its answer is not included.",
+                    Went::Failed => "\n\nA previously confirmed agent task failed.",
+                    Went::Cut => "\n\nA previously confirmed agent task was stopped.",
+                    Went::Dropped => "\n\nA previously confirmed agent task did not start.",
+                });
+                false
+            });
+        }
+    }
+
     /// One outcome kept, the oldest let go past [`KEPT`]; anyone waiting is woken.
     pub fn keep(&self, outcome: RobotOutcome) {
+        if outcome.who == pai_msgs::Actor::Tasks
+            && outcome.what == "run"
+            && let Ok(mut runs) = self.runs.lock()
+            && let Some(run) = runs
+                .iter_mut()
+                .find(|run| run.ask == outcome.ask && outcome.cause.as_ref() == Some(&run.cause))
+        {
+            run.end.get_or_insert(outcome.outcome);
+        }
         if let Ok(mut outcomes) = self.outcomes.lock() {
             outcomes.push_back(outcome);
             while outcomes.len() > KEPT {

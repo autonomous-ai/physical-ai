@@ -454,6 +454,9 @@ impl Mind {
         }
         let mut tools = acts::tools(&settings);
         if let Some(tasks) = &self.tasks {
+            if let Some(log) = self.actors.task_outcomes() {
+                log.take_news(&mut system);
+            }
             let waiting = if self.declined(line, answer) {
                 system.push_str("\n\n");
                 system.push_str(tasks::DECLINED_NOTE);
@@ -876,7 +879,14 @@ impl Mind {
                 "pai-mind: tasks: line {}: a yes from slot {:?} starts the work offered by slot {:?}",
                 line.line, line.who, offer.who
             );
+            let run_id = ask.id.clone();
+            if let Some(log) = self.actors.task_outcomes() {
+                log.watch_run(&run_id, &line.line);
+            }
             let ran = blocking(move || tasks.run(&ask, &prepared)).await;
+            if let Some(log) = self.actors.task_outcomes() {
+                log.run_reply(&run_id, ran.is_ok());
+            }
             if let Err(code) = &ran
                 && tasks::NOTHING_RAN.contains(&code.as_str())
             {

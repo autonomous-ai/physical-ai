@@ -108,6 +108,10 @@ pub trait Actors: Send + Sync + 'static {
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
         None
     }
+    /// The outcome reader, if present, can follow work across turns.
+    fn task_outcomes(&self) -> Option<&crate::outcomes::Kept> {
+        None
+    }
     /// Which of `decisions` had its words cut by the person, as the voice ended them
     /// (`crate::repair`): none by default.
     fn cut(&self, _decisions: &[String]) -> Option<String> {
@@ -352,11 +356,16 @@ impl BusActors {
     /// The actors on `bus`, and their outcomes read from it: without them every act the model
     /// asks is told as started, never as done.
     pub fn new(bus: Bus) -> Self {
+        Self::reading(&bus, bus.clone())
+    }
+
+    /// Outcomes follow the topics' clock. Calls and claims stay on the actors' host clock.
+    pub fn reading(topics: &Bus, asks: Bus) -> Self {
         let outcomes = Arc::new(crate::outcomes::Kept::default());
-        if let Err(error) = crate::outcomes::read(&bus, Arc::clone(&outcomes)) {
+        if let Err(error) = crate::outcomes::read(topics, Arc::clone(&outcomes)) {
             eprintln!("pai-mind: robot/outcome not read: {error}");
         }
-        Self::with_outcomes(bus, outcomes)
+        Self::with_outcomes(asks, outcomes)
     }
 
     /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them.
@@ -493,6 +502,10 @@ impl Actors for BusActors {
 
     fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+
+    fn task_outcomes(&self) -> Option<&crate::outcomes::Kept> {
+        Some(&self.outcomes)
     }
 
     fn cut(&self, decisions: &[String]) -> Option<String> {
