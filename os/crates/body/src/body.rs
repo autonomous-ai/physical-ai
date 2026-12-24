@@ -1200,7 +1200,7 @@ pub struct Asked {
     /// The one gentle motion at rest (`crate::breath`). None: the lamp
     /// stands as asked and does not breathe, as under an app's hold.
     pub breath: Option<crate::breath::Asked>,
-    /// A person's stop came this step (`gate/stop`, contract 0.57,
+    /// A person's stop came this step (contract 0.57,
     /// `crate::stop_in`): whatever plays ends now, eased out, said
     /// [`STOPPED`], whoever asked it, the body's own moves and a person's
     /// asks too, and one still waiting goes, said [`STOP_DROPPED`]. Only
@@ -8899,7 +8899,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // idle life's gesture under way ends, eased out, said `held`.
         let quiet_began = asked_now.quiet && !was_quiet;
         was_quiet = asked_now.quiet;
-        // A person's stop (`gate/stop`): everything but safety's ends. Looked
+        // A person's stop: everything but safety's ends. Looked
         // at before a hand: a hand leaves the conversation's and a person's
         // to play on, and a stop said while the head is held must not be lost.
         let stops = |(priority, source): (Priority, Option<Source>)| {

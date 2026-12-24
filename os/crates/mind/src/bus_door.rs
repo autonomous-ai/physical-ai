@@ -184,18 +184,24 @@ fn keep_skills_mark(bus: &Bus) -> Arc<Mutex<SkillsMark>> {
     mark
 }
 
-/// `gate/stop`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
+/// A person's stops on `act/request`, from their one sender (`pai-gate.service`), checked by the
+/// kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::GateStop;
-    bus.subscribe_from(GateStop::TOPIC, "mind", GateStop::TYPE, GateStop::WRITERS)
+    use pai_msgs::{ActRequest, GateStop};
+    bus.subscribe_from(
+        ActRequest::TOPIC,
+        "mind",
+        ActRequest::TYPE,
+        GateStop::WRITERS,
+    )
 }
 
 /// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::GateStop;
-    bus.subscribe_typed(GateStop::TOPIC, "mind", GateStop::TYPE)
+    use pai_msgs::ActRequest;
+    bus.subscribe_typed(ActRequest::TOPIC, "mind", ActRequest::TYPE)
 }
 
 /// Reads `verdicts` into `calls` for as long as anyone else holds it.
@@ -212,9 +218,7 @@ fn keep_calls(verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
 /// Reads `stops` into `calls`, as [`keep_calls`].
 fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     keep(stops, "mind-stops", calls, |calls, message| {
-        if let Ok(stop) = message.parse::<pai_msgs::GateStop>()
-            && stop.check().is_ok()
-        {
+        if let Some(stop) = pai_msgs::GateStop::read(message) {
             calls.keep_stop(&stop);
         }
     });

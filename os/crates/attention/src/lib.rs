@@ -950,6 +950,7 @@ impl Attention {
             },
             when: None,
             drawn: None,
+            said_us: None,
         })
     }
 

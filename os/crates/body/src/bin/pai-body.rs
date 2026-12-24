@@ -2874,16 +2874,16 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     } else {
         None
     };
-    // A person's stop, straight from pai-gate (`gate/stop`, contract 0.57):
+    // A person's stop, straight from pai-gate (on `act/request`, contract 0.151):
     // the motors stop on it without waiting on any other part. Looked at
     // each step and never waited for.
     let mut stop_in = match gate_bus().and_then(|bus| pai_body::stop_in::StopIn::on(&bus)) {
         Ok(stop_in) => {
-            eprintln!("pai-body: it stops on a person's stop, from gate/stop");
+            eprintln!("pai-body: it stops on a person's stop, straight from pai-gate");
             Some(stop_in)
         }
         Err(error) => {
-            eprintln!("pai-body: no stop is taken from gate/stop: {error}");
+            eprintln!("pai-body: no person's stop is taken from act/request: {error}");
             None
         }
     };

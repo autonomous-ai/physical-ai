@@ -864,7 +864,7 @@ impl HearingLine {
 pub enum CallKind {
     /// Start: the lamp is called.
     Start,
-    /// Stop what it does: `pai-gate` says it on `gate/stop` at once.
+    /// Stop what it does: `pai-gate` asks it on `act/request` at once.
     Stop,
     /// Pause what it does, to go on after.
     Pause,

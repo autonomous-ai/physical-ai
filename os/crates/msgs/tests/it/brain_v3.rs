@@ -1219,7 +1219,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
 }
 
 #[test]
-fn a_stop_is_the_contracts_kept_and_from_the_gate_alone() {
+fn a_stop_is_asked_on_act_request_and_by_the_gate_alone() {
     let stop: GateStop = contract(
         json!({"id": "line-7", "by": "said", "at_us": 9}),
         &["id", "by", "at_us"],
@@ -1248,16 +1248,35 @@ fn a_stop_is_the_contracts_kept_and_from_the_gate_alone() {
     );
     assert!(stop.fresh(9 + 999_999) && !stop.fresh(9 + 1_000_000));
     assert_eq!(GateStop::WRITERS, GateSenses::WRITERS);
-    let declaration = GateStop::declaration();
-    assert_eq!(
-        (
-            declaration.kind,
-            declaration.period_ms,
-            declaration.lifespan_ms
-        ),
-        (Kind::Latest, None, None)
-    );
-    declared("gate/stop", declaration);
+    // Since 0.151: one message for every reader, the same stop on both sides.
+    for (stop, what, said_us) in [(&stop, "said", 9), (&touch, "touch", 9)] {
+        let asks = stop.asks();
+        assert_eq!(asks.check(), Ok(()));
+        assert_eq!(
+            (asks.action.what.as_str(), asks.said_us),
+            (what, Some(said_us))
+        );
+        assert_eq!(pai_msgs::rank(asks.from), 1);
+        let read = GateStop::of(&asks).expect("a stop");
+        assert_eq!((&read.id, read.by, read.said()), (&stop.id, stop.by, 9));
+        assert!(asks.action.answers.is_none());
+        // Nobody else's, none without its time, and the gate asks nothing else.
+        let mut thought = asks.clone();
+        thought.from = ActFrom::Thought;
+        let mut timeless = asks.clone();
+        timeless.said_us = None;
+        let mut later = asks.clone();
+        later.said_us = Some(10);
+        let mut nod = asks.clone();
+        nod.action.kind = ActionKind::Body;
+        let mut shout = asks.clone();
+        shout.action.what = "shout".into();
+        for wrong in [thought, timeless, later, nod, shout] {
+            assert!(wrong.check().is_err(), "{wrong:?}");
+        }
+    }
+    let gate = GateStop::WRITERS[0];
+    assert!(pai_msgs::ActRequest::WRITERS.contains(&gate));
 }
 
 #[test]

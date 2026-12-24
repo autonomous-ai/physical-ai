@@ -158,12 +158,14 @@ export const topics = Object.freeze({
   eyes_light: new Topic("eyes/light"),
   /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
   eyes_near: new Topic("eyes/near"),
+  /** `said`: the stop was asked for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice */
+  gate_ask_stop_reply: new Topic("gate/ask_stop/reply"),
+  /** The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop. */
+  gate_ask_stop_request: new Topic("gate/ask_stop/request"),
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   gate_hold: new Topic("gate/hold"),
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   gate_senses: new Topic("gate/senses"),
-  /** A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-call` judged a stop; `touch`: a press the controls read as one), `at_us`. */
-  gate_stop: new Topic("gate/stop"),
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   hearing_turn: new Topic("hearing/turn"),
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */

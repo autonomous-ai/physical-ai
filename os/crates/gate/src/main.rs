@@ -1,6 +1,6 @@
 //! pai-gate: reads `controls/state`, `mood/state` and `call/verdict` and says
 //! `gate/senses` and `gate/hold`, on change and once a second, and
-//! `gate/stop` once for each person's stop, those a model found in the words
+//! `act/request` once for each person's stop, those a model found in the words
 //! among them (it serves `gate/ask_stop`; `docs/brain-v3.md`,
 //! `docs/brain-v3-contract.md`). It only closes: it has no camera,
 //! microphone, speaker or motor of its own. It runs until SIGTERM or
@@ -8,8 +8,8 @@
 use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
-    CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest, GateHold,
-    GateSenses, GateStop, Level, MoodState, TouchEvent, VoiceMute,
+    ActRequest, CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest,
+    GateHold, GateSenses, GateStop, Level, MoodState, TouchEvent, VoiceMute,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -169,7 +169,8 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let mut senses_out =
         bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
     let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
-    let mut stop_out = bus.publisher_declared(GateStop::TOPIC, &GateStop::declaration(), NAME)?;
+    let mut stop_out =
+        bus.publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), NAME)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
     if clock.is_some() {
@@ -222,13 +223,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let mut said: Option<(GateSenses, GateHold, u64)> = None;
     let mut trouble_said = 0;
     eprintln!(
-        "pai-gate: started, gate/senses and gate/hold said on change and once a second, gate/stop on each stop"
+        "pai-gate: started, gate/senses and gate/hold said on change and once a second, a person's stop on act/request"
     );
     // A stop is said the moment it is read, before anything else this pass.
     let mut say_stop = |stop: Option<GateStop>, now: u64| {
         if let Some(stop) = stop.filter(|stop| stop.check().is_ok()) {
             eprintln!("pai-gate: a person's stop ({:?}, {})", stop.by, stop.id);
-            let _ = stop_out.publish_json(now, &stop);
+            let _ = stop_out.publish_json(now, &stop.asks());
         }
     };
     while !stop.load(Ordering::Relaxed) {

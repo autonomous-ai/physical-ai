@@ -29,7 +29,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
     `pai-expression` (pai), and the talker (`pai-mind`, pai);
-  - `gate/senses`, `gate/hold` and `gate/stop`, from `pai-gate` alone, and `body/lease`
+  - `gate/senses` and `gate/hold`, and the stops on `act/request`, from `pai-gate` alone, and `body/lease`
     and `body/now`, from `pai-body` alone: what holds the lamp, the head's
     lease, and the body's own look to someone who called, count only from their
     one writer;
@@ -219,9 +219,8 @@ light and a paired computer's moves go as before.
   - A `task`: `dropped`, `not_carried`, until a part takes one by itself.
   - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
     a move refused at the body's door ends as `dropped`, with the reply's why.
-- **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
-  once; the kept one found at the start only within 1 s of its `at_us`, so a
-  late start never stops for an old one): every turn ends, as every part
+- **A person's stop** (on `act/request` since contract 0.151, from `pai-gate.service` alone, each `id`
+  once, read before any other request): every turn ends, as every part
   ends what it has under way. A step's later moves, the talks still waiting
   for a verdict and the moves waiting for their phrase go no further, each
   told `passed` as `held` (the gate holds `all` after a stop), and no request made before the stop gets a
@@ -295,7 +294,7 @@ them into the parts' names. That is translation, not meaning:
 
 For the lamp's own record (contract 0.124, `act/src/record.rs`): `turn`, what became of each ask;
 `did`, every `robot/outcome`, whoever asked; `said`, each line of `voice/line`, with its words only
-when no model's answer has them; `light`, each change of `light/show`; `verdict` and `stop`, each `call/verdict` and `gate/stop`. It reads those two topics
+when no model's answer has them; `light`, each change of `light/show`; `verdict` and `stop`, each `call/verdict` and each stop. It reads those two topics
 for this alone, and `pai-memory` keeps the rows for a day. It acts as well without them.
 
 ## `policy/decisions`, until 10 January 2027

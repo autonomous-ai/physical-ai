@@ -40,7 +40,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` (not yet) | event | `pai-act` |
+| `act/request` (not yet) | event | `pai-act`, `pai-body`, `pai-mind`, `pai-skills`, `pai-voice` |
 | `expression/body` | – | `pai-body`, `pai-peek`, `pai-selftest` |
 | `expression/rest_state` | – | `pai-skills` |
 | `expression/state` | – | `pai-seen`, `pai-skills`, `pai-voice` |

@@ -102,7 +102,7 @@ mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity ro
 skills/ask skills/tasks speaker/audio speaker1/play tasks/engines tasks/status tasks/step think/slow/events
 voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
 body/move/reply body/move/request body/posture body/request brain/calls brain/config brain/cut brain/reply brain/run
-brain/turn cloud/model_calls gate/hold gate/senses gate/stop hearing/turn learn/notes memory/ahead
+brain/turn cloud/model_calls gate/ask_stop/reply gate/ask_stop/request gate/hold gate/senses hearing/turn learn/notes memory/ahead
 mind/decision mind/moment/reply mind/moment/request mind/state
 robot/outcome skills/changed skills/impulses skills/run/reply skills/run/request
 tasks/approvals world/events

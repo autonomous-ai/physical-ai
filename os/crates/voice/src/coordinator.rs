@@ -5603,7 +5603,7 @@ thread_local! {
         Option<(crate::bus_out::BusOut, std::sync::Arc<crate::phrases::Phrases>)>,
     > = const { std::cell::RefCell::new(None) };
     /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
-    /// stops (`gate/stop`).
+    /// stops (`act/request`).
     pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
         const { std::cell::RefCell::new(None) };
 }

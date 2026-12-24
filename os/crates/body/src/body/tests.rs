@@ -30654,7 +30654,7 @@ fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out()
 
 mod claims;
 
-/// Piece G (`gate/stop`, contract 0.57): a person's stop ends the gesture
+/// Piece G (contract 0.57): a person's stop ends the gesture
 /// under way at once, eased out, whoever asked it, a person's own and the
 /// conversation's too; only safety's plays on. One asked in the very step
 /// the stop comes is dropped.

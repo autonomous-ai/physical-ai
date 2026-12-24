@@ -72,6 +72,7 @@ impl Marked {
             },
             when,
             drawn: None,
+            said_us: None,
         })
     }
 }

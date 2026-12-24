@@ -3073,8 +3073,8 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
         let says: Says = if stop {
             let mut gate = bus
                 .publisher_declared(
-                    pai_msgs::GateStop::TOPIC,
-                    &pai_msgs::GateStop::declaration(),
+                    pai_msgs::ActRequest::TOPIC,
+                    &pai_msgs::ActRequest::declaration(),
                     "gate",
                 )
                 .unwrap();
@@ -3085,7 +3085,7 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
                     at_us,
                     said_us: None,
                 };
-                gate.publish_json(at_us, &stop).unwrap();
+                gate.publish_json(at_us, &stop.asks()).unwrap();
             })
         } else {
             let mut call = bus

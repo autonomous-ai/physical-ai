@@ -869,7 +869,7 @@ impl GateSenses {
     }
 }
 
-/// What said a person's stop on `gate/stop`.
+/// How a person asked a stop ([`GateStop`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopBy {
@@ -880,14 +880,14 @@ pub enum StopBy {
     Touch,
 }
 
-/// A person's stop (`gate/stop`, contract 0.57), written by `pai-gate` alone:
+/// A person's stop (contract 0.57), as `pai-gate` alone asks it on
+/// `act/request` since 0.151 ([`GateStop::asks`], [`GateStop::of`]):
 /// every output's act under way when it comes ends now, a person's own
 /// included, which no `gate/hold` scope ever holds. After it the gate also
 /// holds `all` (why `stop`) until someone speaks to the lamp or touches it,
 /// and for [`GateStop::HOLDS`] at least, so the lamp's own acts don't start
-/// back up by themselves. Kept, and said once for each stop: a reader
-/// acts on each `id` once, and only on one read within [`GateStop::FRESH`] of
-/// `at_us`, so a reader that starts late never stops for an old one.
+/// back up by themselves. Said once for each stop, and never kept: a
+/// reader acts on each `id` once.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateStop {
     /// The stop's id: the line's for a stop said on a line, `said-<at_us>`
@@ -907,9 +907,6 @@ pub struct GateStop {
 }
 
 impl GateStop {
-    pub const TYPE: &str = "pai_msgs/GateStop";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "gate/stop";
     /// A stop, or the verdict that says it, older than this when read is not
     /// acted on.
     pub const FRESH: Duration = Duration::from_secs(1);
@@ -922,9 +919,56 @@ impl GateStop {
     /// that ends what it does on a stop takes it from `pai-gate` alone.
     pub const WRITERS: &[pai_bus::Writer] = GateSenses::WRITERS;
 
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    /// The request that asks it.
+    pub fn asks(&self) -> crate::ActRequest {
+        let what = match self.by {
+            StopBy::Said => Self::SAID,
+            StopBy::Touch => Self::TOUCH,
+        };
+        crate::ActRequest {
+            id: self.id.clone(),
+            at_us: self.at_us,
+            cause: None,
+            asked_by: Some(self.id.clone()),
+            from: crate::ActFrom::Gate,
+            action: crate::StepAction {
+                kind: crate::ActionKind::Stop,
+                what: what.into(),
+                answers: None,
+                args: Default::default(),
+            },
+            when: None,
+            drawn: None,
+            said_us: Some(self.said()),
+        }
     }
+
+    /// The stop `request` asks, none if it asks anything else.
+    pub fn of(request: &crate::ActRequest) -> Option<Self> {
+        if request.action.kind != crate::ActionKind::Stop {
+            return None;
+        }
+        let by = match request.action.what.as_str() {
+            Self::SAID => StopBy::Said,
+            Self::TOUCH => StopBy::Touch,
+            _ => return None,
+        };
+        Some(Self {
+            id: request.id.clone(),
+            by,
+            at_us: request.at_us,
+            said_us: request.said_us,
+        })
+    }
+
+    /// [`Self::of`] a message on `act/request`, none if it is out of its bounds.
+    pub fn read(message: &pai_bus::Message) -> Option<Self> {
+        let request = message.parse::<crate::ActRequest>().ok()?;
+        request.check().ok().and_then(|()| Self::of(&request))
+    }
+
+    const SAID: &str = "said";
+    const TOUCH: &str = "touch";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
@@ -991,7 +1035,7 @@ impl GateAskStopRequest {
 /// `gate/ask_stop`'s answer: the lamp is stopped, for this ask or already.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateAskStopReply {
-    /// `gate/stop` was said for it. False when a stop asked no earlier than
+    /// The stop was asked for it. False when a stop asked no earlier than
     /// this one had already ended everything it would end: an ask repeated,
     /// or a press since.
     pub said: bool,
@@ -1218,7 +1262,6 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
         (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
-        (GateStop::TOPIC, GateStop::declaration()),
         (GateAskStopRequest::TOPIC, GateAskStopRequest::declaration()),
         (GateAskStopReply::TOPIC, GateAskStopReply::declaration()),
         (MemoryAhead::TOPIC, MemoryAhead::declaration()),

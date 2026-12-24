@@ -992,3 +992,34 @@ fn a_stop_judged_late_is_as_old_as_its_lines_end() {
     let stop = gate.verdict(&read_late, 10 * S + 5_000).unwrap();
     assert_eq!((stop.at_us, stop.said()), (10 * S + 5_000, 9 * S));
 }
+
+/// "And tomorrow?", "Stop.", and only then the model's yes to the first (Reviewer 1 on #12831): nobody
+/// has spoken to the lamp since the stop. Whoever does ends its quiet.
+#[test]
+fn a_late_yes_to_a_line_from_before_the_stop_ends_no_quiet() {
+    let yes = |line: &str, at_us, waited_ms| CallVerdict {
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Name),
+        },
+        waited_ms,
+        ..judged(line, None, at_us)
+    };
+    let quiet = |gate: &Gate| held(gate, 10 * S + HOLDS_US).0 == ["all"];
+    // Read after the stop.
+    let mut gate = read_unmuted();
+    let stop = judged("line-2", Some(CallKind::Stop), 10 * S);
+    assert!(gate.verdict(&stop, 10 * S).is_some());
+    gate.verdict(&yes("line-1", 11 * S, 4_000), 11 * S);
+    assert!(quiet(&gate));
+    // The stop's own words ask more, though it began before the stop was heard.
+    gate.verdict(&yes("line-2", 11 * S, 4_000), 11 * S);
+    assert!(!quiet(&gate));
+    // Read before the stop itself was, which was said earlier.
+    let mut gate = read_unmuted();
+    gate.verdict(&yes("line-1", 11 * S, 4_000), 11 * S);
+    assert!(gate.ask_stop(&asked("line-2", 10 * S), 12 * S).is_some());
+    assert!(quiet(&gate));
+    gate.verdict(&yes("line-3", 12 * S, 300), 12 * S);
+    assert!(!quiet(&gate));
+}
