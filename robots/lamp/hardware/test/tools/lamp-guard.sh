@@ -84,7 +84,7 @@ left_behind() {
   [ -n "${cut:-}" ] && no "an install of lampOS was cut and has left work open in state.json: this lamp would never take the rename. Flash it again"
   # A new lamp-update put back on another boot than it began on is taken once more (own.rs, refused_for_good): a pulled plug does that.
   how=once
-  while read -r b; do
+  while read -r b || [ -n "$b" ]; do
     began=$(awk -v b="$b" '$1 == b { print $2 }' "$R/self-began" 2>/dev/null); back=$(awk -v b="$b" '$1 == b { print $2 }' "$R/self-put-back" 2>/dev/null)
     if grep -qxF -- "$b" "$R/self-retried" 2>/dev/null || [ -z "$began" ] || [ -z "$back" ] || [ "$began" = "$back" ]; then how=never; fi
   done < <(cat "$R/self-refused" 2>/dev/null)
@@ -173,8 +173,8 @@ except OSError:
 pairs += [(f"var/lib/private/{n}", f"var/lib/private/paiapp-{n[8:]}") for n in apps]
 for old, new in pairs:
     what = None if moves_link(old, new) else there(old)
-    if what:
-        print(f"{what} at the old name /{old} would stop the reset half way, for good: move it away")
+    if what:   # what lies below a link is not the thing to move: the folder is (below, or lamp_old_folders)
+        print(f"{what} at the old name /{old} would stop the reset half way, for good" + ("" if what.startswith("below") else ": move it away"))
 for name in sorted(n for n in os.listdir(on("var/lib")) if n.startswith(".pai-rename")):
     print(f"the rename's work folder /var/lib/{name} was left behind: a reset would stop half way, for good")
 receipt = on("var/lib/lampos-update/rename-data.json")
