@@ -915,9 +915,10 @@ skills".)
   adds `; outranked by <by>, ...` to the give-back line, each `by` once,
   in the order heard (#940). It keeps asking, so its light comes back by
   itself once the other lapses.
-- **A long dance's two asks carry `source` even without
-  `PAI_BODY_REQUESTS`**, and no `priority`: the body knows the second dance by
-  it ([body.md](body.md), "A gesture laid over the one before it"). A clip
+- **Any of the five dances is asked with its `source` even without
+  `PAI_BODY_REQUESTS`**, and no `priority`: the body knows a long dance's second by
+  it ([body.md](body.md), "A gesture laid over the one before it"), and that a skill's
+  dance plays. A clip
   after a long dance waits for the second dance's end: the first's own end,
   handed on or `over`, comes under the same name and is not taken for it. When the
   blend is taken the body says the first `dropped` (handed on) and the second
@@ -1370,7 +1371,7 @@ Tests (`crates/skills/src/lib.rs`):
    the skill runner does, never the skill file, so that no skill can claim
    a higher priority. The voice sends its gestures unstamped, so they are
    the conversation's.
-   (Without the switch, only a long dance's two asks carry `source`, and no
+   (Without the switch, only the five dances' asks carry `source`, and no
    `priority`.)
 3. **The eyes publish `camera/image`** (a file and when it was taken), so a
    skill can look.

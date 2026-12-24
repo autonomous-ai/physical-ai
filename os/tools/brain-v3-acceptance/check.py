@@ -38,7 +38,7 @@ HELLO_SKILL = "welcome-back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
-           "alone-awake", "act-turns", "first-joke", "thought-look-stays",
+           "alone-awake", "act-turns", "first-joke", "first-dance", "thought-look-stays",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -2519,6 +2519,45 @@ def scene_first_joke(messages, report, args, requests):
     marks = [m for m in spoken if re.search(r"[\[<](laugh|nod)|\b(laugh|nod)[\]>]", m.payload["text"])]
     if need(report, spoken, "answered", "the lamp's words after the joke"):
         report.check(not marks, "no-mark-spoken", "no mark is in the words spoken" if not marks else f"a mark is spoken at {ns(marks)}")
+
+
+DANCE_BEGINS_US = 6_000_000   # the dance begins no later than this after he asked
+STOP_ENDS_US = 2_500_000      # a dance ends no later than this after his stop
+
+
+def dances(messages):
+    """Each dance the body played, as its `robot/outcome` says it: (when it began, when it ended, did or cut), on the scene's
+    clock like his lines. Never by receipt: a loaded recorder hears seconds of messages in one go. One refused never began."""
+    ends = [m.payload for m in on(messages, "robot/outcome") if m.payload.get("who") == "body"
+            and str(m.payload.get("what", "")).startswith("move.dance_") and m.payload.get("outcome") in ("did", "cut")]
+    return [(end["at_us"] - int(end.get("took_ms") or 0) * 1000, end["at_us"], end["outcome"]) for end in ends]
+
+
+def scene_first_dance(messages, report, args, requests):
+    """A dance he asks for is danced through, though the lamp marks a move in its own answer to it. The next is ended by his
+    stop, and the one he asks for a few seconds after that is danced through too: its skill is free as soon as the body says
+    the dance ended, not after the longest time a dance can take."""
+    lines = [m.payload for m in on(messages, "hearing/line") if m.payload.get("final") and m.payload.get("words")]
+    asked = [line["start_us"] for line in lines if "dance" in line["words"].lower()]
+    stops = [line["start_us"] for line in lines if "stop" in line["words"].lower()]
+    if not report.check(len(asked) == 3 and len(stops) == 1, "the-asks", f"he asked for {len(asked)} dances and said stop {len(stops)} time(s)"):
+        return
+    marked = [m for m in on(messages, "act/request") if m.payload.get("from") == "talk" and act_kind(m) == "body"]
+    if not need(report, marked, "move-marked", "the talker's own move on `act/request`"):
+        return
+    made = dances(messages)
+    for ask, name in zip(asked, ("first", "second", "third")):
+        mine = [d for d in made if 0 <= d[0] - ask <= DANCE_BEGINS_US]
+        if not report.check(bool(mine), f"{name}-danced", f"the {name} dance began {(mine[0][0] - ask) / 1e6:.1f} s after he asked"
+                            if mine else f"no dance began within {DANCE_BEGINS_US // 1_000_000} s of his {name} ask and ended"):
+            continue
+        began, ended, how = mine[0]
+        if name == "second":
+            after = ended - stops[0]
+            report.check(how == "cut" and 0 <= after <= STOP_ENDS_US, "stop-ends-it",
+                         f"the second dance: {how}, {after / 1e6:.1f} s after his stop")
+        else:
+            report.check(how == "did", f"{name}-whole", f"the {name} dance: {how} after {(ended - began) / 1e6:.1f} s")
 
 
 HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")
