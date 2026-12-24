@@ -3141,6 +3141,15 @@ fn a_mind_turn_says_which_half_and_what_became_of_its_lines() {
         ..others.clone()
     };
     nobody_knows.lines[0].called = None;
+    // The person said stop before the answer came: nothing is left to answer.
+    let stopped_first = MindTurn {
+        end: Some(MindEnd::Stopped),
+        why: None,
+        ..nobody_knows.clone()
+    };
+    // A line nobody could judge, taken along by the newer one that is for the lamp.
+    let mut taken_along = ended.clone();
+    taken_along.lines.insert(0, nobody_knows.lines[0].clone());
     // It chose to say nothing, and says why.
     let quiet = MindTurn {
         asked: Vec::new(),
@@ -3160,6 +3169,8 @@ fn a_mind_turn_says_which_half_and_what_became_of_its_lines() {
         (&others, true),
         (&failed, false),
         (&nobody_knows, false),
+        (&stopped_first, true),
+        (&taken_along, true),
         (&quiet, true),
     ] {
         assert_eq!(turn.check(), Ok(()), "{turn:?}");
