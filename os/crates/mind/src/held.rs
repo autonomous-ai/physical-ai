@@ -27,16 +27,27 @@ pub struct Judged {
 
 /// The newest pause or stop, kept by the thread that reads `call/verdict`.
 #[derive(Default)]
-pub struct Calls(Mutex<Option<Judged>>);
+pub struct Calls {
+    last: Mutex<Option<Judged>>,
+    /// The line of the newest pause or stop `pai-call` was sure of, and when that came.
+    sure: Mutex<Option<(String, Instant)>>,
+}
 
 impl Calls {
     /// `verdict`, come now. A settled one repeats what was said before it, so it is passed over.
     pub fn keep(&self, verdict: &CallVerdict) {
+        if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
+            && !verdict.unsure
+            && let Ok(mut sure) = self.sure.lock()
+            && sure.as_ref().is_none_or(|(line, _)| *line != verdict.line)
+        {
+            *sure = Some((verdict.line.clone(), Instant::now()));
+        }
         if verdict.settled {
             return;
         }
         if let Some(kind @ (CallKind::Pause | CallKind::Stop)) = verdict.kind
-            && let Ok(mut last) = self.0.lock()
+            && let Ok(mut last) = self.last.lock()
         {
             *last = Some(Judged {
                 kind,
@@ -46,7 +57,13 @@ impl Calls {
     }
 
     pub fn last(&self) -> Option<Judged> {
-        self.0.lock().ok()?.clone()
+        self.last.lock().ok()?.clone()
+    }
+
+    /// When the person last said stop or "wait", once `pai-call` was sure of it: "Hey Lamp" itself
+    /// can sound like one before its words are read.
+    pub fn stopped(&self) -> Option<Instant> {
+        self.sure.lock().ok()?.as_ref().map(|(_, at)| *at)
     }
 }
 
@@ -140,6 +157,15 @@ impl Held {
         {
             act.not_done = Some(why.to_owned());
         }
+    }
+
+    /// Whether an act was asked for `line`: asked again, it would be done twice.
+    pub fn has_acted(&self, line: &str) -> bool {
+        let asked = self.asked.lock();
+        asked.is_ok_and(|asked| {
+            let mut asked = asked.iter();
+            asked.any(|asked| asked.line == line && !asked.acts.is_empty())
+        })
     }
 
     /// The voice's `cut`, as the next line comes: an answer nobody heard promised them nothing.
