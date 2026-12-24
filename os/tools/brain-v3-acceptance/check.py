@@ -2956,9 +2956,13 @@ def scene_living_heard(messages, report, args, requests):
     begun = turns[1]
     line, said = begun.payload.get("line"), words[begun.payload.get("line")]
     report.check(begun.n < said.n, "words-after", "its words come after it began")
-    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention" and begun.n < m.n < said.n
-            and act_kind(m) == "body"]
-    report.check(len(asks) == 1, "looks-once", f"{len(asks)} looks asked while he says his second line")
+    # Known by the line it names (`args.line`), as two topics' messages can be recorded in another order than they were said.
+    looks = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention" and act_kind(m) == "body"]
+    args_of = lambda m: (m.payload.get("action") or {}).get("args") or {}
+    asks = [m for m in looks if args_of(m).get("line") == line and m.at_us < said.at_us]
+    report.check(len(asks) == 1, "looks-once", f"{len(asks)} looks asked for his second line before its words" if asks else
+                 "no look asked for his second line before its words; the looks asked, from the line's beginning: "
+                 + (", ".join(f"{args_of(m).get('why')} {(m.at_us - begun.at_us) / 1e6:+.1f} s" for m in looks) or "none"))
     joints = sorted((m for m in on(messages, "body/joint_states") if bodys_own(m) and m.payload.get("commanded")),
                     key=lambda m: m.n)
     before = [m for m in joints if m.n <= begun.n][-1:]

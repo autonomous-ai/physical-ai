@@ -1470,6 +1470,24 @@ def learned_scene(lean="cut_in", nod="went_on", told=("your act: body lean (cut)
     return r
 
 
+def living_heard_test():
+    """The look for his second line alone; the joints and the light need a lamp."""
+    def run(at=50.1, line="l2", times=1):
+        r = Recording().world(5.0)
+        for k in range(times):
+            look = {"kind": "body", "what": "look", "args": {"why": "heard", "lasts_ms": 1500, "line": line}}
+            r.add(at, "act/request", {"id": f"attention-{k}", "at_us": int(at * S), "from": "attention", "action": look}, source="attention")
+        for began, ended, its in ((25.0, 28.0, "l1"), (50.05, 53.0, "l2")):
+            r.add(began, "hearing/turn", {"line": its, "state": "speaking"}, source="voice")
+            r.add(ended, "hearing/line", {"line": its, "final": True, "words": "it takes so long"}, source="voice")
+        return r.run("living-heard")
+    expect("living-heard: a look for the line, before its words, is one", run(), 1, "PASS looks-once")
+    expect("living-heard: so is one recorded before the line's beginning", run(at=50.0), 1, "PASS looks-once")
+    expect("living-heard: a look for another line is none, and is told", run(line="l1"), 1, "FAIL looks-once: no look asked for his second line before its words; the looks asked, from the line's beginning: heard")
+    expect("living-heard: a look after its words is none", run(at=54.0), 1, "FAIL looks-once")
+    expect("living-heard: two looks for one line fail", run(times=2), 1, "FAIL looks-once: 2 looks")
+
+
 def learned_test():
     run = lambda r: r.run("thought-learned", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-learned: passes", run(learned_scene()), 0, "PASS nod-told")
@@ -2482,6 +2500,7 @@ def main():
     turns_test()
     idle_sitting_test()
     idle_feeling_test()
+    living_heard_test()
     learned_test()
     note_test()
     first_minute_test()
