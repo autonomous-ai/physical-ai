@@ -13,8 +13,9 @@ climbed in the stretch's last ten minutes, and its load (0 to 1 of all the servo
 one, and the one it passed for a twentieth of the time. Then every joint's temperature each five
 minutes, to see whether it settles or goes on climbing.
 
-Every time is the recorder's own (`recv_us`): the body stamps by the time since it started and
-`pai-posture` by the machine's clock, so their stamps can't be laid side by side.
+Every time is one clock's: when the recorder read the line (`recv_us`, from `record-all`), or when
+the bus sent it (the header's `at_unix_ms`, all that `record` keeps). Never the writer's `at_us`: the
+body counts from its own start and `pai-posture` by the machine's clock.
 """
 
 import base64
@@ -31,7 +32,7 @@ EACH = 300 * US
 
 
 def load_rows(directory):
-    """{topic: [(recv_us, payload)]}, in time order."""
+    """{topic: [(at_us, payload)]}, in time order."""
     topics = {}
     for path in sorted(Path(directory).glob("*.jsonl")):
         with path.open() as lines:
@@ -40,7 +41,9 @@ def load_rows(directory):
                 if "header" not in entry or not entry.get("payload_b64"):
                     continue  # the topic's declaration, or a kept value let go
                 payload = json.loads(base64.b64decode(entry["payload_b64"]))
-                topics.setdefault(entry["header"]["topic"], []).append((entry["recv_us"], payload))
+                header = entry["header"]
+                at = entry["recv_us"] if "recv_us" in entry else header["at_unix_ms"] * 1000
+                topics.setdefault(header["topic"], []).append((at, payload))
     for rows in topics.values():
         rows.sort(key=lambda row: row[0])
     return topics
