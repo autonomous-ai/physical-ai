@@ -12357,8 +12357,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if !unplug_latched {
             watch(&glimpse);
         }
-        // A joint pushing at a goal it does not reach, and not moving, is
-        // told to stop: its goal becomes where it is. Never torque off.
+        // How far the move that tries past a kept stop has got its joint.
         for (tried, joint) in trying.iter_mut().zip(COMMANDED) {
             if let Some((stop, farthest)) = tried {
                 let at = samples[joint.index()].position;
@@ -12369,6 +12368,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 };
             }
         }
+        // A joint pushing at a goal it does not reach, and not moving, is
+        // told to stop: its goal becomes where it is. Never torque off.
         // The joints told so on this step, in servo order.
         let mut stopped_pushing = [false; 5];
         // Counted down on every step, whatever else this one does.
