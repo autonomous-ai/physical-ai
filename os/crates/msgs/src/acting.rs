@@ -1,12 +1,16 @@
 //! Whether the lamp is acting without a word: its body moves, or a skill
-//! runs (`body/posture`, `skills/events`). `pai-stop` listens then and
+//! runs (`body/posture`, `skills/events`), or a plan with other lamps waits
+//! to start (`lamps/plan`). `pai-stop` listens then and
 //! `pai-call` takes a stop then, as both do while the lamp speaks.
 //!
 //! What a stop may take is what somebody or something set going, never what
 //! the body does by itself at rest: its breath turns a joint as a move does
 //! (contract 0.128). So `pai-stop` listens whenever a joint turns, and
 //! `pai-call` goes by [`Acting::set_going`].
-use crate::{BodyLease, BodyNow, BodyPosture, LeaseState, SkillEvent, SkillStage, Stand};
+use crate::{
+    BodyLease, BodyNow, BodyPosture, LampsPlan, LampsPlanState, LeaseState, SkillEvent, SkillStage,
+    Stand,
+};
 use std::time::Duration;
 
 /// A run nobody has said is done is taken for over after this long.
@@ -28,6 +32,9 @@ pub struct Acting {
     held: Option<(bool, u64)>,
     /// The skills let run and not done yet, and since when.
     runs: Vec<(String, u64)>,
+    /// The code of the plan with other lamps this one is in, from agreed
+    /// until off or over (`lamps/plan`).
+    plan: Option<String>,
 }
 
 impl Acting {
@@ -67,6 +74,15 @@ impl Acting {
         }
     }
 
+    /// `lamps/plan`, as read.
+    pub fn plan(&mut self, plan: &LampsPlan) {
+        if plan.state == LampsPlanState::Agreed {
+            self.plan = Some(plan.code.clone());
+        } else if self.plan.as_deref() == Some(plan.code.as_str()) {
+            self.plan = None;
+        }
+    }
+
     /// Whether a joint is turning. `None` when nothing has said for
     /// [`BodyPosture::LASTS`].
     pub fn moves(&self, now_us: u64) -> Option<bool> {
@@ -74,8 +90,8 @@ impl Acting {
     }
 
     /// Whether it does what somebody or something set going: a move plays, it
-    /// stands up or folds, a computer that holds the body moves it, or a skill
-    /// runs. Its breath, a small shift at rest and following a face are none of
+    /// stands up or folds, a computer that holds the body moves it, a skill
+    /// runs, or it agreed to a plan with other lamps that isn't off or over. Its breath, a small shift at rest and following a face are none of
     /// these, however fast a joint turns.
     pub fn set_going(&self, now_us: u64) -> bool {
         let says = |said, lasts| still_said(said, lasts, now_us) == Some(true);
@@ -83,6 +99,7 @@ impl Acting {
             || says(self.stands, BodyPosture::LASTS)
             || says(self.held, BodyLease::LASTS) && self.moves(now_us) == Some(true)
             || self.runs(now_us)
+            || self.plan.is_some()
     }
 
     /// Whether a skill runs.

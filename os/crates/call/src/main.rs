@@ -9,8 +9,8 @@ use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_call::{Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
     Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
-    HearingTurn, Level, NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord, ThoughtListening,
-    TouchEvent, TouchGesture, TouchSource, VoiceState,
+    HearingTurn, LampsPlan, Level, NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord,
+    ThoughtListening, TouchEvent, TouchGesture, TouchSource, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -129,6 +129,24 @@ fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subsc
     bus.subscribe_typed(topic, SUBSCRIBER, type_name)
 }
 
+/// The plan with other lamps, taken from `pai-lamps` alone, as the kernel names it (Linux, every
+/// lamp): one not begun yet is something a stop is for.
+#[cfg(target_os = "linux")]
+fn lamps_plan(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(
+        LampsPlan::TOPIC,
+        SUBSCRIBER,
+        LampsPlan::TYPE,
+        LampsPlan::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a sender: read by its type alone.
+#[cfg(not(target_os = "linux"))]
+fn lamps_plan(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(LampsPlan::TOPIC, SUBSCRIBER, LampsPlan::TYPE)
+}
+
 /// Another clock to run on: a file of `MONOTONIC_US WALL_MS`, and its boot id.
 struct Clock {
     file: PathBuf,
@@ -199,6 +217,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut body = of_the_body(&bus, BodyNow::TOPIC, BodyNow::TYPE)?;
     let mut lease = of_the_body(&bus, BodyLease::TOPIC, BodyLease::TYPE)?;
     let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
+    let mut plans = lamps_plan(&bus)?;
     let mut acting = Acting::new();
     let mut stops = stop_words(&bus)?;
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
@@ -263,6 +282,15 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             match message.parse::<SkillEvent>() {
                 Ok(event) if event.check().is_ok() => {
                     acting.skill(&event, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut plans, &mut counts, |message| {
+            match message.parse::<LampsPlan>() {
+                Ok(plan) if plan.check().is_ok() => {
+                    acting.plan(&plan);
                     true
                 }
                 _ => false,

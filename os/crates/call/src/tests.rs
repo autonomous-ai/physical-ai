@@ -1489,3 +1489,63 @@ fn a_settled_verdict_says_what_the_line_was_over() {
         }
     }
 }
+
+/// The lamp as `pai-call` sees it with a plan read from `lamps/plan` and
+/// nothing moving: invited by `by`, in `state`.
+fn with_a_plan(by: &str, states: &[&str], at_us: u64) -> Call {
+    let mut acting = pai_msgs::Acting::new();
+    for state in states {
+        let mut plan = serde_json::json!({"code": "5f2a", "ask": "a1", "by": by,
+            "with": ["lamp-b"], "index": 0, "of": 2, "actions": [{"kind": "body", "what": "nod"}],
+            "start_us": at_us + 12 * S, "state": state, "at_us": at_us});
+        if *state == "off" {
+            plan["why"] = "stopped".into();
+        }
+        acting.plan(&serde_json::from_value(plan).unwrap());
+    }
+    let mut call = Call::new();
+    if acting.set_going(at_us) {
+        call.acting(at_us);
+    }
+    call
+}
+
+#[test]
+fn a_stop_counts_while_a_plan_with_other_lamps_waits_on_either_lamp() {
+    for by in ["lamp-a", "lamp-b"] {
+        // Heard in the sound, before the start: nothing moves yet.
+        let mut call = with_a_plan(by, &["agreed"], 100 * S);
+        assert!(call.stop_heard(Some(CallKind::Stop), 100 * S), "{by}");
+        let verdicts = said(&mut call, 100 * S);
+        assert_eq!(
+            verdicts,
+            [(String::new(), false, Some(CallKind::Stop))],
+            "{by}"
+        );
+        // By the line's words alone.
+        let mut call = with_a_plan(by, &["agreed"], 100 * S);
+        begun(&mut call, "l-1", 100 * S + 300 * MS);
+        call.heard(0.97, 100 * S + 500 * MS);
+        take(&mut call, 101 * S);
+        words(&mut call, "l-1", "Hey Lamp, stop.", 102 * S);
+        let stopped = said(&mut call, 102 * S);
+        assert!(
+            stopped
+                .iter()
+                .any(|verdict| verdict.2 == Some(CallKind::Stop)),
+            "{by}: {stopped:?}"
+        );
+    }
+}
+
+#[test]
+fn with_no_plan_left_a_stop_asks_nothing() {
+    for states in [&[][..], &["agreed", "off"], &["agreed", "over"]] {
+        let mut call = with_a_plan("lamp-b", states, 100 * S);
+        assert!(
+            !call.stop_heard(Some(CallKind::Stop), 100 * S),
+            "{states:?}"
+        );
+        assert_eq!(said(&mut call, 100 * S), [], "{states:?}");
+    }
+}

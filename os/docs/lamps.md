@@ -39,7 +39,7 @@ A step's or an ask's `what` holds at most 480 bytes, so a text with many accente
 4. A second before the start the one who invited closes it and tells each lamp who is in. From then on each has the plan on `lamps/plan`.
 5. At the start time each lamp's `pai-act` begins its own acts, by its own clock.
 
-- **Stopping.** Any lamp that is in can stop it, and the others are told. A person's stop ends this lamp's part at once and never waits on the network.
+- **Stopping.** Any lamp that is in can stop it, and the others are told. A person's stop ends this lamp's part at once and never waits on the network. From agreed until off or over, `pai-call` takes a "stop" for the plan, though nothing moves yet.
 - **Two invite at once:** the lower code stays, and the other lamp may join it.
 - **At most eight lamps** are in one plan.
 - **A late yes** is told "closed", and its lamp stays out.
@@ -65,6 +65,9 @@ JSON over UDP broadcast, port 7756, in the frames `lamp-brain-lite` uses, so the
 | `LAMPS_NAME` | the lamp's name, when not its host name |
 
 ## Not done
+
+- **A plan far ahead.** Every "stop" said in the room counts while a plan waits. Plans are 12 s ahead today; before a mind can ask for `in_ms`, settle that one far ahead doesn't make every "stop" until then count.
+- **`pai-lamps` gone in the middle of a plan** leaves it agreed for `pai-call`, and for `pai-act`, which still starts it.
 
 - **A move's version is only its name today.** The clips themselves are not compared, so two lamps with different recordings of one move would each play their own.
 - **Who said yes too late** goes to the journal alone. The mind that invited isn't told; a `lamps/late` topic is a possible later addition.
