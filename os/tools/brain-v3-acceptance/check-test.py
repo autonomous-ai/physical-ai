@@ -658,7 +658,7 @@ def first_minute_test():
            "FAIL posture-known")
     expect("first-arrival, folded: a turn past the owed 10 s and grace fails", folded(rise_s=8.0, turn_s=17.5)
            .run("first-arrival"), 1, "FAIL head-after-the-rise")
-    def awake(stand="standing", head=True, turns_s=42.6, nods_s=None, aged=None):
+    def awake(stand="standing", head=True, turns_s=42.6, nods_s=None, aged=None, timeless=False):
         """He arrived at 5 s and left; he comes back at 42 s to a lamp that is `stand`, and the light and head answer."""
         r = Recording().world(4.0, stand=stand)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
@@ -674,6 +674,9 @@ def first_minute_test():
                                            "effort": [0.0] * 5})
             t = round(t + 0.1, 3)
         r.outcome(42.4, "l2", "s2", who="light", what="light.warm", took_ms=100)
+        if timeless:   # one look the camera gave no time, and its aim
+            r.add(42.3, "humans/faces/tracked", {"faces": [{"id": "f1"}]}, source="eyes")
+            r.add(42.31, "body/gaze_command", {"face": {"x": 0.4, "y": 0.0}}, source="attention")
         if aged is not None:   # the eyes say their picture's age, and the aim does or doesn't
             r.add(42.1, "humans/faces/tracked", {"faces": [{"id": "f1"}], "age_ms": 180}, source="eyes")
             r.add(42.11, "body/gaze_command", {"face": {"x": 0.4, "y": 0.0}, **({"age_ms": 184} if aged else {})},
@@ -685,6 +688,8 @@ def first_minute_test():
            "INFO aim-says-age")
     expect("first-arrival-awake: an aim with its picture's age passes", awake(aged=True).run("first-arrival-awake"), 0,
            "PASS aim-says-age")
+    expect("first-arrival-awake: a look with no time of its own owes its aim no age", awake(aged=True, timeless=True)
+           .run("first-arrival-awake"), 0, "PASS aim-says-age")
     expect("first-arrival-awake: an aim that drops the age the eyes said fails", awake(aged=False)
            .run("first-arrival-awake"), 1, "FAIL aim-says-age")
     expect("first-arrival-awake: a folded lamp at the return fails", awake(stand="folded").run("first-arrival-awake"), 1,

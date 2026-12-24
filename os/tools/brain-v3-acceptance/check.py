@@ -1587,7 +1587,7 @@ def scene_seam_record(messages, report, args, requests):
                  + ", ".join(f"{name} round {n}" for name, n in open_[:6]) if asked else "no ask of a model in the record")
     facts = {row["id"] for row in kept("facts")}
     # A step asked before there was any `world/state` had none to be told from.
-    first = min((row["at_us"] for row in kept("facts")), default=0)
+    first = min((m.at_us for m in on(messages, "world/state")), default=0)
     without = sorted({row["id"] for row in kept("asked") if row["at_us"] >= first} - facts)
     report.check(bool(asked) and not without, "asked-with-facts", "each answer has the facts it was told from" if asked and
                  not without else f"{len(without)} have no facts: {', '.join(map(str, without[:6]))}")
@@ -1621,7 +1621,9 @@ def scene_first_arrival_awake(messages, report, args, requests):
         return
     aims = [m for m in on(messages, "body/gaze_command") if m.payload.get("face") and m.recv_us >= back.recv_us
             and m.source == "attention"]   # a skill's look has no picture
-    bare = [m for m in aims if "age_ms" not in m.payload]
+    # A camera that gave one look no time: the aim from that look rightly has none (Reviewer 1).
+    bare = [m for m in aims if "age_ms" not in m.payload
+            and "age_ms" in (latest_before(messages, "humans/faces/tracked", m.at_us) or m).payload]
     report.check(bool(aims) and not bare, "aim-says-age", f"all {len(aims)} aims say how old their picture is" if aims and
                  not bare else f"{len(bare)} of {len(aims)} aims don't say how old their picture is, first at {ns(bare)}"
                  if aims else "no aim at a face after the return")
