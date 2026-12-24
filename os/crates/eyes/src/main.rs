@@ -2444,6 +2444,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 // eyes/known at this turn, with no camera frame needed (Reviewer
                                 // 3's HOLD on #10686).
                                 who.known_now.keep(None, None, None);
+                                who.known_now.keep_others(Vec::new(), Instant::now());
                                 let mut answer = serde_json::json!({"forgot": forgot, "unsearched": unsearched, "name_id_free": name_id_free});
                                 if let Some(id) = id {
                                     answer["id"] = id.into();
@@ -2455,6 +2456,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 who.known = None;
                                 who.held.let_go();
                                 who.known_now.keep(None, None, None);
+                                who.known_now.keep_others(Vec::new(), Instant::now());
                                 let mut answer = serde_json::json!({"forgot": forgot, "name_id_free": name_id_free});
                                 if let Some(id) = id {
                                     answer["id"] = id.into();
@@ -2687,6 +2689,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             if let Some(mut open) = port.take() {
                 receipt.stopped(open.stop(budget(STOP)));
                 eprintln!("pai-eyes: camera closed: not permitted");
+            }
+            // Nobody else is known while it cannot see either.
+            if let Some(who) = who.as_mut() {
+                who.known_now.keep_others(Vec::new(), Instant::now());
             }
             // With the hold on (`PAI_FACE_KNOWN_HOLD`),
             // the camera closed lets the one known go at once: nothing is
@@ -3908,6 +3914,50 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 // The check's word, to the waits now, where
                                 // the known file was once written.
                                 push_known(who);
+                                // Then everybody else near (`others`): the
+                                // nearest one's word never waits for theirs.
+                                let mut rest: Vec<usize> = (0..faces.len())
+                                    .filter(|index| {
+                                        heights[*index] >= NEAR_ENOUGH
+                                            && near.is_some_and(|(nearest, _)| nearest != *index)
+                                    })
+                                    .collect();
+                                rest.sort_by(|a, b| heights[*b].total_cmp(&heights[*a]));
+                                rest.truncate(pai_msgs::WorldView::PEOPLE_MOST - 1);
+                                let mut seen = Vec::new();
+                                let mut bar = pai_eyes::who::SAME_PERSON;
+                                if pai_eyes::npu::print::may_ask(
+                                    false,
+                                    who.unconfirmed
+                                        .as_ref()
+                                        .is_some_and(|unconfirmed| !unconfirmed.is_empty()),
+                                ) && let Some(prints) =
+                                    npu.as_mut().and_then(|npu| npu.print.as_mut())
+                                {
+                                    for index in rest {
+                                        let id = bus_out.as_ref().and_then(|bus| bus.speaking_id(index));
+                                        if let Some(face) = id
+                                            && let Some(aligned) = pixels.align(
+                                                picture.filled,
+                                                &faces[index].marks,
+                                                full_crop,
+                                            )
+                                            && let Some((print, clear)) =
+                                                prints.print_npu_alone(&aligned)
+                                        {
+                                            bar = clear;
+                                            seen.push(pai_eyes::others::Seen { face, print });
+                                        }
+                                    }
+                                }
+                                let others = pai_eyes::others::known(
+                                    &who.people,
+                                    &seen,
+                                    who.known.as_ref().map(|known| known.0.as_str()),
+                                    bar,
+                                );
+                                who.known_now.keep_others(others, checked);
+                                push_known(who);
                             }
                         }
                         // How the near face seems, at most every 2 s and
@@ -4382,6 +4432,9 @@ mod tests {
                         .find("\n                            }")
                         .unwrap()];
             let cleared = path.find(let_go).expect(answered);
+            assert!(cleared < path.find("let mut answer").unwrap(), "{answered}");
+            let others = "who.known_now.keep_others(Vec::new(), Instant::now());";
+            let cleared = path.find(others).expect("and everybody else");
             assert!(cleared < path.find("let mut answer").unwrap(), "{answered}");
         }
         assert!(!arm[arm.find("Err(error) => {").unwrap()..].contains(let_go));

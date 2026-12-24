@@ -377,6 +377,27 @@ impl Prints {
         }
     }
 
+    /// The NPU's print of `aligned` and no other, with the bar a likeness must
+    /// reach for it to say what the CPU's would: for a face that isn't worth
+    /// the CPU's time (`crate::others`). `None` when the NPU doesn't decide, or
+    /// fails.
+    pub fn print_npu_alone(&mut self, aligned: &[f32]) -> Option<(Vec<f32>, f32)> {
+        if self.mode != Mode::On {
+            return None;
+        }
+        match through(&mut self.breaker, || (self.asker)(aligned)) {
+            Ok(answer) => {
+                keep(&mut self.agreement.npu_times, answer.took);
+                self.agreement.npu_prints += 1;
+                Some((answer.print, crate::who::SAME_PERSON + PRINT_BORDER))
+            }
+            Err(failure) => {
+                self.agreement.failed(&failure);
+                None
+            }
+        }
+    }
+
     /// Every [`REPORT_EVERY`], the journal's line, and the counts begin
     /// again; nothing for a quiet minute.
     pub fn report(&mut self, now: Instant) -> Option<String> {
