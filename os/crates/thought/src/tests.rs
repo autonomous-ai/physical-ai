@@ -234,6 +234,9 @@ fn the_curious_moves_are_moves_and_take_an_aim_and_a_level() {
     .unwrap();
     let whats: Vec<&str> = record.actions.iter().map(|a| a.what.as_str()).collect();
     assert_eq!(whats, ["peek", "tilt", "perk_up", "perk_up", "bob"]);
+    // Another way of sitting (contract 0.148), with whatever it writes after it.
+    let shift = record::parse("thought: x\nactions:\n- body: Shift a little").unwrap();
+    assert_eq!(shift.actions[0].what, "shift");
     assert_eq!(record.actions[0].args.get("at"), Some(&json!("at the mug")));
     assert_eq!(record.actions[1].args.get("level"), Some(&json!(2)));
     assert_eq!(record.actions[4].args.get("level"), Some(&json!(5)));
@@ -3425,6 +3428,13 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     assert_eq!(
         Now::of(&pushed).words(now),
         "Your body: folding, 60% up.\nA hand is pushing your body, for 4 s.\n"
+    );
+    // How long it has sat the same way (contract 0.148), from the body itself.
+    let mut sits = Now::of(&today);
+    sits.sits = Some(now - 12 * 60 * 1_000_000);
+    assert_eq!(
+        sits.words(now),
+        "Your body: folded, 0% up.\nYou have sat the same way for 12 min.\n"
     );
     let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});
     assert_eq!(Now::of(&let_go).words(now), "");
