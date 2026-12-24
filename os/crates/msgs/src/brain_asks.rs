@@ -657,7 +657,7 @@ impl BodyMoveRequest {
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
     /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
     /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it.
-    pub const NAMED: [&str; 48] = [
+    pub const NAMED: [&str; 49] = [
         Self::STAND,
         Self::FOLD,
         "nod",
@@ -713,11 +713,12 @@ impl BodyMoveRequest {
         Self::FELT[0],
         Self::FELT[1],
         Self::FELT[2],
+        Self::FELT[3],
     ];
-    /// What a surprise, a fright and shyness each do by themselves (contract 0.164), drawn for one
+    /// What a surprise, a fright, shyness and a deep sadness each do by themselves (contract 0.164), drawn for one
     /// feeling each and asked by `pai-expression`. No model is offered them: it names the
     /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.
-    pub const FELT: [&str; 3] = ["recoil", "shrink", "hide"];
+    pub const FELT: [&str; 4] = ["recoil", "shrink", "hide", "droop"];
 
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)

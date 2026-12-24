@@ -43,10 +43,14 @@ const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
     ("scanning", None, 0.0, 0.0),
     ("shock", None, 0.0, -1.0),
     ("shy", None, 1.0, -1.0),
-    // A slow bow to the table: with `sad` gone, the one gesture that sinks.
-    ("sleepy", Some(0.15), -1.0, 0.0),
+    // A slow bow to the table, read as neither: what a sadness makes when it has just made a `droop`.
+    ("sleepy", None, -1.0, 0.0),
     ("stretching", None, 0.5, 0.0),
 ];
+
+/// The gestures drawn for a feeling none of v1's was read as, by name on `body/move`: energy, warmth
+/// and direction, at that feeling.
+const OURS: [(&str, [f32; 3]); 1] = [("droop", [0.15, -1.0, 0.0])];
 
 /// The body's own moves of the head, with what each looks like: energy, warmth, direction. All
 /// authored from the design's table, as no recording gives them. One that suits two feelings is here
@@ -105,7 +109,15 @@ fn all() -> &'static [(&'static str, Dials)] {
 
 /// The gestures for a feeling made of `felt`, the nearest first.
 pub fn nearest(felt: Dials) -> Vec<&'static str> {
-    by_nearness(felt, all().iter().copied())
+    let ours = OURS.iter().map(|(name, [energy, warmth, direction])| {
+        let dials = Dials {
+            energy: *energy,
+            warmth: *warmth,
+            direction: *direction,
+        };
+        (*name, dials)
+    });
+    by_nearness(felt, all().iter().copied().chain(ours))
 }
 
 /// The head's move for a feeling made of `felt`: the nearest, with any other that is as near. There
@@ -179,12 +191,14 @@ mod tests {
             (Kind::Surprised, "shock"),
             (Kind::Scared, "fear"),
             (Kind::Shy, "shy"),
-            (Kind::Sad, "sleepy"),
+            (Kind::Sad, "droop"),
             (Kind::Sleepy, "sad"),
             (Kind::Confused, "confused"),
         ] {
             assert_eq!(nearest(kind.dials())[0], gesture, "{kind:?}");
         }
+        // A second sadness sinks too, and is no fright.
+        assert_eq!(nearest(Kind::Sad.dials())[1], "sleepy");
     }
 
     /// The design's table at medium, and that every one is the body's own name.

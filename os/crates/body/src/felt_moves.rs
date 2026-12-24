@@ -5,10 +5,12 @@
 //! - `recoil` (surprised): a jolt up and back, and then quite still.
 //! - `shrink` (scared): down and aside at once, a quick look back, and away again.
 //! - `hide` (shy): the same way slowly, with half a look back.
+//! - `droop` (sad, and big): a breath in, all of the lamp sinks slowly, the low head goes from side to
+//!   side, a sigh, and it stays down. v1's `sad` and `sleepy` both only sink, and are read as sleepy.
 //!
 //! Each is held long enough to be seen, over a second at its farthest. `recoil` goes up by the arm,
-//! as [`crate::clips`]' look up does: a standing head has no room above it. The other two are the
-//! head's and the base's, to each side in turn. They have one size and take no level.
+//! as [`crate::clips`]' look up does: a standing head has no room above it. `shrink` and `hide` are
+//! the head's and the base's, to each side in turn; `droop` is the whole lamp's. They have one size and take no level.
 use crate::clips::Clip;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,20 +44,36 @@ const HIDE: &Way = &[
     (10, [120, 0, 90, 0, 0]),
     (24, [0; 5]),
 ];
+const DROOP: &Way = &[
+    (12, [-30, 0, 0, 0, 40]),
+    (40, [170, 0, 0, 170, -260]),
+    (16, [170, 0, 80, 170, -260]),
+    (28, [170, 0, -80, 170, -260]),
+    (18, [170, 0, 0, 170, -260]),
+    (10, [140, 0, 0, 150, -200]),
+    (18, [180, 0, 0, 180, -280]),
+    (24, [180, 0, 0, 180, -280]),
+    (36, [0; 5]),
+];
 
 /// Each move's last side: the left when true.
-type Sides = [AtomicBool; 3];
+type Sides = [AtomicBool; 4];
 
 /// The move `name`, to the other side than its own last time. None for any other name.
 pub fn played(name: &str) -> Option<&'static Clip> {
-    static SIDES: Sides = [const { AtomicBool::new(false) }; 3];
+    static SIDES: Sides = [const { AtomicBool::new(false) }; 4];
     played_on(name, &SIDES)
 }
 
 fn played_on(name: &str, sides: &Sides) -> Option<&'static Clip> {
-    static MADE: LazyLock<[[Clip; 2]; 3]> = LazyLock::new(|| {
-        [("recoil", RECOIL), ("shrink", SHRINK), ("hide", HIDE)]
-            .map(|(name, way)| [1, -1].map(|side| drawn(name, way, side)))
+    static MADE: LazyLock<[[Clip; 2]; 4]> = LazyLock::new(|| {
+        [
+            ("recoil", RECOIL),
+            ("shrink", SHRINK),
+            ("hide", HIDE),
+            ("droop", DROOP),
+        ]
+        .map(|(name, way)| [1, -1].map(|side| drawn(name, way, side)))
     });
     let index = MADE.iter().position(|made| made[0].name == name)?;
     let left = sides[index].fetch_xor(true, Ordering::Relaxed);
@@ -112,6 +130,24 @@ mod tests {
             }
         }
         assert!(played("nod").is_none());
+    }
+
+    /// From the stand, no frame is a pose where the CAD sweep has the head meet the lamp or the desk.
+    #[test]
+    fn each_stays_clear_of_the_lamp_and_the_desk() {
+        const SLOT: [usize; 5] = [2, 3, 4, 1, 0];
+        // The base, shoulder, elbow, head roll and head pitch a lamp stands at.
+        const STAND: [f32; 5] = [2_048.0, 2_650.0, 2_600.0, 2_044.0, 1_772.0];
+        for name in BodyMoveRequest::FELT {
+            for clip in [played(name).unwrap(), played(name).unwrap()] {
+                for frame in clip.frames {
+                    let at =
+                        std::array::from_fn(|joint| STAND[joint] + f32::from(frame[SLOT[joint]]));
+                    let judged = crate::collide::judge(at);
+                    assert_eq!(judged, crate::collide::Sweep::Clear, "{name} {frame:?}");
+                }
+            }
+        }
     }
 
     #[test]
