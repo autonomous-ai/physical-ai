@@ -133,6 +133,20 @@ def tacho_open():
     return lfd
 
 
+def holder():
+    """The program that has the tacho line now, as the kernel names it."""
+    try:
+        fd = os.open(TACHO_CHIP, os.O_RDWR)
+        try:
+            info = bytearray(72); struct.pack_into("<I", info, 0, TACHO_LINE)
+            fcntl.ioctl(fd, 0xC048B402, info)   # GPIO_GET_LINEINFO: offset, flags, name[32], consumer[32]
+        finally:
+            os.close(fd)
+        return bytes(info[40:72]).split(b"\0")[0].decode(errors="replace") or "another program"
+    except OSError:
+        return "another program"
+
+
 def rpm_tacho(lfd):
     while select.select([lfd], [], [], 0)[0]:              # drop what came in while it settled
         os.read(lfd, 48 * 256)
@@ -194,7 +208,10 @@ def main():
     full, half, off = got[100], got[50], got[0]
     print(f"RPM|{full}|{half}|{off}", flush=True)      # factory-run.sh: FAN_RPM_100/50/0 for the record and the API
     if None in (full, half, off):
-        out("FAIL", "no tacho reading: the tacho line is held by lamp-fan and lamp-fan has no reading", 1)
+        who = holder()
+        out("FAIL", f"no tacho reading: the tacho line is held by {who}" + (
+            ", which has v1's pins on this HAT v2 lamp (a lamp that renamed itself without this kit: b3dd, 24 Dec); stop pai-controls "
+            "for the reading and start it again after" if "controls" in who else " and lamp-fan has no reading"), 1)
     t = soc_c()
     bad = []
     if full < FULL_MIN:
