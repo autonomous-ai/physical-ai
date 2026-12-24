@@ -3648,7 +3648,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   `hearing/line`, what every person in the room said, to the lamp or not, for
   the lamp's own thought (contract 0.42); and
   `robot/outcome`, how each act went, which
-  every run ends with, so a skill triggered by it would be triggered by its
+  every run ends with (a run cut short as `cut`, with `why`: `stop`, `hand`,
+  `paused`, `someone_spoke`, `talked_over`, or the body's own code for a clip
+  it ended, and `by`; contract 0.115), so a skill triggered by it would be triggered by its
   own runs. Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   pai-peek's own socket in monitor mode ([peek.md](peek.md)). The
