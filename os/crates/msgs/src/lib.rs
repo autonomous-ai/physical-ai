@@ -111,6 +111,8 @@ mod brain_act;
 pub use brain_act::*;
 mod changed;
 pub use changed::*;
+mod people_topics;
+pub use people_topics::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -128,6 +130,8 @@ pub use changed::*;
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
+/// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
+/// which no list can name.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
     BodySound::TOPIC,
     LampDid::TOPIC,

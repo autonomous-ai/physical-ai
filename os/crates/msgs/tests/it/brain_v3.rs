@@ -2366,7 +2366,7 @@ fn the_faces_marks_mouths_and_gazes_are_their_own_topics_and_stay_on_the_lamp() 
     ] {
         assert_eq!(declaration.kind, Kind::Latest);
         declared(topic, declaration);
-        assert!(STAYS_ON_THE_LAMP.contains(&topic), "{topic}");
+        assert!(stays_on_the_lamp(topic), "{topic}");
     }
     // A face half out of the picture keeps its marks where the model put
     // them, but not past a picture beyond the edge, and never no number.
@@ -2742,7 +2742,7 @@ fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
     let declaration = ThoughtStep::declaration();
     assert_eq!(declaration.kind, Kind::Event);
     declared("thought/step", declaration);
-    assert!(STAYS_ON_THE_LAMP.contains(&ThoughtStep::TOPIC));
+    assert!(stays_on_the_lamp(ThoughtStep::TOPIC));
     assert_eq!(ThoughtStep::WRITERS.len(), 1);
 }
 

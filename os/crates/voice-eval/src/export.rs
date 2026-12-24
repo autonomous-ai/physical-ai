@@ -700,6 +700,18 @@ const VOICE_STATE_TOPIC: &str = "voice/state";
 /// `pai_msgs::Voice`, as the bus writes it.
 const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"];
 
+/// What a left-out message on `topic` is counted under. A person's own topic holds memory's id for
+/// them, so all of those are one count.
+fn counted_under(topic: &str) -> &str {
+    if BUS_TOPICS.contains(&topic) {
+        topic
+    } else if pai_msgs::of_a_person(topic) {
+        pai_msgs::PEOPLE_TOPICS
+    } else {
+        "other"
+    }
+}
+
 /// The lampOS bus topics a left-out message is counted under: every
 /// `TOPIC` in `crates/msgs` (a test holds this to them) and the few the parts
 /// name in their own code. Any other topic is counted as `other`, so a topic
@@ -836,6 +848,7 @@ const BUS_TOPICS: &[&str] = &[
     "light/state",
     "light/test",
     "memory/pages",
+    pai_msgs::PEOPLE_TOPICS,
     "memory/rules",
     "memory/forgot",
     "memory/forgot_one",
@@ -1059,11 +1072,7 @@ fn bus_messages(
         }
         let header = &value["header"];
         let topic = header["topic"].as_str().unwrap_or_default();
-        let counted = if BUS_TOPICS.contains(&topic) {
-            topic
-        } else {
-            "other"
-        };
+        let counted = counted_under(topic);
         let (Some(at_us), Some(at_unix_ms)) =
             (header["at_us"].as_u64(), header["at_unix_ms"].as_u64())
         else {
@@ -2294,6 +2303,15 @@ mod tests {
         for topic in &named {
             assert!(BUS_TOPICS.contains(&topic.as_str()), "{topic}");
         }
+    }
+
+    #[test]
+    fn a_persons_topic_is_counted_without_their_id() {
+        for topic in ["memory/people/p_0123456789abcdef", "memory/people/anything"] {
+            assert_eq!(super::counted_under(topic), "memory/people");
+        }
+        assert_eq!(super::counted_under("memory/pages"), "memory/pages");
+        assert_eq!(super::counted_under("humans/known/annasmith"), "other");
     }
 
     /// #1119's "done when": a skill's case rebuilt from `export` output alone

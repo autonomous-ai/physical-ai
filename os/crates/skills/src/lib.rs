@@ -225,6 +225,12 @@ pub const NEVER_READ: [&str; 25] = [
     pai_msgs::MindTurn::TOPIC,
 ];
 
+/// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
+/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name.
+pub fn never_read(topic: &str) -> bool {
+    NEVER_READ.contains(&topic) || pai_msgs::of_a_person(topic)
+}
+
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
 /// ([`breaks`]): words heard, the lamp's name heard, a new push on the
 /// lamp, and a touch.
@@ -2406,7 +2412,7 @@ impl Permissions {
 
     /// Why a skill with these permissions may not read `topic`, if not.
     pub fn refuses_reading(&self, topic: &str) -> Option<String> {
-        if NEVER_READ.contains(&topic) {
+        if never_read(topic) {
             return Some(format!("{topic} is never a skill's to read"));
         }
         // Format 2's `look` is the protocol's: the presence topics with it.
@@ -2524,11 +2530,7 @@ impl Permissions {
                 return Err(format!("[permissions] {what} lists one twice"));
             }
         }
-        if let Some(never) = self
-            .topics
-            .iter()
-            .find(|topic| NEVER_READ.contains(&topic.as_str()))
-        {
+        if let Some(never) = self.topics.iter().find(|topic| never_read(topic)) {
             return Err(format!(
                 "[permissions] topics: {never} is never a skill's to read"
             ));
@@ -3563,12 +3565,12 @@ pub struct Rise {
 }
 
 /// Whether reading `paths` of `topic` reads what stays on the lamp (#1671): a
-/// topic of `pai_msgs::STAYS_ON_THE_LAMP`, or a field of
+/// topic `pai_msgs::stays_on_the_lamp` knows, or a field of
 /// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`mood/state`'s
 /// `felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
 /// Reviewer 4's P3 on #11811).
 fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -> bool {
-    if pai_msgs::STAYS_ON_THE_LAMP.contains(&topic) {
+    if pai_msgs::stays_on_the_lamp(topic) {
         return true;
     }
     let inside = |path: &str, field: &str| {
