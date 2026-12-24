@@ -6,7 +6,7 @@
 //! on `call/verdict`, whether it was called and why (`docs/call.md`). It
 //! runs until SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_call::{Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER};
+use pai_call::{Answer, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
     Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
     HearingTurn, Level, NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord, ThoughtListening,
@@ -398,14 +398,23 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             &mut counts,
             |message| match message.parse::<ThoughtListening>() {
                 Ok(heard) if heard.check().is_ok() => {
-                    call.thought(&heard);
+                    // With no step it is a line no step judged.
+                    let answer = match (heard.for_me, &heard.step) {
+                        (true, _) => Answer::ForTheLamp,
+                        (false, Some(_)) => Answer::NotForIt,
+                        (false, None) => Answer::NobodyKnows,
+                    };
+                    call.answered(&heard.line, answer);
                     true
                 }
                 _ => false,
             },
         );
         let now_us = clock_now();
-        for verdict in call.take(now_us) {
+        let verdicts = call.take(now_us);
+        // The stream judges every line by itself, unasked.
+        call.to_ask();
+        for verdict in verdicts {
             if verdict.check().is_err() {
                 continue;
             }
