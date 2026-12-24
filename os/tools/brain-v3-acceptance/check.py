@@ -38,7 +38,7 @@ HELLO_SKILL = "welcome-back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
-           "alone-awake", "act-turns", "first-joke", "first-dance", "thought-look-stays",
+           "alone-awake", "act-turns", "first-joke", "first-dance", "music-dance", "thought-look-stays",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -2591,6 +2591,29 @@ def scene_first_dance(messages, report, args, requests):
                          f"the second dance: {how}, {after / 1e6:.1f} s after his stop")
         else:
             report.check(how == "did", f"{name}-whole", f"the {name} dance: {how} after {(ended - began) / 1e6:.1f} s")
+
+
+def scene_music_dance(messages, report, args, requests):
+    """Music plays and he asks for a dance to it: the talker's picture says so, and the dance is danced through."""
+    line = next((m.payload for m in on(messages, "hearing/line") if m.payload.get("final")
+                 and "dance" in (m.payload.get("words") or "").lower()), None)
+    if not report.check(line is not None, "the-ask", "he asked for a dance" if line else "no line asks for a dance"):
+        return
+    ask = line["start_us"]
+    heard = [(m.payload.get("heard") or {}).get("music_playing_s") for m in on(messages, "world/state") if m.at_us <= ask]
+    playing = heard[-1] if heard else None
+    report.check(bool(playing), "music-known", f"music had played {playing} s when he asked" if playing
+                 else "`world/state` says no music as he asked")
+    if requests is not None:
+        told = [r for r in requests if line["words"].lower() in request_text(r)
+                and ((world_in_call(r) or {}).get("heard") or {}).get("music_playing_s")]
+        report.check(bool(told), "talker-told", "the ask that carries his line says music is playing" if told
+                     else "no ask of the talker with his line says music is playing")
+    mine = [d for d in dances(messages) if 0 <= d[0] - ask <= DANCE_BEGINS_US]
+    if report.check(bool(mine), "danced", f"the dance began {(mine[0][0] - ask) / 1e6:.1f} s after he asked" if mine
+                    else f"no dance began within {DANCE_BEGINS_US // 1_000_000} s of his ask and ended"):
+        began, ended, how = mine[0]
+        report.check(how == "did", "whole", f"the dance: {how} after {(ended - began) / 1e6:.1f} s")
 
 
 HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")

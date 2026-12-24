@@ -1,0 +1,8 @@
+# Music plays in the room and he asks for a dance to it: the talker is told that it plays, and the dance he asked for is
+# danced through. The lamp's own sway to the music comes due while it dances. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script music-dance.model.json`.
+0:05 arrive
+0:08 sit
+0:10 music 0:50
+0:28 say Hey Lamp, dance to this song with me.
+0:52 end

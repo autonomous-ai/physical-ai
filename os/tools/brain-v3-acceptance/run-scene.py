@@ -94,6 +94,7 @@ THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 FIRST_JOKE = os.path.join(SCENE_FILES, "first-joke.model.json")
 FIRST_DANCE = os.path.join(SCENE_FILES, "first-dance.model.json")
+MUSIC_DANCE = os.path.join(SCENE_FILES, "music-dance.model.json")
 
 # Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour), the speed it plays at (1 where the answer is timed or the host's own
 # time counts), and what `pai-sim run` starts with.
@@ -129,6 +130,8 @@ SCENES = {
     "first-joke": dict(file="first-joke.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_JOKE)),
     # A dance he asks for is danced through, whatever move the lamp marks in its answer; `--kit` for the skills.
     "first-dance": dict(file="first-dance.scene", at="10:00", speed=1, run=LOOP + ("--mind-script", FIRST_DANCE)),
+    # The same with music in the room, which the talker is told of.
+    "music-dance": dict(file="music-dance.scene", at="10:00", speed=1, run=LOOP + ("--mind-script", MUSIC_DANCE)),
     # A laugh in the room reaches the stream (the Dec 22 build, piece 16).
     "thought-laugh": dict(file="thought-laugh.scene", at="10:00", speed=1, run=("--brain",)),
     # A note's whole path (piece 13): memory beside the lamp (`--full`), yesterday's page put in its folder first.

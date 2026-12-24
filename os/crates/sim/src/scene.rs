@@ -42,6 +42,9 @@
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
 //!   for a laugh in the room (`world/events` `laughed`, `world/state`
 //!   `heard`; the Dec 22 build, piece 16).
+//! - `music UNTIL`: music plays in the room from now until the scene time `UNTIL`, whoever is there: the room's sound
+//!   scores music with each look, jazz its likeliest style, as the ears say it (`ears/classes`, clear of the lamp's own
+//!   voice), what `pai-world` takes for music playing (`world/state` `heard`).
 //! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
 //!   dropped.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
@@ -86,10 +89,10 @@
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, JointLimits,
-    JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, MutedBy,
-    NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores,
-    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
-    VoiceMute,
+    JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, MusicStyle,
+    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
+    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
+    SuddenSound, VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -282,6 +285,8 @@ pub enum Act {
     Talk(Duration),
     /// Laughing until this scene time.
     Laugh(Duration),
+    /// Music in the room until this scene time.
+    Music(Duration),
     /// A short sudden sound in the room.
     Knock,
     Stand,
@@ -338,6 +343,10 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("laugh", until) => match time_of(until) {
                 Some(until) if until > at => Act::Laugh(until),
                 _ => return Err(bad("laugh takes the time the laugh ends, after its own")),
+            },
+            ("music", until) => match time_of(until) {
+                Some(until) if until > at => Act::Music(until),
+                _ => return Err(bad("music takes the time the music ends, after its own")),
             },
             ("remind", rest) => {
                 let (due, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
@@ -418,6 +427,8 @@ struct Person {
     talking_until_us: Option<u64>,
     /// Laughing until then, by the scene's monotonic clock (us).
     laughing_until_us: Option<u64>,
+    /// Music in the room until then, by the scene's monotonic clock (us): it plays on when they leave.
+    music_until_us: Option<u64>,
     /// Turned away from the lamp (`look away`), until `look back`.
     looking_away: bool,
 }
@@ -675,6 +686,8 @@ pub struct Played {
     pub talking: u64,
     /// Looks with the ears hearing laughter.
     pub laughing: u64,
+    /// Looks with the ears hearing music.
+    pub music: u64,
     /// Reminders set in the schedule.
     pub reminders: u64,
     /// Lines asked of the mind (`--mind`): taken, busy, or not answered.
@@ -1025,6 +1038,9 @@ pub fn play_with(
                 Act::Laugh(until) => {
                     person.laughing_until_us = Some(start_us + until.as_micros() as u64);
                 }
+                Act::Music(until) => {
+                    person.music_until_us = Some(start_us + until.as_micros() as u64);
+                }
                 Act::Remind(due, text) => {
                     let root = options.schedule_root.as_deref().ok_or_else(|| {
                         io::Error::other(
@@ -1119,10 +1135,11 @@ pub fn play_with(
         out.faces.publish_json(now_us, &Faces { faces })?;
         played.looks += 1;
         // While they talk, the ears hear speech in the window just ended; while
-        // they laugh, laughter.
+        // they laugh, laughter; while music plays, music.
         let talking = person.talking_until_us.is_some_and(|until| now_us < until);
         let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
-        if talking || laughing {
+        let music = person.music_until_us.is_some_and(|until| now_us < until);
+        if talking || laughing || music {
             let window = SoundWindow {
                 start_us: now_us.saturating_sub(960_000),
                 end_us: now_us,
@@ -1134,17 +1151,27 @@ pub fn play_with(
                 window,
                 scores: SoundScores {
                     speech: if talking { 0.9 } else { 0.0 },
-                    music: 0.0,
+                    music: if music { 0.9 } else { 0.0 },
                     laughter: if laughing { 0.9 } else { 0.0 },
                     door: 0.0,
                     footsteps: 0.0,
                 },
                 own_voice: OwnVoiceEvidence::Clear,
-                styles: Vec::new(),
+                styles: if music {
+                    vec![
+                        MusicStyle::Jazz,
+                        MusicStyle::Rock,
+                        MusicStyle::HipHop,
+                        MusicStyle::Classical,
+                    ]
+                } else {
+                    Vec::new()
+                },
             };
             out.ears.publish_json(now_us, &heard)?;
             played.talking += u64::from(talking);
             played.laughing += u64::from(laughing);
+            played.music += u64::from(music);
         }
         // The lamp's own body, with each look once a pose is said; its limits
         // at once and every ten seconds, as `pai-body` says them.
@@ -1813,6 +1840,38 @@ mod tests {
         // 0:05 to 0:07, a look at a time, and no speech.
         assert_eq!((played.laughing, played.talking), (10, 0));
         assert_eq!(scores, [(0.9, 0.0, OwnVoiceEvidence::Clear)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Music is the ears' music score with its likeliest styles, a look at a time, whoever is there and beside a laugh;
+    /// its end must come after its start.
+    #[test]
+    fn music_in_the_room_is_said_as_the_ears_say_it() {
+        assert!(parse("0 arrive\n0:05 music 0:05\n").is_err());
+        let dir = folder("music");
+        let events =
+            parse("0 arrive\n0:05 music 0:08\n0:06 laugh 0:07\n0:07 leave\n0:10 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut heard = Vec::new();
+        let played = play(&events, &clock, &bus, |at| {
+            if at.subsec_millis() == 400
+                && let Some(SoundClasses::Scored { scores, styles, .. }) = bus
+                    .latest(SoundClasses::TOPIC)
+                    .ok()
+                    .flatten()
+                    .and_then(|m| m.parse::<SoundClasses>().ok())
+            {
+                heard.push((at.as_secs(), scores.music, scores.laughter, styles.len()));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!((played.music, played.laughing), (15, 5));
+        assert_eq!(
+            heard[..3],
+            [(5, 0.9, 0.0, 4), (6, 0.9, 0.9, 4), (7, 0.9, 0.0, 4)]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

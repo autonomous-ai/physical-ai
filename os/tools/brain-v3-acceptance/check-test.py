@@ -1482,6 +1482,30 @@ def first_dance_test():
     expect("first-dance: no move marked fails", run(first_dance_scene(marked=False)), 1, "FAIL move-marked")
 
 
+def music_dance_scene(playing=17, told=True, dance=(29.0, 37.0, "did")):
+    """Music from 10 s, his ask at 28 s, and the dance as (began, ended, how), or None for none."""
+    words = "Hey Lamp, dance to this song with me."
+    r = Recording().world(4.0)
+    r.add(27.5, "world/state", {"heard": {"music_playing_s": playing} if playing else {}})
+    r.add(28.0, "hearing/line", {"line": "l-28", "final": True, "start_us": 28 * S, "words": words})
+    if dance:
+        began, ended, how = dance
+        r.outcome(ended, "body-0", None, who="body", what="move.dance_jazz", outcome=how, took_ms=round((ended - began) * 1000))
+    view = check.WORLD_IN_PROMPT + json.dumps({"heard": {"music_playing_s": 18} if told else {}})
+    r.files = {"asked.jsonl": stream_asked([{"body": {"messages": [{"role": "system", "content": view},
+                                                                   {"role": "user", "content": words}]}}])}
+    return r
+
+
+def music_dance_test():
+    run = lambda r: r.run("music-dance", "--asked", "{dir}/asked.jsonl")
+    expect("music-dance: passes", run(music_dance_scene()), 0, "PASS whole")
+    expect("music-dance: music never told fails", run(music_dance_scene(playing=None)), 1, "FAIL music-known")
+    expect("music-dance: a talker never told fails", run(music_dance_scene(told=False)), 1, "FAIL talker-told")
+    expect("music-dance: no dance fails", run(music_dance_scene(dance=None)), 1, "FAIL danced")
+    expect("music-dance: a dance cut short fails", run(music_dance_scene(dance=(29.0, 30.0, "cut"))), 1, "FAIL whole")
+
+
 def thought_laugh_test():
     run = lambda r: r.run("thought-laugh", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-laugh: passes", run(thought_laugh_scene()), 0, "PASS picture-heard")
@@ -1504,6 +1528,7 @@ def main():
     thought_knock_test()
     first_joke_test()
     first_dance_test()
+    music_dance_test()
     look_stays_test()
     note_test()
     first_minute_test()

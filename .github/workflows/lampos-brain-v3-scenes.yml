@@ -289,6 +289,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-dance --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "music plays and he asks for a dance: the talker is told, and it is danced through"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py music-dance --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "a laugh in the room reaches the stream"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-laugh --root "$HOME/.lampsim" --no-build

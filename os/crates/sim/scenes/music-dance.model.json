@@ -1,0 +1,8 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "dance", "first_ms": 500, "calls": [{"name": "run_skill", "arguments": {"skill": "dance", "args": {"style": "jazz"}}}]},
+    {"role": "tool", "first_ms": 300, "say": "[happy_wiggle] Oh, I love this one!"},
+    {"again": true, "first_ms": 300, "say": "Okay."}
+  ]
+}
