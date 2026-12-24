@@ -64,7 +64,10 @@ A_LAMP = r"^lamp-[0-9a-z]+$"
 # Typing to the lamp (the PM's 15:14 on #12464): a typed line handed to pai-voice on the lamp itself, which puts it
 # on hearing/line marked typed (Builder 2b's side). Only from this page (Handler.from_this_page),
 # one at a time. The command ends with the line as JSON; it prints one line, pai-voice's answer.
-SAY_COMMAND = "sudo -n /opt/pai/voice/current/pai-voice type"     # #12673; it answers {accepted, line, request, why}
+# It is the running voice's own program that is asked, not the installed one: on a trial build they differ, and the
+# installed one may not know `type`. It answers {accepted, line, request, why} (#12673).
+SAY_COMMAND = ("v=/proc/$(systemctl show -p MainPID --value pai-voice.service)/exe; case \"$(sudo -n readlink $v)\" in "
+               "*/pai-voice|*/pai-voice' (deleted)') ;; *) echo 'pai-voice is not running' >&2; exit 3;; esac; exec sudo -n $v type")
 SAY_MOST = 300
 SAY_TIMEOUT_S = 15
 SAY_LOCK = threading.Lock()

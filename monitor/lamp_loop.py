@@ -639,6 +639,11 @@ RECEIPT = {"service": _topic, "unit": _unit, "status": _enum("ok", "refused", "e
            "elapsed_us": _number(0, 10 ** 11, True)}
 
 
+# What pai-act said to each ask, and what holds each part now. No program needs to hear either, and without them no act
+# shows what became of it, so this listens there as to a receipt topic: pai-act then sends each to one listener.
+FOR_THE_PAGE = ("act/turns", "act/now")
+
+
 def is_receipt(name, decl):
     """A private service's receipt topic: `<name>/done`, declared as pai_msgs/ServiceDone."""
     return name.endswith("/done") and bool(decl) and same_type(decl.get("ty"), "pai_msgs/ServiceDone")
@@ -746,14 +751,14 @@ class Listener:
                 return "private"
         return None
 
-    def subscribe(self, topic, tpath, receipt=False):
+    def subscribe(self, topic, tpath, receipt=False, opens=False):
         subs = tpath + "/subs"
         made = False
         if not os.path.isdir(subs):
-            if not receipt:
+            if not (receipt or opens):
                 self.skipped[topic] = "nobody_listens"     # nothing is sent to a topic nobody listens to
                 return
-            try:                                            # a receipt topic: listen as `pai-bus tap` would
+            try:                                            # listen as `pai-bus tap` would
                 os.mkdir(subs, 0o770)
                 os.chmod(subs, 0o770 | (os.stat(tpath).st_mode & 0o2000))
                 made = True
@@ -836,8 +841,8 @@ class Listener:
                     if name in self.socks:
                         self.unsubscribe(name)
                     continue
-                receipt = is_receipt(name, decl.get(name))
-                if not receipt and not self.others_listen(tpath):
+                receipt, opens = is_receipt(name, decl.get(name)), name in FOR_THE_PAGE
+                if not (receipt or opens) and not self.others_listen(tpath):
                     # nobody but this view would read it: listening would only make its publisher send more
                     self.skipped[name] = "nobody_listens"
                     if name in self.socks:
@@ -848,7 +853,7 @@ class Listener:
                     self.unsubscribe(name)          # a publisher took it for dead: listen again
                     s = None
                 if s is None and len(self.socks) < 400:
-                    self.subscribe(name, tpath, receipt)
+                    self.subscribe(name, tpath, receipt, opens)
             for name in [t for t in self.socks if t not in topics]:
                 self.unsubscribe(name)
             for name in [t for t in self.skipped if t not in topics]:

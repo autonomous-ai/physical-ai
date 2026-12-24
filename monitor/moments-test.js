@@ -37,6 +37,7 @@ test("a step's result is the worst of its acts, and a held one is no move", () =
   const act = [{ kind: "body", what: "nod" }], one = (turn, went) => made([step(1, T, { actions: act }), msg("act/turns", T + 1, { id: "e8-1-0", turn }), ...(went ? [msg("robot/outcome", T + 2, { ask: "e8-1-0", who: "body", outcome: went })] : [])]).steps()[0].result;
   assert.equal(one("given", "did"), "moved"); assert.equal(one("passed"), "held"); assert.equal(one("given", "failed"), "failed"); assert.equal(one("given", "dropped"), "held");
   assert.equal(made([step(1, T)]).steps()[0].result, "nothing");
+  assert.equal(one("given"), "asked");                   // it moved only once the body says so
 });
 
 test("equal steps in a row are one, until one acts, says something new, or a line comes between", () => {

@@ -271,6 +271,38 @@ class TypeToTheLamp(unittest.TestCase):
 
 
 
+class WhatIsAskedOfTheRobot(unittest.TestCase):
+    def test_a_line_is_typed_by_the_running_voices_own_program_and_by_no_other(self):
+        with tempfile.TemporaryDirectory() as d:
+            voice = os.path.join(d, "pai-voice")
+            stand_in = {"systemctl": "echo 7", "readlink": 'cat "$HERE/exe"', "sudo": 'shift; [ "$1" = readlink ] && exec "$@"; echo "ran $*"'}
+            for name, body in stand_in.items():
+                with open(os.path.join(d, name), "w") as f:
+                    f.write("#!/bin/sh\n%s\n" % body)
+                os.chmod(f.name, 0o755)
+            for exe, says in ((voice, "ran /proc/7/exe type {}\n"), (voice + " (deleted)", "ran /proc/7/exe type {}\n"),
+                              ("/bin/sh", ""), ("", "")):
+                with open(os.path.join(d, "exe"), "w") as f:
+                    f.write(exe)
+                p = subprocess.run(["/bin/sh", "-c", serve.SAY_COMMAND + " {}"], capture_output=True, text=True,
+                                   env={"PATH": d + ":/usr/bin:/bin", "HERE": d})
+                self.assertEqual((p.stdout, p.returncode), (says, 0 if says else 3), exe)
+
+    def test_what_pai_act_said_is_listened_to_though_no_program_needs_it(self):
+        with tempfile.TemporaryDirectory() as root:
+            topics = {}
+            for name in ("act/turns", "act/now", "quiet/topic"):
+                path = os.path.join(root, name)
+                os.makedirs(path)
+                topics[name] = (path, None)
+            it = lamp_loop.Listener.__new__(lamp_loop.Listener)
+            it.lock, it.stopped, it.socks, it.skipped, asked = threading.Lock(), False, {}, {}, []
+            it.subscribe = lambda name, *rest: asked.append((name, rest[1:]))
+            it.sync(topics, {})
+            self.assertEqual(asked, [("act/turns", (False, True)), ("act/now", (False, True))])
+            self.assertEqual(it.skipped, {"quiet/topic": "nobody_listens"})
+
+
 class TheOnePage(unittest.TestCase):
     """One address, one page: it asks this server alone, and the server gives nothing else of the folder."""
 
@@ -290,7 +322,7 @@ class TheOnePage(unittest.TestCase):
             code, kind, page = self.get("/")
             self.assertEqual((code, kind), (200, "text/html; charset=utf-8"))
             self.assertIn(b"<title>Robot Monitor</title>", page)
-            for path in re.findall(r'(?:src|href)="([^"]+)"', page.decode()):
+            for path in re.findall(r'(?:src|href)="(/[^"]*)"', page.decode()):
                 self.assertEqual(self.get(path)[0], 200, path)
             for path in ("/serve.py", "/README.md", "/debug/events", "/../CLAUDE.md"):
                 self.assertEqual(self.get(path)[0], 404, path)

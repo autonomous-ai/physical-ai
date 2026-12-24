@@ -9,7 +9,7 @@
   "use strict";
   const KEEP_MS = 10 * 60 * 1000;
   // What a step led to, the first that is true (its cell's colour in the strip)
-  const RESULTS = ["failed", "held", "spoke", "moved", "light", "did", "nothing"];
+  const RESULTS = ["failed", "held", "spoke", "moved", "light", "did", "asked", "nothing"];
   const REFLEX = new Set(["attention", "expression"]);
   const HELD = new Set(["passed", "refused", "dropped"]);
 
@@ -113,6 +113,7 @@
         if (o === "failed") return "failed";
         if (a.choice || (o ? HELD.has(o) : HELD.has(t))) return "held";
         const kind = a.kind || (a.outcome && a.outcome.who);
+        if (!o && !a.said.length) return "asked";      // no word that it happened, and nothing heard of it
         if (kind === "talk" || kind === "voice" || a.said.length) return "spoke";
         if (kind === "body") return "moved";
         if (kind === "light") return "light";

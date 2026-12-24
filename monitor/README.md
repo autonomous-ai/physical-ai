@@ -17,7 +17,7 @@ Run it in a checkout of this repository, with the name `pai robots` gives your r
 ## The page
 
 **The strip** is the last 10 minutes, newest on the right, a cell for each step of the stream. Its colour says what the
-step led to: it spoke, moved, changed its light, did something else, was held or refused, failed, or nothing. Steps in a
+step led to: it spoke, moved, changed its light, did something else, asked for something nothing has confirmed, was held or refused, failed, or nothing. Steps in a
 row that are the same fold into one cell. Under it, on the same time line: the lines heard, the calls, the reflexes, the
 moves and its own voice. A hollow mark is one that was not for the robot, or did not happen.
 

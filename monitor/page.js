@@ -28,7 +28,7 @@ const edge = () => live ? M.newest : heldAt;
 
 // What each result is called and drawn as
 const LOOK = {
-  spoke: ["it spoke", "--spoke"], moved: ["it moved", "--moved"], light: ["its light", "--light"], did: ["something else", "--did"],
+  spoke: ["it spoke", "--spoke"], moved: ["it moved", "--moved"], light: ["its light", "--light"], did: ["something else", "--did"], asked: ["asked, no word it happened", "--did"],
   held: ["held or refused", "--held"], failed: ["failed", "--failed"], nothing: ["nothing", "--nothing"], cut: ["cut short", "--nothing"],
 };
 let inks = null;                  // the strip's colours, read again when the theme changes
@@ -36,8 +36,8 @@ function colours() {
   const all = getComputedStyle(document.documentElement);
   return inks = inks || Object.fromEntries(["--spoke", "--moved", "--light", "--did", "--held", "--failed", "--nothing", "--soft", "--line", "--pick", "--faint"].map(n => [n, all.getPropertyValue(n).trim()]));
 }
-const box = r => { const v = `var(${LOOK[r][1]})`; return r === "held" || r === "cut" ? `border:2px solid ${v}` : r === "nothing" ? `background:${v};height:5px;vertical-align:1px` : `background:${v}` + (r === "failed" ? ";border-top:3px solid var(--ink)" : ""); };
-$("legend").append(...["spoke", "moved", "light", "did", "held", "failed", "nothing", "cut"].map(r => h("span", {}, h("i", { style: box(r) }), LOOK[r][0])));
+const box = r => { const v = `var(${LOOK[r][1]})`; return ["held", "asked", "cut"].includes(r) ? `border:2px solid ${v}` : r === "nothing" ? `background:${v};height:5px;vertical-align:1px` : `background:${v}` + (r === "failed" ? ";border-top:3px solid var(--ink)" : ""); };
+$("legend").append(...["spoke", "moved", "light", "did", "asked", "held", "failed", "nothing", "cut"].map(r => h("span", {}, h("i", { style: box(r) }), LOOK[r][0])));
 
 // -- the strip ----------------------------------------------------------------------------------------------------
 const LEFT = 68, CELL_Y = 4, CELL_H = 34, ROW_Y = 44, ROW_H = 13;
@@ -74,7 +74,7 @@ function drawStrip() {
     const x1 = Math.max(x0 + 2.5, Math.min(x(r.last.end), room)), res = r.last.result, w = x1 - x0;
     g.fillStyle = g.strokeStyle = c[LOOK[res][1]];
     if (res === "nothing") g.fillRect(x0, CELL_Y + CELL_H - 9, w, 9);
-    else if (res === "held" || res === "cut") { const y = res === "cut" ? CELL_Y + CELL_H - 14 : CELL_Y + 5; g.lineWidth = 1.5; g.strokeRect(x0 + .75, y + .75, Math.max(1.5, w - 1.5), CELL_Y + CELL_H - y - 1.5); }
+    else if (["held", "asked", "cut"].includes(res)) { const y = res === "cut" ? CELL_Y + CELL_H - 14 : CELL_Y + 5; g.lineWidth = 1.5; g.strokeRect(x0 + .75, y + .75, Math.max(1.5, w - 1.5), CELL_Y + CELL_H - y - 1.5); }
     else { g.fillRect(x0, CELL_Y + 5, w, CELL_H - 5); if (res === "failed") { g.fillStyle = c["--pick"]; g.fillRect(x0, CELL_Y, Math.max(w, 5), 3); } }
     if (opened && opened.kind === "step" && r.steps.some(s => s.id === opened.id)) {
       g.strokeStyle = c["--pick"]; g.lineWidth = 2; g.strokeRect(x0 - 2, CELL_Y - 2, w + 4, CELL_H + 4);
