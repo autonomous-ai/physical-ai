@@ -142,12 +142,13 @@ World's half of stage 1, seam 3 (#12464). The section above is Brain Loop's half
 | `pai-world` | drops a touch from the picture after 60 s, and never says when it last saw a face or heard its name | the model can't tell "a minute ago" from "never" |
 | `pai-attention`, `pai-body`, `pai-expression`, `pai-world` | each judges for itself that someone has arrived. The body and the light go by `room/presence`, which lets go after 20 s; `pai-world` after 80 s | someone who looked down for half a minute is met again by the head and the light, while the picture says they never left |
 
-**1. Every `light/request` carries an `id`,** and a `cause` when something led to it. Both exist since 0.23. What changes is that every asker sends them, a skill's run too: its light's `cause` is the run's ask. `pai-light` ends each with its one `robot/outcome`, as today, and `by` is the `id` of the ask that took its place, or `person` for the person's own light. A light that is only renewed is still one ask.
+**1. Every `light/request` carries an `id`,** and a `cause` when something led to it. Both exist since 0.23. What changes is that every asker sends them, a skill's run too: its light's `cause` is the run's ask. `pai-light` ends each with its one `robot/outcome`, as today. `by` still says who took its place, and seam 1's `by_ask` which ask. One light of one run keeps one `id` through all its renewals: another `id` is a new ask.
 
-**2. `world/state` `self.light`** (new; from `light/show`): `{on, colour, level, pattern: kind | absent, whose: "person" | "stream" | "talk" | "mood" | "skill" | "computer" | "app", skill: name | absent, ask: id | absent, since_us}`; absent while `pai-light` says nothing.
+**2. `world/state` `self.light`** (new; from `light/show`): `{on, colour, level, pattern: kind | absent, whose: "person" | "stream" | "talk" | "mood" | "skill" | "computer" | "app", skill: name | absent, ask: id | absent, since_us, drawn: bool}`; absent while `pai-light` says nothing.
 
 - `whose` and `skill` come from the claim's `source`, read in this one place. `ask` lets a model know its own light again.
 - `since_us` is when it began to show this light for this asker; for the person's own, when they asked.
+- `drawn` is whether the ring shows this light now, from its own `light/drawn`. It is `false` while the ring draws something of its own over it, a talk's face or the mute light, and the ring says nothing there. So the lamp never says it shows blue while it shows red.
 - `pai-thought` and `pai-mind` both read it here, so the two never tell it differently.
 
 **3. `world/events` say when it happened, not only when it was told.** New field `since_us`: when it began to be so. For `left` and `face_gone`, when the person or the face was last seen. For the others it is `at_us`, or a little before.
@@ -157,16 +158,17 @@ World's half of stage 1, seam 3 (#12464). The section above is Brain Loop's half
 | Field | What it says |
 |---|---|
 | `seen.face_ms_ago` | how long ago a face was last in view; 0 while one is |
-| `seen.face_at` | `{x, y}`, each 0 to 1 of the picture from the top left, as `attention/focus` gives `aim`: where it was last; absent while one is in view |
+| `seen.face_at` | `{x, y}`, where the nearest face's middle was, each 0 to 1 of the picture from the top left, as `attention/focus` gives `aim`; absent while one is in view |
 | `heard.called_ms_ago` | how long ago it last heard its name |
 | `heard.spoke_ms_ago` | as today |
 | `touch.ms_ago` | as today, but kept past 60 s |
+| `watching_s` | for how long `pai-world` has been watching, so an age that is absent soon after a start isn't read as "never" |
 
 With these a model can read "you see nobody; you last saw someone 12 min ago; someone called you 2 s ago", and judge for itself.
 
 **5. `here`, `arrived` and `left` stay as they are for now.** Whether code should say at all that someone is here is with the product owner ([the page](https://github.com/autonomous-ai/physical-ai/blob/31f4fc64ea21179e35aea4df4679323adb706f91/os/docs/brain-v3-who-is-here.md)). Lines 3 and 4 are needed whichever way he chooses. Until then no new reader takes `here` as the whole truth.
 
-**6. One arrival, told once.** This is seam 1's to build. The turn to someone who comes is a reflex and stays quick, but one part should start it: `pai-attention`, through `pai-act`. `pai-body` and `pai-expression` then stop judging arrivals of their own.
+**6. One arrival, told once.** This is seam 1's to build (agreed 24 December). The turn to someone who comes is a reflex and stays quick, but one part should start it: `pai-attention`, through `pai-act`. `pai-body` and `pai-expression` then stop judging arrivals of their own.
 
 **What can then go, in code:** in `pai-skills`, both light subscriptions of each run, and the sentence built from them; in `pai-thought`, the reading of `light/show` and of askers' names; in `pai-world`, `TOUCH_US`; with seam 1, the arrival rules in `pai-body` and `pai-expression`. `light/outranked` and `light/reached` are then read by no part but `pai-light`, once apps no longer need them.
 
