@@ -26,6 +26,7 @@ The lamp's words, and what it does because a person asked.
 | `apps/called` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
 | `call/verdict` | kept | `pai-call` |
+| `gate/stop` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |
