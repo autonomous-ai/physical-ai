@@ -37,6 +37,7 @@ pub mod private_store;
 pub mod receipts;
 pub mod robot_outcome;
 pub mod service_call;
+pub mod settled;
 pub mod skills_call;
 pub mod stalls;
 mod wait;
