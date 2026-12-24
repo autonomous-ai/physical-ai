@@ -40,7 +40,7 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "repeat-focus", "repeat-quiet", "repeat-long", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
@@ -419,6 +419,61 @@ def unended(asks):
     return ", ".join(f"{name} {n}" for name, n in sorted(counts.items(), key=lambda c: (-c[1], c[0])))
 
 
+# `pai-world` tells an entry on its next look; what came nearer the recording's end than this may not be told yet.
+HAPPENED_WITHIN_US = 2_000_000
+
+
+def happened_once(messages, report):
+    """The one list of what happened (`world/happened`, contract 0.145): every line heard, every line the lamp said and every act's
+    end is on it once, with the words it had, and an entry keeps its number and what it says."""
+    lists = on(messages, "world/happened")
+    if not lists:
+        return
+    told, changed, unordered = {}, set(), []
+    for m in lists:
+        entries = m.payload.get("entries") or []
+        numbers = [e.get("n", 0) for e in entries]
+        if numbers != sorted(set(numbers)) or (numbers and m.payload.get("n", 0) < numbers[-1]):
+            unordered.append(m)
+        for e in entries:
+            if told.setdefault(e.get("n"), e) != e:
+                changed.add(e.get("n"))
+    report.check(not unordered and not changed, "happened-numbers", f"{len(told)} entries, each with its own number and never changed"
+                 if not unordered and not changed else f"{len(unordered)} list(s) out of order, {len(changed)} entries changed after they were told")
+    def of(kind, part):
+        return [(e.get("ref"), e[part]) for e in told.values() if e.get("kind") == kind and e.get(part)]
+    began, until = lists[0].at_us, max(m.at_us for m in lists) - HAPPENED_WITHIN_US
+    came = lambda topic: [m for m in on(messages, topic) if began <= m.at_us <= until]
+    wrong = []
+    heard = of("heard", "heard")
+    for line in {m.payload.get("line"): m for m in came("hearing/line")}.values():
+        its = [h for ref, h in heard if ref == line.payload.get("line")]
+        if len(its) != 1 or (its[0].get("words") or "") != (line.payload.get("words") or ""):
+            wrong.append(f"a line heard is there {len(its)} time(s)")
+    said, spoken = of("said", "said"), {}
+    for m in came("voice/line"):
+        if (m.payload.get("text") or "").strip() and m.payload.get("own") != "care":
+            key = (m.payload.get("ask"), m.payload["text"].strip())
+            spoken[key] = spoken.get(key, 0) + 1
+    for (ask, text), times in spoken.items():
+        there = sum(1 for ref, s in said if ref == ask and s.get("text") == text)
+        if there != times:
+            wrong.append(f"what the lamp said {times} time(s) is there {there}")
+    went = [ref for ref, _ in of("outcome", "went")]
+    for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
+        p, there = ask.payload, went.count(ask.payload.get("ask"))
+        what = str(p.get("what", "")).split(".")[0]
+        # Words that were told are the entry; the end of the same words isn't a second thing. A reply and a fixed line have no
+        # ask on `voice/line` (Reviewer 1, #12831 c8031639007), so theirs is known by what it is.
+        by_words = p.get("outcome") in ("did", "cut") and (what in ("reply", "exact", "cached", "recording")
+                                                          or what == "say" and any(ref == p.get("ask") for ref, _ in said))
+        if there + by_words != 1:
+            wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
+    counts = {w: wrong.count(w) for w in wrong}
+    report.check(not wrong, "happened-once", f"{len(heard)} line(s) heard, {len(said)} said and {len(went)} act(s) ended, each on the list once"
+                 if not wrong else "; ".join(f"{w}{f', {n} such' if n > 1 else ''}" for w, n in sorted(counts.items())))
+
+
 def common(messages, report, speed=1.0):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
@@ -451,6 +506,7 @@ def common(messages, report, speed=1.0):
         asked = asks_ended(messages, speed)
         if any(not ends for _, ends, _ in asked):
             report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
+    happened_once(messages, report)
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
@@ -2970,6 +3026,31 @@ def scene_seam_answer_waits(messages, report, args, requests):
                  else f"the answer began {late_ms:.0f} ms after the remark ended")
 
 
+def scene_seam_stop_waits(messages, report, args, requests):
+    """A stop said while an answer waits for the lamp's own remark to end: the remark ends, and the answer never begins."""
+    lines = [m for m in heard_lines(messages) if WAITS_WORDS in m.payload["text"].lower()]
+    stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
+    if not (need(report, lines, "the-line", "his question") and need(report, stops, "the-stop", "a heard \"stop\"")):
+        return
+    stop = stops[0]
+    states = on(messages, "voice/state")
+    before = [m for m in states if m.n < stop.n]
+    called = [m for m in verdicts_for(messages, lines[0]) if m.payload.get("settled") and (m.payload.get("called") or {}).get("open") and m.n < stop.n]
+    remark = bool(before) and before[-1].payload.get("state") == "speaking"
+    answered = [m for m in on(messages, "voice/line") if WAITS_WORDS in (m.payload.get("text") or "").lower() and m.at_us < stop.at_us]
+    if not report.check(remark and bool(called) and not answered, "case-waiting", "his question was settled as for the lamp and its answer waited when he said stop"
+                        if remark and called and not answered else "no answer was waiting behind the lamp's remark when he said stop: the "
+                        f"scene's case never came (speaking: {remark}, settled before the stop: {bool(called)}, answered already: {bool(answered)})"):
+        return
+    after = [m for m in states if m.n > stop.n]
+    quiet = next((m for m in after if m.payload.get("state") != "speaking"), None)
+    report.check(quiet is not None and quiet.at_us - stop.at_us <= STOP_WITHIN_US * args.speed, "stopped-within-1s",
+                 f"the remark ended {max(0, quiet.at_us - stop.at_us) / 1000:.0f} ms after the stop" if quiet else "the remark never ended after the stop")
+    again = [m for m in after if quiet is not None and m.n > quiet.n and m.payload.get("state") == "speaking"]
+    report.check(not again, "answer-never-begins", "the lamp said nothing more after the stop" if not again
+                 else f"the lamp began to speak again {(again[0].at_us - stop.at_us) / 1e6:.1f} s after he said stop")
+
+
 AGE = re.compile(r"(\d+)\s*(s|sec|secs|seconds?|min|mins|minutes?)\s+ago\b")
 AGE_OFF_S = 5   # an age is told in words, rounded
 
@@ -3121,10 +3202,8 @@ def scene_seam_need_focus(messages, report, args, requests):
                 lost.append(r)
         report.check(not lost, name, f"{len(lost)} of {len(after)} steps aren't told {what} with their age, the first "
                      f"{(lost[0]['scene_us'] - at_us) / 1e6:.0f} s after" if lost else f"all {len(after)} steps after it are told {what} and how long ago")
-    # A step that asks what the one before it asked, with nothing new but its own words said, is that step going on (the PM's
-    # c8030143274: "a step in which nothing changed and the answer is the same folds, an act too").
-    if len(after) >= 20:
-        grows_by_what_happened(messages, report, after, answers[0].at_us + 5_000_000, scene_end(messages)[-1].at_us, "a-repeat-folds", not_its_own)
+    begun, sizes = entries_begun(after)
+    report.say("INFO", "history", f"{begun} entries begun over {len(after)} steps that asked the same again (from {sizes[0]} to {sizes[-1]} messages sent)")
     again = [m for m in said if m.at_us > answers[0].at_us]
     if again:
         report.say("WARN", "asked-again", f"the question was said {len(again)} more time(s), "
@@ -3133,29 +3212,33 @@ def scene_seam_need_focus(messages, report, args, requests):
         report.check(True, "not-asked-again", "the question wasn't said again")
 
 
+# The changes in the room that are news to the stream (`WorldEventKind::starts_a_step`, `docs/thought.md`). `world/events` also tells how
+# a line is being spoken and how the room sounds: about 95 of those came in a minute of `seam-need-focus` (Brain Loop, #12831
+# c8031911183), and with them counted no history could ever grow too much.
+NEWS = ("arrived", "left", "face_came", "facing", "touch", "called", "laughed", "hand_raised", "sudden_sound")
+
+
 def happened(messages, start_us, end_us):
-    """What an entry of the stream's history may be for: a thing that happened in the room, a line, the lamp's own words, an act's
-    end, and what a person did after an act."""
-    return [m for topic in ("world/events", "voice/heard", "voice/line", "robot/outcome", "learn/notes", "call/verdict")
-            for m in on(messages, topic) if start_us <= m.at_us <= end_us]
+    """What an entry of the stream's history may be for: a change in the room, a line, the lamp's own words, and another act's end."""
+    return [m for topic in ("world/events", "voice/heard", "voice/line", "robot/outcome")
+            for m in on(messages, topic) if start_us <= m.at_us <= end_us
+            and (topic != "world/events" or m.payload.get("kind") in NEWS) and (topic != "robot/outcome" or m.payload.get("who") != "voice")]
 
 
-def not_its_own(messages, start_us, end_us):
-    """What happened that isn't the end of something the stream itself asked to say."""
-    talk = lambda m: m.topic == "robot/outcome" and m.payload.get("who") in ("voice", "talk")
-    return [m for m in happened(messages, start_us, end_us) if m.topic != "voice/line" and not talk(m)]
+def entries_begun(sent):
+    """How many entries the history grew by over these requests. An entry is two messages, what came and the step's own record."""
+    sizes = [len(r.get("body", r).get("messages") or []) for r in sent]
+    return sum(max(0, b - a) for a, b in zip(sizes, sizes[1:])) // 2, sizes
 
 
-def grows_by_what_happened(messages, report, sent, start_us, end_us, name="grows-by-events", what=happened):
-    """What the stream's model is sent grows by an entry for a thing that happened, never for a step. An entry is two messages,
-    what came and the step's own record."""
+def grows_by_what_happened(messages, report, sent, start_us, end_us):
+    """What the stream's model is sent grows by an entry for a thing that happened, never for a step."""
     sent = [r for r in sent if start_us <= request_us(r) <= end_us and not is_summary(r)]
     if not report.check(len(sent) >= 20, "stream-went-on", f"{len(sent)} step(s) in the {(end_us - start_us) / 1e6:.0f} s"):
         return
-    sizes = [len(r.get("body", r).get("messages") or []) for r in sent]
-    begun = sum(max(0, b - a) for a, b in zip(sizes, sizes[1:])) // 2
-    things = len(what(messages, start_us - 5_000_000, end_us))
-    report.check(begun <= things + 1, name, f"{begun} entries begun over {len(sent)} steps, and {things} thing(s) happened "
+    begun, sizes = entries_begun(sent)
+    things = len(happened(messages, start_us - 5_000_000, end_us))
+    report.check(begun <= things + 1, "grows-by-events", f"{begun} entries begun over {len(sent)} steps, and {things} thing(s) happened "
                  f"(from {sizes[0]} to {sizes[-1]} messages sent)")
 
 
