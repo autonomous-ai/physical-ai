@@ -691,7 +691,7 @@ mod tests {
         }
         let nod: LampsAct = serde_json::from_value(json!({"kind": "body", "what": "nod"})).unwrap();
         assert!(LampsAct::check_all(&[]).is_err());
-        assert!(LampsAct::check_all(&[nod.clone()]).is_ok());
+        assert!(LampsAct::check_all(std::slice::from_ref(&nod)).is_ok());
         assert!(LampsAct::check_all(&[nod.clone(), nod]).is_err());
     }
 
@@ -703,7 +703,7 @@ mod tests {
         );
         assert_eq!(lamps_line("đèn đèn", 4), "đèn");
         assert_eq!(lamps_line("\u{200b}\n", 400), "");
-        assert!(is_lamp_name("lamp-ee17") && !is_lamp_name("") && !is_lamp_name("a b"));
+        assert!(is_lamp_name("lamp-1a2b") && !is_lamp_name("") && !is_lamp_name("a b"));
         assert!(!is_lamp_name(&"a".repeat(41)));
     }
 

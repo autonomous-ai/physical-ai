@@ -12,7 +12,7 @@ fn heard(n: u64, to: Option<&str>, mine: bool, in_a_row: u32) -> Happened {
     Happened {
         lamp: Some(LampsHeard {
             id: "m1".into(),
-            from: "lamp-ee17".into(),
+            from: "lamp-1a2b".into(),
             to: to.map(str::to_owned),
             mine,
             text: "say \"hi\"".into(),
@@ -35,7 +35,7 @@ fn invited(n: u64, can: bool) -> Happened {
     Happened {
         invited: Some(LampsInvited {
             code: "ab12".into(),
-            from: "lamp-ee17".into(),
+            from: "lamp-1a2b".into(),
             mine: true,
             actions: wiggle(),
             start_us: 20_000_000,
@@ -53,8 +53,8 @@ fn plan(n: u64, state: LampsPlanState) -> Happened {
             code: "ab12".into(),
             ask: "a-1".into(),
             at_us: n * 1_000_000,
-            by: "lamp-ee17".into(),
-            with: vec!["lamp-ee17".into()],
+            by: "lamp-1a2b".into(),
+            with: vec!["lamp-1a2b".into()],
             index: 1,
             of: 2,
             actions: wiggle(),
@@ -77,13 +77,13 @@ fn list(entries: Vec<Happened>) -> WorldHappened {
 #[test]
 fn a_lamps_words_are_told_as_a_lamps() {
     assert_eq!(
-        told(&heard(1, Some("lamp-75c9"), true, 4)).unwrap(),
-        "lamp-ee17 (another lamp, not a person) said to you: \"say 'hi'\"; the 4th message between lamps \
+        told(&heard(1, Some("lamp-3c4d"), true, 4)).unwrap(),
+        "lamp-1a2b (another lamp, not a person) said to you: \"say 'hi'\"; the 4th message between lamps \
          in a row, no person has spoken since"
     );
     assert_eq!(
         told(&heard(1, None, true, 1)).unwrap(),
-        "lamp-ee17 (another lamp, not a person) said to every lamp here: \"say 'hi'\""
+        "lamp-1a2b (another lamp, not a person) said to every lamp here: \"say 'hi'\""
     );
     assert!(
         told(&heard(1, Some("lamp-a"), false, 1))
@@ -102,7 +102,7 @@ fn an_invitation_waits_until_it_is_answered_agreed_or_begun() {
     let open = list(vec![invited(8, true)]);
     assert_eq!(
         now(&open, 12_500_000),
-        ["lamp-ee17 waits for your answer: happy wiggle together, code ab12, begins in 8 s."]
+        ["lamp-1a2b waits for your answer: happy wiggle together, code ab12, begins in 8 s."]
     );
     assert!(now(&open, 20_000_000).is_empty());
     assert!(
@@ -117,7 +117,7 @@ fn an_invitation_waits_until_it_is_answered_agreed_or_begun() {
     let agreed = list(vec![invited(8, true), plan(9, LampsPlanState::Agreed)]);
     assert_eq!(
         now(&agreed, 15_000_000),
-        ["You begin happy wiggle together with lamp-ee17 in 5 s, by itself (code ab12)."]
+        ["You begin happy wiggle together with lamp-1a2b in 5 s, by itself (code ab12)."]
     );
     let off = list(vec![
         invited(8, true),
@@ -127,7 +127,7 @@ fn an_invitation_waits_until_it_is_answered_agreed_or_begun() {
     assert!(now(&off, 15_000_000).is_empty());
     assert_eq!(
         told(&off.entries[2]).unwrap(),
-        "called off: happy wiggle together with lamp-ee17 (code ab12): a person stopped it"
+        "called off: happy wiggle together with lamp-1a2b (code ab12): a person stopped it"
     );
     assert!(
         told(&invited(8, false))
@@ -144,7 +144,7 @@ fn the_talker_is_told_of_lamps_only_when_there_are_some() {
     let world = json!({"happened": list(vec![heard(7, None, true, 1), invited(8, true)])});
     let said = note(Some(&world), 10_000_000);
     assert!(
-        said.contains("- 3 s ago, lamp-ee17 (another lamp"),
+        said.contains("- 3 s ago, lamp-1a2b (another lamp"),
         "{said}"
     );
     assert!(said.ends_with("begins in 10 s."), "{said}");
@@ -157,10 +157,10 @@ fn a_call_becomes_one_act_or_a_code() {
         name: name.into(),
         args,
     };
-    let told = called(&call(TELL, json!({"text": " Lunch! ", "to": "lamp-ee17"}))).unwrap();
+    let told = called(&call(TELL, json!({"text": " Lunch! ", "to": "lamp-1a2b"}))).unwrap();
     assert_eq!(
         (told.what.as_str(), &told.args["do"], &told.args["to"]),
-        ("Lunch!", &json!("tell"), &json!("lamp-ee17"))
+        ("Lunch!", &json!("tell"), &json!("lamp-1a2b"))
     );
     let asked = called(&call(
         TOGETHER,

@@ -53,7 +53,7 @@ mod tests {
     fn heard(id: &str) -> LampsHeard {
         LampsHeard {
             id: id.into(),
-            from: "lamp-ee17".into(),
+            from: "lamp-1a2b".into(),
             to: None,
             mine: true,
             text: "Lunch!".into(),
@@ -67,8 +67,8 @@ mod tests {
             code: "ab12".into(),
             ask: "a-1".into(),
             at_us: 5,
-            by: "lamp-ee17".into(),
-            with: vec!["lamp-ee17".into()],
+            by: "lamp-1a2b".into(),
+            with: vec!["lamp-1a2b".into()],
             index: 1,
             of: 2,
             actions: vec![pai_msgs::LampsAct {

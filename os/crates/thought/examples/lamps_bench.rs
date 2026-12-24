@@ -69,12 +69,12 @@ const S: u64 = 1_000_000;
 
 fn said(n: u64, at_us: u64, text: &str, in_a_row: u32) -> Value {
     json!({"n": n, "kind": "lamp_said", "at_us": at_us, "since_us": at_us, "ref": format!("m{n}"),
-        "lamp": {"id": format!("m{n}"), "from": "lamp-ee17", "to": "lamp-75c9", "mine": true, "text": text,
+        "lamp": {"id": format!("m{n}"), "from": "lamp-1a2b", "to": "lamp-3c4d", "mine": true, "text": text,
             "in_a_row": in_a_row, "at_us": at_us}})
 }
 
 fn invited(n: u64, at_us: u64, start_us: u64, why_not: Option<&str>) -> Value {
-    let mut asked = json!({"code": "k7f2", "from": "lamp-ee17", "mine": true, "can": why_not.is_none(),
+    let mut asked = json!({"code": "k7f2", "from": "lamp-1a2b", "mine": true, "can": why_not.is_none(),
         "actions": [{"kind": "body", "what": "music_groove"}], "start_us": start_us, "at_us": at_us});
     if let Some(why) = why_not {
         asked["why_not"] = why.into();
@@ -84,7 +84,7 @@ fn invited(n: u64, at_us: u64, start_us: u64, why_not: Option<&str>) -> Value {
 
 fn agreed(n: u64, at_us: u64, start_us: u64) -> Value {
     json!({"n": n, "kind": "lamps_plan", "at_us": at_us, "since_us": at_us, "ref": "k7f2",
-        "plan": {"code": "k7f2", "ask": "a-1", "at_us": at_us, "by": "lamp-ee17", "with": ["lamp-ee17"], "index": 1, "of": 2,
+        "plan": {"code": "k7f2", "ask": "a-1", "at_us": at_us, "by": "lamp-1a2b", "with": ["lamp-1a2b"], "index": 1, "of": 2,
             "actions": [{"kind": "body", "what": "music_groove"}], "start_us": start_us, "state": "agreed"}})
 }
 

@@ -118,9 +118,9 @@ mod tests {
     fn the_stream_writes_plain_words_and_they_become_one_act() {
         for (text, what, args) in [
             (
-                "tell lamp-ee17: Lunch: now {really}!",
+                "tell lamp-1a2b: Lunch: now {really}!",
                 "Lunch: now {really}!",
-                json!({"do": "tell", "to": "lamp-ee17"}),
+                json!({"do": "tell", "to": "lamp-1a2b"}),
             ),
             (
                 "tell all: \"Good morning\"",
@@ -133,9 +133,9 @@ mod tests {
                 json!({"do": "invite"}),
             ),
             (
-                "Invite lamp-ee17: nod, warm",
+                "Invite lamp-1a2b: nod, warm",
                 "nod",
-                json!({"do": "invite", "to": "lamp-ee17", "light": {"what": "warm"}}),
+                json!({"do": "invite", "to": "lamp-1a2b", "light": {"what": "warm"}}),
             ),
             ("join ab12.", "ab12", json!({"do": "join"})),
             ("decline ab12", "ab12", json!({"do": "decline"})),
@@ -175,7 +175,7 @@ mod tests {
     fn each_entry_is_taken_once_and_none_from_before_the_start() {
         let said = |n: u64| {
             json!({"n": n, "kind": "lamp_said", "at_us": n, "since_us": n, "ref": "m",
-            "lamp": {"id": "m", "from": "lamp-ee17", "mine": true, "text": "hi", "in_a_row": 1, "at_us": n}})
+            "lamp": {"id": "m", "from": "lamp-1a2b", "mine": true, "text": "hi", "in_a_row": 1, "at_us": n}})
         };
         let world = |to: u64| {
             let entries: Vec<Value> = (1..=to).map(said).collect();
@@ -198,7 +198,7 @@ mod tests {
         use pai_mind::model::{Scripted, Turn};
         let entry: Happened = serde_json::from_value(json!({"n": 4, "kind": "lamp_invited",
             "at_us": 1_000_000, "since_us": 1_000_000, "ref": "ab12",
-            "invited": {"code": "ab12", "from": "lamp-ee17", "mine": true, "can": true,
+            "invited": {"code": "ab12", "from": "lamp-1a2b", "mine": true, "can": true,
                 "actions": [{"kind": "body", "what": "nod"}], "start_us": 12_000_000, "at_us": 1_000_000}}))
         .unwrap();
         let view = View {

@@ -401,5 +401,5 @@ fn the_other_lamps_name_is_told_as_a_code() {
         Some("Lamp-75C9"),
     );
     assert_eq!(out, vec![want]);
-    assert!(matches!(&out[0], Out::Ended { by: Some(by), .. } if by == "lamp-75c9"));
+    assert!(matches!(&out[0], Out::Ended { by: Some(by), .. } if by == "lamp-3c4d"));
 }
