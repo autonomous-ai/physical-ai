@@ -79,6 +79,9 @@ pub struct Line {
     pub why: Option<pai_msgs::CalledWhy>,
     /// The person's slot in the world view, when the voice knows it.
     pub who: Option<pai_msgs::PersonSlot>,
+    /// The eyes' own id of their face: whether two lines are one person's is told by it, as a slot
+    /// is only a place.
+    pub face: Option<String>,
     pub start_us: u64,
     /// The mind's answer the voice cut last, and how much of it was heard.
     pub cut: Option<pai_msgs::CutHeard>,
@@ -97,6 +100,7 @@ impl From<pai_msgs::MindHearRequest> for Line {
             words: asked.words,
             why: asked.called.why,
             who: asked.who,
+            face: asked.face,
             start_us: asked.start_us,
             cut: asked.cut,
             earlier: asked.earlier,
@@ -130,7 +134,7 @@ impl Line {
 
 /// The lines said to the lamp before `line` and not answered yet, as the model is told them: who
 /// said each, beside who said `line`, and how long ago. Nothing when there is none.
-fn earlier_note(line: &Line, now_us: u64) -> String {
+fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
     if line.earlier.is_empty() {
         return String::new();
     }
@@ -139,10 +143,10 @@ fn earlier_note(line: &Line, now_us: u64) -> String {
          them. Your answer is to these too. Oldest first:",
     );
     for earlier in &line.earlier {
-        let who = match (earlier.who, line.who) {
-            (Some(theirs), Some(who)) if theirs == who => "the same person",
-            (Some(_), Some(_)) => "another person",
-            _ => "someone",
+        let who = match one_person(earlier.face.as_deref(), line.face.as_deref(), world) {
+            Some(true) => "the same person",
+            Some(false) => "another person, not the one speaking to you now",
+            None => "someone",
         };
         let ago = Duration::from_micros(now_us.saturating_sub(earlier.start_us)).as_secs();
         text.push_str(&format!(
@@ -156,6 +160,25 @@ fn earlier_note(line: &Line, now_us: u64) -> String {
         ));
     }
     text
+}
+
+/// Whether two faces' ids are one person's; none when nobody can tell. The eyes give a face they
+/// lost for a while a new id, so two ids are two people's only when the world has each under a
+/// person of its own, both in view (`people[].ids`, contract 0.139).
+fn one_person(theirs: Option<&str>, now: Option<&str>, world: Option<&Value>) -> Option<bool> {
+    let (theirs, now) = (theirs?, now?);
+    if theirs == now {
+        return Some(true);
+    }
+    let people = world?["people"].as_array()?;
+    let of = |face: &str| {
+        people.iter().position(|person| {
+            person["ids"]
+                .as_array()
+                .is_some_and(|ids| ids.iter().any(|id| id == face))
+        })
+    };
+    Some(of(theirs)? == of(now)?)
 }
 
 /// What the model is told of a line whose words are early ones (contract 0.133); nothing for any
@@ -692,6 +715,30 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// A stand this near the whole is the full height: the body's own reading of it wavers a little.
 const FULL_SHARE: u64 = 95;
 
+/// What `world/state` carries for other programs, and the talker is not told: the mind's own state,
+/// which is clock counts to it (contract 0.152), and how warm each motor is, which waits for a count
+/// on the real model (0.144). Taken out before the cut, so that they push nothing else out of it.
+const NOT_TOLD: [&str; 2] = ["/mind", "/self/motors"];
+
+/// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
+/// face has had (0.139), which is for the programs that match a line to its person.
+fn told_world(world: &Value) -> Value {
+    let mut told = world.clone();
+    for path in NOT_TOLD {
+        if let Some((parent, name)) = path.rsplit_once('/')
+            && let Some(Value::Object(fields)) = told.pointer_mut(parent)
+        {
+            fields.remove(name);
+        }
+    }
+    if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
+        for person in people.iter_mut().filter_map(Value::as_object_mut) {
+            person.remove("ids");
+        }
+    }
+    told
+}
+
 /// The system message for one line: the persona, the moment, the lamp's local time and date, and
 /// what memory recalled.
 pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) -> String {
@@ -699,7 +746,7 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
     text.push_str(&marks::note());
     match world {
         Some(world) => {
-            let mut json = world.to_string();
+            let mut json = told_world(world).to_string();
             if json.len() > MOST_WORLD_BYTES {
                 let mut end = MOST_WORLD_BYTES;
                 while !json.is_char_boundary(end) {
@@ -1252,7 +1299,7 @@ impl Mind {
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
-        system.push_str(&earlier_note(line, clock::now_us()));
+        system.push_str(&earlier_note(line, world.as_ref(), clock::now_us()));
         system.push_str(early_note(line));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.

@@ -406,6 +406,41 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
+/// `mind/state` is `mind`, as the mind said it (contract 0.152): what it attends to is a new moment
+/// at once, the same said again isn't, and a mind that has stopped speaking is gone.
+#[test]
+fn what_the_mind_says_back_is_told_as_it_said_it_until_it_is_gone() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let mind = |at: u64, attends: Value| json!({"at_us": at, "thinking": true, "since_us": T0, "attends": attends});
+    let mug = json!({"step": "s-1", "to": "thing", "since_us": T0, "seen_at_us": T0,
+                     "at": {"x": 0.25, "y": 0.5}});
+    assert_eq!(run.world.view(T0, false).mind, None, "nothing said yet");
+    run.feed(Input::Mind, "thought", T0, mind(T0, Value::Null));
+    let first = run.world.view(T0, false);
+    assert!(first.mind.as_ref().is_some_and(|mind| mind.thinking));
+    run.feed(Input::Mind, "thought", T0 + s, mind(T0 + s, mug.clone()));
+    let on = run.world.view(T0 + s, false);
+    let place = on.mind.as_ref().unwrap().attends.as_ref().unwrap().at;
+    assert_eq!(place.map(|at| (at.x, at.y)), Some((0.25, 0.5)));
+    assert!(!same_view(&first, &on));
+    run.feed(Input::Mind, "thought", T0 + 2 * s, mind(T0 + 2 * s, mug));
+    assert!(same_view(&on, &run.world.view(T0 + 2 * s, false)));
+    // Gone is not the mind's to say, and a word that contradicts itself isn't taken.
+    let gone = json!({"at_us": T0 + 3 * s, "thinking": false, "why": "gone", "since_us": T0});
+    run.feed(Input::Mind, "thought", T0 + 3 * s, gone);
+    let odd = json!({"at_us": T0 + 3 * s, "thinking": true, "why": "asleep", "since_us": T0});
+    run.feed(Input::Mind, "thought", T0 + 3 * s, odd);
+    let lasts = run.world.view(T0 + 5 * s, false);
+    assert!(lasts.mind.as_ref().unwrap().thinking);
+    let gone = run.world.view(T0 + 5 * s + MS, false);
+    assert_eq!(gone.check(), Ok(()));
+    let mind = gone.mind.as_ref().unwrap();
+    assert_eq!((mind.thinking, mind.why.as_deref()), (false, Some("gone")));
+    assert_eq!((mind.since_us, &mind.attends), (T0 + 5 * s, &None));
+    assert_eq!(gone.mind, run.world.view(T0 + 60 * s, false).mind);
+}
+
 /// `body/hand` from the body is `self.hand` (contract 0.10): pushed or
 /// not, since when on this clock, and null once the body has said nothing
 /// for [`HAND_US`]. A push and a let-go seen against a fresh reading are
@@ -1584,6 +1619,10 @@ fn a_face_lost_for_a_look_beside_another_is_nobody_new() {
     let view = run.world.view(T0 + 62 * S, false);
     let tracks: Vec<_> = view.people.iter().map(|p| p.track.as_str()).collect();
     assert_eq!(tracks, ["f1", "f2"]);
+    // Any id a line was said under finds its person (contract 0.139).
+    let ids = &view.people[0].ids;
+    assert!(ids.contains(&"f21".into()) && ids.last() == Some(&"f22".into()));
+    assert_eq!(view.people[1].ids, ["f2"]);
 }
 
 /// The eyes count their ids from one again when they start again, so an id

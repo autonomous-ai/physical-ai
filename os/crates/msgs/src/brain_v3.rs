@@ -128,6 +128,18 @@ pub(crate) fn check_unit(what: &str, value: f32) -> Result<(), Invalid> {
 /// memory's person id.
 pub type PersonSlot = u8;
 
+/// The face of who said a line, beside their slot: a code, and never without one.
+pub(crate) fn check_face(face: Option<&str>, who: Option<PersonSlot>) -> Result<(), Invalid> {
+    let Some(face) = face else {
+        return Ok(());
+    };
+    check_code("face", face)?;
+    if who.is_none() {
+        return invalid("a line has the face of who said it only with who".into());
+    }
+    Ok(())
+}
+
 /// Where the lamp's body is between folded and standing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -231,6 +243,10 @@ pub struct BodyNow {
     pub other: bool,
     /// Since when, on the lamp's one clock.
     pub since_us: u64,
+    /// Since when it has sat at rest the way it sits now (contract 0.148); absent while it is folded,
+    /// on its way into another posture, or held by something. A talk leaves it as it sits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sits_since_us: Option<u64>,
 }
 
 impl BodyNow {
@@ -269,6 +285,9 @@ impl BodyNow {
         }
         if self.since_us == 0 {
             return invalid("since_us is 0".into());
+        }
+        if self.sits_since_us == Some(0) {
+            return invalid("sits_since_us is 0".into());
         }
         Ok(())
     }
@@ -809,12 +828,7 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
-        if let Some(face) = &self.face {
-            check_code("face", face)?;
-            if self.who.is_none() {
-                return invalid("a line has the face of who said it only with who".into());
-            }
-        }
+        check_face(self.face.as_deref(), self.who)?;
         if !self.r#final && (self.words.is_some() || self.sound.is_some() || self.faced) {
             return invalid("a line has its words, sound and faced only once it is final".into());
         }

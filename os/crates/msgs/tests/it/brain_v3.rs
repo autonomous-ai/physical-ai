@@ -120,7 +120,16 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
         fields,
     );
     assert_eq!(other.check(), Ok(()));
+    let sits: BodyNow = contract(
+        json!({"ask": null, "reflex": null, "other": false, "since_us": 9, "sits_since_us": 7}),
+        fields,
+    );
+    assert_eq!((sits.check(), sits.sits_since_us), (Ok(()), Some(7)));
     for bad in [
+        BodyNow {
+            sits_since_us: Some(0),
+            ..sits
+        },
         BodyNow {
             other: true,
             ..ask.clone()
@@ -1017,6 +1026,13 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
                 .collect()
         }),
         with(&|v| v.people[0].known = false),
+        with(&|v| {
+            let mut second = v.people[0].clone();
+            second.track = "f99".into();
+            v.people[0].ids = vec!["f9".into()];
+            second.ids = vec!["f9".into()];
+            v.people = vec![v.people[0].clone(), second];
+        }),
         with(&|v| v.lamp.as_mut().unwrap().posture.as_mut().unwrap().share = 101),
         with(&|v| {
             let last = v.lamp.as_ref().unwrap().last[0].clone();
@@ -2978,4 +2994,56 @@ fn only_a_move_or_a_light_goes_with_a_phrase() {
     let plain = ask("body", serde_json::Value::Null);
     assert!(plain.check().is_ok());
     assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
+}
+
+/// What the mind says back to the world, and `world/state` carries whole (0.152).
+#[test]
+fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
+    use pai_msgs::{MindState, WorldState, WorldView};
+    let read: MindState = contract(json!({
+        "at_us": 9, "thinking": true, "since_us": 3,
+        "attends": {"step": "s-1", "to": "thing", "since_us": 5, "seen_at_us": 4,
+                    "at": {"x": 0.5, "y": 0.25}},
+    }));
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(MindState::gone(9).check(), Ok(()));
+    let off = |why: Option<&str>| MindState {
+        thinking: false,
+        why: why.map(str::to_owned),
+        attends: None,
+        ..read.clone()
+    };
+    assert_eq!(off(Some("offline")).check(), Ok(()));
+    let wrong = [
+        off(None),
+        off(Some("tired")),
+        MindState {
+            why: Some("offline".into()),
+            ..read.clone()
+        },
+        // It attends to nothing while it can't think, nor to what comes after it was said.
+        MindState {
+            attends: read.attends.clone(),
+            ..off(Some("offline"))
+        },
+        MindState {
+            at_us: 4,
+            ..read.clone()
+        },
+        MindState {
+            since_us: 0,
+            ..read.clone()
+        },
+    ];
+    for wrong in wrong {
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+    let state: WorldState = serde_json::from_value(state()).unwrap();
+    let view = WorldView {
+        mind: Some(read.clone()),
+        ..WorldView::from_state(state)
+    };
+    assert_eq!(view.check(), Ok(()));
+    let said = serde_json::to_value(&view).unwrap();
+    assert_eq!(said["mind"], serde_json::to_value(&read).unwrap());
 }

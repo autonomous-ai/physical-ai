@@ -649,6 +649,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `thought/listening` | event | none | `pai-thought` alone (contract 0.53; checked by the kernel, `ThoughtListening::WRITERS`) | `pai-call`: a line nothing faster called is called on a yes. Every line the stream is given gets one answer, yes or no. No words |
 | `thought/now` | latest | 1 s / 3 s | `pai-thought` alone (contract 0.119; checked by the kernel, `ThoughtNow::WRITERS`) | `pai-act`: while the stream can't think, a standing lamp is asked down once nobody is there. No words |
 | `thought/attends` | latest | 1 s / 3 s | `pai-thought` alone (contract 0.143; checked by the kernel, `ThoughtAttends::WRITERS`) | pai-attention: the head no longer follows who is there while the stream attends to something else. No words |
+| `mind/state` | latest | 1 s / 3 s | the program that thinks alone, `pai-thought` today (contract 0.152; checked by the kernel, `MindState::WRITERS`) | `pai-world`, which passes it on whole as `world/state`'s `mind`. No words |
 | `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-learn`, `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |

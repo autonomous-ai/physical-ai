@@ -5074,6 +5074,9 @@ fn expression_stream(
 /// and whether an app holds the body.
 type Breathing = (Mood, Option<crate::breath::Asked>, bool);
 
+/// What was seen at each step, and when.
+type At<T> = Vec<(Duration, T)>;
+
 /// The shoulder's goal at each step of a lamp left at rest for `seconds`,
 /// found standing (`found_up`) or folded, asked to stand at `share`.
 fn breathing_run(
@@ -5082,6 +5085,19 @@ fn breathing_run(
     found_up: bool,
     share: Option<f32>,
 ) -> (BodyReport, Vec<(Duration, u16)>) {
+    let (report, seen, _) = shifting_run(told, seconds, found_up, share, None);
+    (report, seen)
+}
+
+/// The same, asked for a `shift` once, at `shift` seconds; and whether it
+/// sat in a posture of its own at each step.
+fn shifting_run(
+    told: impl Fn(Duration) -> Breathing + 'static,
+    seconds: u64,
+    found_up: bool,
+    share: Option<f32>,
+    shift: Option<u64>,
+) -> (BodyReport, At<u16>, At<bool>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -5108,6 +5124,8 @@ fn breathing_run(
     let told = Rc::new(told);
     let (mood_at, asked_at) = (clock.time.clone(), clock.time.clone());
     let (mood_told, seen_at) = (told.clone(), clock.time.clone());
+    let mut shift = shift.map(Duration::from_secs);
+    let mut sits = Vec::new();
     let mut seen = Vec::new();
     let report = run_alive(
         &mut lamp,
@@ -5121,7 +5139,9 @@ fn breathing_run(
         move || Some((mood_told(mood_at.get()).0, 60)),
         move || {
             let (_, breath, held) = told(asked_at.get());
+            let shifts = shift.take_if(|at| *at <= asked_at.get()).is_some();
             Asked {
+                gesture: shifts.then_some(&crate::clips::SHIFT),
                 still: false,
                 paused: false,
                 seen: None,
@@ -5131,9 +5151,12 @@ fn breathing_run(
                 ..Asked::PAUSED
             }
         },
-        |glimpse| seen.push((seen_at.get(), glimpse.arm_goals[0])),
+        |glimpse| {
+            seen.push((seen_at.get(), glimpse.arm_goals[0]));
+            sits.push((seen_at.get(), glimpse.sits));
+        },
     );
-    (report, seen)
+    (report, seen, sits)
 }
 
 /// How the lamp breathes with `felt`, not kept still.
@@ -5174,6 +5197,66 @@ fn a_lamp_at_rest_stays_in_its_posture_until_something_takes_it_out() {
     );
     let on = arm_between(&seen, 108, 128);
     assert!(same(after, on), "it moved by itself: {after:?}, {on:?}");
+}
+
+/// #12872: the lamp's own thinking can have it sit another way (`shift`,
+/// contract 0.148). It leaves its posture, settles into another and keeps
+/// that one. Asked as it listens to someone, it waits until that is over, so
+/// that no motor starts under their words. Folded, it stays folded.
+#[test]
+fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
+    let same = |a: (u16, u16), b: (u16, u16)| a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 2;
+    let calm = || {
+        breathes(None).map(|asked| crate::breath::Asked {
+            rest: Some(0.0),
+            ..asked
+        })
+    };
+    let quiet = move |_| (Mood::Resting, calm(), false);
+    let (report, seen, sits) = shifting_run(quiet, 110, true, None, Some(40));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.stalls, [0; 5], "{report:?}");
+    let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 55, 75));
+    assert!(!same(before, after), "the same posture: {before:?}");
+    let on = arm_between(&seen, 85, 105);
+    assert!(same(after, on), "it moved by itself: {after:?}, {on:?}");
+    // It says it sits so until the shift, and again from the new posture on.
+    let sat = |from: u64, until: u64| {
+        let within = sits
+            .iter()
+            .filter(|(at, _)| (from..until).contains(&at.as_secs()));
+        within.map(|(_, sits)| *sits).collect::<Vec<_>>()
+    };
+    assert!(sat(20, 40).iter().all(|sits| *sits));
+    assert!(sat(42, 44).iter().all(|sits| !*sits));
+    assert!(sat(50, 105).iter().all(|sits| *sits));
+
+    let talk = move |at: Duration| {
+        let listens = (40..60).contains(&at.as_secs());
+        let mood = if listens {
+            Mood::Listening
+        } else {
+            Mood::Resting
+        };
+        (mood, calm(), false)
+    };
+    let (report, seen, _) = shifting_run(talk, 110, true, None, Some(45));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let (lowest, highest) = arm_between(&seen, 44, 59);
+    assert!(
+        highest - lowest <= 2,
+        "it moved under their words: {lowest} to {highest}"
+    );
+    let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 80, 100));
+    assert!(!same(before, after), "it forgot the shift: {before:?}");
+
+    let (_, seen, sits) = shifting_run(quiet, 60, false, None, Some(30));
+    let (lowest, highest) = arm_between(&seen, 20, 59);
+    assert_eq!(lowest, highest, "folded, it stood up for a shift");
+    assert!(
+        sits.iter().all(|(_, sits)| !*sits),
+        "folded, it said it sits so"
+    );
 }
 
 /// The lowest and the highest the shoulder was asked to be in `from..until` seconds.

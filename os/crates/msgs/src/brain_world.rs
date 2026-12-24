@@ -11,8 +11,8 @@ use crate::brain_v3::{
     Actor, AskedStand, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
 use crate::{
-    AirFeel, FamiliarLevel, FeltKind, Invalid, Light, MusicStyle, PatternKind, TouchGesture,
-    WorldState, invalid,
+    AirFeel, FamiliarLevel, FeltKind, Invalid, Light, MindState, MusicStyle, PatternKind,
+    TouchGesture, WorldState, invalid,
 };
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,12 @@ pub struct WorldPerson {
     /// The eyes' track id for the face, or the hearing's for a voice not
     /// seen.
     pub track: String,
+    /// The passing ids their face has had, newest last (contract 0.139): a
+    /// face the eyes lost and found again has another. So a reader that has
+    /// an id, as `hearing/line`'s `face`, finds whose it was, wherever they
+    /// stand by then. An id in no list is a face no longer held.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ids: Vec<String>,
     /// The eyes recognise them.
     pub known: bool,
     /// How familiar, while known and counted (`humans/familiar`).
@@ -406,6 +412,10 @@ pub struct WorldView {
     /// absent hasn't happened in that time, which after a start is not "never".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching_s: Option<u64>,
+    /// What the mind last said of itself (contract 0.152): whether it can think, and what it attends
+    /// to. Once it has stopped speaking, `gone`. Absent until it has spoken since pai-world began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mind: Option<MindState>,
 }
 
 /// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
@@ -511,6 +521,7 @@ impl WorldView {
             seen: None,
             news: None,
             watching_s: None,
+            mind: None,
         }
     }
 
@@ -540,6 +551,12 @@ impl WorldView {
             {
                 return invalid(format!("track {} twice", person.track));
             }
+            for id in &person.ids {
+                check_id("people.ids", id)?;
+                if self.people[..at].iter().any(|p| p.ids.contains(id)) {
+                    return invalid(format!("face {id} is two people's"));
+                }
+            }
             if person.familiar.is_some() && !person.known {
                 return invalid(format!("track {}: familiar but not known", person.track));
             }
@@ -560,6 +577,9 @@ impl WorldView {
         }
         if let Some(focus) = &self.focus {
             check_id("focus.track", &focus.track)?;
+        }
+        if let Some(mind) = &self.mind {
+            mind.check()?;
         }
         Ok(())
     }
