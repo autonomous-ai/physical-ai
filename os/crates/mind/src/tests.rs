@@ -5735,12 +5735,23 @@ fn with_nobody_seen_the_talker_is_told_the_last_face_and_the_last_words() {
     );
     // An older `pai-world` says neither: nothing is told.
     assert_eq!(told(json!({"heard": {"spoke_ms_ago": 5}})), "");
-    // With someone here, only how long.
-    let here = json!({"at_ms": 60_000, "here": {"someone": true, "since_us": 0},
+    // With a face in view, only how long.
+    let mut here = json!({"at_ms": 60_000, "people_in_view": 1,
+        "here": {"someone": true, "since_us": 0},
         "seen": {"face_ms_ago": 0}, "heard": {"spoke_ms_ago": 5}});
     assert_eq!(
         now_note(&here),
         "\nSomeone has been here with you for 1 min."
+    );
+    // A voice alone makes someone here: that, and that no face is seen (tests-9674's play of 24
+    // Dec, "who is at the desk?" from out of its sight).
+    here["people_in_view"] = json!(0);
+    here["seen"]["face_ms_ago"] = json!(136_000);
+    here["heard"]["spoke_ms_ago"] = json!(2_000);
+    assert_eq!(
+        now_note(&here),
+        "\nSomeone has been here with you for 1 min.\nYou see no face now. The last one you saw \
+         was 2 min ago. Someone last spoke here 2 s ago."
     );
 }
 

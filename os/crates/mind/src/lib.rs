@@ -575,7 +575,7 @@ my desk. Is it raining?\"\n\
 );
 
 /// What the world view says of the moment that a model can't read from its numbers, in plain words:
-/// how long someone has been here (`here.since_us` is a clock's count), or with nobody seen here
+/// how long someone has been here (`here.since_us` is a clock's count), with no face in view
 /// how long ago a face was last seen and someone last heard, and how the lamp stands now
 /// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose), and what its light
 /// shows and whose it is ([`light_now`]). Facts only; nothing for what the view doesn't know.
@@ -615,12 +615,17 @@ pub fn now_note(world: &Value) -> String {
     text
 }
 
-/// With nobody seen here: the last face, and the last words and touch, each with how long ago
-/// (contract 0.123). Never that nobody is here: a camera that is closed, or a person out of its
-/// sight, looks the same, and someone may be speaking to the lamp all along. Both models are told
-/// this by the same words; `None` with someone here, or with nothing known.
+/// With no face in view: the last one, and the last words and touch, each with how long ago
+/// (contract 0.123). Someone's voice alone makes `here.someone` true, so who asks "who is at the
+/// desk?" from out of its sight is here and still not seen: both are told. Never that nobody is
+/// here: a camera that is closed, or a person out of its sight, looks the same. Both models are
+/// told this by the same words; `None` with a face in view, or with nothing known.
 pub fn unseen(world: &Value) -> Option<String> {
-    if world["here"]["someone"] != false {
+    let in_view = match world["people_in_view"].as_u64() {
+        Some(faces) => faces > 0,
+        None => world["here"]["someone"] != false,
+    };
+    if in_view {
         return None;
     }
     let past = |ms: &Value| ms.as_u64().map(|ms| ago(Duration::from_millis(ms)));
