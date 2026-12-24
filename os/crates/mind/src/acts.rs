@@ -186,6 +186,18 @@ pub trait Actors: Send + Sync + 'static {
     ) -> Result<String, String> {
         Err("not_there".to_owned())
     }
+    /// One piece of a talk (`voice/say` with `talk` and `n`, contract 0.153), as [`Self::say`]: the
+    /// first has the whole talk's cause, and the line it answers, if any.
+    fn say_piece(
+        &self,
+        _call_id: &str,
+        _cause: &str,
+        _piece: &pai_msgs::TalkPiece,
+        _answers: Option<&str>,
+        _within: Duration,
+    ) -> Result<String, String> {
+        Err("not_there".to_owned())
+    }
     /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
     /// says how it went on `robot/outcome`.
     fn request(&self, _request: &pai_msgs::ActRequest) {}
@@ -570,6 +582,35 @@ fn servers(service: Service) -> &'static [Writer] {
 }
 
 impl BusActors {
+    /// One `voice/say` ask: its goal's id once the voice took it, else the refusal's code.
+    fn ask_voice(&self, call_id: &str, asked: &Value, within: Duration) -> Result<String, String> {
+        let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
+        if voice.is_none() {
+            let client = pai_bus::action::Client::new_private(
+                &self.bus,
+                "voice/say",
+                "pai_msgs/Say",
+                crate::bus_door::SOURCE,
+            )
+            .map_err(|error| code(&error))?;
+            *voice = Some(client);
+        }
+        let client = voice.as_mut().ok_or("busy")?;
+        match client.goal(call_id, asked, within) {
+            Ok(Ok(goal)) => Ok(goal),
+            Ok(Err(why)) => Err(if named(&why) {
+                why
+            } else {
+                "refused".to_owned()
+            }),
+            Err(error) => {
+                // A failed call leaves the client in doubt: a new one next time.
+                *voice = None;
+                Err(code(&error))
+            }
+        }
+    }
+
     /// The actors on `bus`, and their outcomes read from it: without them every act the model
     /// asks is told as started, never as done.
     pub fn new(bus: Bus) -> Self {
@@ -710,18 +751,6 @@ impl Actors for BusActors {
         answers: Option<&str>,
         within: Duration,
     ) -> Result<String, String> {
-        let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
-        if voice.is_none() {
-            let client = pai_bus::action::Client::new_private(
-                &self.bus,
-                "voice/say",
-                "pai_msgs/Say",
-                crate::bus_door::SOURCE,
-            )
-            .map_err(|error| code(&error))?;
-            *voice = Some(client);
-        }
-        let client = voice.as_mut().ok_or("busy")?;
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
@@ -746,19 +775,37 @@ impl Actors for BusActors {
         if let Some(line) = answers {
             asked["answers_line"] = json!(line);
         }
-        match client.goal(call_id, &asked, within) {
-            Ok(Ok(goal)) => Ok(goal),
-            Ok(Err(why)) => Err(if named(&why) {
-                why
-            } else {
-                "refused".to_owned()
-            }),
-            Err(error) => {
-                // A failed call leaves the client in doubt: a new one next time.
-                *voice = None;
-                Err(code(&error))
+        self.ask_voice(call_id, &asked, within)
+    }
+
+    fn say_piece(
+        &self,
+        call_id: &str,
+        cause: &str,
+        piece: &pai_msgs::TalkPiece,
+        answers: Option<&str>,
+        within: Duration,
+    ) -> Result<String, String> {
+        let mut asked = serde_json::to_value(piece).map_err(|_| "not_json".to_owned())?;
+        // The first piece's ask is the whole talk's.
+        if piece.n == 1 {
+            let (now, clock_id) = self.clock();
+            let claim = Claim {
+                source: "pai-mind".to_owned(),
+                priority: Priority::Skill,
+                clock_id,
+                until_us: now.saturating_add(CLAIM_US),
+            };
+            let begins = start_within_us(call_id, answers.is_some());
+            asked["skill"] = json!(SAY_SKILL);
+            asked["cause"] = json!(cause);
+            asked["claim"] = json!(claim);
+            asked["start_before_us"] = json!(pai_bus::monotonic_us().saturating_add(begins));
+            if let Some(line) = answers {
+                asked["answers_line"] = json!(line);
             }
         }
+        self.ask_voice(call_id, &asked, within)
     }
 
     fn unsay(&self, call_id: &str, goal: &str) {

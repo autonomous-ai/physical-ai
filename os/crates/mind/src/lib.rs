@@ -47,10 +47,6 @@ use tokio::sync::mpsc;
 pub const DECISION_TOPIC: &str = "mind/decision";
 /// Its message type, as the contract names it.
 pub const DECISION_TYPE: &str = "pai_msgs/MindDecision";
-/// The bus ask the voice will hand a line over by.
-pub const HEAR_SERVICE: &str = "mind/hear";
-/// Its type stem.
-pub const HEAR_TYPE: &str = "pai_msgs/MindHear";
 /// The kept world view.
 pub const WORLD_TOPIC: &str = "world/state";
 /// The model's name on the chat door, as the voice asks for it.
@@ -67,8 +63,8 @@ pub const THOUGHT_TOPIC: &str = pai_msgs::ThoughtStep::TOPIC;
 /// The most of the stream's awareness, in characters, the model is told.
 pub const MOST_AWARE_CHARS: usize = 650;
 
-/// A line as the handler takes it, from either door: from `mind/hear`'s ask
-/// (`pai_msgs::MindHearRequest`), or the chat door's one user message.
+/// A line as the handler takes it: heard and settled as said to the lamp ([`aloud`]), or the chat
+/// door's one user message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     /// The line's id, carried to its decision.
@@ -88,22 +84,6 @@ pub struct Line {
     pub care: bool,
     /// Its words are those speech to text had while it was being said.
     pub early: bool,
-}
-
-impl From<pai_msgs::MindHearRequest> for Line {
-    fn from(asked: pai_msgs::MindHearRequest) -> Self {
-        Self {
-            line: asked.line,
-            words: asked.words,
-            why: asked.called.why,
-            who: asked.who,
-            start_us: asked.start_us,
-            cut: asked.cut,
-            earlier: asked.earlier,
-            care: asked.care,
-            early: asked.early,
-        }
-    }
 }
 
 impl Line {
@@ -543,12 +523,16 @@ pub struct Mind {
     aloud: AtomicU64,
     /// One of those at a time.
     aloud_turn: tokio::sync::Mutex<()>,
-    /// The stream's lines with no answer heard yet.
+    /// The lines with no answer heard yet.
     waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
     /// How many lines are being answered, whoever says the words.
     answering: AtomicU64,
     /// The words the mind's own asks last gave the voice.
-    last_say: std::sync::Mutex<Option<aloud::Said>>,
+    last_say: std::sync::Mutex<Option<aloud::Asked>>,
+    /// The answer said last, if the person cut it or heard none of it.
+    last_cut: std::sync::Mutex<Option<pai_msgs::CutHeard>>,
+    /// A newer line came: what the older one's answer waits for ends.
+    turned: tokio::sync::Notify,
     /// The newest moment: an older one still running says nothing more.
     moments: AtomicU64,
     /// The newest line's turn whose words took back the answer before it ([`repair::takes_back`]:
@@ -877,6 +861,8 @@ impl Mind {
             waiting: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
             last_say: std::sync::Mutex::default(),
+            last_cut: std::sync::Mutex::default(),
+            turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
@@ -993,37 +979,19 @@ impl Mind {
     /// One line: the moment and memory read, the model asked with the acts it may ask, each
     /// clause sent to `out` as soon as it is whole, each act asked of its actor, the model asked
     /// once more to word what the acts came to, and the decision published and returned. A newer
-    /// line, from either door, stops this one at its next piece; a closed `out` stops it too.
+    /// line stops this one at its next piece; a closed `out` stops it too.
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
-        self.hear_marked(line, out, None).await
-    }
-
-    /// [`Self::hear`] for a caller that says when each phrase of the words begins: `marks` gets
-    /// where each marked one is ([`marks`]), before the words it stands before go out, and its move
-    /// or light waits for it. With none, a marked move or light goes as its words do.
-    pub async fn hear_marked(
-        &self,
-        mut line: Line,
-        out: mpsc::Sender<String>,
-        marks: Option<WordMarks>,
-    ) -> Heard {
-        // Someone's words, not a sound or a program's note: what still waits is answered with them.
-        let said = !line.is_note() && !line.words.trim().is_empty();
-        let mut along = said.then(|| self.take_along(&mut line));
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        let heard = self
-            .hear_as(turn, new_id("d"), line, out, marks, None)
-            .await;
-        if let Some(along) = &mut along {
-            along.answered = heard.decision.said || !heard.decision.acts.is_empty();
-        }
-        heard
+        self.turned.notify_waiters();
+        self.hear_as(turn, new_id("d"), line, out, None, None).await
     }
 
-    /// [`Self::hear_marked`] as the turn `turn`, with the decision's id given: who says the words by
-    /// their own ask ([`aloud`]) names it, and tells by `aloud` whether any of them was heard.
+    /// [`Self::hear`] as the turn `turn`, with the decision's id given: who says the words by their
+    /// own ask ([`aloud`]) names it, is told as they end, and tells whether any was heard. `marks`
+    /// gets where each marked phrase is ([`marks`]), before the words it stands before go out, and
+    /// its move or light waits for it. With none, a marked move or light goes as its words do.
     async fn hear_as(
         &self,
         turn: u64,
@@ -1031,7 +999,7 @@ impl Mind {
         line: Line,
         out: mpsc::Sender<String>,
         marks: Option<WordMarks>,
-        aloud: Option<tokio::sync::oneshot::Receiver<bool>>,
+        aloud: Option<aloud::Told>,
     ) -> Heard {
         let _answering = aloud::Counted::begin(&self.answering);
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
@@ -1132,12 +1100,16 @@ impl Mind {
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
         let by_ask = aloud.is_some();
-        if by_ask {
-            // No more words: who says them waits for that.
-            answer.out = mpsc::channel(1).0;
-        }
         let unheard = match aloud {
-            Some(heard) => !heard.await.unwrap_or(false),
+            Some(told) => {
+                let _ = told.written.send(aloud::Written {
+                    end: end_of(ended),
+                    limit: (ended == quiet::USAGE_LIMIT).then_some(answer.back_at),
+                });
+                // No more words: who says them waits for that.
+                answer.out = mpsc::channel(1).0;
+                !told.heard.await.unwrap_or(false)
+            }
             None => false,
         };
         let unsaid = unheard && answer.said;
@@ -2286,7 +2258,16 @@ struct Answer {
     telling: record::Telling,
 }
 
-/// Where an answer's marked phrases begin, for the door that gives the voice its words.
+/// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.
+fn end_of(ended: &str) -> pai_msgs::AnswerEnd {
+    match ended {
+        ended::WHOLE | quiet::NO_WORDS => pai_msgs::AnswerEnd::Whole,
+        quiet::CUT | quiet::SUPERSEDED => pai_msgs::AnswerEnd::Cut,
+        _ => pai_msgs::AnswerEnd::Failed,
+    }
+}
+
+/// Where an answer's marked phrases begin, for who gives the voice its words.
 pub type WordMarks = Arc<std::sync::Mutex<Vec<pai_msgs::WordMark>>>;
 
 /// The most a stopped answer waits for the rest of its model's round: what its words promised

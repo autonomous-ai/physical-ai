@@ -1,6 +1,6 @@
 //! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
-//! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
+//! default 127.0.0.1:18454) or as `call/verdict` settles it; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
 //! in `--own-keys` (`pai_mind::own`). Without settings it runs, and
 //! every line fails at once, saying so. It acts through the actors' asks; the settings it may
@@ -195,7 +195,7 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("listen on {}: {error}", args.listen))?;
     let login_callers = pai_mind::caller::login_callers(args.login_callers);
     eprintln!(
-        "pai-mind: the chat door on {}, mind/hear on the bus; {}",
+        "pai-mind: the chat door on {}, each line said to the lamp on the bus; {}",
         args.listen,
         if login_callers {
             "a caller in no service is taken too"
@@ -215,35 +215,23 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("mind/moment thread: {error}"))?;
     }
-    {
-        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
-        std::thread::Builder::new()
-            .name("mind-for-me".into())
-            .spawn(move || {
-                let stop = AtomicBool::new(false);
-                if let Err(error) = pai_mind::aloud::serve(&bus, mind, handle, &stop) {
-                    eprintln!("pai-mind: a line the stream took is not answered: {error}");
-                }
-            })
-            .map_err(|error| format!("call/verdict thread: {error}"))?;
-    }
     let hear = {
-        let (mind, handle) = (mind.clone(), runtime.handle().clone());
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
         std::thread::Builder::new()
             .name("mind-hear".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                bus_door::serve_hear(&asks, mind, handle, &stop)
+                pai_mind::aloud::serve(&bus, mind, handle, &stop)
             })
-            .map_err(|error| format!("mind/hear thread: {error}"))?
+            .map_err(|error| format!("call/verdict thread: {error}"))?
     };
     runtime.block_on(async {
         tokio::select! {
             served = http::serve(listener, mind, login_callers) => served.map_err(|error| format!("chat door: {error}")),
             ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
                 Ok(Ok(Ok(()))) => Ok(()),
-                Ok(Ok(Err(error))) => Err(format!("mind/hear: {error}")),
-                _ => Err("mind/hear stopped".to_owned()),
+                Ok(Ok(Err(error))) => Err(format!("call/verdict: {error}")),
+                _ => Err("call/verdict stopped".to_owned()),
             },
         }
     })

@@ -939,7 +939,7 @@ impl Mind {
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
             })
             .collect();
-        let said = crate::aloud::Said {
+        let said = crate::aloud::Asked {
             ask: call_id.clone(),
             at: Instant::now(),
             chars: text.chars().count(),
