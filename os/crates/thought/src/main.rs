@@ -665,8 +665,8 @@ fn run(args: Args) -> Result<(), String> {
             SOURCE,
         )
         .map_err(|error| format!("{}: {error}", pai_msgs::ThoughtAttends::TOPIC))?;
-    // Both of those, said back to the world (contract 0.152). They stay beside it until `pai-act` and
-    // `pai-attention` read `world/state`.
+    // Both of those, said back to the world (contract 0.152). They stay beside it until `pai-act`
+    // reads `world/state`, as `pai-attention` does.
     let mut back = bus
         .publisher_declared(
             pai_msgs::MindState::TOPIC,

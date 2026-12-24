@@ -4,11 +4,11 @@
 //! and once a second, and after each look of the eyes the head's aim on
 //! `body/gaze_command` (`docs/attention-focus.md`). It runs until SIGTERM or
 //! SIGINT, and then says that it stops on purpose.
-use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
+use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER, WorldIn};
 use pai_bus::{Bus, Message, Subscriber, kernel_boot_id, monotonic_us};
 use pai_msgs::{
-    ActRequest, Actor, Bodies, CallKind, CallVerdict, Diagnostic, Faces, FacesAged, HearingTurn,
-    Level, NameHeard, ThoughtAttends, TurnState, WorldState, WorldView,
+    ActRequest, Bodies, CallKind, CallVerdict, Diagnostic, Faces, FacesAged, HearingTurn, Level,
+    NameHeard, TurnState, WorldState, WorldView,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -154,10 +154,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     // A line as it begins (`hearing/turn`), before any word of it is known: who
     // says it is looked at, which shows them the lamp heard.
     let mut lines = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
+    // The lamp's one picture: whether a conversation is open, whether the lamp
+    // speaks, and what the stream attends to when nothing asks for its head.
     let mut world = bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)?;
-    // What the stream attends to when nothing asks for its head (contract 0.143).
-    let mut attends =
-        bus.subscribe_typed(ThoughtAttends::TOPIC, SUBSCRIBER, ThoughtAttends::TYPE)?;
     let mut out = bus.publisher_declared(Focus::TOPIC, &Focus::declaration(), PUBLISHER)?;
     // The head's aim: pai-body takes it from pai-attention.service as pai
     // (`pai_body::targets::GAZE`), within its 250 ms.
@@ -180,6 +179,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         diagnostics.stamp_monotonic_clock();
     }
     let mut attention = Attention::new();
+    let mut world_in = WorldIn::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut trouble_said = 0;
@@ -253,28 +253,10 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         any |= take(&mut world, &mut counts, |message| {
             match message.parse::<WorldView>() {
                 Ok(view) => {
-                    attention.conversation(view.state.conversation_open);
-                    attention.lamp_speaks(view.lamp.as_ref().is_some_and(|lamp| {
-                        lamp.doing
-                            .iter()
-                            .any(|act| act.who == Actor::Voice && act.what == "speaking")
-                    }));
+                    world_in.feed(&mut attention, &view, now());
                     true
                 }
                 Err(_) => false,
-            }
-        });
-        any |= take(&mut attends, &mut counts, |message| {
-            match message.parse::<ThoughtAttends>() {
-                Ok(said) if said.check().is_ok() => {
-                    // Both on the stream's own clock, so the age is right on
-                    // any other.
-                    let ago = |at: u64| message.header.at_us.saturating_sub(at);
-                    let chosen = ago(said.said_at_us.unwrap_or(said.since_us));
-                    attention.attends_aged(&said, said.seen_at_us.map(ago), Some(chosen), now());
-                    true
-                }
-                _ => false,
             }
         });
         let now_us = now();
