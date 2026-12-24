@@ -29,6 +29,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 | `attention/focus` | kept | `pai-attention` |
 | `body/gesture` | – | `pai-body` |
 | `body/hand` | – | `pai-body` |
+| `body/motors` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `consent/state` | – | `pai-voice` |
 | `controls/touch` | – | `pai-controls` |
@@ -80,7 +81,7 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-world`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `posture`, `reminder`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `thought-knock`, `thought-laugh`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `posture`, `reminder`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `thought-knock`, `thought-laugh`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

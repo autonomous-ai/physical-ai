@@ -215,6 +215,18 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("mind/moment thread: {error}"))?;
     }
+    {
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-for-me".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::aloud::serve(&bus, mind, handle, &stop) {
+                    eprintln!("pai-mind: a line the stream took is not answered: {error}");
+                }
+            })
+            .map_err(|error| format!("call/verdict thread: {error}"))?;
+    }
     let hear = {
         let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()

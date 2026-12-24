@@ -61,6 +61,8 @@ export declare const topics: {
   readonly body_limits: Topic<"body/limits", BodyLimits>;
   /** body/mood_command */
   readonly body_mood_command: Topic<"body/mood_command", unknown>;
+  /** How the body's motors are (contract 0.144), from `pai-body.service` alone (`BodyMotors::WRITERS`): `motors`, each with its joint's `name`, its own reading `temperature_c` and its `load` now (0 to 1… */
+  readonly body_motors: Topic<"body/motors", BodyMotors>;
   /** `accepted`, or not with a `why`. */
   readonly body_move_reply: Topic<"body/move/reply", BodyMoveReply>;
   /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`… */
@@ -581,6 +583,9 @@ export type BodyLease = { state: LeaseState; why?: string | null; since_us: numb
 /** What the body may do, joint by joint (`body/limits`): its bounds, the poses it keeps, and the caps on how it moves. */
 export type BodyLimits = { joints: Array<JointLimits>; speed: number; acceleration: number; force?: number | null; heat_stop: number; stands: boolean; app_reach?: boolean };
 
+/** How the body's motors are (`body/motors`, contract 0.144), written by `pai-body` alone, once a second: readings, and no word for them. */
+export type BodyMotors = { motors: Array<Motor>; folds_at_c: number };
+
 /** Taken, or refused with a short code. */
 export type BodyMoveReply = { accepted: boolean; why?: string | null };
 
@@ -1011,6 +1016,9 @@ export type ModelCall = { route: string; status: number; bytes_in: number; ms: n
 export type MoodBreath = { phase: number; pace: number };
 
 export type MoodState = { stamp: ClockStamp; session_id: string; awake: number; energy: number; warmth: number; asleep: boolean; attention?: AttentionTarget | null; familiarity: Familiarity; familiar?: FamiliarLevel | null; breath?: MoodBreath | null; felt?: Felt | null };
+
+/** One of the body's motors, as it reads itself. */
+export type Motor = { name: string; temperature_c: number; load: number };
 
 /** The styles of music the lamp has a dance for that the sound model can name (#12464, the PM's 23:49 on 23 Dec 2026, item 6). */
 export type MusicStyle = "classical" | "hip_hop" | "jazz" | "rock";

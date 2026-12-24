@@ -106,8 +106,8 @@ brain/turn cloud/model_calls gate/hold gate/senses gate/stop hearing/turn learn/
 mind/decision mind/moment/reply mind/moment/request
 robot/outcome skills/changed skills/impulses skills/run/reply skills/run/request
 tasks/approvals thought/now world/events
-act/ask/reply act/ask/request act/now act/turns body/lease body/now memory/forgot_one memory/pages
-voice/now voice/phrase voice/stt
+act/ask/reply act/ask/request act/now act/turns body/lease body/motors body/now memory/forgot_one
+memory/pages voice/now voice/phrase voice/stt
 """.split())
 
 # Publishing on these grants or takes away what the robot may see and hear.

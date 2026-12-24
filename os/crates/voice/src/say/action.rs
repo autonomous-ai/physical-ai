@@ -215,6 +215,15 @@ fn marks(body: &mut Value) -> Option<Box<[pai_msgs::WordMark]>> {
     Some(read.collect())
 }
 
+/// The `answers_line` taken out of a goal's `body`: the heard line its words
+/// answer (contract 0.146). One that is no id is left out, as a mark is.
+fn answers_line(body: &mut Value) -> Option<Box<str>> {
+    match body.as_object_mut()?.remove("answers_line")? {
+        Value::String(line) if pai_msgs::is_id(&line) => Some(line.into()),
+        _ => None,
+    }
+}
+
 impl Lines {
     /// Take `goal` or refuse it, with `held` the says taken and not ended;
     /// a Brain v3 ask refused for a claim held above it, or for what `gate`
@@ -239,9 +248,9 @@ impl Lines {
             .ok_or("not allowed")
             .and_then(|unit| {
                 let (mut body, cause, claim) = ask::split(&goal.body)?;
-                let marks = marks(&mut body);
+                let (marks, answers) = (marks(&mut body), answers_line(&mut body));
                 let mut request = line(&body, unit)?;
-                request.line.marks = marks;
+                (request.line.marks, request.line.answers) = (marks, answers);
                 let ask = Ask::admit(&goal.call_id, cause, claim, unit, read_at_us)?;
                 // Brain v3: the lamp's own say is not taken while the gate
                 // holds its speech (`gate`). Read here, on the action's own

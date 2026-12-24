@@ -5527,6 +5527,9 @@ thread_local! {
     /// scenario clock, the pass after its top is held this many
     /// microseconds with nothing read, as a page fault in running code is.
     static TEST_STALL_IN_PASS: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) };
+    /// The same, held after the pass has looked for a gap: only the line's
+    /// own check, further down the same pass, can still see it.
+    static TEST_STALL_PAST_THE_GAP: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
     /// A loop test's `PAI_MISHEARD_HUM=on` (#828), as `TEST_FULL_LOOK`.
     static TEST_MISHEARD_HUM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's `PAI_HOLDING_ANSWER=on`, without changing process-wide flags.
@@ -8440,8 +8443,13 @@ fn conversation_with_gate_inner(
                     }
                 }
                 // A sound with no words so far is still heard, and the answer
-                // to the line before it can be said: the sound ends here.
-                ProviderOutput::AnswerReady { request, ready } => {
+                // to the line before it can be said: the sound ends here, unless
+                // someone spoke in it after what was listened to.
+                ProviderOutput::AnswerReady {
+                    request,
+                    ready,
+                    listened_us,
+                } => {
                     if let Some(current) = reply
                         .as_ref()
                         .filter(|current| current.owner.turn() == request)
@@ -8451,10 +8459,9 @@ fn conversation_with_gate_inner(
                         if !ready && answer_ready == Some(request) {
                             detector.begin_held();
                         }
-                        answer_ready = ready.then_some(request);
-                        if ready && !current.local_input_ended {
-                            detector.answer_ready();
-                        }
+                        let ends = ready
+                            && (current.local_input_ended || detector.answer_ready(listened_us));
+                        answer_ready = ends.then_some(request);
                     }
                 }
                 ProviderOutput::RequestedAudio {
@@ -9192,16 +9199,28 @@ fn conversation_with_gate_inner(
             rig.publish(snapshot)?;
             return Ok(());
         }
-        if let Some(capture) = capture_lineage
-            && let Some(rejection) = admission.maintain(
-                AdmissionContext {
-                    capture,
-                    authority: owner.snapshot(now())?,
-                },
-                monotonic_us(),
-            )?
-        {
-            record_input_rejection(trace, rejection)?;
+        #[cfg(test)]
+        if let Some(stall) = TEST_STALL_PAST_THE_GAP.with(std::cell::Cell::take) {
+            assert!(admission.owns_stream(), "somebody's line is in hand");
+            crate::scenario_clock::elapse_in_pass(stall)?;
+        }
+        if let Some(capture) = capture_lineage {
+            let context = AdmissionContext {
+                capture,
+                authority: owner.snapshot(now())?,
+            };
+            let at_us = monotonic_us();
+            // Held up since this pass looked for a gap: the line in hand is
+            // cut by it on the next pass, as by any other. Checked here, its
+            // lapsed lease ended the voice (the lamp, 24 Dec 16:44).
+            if admission.cut_by_a_gap(context, at_us) {
+                gap_cut_utterance = true;
+                gap_cancelled = false;
+                capture_gap.cut = true;
+            }
+            if !gap_cut_utterance && let Some(rejection) = admission.maintain(context, at_us)? {
+                record_input_rejection(trace, rejection)?;
+            }
         }
         if permitted && !capture_requested {
             rig.capture.channels.control.send(Control::StartCapture)?;
@@ -9578,6 +9597,12 @@ fn conversation_with_gate_inner(
                 early.keep_current(reply.as_ref().map(|current| current.owner.turn()));
             }
             let observed_at_us = monotonic_us();
+            // Fresh when it was taken and too old by now, held up in
+            // between: dropped as part of the gap, as one that came so.
+            if observed_at_us.saturating_sub(observation.captured_at_us) >= INPUT_LEASE_US {
+                capture_gap.dropped += 1;
+                continue;
+            }
             // A yield's start may reach back over what was heard with echo
             // evidence, by each block's own score (#828).
             if yielded {
@@ -15059,14 +15084,7 @@ fn play_exact_line(
 /// sound has none.
 fn tell_line(bus: Option<&mut crate::bus_out::BusOut>, ticket: &crate::say::Ticket) {
     if let (Some(bus), Some(line)) = (bus, ticket.spoken_line()) {
-        bus.line_played(
-            &line.text,
-            line.by,
-            line.source,
-            line.app.as_deref(),
-            line.ask.as_deref(),
-            monotonic_us(),
-        );
+        bus.line_played(line, monotonic_us());
     }
 }
 

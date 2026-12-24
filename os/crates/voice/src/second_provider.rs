@@ -11836,7 +11836,7 @@ async fn spoken(
     };
     // An answer older than this line, asked while it is open.
     let mut answer_waits = false;
-    let mut told_ready = false;
+    let mut told_ready = None;
     let (tell_wordless, wordless) = tokio::sync::watch::channel(false);
     let ahead = async {
         if settles_here {
@@ -11855,16 +11855,24 @@ async fn spoken(
     loop {
         // It is said over this sound, which has none of its own words: the
         // coordinator ends the sound, and the answer is said in its place.
-        if answer_waits && !told_ready && words_heard.none_so_far() {
-            told_ready = true;
-            kept_round::answer_ready(&shared, request);
-            eprintln!(
-                "pai-voice second: request {request}: a sound with no words so far, and an older line's answer is ready: it is said now"
-            );
+        // Speech to text listens behind the person, so it is told how far:
+        // while they speak on, the sound goes on, and it is told again.
+        if answer_waits
+            && let Some(listened_us) = words_heard.none_through()
+            && told_ready.is_none_or(|told| listened_us > told)
+        {
+            if told_ready.is_none() {
+                kept_round::answer_ready(&shared, request);
+                eprintln!(
+                    "pai-voice second: request {request}: a sound with no words so far, and an older line's answer is ready: it is said once all its speech is listened to"
+                );
+            }
+            told_ready = Some(listened_us);
             shared
                 .emit(ProviderOutput::AnswerReady {
                     request,
                     ready: true,
+                    listened_us,
                 })
                 .await;
         }
@@ -11900,7 +11908,9 @@ async fn spoken(
             part = heard.recv() => match part {
                 None => break,
                 Some(LinePart::Sound(samples, fresh, read_completed_at_us)) => {
-                    if !fresh {
+                    if fresh {
+                        words_heard.sent(samples.len(), read_completed_at_us);
+                    } else {
                         words_heard.carried(samples.len());
                     }
                     turn.captured |= fresh && !samples.is_empty();
@@ -12069,6 +12079,7 @@ async fn spoken(
             };
             let on_the_way = crate::unfinished_words::without_fillers(&on_the_way);
             if !on_the_way.trim().is_empty() {
+                crate::hearing::early(request);
                 eprintln!(
                     "pai-voice second: request {request}: its final words came back empty; its {} words on the way are told as its own",
                     on_the_way.split_whitespace().count()
@@ -12078,11 +12089,14 @@ async fn spoken(
         }
         finished => finished,
     };
-    if told_ready && !finished.as_ref().is_ok_and(|words| words.trim().is_empty()) {
+    if let Some(listened_us) = told_ready
+        && !finished.as_ref().is_ok_and(|words| words.trim().is_empty())
+    {
         shared
             .emit(ProviderOutput::AnswerReady {
                 request,
                 ready: false,
+                listened_us,
             })
             .await;
     }
@@ -14643,12 +14657,14 @@ async fn spoken(
     }
     if let Some(words) = agent_words {
         // A Parakeet line answered was called: Nova reads it again, whole, before it is.
-        let words = match keep_sound {
-            true => reread(&shared, request, &kept_sound, kept_from_us)
-                .await
-                .unwrap_or(words),
-            false => words,
+        let again = match keep_sound {
+            true => reread(&shared, request, &kept_sound, kept_from_us).await,
+            false => None,
         };
+        if again.is_some() {
+            crate::hearing::read_whole(request);
+        }
+        let words = again.unwrap_or(words);
         // Words of self-harm in either reading.
         let harm = care_caught || harm_said(&shared, &words);
         // And the lines called before it that were never asked, beside it
@@ -17398,6 +17414,9 @@ async fn next_said(said: &mut Option<mpsc::UnboundedReceiver<String>>) -> Option
 struct OwnWords {
     /// The sound sent again at its beginning, in samples.
     carried: usize,
+    /// Its own sound sent so far: where each piece ends, in samples from its
+    /// beginning, and when that was read from the microphone.
+    sent: Vec<(usize, u64)>,
     /// How far speech to text has listened, in seconds.
     through: Option<f64>,
     /// Whether a word began in its own sound.
@@ -17409,6 +17428,11 @@ struct OwnWords {
 impl OwnWords {
     fn carried(&mut self, samples: usize) {
         self.carried += samples;
+    }
+
+    fn sent(&mut self, samples: usize, read_us: u64) {
+        let before = self.sent.last().map_or(0, |(end, _)| *end);
+        self.sent.push((before + samples, read_us));
     }
 
     fn own_from(&self) -> f64 {
@@ -17432,6 +17456,19 @@ impl OwnWords {
             && self
                 .through
                 .is_some_and(|through| through > self.own_from())
+    }
+
+    /// With no word so far in its own sound, when the newest of it that was
+    /// listened to was read: of what came after, nothing is known yet.
+    fn none_through(&self) -> Option<u64> {
+        if !self.none_so_far() {
+            return None;
+        }
+        let through = (self.through? * f64::from(pai_audio::CAPTURE_RATE)).round() as usize;
+        let own = through.saturating_sub(self.carried);
+        let whole = self.sent.partition_point(|(end, _)| *end <= own);
+        let (_, read_us) = self.sent.get(whole.checked_sub(1)?)?;
+        Some(*read_us)
     }
 
     /// Every word heard in it is of the sound sent again.
