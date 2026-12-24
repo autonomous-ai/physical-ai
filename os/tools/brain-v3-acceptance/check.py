@@ -424,16 +424,17 @@ HAPPENED_WITHIN_US = 2_000_000
 
 
 def happened_once(messages, report):
-    """The one list of what happened (`world/happened`, contract 0.145): every line heard, every line the lamp said and every act's
+    """The one list of what happened (`world/state`'s `happened`; `world/happened` in contract 0.145): every line heard, every line the lamp said and every act's
     end is on it once, with the words it had, and an entry keeps its number and what it says."""
-    lists = on(messages, "world/happened")
+    lists = [(m, m.payload) for m in on(messages, "world/happened")]
+    lists += [(m, m.payload["happened"]) for m in on(messages, "world/state") if m.payload.get("happened")]
     if not lists:
         return
     told, changed, unordered = {}, set(), []
-    for m in lists:
-        entries = m.payload.get("entries") or []
+    for m, listed in lists:
+        entries = listed.get("entries") or []
         numbers = [e.get("n", 0) for e in entries]
-        if numbers != sorted(set(numbers)) or (numbers and m.payload.get("n", 0) < numbers[-1]):
+        if numbers != sorted(set(numbers)) or (numbers and listed.get("n", 0) < numbers[-1]):
             unordered.append(m)
         for e in entries:
             if told.setdefault(e.get("n"), e) != e:
@@ -442,7 +443,7 @@ def happened_once(messages, report):
                  if not unordered and not changed else f"{len(unordered)} list(s) out of order, {len(changed)} entries changed after they were told")
     def of(kind, part):
         return [(e.get("ref"), e[part]) for e in told.values() if e.get("kind") == kind and e.get(part)]
-    began, until = lists[0].at_us, max(m.at_us for m in lists) - HAPPENED_WITHIN_US
+    began, until = lists[0][0].at_us, max(m.at_us for m, _ in lists) - HAPPENED_WITHIN_US
     came = lambda topic: [m for m in on(messages, topic) if began <= m.at_us <= until]
     wrong = []
     heard = of("heard", "heard")
