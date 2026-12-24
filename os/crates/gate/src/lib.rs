@@ -162,15 +162,13 @@ impl Gate {
     /// One that is `unsure` (contract 0.67) may be a stop: kept for
     /// [`Self::hold`] until a verdict on its line says what it was.
     ///
-    /// A `settled` one (contract 0.114) repeats what was said before it: a
-    /// stop heard before its line had an id would be a second stop by it.
+    /// A `settled` stop (contract 0.114) repeats one said before it, which may
+    /// have had no line's id yet: it is no second stop.
     pub fn verdict(&mut self, verdict: &CallVerdict, now_us: u64) -> Option<GateStop> {
-        if verdict.settled {
-            return None;
-        }
         self.unsure(verdict, now_us);
         self.called(verdict, now_us);
         if verdict.kind != Some(CallKind::Stop)
+            || verdict.settled
             || now_us.saturating_sub(verdict.at_us) >= GateStop::FRESH.as_micros() as u64
             || self.stopped_line.as_deref() == Some(said_id(verdict).as_str())
         {
@@ -191,6 +189,8 @@ impl Gate {
             && fresh
             && verdict.called.open
             && !verdict.unsure
+            // A settled one may repeat a call from before the stop.
+            && !verdict.settled
             && matches!(verdict.kind, None | Some(CallKind::Start))
             && verdict.at_us > stop.at_us
         {

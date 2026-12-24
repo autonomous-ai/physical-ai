@@ -162,6 +162,8 @@ struct Line {
     /// verdict is said, once.
     heard: bool,
     settled: bool,
+    /// It was said, early, that only the stream can still call it.
+    waits: bool,
     /// Its name was said on a verdict (`kind` `start`).
     named: bool,
 }
@@ -253,6 +255,7 @@ impl Call {
             called: None,
             heard: false,
             settled: false,
+            waits: false,
             named: false,
         });
         while self.lines.len() > LINES_KEPT {
@@ -639,6 +642,12 @@ impl Call {
             }
             let start_us = line.start_us;
             let Some((called, score)) = self.judge(line, now_us) else {
+                // Its words are read and only the stream can still call it:
+                // said once, so the voice lets the turn go meanwhile.
+                if line.heard && !line.waits {
+                    self.lines[index].waits = true;
+                    verdicts.push(verdict_on(&self.lines[index], false, now_us));
+                }
                 continue;
             };
             let a_call = matches!(

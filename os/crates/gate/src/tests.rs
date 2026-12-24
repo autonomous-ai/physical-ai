@@ -792,10 +792,22 @@ fn a_press_on_a_lamp_asleep_or_muted_wakes_it_and_stops_nothing() {
 /// an id: no second stop.
 #[test]
 fn a_settled_verdict_is_no_second_stop() {
-    let mut gate = Gate::new();
+    let mut gate = read_unmuted();
     let mut said = judged("", Some(CallKind::Stop), 5_000_000);
     assert!(gate.verdict(&said, 5_000_000).is_some());
     said.line = "l-1".into();
     said.settled = true;
     assert_eq!(gate.verdict(&said, 5_500_000), None);
+    // Nor does the settled word on a line called before the stop end its hold.
+    let mut before = judged("l-0", Some(CallKind::Start), 6_000_000);
+    before.called = Called {
+        open: true,
+        why: Some(CalledWhy::Name),
+    };
+    before.settled = true;
+    gate.verdict(&before, 6_000_000);
+    assert_eq!(
+        held(&gate, 60 * S),
+        (vec!["all".to_owned()], Some("stop".to_owned()))
+    );
 }

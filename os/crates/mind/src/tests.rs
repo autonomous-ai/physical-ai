@@ -3161,8 +3161,6 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         read_back: false,
         heard: false,
         stopped: None,
-        over: false,
-        before: None,
         text: String::new(),
         back_at: None,
         marks: marks::Marks::default(),
