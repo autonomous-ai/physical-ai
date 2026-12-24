@@ -55,6 +55,8 @@ pub struct Telling {
     decision: String,
     words: String,
     began: Instant,
+    /// The same on the lamp's one clock, as a forget is told.
+    began_us: u64,
     /// The person cut it, by the voice's outcome or its next line.
     cut: bool,
     /// How many of its characters were heard, spaces left out, once the voice said.
@@ -81,10 +83,18 @@ impl Held {
                     decision: decision.to_owned(),
                     words: text.to_owned(),
                     began: Instant::now(),
+                    began_us: crate::clock::now_us(),
                     cut: false,
                     heard: None,
                 });
             }
+        }
+    }
+
+    /// An answer begun before a forget at `forgot_us` may have what was forgotten in it.
+    pub fn forget(&self, forgot_us: u64) {
+        if let Ok(mut telling) = self.telling.lock() {
+            telling.take_if(|told| told.began_us <= forgot_us);
         }
     }
 

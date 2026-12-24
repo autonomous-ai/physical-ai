@@ -218,15 +218,25 @@ struct SaidLately {
     heard: Option<pai_bus::Subscriber>,
     /// The newest [`crate::LINES_KEPT`] of those with words: when, its id, and its words.
     heard_kept: VecDeque<(u64, String, String)>,
-    /// Memory's forgets of one thing (contract 0.108): what it was isn't said, so every line heard
-    /// is let go. What the lamp said stays: the talk goes on.
+    /// When each of the newest lines was first told, by its id, with words or without.
+    heard_at: VecDeque<(String, u64)>,
+    /// Memory's forgets of one thing (contract 0.108): what it was isn't said, so all that was said
+    /// before it is let go, as when everything is forgotten.
     forgets_one: Option<pai_bus::Subscriber>,
-    /// The newest forget of either kind.
-    heard_forgot_us: u64,
     forgets: Option<pai_bus::Subscriber>,
-    kept: VecDeque<(u64, String, bool)>,
-    /// When the newest forget came: 0 before any.
+    kept: VecDeque<Kept>,
+    /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
+}
+
+/// A line of the lamp's, as `voice/line` told it.
+struct Kept {
+    at_us: u64,
+    /// When the line it answers was heard, or `at_us`: the answer to "forget the party" is told
+    /// after the forget, and it may name the party.
+    of_us: u64,
+    text: String,
+    cut: bool,
 }
 
 impl SaidLately {
@@ -246,8 +256,8 @@ impl SaidLately {
                     .ok()
             }),
             heard_kept: VecDeque::new(),
+            heard_at: VecDeque::new(),
             forgets_one,
-            heard_forgot_us: 0,
             forgets,
             kept: VecDeque::new(),
             forgot_us: 0,
@@ -260,28 +270,42 @@ impl SaidLately {
             lines,
             heard,
             heard_kept,
+            heard_at,
             forgets_one,
-            heard_forgot_us,
             forgets,
             kept,
             forgot_us,
         } = self;
+        // The lines heard first, so an answer finds the one it is for.
+        if let Some(heard) = heard {
+            while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
+                if let Ok(line) = message.parse::<pai_msgs::HearingLine>()
+                    && line.check().is_ok()
+                {
+                    let at_us = message.header.at_us;
+                    if !heard_at.iter().any(|(id, _)| *id == line.line) {
+                        heard_at.push_back((line.line.clone(), at_us));
+                    }
+                    if let Some(words) = line.words {
+                        heard_kept.push_back((at_us, line.line, words));
+                    }
+                }
+            }
+        }
         if let Some(lines) = lines {
             while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
                 if let Ok(line) = message.parse::<pai_msgs::SaidLine>()
                     && !line.text.trim().is_empty()
                 {
-                    kept.push_back((message.header.at_us, line.text.trim().to_owned(), line.cut));
-                }
-            }
-        }
-        if let Some(heard) = heard {
-            while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
-                if let Ok(line) = message.parse::<pai_msgs::HearingLine>()
-                    && line.check().is_ok()
-                    && let Some(words) = line.words
-                {
-                    heard_kept.push_back((message.header.at_us, line.line, words));
+                    let at_us = message.header.at_us;
+                    let answers = line.answers.as_ref();
+                    let of = answers.and_then(|id| heard_at.iter().find(|(line, _)| line == id));
+                    kept.push_back(Kept {
+                        at_us,
+                        of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
+                        text: line.text.trim().to_owned(),
+                        cut: line.cut,
+                    });
                 }
             }
         }
@@ -293,13 +317,15 @@ impl SaidLately {
         }
         if let Some(forgets) = forgets_one {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
-                *heard_forgot_us = message.header.at_us.max(*heard_forgot_us);
+                *forgot_us = message.header.at_us.max(*forgot_us);
             }
         }
-        *heard_forgot_us = (*heard_forgot_us).max(*forgot_us);
         // Each time, as a line said before a forget may be read after it.
-        kept.retain(|(at_us, _, _)| *at_us > *forgot_us);
-        heard_kept.retain(|(at_us, _, _)| *at_us > *heard_forgot_us);
+        kept.retain(|line| line.of_us > *forgot_us);
+        heard_kept.retain(|(at_us, _, _)| *at_us > *forgot_us);
+        while heard_at.len() > crate::LINES_KEPT {
+            heard_at.pop_front();
+        }
         while heard_kept.len() > crate::LINES_KEPT {
             heard_kept.pop_front();
         }
@@ -702,13 +728,13 @@ impl Senses for BusSenses {
         let kept = &mut said.kept;
         let now_us = crate::clock::now_us();
         let keeps = crate::OWN_KEEPS.as_micros() as u64;
-        kept.retain(|(at_us, _, _)| now_us.saturating_sub(*at_us) < keeps);
+        kept.retain(|line| now_us.saturating_sub(line.at_us) < keeps);
         kept.iter()
-            .map(|(at_us, text, cut)| crate::Own {
-                ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+            .map(|line| crate::Own {
+                ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
                 theirs: false,
-                text: text.clone(),
-                cut: *cut,
+                text: line.text.clone(),
+                cut: line.cut,
             })
             .collect()
     }
@@ -724,10 +750,6 @@ impl Senses for BusSenses {
 
     fn forgot_us(&self) -> u64 {
         self.said.lock().map_or(0, |said| said.forgot_us)
-    }
-
-    fn any_forgot_us(&self) -> u64 {
-        self.said.lock().map_or(0, |said| said.heard_forgot_us)
     }
 
     fn aware(&self) -> Option<String> {
@@ -751,9 +773,14 @@ impl Senses for BusSenses {
         // process's clock, as the stream stamps it: the host's on a lamp, the scene's on the
         // virtual lamp, where the host's told every step as 25 s old (24 Dec).
         let now = crate::clock::now_us();
+        // One from before a forget may have what was forgotten in mind.
+        let forgot_us = self.said.lock().map_or(0, |mut said| {
+            said.read();
+            said.forgot_us
+        });
         newest
             .as_ref()
-            .filter(|step| fresh(step.at_us, now))
+            .filter(|step| step.at_us > forgot_us && fresh(step.at_us, now))
             .and_then(|step| crate::awareness(step, now))
     }
 

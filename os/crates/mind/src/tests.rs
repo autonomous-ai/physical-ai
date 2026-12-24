@@ -463,10 +463,10 @@ async fn an_answer_is_in_the_days_record_from_the_ask_to_the_words() {
     }
 }
 
-/// Once one thing is forgotten the talk goes on, so the talker still knows the lamp's own lines from
-/// before, which may name it. Its answers keep their ids in the record and none of their words.
+/// After a forget the talker is told nothing said before it, so the next answer's words are in the
+/// record again, and the model never has the earlier ones.
 #[tokio::test]
-async fn an_answer_told_of_what_was_said_before_a_forget_leaves_no_words() {
+async fn after_a_forget_nothing_said_before_it_is_told_and_the_record_has_words_again() {
     let model = Scripted::new(vec![
         Turn::says(&["The recheck party is at six."]),
         Turn::says(&["Which party?"]),
@@ -481,22 +481,17 @@ async fn an_answer_told_of_what_was_said_before_a_forget_leaves_no_words() {
     let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
     mind.recording(record);
     hear(&mind, line("l-1", "When is the party?")).await;
-    let told: Vec<_> = rows.try_iter().collect();
-    assert_eq!(told.len(), 4);
-    assert!(told.iter().all(|row| row.withheld.is_none()));
+    assert_eq!(rows.try_iter().count(), 4);
 
     senses.0.store(clock::now_us(), Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(2)).await;
     hear(&mind, line("l-2", "What did you say?")).await;
     let told: Vec<_> = rows.try_iter().collect();
     assert_eq!(told.len(), 4);
-    for row in told {
-        assert_eq!(
-            row.withheld,
-            Some(pai_msgs::memory_record::Withheld::Forgot)
-        );
-        assert!(row.words.is_empty() && row.parts.is_empty());
-        assert_eq!(row.facts["cause_id"], "l-2");
-    }
+    assert!(told.iter().all(|row| row.withheld.is_none()));
+    let asked = json!(told[1].words).to_string();
+    assert!(asked.contains("What did you say?"), "{asked}");
+    assert!(!asked.contains("party"), "{asked}");
 }
 
 /// A program's note (an app's `voice/say` to be worded, a hello, a task's news) is answered but
@@ -7449,11 +7444,12 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     }
 }
 
-/// "Forget about the party" lets go of every line heard in the room, and not of what the lamp said.
+/// "Forget about the party" lets go of every line heard in the room and all the lamp said, its answer
+/// to that very line too, though the voice tells it after the forget.
 /// A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
 #[cfg(not(target_os = "linux"))]
 #[test]
-fn a_forget_of_one_thing_lets_the_lines_heard_go_and_the_talk_goes_on() {
+fn a_forget_of_one_thing_lets_go_of_all_said_before_it() {
     use pai_msgs::{HearingLine, MemoryForgotOne, SaidLine};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -7482,11 +7478,20 @@ fn a_forget_of_one_thing_lets_the_lines_heard_go_and_the_talk_goes_on() {
         .publish_json(crate::clock::now_us(), &MemoryForgotOne {})
         .unwrap();
     assert_eq!(senses.heard_words("h-1.2-3"), None);
-    assert_eq!(senses.own_lines().len(), 1);
-    assert_eq!(senses.forgot_us(), 0);
+    assert_eq!(senses.own_lines(), []);
+    assert!(senses.forgot_us() > 0);
     std::thread::sleep(Duration::from_millis(2));
     hears("h-1.2-4");
     assert!(senses.heard_words("h-1.2-4").is_some());
+    for (answers, text) in [
+        ("h-1.2-3", "I've forgotten the party."),
+        ("h-1.2-4", "Friday it is."),
+    ] {
+        let line = json!({"text": text, "by": "lamp", "source": "reply", "answers": answers});
+        said.publish_json(crate::clock::now_us(), &line).unwrap();
+    }
+    let told: Vec<String> = senses.own_lines().into_iter().map(|own| own.text).collect();
+    assert_eq!(told, ["Friday it is."]);
 }
 
 #[test]
