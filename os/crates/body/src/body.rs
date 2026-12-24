@@ -7467,6 +7467,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Where the eyes have it look, yaw and pitch in counts, and for how
     // many steps no joint has been asked to move.
     let mut gaze = looking.map(Gaze::new);
+    let mut face_target = crate::gaze::FaceTarget::default();
     let mut look = [0.0f32; 2];
     // The lease holder's look as last taken, to wake the head only when it
     // changes (the Reviewer-lead's P2 on #4023).
@@ -7816,6 +7817,24 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     by: None,
                 },
             );
+        }
+        face_target.observe(now, asked_now.seen, looking, look);
+        if asked_now
+            .gesture
+            .is_some_and(|clip| std::ptr::eq(clip, clips::face_look([0.; 2])))
+        {
+            asked_now.gesture = looking
+                .and_then(|lens| face_target.turn(now, lens, look))
+                .map(clips::face_look);
+            if asked_now.gesture.is_none() {
+                gesture_fates.push_told(
+                    ("look_at_face", "dropped: no face in view"),
+                    Told {
+                        source: asked_source.take(),
+                        by: None,
+                    },
+                );
+            }
         }
         test_misses = test_misses.max(asked_now.missed_by_test);
         // About to be let go at rest, or let go: Expression's breath and
@@ -12168,6 +12187,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // An ease back the slump cut short ends with it, or it would
             // replay the old gesture's offsets on the lamp just taken up.
             (easing_out, yielding, gesture_moved) = (None, false, [0.0; 5]);
+            face_target = crate::gaze::FaceTarget::default();
             (gaze, look, faces_running) = (looking.map(Gaze::new), [0.0; 2], 0);
             (heard, awake_until) = (None, None);
             started = bus.runtime.now();

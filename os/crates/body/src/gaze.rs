@@ -29,6 +29,58 @@ pub struct Seen {
     pub face: Option<Sight>,
 }
 
+/// A single turn to the face the eyes selected, measured from the
+/// direction at capture. Both the lease and the claimed move use it.
+pub(crate) fn face_target(head: [f32; 2], turn: [f32; 2], x: f32, y: f32) -> [f32; 2] {
+    [
+        head[0] + turn[0] * x.clamp(-1., 1.),
+        head[1] + turn[1] * y.clamp(-1., 1.),
+    ]
+}
+
+#[derive(Default)]
+pub(crate) struct FaceTarget {
+    last: Option<(std::time::Duration, [f32; 2])>,
+    previous: Option<[f32; 2]>,
+}
+
+impl FaceTarget {
+    pub fn observe(
+        &mut self,
+        now: std::time::Duration,
+        seen: Option<Seen>,
+        looking: Option<Looking>,
+        head: [f32; 2],
+    ) {
+        let still = self
+            .previous
+            .replace(head)
+            .is_none_or(|old| (0..2).all(|i| (head[i] - old[i]).abs() < 1.));
+        let Some(seen) = seen else { return };
+        self.last = match (seen.face, looking) {
+            (Some(face), Some(lens)) if still && face.x.is_finite() && face.y.is_finite() => {
+                Some((now, face_target(head, lens.turn, face.x, face.y)))
+            }
+            _ => None,
+        };
+    }
+
+    pub fn turn(
+        &self,
+        now: std::time::Duration,
+        lens: Looking,
+        head: [f32; 2],
+    ) -> Option<[f32; 2]> {
+        let (at, target) = self.last?;
+        (now.saturating_sub(at) <= crate::lease::FACE_IN_VIEW).then(|| {
+            std::array::from_fn(|i| {
+                let reach = lens.reach[i];
+                target[i].clamp(-reach, reach) - head[i]
+            })
+        })
+    }
+}
+
 /// How this lamp's joints move its camera's picture, and how far the gaze
 /// may take them.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]

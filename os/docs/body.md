@@ -4758,6 +4758,23 @@ validation is claimed yet.
 
 When the bus is on, `body/move` accepts a named clip alongside the existing
 socket. The [contract](brain-v3-contract.md) defines the request and reply.
+The seven contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down` and `look_at_face`. A claimed look takes precedence over a
+recording of the same name. A directional look turns the base up to 60 counts or pitches
+the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
+at nominal pace. The claimed `look_up` is separate from the idle shift.
+The socket's list of gestures is unchanged.
+
+For `look_at_face`, Body uses the face already selected by the gaze feed,
+with the same camera calibration and six-second sight limit as the lease.
+An explicit empty sight clears it immediately. Without a usable sight or
+calibration the claim ends once as `dropped` with reason `no_face`. Body
+never searches. It samples the direction once, rounds to 20-count steps
+within 240 counts of yaw and 200 of pitch, and checks the resulting clip
+like any other move. It turns for 0.6 s, holds for 0.4 s and returns for
+0.6 s at nominal pace. Completion means the move played through, without
+a guarantee of eye contact.
+
 Body checks the caller's unit, the boot clock and a deadline at most 30 seconds
 away. Skills may ask up to `skill`. Mind may ask up to `conversation`, or
 `person` with a cause. A stronger claim wins and a tie leaves the holder in
