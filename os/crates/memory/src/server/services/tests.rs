@@ -1030,7 +1030,7 @@ fn a_note_from_the_action_layer_is_on_its_page() {
 /// any more is told as gone, with nothing written (contract 0.130).
 #[test]
 fn a_note_in_place_of_a_line_says_when_the_line_is_gone() {
-    let root = PathBuf::from(format!("/tmp/lmp{}", std::process::id()));
+    let root = PathBuf::from(format!("/tmp/lm-gone-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
     let scratch = Scratch(root);
