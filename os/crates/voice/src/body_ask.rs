@@ -3,7 +3,7 @@
 //! what it needs a person to do ([`pai_body::ask::asks`]); a body that runs
 //! but will not stand says so too, on every report of that run (#6834). The voice
 //! says that line once when the body first lets go, and again only when the
-//! lamp's name is heard (`name/heard`, at the called note's score), at most
+//! lamp is called by name (`call/verdict`'s `start`, `pai-call`'s word), at most
 //! once in [`AGAIN_AFTER_US`] (two minutes: a lamp named in a meeting
 //! does not repeat its plea at each mention): never for each report, and
 //! never for another part's diagnostic. An ask that changes within one
@@ -25,7 +25,7 @@
 //! Requires `PAI_SAY=on` and `PAI_BUS=on`.
 use crate::say::{Answer, OwnAsks};
 use pai_bus::Bus;
-use pai_msgs::{Diagnostic, NameHeard};
+use pai_msgs::{CallKind, CallVerdict, Diagnostic};
 use std::{
     sync::atomic::{AtomicU64, Ordering},
     thread,
@@ -55,7 +55,7 @@ const _: () = assert!(AGAIN_AFTER_US > EXPIRES_MS * 1_000);
 pub const GONE_AFTER_US: u64 = 10_000_000;
 /// The bus's name for this reader.
 const SUBSCRIBER: &str = "voice_body_ask";
-/// The longest a read of `diagnostics` waits before `name/heard` is read.
+/// The longest a read of `diagnostics` waits before `call/verdict` is read.
 const READ_WITHIN: Duration = Duration::from_millis(100);
 
 /// One episode of the body asking.
@@ -101,7 +101,7 @@ impl BodyAsk {
         line
     }
 
-    /// The lamp's name heard at `now_us`: the ask to say again, if the body
+    /// The lamp called by name at `now_us`: the ask to say again, if the body
     /// is asking and it was not said in the last [`AGAIN_AFTER_US`].
     pub fn called(&mut self, now_us: u64) -> Option<String> {
         let episode = self.episode.as_mut()?;
@@ -144,16 +144,24 @@ pub fn start_from_environment(asks: OwnAsks) {
 pub fn start_on(bus: &Bus, asks: OwnAsks) -> std::io::Result<()> {
     let generation = GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
     let reports = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
-    let names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    #[cfg(all(target_os = "linux", not(test)))]
+    let calls = bus.subscribe_from(
+        CallVerdict::TOPIC,
+        SUBSCRIBER,
+        CallVerdict::TYPE,
+        CallVerdict::WRITERS,
+    )?;
+    #[cfg(not(all(target_os = "linux", not(test))))]
+    let calls = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
     thread::Builder::new()
         .name("pai-voice-body-ask".into())
-        .spawn(move || run(reports, names, &asks, generation))?;
+        .spawn(move || run(reports, calls, &asks, generation))?;
     Ok(())
 }
 
 fn run(
     mut reports: pai_bus::Subscriber,
-    mut names: pai_bus::Subscriber,
+    mut calls: pai_bus::Subscriber,
     asks: &OwnAsks,
     generation: u64,
 ) {
@@ -172,8 +180,8 @@ fn run(
                 None
             }
         };
-        while let Ok(Some(message)) = names.recv(Duration::ZERO) {
-            if is_called(message.parse::<NameHeard>()) && line.is_none() {
+        while let Ok(Some(message)) = calls.recv(Duration::ZERO) {
+            if is_called(message.parse::<CallVerdict>()) && line.is_none() {
                 line = ask.called(now_us);
             }
         }
@@ -184,10 +192,10 @@ fn run(
     }
 }
 
-/// A `name/heard` read: a call when it parsed and scored at least the
-/// called note's [`crate::called::LEAST_SCORE`].
-fn is_called(heard: std::io::Result<NameHeard>) -> bool {
-    heard.is_ok_and(|heard| heard.score >= crate::called::LEAST_SCORE)
+/// A `call/verdict` read: whether `pai-call` took its line as calling the
+/// lamp by name, early or settled.
+fn is_called(verdict: std::io::Result<CallVerdict>) -> bool {
+    verdict.is_ok_and(|verdict| verdict.kind == Some(CallKind::Start))
 }
 
 /// Hand the ask over without waiting; its outcome is journalled from a
@@ -233,13 +241,13 @@ mod tests {
         }
         // Each earlier reader sees a newer generation within READ_WITHIN.
         let until = std::time::Instant::now() + Duration::from_secs(5);
-        while (readers(Diagnostic::TOPIC) > 1 || readers(NameHeard::TOPIC) > 1)
+        while (readers(Diagnostic::TOPIC) > 1 || readers(CallVerdict::TOPIC) > 1)
             && std::time::Instant::now() < until
         {
             thread::sleep(READ_WITHIN);
         }
         assert_eq!(readers(Diagnostic::TOPIC), 1);
-        assert_eq!(readers(NameHeard::TOPIC), 1);
+        assert_eq!(readers(CallVerdict::TOPIC), 1);
         let _ = std::fs::remove_dir_all(&root);
     }
     use pai_body::ask::STOPPED_ASKING;
@@ -329,12 +337,13 @@ mod tests {
     }
 
     #[test]
-    fn only_a_name_heard_at_the_called_score_is_a_call() {
-        let heard = |score| Ok(NameHeard { score, ago_ms: 0 });
-        assert!(is_called(heard(crate::called::LEAST_SCORE)));
-        assert!(is_called(heard(1.0)));
-        assert!(!is_called(heard(crate::called::LEAST_SCORE - 0.01)));
-        assert!(!is_called(Err(std::io::Error::other("not a name"))));
+    fn only_a_line_pai_call_took_as_by_name_is_a_call() {
+        let said = |why, kind| Ok(crate::settled::tests::verdict("l", why, kind));
+        let window = Some(pai_msgs::CalledWhy::Window);
+        assert!(is_called(said(window, Some(CallKind::Start))));
+        assert!(!is_called(said(window, None)));
+        assert!(!is_called(said(None, Some(CallKind::Stop))));
+        assert!(!is_called(Err(std::io::Error::other("not a verdict"))));
     }
 
     #[test]
