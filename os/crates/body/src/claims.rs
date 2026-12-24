@@ -74,6 +74,8 @@ impl Slot {
 struct Playing {
     key: AtomicU64,
     since: AtomicU64,
+    /// Since when it sits at rest the way it sits, or 0 while it doesn't.
+    sits: AtomicU64,
 }
 impl Playing {
     /// No ticket: one is a small count.
@@ -85,11 +87,17 @@ impl Playing {
         Self {
             key: AtomicU64::new(0),
             since: AtomicU64::new(monotonic_us()),
+            sits: AtomicU64::new(0),
         }
     }
 
     /// From the motor loop alone.
     fn see(&self, glimpse: &Glimpse) {
+        let sits = glimpse.sits && !glimpse.limp;
+        if sits != (self.sits.load(Ordering::Acquire) != 0) {
+            let since = if sits { monotonic_us() } else { 0 };
+            self.sits.store(since, Ordering::Release);
+        }
         let key = if glimpse.gesture == Some(clips::CALLED.name) {
             Self::CALLED
         } else {
@@ -108,6 +116,10 @@ impl Playing {
     fn read(&self) -> (u64, u64) {
         let key = self.key.load(Ordering::Acquire);
         (key, self.since.load(Ordering::Acquire))
+    }
+
+    fn sits(&self) -> Option<u64> {
+        Some(self.sits.load(Ordering::Acquire)).filter(|since| *since != 0)
     }
 }
 
@@ -788,26 +800,37 @@ impl Outcomes {
 
     /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
     /// A change keeps the time it was seen at; on a scene, that's the scene's now.
-    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, now: u64) {
+    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, sits: Option<u64>, now: u64) {
         let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
         let other = key == Playing::OTHER;
         let at = self.scene.as_ref().map_or(now, |scene| scene.now().0);
+        let sat = self.said.as_ref().and_then(|(said, _)| said.sits_since_us);
+        let sits_since_us = match &self.scene {
+            Some(_) => sits.map(|_| sat.unwrap_or(at)),
+            None => sits,
+        };
         let value = match &self.said {
             Some((said, told))
                 if said.ask.as_deref() == ask
                     && said.reflex.as_deref() == reflex
                     && said.other == other =>
             {
-                if now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64 {
+                if sits_since_us == sat
+                    && now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64
+                {
                     return;
                 }
-                said.clone()
+                BodyNow {
+                    sits_since_us,
+                    ..said.clone()
+                }
             }
             _ => BodyNow {
                 ask: ask.map(str::to_owned),
                 reflex: reflex.map(str::to_owned),
                 other,
                 since_us: self.scene.as_ref().map_or(since, |_| at),
+                sits_since_us,
             },
         };
         if self.now.publish_json(at, &value).is_err() {
@@ -1010,7 +1033,9 @@ impl Door {
                     // Its end came in before the motor loop's next look: it's over as of now.
                     let over = key != 0 && ask.is_none() && key < Playing::OTHER;
                     let since = if over { now } else { since };
-                    outcomes.borrow_mut().say_now(ask, key, since, now);
+                    outcomes
+                        .borrow_mut()
+                        .say_now(ask, key, since, plays.sits(), now);
                     let request = match server.recv(Duration::from_millis(4)) {
                         Ok(Some(r)) => r,
                         Ok(None) => continue,

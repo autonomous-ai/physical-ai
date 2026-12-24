@@ -3122,6 +3122,13 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
         Now::of(&pushed).words(now),
         "Your body: folding, 60% up.\nA hand is pushing your body, for 4 s.\n"
     );
+    // How long it has sat the same way (contract 0.146), from the body itself.
+    let mut sits = Now::of(&today);
+    sits.sits = Some(now - 12 * 60 * 1_000_000);
+    assert_eq!(
+        sits.words(now),
+        "Your body: folded, 0% up.\nYou have sat the same way for 12 min.\n"
+    );
     let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});
     assert_eq!(Now::of(&let_go).words(now), "");
 }

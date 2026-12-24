@@ -2083,6 +2083,9 @@ pub struct Glimpse {
     /// body last wrote them, or else as found.
     pub stands: bool,
     pub stand: f32,
+    /// It has settled into one of its postures at rest (`crate::rest`) and
+    /// still sits in it.
+    pub sits: bool,
     /// Fresh physical folded evidence, only after this step passed safety checks.
     pub unplug_safe: bool,
     /// Why this step is not folded evidence: an index into
@@ -12630,6 +12633,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             stands: standing.is_some(),
             stand_ask: report.stand_ask,
             stand,
+            sits: rest.posture().is_some(),
             arm_goals: arm_written,
             arm_led,
             arm_positions: ARM.map(|joint| samples[joint.index()].position),
