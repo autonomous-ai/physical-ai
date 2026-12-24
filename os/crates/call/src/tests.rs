@@ -738,6 +738,26 @@ fn a_stop_or_a_pause_over_its_words_is_said_at_once_and_never_answered() {
     }
 }
 
+/// A stop heard in a line still open has no end to tell; one known only by its words tells at once
+/// when the line ended, as `pai-gate` dates it by that.
+#[test]
+fn a_stop_known_by_its_words_says_when_its_line_ended() {
+    let mut heard = over_its_words();
+    heard.stop_heard(Some(CallKind::Stop), 100 * S + 400 * MS);
+    let mut read = over_its_words();
+    read.turn("l-1", TurnState::Ended, 101 * S);
+    words(&mut read, "l-1", "Stop.", 102 * S);
+    let ends = |call: &mut Call, now_us| {
+        let verdicts = take(call, now_us);
+        let stop = verdicts
+            .iter()
+            .find(|verdict| verdict.kind == Some(CallKind::Stop));
+        stop.expect("a stop").ended_us
+    };
+    assert_eq!(ends(&mut heard, 100 * S + 400 * MS), None);
+    assert_eq!(ends(&mut read, 102 * S), Some(101 * S));
+}
+
 /// The voice cuts its words at the person's first sound, so the model hears
 /// the stop's whole word only after `voice/state` has left speaking (the
 /// owner's first stop, 23 Dec 11:24): the line begun over the words is
@@ -1423,4 +1443,49 @@ fn a_late_name_never_shortens_a_newer_calls_carry() {
     // 14 s after the newer call, 20 s after the older line.
     begun(&mut call, "l-3", 120 * S);
     assert_eq!(why(&mut call, 120 * S), Some(CalledWhy::Window));
+}
+
+/// Contract 0.122: the model that answers a line is told what the lamp was at
+/// and that the sound may have been a stop. An early verdict says neither.
+#[test]
+fn a_settled_verdict_says_what_the_line_was_over() {
+    use OverWhat::{Move, Words};
+    for (speaks, moves, heard, over) in [
+        (false, false, false, vec![]),
+        (true, false, false, vec![Words]),
+        (true, false, true, vec![Words]),
+        (false, true, true, vec![Move]),
+        (true, true, true, vec![Words, Move]),
+    ] {
+        let mut call = Call::new();
+        if speaks {
+            call.voice(Voice::Speaking, 99 * S);
+        }
+        if moves {
+            call.acting(100 * S);
+        }
+        begun(&mut call, "l-1", 100 * S);
+        if heard {
+            assert!(call.stop_heard(None, 100 * S + 400 * MS));
+        }
+        let mut verdicts = call.take(100 * S + 400 * MS);
+        call.turn("l-1", TurnState::Ended, 101 * S);
+        // On none of the lists: a model has to read it.
+        words(&mut call, "l-1", "Be quiet.", 102 * S);
+        // The stream calls it, where nothing else does.
+        call.thought(&self::heard(true, "l-1"));
+        verdicts.extend(call.take(102 * S));
+        let settled = verdicts.pop().expect("settled last");
+        assert!(settled.settled && settled.check() == Ok(()), "{settled:?}");
+        assert_eq!((settled.over, settled.stop_sound), (over, heard));
+        assert_eq!(settled.ended_us, Some(101 * S));
+        for early in verdicts {
+            assert!(early.over.is_empty() && !early.stop_sound, "{early:?}");
+            let stop = early.kind == Some(CallKind::Stop);
+            assert!(
+                !early.settled && (stop || early.ended_us.is_none()),
+                "{early:?}"
+            );
+        }
+    }
 }

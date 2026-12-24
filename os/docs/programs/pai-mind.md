@@ -51,6 +51,7 @@ The lamp's words, and what it does because a person asked.
 | `apps/call` | – | `pai-control` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
+| `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-learn`, `pai-world` |
 
 ## Asks
 
@@ -65,6 +66,7 @@ The lamp's words, and what it does because a person asked.
 | `act/ask` | `pai-act` |
 | `actions/call` | `pai-actions` |
 | `eyes/who` (not yet) | `pai-eyes` |
+| `gate/ask_stop` | `pai-gate` |
 | `memory/forget` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `memory/remember` | `pai-memory` |
@@ -81,7 +83,7 @@ The lamp's words, and what it does because a person asked.
 - **On a lamp:** `os/deploy/product/pai-mind.service`
 - **Tests:** beside the code and in `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-joke`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `seam-answer-waits`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-joke`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
 
 <!-- /facts -->
 

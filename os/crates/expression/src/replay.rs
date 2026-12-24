@@ -417,8 +417,8 @@ struct Captured {
 fn topic(topic: &str) -> Option<(&'static str, &'static str, Kind, bool)> {
     use pai_msgs::{
         ControlGesture, Faces, JointState, Light, NameHeard, PersonActivity, RoomActivity,
-        RoomState, ScheduleDue, Speech, SuddenSound, VoicePlayout, VoiceProgress, VoiceSound,
-        VoiceState, VoiceTiming,
+        RoomState, ScheduleDue, SuddenSound, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
+        VoiceTiming,
     };
     Some(match topic {
         VoiceTiming::TOPIC => ("voice", VoiceTiming::TYPE, Kind::Latest, true),
@@ -432,8 +432,6 @@ fn topic(topic: &str) -> Option<(&'static str, &'static str, Kind, bool)> {
         Faces::TOPIC => ("faces", Faces::TYPE, Kind::Latest, false),
         RoomState::TOPIC => ("room", RoomState::TYPE, Kind::Latest, false),
         "light/command" => ("light", Light::TYPE, Kind::Latest, false),
-        "voice/heard" => ("heard", Speech::TYPE, Kind::Event, false),
-        "voice/said" => ("said", Speech::TYPE, Kind::Event, false),
         NameHeard::TOPIC => ("name", NameHeard::TYPE, Kind::Event, false),
         SuddenSound::TOPIC => ("sudden", SuddenSound::TYPE, Kind::Event, false),
         ControlGesture::TOPIC => ("touch", ControlGesture::TYPE, Kind::Event, false),
@@ -745,13 +743,12 @@ fn convert(
         | Input::Room { stamp, .. }
         | Input::World { stamp, .. }
         | Input::Light { stamp, .. }
-        | Input::Heard { stamp, .. }
-        | Input::Said { stamp, .. }
         | Input::Name { stamp, .. }
         | Input::Touch { stamp, .. }
         | Input::Due { stamp, .. }
         | Input::HeadTouch { stamp, .. }
-        | Input::HeadHand { stamp, .. } = &mut record.input
+        | Input::HeadHand { stamp, .. }
+        | Input::Held { stamp, .. } = &mut record.input
         {
             stamp.sequence = index as u64 + 1;
         }

@@ -191,6 +191,7 @@ pub(super) async fn asked_ahead(
             unheard,
             earlier: older,
             care: false,
+            was: was_of(shared, line.request),
         });
         kept_round::ask_ahead(shared, (line.request, request), false, chat);
     } else if let Some(of) = kept_round::cut_in_part(shared, request) {
@@ -213,6 +214,7 @@ pub(super) async fn asked_ahead(
                 unheard: false,
                 earlier: Vec::new(),
                 care: false,
+                was: was_of(shared, of),
             });
             kept_round::ask_ahead(shared, (of, request), true, chat);
         }
@@ -373,6 +375,13 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
     }
 }
 
+/// What `request`'s line was said over and when it ended, as `pai-call` settled it (contract
+/// 0.122).
+fn was_of(shared: &Shared, request: u64) -> Option<pai_msgs::LineWas> {
+    let settled = shared.settled.as_ref()?.now(request)?;
+    Some(pai_msgs::LineWas::from(&settled))
+}
+
 /// The answer cut before what is asked now, in `request`'s turn, and how much
 /// of it was heard; or one none of which was played
 /// ([`kept_round::unheard_ahead`]), and that it was so.
@@ -424,6 +433,7 @@ async fn stream_reply(
                     .care
                     .as_ref()
                     .is_some_and(|care| care.is_turn(request)),
+                was: was_of(shared, request),
             };
             (shared.services.agent_chat(line), unheard)
         }

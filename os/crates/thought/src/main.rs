@@ -645,27 +645,41 @@ fn run(args: Args) -> Result<(), String> {
             SOURCE,
         )
         .map_err(|error| format!("{}: {error}", ThoughtListening::TOPIC))?;
-    // Whether it can think, for `pai-act`: a lamp nobody can think for folds once nobody is there.
-    let mut thinks = bus
+    // What it says back to the world: whether it can think, and what it attends to when nothing asks
+    // for the head (contract 0.152). No words.
+    let mut back = bus
         .publisher_declared(
-            pai_msgs::ThoughtNow::TOPIC,
-            &pai_msgs::ThoughtNow::declaration(),
+            pai_msgs::MindState::TOPIC,
+            &pai_msgs::MindState::declaration(),
             SOURCE,
         )
-        .map_err(|error| format!("{}: {error}", pai_msgs::ThoughtNow::TOPIC))?;
+        .map_err(|error| format!("{}: {error}", pai_msgs::MindState::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
+        back.stamp_monotonic_clock();
         listening.stamp_monotonic_clock();
-        thinks.stamp_monotonic_clock();
         acts.stamp_monotonic_clock();
     }
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(signal, Arc::clone(&stop))
             .map_err(|error| format!("signal: {error}"))?;
     }
+    if let Some(chat) = &chat {
+        let model: Arc<dyn Model> = Arc::new(chat.clone().at_temperature(0.0));
+        let (bus, handle, stop) = (bus.clone(), runtime.handle().clone(), Arc::clone(&stop));
+        std::thread::Builder::new()
+            .name("said-to-me".into())
+            .spawn(move || {
+                if let Err(error) = pai_thought::said_to_me::serve(&bus, &model, &handle, &stop) {
+                    eprintln!("pai-thought: said to me? stopped: {error}");
+                }
+            })
+            .map_err(|error| format!("said-to-me thread: {error}"))?;
+    }
     eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
         let mut thinking = Thinking::default();
+        let mut told_back = pai_thought::back::Back::default();
         if let Some(chat) = &chat {
             // A real chat on the stream's own route, not the service's model list: a route or
             // a field it refuses shows here, before any step (#11876 c7968944048).
@@ -806,13 +820,9 @@ fn run(args: Args) -> Result<(), String> {
             for message in take(&mut said) {
                 if let Ok(line) = message.parse::<SaidLine>()
                     && !line.text.trim().is_empty()
-                    && !line.answers.is_some_and(|of| lines_forgotten.contains(&of))
+                    && !(line.answers.as_ref()).is_some_and(|of| lines_forgotten.contains(of))
                 {
-                    fresh.said.push(stream::Said {
-                        at_us: now,
-                        text: line.text.trim().to_owned(),
-                        cut: line.cut,
-                    });
+                    fresh.said.push(stream::Said::told(&line, now));
                 }
             }
             // One thing's forget is as everything's here: the conversation may hold it anywhere, so
@@ -985,8 +995,8 @@ fn run(args: Args) -> Result<(), String> {
             eyes_were_open = eyes_open;
             let wall_ms = pai_mind::clock::wall_ms();
             match glimpses.taken() {
-                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct)) if view.awake && eyes_open => {
-                    let frame = stream::Frame { at_us: now, jpeg, changed_pct };
+                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct, large)) if view.awake && eyes_open => {
+                    let frame = stream::Frame { at_us: now, jpeg, changed_pct, large };
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
                     }
@@ -1117,10 +1127,10 @@ fn run(args: Args) -> Result<(), String> {
                     ),
                 }
             }
-            if let Some(now_said) = thinking.say(known, now)
-                && let Err(error) = thinks.publish_json(now, &now_said)
+            if let Some(state) = told_back.say(thinking.why(known), stream.attends(), now)
+                && let Err(error) = back.publish_json(now, &state)
             {
-                eprintln!("pai-thought: {} not said: {error}", pai_msgs::ThoughtNow::TOPIC);
+                eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
             }
             if seen_said.elapsed() >= Duration::from_secs(60) {
                 let (steps, seeing) = stream.take_seen_counts();

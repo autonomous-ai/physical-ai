@@ -1749,7 +1749,15 @@ where
                                 // more came for it on lamp-52e6 ("Hang" for
                                 // "Hang on.", #828). `CloseStream` flushes
                                 // the rest and closes; its words are waited
-                                // for.
+                                // for. The journal has how many there were
+                                // before it, so what the wait brought is known
+                                // (hear-m2 on #12831, 24 Dec: 75 of 370 lines
+                                // waited 1.3 s here).
+                                at_end.push_str(&format!(
+                                    ", {} words before the wait, sound to {} ms",
+                                    transcript.words().0.split_whitespace().count(),
+                                    (sound.to * 1000.0).round() as i64
+                                ));
                                 closing = true;
                                 write
                                     .send(close_stream())
@@ -3136,6 +3144,10 @@ mod tests {
         let (words, at_end, took) = finish_sounding(40, 10, ANSWERED).await;
         assert_eq!(words, "hello lamp from close");
         assert_eq!(took, Duration::from_millis(800));
+        assert!(
+            at_end.contains(", 2 words before the wait, sound to 800 ms"),
+            "{at_end}"
+        );
         assert!(at_end.ends_with(", words from=close_stream"), "{at_end}");
         // Sound to within one block of the answer's end: taken; one block
         // more is a word left.

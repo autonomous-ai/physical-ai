@@ -40,7 +40,7 @@ One question for each line heard: was it for the lamp? The answer is `call/verdi
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `call/verdict` | kept | `pai-act`, `pai-attention`, `pai-gate`, `pai-learn`, `pai-mind`, `pai-tasks`, `pai-thought`, `pai-voice` |
+| `call/verdict` | kept | `pai-act`, `pai-gate`, `pai-mind`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 
 ## Its code and tests
 
@@ -48,7 +48,7 @@ One question for each line heard: was it for the lamp? The answer is `call/verdi
 - **On a lamp:** `os/deploy/product/pai-call.service`
 - **Tests:** beside the code and in `os/crates/call/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-call`
-- **Scenes that check a topic it writes:** `first-hold-silent`, `first-pause`, `first-stop`, `thought-reply`
+- **Scenes that check a topic it writes:** `first-hold-silent`, `first-pause`, `first-stop`, `thought-lets-go`, `thought-reply`
 
 <!-- /facts -->
 

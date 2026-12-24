@@ -193,8 +193,8 @@ pub fn gate_for_real_voice(bin: &Path) -> Result<(), String> {
 pub const ATTENTION_PROGRAM: &str = "pai-attention";
 
 /// The real pai-attention on the lamp's bus, as the product unit starts it (`--bus-root`), when its binary is in `bin`;
-/// otherwise the line that says the lamp runs without it. It reads the eyes' faces, the name heard and the world view, and
-/// says `attention/focus` for the world view. It takes no private service and names no caller, so it needs no row in the
+/// otherwise the line that says the lamp runs without it. It reads the lamp's one picture (`world/state`) and
+/// says `attention/focus` for it. It takes no private service and names no caller, so it needs no row in the
 /// parts' table.
 pub fn attention(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     let program = bin.join(ATTENTION_PROGRAM);

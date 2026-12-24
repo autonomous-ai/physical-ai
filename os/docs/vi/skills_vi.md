@@ -8517,7 +8517,8 @@ diễn ra thế nào; lần chạy nào cũng kết thúc bằng một cái, nê
 sẽ bị chính lượt chạy của mình kích) nằm trong `NEVER_READ`
 (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
-(`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
+(`[permissions] topics: <topic> is never a skill's to read`). Với `world/state`,
+kỹ năng không bao giờ nhận `signals`, `happened` hay `memory` (`WorldView::for_skills`, contract 0.149). Từ #9211 không
 chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao
 đổi chỉ đi tới socket riêng của pai-peek ở chế độ monitor
 ([peek.md](../peek.md)).
@@ -8945,7 +8946,7 @@ Test: `cargo test -p pai-skills --test it impulses::` và `--bin pai-skills a_di
 
 ## Kết thúc khi người dùng bảo dừng (Brain v3)
 
-Lệnh dừng của một người (`gate/stop`, [contract](../brain-v3-contract.md)) kết thúc mọi lần chạy đang diễn ra, kể cả lần chạy do người dùng yêu cầu (`src/stops.rs`). Lệnh chỉ được nhận từ `pai-gate.service`, mỗi lệnh dừng một lần. Thân đèn tự kết thúc cử động và giọng nói tự kết thúc câu; lần chạy kết thúc những gì chỉ nó giữ:
+Lệnh dừng của một người (`gate/stop`, [contract](../brain-v3-contract.md)) kết thúc mọi lần chạy đang diễn ra, kể cả lần chạy do người dùng yêu cầu (`src/stops.rs`). Lệnh chỉ được nhận từ `pai-gate.service`, mỗi lệnh dừng một lần. Lần chạy mà yêu cầu `skills/run` cho biết một người đòi nó lúc nào (`said_us`, hợp đồng 0.122) thì theo thời điểm ấy: lệnh dừng được bảo sau đó kết thúc nó, hoặc từ chối nó (`stop`) nếu nó chưa bắt đầu; lệnh dừng được bảo không muộn hơn thì để nó tiếp tục. Các cử chỉ và động tác của nó mang cùng thời điểm, nên thân đèn cũng để chúng tiếp tục. Thân đèn tự kết thúc cử động và giọng nói tự kết thúc câu; lần chạy kết thúc những gì chỉ nó giữ:
 
 - **Ánh sáng** giữ trong một khoảng (`for`) hoặc đến khi điều kiện kích hoạt hết: được trả lại trong 0,2 giây.
 - **Tư thế** giữ lại mỗi giây: không được yêu cầu lại, nên không quay về khi 3 giây của lệnh dừng đã hết.

@@ -81,9 +81,9 @@ impl Pieces {
         self.0.retain(|open| open.ask != ask);
     }
 
-    /// A person's stop: no talk goes on.
-    pub fn clear(&mut self) {
-        self.0.clear();
+    /// A person's stop: only the talks whose ask `stays` go on.
+    pub fn stop(&mut self, stays: impl Fn(&str) -> bool) {
+        self.0.retain(|open| stays(&open.ask));
     }
 
     /// Whether the talk asked under `ask` came in pieces, and is with the voice.
@@ -142,8 +142,13 @@ mod tests {
         assert!(pieces.first("b1", &piece("b", 1, false)));
         assert!(pieces.first("c1", &piece("c", 1, false)));
         assert_eq!(pieces.0.len(), 2);
-        pieces.clear();
+        // "Stop, what time is it?": the talk that answers the question goes on.
+        pieces.stop(|ask| ask == "c1");
         assert_eq!(pieces.later("b2".into(), piece("b", 2, false)), Next::Cut);
+        assert!(matches!(
+            pieces.later("c2".into(), piece("c", 2, false)),
+            Next::Waits { .. }
+        ));
     }
 
     /// An answer written to its end while the voice still answers somebody else keeps every piece,

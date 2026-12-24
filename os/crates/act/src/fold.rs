@@ -1,33 +1,38 @@
 //! A lamp nobody can think for folds once nobody is there (contract 0.119).
 //!
-//! The stream chooses how the lamp stands. While it can't think (`thought/now` says so, or has
-//! gone stale: `pai-thought` is gone), nobody would ever ask a standing lamp down. So `pai-act`
+//! The mind chooses how the lamp stands. While it can't think (`world/state`'s `signals.mind` says so, also
+//! of one that is gone, or there is no world), nobody would ever ask a standing lamp down. So `pai-act`
 //! asks `fold` in its place: a rule, kept because nobody is left to choose. Only with nobody
 //! there: a lamp whose model failed once doesn't fold in front of someone. Never against a person
 //! who had it stand. Once for each time the lamp stood up, and again once something else has had
 //! or held the head since. No time is counted here.
 
-use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, Opening, Stand, StepAction, ThoughtNow};
+use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, MindState, Opening, Stand, StepAction};
 use serde_json::Value;
 
 /// The move, one of the body's own (`pai_msgs::BodyMoveRequest::FOLD`).
 const FOLD: &str = pai_msgs::BodyMoveRequest::FOLD;
 
-/// What the fold was asked for, and whether the stream can think.
+/// What the fold was asked for.
 #[derive(Debug, Default)]
 pub struct Folds {
     /// The fold asked last, by its id, until the lamp has been down since.
     asked: Option<String>,
-    /// When the newest `thought/now` was read, and what keeps the stream from thinking, if
-    /// anything does.
-    thinks: Option<(u64, Option<String>)>,
 }
 
-/// Why, when `thought/now` has gone stale: `pai-thought` is gone.
-const GONE: &str = "gone";
+/// What keeps the mind from thinking, by a fresh `world/state`; none while it can, and while the
+/// world hasn't heard from it yet and so doesn't say. With no world the mind has nothing to think by.
+pub fn why(world: Option<&Value>) -> Option<String> {
+    let Some(world) = world else {
+        return Some(MindState::NO_WORLD.to_owned());
+    };
+    serde_json::from_value::<MindState>(world.get("signals")?.get("mind")?.clone())
+        .ok()?
+        .why
+}
 
 /// The fold, as the lamp's own, at the lowest rank there is. Its cause is the rule's name and why
-/// the stream couldn't think, so its turn and its end both say what it was for.
+/// the mind couldn't think, so its turn and its end both say what it was for.
 pub fn ask(why: &str, now_us: u64) -> ActRequest {
     ActRequest {
         id: format!("act-fold-{now_us}"),
@@ -54,11 +59,6 @@ pub fn nobody(world: &Value) -> bool {
 }
 
 impl Folds {
-    /// `thought/now`, read at `now_us`.
-    pub fn thinks(&mut self, said: &ThoughtNow, now_us: u64) {
-        self.thinks = Some((now_us, said.why.clone()));
-    }
-
     /// Whether `id` is the fold asked last.
     pub fn is(&self, id: &str) -> bool {
         self.asked.as_deref() == Some(id)
@@ -68,15 +68,6 @@ impl Folds {
     /// asked again after it.
     pub fn over(&mut self) {
         self.asked = None;
-    }
-
-    /// What keeps the stream from thinking at `now_us`; none while it can.
-    pub fn why(&self, now_us: u64) -> Option<&str> {
-        let lasts = ThoughtNow::LASTS.as_micros() as u64;
-        match &self.thinks {
-            Some((at, why)) if now_us.saturating_sub(*at) <= lasts => why.as_deref(),
-            _ => Some(GONE),
-        }
     }
 
     /// Whether to ask the fold of a lamp nobody can think for, with the head free: `stand` is the
@@ -108,12 +99,32 @@ mod tests {
 
     const S: u64 = 1_000_000;
 
-    fn said(thinking: bool) -> ThoughtNow {
-        ThoughtNow {
-            thinking,
-            why: (!thinking).then(|| ThoughtNow::UNANSWERED.to_owned()),
+    /// `world/state` as `pai-world` says it, by its own type: were the mind's place in it to move,
+    /// this wouldn't compile, or the fold wouldn't be asked.
+    fn said(why: Option<&str>) -> Value {
+        let state: pai_msgs::WorldState = serde_json::from_value(json!({
+            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1,
+        }))
+        .unwrap();
+        let mind = MindState {
+            at_us: 2,
+            thinking: why.is_none(),
+            why: why.map(str::to_owned),
             since_us: 1,
-        }
+            attends: None,
+        };
+        let view = pai_msgs::WorldView {
+            signals: Some(pai_msgs::WorldSignals {
+                mind: Some(mind),
+                ..Default::default()
+            }),
+            ..pai_msgs::WorldView::from_state(state)
+        };
+        view.check().unwrap();
+        serde_json::to_value(view).unwrap()
     }
 
     /// The internet is cut with someone there: the lamp stays up, and is asked down once they
@@ -122,11 +133,10 @@ mod tests {
     fn a_lamp_nobody_can_think_for_is_asked_down_once_nobody_is_there() {
         let act = ActNow::default();
         let mut folds = Folds::default();
-        folds.thinks(&said(false), S);
         let up = Some(Stand::Standing);
         assert!(!folds.due(up, Some(false), &act), "someone is there");
         assert!(folds.due(up, Some(true), &act));
-        let fold = ask(folds.why(S).unwrap(), S);
+        let fold = ask(&why(Some(&said(Some("unanswered")))).unwrap(), S);
         assert_eq!(fold.check(), Ok(()));
         assert_eq!(fold.cause.as_deref(), Some("nobody-can-choose-unanswered"));
         folds.went(&fold.id);
@@ -140,16 +150,20 @@ mod tests {
         assert!(folds.due(up, Some(true), &act));
     }
 
-    /// A stream that thinks chooses for itself. One gone says nothing, and is as one that can't.
+    /// A mind that thinks chooses for itself. One gone is as one that can't, and so is one with no
+    /// world to think by; one the world hasn't heard from yet isn't known to be either.
     #[test]
     fn a_stream_that_thinks_is_left_to_choose_and_one_gone_is_not_waited_for() {
         let act = ActNow::default();
         let mut folds = Folds::default();
-        assert_eq!(folds.why(S), Some(GONE), "not heard yet");
-        folds.thinks(&said(true), S);
-        assert_eq!(folds.why(S), None);
-        assert_eq!(folds.why(4 * S), None);
-        assert_eq!(folds.why(4 * S + 1), Some(GONE));
+        assert_eq!(why(Some(&said(None))), None);
+        assert_eq!(why(Some(&said(Some("gone")))).as_deref(), Some("gone"));
+        assert_eq!(why(None).as_deref(), Some("no_world"));
+        assert_eq!(
+            why(Some(&json!({"people_in_view": 0}))),
+            None,
+            "not known yet"
+        );
         // How it stands, or who is there, isn't known: nothing is asked.
         assert!(!folds.due(None, Some(true), &act));
         assert!(!folds.due(Some(Stand::Standing), None, &act));

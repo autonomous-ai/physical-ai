@@ -368,6 +368,14 @@ impl ChatModel {
         Arc::ptr_eq(&self.route, &other.route)
     }
 
+    /// The same model on the same connections, asked at `temperature`.
+    pub fn at_temperature(mut self, temperature: f64) -> Self {
+        let mut route = Route::clone(&self.route);
+        route.extra.insert("temperature".into(), json!(temperature));
+        self.route = Arc::new(route);
+        self
+    }
+
     /// The answer's head waited for at most `within`, for a model another one stands behind.
     pub fn head_within(mut self, within: Duration) -> Self {
         self.head_within = within;

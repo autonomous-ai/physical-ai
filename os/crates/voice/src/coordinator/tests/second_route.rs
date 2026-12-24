@@ -3084,6 +3084,7 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
                     id: "line-2".into(),
                     by: pai_msgs::StopBy::Said,
                     at_us,
+                    said_us: None,
                 };
                 gate.publish_json(at_us, &stop).unwrap();
             })
@@ -3108,6 +3109,9 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
                     kind: Some(pai_msgs::CallKind::Pause),
                     unsure: false,
                     settled: false,
+                    over: Vec::new(),
+                    stop_sound: false,
+                    ended_us: None,
                 };
                 call.publish_json(at_us, &verdict).unwrap();
             })

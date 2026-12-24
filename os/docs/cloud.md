@@ -1643,7 +1643,7 @@ kept as a `[stop]`'s off is, so an update round and a restart keep it.
   `on` beside `off`, so a round keeps it on (#2585); turned off again its
   file is the build's again, it leaves `on` and it is in `off`.
 - **Refused, with why.** A skill that is part of the lamp itself, granted
-  a core operation, `night-sleep is part of how the lamp itself works, so
+  a core operation, `startle is part of how the lamp itself works, so
   it can't be turned off` (its row says `can_turn_off: false`); one that
   doesn't load (`NAME does not load, so it can't be turned off or on: …`);
   one not on the lamp (`no skill NAME on this lamp`). A helper that can't
