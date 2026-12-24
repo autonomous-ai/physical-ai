@@ -1586,7 +1586,9 @@ def scene_seam_record(messages, report, args, requests):
                  if asked and not open_ else f"{len(open_)} of {len(asked)} asks have no answer: "
                  + ", ".join(f"{name} round {n}" for name, n in open_[:6]) if asked else "no ask of a model in the record")
     facts = {row["id"] for row in kept("facts")}
-    without = sorted({name for name, _ in asked} - facts)
+    # A step asked before there was any `world/state` had none to be told from.
+    first = min((row["at_us"] for row in kept("facts")), default=0)
+    without = sorted({row["id"] for row in kept("asked") if row["at_us"] >= first} - facts)
     report.check(bool(asked) and not without, "asked-with-facts", "each answer has the facts it was told from" if asked and
                  not without else f"{len(without)} have no facts: {', '.join(map(str, without[:6]))}")
     # The way back: an act's id begins with its step's or decision's (`4520-0`, `d-9-a1`), whose own rows say the rest.

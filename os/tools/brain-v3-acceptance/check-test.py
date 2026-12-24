@@ -1753,6 +1753,8 @@ def record_test():
             return record_scene().run("seam-record", "--thought-asked", os.path.join(root, "none"), "--record", folder)
     without = lambda what, name=None: [row for row in record_kept() if row["what"] != what or name not in (None, row.get("id"))]
     expect("seam-record: everything in it, and a last line cut, passes", run(record_kept()), 0, "PASS way-back")
+    early = [{**r, "id": "1", "at_us": int(2 * S), "at_ms": 2000} for r in record_kept() if r.get("id") == "40" and r["what"] != "facts"]
+    expect("seam-record: a step before any world has no facts, passes", run(early + record_kept()), 0, "PASS asked-with-facts")
     expect("seam-record: no record fails", run(None), 1, "FAIL record-there")
     expect("seam-record: the stream writes none, fails", run([r for r in record_kept() if r["by"] != "stream"]), 1, "FAIL record-stream")
     expect("seam-record: a stream's nod with no step behind it fails", run([r for r in record_kept() if r["by"] != "stream"]), 1,
