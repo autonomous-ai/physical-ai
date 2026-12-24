@@ -266,7 +266,7 @@ Tests: `crates/expression/src/notice.rs`.
 
 The head has no sleep rule of its own (Brain v3, the PM on #12464, 23 Dec).
 `pai-thought` holds the rule ([thought.md](thought.md#awake-asleep-and-the-feeling-held)), and the head follows
-`mood/state`'s `asleep`, read every 250 ms, so the head and the stream sleep
+`world/state`'s `signals.asleep`, which has it from `mood/state`, so the head and the stream sleep
 and wake together:
 
 - **`asleep` true:** the head bows, once the voice rests, the body is free
@@ -327,13 +327,13 @@ not more life.
 |---|---|---|
 | `voice/progress` (or `voice/timing`) | The voice | Resting or not; thinking or speaking wakes it |
 | `body/joint_states` | The body | Fresh joints, as every request needs |
-| `humans/faces/tracked` | The eyes | Nobody there, someone working close and still (with a work light only) |
-| `name/heard` | The name listener | Waking |
-| `voice/activity` | The voice's validated person-speech detector | Corroborates a sleeping name only with `sleep.name_requires_speech: true` |
-| `controls/gesture` | Controls | Waking, by an enabled tap or stroke. New to Expression |
-| `schedule/due` | Schedule | Waking, once for each notice that comes due. New to Expression |
-| `controls/touch`, `controls/touch_state` | `--touch` Controls, only with `serve --head-touch` | The head (#711, below) |
-| `voice/mute` | The voice, with `--controls-mute` (head touch on or off: `ControlsOptions::says_mute`, the PM on #9697, 11 Dec); read only with `serve --head-touch` | Sleep from the head, the voice's mute with the reason `sleep` (#711, below) |
+| `world/state`'s `signals.faces` | The eyes | Nobody there, someone working close and still (with a work light only) |
+| `signals.name`, once `sure` | The name listener | Waking |
+| `signals.turn` | The voice's validated person-speech detector | Corroborates a sleeping name only with `sleep.name_requires_speech: true` |
+| `signals.press` | Controls | Waking, by an enabled tap or stroke. New to Expression |
+| `signals.due` | Schedule | Waking, once for each notice that comes due. New to Expression |
+| `signals.touch`, `signals.held` | `--touch` Controls, only with `serve --head-touch` | The head (#711, below) |
+| `signals.mute` | The voice, with `--controls-mute` (head touch on or off: `ControlsOptions::says_mute`, the PM on #9697, 11 Dec); read only with `serve --head-touch` | Sleep from the head, the voice's mute with the reason `sleep` (#711, below) |
 | The local time of day | The live service itself, from the wall clock and `--zone system` (the lamp's own time zone, written at setup) or `--utc-offset-minutes` (420 in Vietnam), at start and every minute | Only whether the ring may glow with a feeling (by day, [the feeling](#the-feeling-in-the-head-and-the-ring)); sleep has no hour. With `--kernel-clock` it is given only while the kernel says the clock is set (`pai_ipc::clock_synced`, #830): not set, the ring does not glow; one line says each change. |
 
 `--zone system` (or `--zone America/New_York`) takes the zone's offset at

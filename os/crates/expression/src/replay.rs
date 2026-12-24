@@ -747,7 +747,8 @@ fn convert(
         | Input::Touch { stamp, .. }
         | Input::Due { stamp, .. }
         | Input::HeadTouch { stamp, .. }
-        | Input::HeadHand { stamp, .. } = &mut record.input
+        | Input::HeadHand { stamp, .. }
+        | Input::Held { stamp, .. } = &mut record.input
         {
             stamp.sequence = index as u64 + 1;
         }
