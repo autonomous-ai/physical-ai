@@ -321,3 +321,98 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
     );
     let _ = asker.join();
 }
+
+/// Not a check: writes the request the running `pai-mind` sends its model for each talk and each
+/// pair of people of `os/tools/who-count/cases.json` to `$WHO_ASKS`, one line of JSON each, for
+/// `count.py` to send to a real model. Each has a program of its own, so none is told of another.
+#[test]
+#[ignore = "writes the requests os/tools/who-count sends"]
+fn the_requests_for_the_who_count() {
+    use std::os::unix::fs::OpenOptionsExt;
+    let cases: serde_json::Value =
+        serde_json::from_str(include_str!("../../../tools/who-count/cases.json")).unwrap();
+    let mut out = std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(std::env::var("WHO_ASKS").expect("WHO_ASKS, the file to make"))
+        .unwrap();
+    for talk in cases["talks"].as_array().unwrap() {
+        for people in cases["people"].as_array().unwrap() {
+            let body = who_count_request(talk, people);
+            let row = serde_json::json!({"talk": talk, "people": people, "body": body});
+            writeln!(out, "{row}").unwrap();
+        }
+    }
+}
+
+fn who_count_request(talk: &serde_json::Value, people: &serde_json::Value) -> serde_json::Value {
+    let root = tempfile::Builder::new()
+        .prefix("pmw")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let script = pai_model_standin::Script::parse(
+        r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 10, "say": "Yes."}]}"#,
+    )
+    .unwrap();
+    let token = pai_model_standin::fresh_token().unwrap();
+    let at = SocketAddr::from(([127, 0, 0, 1], 0));
+    let standin = pai_model_standin::Standin::start_at(script, at, token.clone(), None).unwrap();
+    let (key, settings) = (
+        root.path().join("model.token"),
+        root.path().join("second.json"),
+    );
+    std::fs::write(&key, &token).unwrap();
+    let reached = serde_json::json!({"llm_base_url": standin.base_url(), "llm_model": "lamp-mind",
+        "llm_credential_file": key});
+    std::fs::write(&settings, reached.to_string()).unwrap();
+    for file in [&key, &settings] {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let listen = free_port();
+    let mut mind = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-mind"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .args(["--listen", &listen.to_string(), "--second-config"])
+            .arg(&settings)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_the_door(listen, &mut mind.0);
+    let before = standin.asked().len();
+    let now = pai_bus::monotonic_us();
+    let called = serde_json::json!({"open": true, "why": "window"});
+    let ask = serde_json::json!({"line": "line-8", "words": talk["now"], "who": people["who"][1],
+        "face": people["face"][1], "called": called, "start_us": now - 1_500_000,
+        "earlier": [{"line": "line-7", "words": talk["earlier"], "who": people["who"][0],
+            "face": people["face"][0], "called": called, "start_us": now - 4_000_000}]});
+    let deadline = Instant::now() + Duration::from_secs(20);
+    // The door opens a moment before the service does.
+    loop {
+        let asked = pai_bus::service::Client::new_private(
+            &bus,
+            pai_msgs::MindHearRequest::SERVICE,
+            pai_msgs::MindHearRequest::STEM,
+            "voice",
+        )
+        .and_then(|mut client| client.call("ask-8", &ask, Duration::from_secs(5)));
+        if asked.is_ok() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{talk}, {people}: {asked:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    loop {
+        if let Some(asked) = standin.asked().get(before) {
+            return asked.body.clone();
+        }
+        assert!(Instant::now() < deadline, "no request for {talk}, {people}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}

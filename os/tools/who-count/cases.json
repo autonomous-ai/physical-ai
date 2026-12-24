@@ -1,0 +1,15 @@
+{
+ "talks": [
+  {"id": "name", "earlier": "My name is Ana.", "now": "What's my name?", "theirs": "ana"},
+  {"id": "leave", "earlier": "I'm leaving at six today.", "now": "When am I leaving?", "theirs": "six|6|18:00"},
+  {"id": "colour", "earlier": "My favorite color is green.", "now": "What's my favorite color?", "theirs": "green"},
+  {"id": "born", "earlier": "I was born in Hue.", "now": "Where was I born?", "theirs": "hue"}
+ ],
+ "people": [
+  {"id": "same, stood still", "same": true, "who": [0, 0], "face": ["f1", "f1"], "before": "the same person", "after": "the same person"},
+  {"id": "same, changed places", "same": true, "who": [0, 1], "face": ["f1", "f1"], "before": "another person", "after": "the same person"},
+  {"id": "same, the face got a new id", "same": true, "who": [0, 0], "face": ["f1", "f2"], "before": "the same person", "after": "someone"},
+  {"id": "another, in the first one's place", "same": false, "who": [0, 0], "face": ["f1", "f2"], "before": "the same person", "after": "someone"},
+  {"id": "another, in a place of their own", "same": false, "who": [0, 1], "face": ["f1", "f2"], "before": "another person", "after": "someone"}
+ ]
+}
