@@ -928,6 +928,14 @@ pub enum ProviderInput {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         typed: bool,
     },
+    /// A turn of its own for a talk sent in pieces (`voice/say`'s `talk`),
+    /// by the name its words are kept under. The second route's alone.
+    Talk {
+        request: u64,
+        session: u64,
+        privacy_generation: u64,
+        name: String,
+    },
     /// A due occurrence whose durable identity is owned by the coordinator's
     /// consumer. The provider receives data, never permission to run tools.
     Reminder {
@@ -993,6 +1001,7 @@ impl ProviderInput {
             | Self::WalkUnderWay { request, .. }
             | Self::LongMakeHeard { request, .. }
             | Self::Written { request, .. }
+            | Self::Talk { request, .. }
             | Self::Reminder { request, .. } => *request,
         }
     }
@@ -1050,6 +1059,9 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::Written {
+                privacy_generation, ..
+            }
+            | Self::Talk {
                 privacy_generation, ..
             }
             | Self::Reminder {
@@ -5843,6 +5855,9 @@ impl InputHandoff {
             }
             // The second route's (the same caller).
             ProviderInput::Voiced { .. } => {}
+            ProviderInput::Talk { .. } => {
+                return Err(io::Error::other("a talk is the second route's").into());
+            }
             // The second route's (`PAI_SECOND_EARLY_FINALIZE`): Live's
             // service ends its own turns.
             ProviderInput::Paused { .. } => {}

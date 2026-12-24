@@ -427,8 +427,8 @@ fn the_line_answered_is_the_reply_in_hands() {
 #[test]
 fn a_talks_ask_is_known_after_it_is_closed_for_its_line() {
     let phrases = Phrases::default();
-    phrases.talk_opened("h-1", Some("a-1"));
-    phrases.talk_opened("h-2", None);
+    phrases.talk_opened("h-1", false, Some("a-1"));
+    phrases.talk_opened("h-2", false, None);
     phrases.talk_closed("h-1");
     assert_eq!(phrases.ask_of("h-1").as_deref(), Some("a-1"));
     assert_eq!(phrases.ask_of("h-2"), None);
@@ -438,7 +438,7 @@ fn a_talks_ask_is_known_after_it_is_closed_for_its_line() {
 #[test]
 fn a_talk_cut_unheard_and_then_said_in_another_lines_place_is_not_over() {
     let phrases = Phrases::default();
-    phrases.talk_opened("h-1", Some("a-1"));
+    phrases.talk_opened("h-1", false, Some("a-1"));
     let answering = |request| {
         phrases.observe(&ProviderOutput::Answering {
             request,

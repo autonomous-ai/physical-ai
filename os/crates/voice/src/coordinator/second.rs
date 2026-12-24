@@ -81,6 +81,7 @@ impl Line {
             command,
             ProviderInput::Start { .. }
                 | ProviderInput::Written { .. }
+                | ProviderInput::Talk { .. }
                 | ProviderInput::Reminder { .. }
         ) {
             self.clear();
@@ -129,6 +130,7 @@ pub(super) fn request_of(command: &ProviderInput) -> u64 {
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::Written { request, .. }
+        | ProviderInput::Talk { request, .. }
         | ProviderInput::Reminder { request, .. } => *request,
     }
 }
@@ -714,6 +716,7 @@ pub(super) fn rebind(
     for command in commands {
         if let ProviderInput::Start { session: s, .. }
         | ProviderInput::Written { session: s, .. }
+        | ProviderInput::Talk { session: s, .. }
         | ProviderInput::Reminder { session: s, .. } = command
         {
             *s = session;

@@ -23,8 +23,9 @@ conflicts with this route. The product default remains unchanged.
 hears the line on `hearing/line` answers it by `voice/say`, a piece at a time
 as it writes (contract 0.153). The door hands each piece to this route by the
 voice's own private ask `voice/talk`, and the talk's `robot/outcome` says how
-much of it was heard. A line on no topic, such as a typed one, has no answer
-this way yet. The product does not use it yet.
+much of it was heard. A line only the stream called (`for_me` on
+`call/verdict`) and a remark have no turn of the voice: one is opened for
+their talk. A typed line has no answer this way yet. The product does not use it yet.
 
 `PAI_SECOND_AGENT_URL=bus:mind/hear` hands the line to `pai-mind` on the bus
 instead: by the private ask `mind/hear`, under the line's own id from

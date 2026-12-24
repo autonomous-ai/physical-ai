@@ -589,6 +589,7 @@ fn taken_as_a_turn(request: &Request) -> bool {
             | Words::Sound(_)
             | Words::Exact(_)
             | Words::ExactSound { .. }
+            | Words::Talk(_)
             | Words::ClipAt(_)
             | Words::TurnStart { .. }
             | Words::TurnEnd(_)
@@ -649,6 +650,10 @@ pub enum Words {
         /// is then empty. None for any other line.
         pieces: Option<Arc<tts_cache::Pieces>>,
     },
+    /// A talk sent in pieces (`voice/say`'s `talk`) that no turn of the voice
+    /// is open for, by the name its words are kept under: it begins as an
+    /// exact line does, and the second route says its words as they come.
+    Talk(String),
     /// A paired computer's own clip (docs/control.md, "Sounds"), by its
     /// path under pai-control's clips folder ([`DEFAULT_CLIPS`]),
     /// until the client's thread reads it ([`read_clip`]) into an
@@ -704,6 +709,7 @@ impl Words {
             | Self::Sound(_)
             | Self::Exact(_)
             | Self::ExactSound { .. }
+            | Self::Talk(_)
             | Self::ClipAt(_)
             | Self::TurnStart { .. }
             | Self::TurnEnd(_)
@@ -864,6 +870,28 @@ pub struct LineMeta {
 }
 
 impl Request {
+    /// A turn of its own for the mind's talk kept as `name`, begun by
+    /// `start_before_us`; `answers` for one a person's line is answered with.
+    fn for_talk(name: String, answers: bool, start_before_us: Option<u64>) -> Self {
+        Self {
+            skill: MIND_SKILL.into(),
+            words: Words::Talk(name),
+            priority: NORMAL_PRIORITY,
+            expires_in_ms: LONGEST_EXPIRY_MS,
+            start_before_us,
+            task: None,
+            invitation: None,
+            unplug_request: None,
+            who: false,
+            question: false,
+            quiet: false,
+            may_end_unsaid: false,
+            moment: false,
+            answers,
+            line: LineMeta::default(),
+        }
+    }
+
     fn expires_at_us(&self, read_at_us: u64) -> u64 {
         let relative = read_at_us.saturating_add(self.expires_in_ms.saturating_mul(1_000));
         self.start_before_us
@@ -2919,8 +2947,43 @@ impl Says {
     /// The next exact line to play, past one a conversation holds.
     fn next_exact(&self) -> Option<usize> {
         self.next_of(|request| {
-            matches!(request.words, Words::ExactSound { .. }) && !self.held_back(request)
+            matches!(request.words, Words::ExactSound { .. } | Words::Talk(_))
+                && !self.held_back(request)
         })
+    }
+
+    /// The talk to say next, taken: none while an exact line is before it.
+    pub fn take_talk(&mut self, now_us: u64) -> Option<(String, Ticket)> {
+        self.expire(now_us);
+        let index = self.next_exact()?;
+        let Words::Talk(name) = &self.waiting[index].request.words else {
+            return None;
+        };
+        let name = name.clone();
+        let waiting = self.waiting.remove(index);
+        self.begun_after_hold(&waiting);
+        Some((
+            name,
+            Ticket {
+                skill: waiting.request.skill,
+                answer: Some(waiting.answer),
+                guard: waiting.guard,
+                cancel: waiting.cancel,
+                who: false,
+                question: false,
+                line: waiting.request.line,
+                said: None,
+                pieces: None,
+                unasked: true,
+                moment: false,
+            },
+        ))
+    }
+
+    /// Whether what [`Self::take_talk`] takes is next.
+    pub fn talk_next(&self) -> bool {
+        self.next_exact()
+            .is_some_and(|index| matches!(self.waiting[index].request.words, Words::Talk(_)))
     }
 
     /// Whether a conversation holds `request` now ([`Self::hold_for_talk`]):
@@ -3234,7 +3297,7 @@ impl Says {
     /// The exact line to say next, taken.
     pub fn take_exact(&mut self, now_us: u64) -> Option<(Vec<i16>, Ticket)> {
         self.expire(now_us);
-        let index = self.next_exact()?;
+        let index = self.next_exact().filter(|_| !self.talk_next())?;
         let waiting = self.waiting.remove(index);
         self.begun_after_hold(&waiting);
         let unasked = !asked_for(&waiting.request, std::time::Instant::now());

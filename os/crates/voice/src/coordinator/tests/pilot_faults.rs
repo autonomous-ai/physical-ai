@@ -1271,6 +1271,7 @@ impl Peers {
                 Ok(Some(
                     ProviderInput::Audio { .. }
                     | ProviderInput::Written { .. }
+                    | ProviderInput::Talk { .. }
                     | ProviderInput::Called { .. }
                     | ProviderInput::Voiced { .. }
                     | ProviderInput::Paused { .. }

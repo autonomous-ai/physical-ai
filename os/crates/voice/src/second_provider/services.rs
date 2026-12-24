@@ -28,6 +28,12 @@ pub trait Services: Send + Sync + 'static {
         handed_on(Err(net::Error::Protocol("no agent route")))
     }
 
+    /// The words of the talk kept as `name`, as they come: for a turn opened
+    /// for that talk alone.
+    fn agent_talk(&self, _name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
+        handed_on(Err(net::Error::Protocol("no talks route")))
+    }
+
     /// Open speech-to-text for one utterance.
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>>;
     /// [`Self::listen`] with `model`'s speech to text, for the speech split
@@ -1729,6 +1735,13 @@ impl Services for Net {
                 }
             }
             None => handed_on(Err(net::Error::Protocol("no agent route"))),
+        }
+    }
+
+    fn agent_talk(&self, name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
+        match &self.agent {
+            Some(Agent::Talks(talks, _)) => talks.answer(name),
+            _ => handed_on(Err(net::Error::Protocol("no talks route"))),
         }
     }
 

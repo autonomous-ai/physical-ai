@@ -7,7 +7,7 @@ use crate::{
     second_provider::{TalkEvent, Talks},
 };
 use futures_util::{StreamExt, stream::BoxStream};
-use pai_msgs::PhrasesEnd;
+use pai_msgs::{CallVerdict, PhrasesEnd};
 
 const LINE: &str = "h-9.8-7";
 const ACT: &str = "pai-act.service";
@@ -171,4 +171,75 @@ fn a_piece_missing_or_from_another_part_is_refused() {
     let mut other = Fixture::new();
     let refused = other.client.goal("f-1", &first("One."), WAIT);
     assert_eq!(refused.unwrap().unwrap_err(), "not allowed");
+}
+
+impl Fixture {
+    /// Whether the voice was asked for a turn for the talk `name`, and
+    /// whether as an answer.
+    fn turn_asked(&mut self, name: &str) -> Option<bool> {
+        let now_us = pai_ipc::monotonic_us();
+        self.says.poll(now_us);
+        let answers = self.says.mind_answers();
+        let (taken, ticket) = self.says.take_talk(now_us)?;
+        assert_eq!(taken, name);
+        ticket.begun(now_us);
+        // Held past the test: a ticket let go ends its say.
+        std::mem::forget(ticket);
+        Some(answers)
+    }
+
+    fn settled(&self, line: &str, why: pai_msgs::CalledWhy) {
+        let verdict = json!({"line": line, "called": {"open": true, "why": why}, "settled": true, "waited_ms": 0, "at_us": 1});
+        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        let told = CallVerdict::declaration();
+        let call = self
+            .bus
+            .publisher_declared(CallVerdict::TOPIC, &told, "call");
+        let now_us = pai_ipc::monotonic_us();
+        call.unwrap().publish_json(now_us, &verdict).unwrap();
+    }
+}
+
+#[test]
+fn a_line_only_the_stream_called_and_a_remark_have_a_turn_opened_for_them() {
+    use pai_msgs::CalledWhy;
+    for (why, opened) in [(CalledWhy::Name, None), (CalledWhy::ForMe, Some(true))] {
+        let (mut lamp, _talks) = lamp();
+        lamp.settled(LINE, why);
+        let goal = lamp.client.goal("f-1", &first("Oh, hello."), WAIT);
+        goal.unwrap().unwrap();
+        assert_eq!(lamp.turn_asked(LINE), opened, "{why:?}");
+    }
+    let (mut lamp, talks) = lamp();
+    let mut remark = first("It's raining.");
+    remark.as_object_mut().unwrap().remove("answers_line");
+    remark["cause"] = Value::Null;
+    lamp.client.goal("g-1", &remark, WAIT).unwrap().unwrap();
+    assert_eq!(lamp.turn_asked("t-1"), Some(false));
+    assert_eq!(
+        words(&mut talks.answer("t-1")).as_deref(),
+        Some("It's raining.")
+    );
+    // Nobody's line is said to be answered by it.
+    lamp.phrases.observe(&ProviderOutput::Answering {
+        request: TURN,
+        of: "t-1".into(),
+    });
+    assert_eq!(lamp.phrases.answering(Some(TURN)), None);
+    assert_eq!(lamp.phrases.ask_of("t-1").as_deref(), Some("g-1"));
+}
+
+#[test]
+fn a_talk_whose_own_turn_never_begins_ends_as_that_does() {
+    let (mut lamp, _talks) = lamp();
+    lamp.settled(LINE, pai_msgs::CalledWhy::ForMe);
+    lamp.client
+        .goal("i-1", &first("Oh, hello."), WAIT)
+        .unwrap()
+        .unwrap();
+    lamp.says.poll(pai_ipc::monotonic_us());
+    let (_, ticket) = lamp.says.take_talk(pai_ipc::monotonic_us()).unwrap();
+    ticket.answer(crate::say::Outcome::Refused("the lamp is muted".into()));
+    let outcome = lamp.outcome();
+    assert_eq!((outcome.outcome, outcome.heard), (Went::Dropped, Some(0)));
 }
