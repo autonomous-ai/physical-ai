@@ -3,8 +3,9 @@
 //! actors say, and judges none of it.
 use crate::brain_v3::{check_code, check_id};
 use crate::{
-    Actor, Called, HeardSound, HearingLine, Invalid, LineBy, OpenedBy, OwnLine, PersonSlot,
-    RobotOutcome, Undone, Went, WorldEventKind, invalid,
+    Actor, Called, HeardSound, HearingLine, Invalid, LampsHeard, LampsInvited, LampsPlan,
+    LampsSent, LineBy, OpenedBy, OwnLine, PersonSlot, RobotOutcome, Undone, Went, WorldEventKind,
+    invalid,
 };
 use serde::{Deserialize, Serialize};
 
@@ -40,7 +41,8 @@ pub struct Happened {
     /// When it began to be so, never after `at_us`: a line's first word; for an act, when it was
     /// asked for, which for words is before their first sound.
     pub since_us: u64,
-    /// What it is about: a line for `heard` and `judged`, an ask for `said` and `outcome`, else as
+    /// What it is about: a line for `heard` and `judged`, an ask for `said`, `outcome` and
+    /// `lamps_sent`, a message for `lamp_said`, a code for `lamp_invited` and `lamps_plan`, else as
     /// on `world/events`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#ref: Option<String>,
@@ -56,6 +58,16 @@ pub struct Happened {
     /// Given exactly with `outcome`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went: Option<HappenedAct>,
+    /// Given exactly with `lamp_said` (contract 0.182, reserved), and so the three after it with
+    /// `lamp_invited`, `lamps_plan` and `lamps_sent`: each as its topic said it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lamp: Option<LampsHeard>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited: Option<LampsInvited>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<LampsPlan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<LampsSent>,
 }
 
 /// A line heard, as `hearing/line` said it.
@@ -167,7 +179,9 @@ impl Happened {
     /// The bytes of words in it.
     pub fn words(&self) -> usize {
         let heard = self.heard.as_ref().and_then(|line| line.words.as_ref());
-        heard.map_or(0, String::len) + self.said.as_ref().map_or(0, |said| said.text.len())
+        heard.map_or(0, String::len)
+            + self.said.as_ref().map_or(0, |said| said.text.len())
+            + self.lamp.as_ref().map_or(0, |lamp| lamp.text.len())
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -186,15 +200,40 @@ impl Happened {
             (K::Judged, self.judged.is_some()),
             (K::Said, self.said.is_some()),
             (K::Outcome, self.went.is_some()),
+            (K::LampSaid, self.lamp.is_some()),
+            (K::LampInvited, self.invited.is_some()),
+            (K::LampsPlan, self.plan.is_some()),
+            (K::LampsSent, self.sent.is_some()),
         ] {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));
             }
         }
         match &self.r#ref {
-            Some(reference) => check_id("ref", reference)?,
-            None if matches!(self.kind, K::Heard | K::Judged | K::Outcome) => {
-                return invalid("it names its line or its ask".into());
+            Some(reference) => {
+                check_id("ref", reference)?;
+                let its = [
+                    self.lamp.as_ref().map(|lamp| &lamp.id),
+                    self.invited.as_ref().map(|invited| &invited.code),
+                    self.plan.as_ref().map(|plan| &plan.code),
+                    self.sent.as_ref().map(|sent| &sent.id),
+                ];
+                if its.into_iter().flatten().any(|id| id != reference) {
+                    return invalid("ref is what it carries".into());
+                }
+            }
+            None if matches!(
+                self.kind,
+                K::Heard
+                    | K::Judged
+                    | K::Outcome
+                    | K::LampSaid
+                    | K::LampInvited
+                    | K::LampsPlan
+                    | K::LampsSent
+            ) =>
+            {
+                return invalid("it names its line, its ask or its code".into());
             }
             None => {}
         }
@@ -228,6 +267,18 @@ impl Happened {
             if let Some(line) = &said.answers {
                 check_id("said.answers", line)?;
             }
+        }
+        if let Some(lamp) = &self.lamp {
+            lamp.check()?;
+        }
+        if let Some(invited) = &self.invited {
+            invited.check()?;
+        }
+        if let Some(plan) = &self.plan {
+            plan.check()?;
+        }
+        if let Some(sent) = &self.sent {
+            sent.check()?;
         }
         if let Some(went) = &self.went {
             went.undone.iter().try_for_each(Undone::check)?;

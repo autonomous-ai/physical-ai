@@ -48,6 +48,10 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         judged: None,
         said: None,
         went: None,
+        lamp: None,
+        invited: None,
+        plan: None,
+        sent: None,
     }
 }
 

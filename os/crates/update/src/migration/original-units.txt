@@ -65,4 +65,5 @@ lamp-mind.service pai-mind.service
 lamp-thought.service pai-thought.service
 lamp-call.service pai-call.service
 lamp-search.service pai-search.service
+lamp-lamps.service pai-lamps.service
 lamp-setup-language.service pai-setup-language.service

@@ -237,6 +237,10 @@ fn news_of(kind: WorldEventKind) -> Option<&'static str> {
         | Kind::Heard
         | Kind::Judged
         | Kind::Said
+        | Kind::LampSaid
+        | Kind::LampInvited
+        | Kind::LampsPlan
+        | Kind::LampsSent
         | Kind::Health => return None,
     })
 }

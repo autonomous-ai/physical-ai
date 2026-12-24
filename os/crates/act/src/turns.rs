@@ -84,6 +84,7 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         | ActionKind::Note
         | ActionKind::Timer
         | ActionKind::Call
+        | ActionKind::Lamps
         | ActionKind::Withdraw
         | ActionKind::Stop
         | ActionKind::Intention => None,
@@ -1313,10 +1314,12 @@ impl Turns {
                 args: action.args.clone().into_iter().collect(),
                 priority,
             }),
+            // Lamps: `lamps/ask` is still to be carried.
             ActionKind::Talk
             | ActionKind::Skill
             | ActionKind::Timer
             | ActionKind::Call
+            | ActionKind::Lamps
             | ActionKind::Withdraw
             | ActionKind::Stop
             | ActionKind::Intention => None,
