@@ -995,8 +995,8 @@ rec "${inputs[@]}"
 # and its old ones' failed touches would have failed it again.
 [[ $rc == 0 ]] || { rm -f "$DIR/cal-touch.json"; fail "inputs: $(sed -n 's/^RECORD INPUTS=//p' <<<"$out")"; }
 rec "FACTORY_4C2=PASS"
-# The slide is where the person left it. Closed, no reset goes on (lamp-guard.sh): asked for while he is still there, and said again on the
-# run's longest step.
+# The slide is where the person left it. Closed, no reset goes on (lamp-guard.sh): asked for while that person is still there, and said
+# again on the run's longest step.
 slide_left=""
 if grep -q '^RECORD PRIVACY_LEFT=closed' <<<"$out"; then
   slide_left="; the privacy slide is closed: open it (HAT v2: position 1), or the lamp is not reset"; speak factory_slide_open

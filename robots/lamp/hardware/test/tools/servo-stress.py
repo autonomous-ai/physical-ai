@@ -656,8 +656,8 @@ def fold_after_cut():
 def fold_and_release(reason):
     """Down, slowly, and let go. Only what is new on the way ends that: a servo that loses its 12 V (the benchmark: then as after
     any cut) or strains for LOAD_SECS on something under the arm. A light touch, or a load that takes 0.3 s to fall after the turn
-    back, used to end it at the first read, with the arm still coming down and nobody reading its load (25 Dec, on lamp-a024's
-    traces). An arm that does not get down stands still."""
+    back, used to end it at the first read, with the arm still coming down and nobody reading its load (25 Dec, lamp-a024's traces
+    in a simulator). An arm that does not get down stands still."""
     folding[0] = True
     say(f"STOP: {reason}; folding slowly")
     if time.time() - cut_at[0] < 5.0 or any(state(sid) is None and state(sid) is None for sid in FOLD):
