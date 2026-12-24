@@ -41,7 +41,7 @@ From the hardware: microphone 1.
 |---|---|---|
 | `ears/classes` | – | `pai-control`, `pai-skills`, `pai-world` |
 | `ears/level` | – | `pai-voice` |
-| `ears/sudden` | – | `pai-expression`, `pai-world` |
+| `ears/sudden` | – | `pai-world` |
 | `mic1/audio` | – | `pai-control`, `pai-name`, `pai-voice` |
 
 ## Its code and tests

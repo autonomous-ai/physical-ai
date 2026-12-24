@@ -223,8 +223,8 @@ impl Signals {
         }
     }
 
-    /// The signals that hold at `now_us`.
-    pub fn at(&self, now_us: u64) -> WorldSignals {
+    /// The signals that hold at `now_us`, by a pai-world that began at `begun_us`.
+    pub fn at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let mut now = self.now.clone();
         now.faces = now.faces.filter(|look| holds(look.at_us, crate::SEEN_US));
@@ -253,9 +253,10 @@ impl Signals {
         let pat = holds(self.pat_at, lasts(&HeadPet::declaration()));
         now.pat = now.pat.filter(|_| pat);
         // Gone from the moment its last word ran out, so that it is one state and not a new one at
-        // every look.
-        let gone_us = self.mind_at.saturating_add(us(MindState::LASTS));
-        if now.mind.is_some() && now_us > gone_us {
+        // every look. One never heard is given as long from the start, and isn't known till then.
+        let since_us = now.mind.as_ref().map_or(begun_us, |_| self.mind_at);
+        let gone_us = since_us.saturating_add(us(MindState::LASTS));
+        if now_us > gone_us {
             now.mind = Some(MindState::gone(gone_us));
         }
         now

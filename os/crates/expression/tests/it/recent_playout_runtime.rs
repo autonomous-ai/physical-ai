@@ -3,8 +3,8 @@
 use pai_bus::{Bus, Header, Kind, Message};
 use pai_expression::{Catalogue, Engine, Input, replay::Record, runtime};
 use pai_msgs::{
-    ClockStamp, ExpressionBody, ExpressionLight, JointState, Light, RoomState, Voice, VoiceEvent,
-    VoicePlayout, VoiceTiming,
+    ClockStamp, ExpressionBody, ExpressionLight, JointState, Voice, VoiceEvent, VoicePlayout,
+    VoiceTiming, WorldState,
 };
 use std::{
     fs,
@@ -98,6 +98,7 @@ fn message(frame: &VoicePlayout) -> Message {
 }
 
 fn populate(bus: &Bus, at_us: u64) {
+    let mut view = crate::world_view::view(0, 1);
     for line in include_str!("../../fixtures/recent-playout.jsonl")
         .lines()
         .take(3)
@@ -111,20 +112,23 @@ fn populate(bus: &Bus, at_us: u64) {
                     .unwrap();
             }
             Input::Light { value, .. } => {
-                bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
-                    .unwrap()
-                    .publish_json(900_000_000, &value)
-                    .unwrap();
+                view.signals = Some(pai_msgs::WorldSignals {
+                    own_light: Some(value),
+                    ..Default::default()
+                });
             }
-            Input::Room { value, .. } => {
-                bus.publisher_declared(RoomState::TOPIC, &RoomState::declaration(), "eyes")
-                    .unwrap()
-                    .publish_json(0, &value)
-                    .unwrap();
-            }
+            Input::Room { value, .. } => view.state.room = value.state,
             _ => panic!("fixture context must remain joints, light and room"),
         }
     }
+    bus.publisher_declared(
+        WorldState::TOPIC,
+        &WorldState::declaration(),
+        WorldState::SOURCE,
+    )
+    .unwrap()
+    .publish_json(0, &view)
+    .unwrap();
     bus.publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
         .unwrap()
         .publish_json(2, &voice(at_us))

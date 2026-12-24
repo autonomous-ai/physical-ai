@@ -129,7 +129,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `desk` | `{state, since_us}`: what the person at the lamp's face shows (`leaning_in`, `head_down`, `at_desk`, `away`) and since when | `room/activity` |
 | `stood_up` | somebody stood up and left: how long they had sat, and the side of the picture they left by; for 5 s | `room/stood_up` |
 | `pat` | `{contact_id, began_us, resting}`: a hand is patting the head now; absent once it is let go | `controls/pet` |
-| `mind` | `{at_us, thinking, why, since_us, attends}`: whether the mind can think and what it attends to, passed on as it said it (contract 0.152), times on its own clock. Once it has said nothing for 3 s, `why` is `gone`; absent until it has spoken since pai-world began. No words: which thing it attends to is not told | `mind/state` |
+| `mind` | `{at_us, thinking, why, since_us, attends}`: whether the mind can think and what it attends to, passed on as it said it (contract 0.152), times on its own clock. Once it has said nothing for 3 s, `why` is `gone`; also when it hasn't spoken since pai-world began. Absent only for the first 3 s of pai-world, until the mind has spoken: not known yet. No words: which thing it attends to is not told | `mind/state` |
 
 `signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out of `world/state` before a skill sees it. No model is told `signals`. A message is never longer than the bus takes: the oldest entries of `happened` go first.
 

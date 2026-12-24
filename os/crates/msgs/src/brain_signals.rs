@@ -76,7 +76,7 @@ pub struct WorldSignals {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pat: Option<PatNow>,
     /// What the mind last said of itself, whole (contract 0.152). Once it has stopped speaking,
-    /// `gone`. Absent until it has spoken since pai-world began.
+    /// `gone`, also one never heard. Absent for pai-world's first 3 s, until it has spoken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mind: Option<MindState>,
 }

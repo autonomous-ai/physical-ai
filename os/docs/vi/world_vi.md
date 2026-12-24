@@ -126,7 +126,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `desk` | `{state, since_us}`: khuôn mặt của người ngồi trước đèn cho thấy gì (`leaning_in`, `head_down`, `at_desk`, `away`) và từ lúc nào | `room/activity` |
 | `stood_up` | có người đứng dậy và rời đi: họ đã ngồi bao lâu, và đi ra phía nào của khung hình; trong 5 s | `room/stood_up` |
 | `pat` | `{contact_id, began_us, resting}`: một bàn tay đang vuốt đầu đèn; vắng mặt khi tay đã rời ra | `controls/pet` |
-| `mind` | `{at_us, thinking, why, since_us, attends}`: bộ não có nghĩ được không và đang chú ý đến gì, chuyển tiếp đúng như nó đã nói (contract 0.152), theo đồng hồ của nó. Khi nó im lặng 3 s thì `why` là `gone`; vắng mặt cho đến khi nó nói lần đầu từ lúc pai-world chạy | `mind/state` |
+| `mind` | `{at_us, thinking, why, since_us, attends}`: bộ não có nghĩ được không và đang chú ý đến gì, chuyển tiếp đúng như nó đã nói (contract 0.152), theo đồng hồ của nó. Khi nó im lặng 3 s thì `why` là `gone`, cả khi nó chưa nói lần nào từ lúc pai-world chạy. Chỉ vắng mặt trong 3 s đầu của pai-world, cho đến khi bộ não nói: chưa biết | `mind/state` |
 
 `signals`, `happened` và `memory` ở lại trên đèn, và `pai-skills` bỏ chúng khỏi `world/state` trước khi một skill nhìn thấy. Không mô hình nào được kể `signals`. Một tin không bao giờ dài hơn mức bus nhận: các mục cũ nhất của `happened` bị bỏ trước.
 

@@ -403,6 +403,17 @@ impl Hearing {
         }
     }
 
+    /// How long until the open line's turn is due to be said again, or the
+    /// turn's period with none open.
+    fn next_in(&self, now_us: u64) -> std::time::Duration {
+        let since = self
+            .open
+            .as_ref()
+            .and_then(|open| open.said_at)
+            .map_or(0, |at| now_us.saturating_sub(at));
+        std::time::Duration::from_micros(TURN_EVERY_US.saturating_sub(since))
+    }
+
     fn next_id(&mut self) -> String {
         self.serial += 1;
         let tag = if self.tag.is_empty() {
@@ -972,7 +983,8 @@ fn take_by_a_computer(request: u64) -> bool {
 pub struct Told {
     /// A request's words, or none as the engine begins it, and when told.
     kept: std::sync::Mutex<VecDeque<(u64, Option<String>, u64)>>,
-    came: std::sync::Condvar,
+    /// Wakes the thread ([`Told::rest`]).
+    wake: std::sync::OnceLock<Option<Wake>>,
     /// The final lines said and not settled by `pai-call` yet, for a new one
     /// ([`say_again`]). Memory only, and gone when the microphones shut.
     unsettled: std::sync::Mutex<VecDeque<HearingLine>>,
@@ -999,7 +1011,8 @@ impl Told {
         while kept.len() > PLACED_MOST {
             kept.pop_front();
         }
-        self.came.notify_all();
+        drop(kept);
+        self.wake();
     }
 
     fn unsettled(&self) -> std::sync::MutexGuard<'_, VecDeque<HearingLine>> {
@@ -1023,6 +1036,7 @@ impl Told {
 
     fn say_again(&self) {
         self.again.store(true, std::sync::atomic::Ordering::Release);
+        self.wake();
     }
 
     /// The lines to say again now, if a new `pai-call` asked for them.
@@ -1034,16 +1048,60 @@ impl Told {
         }
     }
 
-    /// Rests until words come, or for `most`: a line's words are said at
-    /// once, and nobody who waits to judge them waits for the next look.
-    fn rest(&self, most: std::time::Duration) {
-        let kept = self
-            .kept
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if kept.is_empty() {
-            let _ = self.came.wait_timeout(kept, most);
+    fn pipe(&self) -> Option<&Wake> {
+        self.wake
+            .get_or_init(|| match Wake::new() {
+                Ok(wake) => Some(wake),
+                Err(error) => {
+                    eprintln!("pai-voice: hearing/line has no wake of its own: {error}");
+                    None
+                }
+            })
+            .as_ref()
+    }
+
+    fn wake(&self) {
+        if let Some(wake) = self.pipe() {
+            // A full pipe wakes it already.
+            let _ = rustix::io::write(&wake.write, &[1]);
         }
+    }
+
+    /// Rests until something is told ([`Self::wake`]) or a message comes on
+    /// one of `ears`, or for `most`: a change is said as it happens, and
+    /// nobody who waits for it waits for the next look. `most` is for what is
+    /// due with no message at all. With no wake it is [`LOOK_EVERY`] instead.
+    fn rest(&self, ears: &[&pai_bus::Subscriber], most: std::time::Duration) {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        use std::os::fd::AsFd;
+        let Some(wake) = self.pipe() else {
+            std::thread::sleep(LOOK_EVERY.min(most));
+            return;
+        };
+        if !ears.iter().any(|ear| ear.holds()) {
+            let wait = Timespec::try_from(most).unwrap_or(Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            });
+            let mut ready: Vec<PollFd<'_>> = ears
+                .iter()
+                .map(|ear| PollFd::from_borrowed_fd(ear.as_fd(), PollFlags::IN))
+                .collect();
+            ready.push(PollFd::new(&wake.read, PollFlags::IN));
+            let failed = match poll(&mut ready, Some(&wait)) {
+                Ok(_) => ready.iter().any(|fd| {
+                    let said = fd.revents();
+                    !said.is_empty() && !said.contains(PollFlags::IN)
+                }),
+                Err(error) => error != rustix::io::Errno::INTR,
+            };
+            // A socket that says only an error would end every wait at once.
+            if failed {
+                std::thread::sleep(LOOK_EVERY.min(most));
+            }
+        }
+        let mut read = [0u8; 64];
+        while matches!(rustix::io::read(&wake.read, &mut read), Ok(1..)) {}
     }
 
     fn give(&self, hearing: &mut Hearing, microphones: &Microphones, at_us: u64) {
@@ -1063,9 +1121,27 @@ impl Told {
     }
 }
 
+/// A pipe whose neither end blocks: a byte in it ends the thread's rest.
+struct Wake {
+    read: std::os::fd::OwnedFd,
+    write: std::os::fd::OwnedFd,
+}
+
+impl Wake {
+    /// `pipe2` is not on macOS.
+    fn new() -> std::io::Result<Self> {
+        let (read, write) = rustix::pipe::pipe()?;
+        for end in [&read, &write] {
+            rustix::io::fcntl_setfd(end, rustix::io::FdFlags::CLOEXEC)?;
+            rustix::fs::fcntl_setfl(end, rustix::fs::OFlags::NONBLOCK)?;
+        }
+        Ok(Self { read, write })
+    }
+}
+
 static TOLD: Told = Told {
     kept: std::sync::Mutex::new(VecDeque::new()),
-    came: std::sync::Condvar::new(),
+    wake: std::sync::OnceLock::new(),
     unsettled: std::sync::Mutex::new(VecDeque::new()),
     again: std::sync::atomic::AtomicBool::new(false),
 };
@@ -1264,7 +1340,7 @@ impl Microphones {
 
 /// The voice's own topics and the two calls it reads, under this name.
 pub const SUBSCRIBER: &str = "voice_hearing";
-/// How often the thread looks: well inside the turn's 100 ms.
+/// How often the thread looks when nothing can wake it.
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
 
 /// Typed lines waiting for the thread ([`typed_line`]): when each began, its words, and
@@ -1281,6 +1357,7 @@ pub const TYPED_WAIT: std::time::Duration = std::time::Duration::from_millis(250
 pub fn typed_line(start_us: u64, words: &str) -> Option<String> {
     let (tx, rx) = std::sync::mpsc::channel();
     TYPED.lock().ok()?.push((start_us, words.to_owned(), tx));
+    TOLD.wake();
     rx.recv_timeout(TYPED_WAIT).ok()
 }
 
@@ -1480,7 +1557,10 @@ pub fn run(
             }
             let _ = lines.publish_json(now, &line);
         }
-        told.rest(LOOK_EVERY);
+        // Not the lease's own topic: it is said again a hundred times a
+        // second, and is read above before anything is told.
+        let wakes: Vec<_> = ears.iter().chain(std::iter::once(&mute)).collect();
+        told.rest(&wakes, hearing.next_in(pai_bus::monotonic_us()));
     }
     Ok(())
 }

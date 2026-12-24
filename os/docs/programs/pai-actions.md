@@ -33,7 +33,7 @@ It changes the lamp's settings when asked: volume, light and timers. It takes on
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `light/command` | kept | `pai-expression`, `pai-light`, `pai-peek`, `pai-selftest`, `pai-voice`, `pai-world` |
+| `light/command` | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-voice`, `pai-world` |
 | `output/caps` | – | `pai-voice` |
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `speaker/state` | – | no program |

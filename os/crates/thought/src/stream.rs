@@ -1485,7 +1485,7 @@ impl Stream {
         cut
     }
 
-    /// What it attends to (`thought/attends`): the last one a step named.
+    /// What it attends to (`mind/state`'s `attends`): the last one a step named.
     pub fn attends(&self) -> Option<&pai_msgs::ThoughtAttends> {
         self.attends.as_ref().map(|(attends, _)| attends)
     }
