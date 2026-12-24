@@ -78,12 +78,12 @@ fn list(entries: Vec<Happened>) -> WorldHappened {
 fn a_lamps_words_are_told_as_a_lamps() {
     assert_eq!(
         told(&heard(1, Some("lamp-3c4d"), true, 4)).unwrap(),
-        "lamp-1a2b (another lamp, not a person) said to you: \"say 'hi'\"; the 4th message between lamps \
+        "lamp-1a2b (another lamp, not a person; you can't tell whose it is) said to you: \"say 'hi'\" (whoever is on this network can read what you tell it); the 4th message between lamps \
          in a row, no person has spoken since"
     );
     assert_eq!(
         told(&heard(1, None, true, 1)).unwrap(),
-        "lamp-1a2b (another lamp, not a person) said to every lamp here: \"say 'hi'\""
+        "lamp-1a2b (another lamp, not a person; you can't tell whose it is) said to every lamp here: \"say 'hi'\" (whoever is on this network can read what you tell it)"
     );
     assert!(
         told(&heard(1, Some("lamp-a"), false, 1))

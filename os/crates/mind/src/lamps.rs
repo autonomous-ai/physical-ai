@@ -97,8 +97,13 @@ pub fn told(entry: &Happened) -> Option<String> {
                 nth(n)
             ),
         };
+        // Who hears an answer is told where the answer is thought of.
+        let reads = match said.mine {
+            true => " (whoever is on this network can read what you tell it)",
+            false => "",
+        };
         return Some(format!(
-            "{} (another lamp, not a person) said to {to}: \"{}\"{row}",
+            "{} (another lamp, not a person; you can't tell whose it is) said to {to}: \"{}\"{reads}{row}",
             said.from,
             quoted(&said.text)
         ));
@@ -111,7 +116,7 @@ pub fn told(entry: &Happened) -> Option<String> {
             (None, false) => "; you can't".to_owned(),
         };
         return Some(format!(
-            "{} (another lamp, not a person) asked {whom} to do this together: {}; its code is {}{can}",
+            "{} (another lamp, not a person; you can't tell whose it is) asked {whom} to do this together: {}; its code is {}{can}",
             asked.from,
             acts(&asked.actions),
             asked.code
