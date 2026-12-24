@@ -26,6 +26,9 @@ pub struct WorldIn {
     /// What it attends to, and on this part's own clock when it chose that
     /// and when the picture it names was taken.
     attends: Option<(ThoughtAttends, u64, Option<u64>)>,
+    /// The line settled as said to the lamp while it was still being said: who
+    /// says it is let go of as it ends.
+    said_to_it: Option<String>,
 }
 
 /// Whether what was said at `at_us` is another than the last, which it becomes.
@@ -63,8 +66,9 @@ impl WorldIn {
         if let Some(turn) = &signals.turn {
             if turn.state != TurnState::Ended {
                 attention.line_heard(&turn.line, now_us);
-            } else if turn.words == Some(false) {
-                // Room sound, no words: nobody said a line.
+            } else if turn.words == Some(false) || self.said_to_it.as_ref() == Some(&turn.line) {
+                // Room sound, no words: nobody said a line. Or one to the
+                // lamp, which is over now.
                 attention.line_settled(&turn.line);
             }
         }
@@ -102,7 +106,15 @@ impl WorldIn {
                 }
             }
             if verdict.settled {
-                attention.line_settled(&verdict.line);
+                // The lamp's name settles a line before the rest of it is said.
+                let goes_on = signals.turn.as_ref().is_some_and(|turn| {
+                    turn.line == verdict.line && turn.state != TurnState::Ended
+                });
+                if verdict.called.open && goes_on {
+                    self.said_to_it = Some(verdict.line.clone());
+                } else {
+                    attention.line_settled(&verdict.line);
+                }
             }
         }
     }
@@ -311,6 +323,63 @@ mod tests {
         let over = T0 + 3 * S + crate::RISING_US;
         assert_ne!(why(T0 + 2 * S, false, over), called);
         assert_ne!(why(over, true, over), called);
+    }
+
+    /// "Hey Lamp, ..." is called and settled by its name, in the first picture
+    /// that has the line or in the middle of it. Who says it is held to the
+    /// line's end, also when another word of the lamp's has taken the verdict's
+    /// place by then. One settled as not for the lamp lets them go at once.
+    #[test]
+    fn a_line_to_the_lamp_keeps_who_says_it_until_it_ends() {
+        let mut faces = someone(T0);
+        faces["faces"][0]["speaking"] = json!({ "state": "yes", "score": 0.05 });
+        let turn = |state: &str| json!({ "line": "l1", "state": state, "since_us": T0 });
+        let settled = |line: &str, open: bool| {
+            let called = if open {
+                json!({ "open": true, "why": "name" })
+            } else {
+                json!({ "open": false })
+            };
+            let mut verdict = json!({ "line": line, "called": called, "waited_ms": 0,
+                                      "at_us": T0, "settled": true });
+            if open {
+                verdict["kind"] = json!("start");
+            }
+            verdict
+        };
+        for heard_first in [true, false] {
+            for verdict_stays in [true, false] {
+                let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+                let mut line = |signals, now_us| {
+                    world.feed(&mut attention, &picture(signals), now_us);
+                    attention.focus(now_us).line
+                };
+                line(json!({ "faces": faces }), T0);
+                if heard_first {
+                    let said = json!({ "faces": faces, "turn": turn("speaking") });
+                    assert_eq!(line(said, T0).as_deref(), Some("l1"));
+                }
+                for state in ["speaking", "pausing", "resumed"] {
+                    let said = json!({ "faces": faces, "turn": turn(state),
+                                       "verdict": settled("l1", true) });
+                    assert_eq!(line(said, T0).as_deref(), Some("l1"), "{state}");
+                }
+                let mut over = json!({ "faces": faces, "turn": turn("ended") });
+                if verdict_stays {
+                    over["verdict"] = settled("l1", true);
+                }
+                assert_eq!(line(over, T0), None);
+            }
+        }
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        for (verdict, holds) in [(None, true), (Some(settled("l1", false)), false)] {
+            let mut said = json!({ "faces": faces, "turn": turn("speaking") });
+            if let Some(verdict) = verdict {
+                said["verdict"] = verdict;
+            }
+            world.feed(&mut attention, &picture(said), T0);
+            assert_eq!(attention.focus(T0).line.is_some(), holds);
+        }
     }
 
     /// A line is heard as it begins, and a mouth seen to move only later in it

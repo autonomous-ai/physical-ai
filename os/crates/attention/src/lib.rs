@@ -17,8 +17,8 @@
 //!    first sign picks the caller the same way, earlier, and holds them for
 //!    [`RISING_US`] alone: a glance, which the line's call then keeps.
 //! 2. **heard**: the one who says the line the lamp hears now ([`Attention::line_heard`]),
-//!    from its first sound, before any word of it is known, until it is settled what
-//!    the line was ([`Attention::line_settled`]).
+//!    from its first sound, before any word of it is known, until it is settled that
+//!    the line was not for the lamp, or one that was is over ([`Attention::line_settled`]).
 //! 3. **speaking**: a face whose mouth the eyes judge speaking.
 //! 4. **facing**: a face looking at the lamp (`looking`, else `facing`).
 //! 5. **arrived**: the newest face to come into view.
@@ -632,9 +632,9 @@ impl Attention {
         }
     }
 
-    /// What `line` was is settled (`call/verdict`'s `settled`), or it had no
-    /// words: it holds nobody any more. One for the lamp goes on by its call
-    /// and by the talk; one that was not lets them go.
+    /// `line` holds nobody any more: it was not for the lamp (`call/verdict`'s
+    /// `settled`), it was and is over, or it had no words. After one for the
+    /// lamp its call and the talk hold them; one that was not lets them go.
     pub fn line_settled(&mut self, line: &str) {
         if self.speaker.as_ref().is_some_and(|who| who.line == line) {
             self.speaker = None;
