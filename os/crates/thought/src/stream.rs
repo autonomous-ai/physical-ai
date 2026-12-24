@@ -1774,9 +1774,12 @@ pub fn picture(world: &Value) -> String {
         // likeliest styles, a guess in order, contract 0.102).
         "heard",
         // A hand raised to the lamp in the last minute (`seen{raised_hand_ms_ago}`), the same way.
+        // With it, how long ago a face was last in view, and where (`face_ms_ago`, `face_at`).
         "seen",
         // What changed lately, in one line of `pai-world`'s.
         "news",
+        // For how long it has watched: an age that isn't there hasn't happened in that time.
+        "watching_s",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()

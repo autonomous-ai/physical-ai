@@ -42,7 +42,7 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 | `mind/thread` | kept; private to its two readers | `pai-mind` (later) | `pai-memory`, `pai-learn` | The thread of the talk. The one topic here that carries words, so it is private: only those two may read it |
 | `light/command` | kept; on change and each second | `pai-actions`; the app's Light row too, by pai-cloud | `pai-light`; the voice's ring worker while `pai-light` says nothing | `{on: bool, colour: one of ten names, level: 1..5}`: the person's own light, which stays until it is asked again. It carries no id: the action that asked tells its own outcome |
 | `light/request` | event | `pai-skills`, `pai-expression`, `pai-act` (a step's `light` action); a paired computer's light too, by pai-control, and the app's preview, by pai-cloud. A request whose `claim.source` begins `control:` (a paired computer's) is taken from no `pai-*` unit but `pai-control.service`, as the kernel names its sender; one from another `pai-*` unit, a part or an installed app, is `dropped`, why `refused`; a sender gone before it is read names no unit, and one in a unit that isn't the lamp's (a CI runner) is not checked: each is taken as it names itself (0.68) | `pai-light` | `{claim, light: {on, colour, level}, pattern: {kind, period_ms, low} \| absent, fade_ms \| absent, pixels: [[r, g, b] x32] \| absent, id: id \| absent, cause: id \| absent}`: a light that lapses at its claim's `until_us`. `id` and `cause` are 0.23's; a `cause` only with an `id` |
-| `light/show` | kept; on change and each second, each lasting 3 s | `pai-light` | `pai-voice`, which draws the ring; `pai-thought`, which tells each moment what the light shows now | `{person: {on, colour, level} \| absent, person_at_ms \| absent, request: a light/request \| absent, taken_at_us \| absent}`: the person's own light and when they asked for it (absent until someone asks after a start), and the one request shown over it while its `claim` holds, with when it was last taken |
+| `light/show` | kept; on change and each second, each lasting 3 s | `pai-light` | `pai-voice`, which draws the ring; `pai-world`, for `self.light`; `pai-thought`, which tells each moment what the light shows now | `{person: {on, colour, level} \| absent, person_at_ms \| absent, request: a light/request \| absent, taken_at_us \| absent}`: the person's own light and when they asked for it (absent until someone asks after a start), and the one request shown over it while its `claim` holds, with when it was last taken |
 | `voice/progress` | kept; at once when the turn, its state or the ring's face changes, and every 80 ms | `pai-voice` | `pai-expression`, `pai-light` (not yet) | Today's fields stay (`stamp`, `session_id`, `turn`, `request`, `state`, `accepting_input`, `event`, `first_audio_us`, `audio_generation`, `held`). Added in 0.23, each absent when there is nothing to say: `face: "listening" \| "thinking" \| "speaking"`, `offline: true`, `hidden: true`, `tapped: true`, `accent: {gesture: "happy" \| "caring" \| "surprised" \| "confused" \| "curious" \| "acknowledge" \| "sleepy", at_us}`. No words |
 | `voice/phrase` | event; one as each marked phrase of the lamp's words starts, and one as those words end | `pai-voice` | `pai-act`, which starts what goes with the phrase | `{of: id, mark: id, at_us}`, the phrase starts at the speaker at `at_us`, told at most 250 ms before; or `{of: id, ended: "done" \| "cut", at_us}`, no more of `of`'s phrases come. `of` is the line answered, or the `voice/say` ask that had the words said. **Cut** (talked over, stopped, muted or failed): what still waits is dropped, and so is a phrase told whose `at_us` hasn't come. An answer cut before any of it was heard may still be said, under the same `of`, when what cut it had no words: its `cut` is told only once that can't be, 20 s at most. Words with no mark tell nothing. Between a piece's first word and its end the time is an estimate, mostly within 0.2 s. No words |
 | `voice/level` | kept; every 20 ms while a face shows, each lasting 250 ms | `pai-voice` (not yet) | `pai-light` alone (not yet) | `{level: 0..255, clock_id, at_us}`: how loud the voice in play is, the person's while they are listened to and the lamp's own while it speaks. **It is drawn from the person's microphone, so it stays on the lamp and no skill ever reads it**, as `humans/doing_now`. With the microphone muted nothing is said, and the last one lapses |
@@ -129,6 +129,55 @@ Stage 1, seam 3 of the product owner's order of 24 December 2026 (#12464), witho
 **What went with 0.115:** `REFRESH_EVERY` and both retries at the start (`RETRY_FIRST`, `RETRY_EVERY`) in `pai-thought`; `BRIEF_KEPT` in `pai-mind`. **What can then go:** the filter on the body and the light in `pai-thought`; the word lists in `pai-skills`' `outcome_of_run`; with seam 1, the 10 s and 20 s a turn holds.
 
 **What stays:** `pai-skills` looking at its folders every 2 s, since a folder sends no message, and the time an ask waits for an answer. Both are plumbing. When `pai-learn` makes its list is a judgment, so it is stage 2's.
+
+
+## Whose light it is, and what the picture leaves out (proposed, not built)
+
+World's half of stage 1, seam 3 (#12464). The section above is Brain Loop's half. Nothing here adds a number that decides.
+
+**What is missing today, as read in the code:**
+
+| Who | What it does instead | What the lamp then does |
+|---|---|---|
+| `pai-skills` | asks for a skill's light with no `id` (`glow.rs`), so no outcome comes. Each run listens to `light/reached` and `light/outranked` itself and writes what it heard into its closing sentence | a dance whose light never showed can't say so as a fact |
+| `pai-mind` | reads nothing of the light: not on `light/show`, not in `world/state` | the talker can't say what light it shows, or that the person set it |
+| `pai-thought` | works out whose light it is from how the asker's name begins | is told "a skill's light", never which skill, or which of its own asks |
+| `pai-world` | says `here{someone}` from the camera alone | someone who talks to it unseen is "nobody", also while they talk |
+| `pai-world` | tells `left` about 80 s after the person was last seen, and a lone face's `face_gone` after 60 s, each stamped with the time it is told | `pai-learn` notes that they stayed; the stream reads that they have just left |
+| `pai-world` | drops a touch from the picture after 60 s, and never says when it last saw a face or heard its name | the model can't tell "a minute ago" from "never" |
+| `pai-attention`, `pai-body`, `pai-expression`, `pai-world` | each judges for itself that someone has arrived. The body and the light go by `room/presence`, which lets go after 20 s; `pai-world` after 80 s | someone who looked down for half a minute is met again by the head and the light, while the picture says they never left |
+
+**1. Every `light/request` carries an `id`,** and a `cause` when something led to it. Both exist since 0.23. What changes is that every asker sends them, a skill's run too: its light's `cause` is the run's ask. `pai-light` ends each with its one `robot/outcome`, as today. `by` still says who took its place, and seam 1's `by_ask` which ask. One light of one run keeps one `id` through all its renewals: another `id` is a new ask.
+
+**2. `world/state` `self.light`** (new; from `light/show`, and `light/state` while nobody has asked for a light since a start): `{on, colour, level, pattern: kind | absent, whose: "person" | "lamp" | "mood" | "skill" | "computer" | "app" | "part", skill: name | absent, ask: id | absent, since_us: absent for the person's light kept from before a start, drawn: bool}`; absent while `pai-light` says nothing.
+
+- `whose` and `skill` come from the claim's `source`, read in this one place. `lamp` is one the lamp asked for itself, through `pai-act`, and `ask` says which of its asks: so a model knows its own light again, and whether a person's line was behind it.
+- `since_us` is when it began to show this light for this asker; for the person's own, when they asked.
+- `drawn` is whether the ring shows this light now, from its own `light/drawn`. It is `false` while the ring draws something of its own over it, a talk's face or the mute light, and the ring says nothing there. So the lamp never says it shows blue while it shows red.
+- `pai-thought` and `pai-mind` both read it here, so the two never tell it differently.
+
+**3. `world/events` say when it happened, not only when it was told.** New field `since_us`: when it began to be so. For `left` and `face_gone`, when the person or the face was last seen. For the others it is `at_us`, or a little before.
+
+**4. The picture says when each sense last had someone.** Each is an age, kept however long it gets, and absent only when it hasn't happened since `pai-world` began, as `heard.spoke_ms_ago` already is (0.90).
+
+| Field | What it says |
+|---|---|
+| `seen.face_ms_ago` | how long ago a face was last in view; 0 while one is |
+| `seen.face_at` | `{x, y}`, where the nearest face's middle was, each 0 to 1 of the picture from the top left, as `attention/focus` gives `aim`; absent while one is in view |
+| `heard.called_ms_ago` | how long ago it last heard its name |
+| `heard.spoke_ms_ago` | as today |
+| `touch.ms_ago` | as today, but kept past 60 s |
+| `watching_s` | for how long `pai-world` has been watching, so an age that is absent soon after a start isn't read as "never" |
+
+With these a model can read "you see nobody; you last saw someone 12 min ago; someone called you 2 s ago", and judge for itself.
+
+**5. `here`, `arrived` and `left` stay as they are for now.** Whether code should say at all that someone is here is with the product owner ([the page](https://github.com/autonomous-ai/physical-ai/blob/31f4fc64ea21179e35aea4df4679323adb706f91/os/docs/brain-v3-who-is-here.md)). Lines 3 and 4 are needed whichever way he chooses. Until then no new reader takes `here` as the whole truth.
+
+**6. One arrival, told once.** This is seam 1's to build (agreed 24 December). The turn to someone who comes is a reflex and stays quick, but one part should start it: `pai-attention`, through `pai-act`. `pai-body` and `pai-expression` then stop judging arrivals of their own.
+
+**What can then go, in code:** in `pai-skills`, both light subscriptions of each run, and the sentence built from them; in `pai-thought`, the reading of `light/show` and of askers' names; in `pai-world`, `TOUCH_US`; with seam 1, the arrival rules in `pai-body` and `pai-expression`. `light/outranked` and `light/reached` are then read by no part but `pai-light`, once apps no longer need them.
+
+**What stays:** `light/show` for the ring that draws it, and the 3 s after which a silent `pai-light` counts as gone. Both are plumbing.
 
 ## What a person is doing
 
