@@ -139,7 +139,8 @@ impl StepAction {
         if self.kind == ActionKind::Withdraw {
             check_id("the act withdrawn", &self.what)?;
         }
-        if self.args.len() > ThoughtStep::ARGS_MOST {
+        // How many a setting takes is `pai-actions`' to say, which checks each of its own.
+        if self.kind != ActionKind::Call && self.args.len() > ThoughtStep::ARGS_MOST {
             return invalid(format!(
                 "{} args: at most {}",
                 self.args.len(),

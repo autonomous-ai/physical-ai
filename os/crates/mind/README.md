@@ -76,10 +76,10 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 
 | Function | Ask | Actor | In the decision |
 |---|---|---|---|
-| `move` (any of the contract's `BodyMoveRequest::NAMED`, the names every body plays, v1's recorded moves such as `happy_wiggle` among them) | `body/move` | `pai-body` | `body` · `move` · the move |
-| `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
-| `set_pose` (`normal`, `lower` or `sit`: the Pose skill's function and heights, held to `skills/pose/skill.toml` by a test; the gate holds it as a move) | `skills/run`, `{skill: "pose", args: {pose}}` (contract 0.15) | `pai-skills` | `skills` · `run` · `pose` |
-| each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
+| `move` (any of the contract's `BodyMoveRequest::NAMED`, the names every body plays, v1's recorded moves such as `happy_wiggle` among them) | `act/ask`, `body` | `pai-act`, which asks `pai-body` | `body` · `move` · the move |
+| `run_skill` (a name; arguments numbers, yes or no and short names only) | `act/ask`, `skill` | `pai-act`, which asks `pai-skills` | `skills` · `run` · the skill |
+| `set_pose` (`normal`, `lower` or `sit`: the Pose skill's function and heights, held to `skills/pose/skill.toml` by a test; the gate holds it as a move) | `act/ask`, `skill`, `pose` with `args: {pose}` (contract 0.15) | `pai-act`, which asks `pai-skills` | `skills` · `run` · `pose` |
+| each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `act/ask`, `call`, its name and `args` | `pai-act`, which asks `pai-actions` | `actions` · its name · a single short value |
 | `remember` (the person's words) | `memory/remember` | `pai-memory` | not listed: words, and memory is no actor |
 | `start_agent_task` (the work, in the person's words) | `act/ask`, a `task` with the work | `pai-act`, which asks `pai-tasks` | `tasks` · `prepare` · `accepted` or its code |
 | `confirm_agent_task` (offered only while a yes could count; "Long work" below) | `act/ask`, a `task` with `start` | `pai-act`, which asks `pai-tasks` | `tasks` · `run` · `accepted` or a code |
@@ -91,10 +91,10 @@ is one string, so the target is not in it ([the contract](../../docs/brain-v3-co
 act is the mind's own, on a plain no: it drops the offer and asks nothing of pai-tasks, so its
 setting is `accepted` (the offer was dropped).
 
-The contract's new asks (`body/move`, `skills/run`) carry `{id, cause, claim}`: the act's id
-(`<decision>-a<n>`), the line's id, and a claim at the person's priority for 10 s on the host's
-monotonic clock. The asks that exist today (`actions/call`, `memory/remember`) keep their shapes.
-An actor that refuses, isn't there or doesn't answer within 1.5 s is told to the model as a short
+Every act is an `act/request` on `act/ask`: its id (`<decision>-a<n>`), and the line's id as `cause`
+and `asked_by`, so `pai-act` gives it a person's turn and claim. One that `waits` its turn is taken,
+and its `robot/outcome` says when it is done. An act refused, or whose actor isn't there or doesn't
+answer within 1.5 s, is told to the model as a short
 code (`not_there`, `no_answer`, `not_allowed`, its own `why`); a function outside the list, a move
 not on it or a skill argument that is free text is refused before any ask.
 
@@ -238,7 +238,4 @@ key, and the person's own model keys, as its credentials (`--second-config %d/se
   ahead of a line is asked by that line's own id (`{"ahead": LINE}`, never the newest line's), and
   is left out of the model's call for now (`bus_door::AHEAD_IN_THE_CALL`): it goes in once memory
   confirms at hand-over that the line is its person's. The words recall is taken as before.
-- On a lamp, `actions/call` and `memory/remember` take today's callers alone (the voice, control,
-  skills, cloud), so the mind's settings and remembering are refused (`not_allowed`) until those
-  servers name `pai-mind.service`; `body/move` and `skills/run` are served once their pieces land.
 - `mind/thread` and `mind/moment` come later.

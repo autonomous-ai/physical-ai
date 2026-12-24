@@ -236,6 +236,9 @@ pub struct Act {
     requests: Subscriber,
     /// `act/ask`: the asks whose asker is told at once what became of them.
     door: Server,
+    /// The ask that ended the last wait ([`Self::wait`]), and the part's answer that did.
+    knocked: Option<Request>,
+    came: Option<Answer>,
     /// The calls of `door` whose part hasn't answered yet, by the ask's id.
     asking: Vec<(String, Request)>,
     senses: Subscriber,
@@ -357,6 +360,8 @@ impl Act {
                 ActRequest::WRITERS,
             )?,
             door,
+            knocked: None,
+            came: None,
             asking: Vec::new(),
             senses: one_writer(
                 bus,
@@ -494,6 +499,24 @@ impl Act {
         told && now && ended && decisions
     }
 
+    /// Between two turns of the loop: at most `at_most`, and no longer than until the talker asks
+    /// something, or a part answers an ask whose asker waits. So an act a person asked for goes to
+    /// its part, and the lamp's words about it follow, with no turn of the loop in between.
+    pub fn wait(&mut self, at_most: Duration) {
+        if self.knocked.is_some() || self.came.is_some() {
+            return;
+        }
+        if !self.asking.is_empty() {
+            self.came = self.answers.recv_timeout(at_most).ok();
+            return;
+        }
+        match self.door.recv(at_most) {
+            Ok(call) => self.knocked = call,
+            // Told by the next turn's own read.
+            Err(_) => thread::sleep(at_most),
+        }
+    }
+
     /// One turn of the loop at `now_us`, never blocking: reads what came,
     /// gives each new request its turn or passes it over, and sends a step's
     /// next move when its turn comes.
@@ -533,6 +556,9 @@ impl Act {
             }
             let taken = self.weigh(&request, &gate, now_us);
             self.taken(&request, taken, now_us);
+        }
+        if let Some(call) = self.knocked.take() {
+            self.asked(call, &gate, now_us);
         }
         loop {
             match self.door.recv(Duration::ZERO) {
@@ -1090,12 +1116,12 @@ impl Act {
                 self.record.light(&show, now_us);
             }
         }
-        while let Ok(Answer {
+        while let Some(Answer {
             id,
             replied,
             talk,
             work,
-        }) = self.answers.try_recv()
+        }) = (self.came.take()).or_else(|| self.answers.try_recv().ok())
         {
             if !replied.accepted {
                 self.timers.running.retain(|timer| timer.id != id);
@@ -2013,6 +2039,66 @@ mod tests {
                 ("refused", Some(why))
             );
         }
+    }
+
+    /// The wait between two turns ends as the talker asks, and as the part it waits for answers.
+    /// The asker's reply comes in far less than the waits it would sit through.
+    #[test]
+    fn an_ask_waits_for_no_turn_of_the_loop() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-wait-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let caller = |unit: &str| pai_bus::caller::Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.into()),
+        };
+        let door = Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            BUS_NAME,
+            &[pai_bus::Writer::new("pai-mind.service", "root")],
+            caller("pai-mind.service"),
+        )
+        .unwrap();
+        let mut body = Server::bind_for_test(
+            &bus,
+            "body/move",
+            "pai_msgs/BodyMove",
+            "body",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            caller("pai-act.service"),
+        )
+        .unwrap();
+        let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let moves = thread::spawn(move || {
+            let asked = body.recv(Duration::from_secs(20)).unwrap().unwrap();
+            body.reply(asked, Ok(json!({"accepted": true}))).unwrap();
+        });
+        let asker = thread::spawn(move || {
+            let mut client =
+                Client::new_private(&bus, ActAskReply::SERVICE, ActAskReply::STEM, "mind").unwrap();
+            let asked = json!({"id": "c1", "at_us": 1, "cause": "l1", "asked_by": "l1",
+                "from": "talk", "action": {"kind": "body", "what": "nod"}});
+            client.call("c1", &asked, Duration::from_secs(20)).unwrap()
+        });
+        let (from, waits) = (std::time::Instant::now(), Duration::from_secs(8));
+        let mut asked = false;
+        // Until the asker's reply has gone: nobody waits any more.
+        while !(asked && act.asking.is_empty()) && from.elapsed() < waits {
+            act.wait(waits);
+            let now = pai_ipc::monotonic_us();
+            act.senses_at = Some((now, true));
+            act.hold_at = Some((now, Vec::new()));
+            act.poll(now);
+            asked |= !act.asking.is_empty();
+        }
+        let reply = asker.join().unwrap();
+        let _ = moves.join();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(reply["turn"], "given", "{reply}");
+        assert!(from.elapsed() < waits / 2, "{:?}", from.elapsed());
     }
 
     /// Each turn says itself on `policy/decisions` as the rc12 SDK reads it

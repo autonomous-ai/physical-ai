@@ -1252,6 +1252,8 @@ fn goes_before(request: &ActRequest, turn: &Turn, device: Device) -> bool {
     }
     match (by_a_person(request), turn.asked) {
         (true, false) => first || device != Device::Voice,
+        // `pai-skills` runs several at once: none a person asks for waits for another.
+        (true, true) if device == Device::Skills => true,
         (_, true) => false,
         (false, false) => first,
     }
@@ -1505,6 +1507,22 @@ mod tests {
         // A stop leaves nothing under way and nothing waiting.
         turns.stop(70);
         assert_eq!(turns.now(), ActNow::default());
+    }
+
+    /// "Stand up tall" while a dance someone asked for still runs: `pai-skills` runs both, so the
+    /// second goes to it at once. The lamp's own idea of a skill doesn't.
+    #[test]
+    fn a_skill_a_person_asks_for_waits_for_no_other() {
+        let mut turns = Turns::new();
+        for (id, skill, line) in [("a1", "dance", "line-1"), ("a2", "pose", "line-2")] {
+            let mut act = req(id, line, "talk", "skill", skill);
+            act.asked_by = Some(line.into());
+            let taken = turns.request(&act, &open(), &judged, 10);
+            assert!(matches!(given(&taken), Ask::Skill { .. }), "{taken:?}");
+        }
+        let own = req("s1-0", "s1", "thought", "skill", "clock");
+        let taken = turns.request(&own, &open(), &judged, 20);
+        assert_eq!(taken, Taken::Passed("busy"));
     }
 
     /// An asker takes back its own act and no other's: one that waits leaves the queue and the rest

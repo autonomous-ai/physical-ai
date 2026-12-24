@@ -108,6 +108,29 @@ impl Kept {
 /// How a played actor's asks end: this long after the ask, as `went`, with `why`.
 type Ending = (Duration, Went, Option<&'static str>);
 
+/// The parts the action layer has an act done by, as the played actors are scripted.
+const BODY_MOVE: acts::Service = part("body/move");
+const SKILLS_RUN: acts::Service = part("skills/run");
+const ACTIONS_CALL: acts::Service = part("actions/call");
+
+const fn part(name: &'static str) -> acts::Service {
+    acts::Service {
+        name,
+        stem: "",
+        private: true,
+    }
+}
+
+/// An act as the mind asks it of the action layer for the line `line`.
+fn act_asked(id: &str, line: &str, kind: &str, what: &str, args: Value) -> Value {
+    let mut asked = json!({"id": id, "at_us": 1_000_000, "cause": line, "asked_by": line,
+        "from": "talk", "action": {"kind": kind, "what": what}});
+    if args != json!({}) {
+        asked["action"]["args"] = args;
+    }
+    asked
+}
+
 /// The lamp's actors, played: each ask kept, each answered as scripted by service.
 #[derive(Default)]
 struct Stage {
@@ -203,6 +226,28 @@ impl acts::Actors for Stage {
             .get(service.name)
             .cloned()
             .unwrap_or_else(|| Err("not_there".into()))
+    }
+    fn act(&self, request: &pai_msgs::ActRequest) -> Result<pai_msgs::ActAskReply, String> {
+        request.check().unwrap();
+        let part = match request.action.kind {
+            pai_msgs::ActionKind::Body => BODY_MOVE,
+            pai_msgs::ActionKind::Skill => SKILLS_RUN,
+            pai_msgs::ActionKind::Call => ACTIONS_CALL,
+            other => panic!("the talker asks for no {other:?}"),
+        };
+        let mut asked = json!(request);
+        asked["at_us"] = json!(1_000_000);
+        let reply = self.ask(part, &request.id, &asked)?;
+        // As the action layer passes its part's answer on.
+        let taken = reply["accepted"] == true || reply["ok"] == true;
+        let error = (reply.get("error")).map(|error| json!({"error": error}));
+        Ok(pai_msgs::ActAskReply {
+            turn: if taken { "given" } else { "refused" }.into(),
+            behind: None,
+            why: (!taken).then(|| reply["why"].as_str().unwrap_or("refused").to_owned()),
+            next: reply["next"].as_str().map(str::to_owned),
+            result: reply.get("result").cloned().or(error),
+        })
     }
     fn settings(&self) -> Vec<Value> {
         self.settings.clone()
@@ -1983,15 +2028,10 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
         ..Stage::default()
     }
     .answering(
-        acts::ACTIONS_CALL,
+        ACTIONS_CALL,
         Ok(json!({"ok": true, "result": {"volume": 40}})),
     )
-    .ending(
-        acts::ACTIONS_CALL,
-        Duration::from_millis(5),
-        Went::Did,
-        None,
-    );
+    .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
     // No words before the act: what it came to is worded in a second call.
     let (mind, model, kept, stage) = acting(
         vec![
@@ -2007,10 +2047,13 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
         [(
             "actions/call",
             format!("{}-a1", decision.id),
-            json!({"op": "call", "name": "volume_down", "args": {"step": "small"},
-                "id": format!("{}-a1", decision.id), "cause": "l-20",
-                "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
-                    "until_us": 1_000_000 + acts::CLAIM_US}})
+            act_asked(
+                &format!("{}-a1", decision.id),
+                "l-20",
+                "call",
+                "volume_down",
+                json!({"step": "small"})
+            )
         )]
     );
     assert_eq!(
@@ -2063,15 +2106,10 @@ async fn words_before_acts_that_all_did_are_the_whole_answer_in_one_call() {
         ..Stage::default()
     }
     .answering(
-        acts::ACTIONS_CALL,
+        ACTIONS_CALL,
         Ok(json!({"ok": true, "result": {"volume": 40}})),
     )
-    .ending(
-        acts::ACTIONS_CALL,
-        Duration::from_millis(5),
-        Went::Did,
-        None,
-    );
+    .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None);
     let (mind, model, kept, _) = acting(
         vec![
             Turn::says(&["Sure, a little quieter."])
@@ -2114,9 +2152,9 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
             settings: vec![volume_down()],
             ..Stage::default()
         }
-        .answering(acts::ACTIONS_CALL, Ok(reply));
+        .answering(ACTIONS_CALL, Ok(reply));
         if let Some(went) = went {
-            stage = stage.ending(acts::ACTIONS_CALL, Duration::from_millis(5), went, None);
+            stage = stage.ending(ACTIONS_CALL, Duration::from_millis(5), went, None);
         }
         let (mind, model, _, _) = acting(
             vec![
@@ -2151,7 +2189,7 @@ async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
         }),
         ..Stage::default()
     }
-    .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    .answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![Turn::says(&["You've got this!"]).calling("give_pep_talk", json!({"mood": "loud"}))],
         stage,
@@ -2163,8 +2201,8 @@ async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
     );
     let asked = stage.asked();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].2["skill"], "pep-talk");
-    assert_eq!(asked[0].2["args"], json!({"mood": "loud"}));
+    assert_eq!(asked[0].2["action"]["what"], "pep-talk");
+    assert_eq!(asked[0].2["action"]["args"], json!({"mood": "loud"}));
     let asked = model.asked();
     let offered: Vec<&str> = asked[0].tools.iter().map(String::as_str).collect();
     assert_eq!(
@@ -2195,7 +2233,7 @@ async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
         }),
         ..Stage::default()
     }
-    .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    .answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, ..) = acting(
         vec![
             Turn::says(&[]).calling("give_pep_talk", json!({})),
@@ -2226,10 +2264,10 @@ async fn a_skills_note_is_worded_by_the_talker() {
         ..Stage::default()
     }
     .answering(
-        acts::SKILLS_RUN,
+        SKILLS_RUN,
         Ok(json!({"accepted": true, "next": "Answer from these notes: it dances."})),
     )
-    .ending(acts::SKILLS_RUN, Duration::ZERO, Went::Did, None);
+    .ending(SKILLS_RUN, Duration::ZERO, Went::Did, None);
     let (mind, model, ..) = acting(
         vec![
             Turn::says(&["Ooh, lots."]).calling("lamp_help", json!({})),
@@ -2259,7 +2297,7 @@ async fn a_note_beside_a_long_skill_is_worded_without_waiting_for_its_end() {
         ..Stage::default()
     }
     .answering(
-        acts::SKILLS_RUN,
+        SKILLS_RUN,
         Ok(json!({"accepted": true, "next": "Give a short pep talk."})),
     );
     let (mind, model, ..) = acting(
@@ -2333,9 +2371,9 @@ async fn words_before_a_motion_under_way_are_not_said_again() {
         (None, vec!["Like this!"], 1),
         (Some(Went::Failed), vec!["Like this!", " Hm."], 2),
     ] {
-        let mut stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+        let mut stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
         if let Some(went) = went {
-            stage = stage.ending(acts::BODY_MOVE, Duration::from_millis(5), went, None);
+            stage = stage.ending(BODY_MOVE, Duration::from_millis(5), went, None);
         }
         let (mind, model, _, _) = acting(
             vec![
@@ -2682,7 +2720,7 @@ async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
         .asked()
         .iter()
         .filter(|(service, _, _)| *service == "body/move")
-        .map(|(_, _, body)| body["move"].as_str().unwrap().to_owned())
+        .map(|(_, _, body)| body["action"]["what"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(moved, ["headshake", "look_left"]);
     let settings: Vec<_> = decision
@@ -2711,8 +2749,8 @@ async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
 async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
     for name in pai_msgs::BodyMoveRequest::NAMED {
         let stage = Stage::default()
-            .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
-            .ending(acts::BODY_MOVE, Duration::ZERO, Went::Did, None);
+            .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+            .ending(BODY_MOVE, Duration::ZERO, Went::Did, None);
         let (mind, _, _, stage) = acting(
             vec![
                 Turn::says(&[]).calling("move", json!({"move": name})),
@@ -2724,8 +2762,8 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
         let asked = stage.asked();
         assert_eq!(asked.len(), 1, "{name}");
         assert_eq!(asked[0].0, "body/move", "{name}");
-        assert_eq!(asked[0].2["move"], name);
-        assert_eq!(asked[0].2["claim"]["priority"], "person", "{name}");
+        assert_eq!(asked[0].2["action"]["what"], name);
+        assert_eq!(asked[0].2["asked_by"], "l-60", "{name}");
     }
     let tools = acts::tools(&[], &[]);
     let told = tools[0]["function"]["description"].as_str().unwrap();
@@ -2749,7 +2787,7 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
 /// `robot/outcome` under its ask id. The model is told it is for a person asking to be looked at.
 #[tokio::test]
 async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[]).calling("move", json!({"move": "look_at_face"})),
@@ -2766,7 +2804,7 @@ async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
         (asked[0].0, asked[0].1.as_str()),
         ("body/move", a1.as_str())
     );
-    assert_eq!(asked[0].2["move"], "look_at_face");
+    assert_eq!(asked[0].2["action"]["what"], "look_at_face");
     assert_eq!(asked[0].2["cause"], "l-50");
     assert_eq!(
         decision.acts,
@@ -2791,7 +2829,7 @@ async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
 
 #[tokio::test]
 async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
-    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[])
@@ -2806,7 +2844,6 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     );
     let (decision, out) = hear(&mind, line("l-21", "nod and dance")).await;
     assert_eq!(out, ["Here is a calm dance."]);
-    let claim = json!({"source": "pai-mind", "priority": "person", "clock_id": "boot-1", "until_us": 11_000_000});
     let (a1, a2) = (format!("{}-a1", decision.id), format!("{}-a2", decision.id));
     assert_eq!(
         stage.asked(),
@@ -2814,13 +2851,18 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
             (
                 "body/move",
                 a1.clone(),
-                json!({"id": a1, "cause": "l-21", "claim": claim, "move": "nod"})
+                act_asked(&a1, "l-21", "body", "nod", json!({}))
             ),
             (
                 "skills/run",
                 a2.clone(),
-                json!({"id": a2, "cause": "l-21", "claim": claim, "skill": "dance",
-                    "args": {"style": "calm", "times": 2}})
+                act_asked(
+                    &a2,
+                    "l-21",
+                    "skill",
+                    "dance",
+                    json!({"style": "calm", "times": 2})
+                )
             ),
         ]
     );
@@ -2899,7 +2941,7 @@ async fn an_act_outside_the_list_is_refused_before_any_ask() {
 
 #[tokio::test]
 async fn an_act_with_nothing_said_is_quiet_as_acted_and_the_second_round_never_acts() {
-    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
@@ -2988,7 +3030,7 @@ fn a_streams_tool_calls_are_read_whole_from_their_fragments() {
 /// restart (each id carries the process's start), so no actor answers a new act from what it kept.
 #[tokio::test]
 async fn two_minds_one_after_the_other_never_make_the_same_act_id() {
-    let stage = || Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let stage = || Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let turns = || {
         vec![
             Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
@@ -3143,8 +3185,8 @@ async fn no_scope_the_gate_holds_holds_an_act_in_a_persons_turn() {
             settings: vec![volume_down()],
             ..Stage::default()
         }
-        .answering(acts::ACTIONS_CALL, Ok(json!({"ok": true})))
-        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})));
         let (mind, model, _, stage) = acting_in(
             world,
             vec![
@@ -3172,7 +3214,7 @@ async fn the_gates_own_hold_never_holds_a_persons_line() {
     // ask, so its acts are asked.
     let mut world = standing();
     world["hold"] = json!([{"scope": "own", "why": "asleep"}]);
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, _, _, stage) = acting_in(
         world,
         vec![
@@ -3267,7 +3309,7 @@ fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
 async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
     // R1, R4, R5 on the chat door: the voice cuts the line (talked over, "stop", a hand) before
     // the model has written a word, and the model then asks a nod. The nod is never asked.
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, _, kept, stage) = acting(
         vec![
             Turn::says(&[""])
@@ -3340,13 +3382,8 @@ async fn the_decision_is_said_with_the_first_words() {
 async fn each_ask_of_the_model_is_timed_for_the_journal() {
     // The run fails, so what it came to is worded in a second call.
     let stage = Stage::default()
-        .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})))
-        .ending(
-            acts::SKILLS_RUN,
-            Duration::from_millis(5),
-            Went::Failed,
-            None,
-        );
+        .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
+        .ending(SKILLS_RUN, Duration::from_millis(5), Went::Failed, None);
     let (mind, _, _, _) = acting(
         vec![
             Turn::says(&["Sure. ", "Here goes. "])
@@ -3442,7 +3479,7 @@ async fn a_read_is_timed_by_itself() {
 /// voice would say its failure line for.
 #[tokio::test]
 async fn an_act_with_nothing_said_ends_whole_on_the_chat_door() {
-    let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, _, kept, _) = acting(
         vec![
             Turn::says(&[]).calling("run_skill", json!({"skill": "dance"})),
@@ -3577,7 +3614,7 @@ async fn a_hold_that_begins_between_two_acts_of_a_persons_turn_holds_neither() {
             settings: vec![volume_down()],
             ..Stage::default()
         }
-        .answering(acts::ACTIONS_CALL, Ok(json!({"ok": true}))),
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true}))),
     );
     let model = Scripted::new(vec![
         Turn::says(&[])
@@ -4005,13 +4042,8 @@ fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
 async fn parts_of_words_stay_whole_and_only_the_words_after_acts_get_a_space() {
     // The run fails, so what it came to is worded in a second call.
     let stage = Stage::default()
-        .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})))
-        .ending(
-            acts::SKILLS_RUN,
-            Duration::from_millis(5),
-            Went::Failed,
-            None,
-        );
+        .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
+        .ending(SKILLS_RUN, Duration::from_millis(5), Went::Failed, None);
     let (mind, _, _, _) = acting(
         vec![
             Turn::says(&["stand", "ing", ", and", " on."])
@@ -4437,7 +4469,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
         ..Stage::default()
     }
     .answering(
-        acts::ACTIONS_CALL,
+        ACTIONS_CALL,
         Ok(json!({"ok": true, "result": {"at": "14:31"}})),
     );
     let (mind, model, _, stage) = acting(
@@ -4454,10 +4486,13 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
     assert_eq!(asked[0].0, "actions/call");
     assert_eq!(
         asked[0].2,
-        json!({"op": "call", "name": "set_timer", "args": {"label": "stretch", "seconds": 60},
-            "id": format!("{}-a1", decision.id), "cause": "l-70",
-            "claim": {"source": "pai-mind", "priority": "person", "clock_id": "boot-1",
-                "until_us": 1_000_000 + acts::CLAIM_US}})
+        act_asked(
+            &format!("{}-a1", decision.id),
+            "l-70",
+            "call",
+            "set_timer",
+            json!({"label": "stretch", "seconds": 60})
+        )
     );
     assert_eq!(decision.acts[0].actor, "actions");
     assert_eq!(decision.acts[0].verb, "set_timer");
@@ -4619,9 +4654,9 @@ fn told_of_acts(model: &Scripted) -> Vec<Value> {
 #[tokio::test]
 async fn an_act_the_body_took_and_could_not_do_is_told_as_failed() {
     let stage = Stage::default()
-        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})))
         .ending(
-            acts::BODY_MOVE,
+            BODY_MOVE,
             Duration::from_millis(50),
             Went::Failed,
             Some("stalled"),
@@ -4650,8 +4685,8 @@ async fn an_act_the_body_took_and_could_not_do_is_told_as_failed() {
 #[tokio::test]
 async fn an_outcome_that_comes_releases_the_words_at_once() {
     let stage = Stage::default()
-        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
-        .ending(acts::BODY_MOVE, Duration::from_millis(100), Went::Did, None);
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+        .ending(BODY_MOVE, Duration::from_millis(100), Went::Did, None);
     let (mind, model, _, _) = acting(
         vec![
             Turn::says(&[]).calling("move", json!({"move": "nod"})),
@@ -4674,8 +4709,8 @@ async fn an_outcome_that_comes_releases_the_words_at_once() {
 #[tokio::test]
 async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
     let stage = Stage::default()
-        .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
-        .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+        .answering(SKILLS_RUN, Ok(json!({"accepted": true})));
     let (mind, model, _, _) = acting(
         vec![
             Turn::says(&[])
@@ -4712,7 +4747,7 @@ async fn a_read_is_told_at_once_with_no_state() {
         ..Stage::default()
     }
     .answering(
-        acts::ACTIONS_CALL,
+        ACTIONS_CALL,
         Ok(json!({"ok": true, "result": {"reminders": []}})),
     );
     let (mind, model, _, _) = acting(
@@ -5482,6 +5517,22 @@ async fn an_offer_revoked_before_it_is_kept_is_not_kept() {
     assert!(mind.offer.lock().unwrap().is_none());
 }
 
+/// Every setting `pai-actions` offers fits an act with all its arguments, a repeated reminder's
+/// nine too.
+#[test]
+fn every_setting_fits_an_act() {
+    let settings = acts::settings();
+    assert!(!settings.is_empty());
+    for setting in settings {
+        let args = setting["parameters"]["properties"].clone();
+        let args = if args.is_null() { json!({}) } else { args };
+        let name = setting["name"].as_str().unwrap();
+        let asked = act_asked("d1-a1", "l-1", "call", name, args);
+        let act: pai_msgs::ActRequest = serde_json::from_value(asked).unwrap();
+        assert_eq!(act.check(), Ok(()), "{setting}");
+    }
+}
+
 /// The PM's item 2 (#11876, 05:39): a person's stand goes to the Pose skill by `skills/run`
 /// (contract 0.15), its height as the function's argument, and the decision names it as a run of
 /// `pose`.
@@ -5495,7 +5546,7 @@ async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
         ("get a bit lower", "lower"),
         ("sit down", "sit"),
     ] {
-        let stage = Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true})));
+        let stage = Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
         let (mind, model, _, stage) = acting(
             vec![
                 Turn::says(&[]).calling(acts::SET_POSE, json!({"pose": pose})),
@@ -5509,10 +5560,10 @@ async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
         let (service, ask, body) = &asked[0];
         assert_eq!(*service, "skills/run", "{words}");
         assert_eq!(*ask, format!("{}-a1", decision.id));
-        assert_eq!(body["skill"], "pose", "{words}");
-        assert_eq!(body["args"], json!({"pose": pose}), "{words}");
+        assert_eq!(body["action"]["what"], "pose", "{words}");
+        assert_eq!(body["action"]["args"], json!({"pose": pose}), "{words}");
         assert_eq!(body["cause"], "l-170");
-        assert!(body["impulse"].is_null(), "a person asked: no impulse");
+        assert_eq!(body["asked_by"], "l-170", "a person asked");
         assert_eq!(
             decision.acts,
             [Act::new("skills", "run", Some("pose".into()))]
@@ -6071,7 +6122,7 @@ fn the_rest_of_its_own_words_has_longer_to_begin_than_the_first() {
 /// nothing more is said: no second round.
 #[tokio::test]
 async fn a_superseded_answer_still_does_what_its_heard_words_promised() {
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&["Sure, a nod. ", " "])
@@ -6108,7 +6159,7 @@ async fn a_superseded_answer_still_does_what_its_heard_words_promised() {
 /// too: a stop ends the acts too, so nothing more is asked.
 #[tokio::test]
 async fn a_cut_answer_asks_no_act_after_it() {
-    let stage = Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true})));
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, _, _, stage) = acting(
         vec![
             Turn::says(&["Sure, a nod. ", "Here it comes. "])
@@ -6146,7 +6197,7 @@ async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
                     .calling("move", json!({"move": "nod"})),
                 Turn::says(&["Okay."]),
             ],
-            Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))),
+            Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true}))),
         );
         let (tx, mut rx) = mpsc::channel(16);
         let older = tokio::spawn({
@@ -6221,8 +6272,8 @@ impl Senses for Hearing {
 fn acting_hearing(turns: Vec<Turn>) -> (Arc<Mind>, Arc<Hearing>, Arc<Stage>) {
     let stage = Arc::new(
         Stage::default()
-            .answering(acts::BODY_MOVE, Ok(json!({"accepted": true})))
-            .answering(acts::SKILLS_RUN, Ok(json!({"accepted": true}))),
+            .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+            .answering(SKILLS_RUN, Ok(json!({"accepted": true}))),
     );
     let hearing = Arc::new(Hearing::default());
     let mind = Mind::new(
@@ -6296,8 +6347,7 @@ async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_t
 #[tokio::test]
 async fn a_line_over_an_answer_nobody_heard_takes_its_acts_over_at_once() {
     for waits in [true, false] {
-        let stage =
-            Arc::new(Stage::default().answering(acts::SKILLS_RUN, Ok(json!({"accepted": true}))));
+        let stage = Arc::new(Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true}))));
         let hearing = Arc::new(Hearing::default());
         let model = Scripted::new(vec![
             Turn::says(&["Sure, a story. ", " ", " "])
@@ -6573,7 +6623,7 @@ async fn an_answer_superseded_before_its_words_asks_nothing() {
                 .calling("move", json!({"move": "nod"})),
             Turn::says(&["The time is ten."]),
         ],
-        Stage::default().answering(acts::BODY_MOVE, Ok(json!({"accepted": true}))),
+        Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true}))),
     );
     let (tx, _rx) = mpsc::channel(16);
     let older = tokio::spawn({

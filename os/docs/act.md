@@ -101,6 +101,10 @@ light and a paired computer's moves go as before.
   `pai-actions`' (`what` its name, `args` its arguments). A talk, a note
   and a marked act don't come this way (`not_carried`). Each part has its own
   thread, so a talk being worded holds up no move the talker asks meanwhile.
+- **The talker asks every act here** that a person asks it for: a move, a skill, a
+  setting, a task. Its `asked_by` is their line. The parts take none from it.
+- **A skill a person asks for waits for no other**: `pai-skills` runs several at
+  once, and refuses only one that is under way (`under_way`).
 - **What a person asked for goes before the lamp's own**: a request with
   `asked_by`, or a talk with `answers`, once its line is called. It cuts the
   lamp's own move or run, and none of the lamp's own cuts it; only turning to a
@@ -131,7 +135,7 @@ light and a paired computer's moves go as before.
   plays, else null for none. The body checks that against what really plays and
   weighs no rank. Attention's turn to a caller says nothing of it and cuts by
   its claim. Nor does a move asked while one plays that a sender asked of the
-  body itself, as the talker and the skills still do: their claims rank the two.
+  body itself, as the skills still do: their claims rank the two.
 - **Behind another person's ask it waits its turn** (`waits`). Several go in
   the order they came, each when its device is free, and before the lamp's own
   next idea. No `gate/hold` holds it (contract 0.9): only a stop ends it, or a
@@ -375,8 +379,7 @@ asks again, so a fold that was dropped isn't lost. The ask's `cause` is `nobody-
 `thought/now`'s own `why`, or `gone`. So its turn and its `robot/outcome` both say what it was for.
 
 `act/now`'s `posture` keeps the last `stand` or `fold` that was done, with the line a person asked
-it in, if one did. The talker asks the body itself when a person asks for a move, so one that ends
-on `robot/outcome` under an ask that isn't `pai-act`'s is the talker's, for the line that is its
-`cause`. It is forgotten once `body/posture` shows the lamp the other way; an arm that settles a
+it in, if one did. One that ends on `robot/outcome` under an ask that isn't `pai-act`'s is taken as
+asked in the line that is its `cause`. It is forgotten once `body/posture` shows the lamp the other way; an arm that settles a
 little lower, which `body/posture` says as `folding` and then `standing`, is no other way. It is
 lost when `pai-act` starts again.

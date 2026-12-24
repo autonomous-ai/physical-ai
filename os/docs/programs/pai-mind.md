@@ -64,14 +64,12 @@ The lamp's words, and what it does because a person asked.
 |---|---|
 | `act/ask` | `pai-act` |
 | `actions/call` | `pai-actions` |
-| `body/move` | `pai-body` |
 | `eyes/who` (not yet) | `pai-eyes` |
 | `memory/forget` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `memory/remember` | `pai-memory` |
 | `search/ask` | `pai-search` |
 | `skills/brief` | `pai-skills` |
-| `skills/run` | `pai-skills` |
 | `tasks/prepare` (not yet) | `pai-tasks` |
 | `tasks/run` (not yet) | `pai-tasks` |
 | `tasks/status` (not yet) | `pai-tasks` |

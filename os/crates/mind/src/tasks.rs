@@ -224,7 +224,7 @@ impl ActTasks {
 
     fn ask(&self, ask: &TaskAsk, mut request: Value) -> Result<ActAskReply, String> {
         request["id"] = json!(ask.id);
-        request["at_us"] = json!(pai_bus::monotonic_us());
+        request["at_us"] = json!(crate::clock::now_us().max(1));
         request["from"] = json!("talk");
         request["cause"] = json!(ask.cause);
         if ask.claim.priority == pai_msgs::Priority::Person {

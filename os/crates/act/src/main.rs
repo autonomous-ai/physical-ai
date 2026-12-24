@@ -176,7 +176,7 @@ fn main() -> ExitCode {
         };
         while !stop.load(Ordering::Relaxed) {
             act.poll(now());
-            thread::sleep(TICK);
+            act.wait(TICK);
         }
     }
     eprintln!("pai-act: stopped on purpose");
