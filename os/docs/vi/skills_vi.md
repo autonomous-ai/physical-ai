@@ -7293,8 +7293,7 @@ camera, so I can't take photos…" với `calls=none`.
   Nó đi qua đúng đường gọi của vòng, như lệnh gọi vòng 1 của model: lệnh
   giữ của quy tắc; lệnh giữ của **Policy** cũ (`PAI_POLICY_HOLDS_ACTIONS`, đã bỏ)
   cho lượt nói, khi giữ thì lượt kết thúc ở trạng thái giữ, không chạy gì
-  và không hỏi chat nào; thời gian ân hạn của quãng ngừng
-  (`PAI_ENDPOINT_PAUSE_JOIN`); bộ chạy của lượt, bản ghi âm kỹ năng đưa
+  và không hỏi chat nào; bộ chạy của lượt, bản ghi âm kỹ năng đưa
   ra được kiểm như mọi lần; và những gì **câu trả lời** của kỹ năng xin:
   một cái nhìn (`"look": true` với `PAI_SECOND_SKILL_LOOK`) được xin ở
   coordinator và đèn nói "Let me look.", một cuộc tìm được đi tiếp như

@@ -1733,8 +1733,8 @@ camera, so I can't take photos…" with `calls=none`.
   its function, with no arguments, given the id
   `skill_named::CALL_ID`. It goes through the round's own call path, as a
   model's round-1 call does: the rule's hold (the old **Policy's**,
-  `PAI_POLICY_HOLDS_ACTIONS`, went with the old Policy); the pause's grace
-  (`PAI_ENDPOINT_PAUSE_JOIN`); the turn's runner, with the recording a
+  `PAI_POLICY_HOLDS_ACTIONS`, went with the old Policy); the turn's
+  runner, with the recording a
   skill offers checked as any; and what the skill's **answer asks for**: a
   look (`"look": true` with `PAI_SECOND_SKILL_LOOK`) is asked of the
   coordinator and the lamp says "Let me look.", a search walks on as after
