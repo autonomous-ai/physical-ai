@@ -159,7 +159,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[permissions]` | table | what it may read and do: see "Permissions" |
 | `[trigger]`, `[[trigger]]` | table, or a list of them | when it starts itself |
 | `[[while]]` | list | conditions that must hold for a trigger to start it |
-| `[ask]` | `{ policy }` | the ask policy a trigger's run is held to. Required with a trigger, unless an add-on or a core `sleep` skill |
+| `[ask]` | `{ policy }` | the ask policy a trigger's run is held to. Required with a trigger, unless an add-on |
 | `[choice]`, `[flag]` | | the tool's one argument: a named value, or yes or no |
 | `[again]` | `{ within, if_heard, told }` | when the tool is called again soon after it ran |
 | `[quiet]`, `[active]` | windows | local hours when it never starts itself, or the only ones it may |
@@ -211,7 +211,7 @@ uses are the protocol's events, read where they come from:
 | `sound.heard` | `topic = "ears/classes"`, a `field` test on the class | `sound` (today: the topic) |
 | `time` | `topic = "clock/local"` with `field` and `during` | none |
 | `lamp.changed` | `topic = "voice/state"`, `robot/pause`, … | none |
-| `touch` | `topic = "controls/touch"` (night-sleep's wake, and a `[[while]]`'s `broken_by`) | none |
+| `touch` | `topic = "controls/touch"` | none |
 | `button` | `topic = "controls/gesture"` | none |
 
 Keys of a trigger:
@@ -251,8 +251,7 @@ Keys of a trigger:
 A `[[while]]` condition takes `topic`, `field`, `equals`, `not_equals`,
 `above`, `below`, `for`, `present = true` or `faces_at_most` (1 to 8) on
 `humans/faces/tracked`, `unknown = "holds"` or `unknown = "holds_stale"`
-(#6543: also holds on a value that has run out), `through` with
-`broken_by`, and `drops_kept = true` (#6543, #7668: only on `voice/privacy`,
+(#6543: also holds on a value that has run out), and `drops_kept = true` (#6543, #7668: only on `voice/privacy`,
 a field's test without `for` or `unknown`; the slide is told by pai-skills on
 a change, never subscribed, and its closing drops every chance the skill
 keeps for its `wait`, and a `rise` forgets what it read before).
@@ -443,7 +442,7 @@ Format 1 also has, beyond the protocol's six:
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
 - `services`: a read step's linked service, as `"read"` ("Reading a linked service", above);
-- `core`: `onboarding`, `own_move`, `prepare_unplug`, `sleep` and `startle`, for core skills only.
+- `core`: `onboarding`, `own_move`, `prepare_unplug` and `startle`, for core skills only.
 
 ### The gaps
 

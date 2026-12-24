@@ -1,0 +1,8 @@
+# The head lets go of him while the stream attends to a thing (#12872, piece 4, contract 0.143). He sits at the right of the
+# picture and the stream looks at him, so the head follows him. Then a step says `attending: thing, the mug by his hand`: he is
+# still there, but the head goes back and rests. He calls the lamp, and the head turns to him again.
+# Run it with `pai-sim run DIR --brain --thought-script thought-lets-go.thought.json`.
+0:05 arrive right stays
+0:08 sit
+1:05 say Hey Lamp, what time is it?
+1:20 end

@@ -871,7 +871,8 @@ audible word.
      `https://campaign-api.autonomous.ai/` and to
      `https://generativelanguage.googleapis.com/`, ten times each. That
      times the first hop only (Cloudflare's edge; Google's front door).
-     Then ten timed `pai-voice provider-check CONFIG`: each sets up a
+     Then ten timed `pai-voice provider-check CONFIG` (removed with the
+     Gemini Live route on 23 December 2026): each sets up a
      session through the relay and sends no sound.
    - What it should show: the service part near 1.15 s and the hold
      between 0.15 and 0.35 s. If the service part grows with the prompt,

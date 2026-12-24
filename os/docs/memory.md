@@ -3358,8 +3358,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     never the person's, and is marked bare the same way, so with the Days
     memory the lamp asks which rather
     than forgetting it by id (the Reviewer-lead's P2 on #6692). A
-    held forget run on that yes and the Live route's
-    (`PAI_VOICE_ROUTE=gemini`) go through the same guard in
+    held forget run on that yes goes through the same guard in
     `tools::run_call_routed`, in their scope or the room's. Tests:
     `remember::tests`
     `a_plain_yes_to_the_which_question_asks_again_never_takes_their_newest_keep`,
@@ -5520,9 +5519,7 @@ then use that person's scope:
   bare face id in the eyes' answer binds to a boot only when written strictly after
   its first frame the voice read, and in doubt is refused, #3037 and
   Fourth's P2 on #3038; the eyes' own `known-speaker` file is to replace
-  it). The second route only: Live (`PAI_VOICE_ROUTE=gemini`) never
-  records who was seen saying a line, so there a room's forget is always
-  refused. Then they are asked for under the eyes' name; else, with
+  it). Then they are asked for under the eyes' name; else, with
   someone else's face speaking while they sit nearest, no face read
   speaking, a line not judged or a stale name from the eyes, the model hears
   `NOT_THEIRS` and the eyes are never asked (the first builder on #2602,
@@ -6190,12 +6187,9 @@ returned after revocation. A write already accepted by Memory cannot be undone
 by canceling its caller. Typed conversations continue to use the room scope.
 
 This boundary fixes tool attribution and cancellation only. A visible face is
-not proof of the speaker. On a route whose switch is off
-(`PAI_LIVE_SCOPED_SESSION` for Live; the Second route's scoped context is
-always on since 11 Dec), provider context, snapshots and history still require their own
-session isolation: this does not establish that a session already containing
-one person's private context is safe for another person. With Live's switch on,
-a line nobody known is named for still goes into the open session. Voice
+not proof of the speaker. The voice's scoped context is always on since 11 Dec;
+this boundary alone does not establish that a session already containing
+one person's private context is safe for another person. Voice
 matching remains diagnostic until that isolation and real-person qualification
 are complete (#1675).
 
@@ -6536,8 +6530,7 @@ and, in pai-tasks, `a_kept_agent_id_finds_its_own_session_and_reopens_it` and
 `a_kept_agent_id_is_found_on_the_computer_it_ran_on_not_the_default`
 (`crates/tasks/tests/harness.rs`).
 
-Not covered: the Live route (`PAI_VOICE_ROUTE=gemini`) keeps admitting
-written turns and reminders as the room's, and a skill's look walk that
+Not covered: a skill's look walk that
 gives up (`look_walk_gave_up`) or a face from a photo asked about is not
 told apart from the lamp's own line. Tests:
 `lamp_lines_owner::tests::each_kind_is_the_owners_with_an_owner_and_the_rooms_without`,
@@ -6959,39 +6952,6 @@ Tests: `remember::guest::tests`, `second_provider::tests::guest_words`,
 `a_guests_moving_mouth_marks_no_guest_unless_the_known_face_is_read_still_by_the_mesh`
 and `a_name_held_sticky_beside_a_speaking_face_marks_no_guest`), and the
 memory's `tests/guest_room.rs`.
-
-### Live route session scope
-
-With `PAI_LIVE_SCOPED_SESSION=on` (off unless set), a spoken line on the Live
-route goes only into a session opened for the person it was admitted for
-(`crate::scoped_session`). Whose a Live session is otherwise follows the
-counted person, who changes only after someone else known has been named for
-10 s; a line admitted meanwhile for B went into A's session, which already holds
-A's kept things, thread and conversation.
-
-- **Someone known in another known person's session:** the line is not sent.
-  It fails as not delivered (the same report as a line refused for a lost
-  connection), and the session is opened again, fresh, for B between turns.
-  B's next line is answered in B's own session. The cost is that first line.
-- **For two minutes after a line admitted for someone known**, the session is
-  theirs, ahead of the count of who is at the lamp (`Thread::admitted`), so
-  the count catching up later does not open it again for A. Closing or
-  changing the camera forgets it.
-- **Two or more known people taking turns** within two minutes share a room
-  session, told neither's kept things or thread: one line is lost when the
-  second first speaks, and none after, however often they alternate (the
-  reviewer's P2 on #1865). Once only one of them has spoken in the last two
-  minutes, the session is theirs again, opened between turns without
-  refusing a line.
-- **Not refused:** a line admitted for the room, any line in a room session
-  (it holds nobody's private context; the session is still opened again for a
-  known person between turns), and written requests and reminders. A known
-  person who keeps talking turned away from the eyes keeps their session, as
-  before.
-- **Latency:** the check is a mutex and a comparison before the line is sent;
-  the new session costs one session open between turns, as any renewal. Not
-  measured on a lamp, and no lamp run yet.
-
 
 The added admission work targets less than 100 microseconds: no filesystem or
 network I/O and no waiting for the cache mutex. Privacy invalidation is atomic

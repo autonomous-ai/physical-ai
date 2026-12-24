@@ -61,6 +61,8 @@ câu mở ra sớm hơn không có cú liếc và không có tư thế lắng ng
 nghe tên vẫn có và không bị tính; cú liếc lúc nghỉ, hơi thở và độ trôi của
 Expression không đổi. Đèn không có mắt thì vẫn như trước.
 
+**Đổi cách ngồi khi nghỉ** (`shift`, hợp đồng 0.148, #12872): khi nghỉ, đèn đứng ngồi yên trong một trong bốn dáng. Luồng suy nghĩ của đèn có thể xin `shift` trên `body/move`: đèn rời dáng đang ngồi trong 2 giây, rồi ngồi sang một dáng khác trong khoảng 4 giây và giữ dáng đó. Dáng nào là do Body chọn, không bao giờ là dáng vừa rời. Xin trong lúc trò chuyện thì chờ tới khi đèn nghỉ lại; đèn đang gập thì bỏ qua (`not_standing`), không đứng lên vì việc này. Không có đồng hồ nào tự gọi nó.
+
 **Các động tác tò mò** (hợp đồng 0.64, piece Q, PM lúc 10:10 trên #12464): `peek`, `tilt`, `perk_up` và `bob` cũng là tên theo hợp đồng, ngôn ngữ cơ thể của một đứa trẻ tò mò mà luồng suy nghĩ yêu cầu, mỗi động tác ở `level` nó chọn (`crate::curious`). Không có bộ hẹn giờ nào: chỉ khi được yêu cầu thì động tác mới chạy.
 
 | động tác | ở mức 1 | |
@@ -197,7 +199,7 @@ công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số t
 `/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
 của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
-Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
+Khi `here` trong `world/state` chuyển từ không có ai (còn mới) sang có người, đèn
 đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
 được giữ yên (`quiet` hoặc `still`). Một động tác nghỉ đang chạy khi có
 người đến thì dừng lại, êm trong 0,2 s chứ không cắt ngang, và không động
@@ -287,10 +289,13 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
 `pai-gate.service`, qua datagram, không bao giờ từ giá trị đã lưu (`stop_in.rs`), và không chờ
 `pai-act`, Voice hay bộ chọn. Ngay trong bước nhận được (`Asked::stopped`):
 
-- **Cái đang chạy dừng ngay,** lui ra nhẹ nhàng, dù ai yêu cầu: của skill, của chính đèn, của cuộc
+- **Cái đang chạy dừng ngay,** lui ra nhẹ nhàng, dù ai yêu cầu, trừ khi nó cho biết một người đã
+  yêu cầu nó không sớm hơn lệnh dừng (`said_us` của nó so với của `gate/stop`, hợp đồng 0.122;
+  `claims::ended_by_stop`). `body/move` mang thông tin đó, và cử chỉ hay động tác của skill trên mood
+  socket hoặc `body/request` cũng vậy; của một chương trình ở đó thì không được tin. Vì thế nó kết thúc động tác của skill, của chính đèn, của cuộc
   trò chuyện hay của chính người đó. Chỉ động tác an toàn chạy tiếp. `robot/outcome` của nó là
   `cut`, lý do `stop`, do `person` (`body::STOPPED`).
-- **Cái đang chờ bị bỏ,** cử chỉ được yêu cầu đúng bước ấy cũng vậy: `dropped`, lý do `stop`, do
+- **Cái đang chờ bị bỏ,** theo cùng quy tắc, và cử chỉ được yêu cầu đúng bước ấy cũng vậy: `dropped`, lý do `stop`, do
   `person` (`body::STOP_DROPPED`).
 - **Không có cử động lúc nghỉ trong 3 s** sau đó (`GateStop::HOLDS`), vì `pai-gate` giữ các hành
   động của chính đèn trong khoảng ấy. Hết 3 s, các cử động lúc nghỉ chạy lại.
@@ -314,7 +319,7 @@ và lệnh giữ của nó theo đồng hồ ấy.
   yêu cầu khác đang chạy thì cái mới bị bỏ, lý do `playing`. Nếu đèn đang nhìn người gọi tên nó thì bị bỏ, lý do `held`.
 - **Chờ đèn đứng dậy:** động tác có `instead` chờ đến khi đèn đứng xong, không giới hạn 3 s; chỉ claim của nó
   kết thúc việc chờ. Nếu lúc này đèn không đứng được thì `failed`, lý do `not_standing`.
-- **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối bị bỏ, lý do `stop`.
+- **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối (`at_us` của `gate/stop`) bị bỏ, lý do `stop`. Yêu cầu cho biết lúc một người đòi nó (`said_us`) thì theo thời điểm ấy, so với `said_us` của lệnh dừng.
 - **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
 - **`stand` và `fold`** (contract 0.119) đi qua `body/move` như mọi động tác và xong khi đèn đã tới nơi. Sau đó đèn
   giữ nguyên như vậy, bất kể đồng hồ riêng của thân đèn hay một khuôn mặt trước đèn, cho đến khi có `stand` hoặc

@@ -1,0 +1,163 @@
+//! `world/state`'s `signals` (contract 0.149, #12831): the newest of what the senses
+//! said, as they said it, for the programs that move or stop the lamp by it. They read this one
+//! topic and no sense of their own. `pai-world` passes it on and works nothing out. It stays on
+//! the lamp ([`crate::FIELDS_STAY_ON_THE_LAMP`]), no skill is given it
+//! ([`crate::WorldView::for_skills`]), and no model is told it as a whole: the mind names each
+//! field it takes.
+use crate::brain_v3::check_id;
+use crate::{
+    Activity, Body, CallVerdict, ControlGesture, FacesAged, Felt, HearingTurn, Invalid, Light,
+    MindState, ScheduleNotice, StoodUp, StopBy, StopHeard, SuddenSound, TouchEvent, TouchSource,
+    VoiceMute,
+};
+use serde::{Deserialize, Serialize};
+
+/// Each is absent until it was said, and once it no longer holds.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct WorldSignals {
+    /// The eyes' newest look, one with nobody in it too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faces: Option<SaidAt<FacesAged>>,
+    /// The surest body in view: where somebody whose face is out of the picture is. It names
+    /// nobody, since the eyes don't match a body to a face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<SaidAt<Body>>,
+    /// The line being said, and the newest one once it ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<HearingTurn>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<NameSaid>,
+    /// `pai-call`'s newest word on a line, an early one too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<CallVerdict>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop: Option<StopAsked>,
+    /// `pai-stop`'s newest hearing. Whether it stops the lamp is `pai-gate`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_heard: Option<SaidAt<StopHeard>>,
+    /// Absent while the controls say nothing of a slide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slide: Option<SlideSaid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touch: Option<TouchEvent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<ControlGesture>,
+    /// Where a hand is on the lamp now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<HandHeld>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sudden: Option<SaidAt<SuddenSound>>,
+    /// The reminder that is due.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due: Option<ScheduleNotice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asleep: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt: Option<Felt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mute: Option<VoiceMute>,
+    /// The camera may be open now: only while the voice says so.
+    #[serde(default)]
+    pub camera: bool,
+    /// The light a person set (`light/command`), also while a feeling or a skill has the ring.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_light: Option<Light>,
+    /// Since when the body sits at rest the way it sits now (`body/now`, contract 0.148).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sits_since_us: Option<u64>,
+    /// What the person at the lamp's face shows, against how they sat down (`room/activity`):
+    /// leaning in, say. Absent once the eyes no longer say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desk: Option<AtDesk>,
+    /// Somebody stood up and left just now, and by which side of the picture (`room/stood_up`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stood_up: Option<SaidAt<StoodUp>>,
+    /// A hand is patting the head now (`controls/pet`). Absent once it is let go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pat: Option<PatNow>,
+    /// What the mind last said of itself, whole (contract 0.152). Once it has stopped speaking,
+    /// `gone`, also one never heard. Absent for pai-world's first 3 s, until it has spoken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mind: Option<MindState>,
+}
+
+/// A message that has no time of its own, and when it was said.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SaidAt<T> {
+    pub at_us: u64,
+    #[serde(flatten)]
+    pub it: T,
+}
+
+/// The lamp's name (`name/rising`, then `name/heard`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameSaid {
+    pub began_us: u64,
+    pub at_us: u64,
+    /// It was the name. False from its first sign until then, and for good after a near miss.
+    pub sure: bool,
+}
+
+/// The newest stop a person asked for. What to do about it is `pai-gate`'s: it takes each `id`
+/// once.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StopAsked {
+    /// The line's for one said, `said-<at_us>` for one said before any line began, `touch-<at_us>`
+    /// for a press.
+    pub id: String,
+    pub by: StopBy,
+    /// It ends what was asked before this, and nothing asked after: when the press began, or, for one
+    /// said, when its line ended, or when it was heard in a line still open. Never when its line
+    /// began, which can be long before.
+    pub said_us: u64,
+    pub at_us: u64,
+}
+
+/// The microphone slide as `controls/state` has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SlideSaid {
+    Open,
+    Closed,
+    /// It is wired and can't be read.
+    Fault,
+    NotWired,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HandHeld {
+    pub source: TouchSource,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub began_us: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AtDesk {
+    pub state: Activity,
+    /// Since when, to the second the eyes give it in.
+    pub since_us: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatNow {
+    /// The same hand's on `controls/touch`.
+    pub contact_id: u64,
+    pub began_us: u64,
+    /// The hand lies still between two strokes.
+    pub resting: bool,
+}
+
+impl WorldSignals {
+    pub(crate) fn check(&self) -> Result<(), Invalid> {
+        if let Some(stop) = &self.stop {
+            check_id("signals.stop.id", &stop.id)?;
+        }
+        if let Some(mind) = &self.mind {
+            mind.check()?;
+        }
+        Ok(())
+    }
+}

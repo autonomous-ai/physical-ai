@@ -391,6 +391,9 @@ pub struct SkillsRunRequest {
     pub impulse: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub args: BTreeMap<String, Fact>,
+    /// When the person asked for it, as [`BodyMoveRequest::said_us`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_us: Option<u64>,
 }
 
 impl SkillsRunRequest {
@@ -471,6 +474,12 @@ pub struct BodyMoveRequest {
     /// not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_at_us: Option<u64>,
+    /// When the person asked for it, as [`crate::GateStop::said_us`] says of
+    /// their stop: the end of their line (contract 0.122). A stop ends what
+    /// was asked before it, and nothing asked after it. Absent, nobody is
+    /// known to have asked, as for a move of the lamp's own: a stop ends it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_us: Option<u64>,
     /// The ask whose move this one takes the place of (stage 1, seam 1), as `pai-act` gives the head
     /// its turns: `Some(None)`, null on the wire, says that nothing should be playing. The body checks
     /// it against what plays and weighs no rank: another's move there drops this one, why
@@ -543,6 +552,8 @@ impl BodyMoveRequest {
     pub const STAND: &str = "stand";
     /// Down to the folded pose.
     pub const FOLD: &str = "fold";
+    /// Out of the way it sits at rest, and into another (contract 0.148).
+    pub const SHIFT: &str = "shift";
     /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
     /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
@@ -552,10 +563,12 @@ impl BodyMoveRequest {
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
     /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
-    /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it.
-    pub const NAMED: [&str; 45] = [
+    /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
+    /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
+    pub const NAMED: [&str; 46] = [
         Self::STAND,
         Self::FOLD,
+        Self::SHIFT,
         "nod",
         "headshake",
         "look_left",

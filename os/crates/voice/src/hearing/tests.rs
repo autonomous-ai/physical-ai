@@ -1494,3 +1494,54 @@ fn a_line_of_self_harm_says_it_is_one() {
         .collect();
     assert_eq!(care, [true, true, false], "{lines:?}");
 }
+
+/// The rest ends with what comes and never with a look at the clock: words
+/// told, a line to say again and a message on the bus each end one that
+/// would last a minute. With nothing, it lasts as long as it is given.
+#[test]
+fn the_rest_ends_as_something_comes() {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+    let root = std::path::PathBuf::from(format!("/tmp/vhr-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut heard = bus
+        .subscribe_typed(PersonActivity::TOPIC, "test_wakes", PersonActivity::TYPE)
+        .unwrap();
+    let told = Arc::new(Told::default());
+    let minute = Duration::from_secs(60);
+    type Comes = Box<dyn FnOnce() + Send>;
+    let (words, again, on_the_bus) = (told.clone(), told.clone(), bus.clone());
+    let comes: [Comes; 3] = [
+        Box::new(move || words.tell(1, "good morning")),
+        Box::new(move || again.say_again()),
+        Box::new(move || {
+            let mut activities = on_the_bus
+                .publisher_declared(
+                    PersonActivity::TOPIC,
+                    &PersonActivity::declaration(),
+                    "voice",
+                )
+                .unwrap();
+            let now = pai_bus::monotonic_us();
+            activities
+                .publish_json(now, &activity(1, true, now))
+                .unwrap();
+        }),
+    ];
+    for (at, come) in comes.into_iter().enumerate() {
+        let begun = Instant::now();
+        let comer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            come();
+        });
+        told.rest(&[&heard], minute);
+        assert!(begun.elapsed() < minute / 2, "case {at}");
+        comer.join().unwrap();
+        while heard.recv(Duration::ZERO).unwrap().is_some() {}
+    }
+    let begun = Instant::now();
+    told.rest(&[&heard], Duration::from_millis(30));
+    assert!(begun.elapsed() >= Duration::from_millis(30));
+    let _ = std::fs::remove_dir_all(&root);
+}

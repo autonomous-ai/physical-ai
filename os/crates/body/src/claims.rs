@@ -74,6 +74,8 @@ impl Slot {
 struct Playing {
     key: AtomicU64,
     since: AtomicU64,
+    /// Since when it sits at rest the way it sits, or 0 while it doesn't.
+    sits: AtomicU64,
 }
 impl Playing {
     /// No ticket: one is a small count.
@@ -85,11 +87,17 @@ impl Playing {
         Self {
             key: AtomicU64::new(0),
             since: AtomicU64::new(monotonic_us()),
+            sits: AtomicU64::new(0),
         }
     }
 
     /// From the motor loop alone.
     fn see(&self, glimpse: &Glimpse) {
+        let sits = glimpse.sits && !glimpse.limp;
+        if sits != (self.sits.load(Ordering::Acquire) != 0) {
+            let since = if sits { monotonic_us() } else { 0 };
+            self.sits.store(since, Ordering::Release);
+        }
         let key = if glimpse.gesture == Some(clips::CALLED.name) {
             Self::CALLED
         } else {
@@ -108,6 +116,10 @@ impl Playing {
     fn read(&self) -> (u64, u64) {
         let key = self.key.load(Ordering::Acquire);
         (key, self.since.load(Ordering::Acquire))
+    }
+
+    fn sits(&self) -> Option<u64> {
+        Some(self.sits.load(Ordering::Acquire)).filter(|since| *since != 0)
     }
 }
 
@@ -224,14 +236,25 @@ impl Active {
     }
 }
 
-/// Whether `source`'s move was asked before the person's stop at `stopped_at_us`: it was on its way
-/// as the stop came, so it isn't played after it. One that doesn't say when it was asked is as it was.
-pub fn asked_before(source: Source, stopped_at_us: Option<u64>) -> bool {
-    source
-        .claim
-        .and_then(|tag| tag.asked_at_us)
-        .zip(stopped_at_us)
-        .is_some_and(|(asked, stopped)| asked < stopped)
+/// Whether `source`'s move was on its way as the person's `stop` came, so it isn't played after it.
+/// By when the person asked for it, if it says so (contract 0.122); else by when its ask was made
+/// (`body/move`'s `asked_at_us`), against when the gate took the stop: a move of the lamp's own, made
+/// between the words and the stop found in them, goes too. One that says neither is as it was.
+pub fn asked_before(source: Source, stop: Option<crate::stop_in::When>) -> bool {
+    let Some(stop) = stop else { return false };
+    match (source.said_us, source.claim.and_then(|tag| tag.asked_at_us)) {
+        (Some(said), _) => said < stop.said_us,
+        (None, Some(asked)) => asked < stop.at_us,
+        (None, None) => false,
+    }
+}
+
+/// Whether a person's stop asked at `stopped_us` ends a move of this priority and source: any but
+/// safety's, and one a person asked for no earlier than it (contract 0.122). One that doesn't say
+/// when a person asked for it ends.
+pub fn ended_by_stop(priority: Priority, source: Option<Source>, stopped_us: u64) -> bool {
+    let said = source.and_then(|source| source.said_us);
+    priority != Priority::Safety && said.is_none_or(|said| said < stopped_us)
 }
 
 type Owner = (Priority, Option<Source>);
@@ -318,6 +341,7 @@ fn admitted(
             .or_else(|| clips::look(&ask.r#move, ask.level))
             .or_else(|| (ask.r#move == "look_at_face").then_some(&clips::FACE_LOOK))
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
+            .or_else(|| (ask.r#move == clips::SHIFT.name).then_some(&clips::SHIFT))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
             .or_else(|| crate::aim_run::marker(&ask.r#move))
@@ -328,6 +352,7 @@ fn admitted(
     if crate::idle::is_move(clip) || clip.name == clips::CALLED.name {
         return Err(REFUSED);
     }
+    source.said_us = ask.said_us;
     source.claim = Some(MoveTag {
         ticket,
         until_us: c.until_us,
@@ -388,7 +413,7 @@ fn reason(why: &str) -> &'static str {
         "collides"
     } else if [moves::REPLACED, moves::HANDED_ON, moves::TURN_OVER].contains(&why) {
         "replaced"
-    } else if why == moves::CANT_STAND {
+    } else if [moves::CANT_STAND, moves::FOLDED].contains(&why) {
         "not_standing"
     } else if why == moves::RAISED {
         "interrupted"
@@ -787,26 +812,37 @@ impl Outcomes {
 
     /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
     /// A change keeps the time it was seen at; on a scene, that's the scene's now.
-    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, now: u64) {
+    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, sits: Option<u64>, now: u64) {
         let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
         let other = key == Playing::OTHER;
         let at = self.scene.as_ref().map_or(now, |scene| scene.now().0);
+        let sat = self.said.as_ref().and_then(|(said, _)| said.sits_since_us);
+        let sits_since_us = match &self.scene {
+            Some(_) => sits.map(|_| sat.unwrap_or(at)),
+            None => sits,
+        };
         let value = match &self.said {
             Some((said, told))
                 if said.ask.as_deref() == ask
                     && said.reflex.as_deref() == reflex
                     && said.other == other =>
             {
-                if now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64 {
+                if sits_since_us == sat
+                    && now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64
+                {
                     return;
                 }
-                said.clone()
+                BodyNow {
+                    sits_since_us,
+                    ..said.clone()
+                }
             }
             _ => BodyNow {
                 ask: ask.map(str::to_owned),
                 reflex: reflex.map(str::to_owned),
                 other,
                 since_us: self.scene.as_ref().map_or(since, |_| at),
+                sits_since_us,
             },
         };
         if self.now.publish_json(at, &value).is_err() {
@@ -1011,7 +1047,9 @@ impl Door {
                     // Its end came in before the motor loop's next look: it's over as of now.
                     let over = key != 0 && ask.is_none() && key < Playing::OTHER;
                     let since = if over { now } else { since };
-                    outcomes.borrow_mut().say_now(ask, key, since, now);
+                    outcomes
+                        .borrow_mut()
+                        .say_now(ask, key, since, plays.sits(), now);
                     let request = match server.recv(Duration::from_millis(4)) {
                         Ok(Some(r)) => r,
                         Ok(None) => continue,
@@ -1432,6 +1470,7 @@ mod person_tests {
             r#move: "nod".into(),
             drawn: None,
             asked_at_us: None,
+            said_us: None,
             instead: None,
             level: None,
         };

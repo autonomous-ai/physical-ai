@@ -365,6 +365,10 @@ fn every_named_move_plays_and_reports_once() {
             assert_eq!(end.outcome, Went::Dropped);
             assert_eq!(end.why.as_deref(), Some("no_face"));
             assert!(yaw.is_empty());
+        } else if name == Request::SHIFT {
+            // Every other move stands this folded lamp up first.
+            assert_eq!(end.outcome, Went::Dropped);
+            assert_eq!(end.why.as_deref(), Some("not_standing"));
         } else if (v1 || crate::aim::named(name).is_some()) && end.outcome == Went::Dropped {
             // As recorded, an arm-heavy v1 move may be refused whole by V1's
             // anti-tip rule from this pose; never played cut.
@@ -725,16 +729,25 @@ fn a_skills_drawn_move_passed_on_by_pai_act_is_taken_under_the_same_checks() {
 fn a_move_asked_before_a_stop_is_told_from_one_asked_after_it() {
     let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
     let mut f = Fixture::new("pai-act.service");
+    // The words at 700, and the gate's stop at 1,000.
+    let stop = |at_us| crate::stop_in::When {
+        at_us,
+        said_us: 700,
+    };
     let mut late = |id: &str, more: Value, stopped: Option<u64>| {
         assert!(f.draw(id, "wave", &still, more).accepted);
         let source = f.door.borrow().take().unwrap().2;
-        crate::claims::asked_before(source, stopped)
+        crate::claims::asked_before(source, stopped.map(stop))
     };
     assert!(late("before", json!({"asked_at_us": 999}), Some(1_000)));
     assert!(!late("as", json!({"asked_at_us": 1_000}), Some(1_000)));
     assert!(!late("after", json!({"asked_at_us": 1_001}), Some(1_000)));
     assert!(!late("no-stop", json!({"asked_at_us": 999}), None));
     assert!(!late("unsaid", json!({}), Some(1_000)));
+    // A person asked for it: by when they did, not by when the ask was made (contract 0.122).
+    let said = |said_us: u64| json!({"asked_at_us": 900, "said_us": said_us});
+    assert!(late("said-before", said(699), Some(1_000)));
+    assert!(!late("said-after", said(700), Some(1_000)));
 }
 
 #[test]
@@ -1397,6 +1410,52 @@ fn what_plays_now_is_said_by_its_ask_or_as_the_reflex_it_is() {
         f.door.borrow_mut().step(&playing("idle", None), &[]);
         assert_eq!(next(true).0, (None, None));
     }
+}
+
+/// #12872, contract 0.148: `body/now` says since when it sits as it sits, whatever its head plays
+/// meanwhile, and anew once it has changed how it sits.
+#[test]
+fn how_long_it_has_sat_so_is_said_beside_what_plays() {
+    use pai_msgs::BodyNow;
+    let f = Fixture::new("pai-act.service");
+    let mut now = f
+        ._cleanup
+        .0
+        .subscribe_typed(BodyNow::TOPIC, "thought", BodyNow::TYPE)
+        .unwrap();
+    // The first said that is as wanted; each change is said at once and again each second.
+    let mut until = |sits: bool, plays: bool| {
+        for _ in 0..4 {
+            let message = now.recv(Duration::from_secs(3)).unwrap().expect("body/now");
+            let said: BodyNow = message.parse().unwrap();
+            said.check().unwrap();
+            if (said.sits_since_us.is_some(), said.other) == (sits, plays) {
+                return said.sits_since_us;
+            }
+        }
+        panic!("never said: sits {sits}, plays {plays}");
+    };
+    let sits = |sits, nods: bool| Glimpse {
+        sits,
+        gesture: nods.then_some("nod"),
+        gesture_asked: nods,
+        ..Default::default()
+    };
+    assert_eq!(until(false, false), None);
+    let before = pai_bus::monotonic_us();
+    f.door.borrow_mut().step(&sits(true, false), &[]);
+    let since = until(true, false).unwrap();
+    assert!((before..=pai_bus::monotonic_us()).contains(&since));
+    f.door.borrow_mut().step(&sits(true, true), &[]);
+    assert_eq!(
+        until(true, true),
+        Some(since),
+        "a nod is no other way of sitting"
+    );
+    f.door.borrow_mut().step(&sits(false, true), &[]);
+    assert_eq!(until(false, true), None);
+    f.door.borrow_mut().step(&sits(true, false), &[]);
+    assert!(until(true, false).unwrap() > since);
 }
 
 #[test]
@@ -2428,7 +2487,7 @@ fn a_stand_that_cannot_be_fails_and_is_not_kept_for_later() {
         assert_eq!((was.when(20), was.when(39)), (0.0, 0.0), "{went}");
     }
     let stop = |now: u64, asked| Asked {
-        stopped: now == 6,
+        stopped: (now == 6).then_some(u64::MAX),
         ..asked
     };
     let was = stood(40, &[(5, "stand", None)], resting, stop);

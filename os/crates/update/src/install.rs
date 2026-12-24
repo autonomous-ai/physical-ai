@@ -293,9 +293,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "onboarding",
     "dance",
     "bedtime-morning",
-    // When the lamp sleeps at night (#940): Expression's built-in trigger,
-    // moved into a skill. On, as the built-in sleep was.
-    "night-sleep",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
     "not-feeling-well",
@@ -552,8 +549,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("dance", "SKILL.md"),
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),
-    skill_file!("night-sleep", "skill.toml"),
-    skill_file!("night-sleep", "SKILL.md"),
     skill_file!("not-feeling-well", "skill.toml"),
     skill_file!("not-feeling-well", "SKILL.md"),
     // Core skill #1674 is installed but not advertised until LAMP_UNPLUG=on (set in the product, #5747).

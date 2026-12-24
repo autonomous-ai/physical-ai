@@ -128,6 +128,18 @@ pub(crate) fn check_unit(what: &str, value: f32) -> Result<(), Invalid> {
 /// memory's person id.
 pub type PersonSlot = u8;
 
+/// The face of who said a line, beside their slot: a code, and never without one.
+pub(crate) fn check_face(face: Option<&str>, who: Option<PersonSlot>) -> Result<(), Invalid> {
+    let Some(face) = face else {
+        return Ok(());
+    };
+    check_code("face", face)?;
+    if who.is_none() {
+        return invalid("a line has the face of who said it only with who".into());
+    }
+    Ok(())
+}
+
 /// Where the lamp's body is between folded and standing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -231,6 +243,10 @@ pub struct BodyNow {
     pub other: bool,
     /// Since when, on the lamp's one clock.
     pub since_us: u64,
+    /// Since when it has sat at rest the way it sits now (contract 0.148); absent while it is folded,
+    /// on its way into another posture, or held by something. A talk leaves it as it sits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sits_since_us: Option<u64>,
 }
 
 impl BodyNow {
@@ -269,6 +285,9 @@ impl BodyNow {
         }
         if self.since_us == 0 {
             return invalid("since_us is 0".into());
+        }
+        if self.sits_since_us == Some(0) {
+            return invalid("sits_since_us is 0".into());
         }
         Ok(())
     }
@@ -741,8 +760,8 @@ impl SttUse {
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
 /// said to it or not. Written by `pai-voice`; read by `pai-thought` and `pai-call` (its
-/// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-attention`,
-/// `pai-world`, `pai-learn` and `pai-memory` (never them). `who` is null unless the eyes saw that person saying the line:
+/// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
+/// (for `world/state`'s `happened` alone), `pai-attention` and `pai-memory` (never them). `who` is null unless the eyes saw that person saying the line:
 /// never just the one face in view. It never leaves the lamp
 /// ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -813,12 +832,7 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
-        if let Some(face) = &self.face {
-            check_code("face", face)?;
-            if self.who.is_none() {
-                return invalid("a line has the face of who said it only with who".into());
-            }
-        }
+        check_face(self.face.as_deref(), self.who)?;
         if !self.r#final && (self.words.is_some() || self.sound.is_some() || self.faced) {
             return invalid("a line has its words, sound and faced only once it is final".into());
         }
@@ -860,6 +874,16 @@ pub enum CallKind {
     Pause,
 }
 
+/// What the lamp was at when a line was said over it ([`CallVerdict::over`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverWhat {
+    /// It was speaking, or its words were paused.
+    Words,
+    /// Its body moved, or a skill ran.
+    Move,
+}
+
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
 /// its words are known: by the lamp's name heard in its sound, a tap on the
 /// head, or the conversation's window; or, with none of these, by the
@@ -899,6 +923,20 @@ pub struct CallVerdict {
     /// sign from the sound.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settled: bool,
+    /// With `settled` (contract 0.122): what the lamp was at as the line was
+    /// said, each at most once. Empty when it was still and silent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub over: Vec<OverWhat>,
+    /// With `settled` (contract 0.122): `pai-stop` heard what may be a stop in
+    /// the line, or just before it began. A fact for the model that answers,
+    /// which judges by the words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_sound: bool,
+    /// With `settled`, or on a stop (contract 0.122): when the line ended, the
+    /// time of a stop asked in it. Absent when its end isn't known, as for one
+    /// typed or still open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_us: Option<u64>,
 }
 
 impl CallVerdict {
@@ -930,6 +968,15 @@ impl CallVerdict {
         }
         if self.settled && (self.line.is_empty() || self.unsure) {
             return invalid("a settled verdict names its line, and is sure".into());
+        }
+        if !self.settled && (self.stop_sound || !self.over.is_empty()) {
+            return invalid("only a settled verdict says what the line was over".into());
+        }
+        if self.ended_us.is_some() && !self.settled && self.kind != Some(CallKind::Stop) {
+            return invalid("only a settled verdict, or a stop, says when the line ended".into());
+        }
+        if self.over.len() > 2 || (self.over.len() == 2 && self.over[0] == self.over[1]) {
+            return invalid("over names each thing once".into());
         }
         if let Some(score) = self.score
             && !(0.0..=1.0).contains(&score)
@@ -1498,6 +1545,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (crate::VoiceNow::TOPIC, crate::VoiceNow::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
+        (crate::MindTurn::TOPIC, crate::MindTurn::declaration()),
     ];
     topics.extend(crate::brain_world_topics());
     topics.extend(crate::brain_ask_topics());

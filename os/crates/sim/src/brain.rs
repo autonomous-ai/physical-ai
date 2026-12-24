@@ -1267,6 +1267,9 @@ mod tests {
                         kind,
                         unsure: false,
                         settled,
+                        over: Vec::new(),
+                        stop_sound: false,
+                        ended_us: None,
                     };
                     verdict.check().unwrap();
                     if call.publish_json(at_us, &verdict).is_err() {

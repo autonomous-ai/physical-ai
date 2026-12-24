@@ -243,8 +243,6 @@ pub struct Act {
     lease: Subscriber,
     /// `body/now`: the body's own look to someone who called has the head.
     plays: Subscriber,
-    /// `thought/now`: whether the stream can choose how the lamp stands.
-    thinks: Subscriber,
     spoken: Subscriber,
     /// `voice/now`: which person's line the voice answers now, and when that was last said.
     voice: Subscriber,
@@ -381,12 +379,6 @@ impl Act {
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
             plays: one_writer(bus, BodyNow::TOPIC, BodyNow::TYPE, BodyNow::WRITERS)?,
-            thinks: one_writer(
-                bus,
-                pai_msgs::ThoughtNow::TOPIC,
-                pai_msgs::ThoughtNow::TYPE,
-                pai_msgs::ThoughtNow::WRITERS,
-            )?,
             // The phrases the lamp speaks, as they begin (`pai-voice` alone).
             spoken: one_writer(
                 bus,
@@ -598,14 +590,15 @@ impl Act {
     fn fold_alone(&mut self, gate: &turns::Gate, now_us: u64) {
         let fresh = |at: u64| now_us.saturating_sub(at) <= STALE_US;
         let world = self.world_at.as_ref().filter(|(at, _)| fresh(*at));
+        let world = world.and(self.world_seen.as_ref());
         let eyes = self.eyes_at.filter(|(at, _)| fresh(*at));
-        let nobody = match world.and(self.world_seen.as_ref()) {
+        let nobody = match world {
             Some(world) => Some(fold::nobody(world)),
             None => eyes.map(|(_, someone)| !someone),
         };
         let stand = self.stands_at.filter(|(at, _)| fresh(*at));
         let act = self.turns.now();
-        let Some(request) = self.folds.why(now_us).map(|why| fold::ask(why, now_us)) else {
+        let Some(request) = fold::why(world).map(|why| fold::ask(&why, now_us)) else {
             // It thinks again: the next time it can't is asked for anew.
             self.folds.over();
             return;
@@ -827,6 +820,7 @@ impl Act {
                     priority,
                     &light,
                     back,
+                    self.turns.asked_us(&id),
                     pai_ipc::monotonic_us().saturating_add(lasts_us),
                 );
                 let shown = Shown {
@@ -1014,11 +1008,19 @@ impl Act {
             self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
             self.plays_at = Some((now_us, plays.ask));
         }
-        if let Some(said) = newest::<pai_msgs::ThoughtNow>(&mut self.thinks, &*self.note)
-            && said.check().is_ok()
-        {
-            self.folds.thinks(&said, now_us);
+        while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
+            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+                self.record.verdict(&verdict, now_us);
+                if let Some(why) = verdict.called.why {
+                    self.called = Some((why, verdict.at_us));
+                }
+                if let Some(ended_us) = verdict.ended_us {
+                    self.turns.line_ended(&verdict.line, ended_us);
+                }
+                judged(&mut self.lines, verdict);
+            }
         }
+        // Read after the verdicts, which say when each line ended.
         if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
             && stop.check().is_ok()
             && self.stopped.as_deref() != Some(stop.id.as_str())
@@ -1032,15 +1034,6 @@ impl Act {
                 self.stop(&stop, now_us);
             } else {
                 self.stopped = Some(stop.id);
-            }
-        }
-        while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
-            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
-                self.record.verdict(&verdict, now_us);
-                if let Some(why) = verdict.called.why {
-                    self.called = Some((why, verdict.at_us));
-                }
-                judged(&mut self.lines, verdict);
             }
         }
         if let Some(voice) = newest::<pai_msgs::VoiceNow>(&mut self.voice, &*self.note)
@@ -1128,16 +1121,17 @@ impl Act {
     }
 
     /// A person's stop (`gate/stop`): every turn ends and nothing asked
-    /// before it goes. What waited (a step's later moves, a talk waiting for
+    /// before it goes; what a person asked for since stays (0.122). What waited (a step's later moves, a talk waiting for
     /// its verdict, a move waiting for its phrase) is told passed over as `held`, as the gate holds `all`
     /// just after a stop.
     fn stop(&mut self, stop: &pai_msgs::GateStop, now_us: u64) {
         self.stopped = Some(stop.id.clone());
         self.record.stop(stop, now_us);
-        let mut dropped = self.turns.stop(stop.at_us);
-        dropped.extend(self.phrases.clear());
+        let mut dropped = self.turns.stop(stop.said(), stop.at_us);
+        let turns = &self.turns;
+        dropped.extend(self.phrases.let_go(|request| turns.ended_by_stop(request)));
         (self.note)(format!(
-            "gate/stop {}: every turn ends, {} waiting passed over",
+            "gate/stop {}: every turn asked before it ends, {} waiting passed over",
             stop.id,
             dropped.len()
         ));
@@ -1148,7 +1142,7 @@ impl Act {
         // back: the claim asked again, already lapsed. A person's own light,
         // the app's, a computer's and the mood's are other askers' claims, and
         // a stop leaves them (Peter-actor's 18:56 on #12464).
-        for (priority, light) in still_lit(&mut self.lit, pai_ipc::monotonic_us()) {
+        for (priority, light) in still_lit(&mut self.lit, stop.said(), pai_ipc::monotonic_us()) {
             let shown = Shown {
                 light,
                 pattern: None,
@@ -1308,6 +1302,8 @@ fn claim_for(priority: Priority, holds_us: u64) -> pai_msgs::Claim {
 struct Lit {
     priority: Priority,
     light: serde_json::Map<String, Value>,
+    /// When a person asked for it, when that is known.
+    asked_us: Option<u64>,
     until_us: u64,
 }
 
@@ -1318,6 +1314,7 @@ fn lit(
     priority: Priority,
     light: &serde_json::Map<String, Value>,
     back: bool,
+    asked_us: Option<u64>,
     until_us: u64,
 ) {
     lit.retain(|kept| kept.priority != priority);
@@ -1325,16 +1322,23 @@ fn lit(
         lit.push(Lit {
             priority,
             light: light.clone(),
+            asked_us,
             until_us,
         });
     }
 }
 
-/// The lights whose claim still holds at `now_us`, each to be given back,
-/// and none kept after.
-fn still_lit(lit: &mut Vec<Lit>, now_us: u64) -> Vec<(Priority, serde_json::Map<String, Value>)> {
-    std::mem::take(lit)
-        .into_iter()
+/// The lights whose claim still holds at `now_us`, each to be given back and none of them kept. One
+/// a person is known to have asked for no earlier than the stop at `said_us` stays.
+fn still_lit(
+    lit: &mut Vec<Lit>,
+    said_us: u64,
+    now_us: u64,
+) -> Vec<(Priority, serde_json::Map<String, Value>)> {
+    let since = |kept: &Lit| kept.asked_us.is_some_and(|asked| asked >= said_us);
+    let (stay, over): (Vec<_>, Vec<_>) = std::mem::take(lit).into_iter().partition(since);
+    *lit = stay;
+    over.into_iter()
         .filter(|kept| kept.until_us > now_us)
         .map(|kept| (kept.priority, kept.light))
         .collect()
@@ -1547,12 +1551,16 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             priority,
             drawn,
             asked_at_us,
+            said_us,
             instead,
         } => {
             // A move holds its claim long enough to play whole from a fold.
             let mut asked = json!({"id": id, "cause": cause,
                 "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name,
                 "asked_at_us": asked_at_us});
+            if let Some(said_us) = said_us {
+                asked["said_us"] = Value::from(said_us);
+            }
             if let Some(level) = level {
                 asked["level"] = Value::from(level);
             }
@@ -1581,9 +1589,10 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             skill,
             args,
             priority,
+            said_us,
         } => {
             let asked = json!({"id": id, "cause": cause, "claim": claim(priority),
-                "skill": skill, "impulse": null, "args": args});
+                "said_us": said_us, "skill": skill, "impulse": null, "args": args});
             let reply = held(clients.skills, || skills_client(bus))
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));
             taken(reply, clients.skills)
@@ -2315,10 +2324,12 @@ mod tests {
         assert!(!at(3, Some((false, 4))), "a glance away");
         assert!(!at(8, None), "the eyes closed since");
         assert!(at(9, Some((false, 21))), "nobody is there");
+        let cause = act.turns.now().head.now.unwrap().cause;
+        assert_eq!(cause.as_deref(), Some("nobody-can-choose-no_world"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A lamp left standing with nobody there, and a stream that is gone: `fold` is asked, once.
+    /// A lamp left standing with nobody there, and a mind that is gone: `fold` is asked, once.
     /// Done, it is how the lamp stands, and the lamp's own.
     #[test]
     fn a_standing_lamp_is_asked_down_when_its_stream_is_gone() {
@@ -2327,14 +2338,18 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let world = |someone: bool| json!({"here": {"someone": someone}, "people_in_view": 0});
+        let world = |someone: bool, why: Option<&str>| {
+            json!({"here": {"someone": someone}, "people_in_view": 0,
+                "signals": {"mind": {"at_us": 2, "thinking": why.is_none(), "why": why,
+                    "since_us": 1}}})
+        };
         act.stands_at = Some((5, pai_msgs::Stand::Standing));
         let head = |act: &Act| act.turns.now().head.now;
         act.world_at = Some((5, Vec::new()));
-        act.world_seen = Some(world(true));
+        act.world_seen = Some(world(true, Some("gone")));
         act.fold_alone(&act.gate(5), 5);
         assert_eq!(head(&act), None, "someone is there");
-        act.world_seen = Some(world(false));
+        act.world_seen = Some(world(false, Some("gone")));
         act.fold_alone(&act.gate(6), 6);
         assert_eq!(head(&act), None, "the gate unheard holds it, as any move");
         act.senses_at = Some((7, true));
@@ -2365,21 +2380,15 @@ mod tests {
         act.hold_at = Some((12, Vec::new()));
         act.fold_alone(&act.gate(12), 12);
         let again = head(&act).unwrap();
-        // The stream is back, and gone again with the lamp still up: asked anew.
+        // The mind is back, and offline with the lamp still up: asked anew.
         act.turns
             .outcome(&again.id, &Went::Failed, &act.gate(13), 13);
         act.fold_alone(&act.gate(13), 13);
         assert_eq!(head(&act), None);
-        let mut said = pai_msgs::ThoughtNow {
-            thinking: true,
-            why: None,
-            since_us: 1,
-        };
-        act.folds.thinks(&said, 14);
+        act.world_seen = Some(world(false, None));
         act.fold_alone(&act.gate(14), 14);
         assert_eq!(head(&act), None);
-        (said.thinking, said.why) = (false, Some("offline".into()));
-        act.folds.thinks(&said, 15);
+        act.world_seen = Some(world(false, Some("offline")));
         act.fold_alone(&act.gate(15), 15);
         let cause = head(&act).unwrap().cause;
         assert_eq!(cause.as_deref(), Some("nobody-can-choose-offline"));
@@ -2656,15 +2665,17 @@ mod tests {
         let warm = warm();
         let mut blue = warm.clone();
         blue.insert("colour".into(), json!("blue"));
-        lit(&mut kept, Priority::Skill, &warm, false, 100);
-        lit(&mut kept, Priority::Skill, &blue, false, 200);
-        lit(&mut kept, Priority::Idle, &warm, false, 50);
-        lit(&mut kept, Priority::Conversation, &warm, false, 300);
-        lit(&mut kept, Priority::Conversation, &warm, true, 300);
-        let back = still_lit(&mut kept, 60);
+        lit(&mut kept, Priority::Skill, &warm, false, None, 100);
+        lit(&mut kept, Priority::Skill, &blue, false, Some(9), 200);
+        lit(&mut kept, Priority::Idle, &warm, false, None, 50);
+        lit(&mut kept, Priority::Conversation, &warm, false, None, 300);
+        lit(&mut kept, Priority::Conversation, &warm, true, None, 300);
+        // Asked at 9: a stop said before that leaves it.
+        assert!(still_lit(&mut kept, 9, 60).is_empty());
+        let back = still_lit(&mut kept, 10, 60);
         assert_eq!(back, vec![(Priority::Skill, blue)]);
         assert!(kept.is_empty());
-        assert!(still_lit(&mut kept, 60).is_empty());
+        assert!(still_lit(&mut kept, 10, 60).is_empty());
         // Given back as `settle` is: the claim asked again, already lapsed.
         let shown = Shown {
             light: warm,

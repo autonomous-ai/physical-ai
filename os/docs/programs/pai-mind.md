@@ -4,7 +4,7 @@
 
 The lamp's words, and what it does because a person asked.
 
-- **Every line the lamp says in its own words:** the answer to a person (`mind/hear`, `mind/words`), and a talk the stream asks for (`mind/moment`). It speaks as the same character as the stream: both read one file, `character.md`.
+- **Every line the lamp says in its own words:** the answer to a person, as a talk in pieces on `voice/say`, begun as `call/verdict` settles the line, and a talk the stream asks for (`mind/moment`). It speaks as the same character as the stream: both read one file, `character.md`.
 - **Which act a person's line asks for.** The model may call a short list of functions: a move, a skill, the volume, the light, a timer, a task, a search, remember, forget. The code decides what is on that list.
 - **The moves and lights inside its words.** The model marks them; `pai-mind` takes the marks out and sends them on `act/request`.
 - **An answer that was cut:** its words are kept after a "wait", so the next line can go on with them. A yes to a task counts only on a later line.
@@ -13,7 +13,7 @@ The lamp's words, and what it does because a person asked.
 ## What it never does
 
 - It does not hear or speak. That is `pai-voice`.
-- It does not judge whether a line was for the lamp, or was a stop. That is `pai-call`; only a called line is handed over.
+- It does not judge whether a line was for the lamp, or was a stop. That is `pai-call`; it answers only a line settled as called.
 - It does not decide when the lamp speaks up by itself. That is `pai-thought`, and `pai-act` gives the turn.
 - It does not do the acts. It asks `pai-body`, `pai-skills`, `pai-actions`, `pai-tasks` and `pai-memory`, and tells the model how each went.
 
@@ -51,6 +51,7 @@ The lamp's words, and what it does because a person asked.
 | `apps/call` | – | `pai-control` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
+| `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-learn`, `pai-world` |
 
 ## Asks
 
@@ -64,6 +65,7 @@ The lamp's words, and what it does because a person asked.
 | `actions/call` | `pai-actions` |
 | `body/move` | `pai-body` |
 | `eyes/who` (not yet) | `pai-eyes` |
+| `gate/ask_stop` | `pai-gate` |
 | `memory/forget` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `memory/remember` | `pai-memory` |
@@ -81,7 +83,7 @@ The lamp's words, and what it does because a person asked.
 - **On a lamp:** `os/deploy/product/pai-mind.service`
 - **Tests:** beside the code and in `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-joke`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `seam-answer-waits`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-joke`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `split-room`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-welcome`
 
 <!-- /facts -->
 

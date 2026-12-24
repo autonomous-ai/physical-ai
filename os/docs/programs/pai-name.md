@@ -35,9 +35,9 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `name/heard` | – | `pai-body`, `pai-call`, `pai-control`, `pai-expression`, `pai-skills`, `pai-thought`, `pai-voice`, `pai-world`; not yet: `pai-attention` |
+| `name/heard` | – | `pai-body`, `pai-call`, `pai-control`, `pai-thought`, `pai-voice`, `pai-world` |
 | `name/near` | – | `pai-call`, `pai-voice` |
-| `name/rising` | – | `pai-attention`, `pai-voice` |
+| `name/rising` | – | `pai-voice`, `pai-world` |
 | `name/step` | – | `pai-voice` |
 
 ## Its code and tests

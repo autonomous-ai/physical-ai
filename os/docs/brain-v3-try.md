@@ -49,7 +49,7 @@ Each program starts only if its binary is beside `pai-sim`. If one is missing, t
 The start prints one line with the bus to watch:
 
 ```
-pai-sim: Brain v3: the voice hands its lines to pai-mind by bus:mind/hear; watch it with `pai-bus tap world/state --root BUS`
+pai-sim: Brain v3: pai-mind answers the voice's lines by bus:voice/say; watch it with `pai-bus tap world/state --root BUS`
 ```
 
 In the container, watch with `docker exec lampos-virtual pai-bus tap world/state --root BUS`, using the BUS from that line.

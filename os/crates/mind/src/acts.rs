@@ -109,15 +109,20 @@ pub const POSE_SKILL: &str = "pose";
 pub const SET_POSE: &str = "set_pose";
 pub const POSES: &[&str] = &["normal", "lower", "sit"];
 
+/// A person's stop, as the model found it in their words (contract 0.122): asked of `pai-gate`,
+/// which says it to every program.
+pub const STOP: &str = "stop";
+
 /// The moves the model may name: the contract's, which every body plays by name (`pai-body`).
 pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
 
 /// The moves the model is told of: all but `perk_up`. From where a standing lamp's head rests its bounds leave it no
 /// room, so it was made in 3 of 11 asks (the PM's 05:42 on #12464, 24 Dec). Named all the same, it is asked. Back on
-/// the list once the body can make it.
+/// the list once the body can make it. Nor of `shift`: another way of sitting at rest, which a lamp that is talking takes only
+/// once it is done.
 pub fn offered() -> Vec<&'static str> {
     let mut moves = MOVES.to_vec();
-    moves.retain(|name| *name != "perk_up");
+    moves.retain(|name| !["perk_up", pai_msgs::BodyMoveRequest::SHIFT].contains(name));
     moves
 }
 
@@ -148,6 +153,11 @@ pub const ACTIONS_CALL: Service = Service {
 pub const MEMORY_FORGET: Service = Service {
     name: "memory/forget",
     stem: "pai_msgs/Forget",
+    private: true,
+};
+pub const GATE_ASK_STOP: Service = Service {
+    name: pai_msgs::GateAskStopRequest::SERVICE,
+    stem: pai_msgs::GateAskStopRequest::STEM,
     private: true,
 };
 pub const MEMORY_REMEMBER: Service = Service {
@@ -326,6 +336,15 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
                    "required": ["pose"]}),
         ),
         function(
+            STOP,
+            "Stop what you are saying and doing, all of it, when the person asks you to stop or to \
+             be quiet, however they say it. What you were saying is not gone on with. It is not \
+             for one thing that has a function of its own, such as a timer, and not for somebody \
+             who only speaks of stopping. If they asked for nothing more, write only [quiet] once \
+             it is done. If they did, answer that.",
+            json!({"type": "object", "properties": {}}),
+        ),
+        function(
             "remember",
             "Keep something the person asked you to remember, in their words.",
             json!({"type": "object", "properties": {"text": {"type": "string"}},
@@ -380,13 +399,16 @@ fn forget_words(given: &Value) -> Vec<String> {
 }
 
 fn fixed(name: &str) -> bool {
-    matches!(name, "move" | "run_skill" | "remember" | FORGET | SET_POSE)
+    matches!(
+        name,
+        "move" | "run_skill" | "remember" | FORGET | SET_POSE | STOP
+    )
 }
 
-/// Whether a call only moves the body: a move or a height, harmless when it is asked twice, unlike
-/// a timer or a note.
-pub fn is_motion(name: &str) -> bool {
-    matches!(name, "move" | SET_POSE)
+/// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height
+/// or a stop.
+pub fn is_harmless_twice(name: &str) -> bool {
+    matches!(name, "move" | SET_POSE | STOP)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -454,6 +476,17 @@ fn told(reply: Result<Value, String>) -> Value {
     }
 }
 
+/// The model's [`STOP`], asked in `line`, said at `said_us`: asked again if `pai-gate` didn't
+/// acknowledge it, as nothing else may stop the lamp. Under one id, so it is one ask to the gate.
+pub fn stop(actors: &dyn Actors, line: &str, said_us: u64, ask: &str) -> Value {
+    let body = json!({"line": line, "said_us": said_us});
+    let asked = || actors.ask(GATE_ASK_STOP, ask, &body);
+    match asked().or_else(|_| asked()) {
+        Ok(_) => json!({"ok": true, "state": "done"}),
+        Err(why) => json!({"ok": false, "why": why}),
+    }
+}
+
 /// One call the model made: the ask it becomes, its act for the decision, and what the model is
 /// told. `ask` is the act's id (the decision's id and its place), `cause` the line's id.
 pub fn act(
@@ -461,7 +494,8 @@ pub fn act(
     settings: &[Value],
     call: &Call,
     ask: &str,
-    cause: &str,
+    // The line, and when it was asked: a stop asked after it ends what it asked (contract 0.122).
+    (cause, said_us): (&str, u64),
 ) -> (Option<Act>, Value) {
     let (now, clock_id) = actors.clock();
     let claim = Claim {
@@ -476,7 +510,7 @@ pub fn act(
             let Some(name) = call.args["move"].as_str().filter(|m| MOVES.contains(m)) else {
                 return refused("unknown_move");
             };
-            let body = json!({"id": ask, "cause": cause, "claim": claim, "move": name});
+            let body = json!({"id": ask, "cause": cause, "claim": claim, "said_us": said_us, "move": name});
             let act = Act::new("body", "move", Some(name.to_owned()));
             (Some(act), told(actors.ask(BODY_MOVE, ask, &body)))
         }
@@ -487,7 +521,7 @@ pub fn act(
             let Some(args) = facts(&call.args["args"]) else {
                 return refused("args_not_facts");
             };
-            let mut body = json!({"id": ask, "cause": cause, "claim": claim, "skill": skill});
+            let mut body = json!({"id": ask, "cause": cause, "claim": claim, "said_us": said_us, "skill": skill});
             if !args.is_empty() {
                 body["args"] = Value::Object(args);
             }
@@ -498,7 +532,7 @@ pub fn act(
             let Some(pose) = call.args["pose"].as_str().filter(|p| POSES.contains(p)) else {
                 return refused("unknown_pose");
             };
-            let body = json!({"id": ask, "cause": cause, "claim": claim, "skill": POSE_SKILL,
+            let body = json!({"id": ask, "cause": cause, "claim": claim, "said_us": said_us, "skill": POSE_SKILL,
                               "args": {"pose": pose}});
             let act = Act::new("skills", "run", Some(POSE_SKILL.to_owned()));
             (Some(act), told(actors.ask(SKILLS_RUN, ask, &body)))
@@ -572,10 +606,13 @@ fn servers(service: Service) -> &'static [Writer] {
     const ACTIONS: &[Writer] = &[Writer::new("pai-actions.service", "pai")];
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const SKILLS: &[Writer] = &[Writer::new("pai-skills.service", "pai")];
+    const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
     if service == MEMORY_REMEMBER || service == MEMORY_FORGET {
         MEMORY
     } else if service == SKILLS_RUN {
         SKILLS
+    } else if service == GATE_ASK_STOP {
+        GATE
     } else {
         ACTIONS
     }
@@ -672,6 +709,7 @@ impl BusActors {
             "actions/call" => private(bus, "actions/call", ACTIONS_CALL.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
+            "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }
