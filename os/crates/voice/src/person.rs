@@ -82,7 +82,7 @@ fn breaks_or_turns(c: char) -> bool {
 }
 
 /// The path `PAI_PERSON_NAME` names, as it is set; unset is none.
-fn path_from_environment() -> Option<std::path::PathBuf> {
+pub(crate) fn path_from_environment() -> Option<std::path::PathBuf> {
     #[cfg(test)]
     if let Some(path) = FILE_FOR_TEST.with(|cell| cell.borrow().clone()) {
         return Some(path);

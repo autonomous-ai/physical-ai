@@ -555,6 +555,8 @@ fn memory_forgotten_from(
         // And the mail contacts planned for a waiting write
         // (`PAI_SERVICE_CONTACTS`).
         crate::service_contacts::forgot(person.as_deref());
+        // And what is kept of the owner, when it is them.
+        crate::owner_forgot::forgot(person.as_deref());
     }
     let forgets = forgotten
         .iter()
@@ -599,6 +601,8 @@ pub(crate) fn memory_forgotten_waiting(forgotten: &[Option<String>]) -> usize {
         crate::remember::role::forgot(person.as_deref());
         crate::service_records::forgot(person.as_deref());
         crate::service_contacts::forgot(person.as_deref());
+        // And what is kept of the owner, when it is them.
+        crate::owner_forgot::forgot(person.as_deref());
     }
     let forgets = forgotten
         .iter()

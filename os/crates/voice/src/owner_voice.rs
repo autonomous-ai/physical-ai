@@ -888,6 +888,12 @@ pub fn forget_with_everything(
     )
 }
 
+/// Memory forgot everything of `person` (`crate::owner_forgot`): their voice print goes when they
+/// are one of `owners`.
+pub(crate) fn forget_owner(told: (Value, bool), person: Option<&str>, owners: &[String]) {
+    forget_if(&Store::product(), told, person, owners);
+}
+
 /// [`forget_with_everything`] once its mark is judged.
 pub(crate) fn forget_if(
     store: &Store,
