@@ -292,7 +292,7 @@ welcome-back/
   run.py          optional: code for logic the data cannot say, given the bus
 ```
 
-`skill.toml` for the first skill:
+`skill.toml` for the first skill, as it was written then (it has no trigger now: the mind picks it):
 
 ```toml
 needs = ["eyes", "voice", "body", "light"]
@@ -349,7 +349,7 @@ must not leave a step silently undone)*.
 | `[permissions]` | no, but without it a skill may do nothing | What it may read and use, and nothing else (below, "Permissions"): `topics`, the topics it reads; `actions`, the actions part's functions it may call by name beyond the light's own; and `speak`, `light`, `body`, `look`, `camera`, `messages`, `known_faces`, `who`, `output_limits`, each `true` or left out; for an add-on alone, `propose`, the acts it may propose ([addons.md](addons.md)); `services`, the one linked service a `read` step reads, as `{ <service> = "read" }` (`do.read`), or with `PAI_SKILL_WRITES=on` the one a `write` step writes to, as `{ <service> = "write" }` (`do.write`); and for a core skill alone, `core`, its core-only grants (below, "Permissions"). A key not listed refuses the skill, and so does a read or a step it does not give |
 | `grants` | only beside a `do.task` | What a `do.task`'s script may reach through pai-control (#6305): a list of pai-control's grants (`body`, `light`, `speak`, `look`, `hear`, `sound`, `air`, `device`, `camera`, `microphone`, `notes`, `speech`), once each, never `skills`; an unknown one refuses the skill. Said back in plain words. Approval covers the folder hash and declared grants. |
 | `[watch]` | no | The skill is a watch (below, "A watch"): `every`, `asked_within`, `if_heard`, `most` and `mark`, and `[watch.words]`, every line it says or tells the model, in its own words (#940): `on`, `on_unknown`, `already_on`, `on_again`, `off`, `was_off`, `not_asked`, `no_mark`, `closed`, `paused_from_app`, `blind`, `paused`, `off_guard`, `stopped` (with `{hours}`, from `an_hour` or `hours` with `{hours}`), and a visit's text, `visit` or `came_in` with `{who}`, `{at}` and `{long}` from `known`, `unknown`, `someone`, `at` (with `{time}`), `under_a_minute`, `a_minute` and `minutes` (with `{minutes}`). Each is words of 1 to 900 bytes with only its own slots, each once. A watch with no `[watch.words]`, a file from before them, says the words pai-skills said before, for this release only, and the journal says so. Then it has a `tool` whose `[choice]` is exactly `on` and `off` with no default, and no trigger, `[[do]]`, `[flag]`, `[again]`, `still`, `[quiet]`, `[[while]]` or `[ask]` |
-| `[trigger]` or `[[trigger]]` | yes, unless it has a `tool` | When the skill runs: one table, or several, each checked on its own |
+| `[trigger]` or `[[trigger]]` | yes, unless it has a `tool`, or it is a core skill the mind picks, which has neither and no `[ask]` or `[[while]]` | When the skill runs: one table, or several, each checked on its own |
 | `tool` | no | A function the model may call, which runs the steps (below, "Tools for the model"). A lowercase letter, then at most 47 lowercase letters, digits and `_`. It is described to the model with `SKILL.md`'s description, which is then at most 1,024 bytes and says when to call it |
 | `[choice]` | no | The tool's one argument the model picks from named values: `name` (a lowercase letter, then at most 31 lowercase letters, digits and `_`), `about` (what it means, told to the model, at most 256 bytes) and `one_of` (1 to 16 different plain names), with an optional `default`, one of them: a call that gives none is made as that value (#1679: Light show's party, Point the light's ahead). The model may leave it out. Only with a `tool`, or with `field` (#1669 (e), Watch you leave): in a skill with a trigger, no tool and no default, the choice is that field of the message that fired the trigger, as it is when the steps are made; a message whose field is not one of `one_of`, or has none, does not hold the trigger at all: no run, no ask of the Policy and no cooldown begun (`field = "side"` on `room/stood_up`: no side, no turn, and the next departure with a side still turns; the reviewer on #2012) |
 | `[flag]` | no | The tool's one argument that is true or false: `name` and `about` as for the choice, a different name. Left out, it is false. Only with a `tool` |
@@ -576,7 +576,7 @@ topics while the thing happens, or publish it by hand with
 `pai-bus pub ... --at-us`. Welcome back's first two cases were made that way
 (its third was recorded on lamp-06c1, #995):
 
-    pai-bus record skills/welcome-back/tests/CASE humans/faces/tracked --seconds 40 --root R &
+    pai-bus record os/crates/skills/tests/triggered/welcome-back/tests/CASE humans/faces/tracked --seconds 40 --root R &
     pai-bus pub humans/faces/tracked latest '{"faces":[]}' --type pai_msgs/Faces --at-us 0 --root R
 
 ### The onboarding walk's data
@@ -1065,30 +1065,13 @@ launch testers' findings, after a hello said "Evening" at 15:42). A say table's 
 `close` (#1670) was not carried: `pai-skills` has no cooldown by
 familiarity, and the 20 minutes hold for everyone.
 
-Welcome back carries the voice's old Arrival rules as data: a face at least 0.14 of the
-picture's height (`near`), there three seconds (`for`), after five minutes
-with nobody near. Where Arrival counted the time since anything was said to the
-lamp or by it, Welcome back has two conditions on `voice/state` (#1140):
-nothing heard or said for 5 s (resting), and the lamp itself not speaking for
-30 s (`not_equals = "speaking"`). Its quiet was Arrival's 30 s until lamp-06c1
-showed that in an office the voice is seldom resting 30 s at the moment
-someone sits down (its own talk passes in 1 to 4 s every 5 to 60 s), so nobody
-arriving was greeted; but a hello right after the lamp spoke would greet
-someone it has just talked with, so its own speech still counts 30 s. The
-chance waits up to a minute while the person stays (`wait = "60s"`, with a 3 s
-`gap` for a look down) and is taken once both hold. Arrival forgave a face
-lost for under 20 s before it counts an absence; Welcome back counts the
-absence from the last near face, which comes to the same for an arrival after
-five minutes.
-
-**Morning arrivals** use the same greeting as other arrivals. Welcome back
-no longer waits for a morning sound or claims a daily greeting.
-
-**The choice says when.** The hello is raised as a `moment` on
-`skills/impulses`, and `pai-choice` decides when it is said (below, "Brain
-v3: impulses"). The old Policy gate, which held every hello asked within 15 s
-of anything heard or said, went with `pai-policy` (#11999), and so did the
-ask switch that skipped it.
+**The mind says when** (#12831). Welcome back and Music sway have no trigger: they
+watch nothing, wait for nothing and count nothing. `pai-thought` sees who comes and
+goes and is told of the music, and asks for either by its name on `skills/run`
+through `pai-act`. Their old triggers, with the 5 minutes away, the 20 and 30 minutes
+between, the score of 0.6 and the night from 23:00 to 06:00, are gone from the lamp.
+The engine still runs a trigger in a skill a person makes; the two old files and
+their recordings are kept for its tests in `crates/skills/tests/triggered`.
 
 What is not done, and why:
 
@@ -2885,7 +2868,7 @@ says so.
 | Onboarding | core | Every lamp's first meeting: the walk's steps and their order are this skill's own file (`skills/onboarding/skill.toml`), which the voice reads once when it starts, checked by the same validator Skills loads and packages a core skill with ([onboarding.md](onboarding.md)) |
 | Startle (#2822) | core | A creature glances at a sudden sound, a bang or something dropped, then lets it go. Its move is this skill's own file (`[startle]`), which `pai-expression serve` reads once when it starts ([expression.md](expression.md), "The startle: a glance at a sudden sound") |
 | Watch you leave (#1669 (e)) | core | A pet watches you go: a small base turn toward the side the sitter left by, held about 2 s, then back; on in the product since #2834, with the eyes' `PAI_ACTIVITY=place` ([creature.md](creature.md), "You leave") |
-| Music sway (#1669) | core | Once, a slight sway when music has played a while, never while the lamp speaks or listens, at night, or more than twice an hour. On `ears/classes`, which the product's ears say with the YAMNet released with the update (#6232); on in the product since #5770 ([creature.md](creature.md), "Music") |
+| Music sway (#1669) | core | Once, a slight sway of the head to the music in the room, when the mind picks it (#12831); on in the product since #5770 ([creature.md](creature.md), "Music") |
 | Company lean (`company-lean`), Company look (`company-look`) | core | The lamp's own want for company (Brain v3), never asked for and never on a trigger: Mood raises each on `mood/impulses` ([mood.md](mood.md), "The lamp's own impulse for company") and the choice starts it by name on `skills/run` at an opening. The lean is the body's speaking lean (45 and 60 counts), in over 1.5 s, held 1.5 s and back; the look is a look at the face, refused with no face in view. No words, no light, `core = ["own_move"]` |
 | Look for things | installable | "Where are my keys?" (#1685): the owner's call, 19 Oct: an installable skill, and the whole search is fine since a person asked. The desk first, then two places either side, five looks at most, the head down over the desk throughout; the model's look finds the thing, since the eyes find faces only. Not in the product's install: not yet tried on a lamp, and a session past its 32 functions without `PAI_USE_SKILL=on` |
 | Guard mode (#1685) | installable | Turned on by voice while the person is out; texts them about visits to the desk ([guard-mode.md](guard-mode.md)). From the Skills Store, never the product's install (`NOT_PRODUCT_SKILLS`); its texts reach the phone only with `PAI_SKILL_MESSAGES=on` (or `PAI_MESSAGES=on`) in `pai-cloud`, which the product's unit sets since #5752 ([messages.md](messages.md), "Unasked texts") |
@@ -3540,7 +3523,7 @@ for it.
 
       NAME          KIND         VERSION  MAY USE
       desk-tutor    installable  1.0.0    speak, light, body, look
-      welcome-back  core         1.0.0    reads humans/faces/tracked, voice/state; speak, light, body
+      welcome-back  core         1.0.0    reads humans/faces/tracked; speak, light, body, who is at the lamp
       The skills here give the model 1 function (check_my_work). A session takes 32, …
 
 - **A session's 32 functions.** `install` and `list` end with the functions
@@ -11333,7 +11316,7 @@ in [Bedtime and Morning](bedtime-morning.md).
 
 | Skill | Trigger | What it does | Replaces |
 |---|---|---|---|
-| Welcome back | A face arrives after 5 minutes with nobody | Policy; turns to them, the light warms, a short hello, by name if known, including on the first morning arrival | The voice's hello (#883, `speak_up.rs`), removed (#2825) |
+| Welcome back | None: the mind picks it, by its name (#12831) | Turns to them, the light warms, a short hello, by name if known | The voice's hello (#883, `speak_up.rs`), removed (#2825) |
 | Reminders | First eligible positive `schedule/due`, a change in its store/count/oldest occurrence, or eligibility returning after Voice talks or Schedule becomes unavailable; unchanged heartbeats do not repeat a chance | Looks at the person, says it: `say = { from = "schedule" }`, in its own `[reminder.words]` (#940), the voice keeping the reminder and the acknowledgement (#939, (c); `skills/reminders`). The ring's pulse waits for a light step that can pulse | The reminder consumer's timing in the voice (`PAI_SCHEDULE_SPEAK=skill`, on a product lamp since 19 October); its delivery stays there |
 | Task news (#1021) | `tasks/status`: a task comes into `settled` (#1048) as `idle` (done), `failed`, `stopped` or `needs_input` (asking, #1722), each task on its own; a question followed by the end (#2543) turns the entry to `idle`, so each is told once | Policy (`news`); done: looks at the person if a face is in view, `happy`, and the voice's own news of it (`say = { from = "tasks" }`); failed: `caring`, its own light a step dimmer until the droop and the words end, and the news, asking whether to try again; stopped: the look and the news; asking: the look, `curious` and the news. No red ring | The timing of task news in the voice (`task_news.rs`): on a product lamp since 19 October, installed with `PAI_TASK_NEWS=skill`, so the voice waits up to 10 s for its ask and tells each task once, in the skill's own `[news.words]` (#940); the voice's own timing is removed once it has done 5 of 5 on lamp-4ace. Written by jarvis; the per-item trigger (`each`), steps by trigger (`on`) and the waiting of item runs were added to `pai-skills` for it. Its cases are replays; it has not run on a lamp |
 | Stretch break | Someone at the desk for 50 minutes | Stretches itself as an invitation, never a lecture (creature.md); once a sitting, `cooldown` 75 minutes, in no budget with the other nudges and at any hour, sharing their `[stop]` (kind `stretch`) and never within an hour of any wellbeing line's start, its own included (`apart = "60m"`, #9053; a minute from the owner's 27 Nov until then) | New |

@@ -293,22 +293,15 @@ mod tests {
             }
         }
         assert!(read > 100, "the voice's sources were read: {read}");
-        // And the skill greets: a face appearing after five minutes away,
-        // the Policy asked, said through the voice by a note.
+        // And the skill greets, said through the voice by a note. When is the mind's to say:
+        // the skill watches nothing itself (#12831).
         let skill =
             std::fs::read_to_string(crate_dir.join("../../../skills/welcome-back/skill.toml"))
                 .unwrap();
-        for line in [
-            "topic = \"humans/faces/tracked\"",
-            "when = \"appears\"",
-            "absent_for = \"5m\"",
-            "cooldown = \"20m\"",
-            "who = true",
-            "policy = \"hello\"",
-            "say = ",
-        ] {
+        for line in ["who = true", "say = "] {
             assert!(skill.contains(line), "welcome-back lacks {line}");
         }
+        assert!(!skill.contains("[trigger]") && !skill.contains("[[trigger]]"));
     }
 
     #[test]

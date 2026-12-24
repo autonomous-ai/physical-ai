@@ -192,11 +192,9 @@ case made of that run's own scores.
 The first of them, the music sway (`skills/music-sway`, #2834), is on in
 the product since #5770. `pai-ears` scores the classes in the
 product since 9 Nov (#5748), with YAMNet's two files from our own
-conversion (below) in `models.json`. Music sway reads
-`scores.music` and does nothing without this topic. It never sways to the
-lamp's own music (#2833): a requested recording (#1757) plays while
-`voice/state` is `listening`, which its `resting` condition holds back, and
-that condition must have held 2 s, past the ears' last window of the music.
+conversion (below) in `models.json`. Music sway reads no topic itself (#12831):
+`pai-world` tells the mind of the music, leaving out the lamp's own sound
+([world.md](world.md), `heard`), and the mind picks the sway.
 
 Only after this evidence do the `kind = "core"` skills use the topic: a small
 rare music sway, and following a departing person with Nine's presence

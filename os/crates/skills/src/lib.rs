@@ -5015,7 +5015,17 @@ fn manifest(
             return Err("limits alone take no [ask] or [[while]]".into());
         }
     } else if (triggers.is_empty() && file.tool.is_none() && !by_words) || file.steps.is_empty() {
-        return Err("skill.toml needs a trigger or a tool, and at least one [[do]]".into());
+        // One that comes with the lamp may have neither: the mind picks it, and asks for it by its
+        // name on `skills/run`.
+        if kind != SkillKind::Core || file.steps.is_empty() {
+            return Err("skill.toml needs a trigger or a tool, and at least one [[do]]".into());
+        }
+        if file.ask.is_some() || !file.conditions.is_empty() {
+            return Err(
+                "a skill with no trigger and no tool is the mind's to pick: no [ask] or [[while]]"
+                    .into(),
+            );
+        }
     }
     let watch = file.watch.map(watch::spec).transpose()?;
     let policy = file

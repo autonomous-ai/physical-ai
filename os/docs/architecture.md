@@ -580,7 +580,7 @@ flowchart LR
 | `controls/state` (pai-controls, about 49 a second) | pai-voice (the privacy slide, the button), pai-skills (head-pat-wiggle) | closing the slide cuts the microphones and the camera at once; the button stops the lamp talking |
 | `humans/faces/tracked` (pai-eyes, about 4 a second) | pai-expression, pai-skills, pai-voice | the lamp looks at the person; a skill speaks only with someone there |
 | `ears/sudden` (pai-ears) | pai-expression | a startle at a sudden sound |
-| `ears/classes` (pai-ears, 2 a second) | pai-skills (music-sway) | it sways to music |
+| `ears/classes` (pai-ears, 2 a second) | pai-world, pai-skills (laugh-glance) | the mind is told of music and laughs; a glance at a laugh |
 | `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-skills (sit-back), pai-expression, pai-voice's desk time (`PAI_DESK_TIME`) | a nudge to sit back, and the voice knows how long the person has been at the desk |
 | `air/state` (pai-air) | pai-voice (`PAI_AIR_FACTS`) | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
 

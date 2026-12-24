@@ -1100,8 +1100,8 @@ def page_lines(path):
 
 
 def scene_thought_welcome(messages, report, args, requests):
-    """The hello on a return, picked by the stream: `welcome-back`'s trigger only offers its run; a step of the stream
-    names the skill, and the hello is said once. Nothing of it before the person has come back."""
+    """The hello on a return, picked by the stream: `welcome-back` watches nothing itself; a step of the stream names the
+    skill, and the hello is said once. Nothing of it before the person has come back, nor before it was asked for."""
     left = [m for m in on(messages, "world/events") if m.payload.get("kind") == "left"]
     back = [m for m in on(messages, "world/events") if left and m.payload.get("kind") == "arrived" and m.n > left[0].n]
     report.check(bool(back), "came-back", "`world/events` left, then arrived again" if back else "nobody left and came back")
@@ -1114,8 +1114,6 @@ def scene_thought_welcome(messages, report, args, requests):
 
     early = [m for m in skill if m.n < back[0].n]
     report.check(not early, "not-before", "nothing of the skill before the return" if not early else f"{ns(early)}")
-    offered = [m for m in stage("triggered") if m.n > back[0].n]
-    report.check(len(offered) == 1, "offered", f"its trigger fired on the return: {len(offered)} ({ns(offered)})")
     picks = [m for m in on(messages, "thought/step")
              if any(a.get("kind") == "skill" and a.get("what") == HELLO_SKILL for a in m.payload.get("actions") or [])]
     report.check(len(picks) == 1 and picks[0].n > back[0].n, "picked",
@@ -1123,11 +1121,15 @@ def scene_thought_welcome(messages, report, args, requests):
     if not picks:
         return
     # The step's own ask is given its turn by `pai-act` (`act/turns`); before the choice went, `answered` said it.
-    asks = {m.payload.get("id") for m in on(messages, "act/request") if m.payload.get("cause") == picks[0].payload.get("id")
-            and act_kind(m) == "skill" and (m.payload.get("action") or {}).get("what") == HELLO_SKILL}
+    asked = [m for m in on(messages, "act/request") if m.payload.get("cause") == picks[0].payload.get("id")
+             and act_kind(m) == "skill" and (m.payload.get("action") or {}).get("what") == HELLO_SKILL]
+    asks = {m.payload.get("id") for m in asked}
+    # The ask goes out just before the step is told.
+    alone = [m for m in skill if m.n < min(m.n for m in [*asked, picks[0]])]
+    report.check(not alone, "not-by-itself", "nothing of the skill before it was asked for" if not alone else f"{ns(alone)}")
     let = [m for m in on(messages, "act/turns") if m.payload.get("id") in asks and m.payload.get("turn") == "given"] \
         or [m for m in stage("answered") if m.payload.get("allowed") is True and m.n > picks[0].n]
-    report.check(bool(offered) and len(let) == 1, "let-through", f"the offered run was let through: {len(let)} ({ns(let)})")
+    report.check(len(let) == 1, "let-through", f"its run was let through: {len(let)} ({ns(let)})")
     said = [m for m in on(messages, "robot/outcome")
             if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
     good = [m for m in said if m.payload.get("outcome") == "did" and m.payload.get("cause") == picks[0].payload.get("id")]

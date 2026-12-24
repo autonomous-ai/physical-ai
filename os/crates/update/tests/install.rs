@@ -6041,18 +6041,16 @@ fn the_product_plays_a_light_show_when_asked() {
 /// Music sway and watch you leave are core skills on in the product (#2834):
 /// installed on, and the eyes say `room/stood_up`
 /// (`PAI_ACTIVITY=place`, by place only), which watch you leave reads.
-/// Music sway reads the ears' sound classes, on in the product since #5748
-/// with the pinned YAMNet install places
-/// (`the_product_ears_score_room_sounds_for_music_sway`). Both stay quiet at
-/// night by their own `[quiet]`.
+/// Watch you leave stays quiet at night by its own `[quiet]`. Music sway reads
+/// nothing and keeps no night: the mind picks it (#12831).
 #[test]
 fn music_sway_and_watch_you_leave_are_on_in_the_product() {
     let skills = ["music-sway", "watch-you-leave"];
     for skill in skills {
         assert!(install::PRODUCT_SKILLS.contains(&skill), "{skill}");
-        let toml = fs::read_to_string(skills_root().join(skill).join("skill.toml")).unwrap();
-        assert!(toml.contains("\n[quiet]"), "{skill} is quiet at night");
     }
+    let leave = fs::read_to_string(skills_root().join("watch-you-leave/skill.toml")).unwrap();
+    assert!(leave.contains("\n[quiet]"), "quiet at night");
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
     for skill in skills {

@@ -24,16 +24,16 @@ What the voice's hello did, and where it went:
 
 | The voice's hello | Now |
 |---|---|
-| a face at least 0.14 of the picture's height, there 3 s, after 5 minutes with nobody | Welcome back's trigger: `near = 0.14`, `for = "3s"`, `absent_for = "5m"` |
-| at most one hello in 20 minutes | Welcome back's `cooldown = "20m"` |
-| nothing said to the lamp or by it for 30 s | Welcome back's two `voice/state` conditions: resting for 5 s, and the lamp not speaking for 30 s (#1140, [skills.md](skills.md)) |
+| a face at least 0.14 of the picture's height, there 3 s, after 5 minutes with nobody | **gone** (#12831): the mind sees who comes and goes, and picks the skill |
+| at most one hello in 20 minutes | **gone** with it: the mind knows what it said last |
+| nothing said to the lamp or by it for 30 s | **gone** with it: `pai-act` gives the skill its turn |
 | the keeper's pause | the say service's gates (below) |
-| the Policy asked first (`PAI_HELLO_ASKS_POLICY`, `voice/arrival`) | Welcome back's `[ask] policy = "hello"`, raised as a `moment` impulse for `pai-choice` (Brain v3) |
+| the Policy asked first (`PAI_HELLO_ASKS_POLICY`, `voice/arrival`) | the mind's own pick |
 | by the name typed at setup | the name is in the model's instruction (`person::told`, below), and the skill's note says "their name if you know it" |
 | by a known face's name | told with Welcome back's note while someone is at the lamp, by its `who = true` permission, which no other skill has: "(The person at the lamp now is NAME, the lamp's owner: you know their face.)", or "NAME, someone the lamp knows, not its owner" for another known face outside the private room; on the product (`PAI_PRIVATE_ROOM=on`) only the owner's face is told a role (`person::at_the_lamp`, `known_faces::note`) |
 | one beat warmer for someone the eyes call `regular` or `close` (#1670) | told with Welcome back's note the same way: "(The person at the lamp comes by often: speak to them as you would someone you see most days, warmly and without fuss.)" (`person::OFTEN`) |
-| for someone `close`, no hello within the hour | **dropped**: `pai-skills` has no cooldown by how familiar someone is, and the level carries no identity, so the hour counted any hello, not one to this person; the 20 minutes hold for everyone |
-| a glance away under 20 s is the same arrival | Welcome back's `gap = "3s"` keeps a look down; a longer one ends the hold, and the absence counts from the last near face, which comes to the same for an arrival after five minutes |
+| for someone `close`, no hello within the hour | **dropped** |
+| a glance away under 20 s is the same arrival | `pai-world` says when somebody left and came ([world.md](world.md)) |
 | `lamp_speaks_first` turn, `hello_due` and `hello_policy` records | the say service's `skill_says` record, naming `welcome-back`, and `pai-skills`' journal |
 
 ## Someone at the lamp

@@ -53,7 +53,7 @@
 # all three are on #1712's branch, none yet on main.
 #
 # Environment: EARS_MODEL (required), SKILL_DIR (../../skills/laugh-glance or
-# ../../skills/music-sway beside this), BUS (pai-bus, from PATH), SKILLS
+# ../crates/skills/tests/triggered/music-sway beside this: the lamp's own has no trigger), BUS (pai-bus, from PATH), SKILLS
 # (pai-skills, from PATH), BUS_ROOT (/run/pai-bus), UNIT_DIR
 # (/run/systemd/system), ROOM_SOUNDS
 # (/var/lib/pai/consent/room-sounds.json), QUIET_S (120), TRACK_S (120), OVER_S (30),
@@ -78,7 +78,11 @@ case $ROW in
   *) echo "$USAGE" >&2; exit 2 ;;
 esac
 HERE=$(cd "$(dirname "$0")" && pwd)
-SKILL_DIR=${SKILL_DIR:-$HERE/../../skills/$NAME}
+case $NAME in
+  music-sway) SKILLS_AT=$HERE/../crates/skills/tests/triggered ;;
+  *) SKILLS_AT=$HERE/../../skills ;;
+esac
+SKILL_DIR=${SKILL_DIR:-$SKILLS_AT/$NAME}
 BUS=${BUS:-pai-bus}
 SKILLS=${SKILLS:-pai-skills}
 BUS_ROOT=${BUS_ROOT:-/run/pai-bus}

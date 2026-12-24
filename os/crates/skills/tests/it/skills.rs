@@ -161,6 +161,22 @@ fn skills_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
+/// Skills that once came with the lamp and had a trigger, kept for the trigger's own tests: a
+/// skill a person makes has them still. On a lamp the mind says when (#12831).
+fn triggered_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/triggered")
+}
+
+/// The folder of the skill `name`, with its trigger where the lamp's own has none now.
+fn skill_root(name: &str) -> PathBuf {
+    let triggered = triggered_root().join(name);
+    if triggered.is_dir() {
+        triggered
+    } else {
+        skills_root().join(name)
+    }
+}
+
 fn copy(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap().flatten() {
@@ -176,7 +192,7 @@ fn copy(from: &Path, to: &Path) {
 /// A copy of Welcome back in `dir`, with one line of its `skill.toml` changed.
 fn welcome_back_with(dir: &Path, from: &str, to: &str) -> PathBuf {
     let skill = dir.join("welcome-back");
-    copy(&skills_root().join("welcome-back"), &skill);
+    copy(&triggered_root().join("welcome-back"), &skill);
     let toml = fs::read_to_string(skill.join("skill.toml")).unwrap();
     assert!(toml.contains(from), "{from}");
     fs::write(skill.join("skill.toml"), toml.replace(from, to)).unwrap();
@@ -186,7 +202,8 @@ fn welcome_back_with(dir: &Path, from: &str, to: &str) -> PathBuf {
 #[test]
 fn every_skill_folder_passes_its_own_recorded_tests() {
     let mut skills = 0;
-    for entry in fs::read_dir(skills_root()).unwrap().flatten() {
+    let folders = [skills_root(), triggered_root()].map(|root| fs::read_dir(root).unwrap());
+    for entry in folders.into_iter().flatten().flatten() {
         if entry.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
@@ -276,7 +293,7 @@ fn the_loader_refuses_what_it_cannot_do() {
     fs::write(skill.join("run.py"), "").unwrap();
     assert!(load(&skill).unwrap_err().contains("run.py"));
     let skill = dir.path().join("renamed/hello");
-    copy(&skills_root().join("welcome-back"), &skill);
+    copy(&triggered_root().join("welcome-back"), &skill);
     assert!(load(&skill).unwrap_err().contains("folder"));
 }
 
@@ -284,7 +301,7 @@ fn the_loader_refuses_what_it_cannot_do() {
 /// `skill.toml` changed to `to`.
 fn repo_skill_with(dir: &Path, name: &str, from: &str, to: &str) -> PathBuf {
     let skill = dir.join(name);
-    copy(&skills_root().join(name), &skill);
+    copy(&skill_root(name), &skill);
     let toml = fs::read_to_string(skill.join("skill.toml")).unwrap();
     assert!(toml.contains(from), "{name}: {from}");
     fs::write(skill.join("skill.toml"), toml.replacen(from, to, 1)).unwrap();
@@ -683,6 +700,46 @@ fn a_skills_kind_and_version_are_read_and_checked() {
     for version in ["1.0", "1.0.0.0", "01.0.0", "1.0.0-beta", "v1.0.0", ""] {
         let error = load(&with("versioned", &format!("version = {version:?}"))).unwrap_err();
         assert!(error.contains("MAJOR.MINOR.PATCH"), "{version}: {error}");
+    }
+}
+
+/// A skill the mind picks has neither a trigger nor a tool: it reads nothing, starts nothing by
+/// itself, and runs whole when it is asked for by name. It has no question to ask and no
+/// condition to wait for.
+#[test]
+fn a_skill_the_mind_picks_watches_nothing_and_runs_by_its_name() {
+    for name in ["welcome-back", "music-sway"] {
+        let skill = load(&skills_root().join(name)).unwrap();
+        assert!(skill.triggers.is_empty() && skill.tool.is_none(), "{name}");
+        let mut engine = Engine::new(vec![skill]);
+        // Welcome back finds the face it looks at, and that starts nothing.
+        assert!(
+            engine
+                .topics()
+                .iter()
+                .all(|topic| topic == "humans/faces/tracked"),
+            "{name}: {:?}",
+            engine.topics()
+        );
+        // Twice in the same moment: when is the mind's alone.
+        for _ in 0..2 {
+            let run = engine.run_now(name, 1_000_000).unwrap();
+            assert!(!run.calls.is_empty(), "{name}");
+            engine.ran_now(name, 1_000_000);
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    for more in [
+        "[ask]\npolicy = \"hello\"\n",
+        "[[while]]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n",
+    ] {
+        let skill = dir.path().join("music-sway");
+        copy(&skills_root().join("music-sway"), &skill);
+        let toml = fs::read_to_string(skill.join("skill.toml")).unwrap();
+        fs::write(skill.join("skill.toml"), format!("{toml}\n{more}")).unwrap();
+        let why = load(&skill).unwrap_err();
+        assert!(why.contains("the mind's to pick"), "{why}");
+        fs::remove_dir_all(&skill).unwrap();
     }
 }
 
@@ -17528,7 +17585,7 @@ fn a_when_over_its_bound_is_left_out() {
 #[test]
 fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
     use base64::Engine as _;
-    let skill = skills_root().join("music-sway");
+    let skill = triggered_root().join("music-sway");
     let written = run_tests_at(&skill, 1).unwrap();
     assert_eq!(written, run_tests(&skill).unwrap());
     assert!(written.0 >= 14, "{written:?}");

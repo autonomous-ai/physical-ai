@@ -70,10 +70,9 @@ pub const LAUGH_APART_US: u64 = 3_000_000;
 /// its rattle are one.
 pub const SUDDEN_APART_US: u64 = 3_000_000;
 /// A music score over this, in a window the lamp wasn't speaking in, is
-/// music: the music-sway skill's `above` (`skills/music-sway/skill.toml`).
+/// music: the bar kept from lamp-52e6 (#2475).
 pub const MUSIC_ABOVE: f32 = 0.6;
-/// Music is over after this long without it, a quiet bar not ending it: the
-/// music-sway skill's `gap`.
+/// Music is over after this long without it, a quiet bar not ending it.
 pub const MUSIC_GAP_US: u64 = 5_000_000;
 /// Music not heard for this long, the windows since all perhaps the lamp's
 /// own sound, isn't known to play any more: longer than most answers.

@@ -2270,7 +2270,7 @@ def main():
     expect("reminder: pending again later fails", reminder_scene(comes_back=True).run("reminder"), 1, "FAIL done-in-the-schedule")
     expect("reminder-stalled: passes the same way", reminder_scene().run("reminder-stalled"), 0)
 
-    def welcome(pick=True, early=False, offered=True, let=True, said=1, back=True, turn=None):
+    def welcome(pick=True, early=False, by_itself=False, let=True, said=1, back=True, turn=None):
         r = Recording()
         event = {"skill": "welcome-back", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
@@ -2278,7 +2278,7 @@ def main():
             r.add(2, "skills/events", {**event, "stage": "triggered"})
         if back:
             r.add(360, "world/events", {"kind": "arrived", "at_us": 360 * S})
-        if offered:
+        if by_itself:
             r.add(363, "skills/events", {**event, "stage": "triggered"})
         if pick:
             r.add(365, "thought/step", {"id": "s1", "actions": [{"kind": "skill", "what": "welcome-back"}]})
@@ -2300,7 +2300,8 @@ def main():
     expect("thought-welcome: passes", welcome().run("thought-welcome"), 0)
     expect("thought-welcome: nobody came back fails", welcome(back=False).run("thought-welcome"), 1, "FAIL came-back")
     expect("thought-welcome: the skill before the return fails", welcome(early=True).run("thought-welcome"), 1, "FAIL not-before")
-    expect("thought-welcome: no trigger on the return fails", welcome(offered=False).run("thought-welcome"), 1, "FAIL offered")
+    expect("thought-welcome: the skill before it is asked for fails", welcome(by_itself=True).run("thought-welcome"), 1,
+           "FAIL not-by-itself")
     expect("thought-welcome: a stream that never picks it fails",
            welcome(pick=False, let=False, said=0).run("thought-welcome"), 1, "FAIL picked")
     expect("thought-welcome: a pick not let through fails", welcome(let=False).run("thought-welcome"), 1, "FAIL let-through")
