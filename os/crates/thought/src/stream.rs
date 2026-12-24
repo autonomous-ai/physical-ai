@@ -490,7 +490,7 @@ pub struct Fresh {
     /// One of the lines is of self-harm (`hearing/line`'s `care`).
     pub care: bool,
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
-    /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
+    /// goes out before anyone has judged it (contract 0.114). Settled words alone.
     pub called: Vec<(String, pai_msgs::Called)>,
     /// The ids of lines said by someone turned to the lamp (`world/events`' `faced_line`).
     pub faced: Vec<String>,
@@ -514,16 +514,10 @@ pub struct Fresh {
     pub learned: Vec<Learned>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
-}
-
-impl Fresh {
-    /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
-    /// An early one is no no: the stream itself may still take that line as for the lamp.
-    pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
-        if !verdict.line.is_empty() && (verdict.settled || verdict.called.open) {
-            self.called.push((verdict.line, verdict.called));
-        }
-    }
+    /// What the world said from before this program was up, with when: known, and no news.
+    pub before: Vec<(u64, String)>,
+    /// The number of the last entry of `world/happened` that these and all before them hold.
+    pub happened_n: Option<u64>,
 }
 
 /// One line with words that a person said, as `hearing/line` gives it.
@@ -667,7 +661,7 @@ pub fn base64(bytes: &[u8]) -> String {
 }
 
 impl Fresh {
-    fn changed(&self) -> bool {
+    pub(crate) fn changed(&self) -> bool {
         !self.events.is_empty()
     }
 }
@@ -1002,6 +996,8 @@ struct Running {
     early_sent: bool,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
+    /// The last entry of `world/happened` it was given.
+    happened_n: Option<u64>,
     /// Its rows in the day's record, if one is kept.
     about: Option<About>,
     call: Call,
@@ -1078,6 +1074,8 @@ pub struct Stream {
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
     /// All that has happened, each thing once, in the order it came to the stream.
     past: std::collections::VecDeque<Happening>,
+    /// The number of the last entry of `world/happened` it has.
+    happened_n: Option<u64>,
     /// Of `events`, those a line heard says itself ([`Fresh::once`]).
     once: Vec<String>,
     /// The words of each act its own steps asked for, by the ask's id, for what came of it.
@@ -1203,6 +1201,7 @@ impl Stream {
             pending: false,
             failures: 0,
             past: std::collections::VecDeque::new(),
+            happened_n: None,
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
@@ -1836,6 +1835,7 @@ impl Stream {
             early_line,
             early_sent: false,
             withheld: self.withheld,
+            happened_n: self.happened_n,
             about,
             call: Call::watching(&self.model, ask, STEP_WITHIN, listen),
         });
@@ -1881,6 +1881,10 @@ impl Stream {
         for learned in std::mem::take(&mut fresh.learned) {
             self.happens(now_us, learned.at_us, What::After(learned));
         }
+        for (at_us, what) in std::mem::take(&mut fresh.before) {
+            self.happens(now_us, at_us, What::World(what));
+        }
+        self.happened_n = fresh.happened_n.or(self.happened_n);
         self.keep_to_room();
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
         while self.notes.front().is_some_and(|(at, _)| *at < notes_from) {
@@ -1935,6 +1939,8 @@ impl Stream {
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events
             .extend(fresh.own.into_iter().map(|event| (now_us, event)));
+        // By when it was said, as the lamp's own words are: which of the two came last is told.
+        let heard_us = fresh.heard.iter().map(|heard| heard.at_us).max();
         for heard in fresh.heard {
             self.happens(now_us, heard.at_us, What::Heard(heard));
         }
@@ -1949,8 +1955,8 @@ impl Stream {
         if !fresh.lines.is_empty() {
             self.words_us = Some(now_us);
         }
-        if fresh.worded {
-            self.heard_us = Some(now_us);
+        if heard_us.is_some() || fresh.worded {
+            self.heard_us = self.heard_us.max(heard_us.or(Some(now_us)));
         }
         // Its own words count too.
         if let Some(said) = self.spoke_us {
@@ -2099,6 +2105,7 @@ impl Stream {
                                     }),
                                 felt: self.felt,
                                 withheld: running.withheld,
+                                happened_n: running.happened_n,
                                 cause: running.cause,
                                 cause_id: running.cause_id,
                                 answers: record.answers,

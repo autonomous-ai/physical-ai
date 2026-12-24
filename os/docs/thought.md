@@ -81,7 +81,7 @@ afresh on that opening (`Stream::afresh`): a step under way is cut and its half 
 and the history, the day so far, the lamp's own lines and what waited for the next moment all
 go. What is queued when the forget comes is let go first, before memory is asked again (up to a
 second); what arrives during that ask came after the forget, and is told. The lamp's reply to a
-line from before it (`voice/line`'s `answers`) may name what was forgotten, so it goes with that line.
+line from before it may name what was forgotten, so `pai-world` leaves it out of its list with that line.
 
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
@@ -111,16 +111,19 @@ step's request appends a new moment, made of:
 - the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
   a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke
   and `pai-world`'s one line of what is new);
-- the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
-  told too and wait for it, so a
-  step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
-  every line in a busy room brings. Each, and each line heard, says how long ago it came:
-  `  - 1 s ago: arrived (track-1)`;
-- each final `hearing/line` since then, told with all its fields except its times: the line's id,
-  who, and the words and how they sounded once piece 4 adds them to the message, with whether it
-  called the lamp and why as `pai-call` last said it (`call/verdict`, contract 0.114). The line goes
-  out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
-  one that comes after its step began is not.
+- what came since the last whole step on `world/happened` (contract 0.145), `pai-world`'s one list of what
+  happened, each once and in order (`crates/thought/src/happened.rs`). The stream keeps the number of the last
+  entry it took, so nothing is told twice, and `thought/step`'s `happened_n` says how far a step had read. It
+  reads no `hearing/line`, `voice/line`, `robot/outcome`, `call/verdict` or `world/events` for the moment.
+  - The room's changes: only those of the kinds that start a step (below) do; the rest are told too and wait
+    for it, so a step's own nod doesn't start the next one. Each, and each line heard, says how long ago it
+    came: `  - 1 s ago: arrived (track-1)`.
+  - Each line heard, with its id, who, the words and how they sounded, and whether it called the lamp and why,
+    once `pai-call` has settled it. A line comes before anyone has judged it (`heard`), and the word on it
+    after (`judged`): one that comes while the line waits is told with it, and one that comes after its step
+    began is told with the line in the history. Whose face it was (`face`) is for programs, and left out;
+- **the first list it reads is from before it was up:** what is in it is known, each thing with its own time,
+  and is no news, so it starts no step.
 
 **What has happened** is told in every step, each thing once, oldest first, with what came of it
 (`Stream::happened`; the product owner, 24 December: "we need to feed the history of events"): in the history
@@ -137,24 +140,25 @@ Nothing is hidden for its age (contract 0.116): the oldest goes to the page of t
 day, past 24,000 characters with the history's records (`LONG_CHARS`; 300 for each thing). What the moment tells as new,
 with all its fields, isn't told twice.
 
-- **What people said** (`stream::Heard`, from `hearing/line`, only lines with words). Who a line was for is
+- **What people said** (`stream::Heard`, a `heard` with words). Who a line was for is
   `pai-call`'s word, whenever it comes: `heard in the room` only once its "not called" is settled, and
   `they said`, with no guess, until then. Sleep lets people's lines go: nothing said before it is told once
   the lamp wakes.
-- **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
+- **What the world said** (the room's changes): new in one moment, and in the history after it, so a knock is
   still known ten minutes later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
-  `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.
+  `conversation`, its end, `called`, and that a line was said turned to the lamp) isn't kept: the line itself is.
+- **Each thing stands where it reached the stream, and is told with the time it was so.** What came of an act
+  may come just after a step began: it is new to the next one.
 - **A forget** clears the whole list. A wake keeps the lamp's own lines and its acts, without the words
   its steps wrote.
 
-**The lamp's own lines** (`stream::Said`) say whether they were cut short. They come from
-`voice/line`, the voice's one message for each line it plays,
-the lamp's own words and never a person's, so the stream knows what it already said and doesn't
+**The lamp's own lines** (`stream::Said`) say whether they were cut short. They are
+the list's `said`, the lamp's own words and never a person's, so the stream knows what it already said and doesn't
 say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
 conversation still knows what it said a minute ago.
 
-**The lamp's acts** (`stream::Did`, from `robot/outcome`) are in that list with how each went: `did`, `failed`,
+**The lamp's acts** (`stream::Did`, the list's `outcome`) are in that list with how each went: `did`, `failed`,
 `cut` or `dropped`, why, and by whom. `your ask` says that a step of this run asked for it, and the act is
 then told in the words that step wrote (`talk ask what the noise was`); any other, a skill's or the talker's,
 by its own name. So the stream knows it is already looking at someone (the PM's 12:25 on #12464: 192 looks at
@@ -297,10 +301,10 @@ new since. There is one way of stepping and no flag for another. A failed step w
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of ten `world/events` kinds came since the last
+A step is a **change** when one of ten kinds came since the last
 (`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
 `touch`, `called`, its name heard, each time, `laughed`, `hand_raised`, a hand raised to it
-(0.101), `sudden_sound`, a knock or something dropped (0.106), and `faced_line`, a line said by someone turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
+(0.101), `sudden_sound`, a knock or something dropped (0.106), and a line said by someone turned to the lamp, once it is over: `heard` with `faced`, told as `faced_line`), and its `cause_id` is the event's ref, a faced line's own
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
 

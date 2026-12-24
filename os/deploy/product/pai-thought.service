@@ -1,5 +1,5 @@
 # lampOS thought (the Dec 22 build, piece 2; docs/thought.md): the stream, one conversation with the
-# model kept open all day. It reads world/state, world/events and hearing/line, steps
+# model kept open all day. It reads world/state and world/happened, steps
 # at once on a change and on the clock while awake, and says each step's record on thought/step. It
 # has no servo, camera, microphone or speaker of its own. A product unit since ruling 1 of
 # 23 Dec 2026 (the updater installs every unit in deploy/product).

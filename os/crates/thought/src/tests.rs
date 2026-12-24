@@ -1655,6 +1655,7 @@ fn a_step_told_of_self_harm_keeps_no_note_and_still_answers() {
         last_saw: None,
         felt: None,
         withheld,
+        happened_n: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: record.answers.clone(),
@@ -1698,6 +1699,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         last_saw: None,
         felt: None,
         withheld: None,
+        happened_n: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: record.answers,
@@ -2024,28 +2026,27 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     )
     .await;
     // `pai-call`'s word on the first comes after its step (seam 2), none yet on the second.
-    let verdict = |line: &str, why: Option<&str>, settled: bool| {
+    let verdict = |line: &str, why: Option<&str>| {
         let mut called = json!({"open": why.is_some()});
         if let Some(why) = why {
             called["why"] = json!(why);
         }
-        let verdict = json!({"line": line, "called": called, "waited_ms": 300, "at_us": 1,
-            "settled": settled});
-        let mut fresh = Fresh::default();
-        fresh.judged(serde_json::from_value(verdict).unwrap());
-        fresh
+        Fresh {
+            called: vec![(line.to_owned(), serde_json::from_value(called).unwrap())],
+            ..Fresh::default()
+        }
     };
-    // An early "not called" is no no yet: the stream may still take the line as for the lamp.
-    let words = told(10_000_000, &awake(), verdict("l-1", None, false)).await;
+    // None yet, and it isn't guessed.
+    let words = told(10_000_000, &awake(), Fresh::default()).await;
     assert!(words.contains("- they said: \"a long 'day'\"\n"), "{words}");
-    let window = verdict("l-1", Some("window"), false);
+    let window = verdict("l-1", Some("window"));
     let words = told(11_000_000, &awake(), window).await;
     assert!(
         words.contains("- they said to you: \"a long 'day'\"\n")
             && words.contains("- they said: \"pass the salt\"\n"),
         "{words}"
     );
-    let words = told(12_000_000, &awake(), verdict("l-2", None, true)).await;
+    let words = told(12_000_000, &awake(), verdict("l-2", None)).await;
     assert!(
         words.contains(
             "At 09:32 on Tuesday:\n  - they said to you: \"a long 'day'\"\n\

@@ -4,9 +4,8 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
-    MoodState, PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
-    WorldEventKind, WorldState,
+    Happened, MemoryForgot, MemoryForgotOne, MemoryPages, MoodState, PageCounts,
+    StepCause as Cause, ThoughtListening, ThoughtStep, WorldHappened, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -31,6 +30,61 @@ fn root(prefix: &str) -> tempfile::TempDir {
 fn private(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+}
+
+/// Whether the program takes this test's `world/happened` and `memory/forgot`: on Linux the kernel
+/// names this test as the sender, not `pai-world.service`, so the program rightly refuses it.
+const TAKEN: bool = cfg!(not(target_os = "linux"));
+
+/// `pai-world`'s one list of what happened, said on a change and again and again, as it says it.
+#[derive(Clone)]
+struct World(std::sync::Arc<std::sync::Mutex<(pai_bus::Publisher, WorldHappened)>>);
+
+impl World {
+    fn new(bus: &Bus) -> Self {
+        let publisher = bus
+            .publisher_declared(WorldHappened::TOPIC, &WorldHappened::declaration(), "world")
+            .unwrap();
+        let list = WorldHappened {
+            n: 1_000,
+            ..WorldHappened::default()
+        };
+        Self(std::sync::Arc::new(std::sync::Mutex::new((
+            publisher, list,
+        ))))
+    }
+
+    fn say(&self) {
+        let (publisher, list) = &mut *self.0.lock().unwrap();
+        list.check().unwrap();
+        publisher.publish_json(monotonic_us(), list).unwrap();
+    }
+
+    /// One more thing happened: its number.
+    fn add(&self, kind: &str, about: &str, carries: serde_json::Value) -> u64 {
+        let n = {
+            let (_, list) = &mut *self.0.lock().unwrap();
+            list.n += 1;
+            let now = monotonic_us();
+            let mut entry = serde_json::json!({"n": list.n, "kind": kind, "at_us": now,
+                "since_us": now, "ref": about});
+            for (name, value) in carries.as_object().unwrap() {
+                entry[name] = value.clone();
+            }
+            list.entries
+                .push(serde_json::from_value::<Happened>(entry).unwrap());
+            list.n
+        };
+        self.say();
+        n
+    }
+
+    /// A line said to the lamp, in the conversation.
+    fn heard(&self, line: &str, words: &str) -> u64 {
+        let called = serde_json::json!({"open": true, "why": "window"});
+        let heard = serde_json::json!({"words": words, "faced": false, "called": called});
+        self.add("heard", line, serde_json::json!({"heard": heard}))
+    }
 }
 
 /// The running program, ended if a test fails before it stops it.
@@ -120,26 +174,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             WorldState::SOURCE,
         )
         .unwrap();
-    let mut lines = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
-    let mut events = bus
-        .publisher_declared(
-            WorldEvent::TOPIC,
-            &WorldEvent::declaration(),
-            WorldState::SOURCE,
-        )
-        .unwrap();
-    // The world's event for a line: a call, its ref the line.
-    let mut call = |line: &str| {
-        let event = WorldEvent {
-            kind: WorldEventKind::Called,
-            at_us: monotonic_us(),
-            r#ref: Some(line.into()),
-            since_us: None,
-        };
-        events.publish_json(event.at_us, &event).unwrap();
-    };
+    let happened = World::new(&bus);
+    let call = |line: &str| happened.add("called", line, serde_json::json!({}));
     // pai-world's picture, said again and again as it says it: a kept state that runs out.
     let picture = serde_json::json!({
         "people_in_view": 1, "muted": false, "quiet_hours": false, "privacy": "open"
@@ -148,10 +184,12 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saying = {
         let stop = std::sync::Arc::clone(&stop_world);
+        let happened = happened.clone();
         thread::spawn(move || {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(200));
                 let _ = world.publish_json(monotonic_us(), &picture);
+                happened.say();
             }
         })
     };
@@ -192,93 +230,78 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     assert_eq!(first.actions.len(), 1);
 
     // A line heard, then the world's call for it: a step at once, well before the clock's 5 s.
-    let now = monotonic_us();
-    lines
-        .publish_json(
-            now,
-            &HearingLine {
-                line: "line-7".into(),
-                r#final: true,
-                called: Called {
-                    open: true,
-                    why: Some(CalledWhy::Window),
-                },
-                who: None,
-                start_us: now - 1_000_000,
-                words: Some("what time is it".into()),
-                sound: None,
-                opened: None,
-                care: false,
-            },
-        )
-        .unwrap();
-    thread::sleep(Duration::from_millis(100));
-    call("line-7");
-    let heard_at = Instant::now();
-    // Nonstop: the step under way ends, and the next is the call's.
-    let mut since = Vec::new();
-    let second = loop {
-        let step = next_step(&mut steps, &mut program);
-        since.push(step.id.clone());
-        if step.cause == Cause::Change {
-            break step;
-        }
-    };
-    // The change names what caused it: the event's ref, the line's id.
-    assert_eq!(second.cause_id.as_deref(), Some("line-7"));
-    // Whether the line was for the lamp, on its own topic, out before the step's record. It is
-    // the answer of the step that told the line: nonstop, the call's or one just before it, never
-    // the first.
-    let said: ThoughtListening = listening
-        .recv(Duration::ZERO)
-        .unwrap()
-        .expect("its answer for the line")
-        .parse()
-        .unwrap();
-    assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
-    let by = said.step.expect("a step said it");
-    assert!(since.contains(&by), "{by} of {since:?}");
-    assert!(
-        heard_at.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        heard_at.elapsed()
-    );
-    // The stand-in was asked with the call in the moment, after the opening.
-    let asked = standin.asked();
-    let body = asked
-        .iter()
-        .map(|asked| &asked.body)
-        .find(|body| {
-            let last = body["messages"].as_array().unwrap().last().unwrap()["content"]
+    let second = TAKEN.then(|| {
+        let heard_n = happened.heard("line-7", "what time is it");
+        thread::sleep(Duration::from_millis(100));
+        let called_n = call("line-7");
+        let heard_at = Instant::now();
+        // Nonstop: the step under way ends, and the next is the call's.
+        let mut since = Vec::new();
+        let second = loop {
+            let step = next_step(&mut steps, &mut program);
+            since.push(step.id.clone());
+            if step.cause == Cause::Change {
+                break step;
+            }
+        };
+        // The change names what caused it: the event's ref, the line's id.
+        assert_eq!(second.cause_id.as_deref(), Some("line-7"));
+        // And how far of the one list it was given: up to the call.
+        assert_eq!(called_n, heard_n + 1);
+        assert_eq!(second.happened_n, Some(called_n));
+        // Whether the line was for the lamp, on its own topic, out before the step's record. It is
+        // the answer of the step that told the line: nonstop, the call's or one just before it, never
+        // the first.
+        let said: ThoughtListening = listening
+            .recv(Duration::ZERO)
+            .unwrap()
+            .expect("its answer for the line")
+            .parse()
+            .unwrap();
+        assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
+        let by = said.step.expect("a step said it");
+        assert!(since.contains(&by), "{by} of {since:?}");
+        assert!(
+            heard_at.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            heard_at.elapsed()
+        );
+        // The stand-in was asked with the call in the moment, after the opening.
+        let asked = standin.asked();
+        let body = asked
+            .iter()
+            .map(|asked| &asked.body)
+            .find(|body| {
+                let last = body["messages"].as_array().unwrap().last().unwrap()["content"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                last.contains("called (line-7)")
+            })
+            .expect("the call's step was asked");
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
+        // The opening, an entry at least with its record, and the moment.
+        assert!(messages.len() >= 4, "{messages:?}");
+        // The line itself was told in the first step to start after it came: nonstop, that may be
+        // the call's or one just before it.
+        assert!(asked.iter().any(|asked| {
+            let moment = asked.body["messages"].as_array().unwrap().last().unwrap()["content"]
                 .as_str()
                 .unwrap()
                 .to_owned();
-            last.contains("called (line-7)")
-        })
-        .expect("the call's step was asked");
-    let messages = body["messages"].as_array().unwrap();
-    assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
-    // The opening, an entry at least with its record, and the moment.
-    assert!(messages.len() >= 4, "{messages:?}");
-    // The line itself was told in the first step to start after it came: nonstop, that may be
-    // the call's or one just before it.
-    assert!(asked.iter().any(|asked| {
-        let moment = asked.body["messages"].as_array().unwrap().last().unwrap()["content"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        moment.contains("Heard since the last moment:\n  - ")
+            moment.contains("Heard since the last moment:\n  - ")
             && moment.contains("\"line\":\"line-7\"")
             // The line's own words are in the moment (contract 0.42).
             && moment.contains("\"words\":\"what time is it\"")
-    }));
+        }));
+        second
+    });
 
     // Memory forgets the person, with a line said just before it: the next step is asked with
-    // nothing from before the forget. Off Linux only: there the kernel names this test as the
-    // sender, not `pai-memory.service`, so the program rightly refuses it.
-    let forgets_taken = cfg!(not(target_os = "linux"));
+    // nothing from before the forget.
     // One thing forgotten first (contract 0.108): what it saw goes, and the conversation with it.
-    if forgets_taken {
+    if TAKEN {
         assert!(
             std::fs::read_to_string(&seen_file)
                 .unwrap()
@@ -307,29 +330,10 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             assert!(Instant::now() < by, "the conversation went on");
             next_step(&mut steps, &mut program);
         }
-        // The reply to a line from before it may name what was forgotten: it isn't told. The lamp's
-        // next words are.
-        let mut line = bus
-            .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
-            .unwrap();
-        for (text, answers) in [
-            ("I let the party go", Some("line-7".to_owned())),
-            ("Look, a bird", None),
-        ] {
-            let said = SaidLine {
-                text: text.into(),
-                by: LineBy::Lamp,
-                source: LineSource::Reply,
-                app: None,
-                request: None,
-                cut: false,
-                scope: None,
-                ask: None,
-                own: None,
-                answers,
-            };
-            line.publish_json(monotonic_us(), &said).unwrap();
-        }
+        // The list still has the line, as it has until `pai-world` hears of the forget too: it isn't
+        // taken again. The lamp's next words are.
+        let said = serde_json::json!({"said": {"text": "Look, a bird", "by": "lamp"}});
+        happened.add("said", "say-1", said);
         let told = |words: &str| {
             let asked = standin.asked();
             (asked.iter()).any(|asked| asked.body.to_string().contains(words))
@@ -339,7 +343,15 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             assert!(Instant::now() < by, "its next words were never told");
             next_step(&mut steps, &mut program);
         }
-        assert!(!told("I let the party go"));
+        assert!(
+            !standin
+                .asked()
+                .last()
+                .unwrap()
+                .body
+                .to_string()
+                .contains("line-7")
+        );
         // Memory's mark of its last forget: this day has none of its own, so it can't tell
         // whether it was down for that one. It is let go, and the mark is kept beside it.
         bus.publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), "memory")
@@ -367,25 +379,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let mut forgets = bus
         .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
         .unwrap();
-    let mut say = |line: &str| {
-        let now = monotonic_us();
-        let said = HearingLine {
-            line: line.into(),
-            r#final: true,
-            called: Called {
-                open: true,
-                why: Some(CalledWhy::Window),
-            },
-            who: None,
-            start_us: now - 1_000_000,
-            words: Some(line.into()),
-            sound: None,
-            opened: None,
-            care: false,
-        };
-        lines.publish_json(now, &said).unwrap();
-    };
-    for round in 0..if forgets_taken { 10 } else { 0 } {
+    let say = |line: &str| happened.heard(line, line);
+    for round in 0..if TAKEN { 10 } else { 0 } {
         // At a different point of the program's 50 ms look each time.
         thread::sleep(Duration::from_millis(5 * round));
         say(&format!("before-{round}"));
@@ -441,16 +436,12 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         )),
         "{stderr}"
     );
+    if let Some(second) = second {
+        let change = format!("pai-thought: step {}: change, 1 actions, ", second.id);
+        assert!(stderr.contains(&change), "{stderr}");
+    }
     assert!(
-        stderr.contains(&format!(
-            "pai-thought: step {}: change, 1 actions, ",
-            second.id
-        )),
-        "{stderr}"
-    );
-    assert!(
-        !forgets_taken
-            || stderr.contains("pai-thought: memory forgot: the conversation starts afresh"),
+        !TAKEN || stderr.contains("pai-thought: memory forgot: the conversation starts afresh"),
         "{stderr}"
     );
     assert!(stderr.contains("stopped on purpose"), "{stderr}");
@@ -503,25 +494,12 @@ fn nonstop_steps_back_to_back() {
             pai_msgs::ActRequest::TYPE,
         )
         .unwrap();
-    let mut outcomes = bus
-        .publisher_declared(
-            pai_msgs::RobotOutcome::TOPIC,
-            &pai_msgs::RobotOutcome::declaration(),
-            "body",
-        )
-        .unwrap();
+    let happened = World::new(&bus);
     let mut notes = bus
         .publisher_declared(
             pai_msgs::LearnNote::TOPIC,
             &pai_msgs::LearnNote::declaration(),
             "learn",
-        )
-        .unwrap();
-    let mut said = bus
-        .publisher_declared(
-            pai_msgs::SaidLine::TOPIC,
-            &pai_msgs::SaidLine::declaration(),
-            "voice",
         )
         .unwrap();
     let mut world = bus
@@ -580,45 +558,49 @@ fn nonstop_steps_back_to_back() {
     assert_eq!(act.from, pai_msgs::ActFrom::Thought);
     assert_eq!(act.action.kind, pai_msgs::ActionKind::Body);
     assert_eq!(act.action.what, "glance");
-    // A line the lamp says is told in the moments after it, with how long ago.
-    let line = serde_json::json!({"text": "Oh, you're back!", "by": "lamp", "source": "reply"});
-    said.publish_json(monotonic_us(), &line).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !standin.asked().iter().any(|asked| {
-        asked.body["messages"]
-            .to_string()
-            .contains("ago, you said: \\\"Oh, you're back!\\\"")
-    }) {
-        assert!(Instant::now() < deadline, "the lamp's own line never told");
-        thread::sleep(Duration::from_millis(50));
-    }
-    // What the body did is told in the moments after it.
-    let did = serde_json::json!({"ask": "a-1", "cause": null, "who": "body", "what": "move.look_at_face",
-        "outcome": "did", "at_us": monotonic_us(), "took_ms": 300});
-    outcomes.publish_json(monotonic_us(), &did).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !standin.asked().iter().any(|asked| {
-        asked.body["messages"]
-            .to_string()
-            .contains("ago, your act: move.look_at_face (did)")
-    }) {
-        assert!(Instant::now() < deadline, "what the body did never told");
-        thread::sleep(Duration::from_millis(50));
-    }
-    // What he did just after that look is told by the act it followed.
-    let note = serde_json::json!({"after": "a-1", "what": "cut_in", "within_ms": 800});
-    notes.publish_json(monotonic_us(), &note).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !standin.asked().iter().any(|asked| {
-        asked.body["messages"]
-            .to_string()
-            .contains("they: cut in, 0.8 s after")
-    }) {
-        assert!(
-            Instant::now() < deadline,
-            "what he did after its act never told"
-        );
-        thread::sleep(Duration::from_millis(50));
+    // A line the lamp says is told in the moments after it, with how long ago. The first list is
+    // from before the program was up, so one comes before it.
+    if TAKEN {
+        happened.say();
+        thread::sleep(Duration::from_millis(100));
+        let line = serde_json::json!({"said": {"text": "Oh, you're back!", "by": "lamp"}});
+        happened.add("said", "say-1", line);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !standin.asked().iter().any(|asked| {
+            asked.body["messages"]
+                .to_string()
+                .contains("ago, you said: \\\"Oh, you're back!\\\"")
+        }) {
+            assert!(Instant::now() < deadline, "the lamp's own line never told");
+            thread::sleep(Duration::from_millis(50));
+        }
+        // What the body did is told in the moments after it.
+        let did = serde_json::json!({"went": {"who": "body", "what": "move.look_at_face", "outcome": "did"}});
+        happened.add("outcome", "a-1", did);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !standin.asked().iter().any(|asked| {
+            asked.body["messages"]
+                .to_string()
+                .contains("ago, your act: move.look_at_face (did)")
+        }) {
+            assert!(Instant::now() < deadline, "what the body did never told");
+            thread::sleep(Duration::from_millis(50));
+        }
+        // What he did just after that look is told by the act it followed.
+        let note = serde_json::json!({"after": "a-1", "what": "cut_in", "within_ms": 800});
+        notes.publish_json(monotonic_us(), &note).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !standin.asked().iter().any(|asked| {
+            asked.body["messages"]
+                .to_string()
+                .contains("they: cut in, 0.8 s after")
+        }) {
+            assert!(
+                Instant::now() < deadline,
+                "what he did after its act never told"
+            );
+            thread::sleep(Duration::from_millis(50));
+        }
     }
     // Five more within a second or so: no 5 s clock between them.
     assert!(

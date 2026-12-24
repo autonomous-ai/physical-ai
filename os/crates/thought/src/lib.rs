@@ -7,6 +7,7 @@ mod day_rows;
 pub mod describe;
 pub mod door;
 pub mod glimpse;
+pub mod happened;
 pub mod moment;
 pub mod record;
 pub mod rest;

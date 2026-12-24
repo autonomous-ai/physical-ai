@@ -220,6 +220,11 @@ pub struct ThoughtStep {
     /// again, so no record keeps their words (0.124). Absent when not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// The number of the last entry of `world/happened` it was given (contract 0.146): the entries
+    /// after the step before it, up to this one, are what it had that was new. Absent when it was
+    /// given none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub happened_n: Option<u64>,
     pub cause: StepCause,
     /// What changed, for a [`StepCause::Change`]: the line's, the event's
     /// or the outcome's id. Never with [`StepCause::Clock`].
