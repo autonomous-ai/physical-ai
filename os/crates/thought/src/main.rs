@@ -3,6 +3,7 @@
 //! lines heard from the bus, steps with the model the settings file reaches, and
 //! publishes each step's record on `thought/step`. Without settings it runs and never steps.
 use pai_bus::{Bus, Message, Subscriber};
+use pai_ipc::day_record::DayRecord;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::memory_moment;
 use pai_msgs::{
@@ -29,12 +30,14 @@ const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config
   --model          the stream's model, over its door line\n\
   --model-base     the model's OpenAI-compatible base, over its door line\n\
   --opening        a file of the conversation's opening, in order; none: the built-in one\n\
-  --seen-dir       where the day's descriptions of what it saw are kept; none: none are written\n\
+  --seen-dir       where the day's descriptions of what it saw are kept, and the record of what each step was given and answered; none: neither is written\n\
   --clock-file     with --boot-id: run on another clock, as the virtual lamp's scripted desk does";
 /// Its name on the bus, as a publisher and a subscriber (the bus takes `[a-z][a-z0-9_]`).
 pub const SOURCE: &str = "thought";
 /// How often the stream looks.
 const TICK: Duration = Duration::from_millis(50);
+/// The most room the day's record takes on the disk: past it the oldest hour goes.
+const RECORD_MOST: u64 = 512 * 1024 * 1024;
 /// The most messages taken from one topic in one look.
 const MOST_AT_ONCE: usize = 64;
 /// How often the publisher says it is there when no step comes (asleep, offline).
@@ -460,6 +463,7 @@ fn run(args: Args) -> Result<(), String> {
         .build()
         .map_err(|error| format!("runtime: {error}"))?;
     let mut chat: Option<ChatModel> = None;
+    let mut asked_model = String::new();
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
             let (line, from) = door_line(&args)?;
@@ -468,6 +472,7 @@ fn run(args: Args) -> Result<(), String> {
                 "pai-thought: the stream's model is {} on {path} ({from})",
                 made.told()
             );
+            asked_model = made.told();
             chat = Some(made.clone());
             Arc::new(made)
         }
@@ -628,6 +633,17 @@ fn run(args: Args) -> Result<(), String> {
                 .inspect_err(|error| eprintln!("pai-thought: the day's descriptions: {error}"))
                 .ok()
         });
+        // What each step was given and answered, beside them, for the same day (contract 0.124).
+        let record = args.seen_dir.as_deref().and_then(|dir| {
+            DayRecord::open(dir, "stream", RECORD_MOST, |line| {
+                eprintln!("pai-thought: {line}")
+            })
+            .inspect_err(|error| eprintln!("pai-thought: the day's record: {error}"))
+            .ok()
+        });
+        if let Some(record) = &record {
+            stream = stream.recorded(record.clone(), &asked_model);
+        }
         let mut describer = Describer::new(Arc::clone(&model));
         let mut felt = None;
         // A moment its model keeps for good, with its picture, handed to memory off this loop.

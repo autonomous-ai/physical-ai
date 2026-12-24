@@ -3520,3 +3520,90 @@ async fn an_early_yes_then_no_talk_is_counted() {
         "{outs:?}"
     );
 }
+
+/// The day's record has each step's text as sent and its whole answer, under the step's own id: a
+/// line of self-harm leaves ids and times alone for as long as the conversation holds it, and a cut
+/// step says why (contract 0.124).
+#[tokio::test]
+async fn each_step_is_kept_with_what_it_was_given_and_answered() {
+    let folder = tempfile::tempdir().unwrap();
+    let record =
+        pai_ipc::day_record::DayRecord::open(folder.path(), "stream", u64::MAX, |_| {}).unwrap();
+    let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("r1")
+        .recorded(record, "qwen");
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let rows = || -> Vec<serde_json::Value> {
+        let files = std::fs::read_dir(folder.path()).unwrap();
+        let mut paths: Vec<_> = files.map(|file| file.unwrap().path()).collect();
+        paths.retain(|path| path.extension().is_some_and(|kind| kind == "jsonl"));
+        paths.sort();
+        let text: String = (paths.iter())
+            .map(|path| std::fs::read_to_string(path).unwrap())
+            .collect();
+        text.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    let view = View {
+        world: json!({"people_in_view": 1}),
+        ..awake()
+    };
+    stream.poll(1_000_000, &view, Fresh::default());
+    settle().await;
+    stream.poll(4_000_000, &view, Fresh::default());
+    settle().await;
+    let first: Vec<_> = rows()
+        .into_iter()
+        .filter(|row| row["id"] == crate::stream::step_id("r1", 1))
+        .collect();
+    let what: Vec<_> = first.iter().map(|row| row["what"].clone()).collect();
+    assert_eq!(what, ["facts", "asked", "answered"]);
+    assert_eq!(first[0]["world"]["people_in_view"], 1);
+    assert_eq!(first[1]["model"], "qwen");
+    let asked = model.asked();
+    let sent = &asked[0].words;
+    let messages = first[1]["messages"].as_array().unwrap();
+    let newest = messages.last().unwrap()["content"].as_str().unwrap();
+    assert!(newest.starts_with("A new moment") && sent.contains(newest));
+    assert!(messages[0]["content"]["part"].is_string());
+    assert_eq!(first[2]["ended"], "whole");
+    assert_eq!(first[2]["text"], RECORD);
+    // A line of self-harm: the steps that hold it leave no words, by its history as well.
+    let care = Fresh {
+        lines: vec!["{\"line\":\"line-7\"}".into()],
+        line_ids: vec!["line-7".into()],
+        care: vec!["line-7".into()],
+        ..Fresh::default()
+    };
+    stream.poll(5_000_000, &view, care);
+    for at_us in (6..12).map(|s| s * 1_000_000) {
+        settle().await;
+        stream.poll(at_us, &view, Fresh::default());
+    }
+    settle().await;
+    let withheld: Vec<_> = rows()
+        .into_iter()
+        .filter(|row| row["withheld"] == "care")
+        .collect();
+    let ids: std::collections::HashSet<_> =
+        withheld.iter().map(|row| row["id"].to_string()).collect();
+    assert!(ids.len() > 1, "{ids:?}");
+    for row in &withheld {
+        for words in ["messages", "world", "text"] {
+            assert!(row.get(words).is_none(), "{words}");
+        }
+    }
+    // A fresh conversation holds it no more.
+    let cut = stream.afresh("opening".into());
+    settle().await;
+    let kept = rows();
+    if cut.is_some() {
+        assert_eq!(kept.last().unwrap()["ended"], "fresh_start");
+    }
+    stream.poll(20_000_000, &view, Fresh::default());
+    settle().await;
+    assert_eq!(rows().last().unwrap()["what"], "asked");
+    assert!(rows().last().unwrap()["messages"].is_array());
+}
