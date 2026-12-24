@@ -986,6 +986,17 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         .call("i1", &json!({"op":"history_issued"}), WAIT)
         .unwrap();
     assert_eq!(issued["issued"]["everyone"], exchanges[1]["id"], "{issued}");
+    // One person's list is their own, beside the room's.
+    let theirs = json!({"op":"learned","from":from,"person":PERSON,"list":["Plays chess."]});
+    assert!(remember.call("t1", &theirs, WAIT).is_ok());
+    let ask = json!({"page":"learned","who":PERSON});
+    let their_page = page.call("t2", &ask, WAIT).unwrap();
+    assert!(
+        their_page["text"].to_string().contains("chess"),
+        "{their_page}"
+    );
+    let room = page.call("t3", &json!({"page":"learned"}), WAIT).unwrap();
+    assert_eq!(room["text"], learned["text"]);
     // A forget that finds nothing leaves the list and its mark.
     let none = socket(&path, json!({"op":"forget","id":9_999}));
     assert_eq!(none["removed"], 0, "{none}");
@@ -1029,7 +1040,8 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         json!({"op":"learned","begin":false}),
         json!({"op":"learned","from":from,"list":"Sam"}),
         json!({"op":"learned","from":from,"list":[1]}),
-        json!({"op":"learned","from":from,"list":[],"person":PERSON}),
+        json!({"op":"learned","from":from,"list":[],"person":"../a"}),
+        json!({"op":"learned","from":from,"list":[],"person":null}),
     ]
     .iter()
     .enumerate()

@@ -5,7 +5,7 @@
 It has two jobs, both about what happened after.
 
 - **The notes.** For each act of the lamp, one note on `learn/notes` of what the person did next: `cut_in`, `left`, `repeated` or `went_on`. It watches for 10 s, and the first of these to happen wins.
-- **The list.** When nobody has talked for a while, it asks a model for a short list of who the people are and what they like, from the new talk and today's notes. `pai-memory` keeps it as the `learned` page.
+- **The list.** When nobody has talked for a while, it asks a model for a short list of who each person is and what they like, from what they newly said, and one for the room, from what nobody known said and today's notes. `pai-memory` keeps them as the `learned` pages.
 
 `corrected` and `thanked` are in the message, but nothing says them yet: they need the words, and [brain-v3.md](../brain-v3.md) is ahead of the code here.
 
