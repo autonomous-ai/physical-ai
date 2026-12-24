@@ -3812,4 +3812,20 @@ mod tests {
             assert_eq!(*instead, of, "person {person}");
         }
     }
+
+    /// The inviter's dance is a person's: their newer line takes its place, as
+    /// it takes any move's, once both lines are known to have ended.
+    #[test]
+    fn a_persons_newer_line_takes_their_own_agreed_move() {
+        let mut plan = req("5f2a-move", "l1", "talk", "body", "nod");
+        plan.asked_by = Some("l1".into());
+        let mut newer = req("p2", "l2", "talk", "body", "nod");
+        newer.asked_by = Some("l2".into());
+        let mut turns = Turns::new();
+        turns.line_ended("l1", 5);
+        turns.agreed(&plan.id);
+        given(&turns.request(&plan, &open(), &|_| Some(true), 6));
+        turns.line_ended("l2", 9);
+        given(&turns.request(&newer, &open(), &|_| Some(true), 10));
+    }
 }
