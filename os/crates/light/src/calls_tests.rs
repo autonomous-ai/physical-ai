@@ -22,6 +22,11 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
+        Self::after(None)
+    }
+
+    /// The part started after the ring had said `shown`, if it had.
+    fn after(shown: Option<Light>) -> Self {
         let root = tempfile::Builder::new()
             .prefix("lc-")
             .tempdir_in("/tmp")
@@ -35,10 +40,13 @@ impl Rig {
         let allowed = [Writer::same_user()];
         let server =
             Server::bind_private_for_test(&bus, SERVICE, TYPE, SOURCE, &allowed, act).unwrap();
-        let calls = Calls::with(&bus, None, server).unwrap();
-        let ring = bus
+        let mut ring = bus
             .publisher_declared(STATE, &Light::declaration(), "voice")
             .unwrap();
+        if let Some(shown) = shown {
+            ring.publish_json(1, &shown).unwrap();
+        }
+        let calls = Calls::with(&bus, None, server).unwrap();
         let ends = bus
             .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
             .unwrap();
@@ -158,6 +166,16 @@ fn the_rings_word_is_taken_before_the_bus_has_stored_it() {
     let _second = rig.ask("ask-2", "light_brighter", json!({}));
     rig.until(|_, asked| asked.then_some(()));
     assert_eq!(rig.wanted(), light("pink", 4));
+}
+
+/// A part that starts after the ring spoke knows its light at the first look: a
+/// step asked at once goes on from it.
+#[test]
+fn the_light_said_before_the_start_is_known_at_the_first_look() {
+    let mut rig = Rig::after(Some(light("pink", 2)));
+    let _answer = rig.ask("ask-1", "light_brighter", json!({}));
+    rig.until(|_, asked| asked.then_some(()));
+    assert_eq!(rig.wanted(), light("pink", 3));
 }
 
 /// Two steps asked at once are two steps: the second is worked out from the
