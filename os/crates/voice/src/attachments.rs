@@ -69,8 +69,7 @@ static BUS: Mutex<Option<pai_bus::Bus>> = Mutex::new(None);
 #[cfg(test)]
 thread_local! {
     /// A test's photo from the app, carried by the next spoken line on this
-    /// thread, whoever it is (`second_provider`'s `PAI_LOOK_FIGURES_SEEN`
-    /// tests).
+    /// thread, whoever it is.
     pub(crate) static TEST_PHOTO: std::cell::RefCell<Option<Vec<u8>>> =
         const { std::cell::RefCell::new(None) };
 }

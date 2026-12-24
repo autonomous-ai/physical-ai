@@ -1295,6 +1295,16 @@ fn the_service_line_is_said_once_and_is_not_the_internets() {
 /// A turn the provider failed (a 503, #4332) once what it played has
 /// drained: `played` audio of its own (an answer cut off).
 fn failed_after(played: bool) -> Option<Reply> {
+    let stage = if played {
+        FailedStage::Responding
+    } else {
+        FailedStage::AwaitingResponse
+    };
+    failed_with(played, stage, Fault::ServerUnavailable)
+}
+
+/// [`failed_after`], failed at `stage` for `reason`.
+fn failed_with(played: bool, stage: FailedStage, reason: Fault) -> Option<Reply> {
     let (mut owner, mut current, _) = active_reply();
     owner
         .playback_ended(now(), current.playback.take().unwrap())
@@ -1310,12 +1320,8 @@ fn failed_after(played: bool) -> Option<Reply> {
         &mut reply,
         &ProviderOutput::TurnFailed {
             request,
-            stage: if played {
-                FailedStage::Responding
-            } else {
-                FailedStage::AwaitingResponse
-            },
-            reason: Fault::ServerUnavailable,
+            stage,
+            reason,
         },
     )
     .unwrap();
@@ -1349,6 +1355,32 @@ fn a_failed_turn_with_nothing_played_still_says_turn_lost() {
     )
     .unwrap();
     assert!(selected(&silent, pai_audio::notice::NoticeKind::TurnLost));
+}
+
+/// A mind that fails a line, is not done in time or can't be reached ends the
+/// turn as failed, and the person hears `turn_lost`: never silence. At the
+/// model's usage limit too, which the voice gets as any failed line
+/// (`mind_ask`'s `a_failed_answer_and_an_absent_mind_are_failures_at_once`).
+#[tokio::test]
+async fn a_line_the_mind_fails_says_turn_lost() {
+    use crate::second_provider::net::Error;
+    for (error, fault) in [
+        (Error::Status(502), Fault::ServerUnavailable),
+        (Error::Timeout("mind"), Fault::ResponseTimeout),
+        (Error::Transport("mind"), Fault::Transport),
+    ] {
+        let (stage, reason) = crate::second_provider::failed_by_the_mind(error).await;
+        assert_eq!((stage, reason), (FailedStage::AwaitingResponse, fault));
+        let mut reply = failed_with(false, stage, reason);
+        select_failure_notice(
+            &FailureNotices::synthetic(),
+            &mut reply,
+            &None,
+            &mut SessionState::default(),
+        )
+        .unwrap();
+        assert!(selected(&reply, pai_audio::notice::NoticeKind::TurnLost));
+    }
 }
 
 /// What one local-only turn of a long outage got: a line, by its kind and

@@ -1470,6 +1470,29 @@ async fn each_failing_service_fails_the_turn_at_its_stage() {
     );
 }
 
+/// How a person's line ends when the mind's answer to it is `error`.
+pub(crate) async fn failed_by_the_mind(error: net::Error) -> (FailedStage, Fault) {
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What time is it?".to_owned())].into()),
+        chats: Mutex::new([vec![Err(error)]].into()),
+        ..Script::default()
+    });
+    let (mut engine, _) = scripted(script);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    loop {
+        match tokio::time::timeout(Duration::from_secs(10), engine.next())
+            .await
+            .expect("the turn ends")
+        {
+            ProviderOutput::TurnFailed { stage, reason, .. } => return (stage, reason),
+            ProviderOutput::TurnComplete { .. } => panic!("the line ended as answered"),
+            _ => {}
+        }
+    }
+}
+
 /// #1844's D: speech to text's stream lost mid-line fails that turn where
 /// it was (`InputOpen`, `Transport`, which #1942's link check takes up), and
 /// the next line opens a stream of its own and is answered: nothing of the
