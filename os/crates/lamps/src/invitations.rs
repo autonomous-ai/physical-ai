@@ -114,6 +114,9 @@ pub enum Out {
     },
     /// `lamps/plan`, kept.
     Plan(Plan),
+    /// A yes to an invitation of this lamp's that takes no more: a fact for
+    /// the brain, whose ask has ended by now. The other lamp is told at once.
+    Late { code: String, from: String },
     /// The end of an accepted ask, for its `robot/outcome`.
     Ended {
         ask: String,
@@ -153,6 +156,8 @@ pub struct Invitations {
     me: String,
     heard: BTreeMap<String, Heard>,
     mine: Option<Mine>,
+    /// This lamp's own codes and until when a yes to one is still answered.
+    invited: Vec<(String, u64)>,
 }
 
 impl Invitations {
@@ -161,6 +166,7 @@ impl Invitations {
             me: me.into(),
             heard: BTreeMap::new(),
             mine: None,
+            invited: Vec::new(),
         }
     }
 
@@ -194,6 +200,12 @@ impl Invitations {
             return Err("bad_time");
         }
         let start_s = now.wall_s + in_us as f64 / 1e6;
+        self.invited.retain(|(_, until)| *until > now.mono_us);
+        if self.invited.len() >= MOST_OPEN {
+            self.invited.remove(0);
+        }
+        self.invited
+            .push((code.into(), now.mono_us + in_us + FORGET_US));
         let data = json!({"act": "invite", "code": code, "actions": to_wire(&actions),
             "version": version, "start": start_s});
         self.mine = Some(Mine {
@@ -418,12 +430,16 @@ impl Invitations {
 
     fn yes(&mut self, from: &str, code: &str, late: Option<f64>, data: &Value) -> Vec<Out> {
         let me = self.me.clone();
+        let open = self
+            .mine
+            .as_ref()
+            .is_some_and(|m| m.code == code && m.by == me && !m.settled);
+        if !open {
+            return self.late(from, code);
+        }
         let Some(m) = self.mine.as_mut() else {
             return Vec::new();
         };
-        if m.code != code || m.by != me || m.settled {
-            return Vec::new();
-        }
         // The invitation took `theirs`, the yes took `late`: half their
         // difference is how far the two clocks are apart.
         let apart = match (data["late"].as_f64(), late) {
@@ -451,6 +467,24 @@ impl Invitations {
             out.extend(self.close());
         }
         out
+    }
+
+    fn late(&mut self, from: &str, code: &str) -> Vec<Out> {
+        let counted = self
+            .mine
+            .as_ref()
+            .is_some_and(|m| m.code == code && m.row.contains_key(from));
+        if counted || !self.invited.iter().any(|(c, _)| c == code) {
+            return Vec::new();
+        }
+        let data = json!({"act": "stop", "code": code});
+        vec![
+            send(from, "Too late: it is closed.", data),
+            Out::Late {
+                code: code.into(),
+                from: from.into(),
+            },
+        ]
     }
 
     fn no(&mut self, from: &str, code: &str, data: &Value) -> Vec<Out> {
