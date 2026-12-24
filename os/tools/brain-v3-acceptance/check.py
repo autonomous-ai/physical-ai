@@ -39,7 +39,7 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -2702,6 +2702,88 @@ def scene_seam_asks_end(messages, report, args, requests):
     lost = unended(asked)
     report.check(not lost, "every-ask-ends", f"each of {len(asked)} asks had its own `robot/outcome`" if not lost
                  else f"of {len(asked)} asks these had none: {lost}")
+
+
+WAITS_WORDS = "next meeting"
+
+
+def scene_seam_answer_waits(messages, report, args, requests):
+    """Seam 1: the stream's answer to a person's line, asked while the lamp's own remark has the voice, is spoken after it."""
+    lines = [m for m in heard_lines(messages) if WAITS_WORDS in m.payload["text"].lower()]
+    if not need(report, lines, "the-line", "his question"):
+        return
+    answers = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "talk"
+               and (m.payload.get("action") or {}).get("answers") and m.at_us >= lines[0].at_us]
+    if not need(report, answers, "answer-asked", "the stream's talk that answers his line"):
+        return
+    ask = answers[0]
+    voice = [m for m in on(messages, "voice/state") if m.n < ask.n]
+    if not report.check(bool(voice) and voice[-1].payload.get("state") == "speaking" and voice[-1].at_us > lines[0].at_us - 3_000_000,
+                        "case-remark", "the lamp's remark had the voice when the answer was asked"
+                        if voice and voice[-1].payload.get("state") == "speaking"
+                        else "the lamp wasn't speaking when the answer was asked: the scene's timing, not the lamp"):
+        return
+    turns = [m.payload for m in on(messages, "act/turns") if m.payload.get("id") == ask.payload.get("id")]
+    told = ", ".join(p["turn"] + (f" ({p['why']})" if p.get("why") else "") for p in turns) or "no turn"
+    report.check(any(p["turn"] == "given" for p in turns), "answer-given", f"the answer's turns: {told}")
+    remark = next((m for m in on(messages, "voice/state") if m.n > ask.n and m.payload.get("state") != "speaking"), None)
+    began = [at for m in voice_did(messages) if remark is not None and m.n > remark.n for at in [words_began(messages, m)]
+             if at is not None and at >= remark.at_us]
+    late_ms = (began[0] - remark.at_us) / 1000 if began else None
+    report.check(late_ms is not None and late_ms <= ANSWER_MS, "answer-spoken",
+                 "nothing was spoken after the remark: he got no answer" if late_ms is None
+                 else f"the answer began {late_ms:.0f} ms after the remark ended")
+
+
+AGE = re.compile(r"(\d+)\s*(s|sec|secs|seconds?|min|mins|minutes?)\s+ago\b")
+AGE_OFF_S = 5   # an age is told in words, rounded
+
+
+def texts(request, newest=False):
+    """The words of a request's messages, never its pictures or its tools; `newest`, of its last message only."""
+    said = request.get("body", request).get("messages") or []
+    for m in said[-1:] if newest else said:
+        content = m.get("content")
+        for part in content if isinstance(content, list) else [{"text": content}]:
+            if isinstance(part.get("text"), str):
+                yield part["text"].lower()
+
+
+def age_told(request, words, newest=False):
+    """The ages in seconds told in the lines of a request that hold `words`; None when no line holds them."""
+    held = [line for text in texts(request, newest) for line in text.splitlines() if words in line]
+    return [int(n) * (60 if unit.startswith("min") else 1) for line in held for n, unit in AGE.findall(line)] if held else None
+
+
+def scene_seam_sight_age(messages, report, args, requests):
+    """Seam 4: a sight reaches the talker with how long ago it was seen, and a line the stream with how long ago it was said."""
+    lines = [m for m in heard_lines(messages) if "holding" in m.payload["text"].lower()]
+    shut = [m.at_us for m in on(messages, "voice/camera_permit") if m.payload.get("allowed") is False]
+    if not (need(report, lines, "the-line", "his question") and
+            report.check(any(at < lines[0].at_us for at in shut), "case-shut", "the camera was shut before he asked")):
+        return
+    line = lines[0]
+    last_shut = max(at for at in shut if at < line.at_us)
+    pictured = [r["scene_us"] for r in args.thought_requests or [] if r.get("scene_us") is not None and has_picture(r)
+                and r["scene_us"] <= last_shut + CAMERA_SHUTS_US]
+    if not report.check(bool(pictured), "case-seen", f"{len(pictured)} ask(s) of the stream carried a picture before it shut" if pictured
+                        else "no ask of the stream carried a picture: the scene doesn't make the case"):
+        return
+    sent = [r for r in requests or [] if any("what was i holding" in t for t in texts(r))]
+    if not report.check(bool(sent), "talker-asked", f"the talker's model was asked on his line {len(sent)} time(s)"):
+        return
+    ages, was_s = age_told(sent[0], "red mug"), (line.at_us - max(pictured)) / 1e6
+    report.check(bool(ages) and any(abs(a - was_s) <= AGE_OFF_S for a in ages), "sight-with-its-age",
+                 "the talker isn't told of the mug at all" if ages is None
+                 else f"the talker is told of the mug with no age; it was seen {was_s:.0f} s before he asked" if not ages
+                 else f"the talker is told of the mug as {ages} s ago; it was seen {was_s:.0f} s before he asked")
+    later = [r for r in args.thought_requests or [] if (r.get("scene_us") or 0) >= line.at_us + 5_000_000]
+    if report.check(bool(later), "stream-went-on", f"{len(later)} ask(s) of the stream 5 s or more after his line"):
+        heard = age_told(later[0], "what was i holding", newest=True)
+        ago_s = (later[0]["scene_us"] - line.at_us) / 1e6
+        report.check(bool(heard) and any(abs(a - ago_s) <= AGE_OFF_S for a in heard), "line-with-its-age",
+                     f"{ago_s:.0f} s later the stream's newest moment " + ("doesn't hold his line" if heard is None else
+                     "holds his line with no age" if not heard else f"tells his line as {heard} s ago"))
 
 
 JOKE_WORDS = "trust atoms"

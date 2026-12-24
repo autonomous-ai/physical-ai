@@ -1561,6 +1561,57 @@ def ends_test():
     expect("seam-asks-end: no pai-act fails", run(ends_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
+def waits_scene(turn="waits", spoken=True, remark=True):
+    """He asks at 15 s; the lamp's remark plays from 17 s to 26 s; the stream's yes comes at 19 s."""
+    r = Recording().world(4.0)
+    r.add(15.0, "voice/heard", {"text": "what time is my next meeting"})
+    if remark:
+        r.add(17.0, "voice/state", {"state": "speaking"})
+    r.add(19.0, "act/request", {"id": "s4-0", "at_us": 19 * S, "cause": "s4", "from": "thought",
+                                "action": {"kind": "talk", "what": "tell him when", "answers": "line-2"}})
+    about = {"id": "s4-0", "cause": "s4", "from": "thought", "kind": "talk"}
+    r.add(19.01, "act/turns", {**about, "turn": turn, "why": "busy" if turn == "passed" else None})
+    r.add(26.0, "voice/state", {"state": "resting"})
+    if turn != "passed":
+        r.add(26.1, "act/turns", {**about, "turn": "given", "why": None})
+    if spoken:
+        r.outcome(29.0, "say-2", "s4-0", words_s=27.0)
+    return r
+
+
+def waits_test():
+    run = lambda r: r.run("seam-answer-waits")
+    expect("seam-answer-waits: passes", run(waits_scene()), 0, "the answer began 1000 ms after the remark ended")
+    expect("seam-answer-waits: passed over as busy fails", run(waits_scene(turn="passed", spoken=False)), 1, "the answer's turns: passed (busy)")
+    expect("seam-answer-waits: given and never spoken fails", run(waits_scene(spoken=False)), 1, "FAIL answer-spoken")
+    expect("seam-answer-waits: no remark is no case", run(waits_scene(remark=False)), 1, "FAIL case-remark")
+
+
+def age_scene(sight="30 s ago you saw: a red mug", said='11 s ago he said: "hey lamp, what was i holding?"', picture=True):
+    r = Recording().world(4.0)
+    r.add(9.0, "voice/camera_permit", {"allowed": True}).add(20.0, "voice/camera_permit", {"allowed": False})
+    r.add(50.0, "voice/heard", {"text": "Hey Lamp, what was I holding?"})
+    seen = ask(20.0, "10:00:20")
+    if picture:
+        seen["body"]["messages"][-1]["content"] = [{"type": "text", "text": "now"}, {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAAA"}}]
+    r.files = {"asked.jsonl": stream_asked([{"scene_us": 51 * S, "body": {"messages": [
+                   {"role": "system", "content": "You are the lamp.\n" + sight}, {"role": "user", "content": "Hey Lamp, what was I holding?"}]}}]),
+               "thought.asked.jsonl": stream_asked([seen, ask(61.0, said)])}
+    return r
+
+
+def age_test():
+    run = lambda r: r.run("seam-sight-age", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.asked.jsonl")
+    expect("seam-sight-age: passes", run(age_scene()), 0, "PASS line-with-its-age")
+    expect("seam-sight-age: told as seen now fails", run(age_scene(sight="What you see now: a red mug")), 1, "told of the mug with no age")
+    expect("seam-sight-age: a wrong age fails", run(age_scene(sight="2 s ago you saw: a red mug")), 1, "FAIL sight-with-its-age")
+    expect("seam-sight-age: an age on another line isn't the mug's", run(age_scene(sight="a red mug\n30 s ago: a laugh")), 1, "with no age")
+    expect("seam-sight-age: hidden for its age fails", run(age_scene(sight="What you see now: nothing")), 1, "isn't told of the mug at all")
+    expect("seam-sight-age: the stream not told his line again fails", run(age_scene(said="no speech")), 1, "doesn't hold his line")
+    expect("seam-sight-age: his line with no age fails", run(age_scene(said="he said: what was i holding?")), 1, "holds his line with no age")
+    expect("seam-sight-age: no picture is no case", run(age_scene(picture=False)), 1, "FAIL case-seen")
+
+
 def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
@@ -1618,6 +1669,8 @@ def main():
     looks_alone_test()
     giver_test()
     ends_test()
+    waits_test()
+    age_test()
     learned_test()
     note_test()
     first_minute_test()
