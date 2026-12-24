@@ -66,6 +66,8 @@ export const topics = Object.freeze({
   body_limits: new Topic("body/limits"),
   /** body/mood_command */
   body_mood_command: new Topic("body/mood_command"),
+  /** How the body's motors are (contract 0.144), from `pai-body.service` alone (`BodyMotors::WRITERS`): `motors`, each with its joint's `name`, its own reading `temperature_c` and its `load` now (0 to 1… */
+  body_motors: new Topic("body/motors"),
   /** `accepted`, or not with a `why`. */
   body_move_reply: new Topic("body/move/reply"),
   /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`… */

@@ -68,6 +68,8 @@ class topics:
     """What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg…"""
     body_mood_command = Topic("body/mood_command")
     """body/mood_command"""
+    body_motors = Topic("body/motors")
+    """How the body's motors are (contract 0.144), from `pai-body.service` alone (`BodyMotors::WRITERS`): `motors`, each with its joint's `name`, its own reading `temperature_c` and its `load` now (0 to 1…"""
     body_move_reply = Topic("body/move/reply")
     """`accepted`, or not with a `why`."""
     body_move_request = Topic("body/move/request")

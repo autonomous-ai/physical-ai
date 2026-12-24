@@ -22,13 +22,15 @@ One question for each line heard: was it for the lamp? The answer is `call/verdi
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `body/lease` | kept | `pai-body` |
+| `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `controls/touch` | – | `pai-controls` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
-| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `skills/events` | – | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
 | `thought/listening` | – | `pai-thought` |
@@ -59,7 +61,7 @@ Marked by the program's builder on #12831, 24 Dec:
 | The stop and pause words: `STOPS`, `PAUSES`, `PAUSE_PAIRS`, `WITH_IT`, `ASKS`, `SHORT` (4 words), `NOT` | One action, `stop`, for `pai-mind`'s model, sent through `pai-gate`. With the line it is told two facts: what the lamp was saying or doing as the line began, and that `pai-stop` may have heard a stop. The lists go only once a lamp shows that the model does better |
 | `WINDOW_US` (20 s after the lamp's words) and `CALL_CARRIES_US` (15 s after a call): any line in that time is for the lamp | The model's judgment. It is the product owner's own rule, so it is theirs to change |
 | "Hey Lamp" found in the words (`GREETINGS`, `NAMES`), and a near hearing of it (`NEAR_SCORE`, 0.8) | Nothing: it goes when `pai-name` alone is good enough |
-| `STREAM_WITHIN_US` (14 s): how long a line waits for the stream's yes | A missing fact: which "no" of the stream is its last |
+| `STREAM_WITHIN_US` (14 s): how long a line waits when the stream gives no answer | Mostly gone since group 20: the stream answers for each line once, so its no ends the wait. What is left is for a stream that is down |
 
 By the same marks, the stop heard in the sound stays a reflex, and matching a name, a touch or a stop to its line by time is plumbing and stays.
 

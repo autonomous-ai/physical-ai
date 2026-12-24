@@ -39,7 +39,7 @@ class Feed(unittest.TestCase):
         tag, commit = f"lampos-lamp-voice-{seq}", f"{seq:040x}"
         raw = json.dumps(dict(channel="lamp-voice", sequence=seq, commit=commit,
                               files_url=f"https://github.com/{F.REPO}/releases/download/{tag}/",
-                              min_updater=17, rollout_bps=1000, files=[{"name": "lamp-update"}],
+                              min_updater=18, rollout_bps=1000, files=[{"name": "lamp-update"}],
                               units=[{}], settings=[{}])).encode()
         self.envelope = F.R["encoded"](dict(format="lampos-update/1",
             key=hashlib.sha256(self.public).hexdigest()[:16], manifest=base64.b64encode(raw).decode(),
@@ -187,6 +187,27 @@ class Feed(unittest.TestCase):
         self.assertEqual(self.deleted, ["lampos-rollout-90001-r2.json"])
         self.assertEqual([n for n in self.names() if n.startswith("lampos-rollout-")],
                          [f"lampos-rollout-90001-r{n}.json" for n in (1, 2, 3)])
+
+    def test_a_build_whose_main_run_is_still_going_waits_and_is_granted_once_it_ends(self):
+        # 21 Dec 07:30 UTC: the hourly run met rc9's head build while its ARM64 run was still going (to 08:03).
+        # It refused, rightly, but as a failure. Now it waits, writes nothing, and the next run grants it.
+        self.run_feed()
+        before = self.names()
+        self.build(90002)
+        run = self.runs[self.commit]
+        run.update(status="in_progress", conclusion=None,
+                   jobs=[dict(name=G["PUBLISH"], status="completed", conclusion="success"),
+                         dict(name="lampOS - build and test on Linux ARM64", status="in_progress", conclusion=None)])
+        self.run_feed()
+        self.assertEqual(self.names(), before)
+        self.assertEqual(self.live()["sequence"], 90001)
+        run.update(status="completed", conclusion="success")
+        self.run_feed()
+        self.assertEqual(self.live()["sequence"], 90002)
+        # A run that ended badly is still refused, as a failure.
+        self.build(90004, published=False)
+        with self.assertRaisesRegex(ValueError, "not a successful main ARM64 push"):
+            self.run_feed()
 
     def test_refused_before_signing(self):
         self.build(90002, published=False)

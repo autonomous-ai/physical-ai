@@ -123,11 +123,11 @@ pub struct BusSenses {
 
 /// `call/verdict`, from its one writer (`pai-call.service`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
     bus.subscribe_from(
         CallVerdict::TOPIC,
-        "mind_pause",
+        name,
         CallVerdict::TYPE,
         CallVerdict::WRITERS,
     )
@@ -135,9 +135,9 @@ fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
 
 /// Off Linux no kernel names a writer, and a test on Linux is no `pai-call.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::CallVerdict;
-    bus.subscribe_typed(CallVerdict::TOPIC, "mind_pause", CallVerdict::TYPE)
+    bus.subscribe_typed(CallVerdict::TOPIC, name, CallVerdict::TYPE)
 }
 
 /// `skills/changed`, from its one writer, checked by the kernel on a lamp.
@@ -219,8 +219,8 @@ struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
     /// Every line a person said, handed to the mind or not.
     heard: Option<pai_bus::Subscriber>,
-    /// The newest [`crate::LINES_KEPT`] of those with words: when, its id, and its words.
-    heard_kept: VecDeque<(u64, String, String)>,
+    /// The newest [`crate::LINES_KEPT`] of those with words, and when each was told.
+    heard_kept: VecDeque<(u64, pai_msgs::HearingLine)>,
     /// When each of the newest lines was first told, by its id, with words or without.
     heard_at: VecDeque<(String, u64)>,
     /// Memory's forgets of one thing (contract 0.108): what it was isn't said, so all that was said
@@ -289,8 +289,8 @@ impl SaidLately {
                     if !heard_at.iter().any(|(id, _)| *id == line.line) {
                         heard_at.push_back((line.line.clone(), at_us));
                     }
-                    if let Some(words) = line.words {
-                        heard_kept.push_back((at_us, line.line, words));
+                    if line.words.is_some() {
+                        heard_kept.push_back((at_us, line));
                     }
                 }
             }
@@ -325,7 +325,7 @@ impl SaidLately {
         }
         // Each time, as a line said before a forget may be read after it.
         kept.retain(|line| line.of_us > *forgot_us);
-        heard_kept.retain(|(at_us, _, _)| *at_us > *forgot_us);
+        heard_kept.retain(|(at_us, _)| *at_us > *forgot_us);
         while heard_at.len() > crate::LINES_KEPT {
             heard_at.pop_front();
         }
@@ -457,7 +457,7 @@ impl BusSenses {
         // Subscribed from the start too: a step is an event, which keeps no value to read later.
         let steps = subscribe_steps(&bus).ok();
         let judged = Arc::new(crate::held::Calls::default());
-        match subscribe_calls(&bus) {
+        match subscribe_calls(&bus, "mind_pause") {
             Ok(verdicts) => keep_calls(verdicts, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a pause is not heard: {error}"),
         }
@@ -744,12 +744,16 @@ impl Senses for BusSenses {
     }
 
     fn heard_words(&self, line: &str) -> Option<String> {
+        self.heard_line(line).and_then(|heard| heard.words)
+    }
+
+    fn heard_line(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let mut said = self.said.lock().ok()?;
         said.read();
         let mut heard = said.heard_kept.iter().rev();
         heard
-            .find(|(_, id, _)| id == line)
-            .map(|(_, _, words)| words.clone())
+            .find(|(_, heard)| heard.line == line)
+            .map(|(_, heard)| heard.clone())
     }
 
     fn forgot_us(&self) -> u64 {

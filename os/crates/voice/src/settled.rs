@@ -37,9 +37,9 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 pub const NO_LINE: &str = "said as no line, so nobody judged it";
 /// Why a line is not answered: `pai-call` didn't take it as for the lamp.
 pub const NOT_CALLED: &str = "not for the lamp, pai-call says";
-/// Why a line is not answered here: the stream took it, and its own talk
-/// answers.
-pub const THE_STREAMS: &str = "the stream took it as for the lamp: its own talk answers";
+/// Why a line is not answered here: only the stream could tell it was for the
+/// lamp, after this turn was over, so the mind answers it by its own asks.
+pub const THE_STREAMS: &str = "the stream took it as for the lamp: the mind answers it by itself";
 /// Why a stop is not handed on: it is done once it is said.
 pub const STOPPED: &str = "a stop, pai-call says";
 /// Why a pause is not handed on: the mind keeps what it was saying, and is
@@ -60,7 +60,7 @@ pub fn answered(said: &CallVerdict) -> Verdict {
 
 /// Whether the voice's part in the line is known from `verdict`: it is
 /// settled, or only the stream can still call it. That one is no line of the
-/// voice's either way, as the stream answers what it calls by its own talk, so
+/// voice's either way, as the mind answers what the stream calls by its own asks, so
 /// the turn ends and leaves the lamp's voice free for it. One `pai-call` is
 /// `unsure` of was said from the sound, before the line's words were read, and
 /// decides nothing.

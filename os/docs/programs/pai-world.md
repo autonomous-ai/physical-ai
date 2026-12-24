@@ -44,9 +44,9 @@ Everywhere but on `world/happened` it says times, counts and states only: never 
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
-| `light/drawn` | – | – |
+| `light/drawn` | – | `pai-voice` |
 | `light/show` | kept | `pai-light` |
-| `light/state` | – | – |
+| `light/state` | – | `pai-voice` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
