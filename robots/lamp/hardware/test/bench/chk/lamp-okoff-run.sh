@@ -9,7 +9,7 @@ for id in "$@"; do
   [ -n "$ok" ] || { echo "lamp-$id: no ssh on 192.168.100.1"; continue; }
   h=$(sshpass -p orangepi ssh $O $L hostname 2>/dev/null)
   [ "$h" = "lamp-$id" ] || { echo "lamp-$id: hostname is '$h', skipped"; continue; }
-  sshpass -p orangepi scp -q $O /tmp/lamp-check.sh /tmp/lamp-okoff.sh /tmp/lamp-guard.sh $L:/tmp/ && sshpass -p orangepi ssh $O $L 'echo orangepi | sudo -S -p "" bash /tmp/lamp-okoff.sh'
+  sshpass -p orangepi scp -q $O /tmp/lamp-check.sh /tmp/lamp-okoff.sh /tmp/lamp-guard.sh /tmp/lamp-names.sh $L:/tmp/ && sshpass -p orangepi ssh $O $L 'echo orangepi | sudo -S -p "" bash /tmp/lamp-okoff.sh'
 done
 wpa_cli -i wlan0 reconfigure >/dev/null
 for i in $(seq 30); do wpa_cli -i wlan0 status | grep -q "ssid=Autonomous" && ip -4 a show wlan0 | grep -q "inet 192.168.111" && break; sleep 2; done

@@ -12,26 +12,32 @@
 #   - an update or the rename under way. A reset or a power-off cuts it, and the third cut in a row refuses that build for good.
 #   - a build newer than the installed one refused, or a mark a rename left behind: no factory reset takes them away, and the
 #     lamp would never update again. A run that stopped a part in the middle of the step to 21233 did this (24 Dec).
+#   - both the old and the renamed lampOS's target as units (lamp-names.sh, mixed): no update takes such a lamp.
 #   - on the renamed lampOS, something at a moved store's old name that is not the move's own link. Its factory reset takes
 #     the set-up marker away first, then refuses for good: no hotspot, no voice (the updater's retire-rename).
 #   - the privacy slide closed, not readable, or (HAT v2) read backwards: the customer's lamp would not hear, or would hear
 #     with privacy on.
 # pass   and the factory record: PASS by a kit that says which one it is (KIT, frun.sh), on this board (MAC_END0), with the CPU
-#        stress passed; on HAT v2 also the fan, the inputs and the board setup. HAT v1 has no fan test.
+#        stress passed; on HAT v2 also the fan, the inputs and the board setup. HAT v1 has no fan test. On the renamed lampOS the
+#        PASS is one given under it (LAMPOS_NAMES): the rename takes the speaker's level away from the unit that a lamp made
+#        from an older image starts, and an earlier PASS says nothing of that.
 #
+# lamp-names.sh beside it says by which names (units, folders, bus) this lamp is asked: whoever sends this file sends both.
 # LAMP_ROOT is a folder standing for / (a test's); LAMP_GPIO a program that reads chip 1 in place of the GPIO device,
 # called as LINE:up|down..., printing one level each.
 set -u
+[ -f "$(dirname "$0")/lamp-names.sh" ] || { echo "GUARD|refused|no lamp-names.sh beside lamp-guard.sh: copy the kit again"; exit 1; }
+. "$(dirname "$0")/lamp-names.sh"
 X=${LAMP_ROOT:-}
 U=$X/etc/systemd/system; R=$X/var/lib/lampos-update; E=$X/var/lib/lamp-test/factory.env
 all=""
 no() { echo "NO|$*"; all="${all:+$all; }$*"; }
 short() { if [ "$ask" = pass ]; then no "$*"; else echo "NOTE|$*"; fi; }   # the record falls short
 get() { sed -n "s/^$1=//p" "$E" 2>/dev/null | tail -1; }
-renamed() { [ -f "$U/pai.target" ] && [ ! -L "$U/pai.target" ]; }
+renamed() { [ $PRE = pai ]; }
 
 held=""   # said beside a wait that the bench's own hold would make endless
-for f in "$X/etc/lampOS/kit/updates-held" "$X/var/lib/lamp-test/updates-held"; do
+for f in $HELDS; do
   [ -e "$f" ] && held=" (its updates are held: lamp-updates.sh free, then switch it off and on, so that it can)"
 done
 under_way() {
@@ -45,6 +51,7 @@ under_way() {
 
 left_behind() {
   local said bad once f
+  [ $KIND != mixed ] || no "$MIXED"
   # Builds at or below the installed one do no harm. A record that cannot be read is no answer. A refusal because a part was
   # held still ("held") is dropped by the updater itself after a reboot, once; every other one stays (records.rs, lapse_held).
   said=$(jq -er 'if (.installed.sequence | type) != "number" then error("no installed build") else . end
@@ -199,19 +206,19 @@ PY
 }
 
 slide() {   # open, closed, or what it says instead
-  local s hat etc=$X/etc/lampOS bus=$X/run/lampos-bus a b
-  renamed && { etc=$X/etc/pai; bus=$X/run/pai-bus; }
+  local s hat a b
   hat=$(get HAT); hat=${hat%% *}
   if [ "$hat" != v1 ] && [ "$hat" != v2 ]; then   # no run has read the board: PL4 holds its level on v2, follows the pull on v1
     read -r a b < <(levels 4:up 4:down); [ -n "${b:-}" ] || { echo "the board cannot be told"; return; }
     hat=v1; [ "$a" = "$b" ] && hat=v2
   fi
-  if [ $hat = v2 ] && [ ! -e "$U/lamp-controls.service.d/zz-hatv2-dev.conf" ] &&
-     ! jq -e '.privacy.active_low == false' "$etc/controls/controls-pins.json" >/dev/null 2>&1; then echo backwards; return; fi
+  # The early way's drop-in reads the slide right on the old names only: the rename sets it aside, with its reader.
+  if [ $hat = v2 ] && { renamed || [ ! -e "$U/lamp-controls.service.d/zz-hatv2-dev.conf" ]; } &&
+     ! jq -e '.privacy.active_low == false' "$PINS" >/dev/null 2>&1; then echo backwards; return; fi
   if systemctl is-active -q lamp-dev-privacy; then
     s=$(cat "$X/run/lamp-dev/privacy" 2>/dev/null)
-  elif systemctl is-active -q lamp-controls || systemctl is-active -q pai-controls; then
-    s=$(tail -1 "$bus/controls/state/latest" 2>/dev/null |
+  elif systemctl is-active -q $PRE-controls; then
+    s=$(tail -1 "$BUS/controls/state/latest" 2>/dev/null |
       jq -r '.privacy | if . == null then "no slide" elif .fault then "a fault: " + (.fault | tostring) elif .muted then "closed" else "open" end' 2>/dev/null)
   elif [ $hat = v2 ]; then   # the slide's two ends: PL9 high is privacy on, between the positions too; both low is a short
     read -r a b < <(levels 9:up 4:up); case ${a:-}${b:-} in 1?) s=closed ;; 01) s=open ;; 00) s="a short, both ends low" ;; *) s="" ;; esac
@@ -225,6 +232,7 @@ record() {
   local r v at kit mac now
   r=$(get RESULT_UNSET); at=$(get RESULT_UNSET_AT)
   [ "$r" = PASS ] || short "the factory record is not PASS (${r:-no run in it})"
+  if renamed && [ -z "$(get LAMPOS_NAMES)" ]; then short "the record is from before this lamp renamed itself: run factory env again"; fi
   [[ $(get SERVO_STRESS_CPU_RESULT) == PASS* ]] || short "no CPU stress PASS in the record: run factory env again"
   if [[ $(get HAT) == v2* ]]; then
     for r in FAN_TEST INPUTS HATV2_SETUP; do

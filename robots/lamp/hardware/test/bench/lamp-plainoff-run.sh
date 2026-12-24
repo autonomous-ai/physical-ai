@@ -1,5 +1,5 @@
 #!/bin/bash
-# On opidev1, with ../tools/lamp-guard.sh beside it in /tmp: power off without the hotspot check, but never past what lamp-guard.sh refuses
+# On opidev1, with ../tools/lamp-guard.sh and lamp-names.sh beside it in /tmp: power off without the hotspot check, but never past what lamp-guard.sh refuses
 exec >/tmp/lamp-plainoff.log 2>&1
 KH=/tmp/lamp-off-kh; L="orangepi@192.168.100.1"; O="-o UserKnownHostsFile=$KH -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8"
 for id in "$@"; do
@@ -10,8 +10,8 @@ for id in "$@"; do
   [ -n "$ok" ] || { echo "lamp-$id: no ssh on 192.168.100.1"; continue; }
   h=$(sshpass -p orangepi ssh $O $L hostname 2>/dev/null)
   [ "$h" = "lamp-$id" ] || { echo "lamp-$id: hostname is '$h', skipped"; continue; }
-  sshpass -p orangepi scp -q $O /tmp/lamp-guard.sh $L:/tmp/ || { echo "lamp-$id: NOT powered off: lamp-guard.sh could not be sent"; continue; }
-  sshpass -p orangepi ssh $O $L 'echo orangepi | sudo -S -p "" sh -c "cat /var/lib/lamp-test/factory-run.status; test -e /var/lib/lampos-setup/done && echo SETUP-DONE; bash /tmp/lamp-guard.sh state && systemctl poweroff || echo NOT powered off"'
+  sshpass -p orangepi scp -q $O /tmp/lamp-guard.sh /tmp/lamp-names.sh $L:/tmp/ || { echo "lamp-$id: NOT powered off: lamp-guard.sh and lamp-names.sh could not be sent"; continue; }
+  sshpass -p orangepi ssh $O $L 'echo orangepi | sudo -S -p "" bash -c "cat /var/lib/lamp-test/factory-run.status; . /tmp/lamp-names.sh; test -e \$SETUP_DONE && echo SETUP-DONE; bash /tmp/lamp-guard.sh state && systemctl poweroff || echo NOT powered off"'
   for i in $(seq 20); do timeout 2 bash -c '</dev/tcp/192.168.100.1/22' 2>/dev/null || break; sleep 2; done
   timeout 2 bash -c '</dev/tcp/192.168.100.1/22' 2>/dev/null && echo "lamp-$id: still answering" || echo "lamp-$id: off"
 done
