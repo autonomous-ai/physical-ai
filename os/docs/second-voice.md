@@ -8795,8 +8795,8 @@ live memory (`PAI_MEMORY_SOCKET`): it applies nights that have already
 passed, so on the live memory what it keeps would land in a real person's
 memory, dated as now, beside what the lamp's own nights kept. For that
 day, their day is noted and the night's clock set to the next day's 03:30
-local (the lamp's zone), quiet with the slide open, so the pass runs as it
-would have that night, past the voice's three days back. With `--chapters
+local (the lamp's zone), nobody talking and the slide open, so the pass runs
+as it would have that night. With `--chapters
 --week MONDAY` it then makes that week's chapter as on the first night
 after it (that Monday 03:30 a week on), from the nightly items already
 kept; run the week's days first. One line a look: Days' accepted and

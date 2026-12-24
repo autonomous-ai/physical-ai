@@ -4,9 +4,12 @@ had an answer to `Finalize` about 1.3 s short of the sound, and waited a second 
 on #12831, 24 Dec). This ends the same clip in each way and times it.
 
     stt_end.py SET_DIR --url WSS_URL --key-file PATH [--key-var NAME] [--auth Token] [--gap 0.4] [--limit N]
+               [--burst 0] [--ways now,again]
 
 SET_DIR, the URL and the key are `stt_arm_deepgram.py`'s. A clip is sent in real time up to `speech_end_s`, then
-its own sound (silence once that is over) for `--gap` seconds: the line's end. The ways:
+its own sound (silence once that is over) for `--gap` seconds: the line's end. With `--burst`, its first seconds
+go at once when they are over, as the lamp sends what it kept from before a line opened. One stream at a time:
+lamps share the service (it failed during a run of many streams, 24 Dec). The ways:
 
   now     as the voice does: `Finalize`, and `CloseStream` once its answer is short of the sound
   close   `Finalize` and `CloseStream` together
@@ -41,7 +44,7 @@ LISTEN_S = 4.0
 RATE = 16000
 
 
-def run(url, headers, pcm, speech_end, gap, way):
+def run(url, headers, pcm, speech_end, gap, way, burst=0.0):
     """One clip ended one way: {short, whole_s, words}. `whole_s` is None when no final reached the speech's end."""
     sock = arm.Socket(url, headers)
     finals, got = [], threading.Condition()
@@ -93,8 +96,8 @@ def run(url, headers, pcm, speech_end, gap, way):
     early_at = int((speech_end + 0.1) * RATE) * 2 if way == "early" else None
     start = time.monotonic()
     for i in range(0, size, step):
-        # A frame is sent once it has been heard, as on the lamp.
-        time.sleep(max(0.0, start + (i + step) / 2 / RATE - time.monotonic()))
+        # A frame is sent once it has been heard, as on the lamp, and the burst's once all of it has.
+        time.sleep(max(0.0, start + max(burst, (i + step) / 2 / RATE) - time.monotonic()))
         sock.send(pcm[i:i + step], 0x2)
         if early_at is not None and i + step >= early_at:
             early_at = None
@@ -146,7 +149,11 @@ def main(argv=None):
     p.add_argument("--auth", default="Token")
     p.add_argument("--gap", type=float, default=0.4)
     p.add_argument("--limit", type=int)
+    p.add_argument("--burst", type=float, default=0.0)
+    p.add_argument("--ways", default=",".join(WAYS), type=lambda ways: ways.split(","))
     a = p.parse_args(argv)
+    if set(a.ways) - set(WAYS):
+        p.error(f"--ways: of {', '.join(WAYS)}")
     headers = {"Authorization": f"{a.auth} {arm.read_key(a.key_file, a.key_var)}"}
     url = a.url + "?" + urllib.parse.urlencode(arm.QUERY + [("keyterm", "Lamp")])
     clips = []
@@ -155,23 +162,16 @@ def main(argv=None):
             if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (RATE, 1, 2):
                 raise SystemExit(f"{item['file']}: not 16 kHz mono 16-bit")
             pcm = w.readframes(w.getnframes())
-        done, failed = {}, []
-
-        def one(way):
-            try:
-                done[way] = run(url, headers, pcm, float(item["speech_end_s"]), a.gap, way)
-            except (ConnectionError, OSError) as e:
-                failed.append(f"{way}: {type(e).__name__}")
-
-        # All ways at once, so each meets the service in the same moment.
-        threads = [threading.Thread(target=one, args=(way,)) for way in WAYS]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        if failed:
-            print(f"{item['file']}: left out, {', '.join(failed)}", file=sys.stderr)
-            continue
+        done = {}
+        try:
+            for way in a.ways:
+                done[way] = run(url, headers, pcm, float(item["speech_end_s"]), a.gap, way, a.burst)
+                if not done[way]["words"]:
+                    raise ConnectionError("no words")
+        except (ConnectionError, OSError) as e:
+            # A service in trouble gets no more streams.
+            print(f"stopped at {item['file']}, {way}: {type(e).__name__}: {str(e)[:120]}", file=sys.stderr)
+            break
         clips.append(done)
     print("\n".join(table(clips)))
 
