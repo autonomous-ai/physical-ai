@@ -3241,8 +3241,8 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
 fn an_open_line_is_told_with_its_words_so_far_until_it_is_over() {
     let mut run = Replay::new();
     let turn = |id: &str, state: &str| json!({"line": id, "state": state, "since_us": T0});
-    let line = |id: &str, last: bool, words: &str| {
-        json!({"line": id, "final": last, "called": {"open": false}, "start_us": T0,
+    let line = |id: &str, last: bool, words: &str, at: u64| {
+        json!({"line": id, "final": last, "called": {"open": false}, "start_us": at,
             "words": words})
     };
     let words = |run: &mut Replay, at: u64| {
@@ -3254,7 +3254,7 @@ fn an_open_line_is_told_with_its_words_so_far_until_it_is_over() {
             Input::HearingLine,
             "voice",
             T0,
-            line("l-1", false, "Hey Lamp,"),
+            line("l-1", false, "Hey Lamp,", T0),
         );
     assert_eq!(run.counts.unreadable, 0);
     let view = run.world.view(T0, false);
@@ -3266,29 +3266,76 @@ fn an_open_line_is_told_with_its_words_so_far_until_it_is_over() {
     // Its end waits for its final words, which are in the list alone.
     run.feed(Input::HearingTurn, "voice", T0 + S, turn("l-1", "ended"));
     assert_eq!(words(&mut run, T0 + S).as_deref(), Some("Hey Lamp,"));
-    let whole = line("l-1", true, "Hey Lamp, what time is it?");
+    let whole = line("l-1", true, "Hey Lamp, what time is it?", T0);
     run.feed(Input::HearingLine, "voice", T0 + S, whole);
     assert_eq!(words(&mut run, T0 + S), None);
-    // A forget in the middle of one, and a voice that is gone.
-    let next = turn("l-2", "speaking");
-    run.feed(Input::HearingTurn, "voice", T0 + 2 * S, next)
+    // A forget in the middle of one: what is said of it again stays out.
+    let secret = |id: &str| line(id, false, "a secret", T0 + 2 * S);
+    run.feed(
+        Input::HearingTurn,
+        "voice",
+        T0 + 2 * S,
+        turn("l-2", "speaking"),
+    )
+    .feed(Input::HearingLine, "voice", T0 + 2 * S, secret("l-2"));
+    assert_eq!(words(&mut run, T0 + 2 * S).as_deref(), Some("a secret"));
+    // An older line's final words, late, leave it as it is.
+    let older = line("l-0", true, "hm", T0);
+    run.feed(Input::HearingLine, "voice", T0 + 2 * S, older);
+    assert_eq!(words(&mut run, T0 + 2 * S).as_deref(), Some("a secret"));
+    run.feed(Input::Forgot, "memory", T0 + 2 * S + MS, json!({}))
         .feed(
             Input::HearingLine,
             "voice",
-            T0 + 2 * S,
-            line("l-2", false, "a secret"),
+            T0 + 2 * S + 2 * MS,
+            secret("l-2"),
         );
-    // An older line's final words, late, leave it as it is.
+    assert_eq!(words(&mut run, T0 + 2 * S + 2 * MS), None);
+    // A voice gone while the person speaks, and one begun again before the final words.
+    let next = |id: &str, at: u64| line(id, false, "good morning", at);
     run.feed(
+        Input::HearingTurn,
+        "voice",
+        T0 + 3 * S,
+        turn("l-3", "speaking"),
+    )
+    .feed(
         Input::HearingLine,
         "voice",
-        T0 + 2 * S,
-        line("l-0", true, "hm"),
+        T0 + 3 * S,
+        next("l-3", T0 + 3 * S),
     );
-    assert_eq!(words(&mut run, T0 + 2 * S).as_deref(), Some("a secret"));
+    assert_eq!(words(&mut run, T0 + 3 * S).as_deref(), Some("good morning"));
     assert_eq!(words(&mut run, T0 + 60 * S), None);
-    run.feed(Input::Forgot, "memory", T0 + 2 * S, json!({}));
-    assert_eq!(words(&mut run, T0 + 2 * S), None);
+    run.feed(
+        Input::HearingTurn,
+        "voice",
+        T0 + 3 * S,
+        turn("l-3", "ended"),
+    );
+    assert_eq!(
+        words(&mut run, T0 + 60 * S).as_deref(),
+        Some("good morning")
+    );
+    run.world.voice_gone(T0 + 61 * S);
+    assert_eq!(words(&mut run, T0 + 61 * S), None);
+    // The voice begun again tells its own.
+    run.feed(
+        Input::HearingTurn,
+        "voice",
+        T0 + 62 * S,
+        turn("m-1", "speaking"),
+    )
+    .feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 62 * S,
+        next("m-1", T0 + 62 * S),
+    );
+    assert_eq!(
+        words(&mut run, T0 + 62 * S).as_deref(),
+        Some("good morning")
+    );
 }
 
 /// A press that says stop is told with when it began, and only from controls that act on it. The

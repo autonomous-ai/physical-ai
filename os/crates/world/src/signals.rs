@@ -12,6 +12,8 @@ use pai_msgs::{
 pub struct Signals {
     now: WorldSignals,
     turn_at: u64,
+    /// The last forget, or the voice gone or begun again: a line begun by then is told no more.
+    lines_over_us: u64,
     slide_at: u64,
     held_at: u64,
     mood_at: u64,
@@ -58,7 +60,7 @@ impl Signals {
     /// come once a newer one has begun: they leave that one as it is.
     pub fn line(&mut self, line: &HearingLine) {
         if !line.r#final {
-            self.now.line = Some(line.clone());
+            self.now.line = Some(line.clone()).filter(|line| line.start_us > self.lines_over_us);
         } else if self
             .now
             .line
@@ -69,9 +71,12 @@ impl Signals {
         }
     }
 
-    /// Memory forgot: what was heard of the open line until now goes too.
-    pub fn forget(&mut self) {
-        self.now.line = None;
+    /// Memory forgot at `at_us`, or the voice was gone or begun again then: the line begun before
+    /// goes, however often it is said again.
+    pub fn lines_over(&mut self, at_us: u64) {
+        self.lines_over_us = self.lines_over_us.max(at_us);
+        let line = self.now.line.take();
+        self.now.line = line.filter(|line| line.start_us > self.lines_over_us);
     }
 
     pub fn name(&mut self, heard: &NameHeard, sure: bool, at_us: u64) {

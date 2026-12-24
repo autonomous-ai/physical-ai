@@ -110,6 +110,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `faces` | `{at_us, age_ms, faces[]}`: lần nhìn mới nhất của mắt, đúng như mắt đã nói, cả khi không có ai | `humans/faces/tracked` |
 | `body` | `{at_us, score, keypoints}`: cơ thể chắc chắn nhất trong khung hình. Nó không nói là ai: mắt không ghép cơ thể với khuôn mặt | `humans/bodies/tracked` |
 | `turn` | câu đang được nói, và câu mới nhất khi đã xong: id, trạng thái và, lúc kết thúc, có lời hay không | `hearing/turn` |
+| `line` | câu đang được nói, kèm các lời đã nghe được đến lúc đó, để tâm trí bắt đầu suy nghĩ sớm (contract 0.158). Mất đi khi câu có lời cuối cùng: lời đó nằm trong `happened`, và chỉ lời đó mới tính | `hearing/line`, chưa phải bản cuối |
 | `name` | `{began_us, at_us, sure}`: tên của đèn, từ dấu hiệu đầu tiên. `sure` khi đúng là tên; một lần nghe nhầm thì vẫn chưa chắc | `name/rising`, `name/heard` |
 | `verdict` | kết luận mới nhất về một câu, cả kết luận sớm | `call/verdict`, chỉ từ `pai-call` |
 | `stop` | `{id, by, began_us, at_us}`: lệnh dừng mới nhất, `said` hoặc `touch`, kèm lúc câu nói hay lần nhấn bắt đầu. Làm gì với nó là việc của `pai-gate`, mỗi `id` chỉ nhận một lần | `call/verdict`, `controls/state` |
