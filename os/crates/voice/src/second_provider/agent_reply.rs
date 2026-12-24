@@ -87,8 +87,6 @@ pub(super) async fn answer(
 /// The turn `request`, opened for the talk kept as `name` alone.
 pub(super) async fn talk(shared: &Shared, request: u64, name: String, times: Arc<Mutex<Times>>) {
     let asked = Asker::Written {
-        looking: false,
-        search: false,
         quoted: false,
         news: false,
         moment: false,
