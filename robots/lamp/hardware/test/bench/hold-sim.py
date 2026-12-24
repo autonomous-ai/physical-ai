@@ -2,10 +2,10 @@
 """Hold simulation: stand and hold still (as lamp-body does when idle standing)
 until shoulder or elbow reads TARGET C, or MAX_MIN minutes pass. Then fold slowly,
 torque off, read clean temps. Run as root with lamp-body stopped (holdsim-run.sh holds it off).
-  hold-sim.py ID [MAX_MIN=90] [TARGET=62]      refuses any lamp but lamp-ID
+  hold-sim.py ID [MAX_MIN=90] [TARGET=62]      refuses any lamp but lamp-ID; ../tools/lamp-names.sh beside it
 Safety: stops at SAFE C on any servo, load > 500 for 1 s, supply < 10.5 V,
 3 missed reads, or the arm sagging > 120 counts from its stand goal."""
-import os, re, select, socket, sys, termios, time, statistics
+import os, re, select, socket, subprocess, sys, termios, time, statistics
 
 # the hostname first, before the arm moves: a wrong lamp is never touched
 ID = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -14,7 +14,18 @@ if socket.gethostname() != f"lamp-{ID}":
 MAX_MIN = float(sys.argv[2]) if len(sys.argv) > 2 else 90
 TARGET = int(sys.argv[3]) if len(sys.argv) > 3 else 62
 SAFE = TARGET + 4
-env = open("/etc/lampOS/body/lamp.env").read()
+
+
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
+
+
+env = open(lamp_names()["ENV_FILE"]).read()
 def arg(n): return [int(x) for x in re.search(r"--%s ([0-9,]+)" % n, env).group(1).split(",")]
 home, folded, stand = arg("home"), arg("folded-arm"), arg("stand")
 FOLD = {1: home[2], 2: folded[0], 3: folded[1], 4: home[1], 5: home[0]}

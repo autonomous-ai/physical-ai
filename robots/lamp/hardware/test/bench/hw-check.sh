@@ -1,13 +1,16 @@
 #!/bin/bash
-# hw-check.sh ID — check of every lamp hardware part. Run on the lamp as root:
-#   sshpass -p orangepi ssh orangepi@IP 'echo orangepi | sudo -S -p "" bash -s -- ID' < hw-check.sh
+# hw-check.sh ID — check of every lamp hardware part. Run on the lamp as root, with ../tools/lamp-names.sh in front of it (the
+# names lampOS goes by there):
+#   { echo orangepi; cat ../tools/lamp-names.sh hw-check.sh; } | sshpass -p orangepi ssh orangepi@IP 'sudo -S -p "" bash -s -- ID'
 #   ... bash -s -- ID --restart-body   (start lamp-body again afterwards; only with hands off)
 # It plays no sound and moves nothing. The servo read stops lamp-body (the bus has one owner),
 # held off meanwhile by a drop-in on a hold file in /run, the only thing it writes; the hold goes
 # when the read is done, and lamp-body is left stopped unless --restart-body is given.
 # Exit 0 only when every check is OK; a FAIL line exits 1.
 ID=$1; [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
+[ -n "${PRE:-}" ] || { echo "lamp-names.sh was not sent in front of this (the header says how): nothing checked"; exit 1; }
 RESTART=; [ "$2" = --restart-body ] && RESTART=1
+B=$PRE-body
 ok(){ printf "  %-14s OK    %s\n" "$1" "$2"; }
 bad(){ printf "  %-14s FAIL  %s\n" "$1" "$2"; FAILS="$FAILS $1"; }
 FAILS=
@@ -38,7 +41,7 @@ if [ -n "$mc" ]; then
   # a working mic always hears some noise: peak 0 is a silent mic, no samples a dead one;
   # a mic held by lampOS was not heard at all, and a check left out is never a pass
   if [ "${peak:--1}" -gt 0 ] 2>/dev/null; then ok mic "card $mc, 2 s peak $peak"
-  elif grep -qi busy /tmp/hwcheck-mic.err; then bad mic "card $mc busy (held by lampOS): not heard, stop lamp-ears and check again"
+  elif grep -qi busy /tmp/hwcheck-mic.err; then bad mic "card $mc busy (held by lampOS): not heard, stop $PRE-ears and check again"
   elif [ "$peak" = 0 ]; then bad mic "card $mc silent: 2 s peak 0"
   else bad mic "card $mc gave no sound: $(head -c 100 /tmp/hwcheck-mic.err)"; fi
 else bad mic "Jieli capture card not found"; fi
@@ -62,15 +65,15 @@ w=$(iw dev wlan0 link 2>/dev/null | grep -E "SSID|signal" | tr -s ' \n\t' ' '); 
 echo "-- Servos"
 # lamp-body held off while the servos are read: a runtime mask does not keep it stopped on these
 # lamps (its unit is in /etc), a drop-in whose condition is a hold file does
-BH=/run/systemd/system/lamp-body.service.d/zz-bench-hold.conf; BF=/run/lamp-test/hold-body
+BH=/run/systemd/system/$B.service.d/zz-bench-hold.conf; BF=/run/lamp-test/hold-body
 hold_body(){ mkdir -p "${BH%/*}" "${BF%/*}" && : >"$BF" && printf '[Unit]\nConditionPathExists=!%s\n' "$BF" >"$BH" &&
-  systemctl daemon-reload && systemctl show -p DropInPaths --value lamp-body | grep -q zz-bench-hold; }
+  systemctl daemon-reload && systemctl show -p DropInPaths --value $B | grep -q zz-bench-hold; }
 free_body(){ rm -f "$BH" "$BF"; rmdir "${BH%/*}" 2>/dev/null; systemctl daemon-reload; }
-was=$(systemctl is-active lamp-body)
+was=$(systemctl is-active $B)
 if [ ! -e /dev/ttyACM0 ]; then bad servo-bus "no /dev/ttyACM0"
-elif ! hold_body; then free_body; bad servo-bus "lamp-body could not be held off: servos not read"
+elif ! hold_body; then free_body; bad servo-bus "$B could not be held off: servos not read"
 else
-  systemctl stop lamp-body 2>/dev/null
+  systemctl stop $B 2>/dev/null
   SV=$(python3 - <<'P'
 import os, select, termios, time
 fd=os.open("/dev/ttyACM0",os.O_RDWR|os.O_NOCTTY); t=termios.tcgetattr(fd)
@@ -110,8 +113,8 @@ P
   if [ $rc -ne 0 ] || [ "$n" -lt 5 ]; then bad servos "reader exit $rc, $n of 5 servo results"
   elif echo "$SV" | grep -q " FAIL "; then FAILS="$FAILS servos"; fi
   free_body
-  if [ -n "$RESTART" ] && [ "$was" = active ]; then systemctl start lamp-body; echo "  lamp-body started again"
-  else echo "  lamp-body left stopped (was $was); start it with hands off: systemctl start lamp-body"; fi
+  if [ -n "$RESTART" ] && [ "$was" = active ]; then systemctl start $B; echo "  $B started again"
+  else echo "  $B left stopped (was $was); start it with hands off: systemctl start $B"; fi
 fi
 
 echo "-- Factory record"

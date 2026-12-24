@@ -14,6 +14,7 @@ LOWER_SHOULDER=431 LOWER_ELBOW=1 LOWER_PITCH=-994   # the lower stand from rest,
 fail() { echo "BODY_V2=FAIL: $*"; exit 1; }
 [ "$(id -u)" = 0 ] || fail "run as root"
 [ "$(hostname)" = "lamp-$ID" ] || fail "this lamp is $(hostname), not lamp-$ID"
+[ ! -f /etc/systemd/system/pai.target ] || fail "this lamp has the renamed lampOS, whose own body has the lower stand: factory env with BODY_V2=yes writes it in lamp.env. Nothing changed"
 well() {   # lamp-body active for 20 s with no restart
   local r; for _ in $(seq 20); do systemctl -q is-active lamp-body && break; sleep 0.5; done
   r=$(systemctl show lamp-body -p NRestarts --value); sleep 20

@@ -1,9 +1,21 @@
-# foldoff.py ID — fold the arm slowly to lamp.env's folded pose, wait, then torque off all five (on lamp-ID as root)
-import os, re, socket, sys, termios, time
+# foldoff.py ID — fold the arm slowly to lamp.env's folded pose, wait, then torque off all five (on lamp-ID as root, with
+# ../tools/lamp-names.sh beside it, which says where this lamp's lamp.env is)
+import os, re, socket, subprocess, sys, termios, time
 ID = sys.argv[1] if len(sys.argv) > 1 else ""
 if socket.gethostname() != f"lamp-{ID}":
     sys.exit(f"this is {socket.gethostname()}, not lamp-{ID}")
-env = open("/etc/lampOS/body/lamp.env").read()
+
+
+def lamp_names():
+    """The names lampOS goes by on this lamp (units, folders, bus): what lamp-names.sh says."""
+    at = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lamp-names.sh")
+    said = subprocess.run(["bash", at], stdout=subprocess.PIPE, universal_newlines=True)
+    if said.returncode:
+        sys.exit("lamp-names.sh does not say which lampOS this lamp has (its reason is above): copy the kit again")
+    return dict(line.split("=", 1) for line in said.stdout.splitlines())
+
+
+env = open(lamp_names()["ENV_FILE"]).read()
 arg = lambda n: [int(x) for x in re.search(r"--%s ([0-9,]+)" % n, env).group(1).split(",")]
 home, folded = arg("home"), arg("folded-arm")
 FOLD = {1: home[2], 2: folded[0], 3: folded[1], 4: home[1], 5: home[0]}

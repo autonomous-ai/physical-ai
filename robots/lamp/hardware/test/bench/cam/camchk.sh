@@ -4,7 +4,7 @@ echo "== $(hostname) $(date +%T) build $(grep -m1 ^BUILD= /var/lib/lamp-test/fac
 echo "usb: $(lsusb | grep -c 01da:5875)x 01da:5875 $(lsusb | grep 01da:5875 | cut -d' ' -f7- | head -1)"
 echo "all usb:"; lsusb | grep -v "root hub" | cut -d" " -f6- | sed "s/^/  /"; echo "kernel usb/uvc:"; dmesg 2>/dev/null | grep -iE "uvc|usb [0-9-.]+: (new|device descriptor|can.t|error|unable)|over-current" | tail -6 | cut -c1-150 | sed "s/^/  /"
 echo "nodes: $(ls /dev/video* 2>/dev/null | tr '\n' ' ')"
-echo "lamp-eyes: $(systemctl is-active lamp-eyes 2>/dev/null)"
+N=$(bash /tmp/lamp-names.sh 2>/dev/null | sed -n 's/^PRE=//p')-eyes; echo "$N: $(systemctl is-active $N 2>/dev/null)"   # lampOS's own hold on it
 dev=""; for d in /dev/video*; do v4l2-ctl -d $d --list-formats 2>/dev/null | grep -q MJPG && { dev=$d; break; }; done
 echo "mjpg node: ${dev:-none}"
 # drop the last run's frame before any exit, so an old frame is never taken as this run's

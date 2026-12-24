@@ -10,7 +10,7 @@ for id in "$@"; do
   h=$(sshpass -p orangepi ssh $O $L hostname 2>/dev/null)
   [ "$h" = "lamp-$id" ] || { echo "lamp-$id: hostname is '$h', skipped"; rc=1; continue; }
   # copy only a frame camchk.sh took in this run; a failed check copies nothing
-  if sshpass -p orangepi scp -q $O /tmp/camchk.sh $L:/tmp/ && sshpass -p orangepi ssh $O $L "echo orangepi | sudo -S -p \"\" bash /tmp/camchk.sh"; then
+  if sshpass -p orangepi scp -q $O /tmp/camchk.sh /tmp/lamp-names.sh $L:/tmp/ && sshpass -p orangepi ssh $O $L "echo orangepi | sudo -S -p \"\" bash /tmp/camchk.sh"; then
     sshpass -p orangepi scp -q $O $L:/tmp/cam.jpg /tmp/cam-$id.jpg 2>/dev/null && echo "copied /tmp/cam-$id.jpg" || { echo "lamp-$id: camera FAIL, frame copy failed"; rc=1; }
   else echo "lamp-$id: camera FAIL, no frame this run, nothing copied"; rc=1; fi
 done
