@@ -122,12 +122,15 @@ impl MindTurn {
         let said = |line: &MindLine| line.called.map(|called| called.open);
         let all = |open: Option<bool>| self.lines.iter().all(|line| said(line) == open);
         let fits = match self.half {
-            Some(MindHalf::Talk) => !self.lines.is_empty() && all(Some(true)),
+            Some(MindHalf::Talk) => {
+                let ours = self.lines.iter().any(|line| said(line) == Some(true));
+                ours && self.lines.iter().all(|line| said(line) != Some(false))
+            }
             Some(MindHalf::Think) => self.lines.is_empty() && self.end.is_some(),
             None => {
                 let known = match self.end {
                     Some(MindEnd::Done) => all(Some(false)),
-                    Some(MindEnd::Failed) => all(None),
+                    Some(MindEnd::Failed | MindEnd::Stopped) => all(None),
                     _ => false,
                 };
                 !self.lines.is_empty() && known
@@ -135,8 +138,9 @@ impl MindTurn {
         };
         if !fits {
             return invalid(
-                "a talk has lines for the lamp, a thought has none and is over, and with no half \
-                 the lines were not for it, or it failed and nobody knows"
+                "a talk has a line for the lamp and none that is not, a thought has none and is \
+                 over, and with no half the lines were not for it, or it failed or was stopped \
+                 before anybody knew"
                     .into(),
             );
         }
