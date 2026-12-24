@@ -437,20 +437,6 @@ impl Care {
             .is_ok_and(|turns| turns.contains(&request))
     }
 
-    /// Whether a line is owed at `now` and due ([`Said::is_due`]): the
-    /// next answer's end says it.
-    pub fn owes(&self, now: std::time::Instant) -> bool {
-        self.owed.lock().is_ok_and(|owed| {
-            owed.is_some_and(|owing| {
-                now.saturating_duration_since(owing.at) < AGAIN_AFTER
-                    && self
-                        .said
-                        .lock()
-                        .is_ok_and(|said| said.is_due(now, owing.asks))
-            })
-        })
-    }
-
     /// At any answer's end at `now`: the line owed, if it is due
     /// ([`Said::is_due`]). One owed longer than [`AGAIN_AFTER`], or not
     /// due, is let go. Still owed until [`Self::said`].

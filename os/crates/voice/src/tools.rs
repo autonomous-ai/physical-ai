@@ -1050,30 +1050,6 @@ pub fn skill_tools(settings: &Settings) -> Vec<Tool> {
     skills_after(settings, &core_tools(settings))
 }
 
-/// Whether a call, by its name and arguments, starts a skill made to start
-/// on what the person tells the lamp ([`crate::made_skill::is_said`],
-/// #6526): a call of it, or of `use_skill` naming it. Never a question
-/// about a skill ([`crate::skill_about`]), which runs none, and never with
-/// `PAI_MADE_SKILL_SAID` off. Reads the skills' catalogs.
-pub fn starts_said(settings: &Settings, name: &str, args: &Value) -> bool {
-    if !crate::made_skill::said_on() {
-        return false;
-    }
-    let skill = if name == crate::use_skill::NAME {
-        if crate::skill_about::on() && args.get(crate::skill_about::ABOUT).is_some() {
-            return false;
-        }
-        args.get("skill").and_then(Value::as_str)
-    } else {
-        Some(name)
-    };
-    skill.is_some_and(|skill| {
-        skill_tools(settings)
-            .iter()
-            .any(|tool| tool.name == skill && crate::made_skill::is_said(&tool.description))
-    })
-}
-
 fn skills_after(settings: &Settings, told: &[Tool]) -> Vec<Tool> {
     // The skills' after the executive's: a name already told stays its, and
     // a name the skills' own folder gives is its ([`skills_folders`]).
@@ -1480,32 +1456,6 @@ pub enum Route {
 /// `pai_actions::APP_CALLS` (a test holds the two lists equal; the voice
 /// does not link `pai-actions`).
 pub const APP_CALLS: [&str; 4] = ["volume_level", "volume_to", "volume_step", "volume_muted"];
-
-/// Whether `name` is one of the light's or the volume's functions, the
-/// executive's changes the model asks for: `pai_actions::is_short`, which
-/// a test holds this equal to (the voice does not link `pai-actions`). A
-/// call of one is kept with its arguments in a later turn's history
-/// (`PAI_HISTORY_KEEPS_CALLS`, `second_provider::kept_args`).
-pub fn is_light_or_volume(name: &str) -> bool {
-    name.starts_with("light_") || (name.starts_with("volume_") && !APP_CALLS.contains(&name))
-}
-
-/// The light's and the volume's functions that take no arguments, as the
-/// executive's catalog declares them (`pai_actions::catalog`, a test
-/// holds the two equal): a call of one whose arguments are too long to
-/// keep is kept bare (`second_provider::kept_args`).
-pub const LIGHT_OR_VOLUME_BARE: [&str; 10] = [
-    "volume_up",
-    "volume_down",
-    "volume_mute",
-    "volume_unmute",
-    "light_on",
-    "light_off",
-    "light_brighter",
-    "light_dimmer",
-    "light_warmer",
-    "light_cooler",
-];
 
 /// The face functions' switches.
 fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
@@ -4457,39 +4407,6 @@ mod tests {
         flags.pop();
         flags.push("onboarding.json".into());
         assert!(take(&flags).is_err());
-    }
-
-    /// The light's and the volume's functions, whose calls a later turn's
-    /// history keeps with their arguments (#5045(a)), are the executive's
-    /// own (`pai_actions::is_short`), and the bare ones its catalog's
-    /// functions of them that take none.
-    #[test]
-    fn the_light_and_volume_functions_are_the_executives() {
-        let catalog = pai_actions::catalog(true, true);
-        let names = catalog
-            .iter()
-            .map(|function| function.name)
-            .chain(APP_CALLS)
-            .chain(["remember", "set_reminder", "lights_out", "volumes", "light"]);
-        for name in names {
-            assert_eq!(
-                is_light_or_volume(name),
-                pai_actions::is_short(name),
-                "{name}"
-            );
-        }
-        let bare: Vec<&str> = catalog
-            .iter()
-            .filter(|function| pai_actions::is_short(function.name))
-            .filter(|function| function.parameters.is_none())
-            .map(|function| function.name)
-            .collect();
-        assert_eq!(bare, LIGHT_OR_VOLUME_BARE);
-        assert!(
-            catalog
-                .iter()
-                .any(|function| function.name == "light_colour" && function.parameters.is_some())
-        );
     }
 
     /// The Schedule's functions, whose calls a later turn's history keeps
@@ -7490,58 +7407,6 @@ mod tests {
         );
         assert_eq!((whom, answered), (crate::use_skill::NAME, true));
         std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    /// #7448: a call starts a said start when it calls a skill whose card
-    /// is a said start's ([`crate::made_skill::is_said`]), itself or through
-    /// `use_skill`, with `PAI_MADE_SKILL_SAID` on; never another skill, a
-    /// question about one, or with the switch off.
-    #[test]
-    fn a_said_start_is_found_by_its_card_itself_or_through_use_skill() {
-        let dir = schedule_directory("ssd");
-        let said = format!(
-            "Use it when they say they're busy{}it turns the light red.",
-            crate::made_skill::SAID_TO_YOU
-        );
-        std::fs::write(
-            dir.join(CATALOG_FILE),
-            json!({"tools":[
-                {"name":"written_busy_light","description":said},
-                {"name":"dance","description":"Dance."}]})
-            .to_string(),
-        )
-        .unwrap();
-        let settings = Settings {
-            skills: Some(dir.clone()),
-            use_skill: true,
-            ..Default::default()
-        };
-        let through = |skill: &str| json!({"skill": skill});
-        crate::made_skill::set_said_here(Some(true));
-        crate::skill_about::set_on_here(Some(true));
-        assert!(starts_said(&settings, "written_busy_light", &json!({})));
-        assert!(starts_said(
-            &settings,
-            crate::use_skill::NAME,
-            &through("written_busy_light")
-        ));
-        assert!(!starts_said(&settings, "dance", &json!({})));
-        assert!(!starts_said(
-            &settings,
-            crate::use_skill::NAME,
-            &through("dance")
-        ));
-        assert!(!starts_said(
-            &settings,
-            crate::use_skill::NAME,
-            &json!({"skill": "written_busy_light", crate::skill_about::ABOUT: "state"})
-        ));
-        assert!(!starts_said(&settings, crate::use_skill::NAME, &json!({})));
-        crate::made_skill::set_said_here(Some(false));
-        assert!(!starts_said(&settings, "written_busy_light", &json!({})));
-        crate::made_skill::set_said_here(None);
-        crate::skill_about::set_on_here(None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A reader's P2 on #5505: a search skill (look-for-things' `[search]`,

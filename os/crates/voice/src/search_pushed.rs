@@ -6,28 +6,12 @@
 //! to the model, which called `look_for` again 4 s later, and the base
 //! turned again.
 //!
-//! The coordinator drops the held look's picture and ends the search (`coordinator::look_note`). The second route ([`SearchPushed`]) runs
-//! no look call of that conversation for [`QUIET_US`], unless the person
-//! asks again in words, and tells the next request the person asked
-//! ([`NOTE`]), as a stop is told. Only a push while a search
-//! goes on does any of it: with no search, a push changes nothing here.
-
-use serde_json::Value;
-
-/// What the next request the person asks is told beside its words, once,
-/// in the form of the lamp's other notes (`STOPPED_NOTE`).
-pub const NOTE: &str = "(For you to know, not to answer: the person stopped the search with a hand, pushing the lamp as it looked. The search is over: do not look again unless they ask you to in words, and say nothing about the push.)";
+//! The coordinator drops the held look's picture and ends the search
+//! (`coordinator::look_note`). Only a push while a search goes on does any
+//! of it: with no search, a push changes nothing here.
 
 /// Why a look is dropped after a push, in the journal and the trace.
 pub const WHY: &str = "the body was pushed";
-
-/// No look call runs this long after a push, unless the person asks again
-/// in words (#2904).
-pub const QUIET_US: u64 = 30_000_000;
-
-/// A search goes on this long after its newest look: look-for-things holds
-/// each look's pose two minutes, or until someone speaks.
-pub const SEARCH_HELD_US: u64 = 120_000_000;
 
 /// The body says `body/hand` at least every 100 ms while it runs: older
 /// than this, it is not running, and its last word is no push now.
@@ -35,126 +19,6 @@ const FRESH_MS: u64 = 1_000;
 
 /// The bus is looked at this often.
 const LOOK_EVERY_US: u64 = 50_000;
-
-/// A skill's search, as the second route asked its looks.
-#[derive(Clone, Debug)]
-struct Search {
-    /// The request whose look was asked last, and when.
-    request: u64,
-    at_us: u64,
-    /// The skill's call, as the model made it: its name, and for
-    /// `use_skill` the skill it named.
-    name: String,
-    skill: Option<String>,
-}
-
-/// The push that ended a search.
-#[derive(Clone, Debug)]
-struct Pushed {
-    at_us: u64,
-    /// The newest request the person had asked by then: a later one they
-    /// ask asks again in words.
-    through: u64,
-    /// The search's call, held with [`crate::second_provider::LOOK_CALL`].
-    name: String,
-    skill: Option<String>,
-    told: bool,
-}
-
-/// The second route's side: the search going on, and the push that ended
-/// one.
-#[derive(Debug, Default)]
-pub struct SearchPushed {
-    search: Option<Search>,
-    pushed: Option<Pushed>,
-    /// The newest request the person asked.
-    newest: u64,
-}
-
-impl SearchPushed {
-    /// A skill's search look was asked in `request`, by the call `name`
-    /// with `args`.
-    pub fn looked(&mut self, request: u64, name: &str, args: &Value, at_us: u64) {
-        self.search = Some(Search {
-            request,
-            at_us,
-            name: name.to_owned(),
-            skill: skill_of(name, args),
-        });
-    }
-
-    /// A written search turn renews the search's [`SEARCH_HELD_US`] window.
-    pub fn went_on(&mut self, at_us: u64) {
-        if let Some(search) = self.search.as_mut() {
-            search.at_us = search.at_us.max(at_us);
-        }
-    }
-
-    /// The body was pushed at `at_us`: whether a search was going on, now
-    /// ended.
-    pub fn hand(&mut self, at_us: u64) -> bool {
-        let Some(search) = self
-            .search
-            .take()
-            .filter(|search| at_us.saturating_sub(search.at_us) < SEARCH_HELD_US)
-        else {
-            return false;
-        };
-        self.pushed = Some(Pushed {
-            at_us,
-            through: self.newest,
-            name: search.name,
-            skill: search.skill,
-            told: false,
-        });
-        true
-    }
-
-    /// The person's request `request` is asked at `at_us`: the note, once,
-    /// if a push ended a search within `TELL_STOP_WITHIN_US` and it has not
-    /// been told. Words of a request later than the push's ask again: the
-    /// search they end, and the push holds no look of theirs.
-    pub fn asked(&mut self, request: u64, at_us: u64) -> Option<&'static str> {
-        self.newest = self.newest.max(request);
-        // Words heard end a search, as pai-skills ends it on them.
-        if self
-            .search
-            .as_ref()
-            .is_some_and(|search| request > search.request)
-        {
-            self.search = None;
-        }
-        let pushed = self.pushed.as_mut()?;
-        let note = (!pushed.told
-            && at_us.saturating_sub(pushed.at_us) <= crate::not_speech::TELL_STOP_WITHIN_US)
-            .then_some(NOTE);
-        pushed.told = true;
-        if request > pushed.through {
-            self.pushed = None;
-        }
-        note
-    }
-
-    /// Whether a call `name` with `args` in `request` (`heard`: the person
-    /// spoke it) is held: a look call within [`QUIET_US`] of a push that
-    /// ended a search, in a turn the lamp wrote or one asked before the
-    /// push.
-    pub fn holds(&self, request: u64, heard: bool, name: &str, args: &Value, at_us: u64) -> bool {
-        self.pushed.as_ref().is_some_and(|pushed| {
-            at_us.saturating_sub(pushed.at_us) < QUIET_US
-                && !(heard && request > pushed.through)
-                && (name == crate::second_provider::LOOK_CALL
-                    || (name == pushed.name && skill_of(name, args) == pushed.skill))
-        })
-    }
-}
-
-/// The skill a `use_skill` call names; none for a skill's own tool.
-fn skill_of(name: &str, args: &Value) -> Option<String> {
-    (name == crate::use_skill::NAME)
-        .then(|| args.get("skill").and_then(Value::as_str).map(str::to_owned))
-        .flatten()
-}
 
 /// The body's word on a push, read from `body/hand` as pai-skills reads
 /// it: each push once, by when it began (`since_us`, the body's clock).
@@ -224,90 +88,6 @@ fn new_push(hand: pai_msgs::Hand, age_ms: u64, taken: &mut Option<u64>) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
-    const S: u64 = 1_000_000;
-
-    fn searching() -> SearchPushed {
-        let mut pushed = SearchPushed::default();
-        assert_eq!(pushed.asked(1, 0), None);
-        pushed.looked(1, "look_for", &json!({"place": "desk"}), S);
-        pushed
-    }
-
-    #[test]
-    fn a_push_mid_search_holds_its_looks_in_the_lamps_turns_for_thirty_seconds() {
-        let mut pushed = searching();
-        assert!(pushed.hand(2 * S));
-        let place = json!({"place": "left"});
-        // The look's turn the lamp wrote, and the request asked before.
-        assert!(pushed.holds(2, false, "look_for", &place, 6 * S));
-        assert!(pushed.holds(1, true, "look_for", &place, 6 * S));
-        assert!(pushed.holds(
-            2,
-            false,
-            crate::second_provider::LOOK_CALL,
-            &Value::Null,
-            6 * S
-        ));
-        // Other calls run.
-        assert!(!pushed.holds(2, false, "light_on", &place, 6 * S));
-        // Over after 30 s.
-        assert!(!pushed.holds(2, false, "look_for", &place, 32 * S));
-    }
-
-    #[test]
-    fn the_next_request_is_told_once_and_its_words_may_look_again() {
-        let mut pushed = searching();
-        assert!(pushed.hand(2 * S));
-        assert_eq!(pushed.asked(3, 4 * S), Some(NOTE));
-        assert!(!pushed.holds(3, true, "look_for", &json!({}), 5 * S));
-        assert!(!pushed.holds(4, false, "look_for", &json!({}), 5 * S));
-        assert_eq!(pushed.asked(5, 6 * S), None);
-    }
-
-    #[test]
-    fn a_push_with_no_search_going_on_changes_nothing() {
-        let mut pushed = SearchPushed::default();
-        assert!(!pushed.hand(S));
-        assert!(!pushed.holds(1, false, "look_for", &json!({}), 2 * S));
-        assert_eq!(pushed.asked(2, 3 * S), None);
-        // Words heard after a search end it: a push then is none of its.
-        let mut spoken = searching();
-        assert_eq!(spoken.asked(2, 3 * S), None);
-        assert!(!spoken.hand(4 * S));
-        // Nor a search whose looks are long held out.
-        let mut old = searching();
-        assert!(!old.hand(S + SEARCH_HELD_US));
-    }
-
-    #[test]
-    fn a_search_goes_on_with_its_turns_past_two_minutes() {
-        // Each turn counts as the search's newest.
-        let mut walked = searching();
-        walked.went_on(S + 100 * S);
-        walked.went_on(S + 200 * S);
-        assert!(walked.hand(S + 250 * S));
-        // An older turn taken late never moves it back.
-        let mut late = searching();
-        late.went_on(S + 100 * S);
-        late.went_on(S);
-        assert!(late.hand(S + 200 * S));
-        // With no search, a search's turn begins none.
-        let mut none = SearchPushed::default();
-        none.went_on(S);
-        assert!(!none.hand(2 * S));
-    }
-
-    #[test]
-    fn use_skill_holds_only_the_searchs_own_skill() {
-        let mut pushed = SearchPushed::default();
-        pushed.looked(1, "use_skill", &json!({"skill": "look-for-things"}), S);
-        assert!(pushed.hand(2 * S));
-        let own = json!({"skill": "look-for-things", "choice": "left"});
-        assert!(pushed.holds(2, false, "use_skill", &own, 3 * S));
-        assert!(!pushed.holds(2, false, "use_skill", &json!({"skill": "dance"}), 3 * S));
-    }
 
     #[test]
     fn each_fresh_push_is_taken_once() {
