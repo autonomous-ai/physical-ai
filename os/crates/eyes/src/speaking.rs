@@ -246,14 +246,15 @@ pub const JOINT_HISTORY_MS: u64 = 1_000;
 /// on each loop pass (about every 5 ms, 47 to 70% of a core on lamp-52e6).
 pub const JOINT_READ_EVERY_US: u64 = 40_000;
 
-/// The body's recent `body/joint_states` readings, each its bus stamp and
-/// whether the head moved ([`head_moved`]), filled at most every
+/// The body's recent `body/joint_states` readings, each its bus stamp,
+/// whether the head moved ([`head_moved`]) and where the camera pointed
+/// ([`crate::full_look::aim`]), filled at most every
 /// [`JOINT_READ_EVERY_US`] ([`JointHistory::read_due`]), so a look
 /// judges motion at its frame's capture from the reading nearest it, not
 /// only the newest one (#4558).
 #[derive(Debug, Default)]
 pub struct JointHistory {
-    readings: VecDeque<(u64, bool)>,
+    readings: VecDeque<(u64, bool, Option<[f64; 2]>)>,
     read_at_us: Option<u64>,
 }
 
@@ -282,7 +283,11 @@ impl JointHistory {
             Some(last) if last.0 > at_unix_ms => self.readings.clear(),
             _ => {}
         }
-        self.readings.push_back((at_unix_ms, head_moved(joints)));
+        self.readings.push_back((
+            at_unix_ms,
+            head_moved(joints),
+            crate::full_look::aim(joints),
+        ));
         while self
             .readings
             .front()
@@ -297,12 +302,22 @@ impl JointHistory {
     /// [`crate::full_look::FRESH_MS`] of the capture says nothing of that
     /// frame: `None`, the head's motion unknown.
     pub fn head_moved_at(&self, frame_unix_ms: u64) -> Option<bool> {
+        self.nearest(frame_unix_ms).map(|(moved, _)| moved)
+    }
+
+    /// Where the camera pointed at a frame captured at `frame_unix_ms`, from
+    /// the same reading; `None` when it isn't known.
+    pub fn aim_at(&self, frame_unix_ms: u64) -> Option<[f64; 2]> {
+        self.nearest(frame_unix_ms).and_then(|(_, aim)| aim)
+    }
+
+    fn nearest(&self, frame_unix_ms: u64) -> Option<(bool, Option<[f64; 2]>)> {
         self.readings
             .iter()
-            .map(|(at, moved)| (at.abs_diff(frame_unix_ms), *moved))
+            .map(|(at, moved, aim)| (at.abs_diff(frame_unix_ms), (*moved, *aim)))
             .filter(|(off, _)| *off <= crate::full_look::FRESH_MS)
             .min_by_key(|(off, _)| *off)
-            .map(|(_, moved)| moved)
+            .map(|(_, reading)| reading)
     }
 }
 
@@ -2432,6 +2447,26 @@ mod steady_tests {
         assert_eq!(joints.head_moved_at(frame), Some(true));
         let joints = history(frame, &[(-120, true), (-20, false), (60, true)]);
         assert_eq!(joints.head_moved_at(frame), Some(false));
+    }
+
+    #[test]
+    fn the_reading_nearest_the_capture_says_where_the_camera_pointed() {
+        let frame = 50_000;
+        let mut joints = JointHistory::default();
+        for (off, yaw) in [(-100, 0.1), (20, 0.2), (150, 0.3)] {
+            let mut read = turning(0.0);
+            read.position = vec![yaw, 0.05, 0.02, 0.0, 0.4];
+            joints.push(&read, frame.saturating_add_signed(off), false);
+        }
+        let [yaw, down] = joints.aim_at(frame).unwrap();
+        assert!((yaw - 0.2).abs() < 1e-9 && (down - 0.43).abs() < 1e-9);
+        assert_eq!(joints.aim_at(frame + 1_000), None);
+        // A reading that doesn't place every joint says no aim.
+        let mut read = turning(0.0);
+        read.position.clear();
+        joints.push(&read, frame + 400, false);
+        assert_eq!(joints.aim_at(frame + 400), None);
+        assert_eq!(joints.head_moved_at(frame + 400), Some(false));
     }
 
     #[test]

@@ -87,6 +87,12 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   ([attention-focus.md](attention-focus.md), "Aiming the head").
   `--body-socket`, which units from before it pass, is taken once and
   ignored.
+- A face keeps its passing id by where it is from one picture to the next,
+  with the head's own turn between the two taken out: the eyes read where the
+  camera pointed for each picture from `body/joint_states`, and a turn moves
+  the picture by what the body aims the head with (`head_settle::CAMERA_TURN`).
+  With no reading near one of the two pictures it goes by the picture alone.
+  They read the joints with `PAI_EYES_SPEAKING_STEADY=on`, the product's.
 - No frame is written anywhere other than the camera stream's file ("The
   camera stream" below), kept between looks or sent anywhere, but for one:
   with `PAI_EYES_NPU=shadow` or `on`, each
