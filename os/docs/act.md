@@ -166,7 +166,11 @@ light and a paired computer's moves go as before.
   again under that id, so the ring keeps one ask and cuts nothing: a reflex
   keeping its light or its look while its reason holds.
 - **The light** takes every request, since the ring keeps the newest of each
-  asker by claim. Its `args` may carry `pattern` and `fade_ms`, as
+  asker by claim. Every light goes to the ring as `pai-act`, but the mood's (`from:
+  expression`): that is `expression-<cause>`, so a feeling renewed twice a second
+  ends no light the stream asked. `dim` and `lift` never go from it, a stop leaves
+  it, and a feeling's end is told to nobody (`cause: feeling`). Its `args` may carry
+  `pattern` and `fade_ms`, as
   `light/request` takes them, and `lasts_ms` for the claim's length, at most
   10 s.
 - **While a paired computer holds the head** (`body/lease` says `held`, or
