@@ -272,6 +272,7 @@ before it with what came of it, and its output, the record, both sent back to ea
 ```
 At 16:55 on Thursday, 14 moments alike: nothing new.
 At 16:57 on Thursday:
+  - they said: "Look at this cake."
   - you said: "Do you have a recipe for that?"
 At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
   - they said to you: "I need to focus."
@@ -281,10 +282,17 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 - **A step to which nothing new had come, and which does what the entry before did, is that entry going on**
   (`Conversation::keep`): one entry stands for them all, with their count, the first and last time and the
   newest record. Doing the same is the same actions, by kind and words, as the model wrote them; none is the
-  same as none. A picture alone, a sound with no words, and the same act ending the same way again are
-  nothing new. So 300 quiet steps around an arrival are three entries.
-- **Another act, or anything new, begins an entry.** What the lamp did comes back once, with its result, in
-  the entry after it.
+  same as none. A picture alone and a sound with no words are nothing new. So 300 quiet steps around an
+  arrival are three entries.
+- **What its own acts came to is the end of those acts, and no news** (`Happening::is_news`): the lamp's own
+  words, and how an ask of its own ended. They used to count as news, so a lamp that repeated its question
+  made two entries for each repeat, and its history was that question again and again (core-loop-m2's count,
+  #12831 c8031143203). The voice tells what a step asks to say as a line of the skill `mind`, and that is the
+  lamp's own (`Said::told`); words another skill or a computer had it say are news. `went_on` in `learn/notes`
+  is no news either: it says that nobody did any of what is watched for.
+- **An act is told once, with all it came to,** as are words it said again, when nothing else happened between:
+  `your act: talk ask about the recipe (did, your ask; dropped, busy, your ask, 3 times in a row)`.
+- **Another act, or anything new, begins an entry.** What the lamp did is in the entry it ended in.
 - **Why:** kept one a step, the history was forty copies of one moment, and the model copied them: on a lamp
   488 of 624 steps heard, noticed and thought word for word what the step before had, and after "I need to
   focus" it asked the same question for 48 s (#12831 c8028512954).

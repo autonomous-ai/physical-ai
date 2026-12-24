@@ -702,6 +702,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
             at_us: 4_050_000,
             text: "How was your trip?".into(),
             cut: false,
+            own: true,
         }],
         did: vec![
             asked("dropped, on_a_call, your ask"),
@@ -750,6 +751,74 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
     let last = model.asked().last().unwrap().clone();
     assert_eq!(last.messages.len(), 2 + 2 * history.len());
     assert!(!last.words.contains("What has happened"), "{}", last.words);
+}
+
+/// A lamp that says its question again and again, with nobody saying anything, is one entry, and the
+/// question is in it once with all it came to: its own words and the end of its own ask are no news
+/// (BUILD THIS on #12831; core-loop-m2's count, c8031143203). Somebody's word is, and so are words a
+/// skill had it say.
+#[tokio::test]
+async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
+    use crate::stream::{Did, Learned, Said};
+    let asks = "seeing: a desk\nthought: the recipe\nactions:\n- talk: ask about the recipe\n";
+    let model = Scripted::new((0..12).map(|_| Turn::says(&[asks])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), worded(1_000_000, "I need to focus"));
+    // As the voice tells it (`say.rs`, `spoken_line`): what a step asks to say is a skill's line, by the
+    // name `pai-mind` asks under.
+    let came = |at_us: u64, step: u64, app: &str| {
+        let line = json!({"text": "What was that recipe?", "by": "skill", "source": "exact",
+            "app": app, "cut": false});
+        let went = if step.is_multiple_of(2) {
+            "dropped, busy, your ask"
+        } else {
+            "did, your ask"
+        };
+        Fresh {
+            said: vec![Said::told(&serde_json::from_value(line).unwrap(), at_us)],
+            // Ten seconds after it, nobody had done anything about it.
+            learned: vec![Learned {
+                at_us: at_us + 2,
+                after: "d-9-s1".into(),
+                what: "went_on".into(),
+                within_ms: 10_000,
+            }],
+            did: vec![Did {
+                at_us: at_us + 1,
+                ask: format!("{step}-0"),
+                what: "talk".into(),
+                went: went.into(),
+            }],
+            ..Fresh::default()
+        }
+    };
+    for step in 1..=5 {
+        let at = (step + 1) * 1_000_000;
+        until_said(&mut stream, at, &awake()).await;
+        stream.poll(at + 10, &awake(), came(at + 10, step, "mind"));
+    }
+    until_said(&mut stream, 7_000_000, &awake()).await;
+    let words = |stream: &Stream| -> Vec<String> {
+        stream
+            .history()
+            .into_iter()
+            .map(|(words, _)| words)
+            .collect()
+    };
+    let first = "At 09:32 on Tuesday, 6 moments alike:\n  - they said: \"I need to focus\"\n  \
+        - you said: \"What was that recipe?\" (4 times in a row)\n  - your act: talk ask about the \
+        recipe (did, your ask, 2 times in a row; dropped, busy, your ask, 2 times in a row)\n  \
+        - they: went on, 10.0 s after one of your acts (4 times in a row)";
+    assert_eq!(words(&stream), [first]);
+    // Somebody's word is news, and what a skill had it say too: each is an entry of its own.
+    stream.poll(7_500_000, &awake(), worded(7_500_000, "not now"));
+    until_said(&mut stream, 8_000_000, &awake()).await;
+    until_said(&mut stream, 9_000_000, &awake()).await;
+    assert_eq!(words(&stream).len(), 2, "{:?}", words(&stream));
+    stream.poll(9_000_010, &awake(), came(9_000_010, 99, "kitchen"));
+    until_said(&mut stream, 10_000_000, &awake()).await;
+    until_said(&mut stream, 11_000_000, &awake()).await;
+    assert_eq!(words(&stream).len(), 3, "{:?}", words(&stream));
 }
 
 /// Memory's pages that come later go into the opening in place: the history stays.
@@ -933,6 +1002,7 @@ async fn the_page_of_the_day_ends_neither_who_spoke_last_nor_what_is_withheld() 
             at_us: 1,
             text: "I'm here with you".into(),
             cut: false,
+            own: true,
         }],
         ..Fresh::default()
     };
@@ -1931,6 +2001,7 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
         at_us,
         text: text.into(),
         cut,
+        own: true,
     };
     // Said two minutes and a minute ago, the newest cut short; the first step tells both.
     let both = Fresh {
@@ -2089,6 +2160,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
             at_us: 4_000_000,
             text: "Is it nearly done?".into(),
             cut: false,
+            own: true,
         }],
         ..Fresh::default()
     };
@@ -2124,8 +2196,8 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     let words = told(12_000_000, &awake(), verdict("l-2", None, true)).await;
     assert!(
         words.contains(
-            "At 09:32 on Tuesday:\n  - they said to you: \"a long 'day'\"\n\
-             At 09:32 on Tuesday:\n  - you said: \"Is it nearly done?\"\n\
+            "At 09:32 on Tuesday, 2 moments alike:\n  - they said to you: \"a long 'day'\"\n  \
+             - you said: \"Is it nearly done?\"\n\
              At 09:32 on Tuesday, 3 moments alike:\n  - heard in the room: \"pass the salt\"\n"
         ),
         "{words}"
@@ -2230,6 +2302,7 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
             at_us: 15_000_000,
             text: "Hi!".into(),
             cut: false,
+            own: true,
         }],
         ..Fresh::default()
     };
@@ -3070,6 +3143,7 @@ async fn the_lamp_is_told_it_spoke_last() {
             at_us,
             text: "Is it nearly done?".into(),
             cut: false,
+            own: true,
         }],
         ..Fresh::default()
     };
@@ -4022,6 +4096,7 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
             at_us: 11_000_000,
             text: "I'm here with you".into(),
             cut: false,
+            own: true,
         }],
         ..Fresh::default()
     };
