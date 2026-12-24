@@ -1722,6 +1722,32 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
     return r
 
 
+def forget_test():
+    line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
+    def ask_of(at_s, *said):
+        return {"scene_us": int(at_s * S), "body": {"messages": [{"role": "user", "content": text} for text in said]}}
+    def run(talk_after=(after,), stream_after=("a moment",), knew=("the picnic is on Friday",), told=True, record="a row\n"):
+        r = Recording().world(4.0).add(14.0, "voice/heard", {"text": "Hey Lamp, the picnic is on Friday"})
+        r.add(28.0, "voice/heard", {"text": line})
+        if told:
+            r.add(29.0, "memory/forgot_one", {}, source="memory")
+        r.add(46.0, "voice/heard", {"text": after})
+        with tempfile.TemporaryDirectory() as root:
+            if record is not None:
+                with open(os.path.join(root, "day.0000000001.jsonl"), "w") as out:
+                    out.write(record)
+            r.files = {"asked.jsonl": stream_asked([ask_of(14.1, *knew), ask_of(28.1, line), ask_of(29.5, line, "ok"), ask_of(46.1, *talk_after)]),
+                       "thought.jsonl": stream_asked([ask_of(20.0, *knew), ask_of(29.4, *knew), ask_of(31.0, *stream_after)])}
+            return r.world(62.0).run("seam-forget", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl", "--record", root)
+    expect("seam-forget: both models and the record let go, passes", run(), 0, "PASS record-lets-go")
+    expect("seam-forget: the talker still told of it fails", run(talk_after=("You: The picnic is gone.", after)), 1, "FAIL talker-lets-go")
+    expect("seam-forget: the stream still told of it fails", run(stream_after=("you said: the picnic is gone",)), 1, "FAIL stream-lets-go")
+    expect("seam-forget: the record still has it fails", run(record='{"text": "a picnic"}\n'), 1, "FAIL record-lets-go")
+    expect("seam-forget: no record fails", run(record=None), 1, "FAIL record-there")
+    expect("seam-forget: never told as forgotten fails", run(told=False), 1, "FAIL forgot-told")
+    expect("seam-forget: nobody knew of it, no case", run(knew=("a moment",)), 1, "FAIL case-talker-knew")
+
+
 def record_scene():
     """The stream's step 40 wants a nod; he asks the time and the talker answers with one call; and the bus shows it all."""
     r = Recording().world(4.0)
@@ -1902,6 +1928,7 @@ def main():
     nobody_test()
     stand_test()
     record_test()
+    forget_test()
     learned_test()
     note_test()
     first_minute_test()

@@ -40,7 +40,7 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget",
            "seam-one-judge", "seam-stand-fold",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
@@ -3007,6 +3007,44 @@ def scene_seam_nobody_told(messages, report, args, requests):
     report.check(any(least - 60 <= a <= longest + AGE_OFF_S for a in ages), "told-nobody-since",
                  f"the talker is told nobody has been there for {ages} s; it was {least:.0f} to {longest:.0f} s" if ages
                  else "the talker is never told in words that nobody is there, or since when")
+
+
+def scene_seam_forget(messages, report, args, requests):
+    """"Forget about X" (contracts 0.108, 0.124): after it neither model is told of X again, by his lines or the lamp's own,
+    and the day's record has nothing of it. The words are looked for and never printed."""
+    word = "picnic"
+    asked = [m for m in heard_lines(messages) if f"forget about the {word}" in m.payload["text"].lower()]
+    if not need(report, asked, "the-line", "he asked for the forget"):
+        return
+    line = asked[0]
+    has = lambda request: any(word in t for t in texts(request))
+    stream = [r for r in args.thought_requests or [] if r.get("scene_us") is not None]
+    talk = [r for r in requests or [] if r.get("scene_us") is not None]
+    for name, asks in (("talker", talk), ("stream", stream)):
+        held = [r for r in asks if r["scene_us"] < line.at_us and has(r)]
+        if not report.check(bool(held), f"case-{name}-knew", f"the {name}'s model was told of it {len(held)} time(s) before"):
+            return
+    told = [m for m in on(messages, "memory/forgot_one") if m.at_us >= line.at_us]
+    if not need(report, told, "forgot-told", "`memory/forgot_one` after his line"):
+        return
+    # An ask made as the forget was told may have been on its way.
+    since = told[0].at_us + 1_000_000
+    later = [r for r in talk if r["scene_us"] > since and any("what did i tell you" in t for t in texts(r))]
+    if report.check(bool(later), "talker-asked", f"the talker's model was asked on his next line {len(later)} time(s)"):
+        bad = [r for r in later if has(r)]
+        report.check(not bad, "talker-lets-go", f"{len(bad)} of {len(later)} ask(s) of the talker after the forget still have it"
+                     if bad else "the talker is told nothing of it after the forget")
+    later = [r for r in stream if r["scene_us"] > since]
+    if report.check(bool(later), "stream-went-on", f"{len(later)} ask(s) of the stream after the forget"):
+        bad = [r for r in later if has(r)]
+        report.check(not bad, "stream-lets-go", f"{len(bad)} of {len(later)} asks of the stream after the forget still have it, the last "
+                     f"{(bad[-1]['scene_us'] - told[0].at_us) / 1e6:.0f} s after" if bad else "the stream is told nothing of it after the forget")
+    files = sorted(glob.glob(os.path.join(args.record or "", "day.*.jsonl"))) if args.record else []
+    lines = [text for path in files for text in open(path, errors="replace")]
+    if report.check(bool(lines), "record-there", f"{len(lines)} lines in the day's record"):
+        bad = sum(word in text.lower() for text in lines)
+        report.check(not bad, "record-lets-go", f"{bad} of {len(lines)} lines of the record still have it" if bad
+                     else "the day's record has nothing of it")
 
 
 def scene_seam_stand_fold(messages, report, args, requests):
