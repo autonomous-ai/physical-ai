@@ -136,10 +136,15 @@ light and a paired computer's moves go as before.
   weighs no rank. Attention's turn to a caller says nothing of it and cuts by
   its claim. Nor does a move asked while one plays that a sender asked of the
   body itself, as the skills still do: their claims rank the two.
-- **Behind another person's ask it waits its turn** (`waits`). Several go in
-  the order they came, each when its device is free, and before the lamp's own
-  next idea. No `gate/hold` holds it (contract 0.9): only a stop ends it, or a
-  computer taking the head (`leased`). Moves asked for under one `cause` are one
+- **A person's newer move takes the older one's place at once** (0.161), as
+  people change their minds: one asked in another line cuts the move that plays,
+  and what still waited of the older line is told `withdrawn`. A step of a skill
+  still running doesn't take the head back.
+- **Moves of one line wait their turn** (`waits`), and so does an answer behind
+  another. They go in the order they came, each when its device is free, and
+  before the lamp's own next idea. No `gate/hold` holds it (contract 0.9), nor a
+  computer that has the head: only a stop ends it, or a newer line. Moves asked
+  for under one `cause` are one
   plan, so one that fails or is cut ends those after it. This
   is the first step of "One turn-giver, and it queues" in
   `brain-v3-contract.md`.
@@ -158,7 +163,8 @@ light and a paired computer's moves go as before.
   `suspended` while someone talks to the lamp: the computer ranks above
   speaking), every
   move of the lamp's own minds is passed over as `leased`, turning to someone
-  too. Only a stop, on its own path, goes through.
+  too. What a person asks for goes, as their app's does, and so does a stop, on
+  its own path.
 - **Turning to someone takes the head** (rank 3, the PM's 14:50 on #12464).
   `pai-attention` asks for its turn on `act/request` (`from: attention`,
   `kind: body`, `what: look`, `args.why`: `called`, `arrived` or `speaking`,
