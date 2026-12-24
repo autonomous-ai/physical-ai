@@ -3139,12 +3139,6 @@ impl Attention {
         self.judges_by_day() && !self.night
     }
 
-    /// Whether the rule reads the eyes for every request, whatever the
-    /// room: it does when it plays only for a lamp spoken to.
-    pub fn speaks_when_spoken_to(&self) -> bool {
-        self.spoken_to
-    }
-
     /// The lamp's own turn `request` began to be heard at `at_us`: its first
     /// sound was handed on to be played. Only then is it news someone can
     /// reply to (#918, the reviewer at 05:11 and 06:17): an own turn that
@@ -3359,7 +3353,8 @@ impl Attention {
     /// heard surely or not and how surely, the text heard so far, whether it
     /// was close, and whether it was said to the lamp from close to it. Its window begins where the first part's did.
     /// Anything else is as for [`Self::began_at`].
-    pub fn continued_at(&mut self, request: u64, session: u64, now_us: u64) {
+    #[cfg(test)]
+    fn continued_at(&mut self, request: u64, session: u64, now_us: u64) {
         self.continued_at_led(request, session, now_us, 0);
     }
 
@@ -3624,7 +3619,8 @@ impl Attention {
     }
 
     /// Short sounds let through are checked (`--sounds-checked`, #800).
-    pub fn check_sounds(&mut self, on: bool) {
+    #[cfg(test)]
+    pub(crate) fn check_sounds(&mut self, on: bool) {
         self.sounds_checked = on;
     }
 
@@ -4168,7 +4164,8 @@ impl Attention {
     }
 
     /// The request in hand, for the journal.
-    pub fn in_hand_request(&self) -> u64 {
+    #[cfg(test)]
+    fn in_hand_request(&self) -> u64 {
         self.request
     }
 

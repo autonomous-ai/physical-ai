@@ -82,61 +82,6 @@ pub fn note_for(owner: Option<&str>, names: &[String]) -> Option<String> {
     (!names.is_empty()).then(|| note(names))
 }
 
-/// What the Live route is told when everything it was told of in this
-/// session has since been unlinked (Jarvis's P3 on #5598), and where the
-/// ones the lamp can link are, in `CANT_LINK`'s words (#5867), which never
-/// say every service can be linked (Thirteen's P2 on #7013).
-pub const UNLINKED_NOTE: &str = "(For you to know, not to answer: nothing is linked to you in the app's Linked accounts now. The services you were told of earlier in this conversation are no longer linked. The services it can link are in the app: open this lamp, then Settings, then Linked accounts.)";
-
-/// What the Live route told of what is linked: once a session for each
-/// set of names, so a session is told again only when a link is made or
-/// removed, or in a fresh session.
-#[derive(Debug, Default)]
-pub struct LiveTold {
-    told: Option<(u64, Vec<String>)>,
-}
-
-impl LiveTold {
-    /// The note due beside a line of `session` whose owner is `owner`, with
-    /// `names` linked ([`note_for`]): none when this session was told these
-    /// names already, and none outside the private room (`private_room`,
-    /// `crate::person::private_room`): a Live session keeps what it was
-    /// told, so a guest later in it would hear the names (Jarvis's P2 on
-    /// #5598). Everything told in this session since unlinked:
-    /// [`UNLINKED_NOTE`], once.
-    pub fn due(
-        &self,
-        session: u64,
-        owner: Option<&str>,
-        names: &[String],
-        private_room: bool,
-    ) -> Option<String> {
-        if !private_room {
-            return None;
-        }
-        let said = self
-            .told
-            .as_ref()
-            .filter(|(told, _)| *told == session)
-            .map(|(_, said)| said.as_slice());
-        if said == Some(names) {
-            return None;
-        }
-        if names.is_empty() {
-            owner?;
-            return said
-                .is_some_and(|said| !said.is_empty())
-                .then(|| UNLINKED_NOTE.to_owned());
-        }
-        note_for(owner, names)
-    }
-
-    /// `names` told in `session`.
-    pub fn told(&mut self, session: u64, names: Vec<String>) {
-        self.told = Some((session, names));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,62 +102,6 @@ mod tests {
         assert!(told.contains("never say it is the app's job"), "{told}");
         assert_eq!(note_for(None, &linked), None);
         assert_eq!(note_for(Some("owner"), &[]), None);
-    }
-
-    /// #5523 on the Live route: the owner's line is told once a session; a
-    /// link made since, or a fresh session, is told again; another's line
-    /// never is.
-    #[test]
-    fn services_told_the_live_route_once_a_session_for_each_set_of_names() {
-        let mut live = LiveTold::default();
-        let notion = names(&["Notion"]);
-        assert_eq!(live.due(1, None, &notion, true), None);
-        let told = live
-            .due(1, Some("owner"), &notion, true)
-            .expect("the owner's line is told");
-        assert_eq!(told, note(&notion));
-        live.told(1, notion.clone());
-        assert_eq!(live.due(1, Some("owner"), &notion, true), None);
-        let both = names(&["Notion", "Gmail"]);
-        assert_eq!(live.due(1, Some("owner"), &both, true), Some(note(&both)));
-        assert_eq!(
-            live.due(2, Some("owner"), &notion, true),
-            Some(note(&notion))
-        );
-        assert_eq!(live.due(2, Some("owner"), &[], true), None);
-    }
-
-    /// Jarvis's P2 on #5598: a Live session keeps what it was told, so a
-    /// guest later in it could hear the names. Only the private room, where
-    /// every line is the owner's (the PM's ruling (a) on #5523), tells the
-    /// Live route; with it off, the Live route is told nothing.
-    #[test]
-    fn the_live_route_is_told_only_in_the_private_room() {
-        let live = LiveTold::default();
-        let notion = names(&["Notion"]);
-        assert_eq!(live.due(1, Some("owner"), &notion, false), None);
-        assert_eq!(
-            live.due(1, Some("owner"), &notion, true),
-            Some(note(&notion))
-        );
-    }
-
-    /// Jarvis's P3 on #5598: once everything told in a session is unlinked,
-    /// the session is told so once, not left with the old names; a session
-    /// told nothing is told nothing.
-    #[test]
-    fn a_live_session_is_told_once_when_everything_is_unlinked() {
-        let mut live = LiveTold::default();
-        assert_eq!(live.due(1, Some("owner"), &[], true), None);
-        live.told(1, names(&["Notion"]));
-        assert_eq!(
-            live.due(1, Some("owner"), &[], true),
-            Some(UNLINKED_NOTE.to_owned())
-        );
-        assert_eq!(live.due(1, None, &[], true), None);
-        live.told(1, Vec::new());
-        assert_eq!(live.due(1, Some("owner"), &[], true), None);
-        assert_eq!(live.due(2, Some("owner"), &[], true), None);
     }
 
     /// #5867: asked of a service not in the list, the model never calls
@@ -247,14 +136,8 @@ mod tests {
             )),
             "{told}"
         );
-        assert!(
-            UNLINKED_NOTE.ends_with(&format!("{cant_link})")),
-            "{UNLINKED_NOTE}"
-        );
-        for told in [told.as_str(), UNLINKED_NOTE] {
-            assert!(told.starts_with("(For you to know, not to answer: "));
-            assert!(!told.contains("Connectors"), "{told}");
-        }
+        assert!(told.starts_with("(For you to know, not to answer: "));
+        assert!(!told.contains("Connectors"), "{told}");
     }
 
     /// Thirteen's P2 on #7013: a service outside the lamp's catalogue, such
