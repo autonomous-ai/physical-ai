@@ -494,6 +494,8 @@ def sample(sid, dt):
     s = full_state(sid) if trace else state(sid); now = time.time()
     if s is None:
         events["missed reads"] += 1
+        if (FULL or ALL) and now - last_read[sid] > 0.5 and any(now - at < 1.5 for i, (_, at) in supply.items() if i != sid):   # a silent read takes 0.2 s
+            power_cut(sid, "silent for half a second while the others answer")
         if now - last_read[sid] >= READ_LOST and not fatal[0]:
             fatal[0] = f"servo {sid}: no read for {READ_LOST:g} s"
         return None
@@ -594,12 +596,54 @@ def rest_check():
         fatal[0] = f"no clean temperature for {REST_LOST / 60:g} min from servo {stale[0]}"
 
 
+def fold_after_cut():
+    """The arm down after a servo lost its 12 V. Nothing moves until all five have power, and all stop where they are when
+    one loses it again: on lamp-a024, 24 Dec 21:27, the elbow was deaf for 5.7 s, missed its goal, and the shoulder folded
+    alone and laid the head on the desk. False when it is not down: whoever has power holds, so the arm stays as it is."""
+    def still(speed=300):
+        for sid in FOLD:
+            q = state(sid)
+            if q:
+                goal(sid, q[0], speed)
+    for _ in range(6):
+        still(); good, end = 0, time.time() + 20.0
+        while good < 10 and time.time() < end:
+            good = good + 1 if all(q is not None and q[2] > CUT_REST for q in [state(sid) for sid in FOLD]) else 0
+            time.sleep(0.05)
+        if good < 10:
+            say("no power for 20 s at " + ", ".join(f"servo {sid}" for sid in FOLD if (state(sid) or (0, 0, 0))[2] <= CUT_REST)); return False
+        still(); time.sleep(0.3)      # the limp ones hold again, where they are
+        way = {sid: abs((state(sid) or (FOLD[sid],))[0] - FOLD[sid]) for sid in FOLD}; far = max(max(way.values()), 1)
+        for sid in FOLD:              # all arrive together, so the shoulder is never down before the elbow
+            goal(sid, FOLD[sid], max(60, int(200 * way[sid] / far)))
+        gone, end = {}, time.time() + 25.0
+        while time.time() < end:
+            home = True
+            for sid in FOLD:
+                q = state(sid)
+                if q is None:
+                    gone.setdefault(sid, time.time()); home = False
+                elif q[2] < CUT_VOLT:
+                    gone[sid] = 0.0
+                else:
+                    gone.pop(sid, None); home = home and abs(q[0] - FOLD[sid]) <= NEAR[sid]
+            if any(time.time() - at > 0.12 for at in gone.values()):
+                still(); say(f"power lost again on the way down: {sorted(gone)}; all stand still"); break
+            if home:
+                return True
+    return False
+
+
 def fold_and_release(reason):
     say(f"STOP: {reason}; folding slowly")
-    if time.time() - cut_at[0] < 5.0:   # a servo back from a power cut was deaf for up to 1.1 s: a goal sent then is lost
-        time.sleep(1.5); end = time.time() + 3.0
-        while time.time() < end and any(read(sid, 56, 2) is None for sid in FOLD):
-            time.sleep(0.1)
+    if time.time() - cut_at[0] < 5.0 or any(state(sid) is None and state(sid) is None for sid in FOLD):
+        if fold_after_cut():
+            for sid in range(1, 6):
+                torque(sid, 0)
+            say("folded; torque off on all five")
+        else:
+            say("NOT folded: torque left on so the arm does not drop")
+        return
     for sid in FOLD:
         goal(sid, FOLD[sid], 300)
     fatal[0], why = None, fatal[0]  # let watch run while the arm folds
@@ -703,6 +747,8 @@ def swing(at):
     """Base yaw +-YAW_SWING, then wrist roll +-ROLL_SWING, back to where they stood; with
     SERVO_STRESS_FULL those servos, and the head's nod, over their whole range."""
     def to(sid, g):
+        if fatal[0]:
+            return
         goal(sid, g)
         if not watch({sid: g}, MOVE_TIMEOUT) and sid in FULL and not fatal[0]:
             fatal[0] = f"servo {sid}: stopped at {last_pos.get(sid)} on its way to {g} on a full-range swing"
@@ -800,6 +846,8 @@ while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
     if ALL:
         low = V2_STANDS[0]
         for pose, name in ((low, "lower"), (None, "all"), (low, "lower")):
+            if fatal[0]:
+                break
             phase[0] = name
             if pose is None:
                 all_at_once(min(ALL_SECS, max(5.0, t0 + MOVE_MIN * 60 - time.time())))
@@ -809,6 +857,8 @@ while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
                 watch(pose, MOVE_TIMEOUT)
     elif BODY_V2:
         for pose in V2_STANDS:
+            if fatal[0]:
+                break
             phase[0] = "lower" if pose is V2_STANDS[0] else "high"
             for sid in FOLD:
                 goal(sid, pose[sid])
@@ -819,6 +869,8 @@ while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
             goal(sid, STAND[sid])
         watch(STAND, MOVE_TIMEOUT); hold(STAND, HOLD)
         swing(STAND)
+    if fatal[0]:   # nothing more is sent: fold_and_release brings the arm down (24 Dec: the shoulder folded without its elbow)
+        break
     phase[0] = "fold"
     for sid in FOLD:
         goal(sid, FOLD[sid])
@@ -869,9 +921,10 @@ if BODY_V2 and folded and not fatal[0] and MINUTES > MOVE_MIN:
             say(f"hold {int((time.time() - h0) / 60)} min: peak load {peak_load} standing temp (lowest of 5) "
                 f"{hold_peak} min supply {vmin[0]} V; {events}; SoC {soc_temp()} C CPU {soak.state}")
     held = time.time() - h0; phase[0] = "fold"
-    for sid in FOLD:
-        goal(sid, FOLD[sid])
-    folded = watch(FOLD, MOVE_TIMEOUT)
+    if not fatal[0]:
+        for sid in FOLD:
+            goal(sid, FOLD[sid])
+        folded = watch(FOLD, MOVE_TIMEOUT)
     if folded and not fatal[0]:
         hold(FOLD, 1.0); rest_check()  # the shoulder's heat after the hold, read clean
 elif BODY_V2 and MINUTES > MOVE_MIN and not fatal[0]:
