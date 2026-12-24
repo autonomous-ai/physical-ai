@@ -1654,6 +1654,12 @@ fn a_move_may_be_sent_whole() {
         serde_json::from_value(json!({"id": "move-4", "claim": claim(), "move": "nod"})).unwrap();
     assert_eq!(named.drawn, None);
     assert!(!serde_json::to_string(&named).unwrap().contains("drawn"));
+    assert_eq!(named.asked_at_us, None);
+    assert!(
+        !serde_json::to_string(&named)
+            .unwrap()
+            .contains("asked_at_us")
+    );
     // A curious move at the asker's level (piece Q): 1 to 5, or none.
     assert_eq!(named.level, None);
     assert!(!serde_json::to_string(&named).unwrap().contains("level"));

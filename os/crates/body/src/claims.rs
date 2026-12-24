@@ -129,6 +129,16 @@ impl Active {
     }
 }
 
+/// Whether `source`'s move was asked before the person's stop at `stopped_at_us`: it was on its way
+/// as the stop came, so it isn't played after it. One that doesn't say when it was asked is as it was.
+pub fn asked_before(source: Source, stopped_at_us: Option<u64>) -> bool {
+    source
+        .claim
+        .and_then(|tag| tag.asked_at_us)
+        .zip(stopped_at_us)
+        .is_some_and(|(asked, stopped)| asked < stopped)
+}
+
 type Owner = (Priority, Option<Source>);
 /// Socket priorities are self-reported. They carry no authority to
 /// claim a conversation, safety or person over a service request.
@@ -200,12 +210,14 @@ fn admitted(
     }
     let mut source = Source::new(&c.source).ok_or(REFUSED)?;
     let clip = match &ask.drawn {
-        // A skill's own move. The mind asks by name only.
-        Some(drawn) if unit == Some("pai-skills.service") => played(&ask.r#move, drawn, sent)
-            .map_err(|why| {
+        // A skill's own move, from the skill or passed on by `pai-act`. The
+        // mind asks by name only.
+        Some(drawn) if matches!(unit, Some("pai-skills.service" | "pai-act.service")) => {
+            played(&ask.r#move, drawn, sent).map_err(|why| {
                 eprintln!("pai-body: {}: {why}", moves::REFUSED);
                 UNPLAYABLE
-            })?,
+            })?
+        }
         Some(_) => return Err(REFUSED),
         None => clips::look(&ask.r#move, ask.level)
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
@@ -223,6 +235,7 @@ fn admitted(
     source.claim = Some(MoveTag {
         ticket,
         until_us: c.until_us,
+        asked_at_us: ask.asked_at_us,
     });
     Ok((clip, c.priority, source))
 }
@@ -1080,6 +1093,7 @@ mod person_tests {
         source.claim = Some(MoveTag {
             ticket,
             until_us: 1,
+            asked_at_us: None,
         });
         Some(source)
     }
