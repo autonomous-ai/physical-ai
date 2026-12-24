@@ -32,6 +32,7 @@ use crate::{
     hermes_install::{self, Carried},
     openclaw_install,
     quiet::{BETWEEN_TURNS, Heard, Quiet},
+    records::Flocked,
     world::{BusEars, Ears, Systemctl, Systemd},
 };
 use rustix::fs::{FlockOperation, Mode, OFlags};
@@ -51,7 +52,10 @@ use std::{
 /// The installer holds this exclusively from before stopping OpenClaw until
 /// the chosen gateway has started or recovery has finished. The watcher holds
 /// a shared lock from before requesting a freeze until after thaw or stop.
-pub(crate) fn openclaw_handoff_lock(records: &Path, operation: FlockOperation) -> io::Result<File> {
+pub(crate) fn openclaw_handoff_lock(
+    records: &Path,
+    operation: FlockOperation,
+) -> io::Result<Flocked> {
     let file = File::from(rustix::fs::open(
         records.join("openclaw-handoff.lock"),
         OFlags::RDWR | OFlags::CREATE | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
@@ -68,7 +72,7 @@ pub(crate) fn openclaw_handoff_lock(records: &Path, operation: FlockOperation) -
         ));
     }
     rustix::io::retry_on_intr(|| rustix::fs::flock(&file, operation))?;
-    Ok(file)
+    Ok(Flocked::held(file))
 }
 
 /// How long the voice has rested, nobody heard, before a frozen install
@@ -365,7 +369,7 @@ pub struct Watcher {
 #[derive(Default)]
 struct WatchedInstall {
     watch: Watch,
-    pause: Option<File>,
+    pause: Option<Flocked>,
     thaw_owed: bool,
 }
 
