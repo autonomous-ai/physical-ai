@@ -75,7 +75,9 @@ A line is called, in this order:
    "in Hanoi"). A stop ends that carry.
 3. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
-   Lamp." was heard 1.93 s in on 26 Nov). Or the line's words open with
+   Lamp." was heard 1.93 s in on 26 Nov). One name opens one line: one said
+   in the line before is that line's, and one begun after a line is over is
+   not in it. Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
    the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
    more in the same place, and words that open with "hey", "hi" or "hello" and
