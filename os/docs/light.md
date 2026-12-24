@@ -128,8 +128,9 @@ carry one, a new one for each step. One without is told nothing here.
 
 - **It draws.** The faces of a turn, the mute light, the slide's light and the
   sleeping face are the voice's, and none of them waits for `pai-light`.
-- **It says what was drawn:** `light/state`, `light/drawn` and
-  `light/reached`. Only the program that draws knows a light was shown.
+- **It says what was drawn,** on `light/drawn` and `light/reached`: only the
+  program that draws knows a light was shown. `light/state` stays on the
+  person's own light, whatever is shown over it for a while.
 - **It keeps the person's light on disk** (`/var/lib/pai/light/person.json`).
   That folder is root's and holds the mute light's look too.
 - **It takes `light/show` from `pai-light.service` alone.** The kernel names

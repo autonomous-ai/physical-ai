@@ -30036,6 +30036,70 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
     }
 }
 
+/// A hand on the head leaves the conversation's and a person's gestures to play
+/// on, so a stop said while the head is held, or in the step it is taken, has
+/// to end them itself: all but safety's. A hand alone is as it was.
+#[test]
+fn a_persons_stop_ends_what_plays_with_a_hand_on_the_head() {
+    let secs = Duration::from_secs;
+    let earlier = Duration::from_millis(8_500);
+    // The ranks a hand leaves alone come first: those are the ones a lost stop let play on.
+    for by in PRIORITIES.into_iter().rev() {
+        for (hand_from, stops) in [(secs(9), true), (earlier, true), (secs(9), false)] {
+            let (mut lamp, mut clock) = folded(secs(14));
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            let limits = Limits {
+                arbitration: true,
+                ..gesture_limits()
+            };
+            let time = clock.time.clone();
+            let (mut stretched, mut stopped) = (false, false);
+            let mut fates = Vec::new();
+            let report = run_arbitrated(
+                &mut lamp,
+                &mut clock,
+                limits,
+                Some(HOME),
+                Some(standing(100, 60)),
+                None,
+                || Some((Mood::Speaking, 60)),
+                move || {
+                    let now = time.get();
+                    let stretch = !stretched && now >= secs(8);
+                    stretched |= stretch;
+                    let stop = stops && !stopped && now >= secs(9);
+                    stopped |= stop;
+                    let asked = Asked {
+                        gesture: stretch.then_some(&crate::clips::STRETCHING),
+                        held_by_test: now >= hand_from && now < secs(10),
+                        stopped: stop,
+                        ..Asked::default()
+                    };
+                    (asked, by)
+                },
+                |glimpse| fates.extend(glimpse.gesture_fates),
+            );
+            let case = format!("{by:?}, a hand from {hand_from:?}, a stop {stops}: {fates:?}");
+            assert_eq!(report.stop, Stop::Cancelled, "{case}");
+            assert!(fates.contains(&("stretching", "taken: it plays")), "{case}");
+            // A hand ends only what nobody asked for, and at once.
+            let hand_ends = by <= Priority::Skill && !(stops && hand_from == secs(9));
+            let stop_ends = stops && by != Priority::Safety && !hand_ends;
+            assert_eq!(
+                fates.contains(&("stretching", crate::moves::ENDED_BY_HAND)),
+                hand_ends,
+                "{case}"
+            );
+            assert_eq!(
+                fates.contains(&("stretching", crate::body::STOPPED)),
+                stop_ends,
+                "{case}"
+            );
+        }
+    }
+}
+
 /// Who may ask, by rank and by whether it is a program, and whether the gate
 /// holds their moves: the lamp's own alone.
 const HELD_ASKERS: [(Priority, bool, bool); 7] = [

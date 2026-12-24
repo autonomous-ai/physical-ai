@@ -242,10 +242,10 @@ pub fn own_lines_note(lines: &[Own]) -> String {
     text
 }
 
-/// The most marked moves and lights of one answer that go at once, with no phrase to wait for: they
-/// play one after another as fast as `pai-act` gives them, so a story's twenty would still be going
-/// after its words. Most short answers have one or two (#12464, 24 Dec).
-const AT_ONCE_MOST: usize = 2;
+/// The slowest the lamp speaks, in characters a second, and what it may wait before it begins: how
+/// long an answer is taken as still being said when no [`Senses::own_lines`] tells it is over.
+const SPOKEN_CHARS: u64 = 10;
+const BEGINS_WITHIN: Duration = Duration::from_secs(10);
 
 /// What the mind reads of the lamp. Blocking: the mind calls it off its answer's task.
 pub trait Senses: Send + Sync + 'static {
@@ -408,6 +408,9 @@ pub struct Mind {
     lines: std::sync::Mutex<std::collections::VecDeque<(String, String, u64)>>,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
+    /// The words of the last answer to a line, and when it began: the voice tells a line of the
+    /// lamp's only once it is over ([`Self::saying_note`]).
+    saying: std::sync::Mutex<Option<(u64, String)>>,
     line_ended: tokio::sync::Notify,
 }
 
@@ -653,6 +656,7 @@ impl Mind {
             said_impulses: std::sync::Mutex::default(),
             lines: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
+            saying: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
         })
     }
@@ -713,6 +717,7 @@ impl Mind {
         }
         let id = new_id("d");
         let asked = std::time::Instant::now();
+        let began_us = clock::now_us();
         let mut answer = Answer {
             out,
             said: false,
@@ -739,6 +744,7 @@ impl Mind {
             marked: 0,
             sent_chars: 0,
             marks_out: marks,
+            forgot: false,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -797,7 +803,14 @@ impl Mind {
                 moment::LineEnd::Answered
             },
         );
-        self.journal(&line, &answer.text);
+        // The line that had something forgotten names it, so it isn't kept either.
+        if !answer.forgot {
+            self.journal(&line, &answer.text);
+        }
+        if let Ok(mut saying) = self.saying.lock() {
+            let text = answer.text.trim();
+            *saying = (answer.said && !answer.forgot).then(|| (began_us, text.to_owned()));
+        }
         let decision = Decision {
             id,
             cause: "line".to_owned(),
@@ -894,6 +907,10 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&settings, &skills);
+        // A program's note is only worded: nobody asked for anything to be forgotten.
+        if line.is_note() {
+            tools.retain(|tool| tool["function"]["name"] != acts::FORGET);
+        }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
@@ -1092,16 +1109,11 @@ impl Mind {
     }
 
     /// The marks waiting, asked of `pai-act`: with the phrase that begins `at` characters into the
-    /// answer, when it has words and its caller says when they begin; else at once, and then only
-    /// the first [`AT_ONCE_MOST`].
+    /// answer, when it has words and its caller says when they begin; else at once.
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
-        let most = match answer.marks_out {
-            Some(_) => pai_msgs::WordMark::MOST,
-            None => AT_ONCE_MOST,
-        };
         for mark in std::mem::take(&mut answer.waiting) {
             let Some(act) = mark.act() else { continue };
-            if answer.marked as usize == most {
+            if answer.marked as usize == pai_msgs::WordMark::MOST {
                 break;
             }
             answer.marked += 1;
@@ -1293,7 +1305,9 @@ impl Mind {
             // line took them back.
             let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
             let quiet = self.senses.judged();
-            let not_asked = if held::Held::asks_after_all(cause, quiet.as_ref()).is_some()
+            let not_asked = if line.is_note() && call.name == acts::FORGET {
+                Some("not_asked")
+            } else if held::Held::asks_after_all(cause, quiet.as_ref()).is_some()
                 || !promised && answer.out.is_closed()
             {
                 Some(rules::why::CUT)
@@ -1356,6 +1370,7 @@ impl Mind {
                         };
                         awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
+                    answer.forgot |= calls[at].name == acts::FORGET && result["ok"] == true;
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -1440,6 +1455,62 @@ impl Mind {
         {
             *offer = Some(fresh);
         }
+    }
+
+    /// The work a `talk` of the stream's offers (contract 0.109), prepared by pai-tasks under the
+    /// lamp's own claim: its act for the decision, and the offer to keep once it is asked whole.
+    /// None without work. Not prepared while other work waits for its yes: what a person asked
+    /// for is never let go for the lamp's own idea. One not prepared by `until` isn't offered, so
+    /// the talk is still said in time; it lapses in pai-tasks.
+    async fn offer_of(
+        &self,
+        id: &str,
+        cause: &str,
+        task: Option<&str>,
+        until: Option<std::time::Instant>,
+    ) -> Option<(Act, Option<Offer>)> {
+        let task = task?.trim().to_owned();
+        let act = |why: &str| Act::new("tasks", "prepare", Some(why.to_owned()));
+        let Some(tasks) = self.tasks.clone() else {
+            return Some((act("unavailable"), None));
+        };
+        let waiting = self.offer.lock().map_or(true, |offer| {
+            offer
+                .as_ref()
+                .is_some_and(|held| held.at.elapsed() <= tasks::CONFIRM_WITHIN)
+        });
+        if waiting {
+            return Some((act("offer_waits"), None));
+        }
+        let generation = self.revoked.load(Ordering::SeqCst);
+        let (now, clock_id) = self.actors.clock();
+        let ask = TaskAsk {
+            id: format!("{id}-a1"),
+            cause: Some(cause.to_owned()),
+            claim: pai_msgs::Claim {
+                source: "pai-mind".to_owned(),
+                priority: pai_msgs::Priority::Conversation,
+                clock_id,
+                until_us: now.saturating_add(acts::CLAIM_US),
+            },
+        };
+        let left = until.map_or(Duration::ZERO, |until| {
+            until.saturating_duration_since(std::time::Instant::now())
+        });
+        let prepare = blocking(move || tasks.prepare(&ask, &task));
+        let prepared = match tokio::time::timeout(left, prepare).await {
+            Ok(Ok(prepared)) => prepared,
+            Ok(Err(code)) => return Some((act(&tasks::short_code(&code)), None)),
+            Err(_) => return Some((act("late"), None)),
+        };
+        let offer = Offer {
+            line: cause.to_owned(),
+            who: None,
+            prepared,
+            at: std::time::Instant::now(),
+            generation,
+        };
+        Some((act("accepted"), Some(offer)))
     }
 
     /// A task function the model called: its act for the decision (the answer's code as its
@@ -1634,6 +1705,9 @@ impl Mind {
                 .await
                 .unwrap_or_default();
         let now_us = clock::now_us();
+        if let Ok(mut saying) = self.saying.lock() {
+            saying.take_if(|(began_us, _)| *began_us <= forgot_us);
+        }
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|(_, _, at_us)| *at_us > forgot_us);
             said.extend(
@@ -1652,6 +1726,25 @@ impl Mind {
         said.sort_by_key(|line| std::cmp::Reverse(line.ago));
         said
     }
+
+    /// The answer the lamp is still saying, as a last line after [`own_lines_note`]'s: the lamp's
+    /// own remark, worded meanwhile, doesn't begin the same story again. Empty once `own` has a
+    /// line of the lamp's from since that answer began, or when its words must be over.
+    fn saying_note(&self, own: &[Own]) -> String {
+        let saying = self.saying.lock().ok().and_then(|saying| saying.clone());
+        let Some((began_us, text)) = saying.filter(|(_, text)| !text.is_empty()) else {
+            return String::new();
+        };
+        let since = Duration::from_micros(clock::now_us().saturating_sub(began_us));
+        let lasts = Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
+        if since > lasts || own.iter().any(|line| !line.theirs && line.ago < since) {
+            return String::new();
+        }
+        let words: String = text.chars().take(OWN_CHARS).collect();
+        let words = words.replace('"', "'").replace(['\n', '\r'], " ");
+        format!("\n- now, you are still saying: \"{words}\"")
+    }
+
     /// The learned list, inside its own short wait, beside the recall.
     async fn learned(&self) -> Vec<String> {
         let senses = self.senses.clone();
@@ -1755,6 +1848,8 @@ struct Answer {
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.
     marks_out: Option<WordMarks>,
+    /// Something was forgotten at this line's ask ([`acts::FORGET`]).
+    forgot: bool,
 }
 
 /// Where an answer's marked phrases begin, for the door that gives the voice its words.

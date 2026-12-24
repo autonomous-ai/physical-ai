@@ -1904,7 +1904,8 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 - **It stays alive:** the head eases back to its pose, its breath goes on, and the face is still
   followed. A stop is not a freeze.
 
-Each stop's `id` is acted on once. A body without the bus takes none and plays as before.
+Each stop's `id` is acted on once. A body without the bus takes none and plays as before. On a virtual
+lamp's scene `pai-gate` runs on the scene's clock, so the body reads its stop and its hold on that clock.
 
 ### Its moves held (`gate/hold`)
 
@@ -2950,8 +2951,8 @@ What the body does with the request:
   to its end before).
 - The body has no idea of night, or of Expression's sleep: a gesture from
   outside stands a folded lamp up at any hour. On Brain v3 a skill such as
-  Stretch break that starts by itself is raised as an impulse, and
-  `pai-choice` decides the moment ([skills.md](skills.md), "The ask"); the
+  Stretch break starts nothing by itself: the stream picks when it runs
+  ([skills.md](skills.md), "The stream picks when a skill runs"); the
   old Policy's question ("not late at night or early in the morning") and
   the ask switch went with `pai-policy` (#11999).
 - Each gesture asked, taken or dropped, is one journal line with why; one

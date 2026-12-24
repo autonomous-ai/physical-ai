@@ -72,8 +72,8 @@ person's own app keep their own straight ways, so they never come on
 `act/request`: a stop reaches the motors through `gate/hold`, and the app's
 light and a paired computer's moves go as before.
 
-- **One turn per device:** the head, the voice, the skills, the tasks, the
-  notes and the timers. A request that ranks before the turn holding its
+- **One turn per device:** the head, the voice, the skills, the tasks
+  and the notes. A request that ranks before the turn holding its
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`.
 - **A step's later moves** (the same `cause`, the same rank) follow in order:
@@ -119,6 +119,9 @@ light and a paired computer's moves go as before.
     light goes as the phrase sounds;
   - it waits (`waits`) without holding its device, and its turn and the holds
     are weighed as it goes, at the talker's rank (4);
+  - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, 2 s at
+    most): a laugh or a shy look stands on the first words. A second one meanwhile is `busy`, and a speech
+    that is cut takes it along (`speech_over`);
   - it never follows the phrase before: with that one's move still playing it
     is `busy`, since after it the words have moved on;
   - once its speech is over with its phrase never begun, it is
@@ -128,7 +131,9 @@ light and a paired computer's moves go as before.
     order, so one asked just after still goes. With nothing more said of its
     speech for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
 - **A talk's `args`** go to the talker as they came, in `mind/moment`'s
-  `talk.args`: the package the stream hands over with what to say.
+  `talk.args`: the package the stream hands over with what to say. Its step's
+  work for the agent (`args.task`) goes as `talk.task` (0.109): the talker asks
+  first, and nothing starts without a person's yes.
   When the talk is passed over, the talker never sees them, so `pai-act` asks
   its `moves` and its `light` (at `level`) itself, as the step's own acts:
   `<talk>-m1`, `-m2`, … and `<talk>-light`. Each has its own turn and its own
@@ -150,8 +155,18 @@ light and a paired computer's moves go as before.
   already lapsed), so none stays up for its 10 s; a person's own light, the
   app's, a computer's and the mood's are other askers' claims, and a stop
   leaves them.
-- **Not carried yet:** `task`, `note` and `timer` are let go until their
-  parts' asks are agreed. An `intention` stays in the stream (`not_ours`).
+- **A `timer`** is `pai-actions`' `set_timer` on `actions/call`: its label and
+  its seconds. It takes no turn, so two in one step are both set. The stream
+  hears the talker's lines too, and the talker sets what they ask by itself:
+  a timer within 15 s of a line called by the name, the window, a touch or
+  typing is passed over as `not_ours`, so it's never set twice. A line the
+  stream alone called (`for_me`) has only this way. Its verdict comes just
+  after the step, so a timer waits a second before it is judged. The stream's
+  next steps may ask the timer again: one with the label of a timer of its own
+  that is still running is passed over as `seen`.
+- **Not carried yet:** `note` is let go until its part's ask is agreed. A
+  step's `task` comes in its talk; one sent alone is let go. `pai-memory` reads the stream's notes off `thought/step`
+  meanwhile. An `intention` stays in the stream (`not_ours`).
 
 ## What holds
 
@@ -184,7 +199,7 @@ them into the parts' names. That is translation, not meaning:
   which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`.
 - **light:** `warm` (level 3, or the person's own level when that is higher), `dim` (two levels down) and `lift`
-  (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`).
+  (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`). With that one off, a `dim` asks nothing (`empty`).
   Until 24 Dec they went from the one last asked, or 3, so on a lamp resting at 1 a `dim` was brighter. A light marked in
   the lamp's words holds 25 s (`SAID_LIGHT_US`), not 10: the ring's speaking face covers it until the words end.
   `settle` (given back with no id, ending the light it gives back),

@@ -181,10 +181,12 @@ the frames, each three frames or one frame wide in time and unpadded in
 time, and five poolings, three of which halve time. So it gives one
 embedding every eight frames, and the eight grids, a frame apart, are its
 eight phases. Their windows overlap by 68 to 75 frames of 76, and a
-layer's row for a frame is the same in every window it falls in.
-pai-name works out each layer's row once a frame (`embed::Shared`) and
-gives each grid the embedding of the 76 frames up to its own step's last.
-Those are the same sums as the model's on that window.
+layer's row is the same in every window whose frames under it are.
+So each grid streams the model for itself (`embed::Net`), a frame in and
+only the new rows worked out, and all of them share the rows they have
+made (`embed::Shared`): each row is kept with the very rows it was worked
+out from, and a grid that comes with the same ones takes it. Those are the
+same sums as the model's on that window.
 
 - **Where they come from.** The layers are read from
   `embedding_model.onnx` itself: its weights, its leaky ReLU of 0.2 with
@@ -198,21 +200,24 @@ Those are the same sums as the model's on that window.
 - **When a grid's frames differ.** The first model scales each step's
   frames by that step's loudest: its floor is 80 dB under it. So a frame
   of near silence beside loud sound is not the same in every grid, as
-  after the start's silence (`quiet::LEAD`). A grid takes the shared
-  embedding only when its own 76 frames are exactly the frames it was
-  worked out from, and takes the whole model's otherwise. So every score
-  is the one the whole model gives.
-- **Measured on Mac 3, 23 Dec.**
-  - On a 20-minute office recording from the lamp's microphone, `check
-    --step-ms 10` gave the same output: 1.91 ms a step against 13.15, and
-    28 s of CPU against 180. 119,697 of 120,114 embeddings were shared.
-  - On 132 lamp-microphone clips, every output line was the same at 10
-    and at 20 ms.
-  - The clips are short and start after the lead's silence, so most of
-    their windows took the whole model and the time saved there is small.
+  when people talk near the lamp. Then only the rows over such a frame are
+  worked out again, for that grid. No grid takes another's row for frames
+  of its own, so every score is the one the whole model gives, but for
+  the rounding of sums made in another order (under 0.0001).
+- **Measured on Mac 3, 24 Dec**, `check --step-ms 10`, ms a step. Every
+  output line of the three recordings was the same. "Before" is the first shared
+  layers (#12674), where a grid whose frames differed ran the whole model;
+  each grid with the whole model took about 13.
+  - An office recording with much talk (kept part 3): 2.0, before 4.5.
+  - One with less (part 4): 1.7, before 2.3.
+  - A quiet one (part 6): 1.7, before 1.7.
+  - The 132 short lamp clips, nearly all beside the start's silence: 3.0,
+    before 11.8. One best score of 132 moved in its last decimal (0.6041
+    to 0.6040), and every hearing was the same.
 - **What the log says.** `last minute:` counts
-  `shared_in_all=` (embeddings from the shared layers) and
-  `whole_in_all=` (those taken from the whole model) since the start.
+  `rows_worked_in_all=` (rows of the layers worked out) and
+  `rows_shared_in_all=` (rows a grid took that another had worked out)
+  since the start.
   `Hearer::with_whole_model` turns the shared layers off, for
   comparisons (`tests/it/shared_models.rs`).
 

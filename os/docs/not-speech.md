@@ -352,7 +352,7 @@ rename, a skill's or a task's yes, a write's send), whatever its words
 (#7698: on lamp-06c1 on 18 Nov the reply to the lamp's read-back was held
 as a short sound; test
 `a_short_sound_while_the_lamp_waits_for_a_yes_is_judged_as_a_line` in
-`second_provider/tests/pause_join.rs`). Tests:
+`second_provider/tests.rs`). Tests:
 `a_short_sound_not_heard_as_a_short_word_is_held_when_sounds_are_checked`
 (`second_provider/tests.rs`: "¿Qué?" held with the chat never asked, "Yes."
 answered, and "¿Qué?" answered unchecked or unmarked),
@@ -452,8 +452,14 @@ right (20 acknowledged, 3 silent, this one the story again), and 25 were
 misheard (19 silent, 6 the story went on or something else): the misheard
 ones are `ASK_AGAIN_NOTE`'s case (above).
 
+**Removed in Brain v3.** Neither route tells the cut-in note now.
+`PAI_CUT_IN_TOLD` was read through the simple call (`PAI_SIMPLE_CALL=on`,
+the product's), which held it off, and its switch, its flag and both
+routes' paths are gone. The note's words stay in `crate::cut_in_told` for
+`pai-voice probe-cut-in`. What follows is how it worked.
+
 With `PAI_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`),
-the request that commits a spoken cut-in over the
+the request that committed a spoken cut-in over the
 lamp's own audible answer (its Start's `over_the_lamps_voice`) is told
 beside what is heard, in the form of the lamp's other notes
 (`crate::cut_in_told::NOTE`). Since #3997's cut-in proposal (30 Oct; the
@@ -518,13 +524,8 @@ know where the answer stopped:
 - **Its cost:** a few words more beside such a request, and nothing waits on
   it. That the model then answers the cut-in rather than go on is what the
   ten cut-ins, A/B, three rounds each, will show.
-- **Tests:** `provider_worker::tests::with_the_switch_a_cut_in_over_the_lamps_answer_is_told_so`
-  (told with the switch, not without it, not over a silent reply, the stop's
-  note instead after a stop),
-  `provider_worker::tests::review_2026_10_14::review_sound_a_cut_in_that_names_the_lamp_is_told_both_notes_together`
-  (the name heard too: both notes go out as one), `cut_in_told::tests` (the
-  note's short stop, few words first and clear resume; the mark only for a
-  cut answer and only with the switch),
+- **Tests left:** `cut_in_told::tests` (the note's short stop, few words
+  first and clear resume, and the cut mark's words; the probe uses them),
   `second_provider::worker::tests::a_cut_answer_is_told_where_it_stopped_and_a_whole_one_is_not`,
   `thread::tests::an_answer_cut_is_kept_as_what_was_heard_of_it` (marked cut,
   and read back so).
@@ -834,7 +835,7 @@ be trusted to say only "Sorry?" while that story is there (the first builder,
 What follows is how it worked.
 
 With `PAI_MISHEARD_HUM=on` (the provider worker's `--misheard-hum`, right
-after `--cut-in-told`, and only with `PAI_OTHER_LANGUAGE=sorry`), no model
+after `--spoken-stop-ends`, and only with `PAI_OTHER_LANGUAGE=sorry`), no model
 turn is made for a misheard cut-in.
 - **Which lines:** the worker says such a turn `Unclear` with `cut_in`, when
   its end was a cut-in over the lamp's answer (`ProviderInput::End { cut_in:

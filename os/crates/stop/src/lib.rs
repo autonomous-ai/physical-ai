@@ -24,6 +24,11 @@ pub const LEAST: f32 = 0.9;
 /// 49 reach [`LEAST`]. Talk reaches it two to three times as often, which costs
 /// something only in the minutes the lamp speaks.
 pub const LEAST_OVER_ITS_VOICE: f32 = 0.7;
+/// The bar while a skill moves the lamp, as a dance does, and it doesn't speak. Of 72 bare
+/// "stop"s by computer voices with room echo, 43 reach it and 27 reach [`LEAST`]
+/// (hear-m2, #12464, 24 Dec). Talk reaches it about twice as often, and a wrong
+/// one holds the body for 3 s.
+pub const LEAST_OVER_A_MOVE: f32 = 0.8;
 /// Its voice counts for this long after it: the model looks back over 1.3 s,
 /// and the voice falls silent at a person's first sound, before the word is out.
 pub const ITS_VOICE_LASTS_US: u64 = 1_500_000;
@@ -47,9 +52,10 @@ pub struct Bar {
 }
 
 impl Bar {
-    /// The bar for `score` at `now_us`, the lamp last speaking at `spoke_us`.
-    pub fn at(&mut self, score: f32, spoke_us: Option<u64>, now_us: u64) -> f32 {
-        let least = bar(spoke_us, now_us);
+    /// The bar for `score` at `now_us`, the lamp last speaking at `spoke_us`,
+    /// and `acts` if a skill moves it.
+    pub fn at(&mut self, score: f32, spoke_us: Option<u64>, acts: bool, now_us: u64) -> f32 {
+        let least = bar(spoke_us, acts, now_us);
         if score < LEAST_OVER_ITS_VOICE {
             self.run = None;
             return least;
@@ -64,9 +70,11 @@ impl Bar {
 }
 
 /// The bar at `now_us`, the lamp last speaking at `spoke_us`.
-fn bar(spoke_us: Option<u64>, now_us: u64) -> f32 {
+fn bar(spoke_us: Option<u64>, acts: bool, now_us: u64) -> f32 {
     if spoke_us.is_some_and(|us| now_us.saturating_sub(us) <= ITS_VOICE_LASTS_US) {
         LEAST_OVER_ITS_VOICE
+    } else if acts {
+        LEAST_OVER_A_MOVE
     } else {
         LEAST
     }
@@ -171,17 +179,36 @@ mod tests {
 
     #[test]
     fn the_bar_is_lower_over_the_lamps_voice_and_a_moment_after_it() {
-        assert_eq!(bar(None, 9_000_000), LEAST);
-        assert_eq!(bar(Some(9_000_000), 9_000_000), LEAST_OVER_ITS_VOICE);
-        assert_eq!(bar(Some(9_000_000), 10_500_000), LEAST_OVER_ITS_VOICE);
-        assert_eq!(bar(Some(9_000_000), 10_500_001), LEAST);
+        assert_eq!(bar(None, false, 9_000_000), LEAST);
+        assert_eq!(bar(None, true, 9_000_000), LEAST_OVER_A_MOVE);
+        assert_eq!(bar(Some(9_000_000), true, 9_000_000), LEAST_OVER_ITS_VOICE);
+        assert_eq!(bar(Some(9_000_000), false, 9_000_000), LEAST_OVER_ITS_VOICE);
+        assert_eq!(
+            bar(Some(9_000_000), false, 10_500_000),
+            LEAST_OVER_ITS_VOICE
+        );
+        assert_eq!(bar(Some(9_000_000), false, 10_500_001), LEAST);
+    }
+
+    #[test]
+    fn a_word_over_a_move_counts_from_its_own_bar() {
+        let (mut bar, mut once, now) = (Bar::default(), Once::default(), Instant::now());
+        let mut heard = |score, acts| {
+            let least = bar.at(score, None, acts, 9_000_000);
+            once.score(score, least, now)
+        };
+        assert!(!heard(0.75, true), "its voice's bar is not a move's");
+        assert!(heard(0.82, true));
+        assert!(!heard(0.1, false));
+        assert!(!heard(0.82, false), "begun in the quiet");
+        assert!(!heard(0.82, true), "the same word, as a move begins");
     }
 
     #[test]
     fn a_score_up_since_the_quiet_is_no_stop_as_the_lamp_begins_to_speak() {
         let (mut bar, mut once, now) = (Bar::default(), Once::default(), Instant::now());
         let mut heard = |score, spoke_us| {
-            let least = bar.at(score, spoke_us, 9_000_000);
+            let least = bar.at(score, spoke_us, false, 9_000_000);
             once.score(score, least, now)
         };
         assert!(!heard(0.8, None));
@@ -190,10 +217,13 @@ mod tests {
         assert!(heard(0.8, Some(9_000_000)), "a word over its voice");
         // A run begun over its voice keeps its bar too.
         let mut bar = Bar::default();
-        assert_eq!(bar.at(0.75, Some(1), 1), LEAST_OVER_ITS_VOICE);
-        assert_eq!(bar.at(0.75, Some(1), 9_000_000), LEAST_OVER_ITS_VOICE);
+        assert_eq!(bar.at(0.75, Some(1), false, 1), LEAST_OVER_ITS_VOICE);
+        assert_eq!(
+            bar.at(0.75, Some(1), false, 9_000_000),
+            LEAST_OVER_ITS_VOICE
+        );
         bar.forget();
-        assert_eq!(bar.at(0.75, Some(1), 9_000_000), LEAST);
+        assert_eq!(bar.at(0.75, Some(1), false, 9_000_000), LEAST);
     }
 
     #[test]

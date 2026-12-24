@@ -35,6 +35,7 @@
 //! It has no topic yet for a turn a paired computer opened or the lamp opened
 //! itself: the voice calls those lines itself.
 mod asked;
+pub use asked::opens_with;
 
 use pai_msgs::{
     CallKind, CallVerdict, Called, CalledWhy, HearingLine, ThoughtListening, TurnState, Voice, Went,
@@ -329,8 +330,11 @@ impl Call {
         let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
             return;
         };
-        let kind = asked::stop_or_pause(words);
         let line = &mut self.lines[index];
+        // The sound and the words agree on a stop: what else is in a short
+        // line is the name, written wrong.
+        let kind = asked::stop_or_pause(words)
+            .or_else(|| line.stop_at_us.and_then(|_| asked::ends_in_one(words)));
         line.typed = heard.called.why == Some(CalledWhy::Typed);
         match (line.asked, kind) {
             // One word, or none: the stop itself, written wrong ("Top."). What
@@ -565,6 +569,14 @@ impl Call {
             }
             Went::Dropped | Went::Failed => {}
         }
+    }
+
+    /// The best hearing of the name in `line`'s window, when it was under the
+    /// bar ([`LEAST_SCORE`]): only the line's words can make that a call.
+    pub fn nearly_named(&self, line: &str) -> Option<f32> {
+        let line = self.lines.iter().find(|known| known.id == line)?;
+        self.best_hearing(line.start_us)
+            .filter(|&score| score < LEAST_SCORE)
     }
 
     /// Whether the stop or pause a model heard in `line` stands: false once its

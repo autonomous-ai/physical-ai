@@ -314,14 +314,14 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("bab25d433da047205b3443f98053bf979a1fb764c31735e8881af1c0f86dc1de")
         }
         "product/pai-thought.service" => {
-            Some("97b808538f4ae6b323efe4ff9b641391cb3e0bb54d9a3877a73dd8d2b00096e3")
+            Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
         }
         "product/pai-call.service" => {
             Some("1bc90c6a0597e52312930d5e9646442941ba44c6fd962d08207ecd5ff46731f1")
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
-            Some("43e3564a792178996eca469fde5982d2d2c43a5f7e0a553f0fb35b95039b0c03")
+            Some("f120965f8429c451a5118c9806d99ae351accc7d89b700f5cca1405b1a5b10e7")
         }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain

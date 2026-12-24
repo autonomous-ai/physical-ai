@@ -666,8 +666,8 @@ stop model; the offline replay example below still does.
   listening costs about 19 % of a core (worked out from `pai-name`'s 76 % for
   eight grids, not measured on a lamp).
 - **It says** `stop/heard` at the step the score first reaches the bar, 0.9,
-  or 0.7 over the lamp's own voice and for 1.5 s after it, once a word: the
-  next counts after the score has fallen and 1 s has passed. A score that
+  or 0.7 over the lamp's own voice and for 1.5 s after it, or 0.8 while a
+  skill moves it and it is silent, once a word: the next counts after the score has fallen and 1 s has passed. A score that
   rose in the quiet keeps the bar of 0.9 until it falls, so talk that ends as
   the lamp begins to answer is no stop.
   `word` is left out, since the model gives one score for all three.
@@ -703,6 +703,12 @@ stop model; the offline replay example below still does.
   speaks 6 minutes in the hour would hear a tenth of them more. A false one
   holds its voice until the person's words lift it. No canceller was in these,
   and no lamp has run it.
+- **In a dance, or any skill that moves it, the bar is 0.8.** Its breath and
+  its own small moves keep 0.9: an excited lamp breathes for about 45 % of the
+  time, with nothing to stop. Of 72 bare "stop"s by computer voices
+  with room echo, 43 reached it and 27 reached 0.9 (24 Dec, on a Mac). The
+  "At 0.8" column above is what it hears and mistakes. A wrong one holds the
+  body for 3 s. No lamp has run it.
 - **What it can't tell:** the model's mistakes on the lamp's other words
   (3 an hour of a clean generated voice at 0.9, above), and its own word
   when the voice gives a reply's text only after its sound.

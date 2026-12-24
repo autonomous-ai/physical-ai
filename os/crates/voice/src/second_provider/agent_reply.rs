@@ -202,8 +202,13 @@ async fn say_kept_pieces(
             Some(Ok(ChatEvent::Text(text))) => Some(text),
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
             Some(Ok(ChatEvent::Mark(line, mark))) => {
-                if from.is_none() {
-                    shared.phrases.mark(request, &line, mark);
+                let marked = ProviderOutput::Marked {
+                    request,
+                    of: line,
+                    mark,
+                };
+                if from.is_none() && !shared.emit(marked).await {
+                    return said > 0;
                 }
                 continue;
             }
@@ -327,7 +332,14 @@ async fn stream_reply(
             Some(Ok(ChatEvent::Done)) => None,
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
             Some(Ok(ChatEvent::Mark(line, mark))) => {
-                shared.phrases.mark(request, &line, mark);
+                let marked = ProviderOutput::Marked {
+                    request,
+                    of: line,
+                    mark,
+                };
+                if !shared.emit(marked).await {
+                    return Err(Stop::Gone);
+                }
                 continue;
             }
             Some(Err(e)) => return Err(Stop::Failed(fault(&e))),
@@ -778,9 +790,12 @@ mod tests {
             Ok(ChatEvent::Done),
         ];
         let (adapter, mut engine) = fixture(stream::iter(events).boxed());
-        let phrases = Arc::new(crate::phrases::Phrases::default());
-        Arc::get_mut(&mut engine.shared).unwrap().phrases = phrases.clone();
-        run(&mut engine, Asker::Spoken, "Hi.").await;
+        // The coordinator's own, in another process on the lamp: it knows
+        // only what the route sends it.
+        let phrases = crate::phrases::Phrases::default();
+        for output in run(&mut engine, Asker::Spoken, "Hi.").await {
+            phrases.observe(&output);
+        }
         // The voice is given the words alone.
         assert_eq!(
             *adapter.speech.lock().unwrap(),

@@ -209,6 +209,8 @@ impl Writers {
                     self.listed
                         .iter()
                         .any(|writer| writer.unit == unit && writer.user == user)
+                }) || self.listed.iter().any(|writer| {
+                    crate::sim_units::stands_for(root, sender.pid, writer.unit, writer.user)
                 })
             }
             None => {

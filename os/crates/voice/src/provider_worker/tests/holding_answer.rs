@@ -26,7 +26,7 @@ async fn ended(rig: &mut LiveRig, request: u64) -> Vec<ProviderOutput> {
 }
 
 #[test]
-fn the_holding_flag_is_opt_in_and_parsed_after_the_cut_in_flag() {
+fn the_holding_flag_is_opt_in_and_parsed_after_the_spoken_stop_flag() {
     let dir = Path::new("/run/test");
     assert!(!parse_flags(dir, &[]).unwrap().1.holding_answer);
     assert!(!Options::reporting(Reporting::Typed).holding_answer);
@@ -37,9 +37,9 @@ fn the_holding_flag_is_opt_in_and_parsed_after_the_cut_in_flag() {
             .1
             .holding_answer
     );
-    let combined = vec![crate::cut_in_told::FLAG.to_owned(), flag.clone()];
+    let combined = vec![crate::spoken_stop::FLAG.to_owned(), flag.clone()];
     let files = parse_flags(dir, &combined).unwrap().1;
-    assert!(files.cut_in_told && files.holding_answer);
+    assert!(files.spoken_stop_ends && files.holding_answer);
     assert!(parse_flags(dir, &[flag.clone(), flag]).is_err());
     assert!(parse_flags(dir, &["--holding-answer=on".into()]).is_err());
 }
