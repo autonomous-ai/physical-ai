@@ -286,6 +286,10 @@ pub struct WorldView {
     /// (contract 0.90): never a word a person said, never a name. Absent when nothing did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub news: Option<String>,
+    /// For how many whole seconds `pai-world` has been watching (contract 0.115): an age that is
+    /// absent hasn't happened in that time, which after a start is not "never".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watching_s: Option<u64>,
 }
 
 /// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
@@ -313,6 +317,10 @@ pub struct WorldHeard {
     /// `pai-world` began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spoke_ms_ago: Option<u64>,
+    /// How long ago the lamp last heard its name (`name/heard`, contract 0.115). Kept however
+    /// long ago; absent until it has been called since `pai-world` began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub called_ms_ago: Option<u64>,
 }
 
 impl WorldHeard {
@@ -323,10 +331,18 @@ impl WorldHeard {
     pub const MUSIC_HELD_S: u64 = 10;
 }
 
-/// What someone near the lamp showed it lately (`world/state`'s `seen`),
-/// from `pai-eyes`' hands. Ages only: never where the hand was, how sure
-/// the eyes were or who raised it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A place in the camera's picture, each from 0 to 1 from the top left, in
+/// hundredths.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorldPlace {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// What the lamp's eyes last saw of someone (`world/state`'s `seen`): a
+/// face, and a hand raised to it. Ages, and where a face now gone was last:
+/// never who it was, how sure the eyes were or where a hand was.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSeen {
     /// How long ago the eyes last said a raised hand (`humans/gestures`), at
     /// most [`WorldSeen::HAND_KEPT_MS`]. They say it once it has been held
@@ -334,6 +350,15 @@ pub struct WorldSeen {
     /// grows old too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raised_hand_ms_ago: Option<u64>,
+    /// How long ago a face was last in view (contract 0.115), 0 while one is.
+    /// Kept however long ago; absent until one has been seen since
+    /// `pai-world` began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_ms_ago: Option<u64>,
+    /// Where in the picture that face was last, its middle, so the lamp can
+    /// tell which way they went (contract 0.115). Absent while one is in view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_at: Option<WorldPlace>,
 }
 
 impl WorldSeen {
@@ -369,6 +394,7 @@ impl WorldView {
             heard: None,
             seen: None,
             news: None,
+            watching_s: None,
         }
     }
 
@@ -535,6 +561,12 @@ pub struct WorldEvent {
     /// there is none, as `pai-world` writes it.
     #[serde(default)]
     pub r#ref: Option<String>,
+    /// When it began to be so, on the same clock as `at_us` and never after
+    /// it (contract 0.115): some changes are told only once they have held a
+    /// while, and `left` a minute and more after the last sign of anyone.
+    /// Always written by `pai-world`; absent from an older one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
 }
 
 impl WorldEvent {
@@ -552,6 +584,9 @@ impl WorldEvent {
         }
         if let Some(reference) = &self.r#ref {
             check_id("ref", reference)?;
+        }
+        if self.since_us.is_some_and(|since| since > self.at_us) {
+            return invalid("since_us is after at_us".into());
         }
         Ok(())
     }

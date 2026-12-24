@@ -694,7 +694,9 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
     assert!(later.lamp.clone().unwrap().posture.is_none());
     assert!(later.touch.is_some() && later.air.is_some());
     let much_later = run.world.view(T0 + 61 * S, false);
-    assert!(much_later.touch.is_none() && much_later.air.is_none());
+    assert!(much_later.air.is_none());
+    // A touch only grows older: never "nobody touched it".
+    assert_eq!(much_later.touch.unwrap().ms_ago, 61_000);
     // A touch with touch controls off is not one.
     run.feed(
         Input::Touch,
@@ -702,7 +704,8 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
         T0 + 62 * S,
         touch_event(TouchGesture::Tap, false),
     );
-    assert!(run.world.view(T0 + 62 * S, false).touch.is_none());
+    let off = run.world.view(T0 + 62 * S, false).touch.unwrap();
+    assert_eq!((off.kind, off.ms_ago), (TouchGesture::Stroke, 62_000));
 }
 
 #[test]
@@ -751,6 +754,55 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             WorldEventKind::ConversationOver,
         ]
     );
+}
+
+/// Contract 0.115: a leaving is told late, with when the last sign of
+/// anyone was: the eyes' own, or a call after it.
+#[test]
+fn a_leaving_says_when_the_last_sign_of_anyone_was() {
+    let left = |called: Option<u64>| {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        run.world.view(T0, false);
+        for s in 1..=200 {
+            if called == Some(s) {
+                run.world.grown.called(T0 + s * S);
+            }
+            let away = u32::try_from(s).unwrap();
+            run.presence(T0 + s * S, away < 20, if away < 20 { 0 } else { away });
+        }
+        let events = run.world.take_events();
+        let told = events
+            .iter()
+            .find(|event| event.kind == WorldEventKind::Left)
+            .unwrap();
+        assert!(told.check().is_ok(), "{told:?}");
+        ((told.at_us - T0) / S, (told.since_us.unwrap() - T0) / S)
+    };
+    assert_eq!(left(None), (80, 0));
+    assert_eq!(left(Some(30)), (90, 30));
+}
+
+/// Contract 0.115: a face out of view, and its name heard, only grow older,
+/// however long the quiet; and the face's last place says which way it went.
+#[test]
+fn a_face_gone_and_a_call_are_told_by_their_age_alone() {
+    let mut run = Replay::new();
+    assert_eq!(run.world.view(T0, false).seen, None, "nobody seen yet");
+    let face = json!({"id": "f1", "xmin": 0.8, "ymin": 0.2, "xmax": 1.0, "ymax": 0.6,
+        "confidence": 0.9});
+    seen(&mut run, T0, std::slice::from_ref(&face));
+    let now = run.world.view(T0 + S, false).seen.unwrap();
+    assert_eq!((now.face_ms_ago, now.face_at), (Some(0), None), "in view");
+    seen(&mut run, T0 + 2 * S, &[]);
+    run.world.grown.called(T0 + 10 * S);
+    let later = run.world.view(T0 + 1_800 * S, false);
+    let gone = later.seen.unwrap();
+    assert_eq!(gone.face_ms_ago, Some(1_800_000));
+    assert_eq!(gone.face_at, Some(WorldPlace { x: 0.9, y: 0.4 }));
+    assert_eq!(later.heard.unwrap().called_ms_ago, Some(1_790_000));
+    // Before that, nothing is known: it says for how long it has watched.
+    assert_eq!(later.watching_s, Some(1_800));
 }
 
 /// The eyes' faces said at `at`, and the picture looked at then.
