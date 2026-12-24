@@ -18,16 +18,21 @@ const FOLD: &str = pai_msgs::BodyMoveRequest::FOLD;
 pub struct Folds {
     /// The stand the lamp was last asked down from, by when it began, and the ask's id.
     asked: Option<(u64, String)>,
-    /// The newest `thought/now`, and when it was read.
-    thinks: Option<(u64, bool)>,
+    /// When the newest `thought/now` was read, and what keeps the stream from thinking, if
+    /// anything does.
+    thinks: Option<(u64, Option<String>)>,
 }
 
-/// The fold, as the lamp's own, at the lowest rank there is.
-pub fn ask(now_us: u64) -> ActRequest {
+/// Why, when `thought/now` has gone stale: `pai-thought` is gone.
+const GONE: &str = "gone";
+
+/// The fold, as the lamp's own, at the lowest rank there is. Its cause is the rule's name and why
+/// the stream couldn't think, so its turn and its end both say what it was for.
+pub fn ask(why: &str, now_us: u64) -> ActRequest {
     ActRequest {
         id: format!("act-fold-{now_us}"),
         at_us: now_us,
-        cause: None,
+        cause: Some(format!("nobody-can-choose-{why}")),
         asked_by: None,
         from: ActFrom::Expression,
         action: StepAction {
@@ -44,7 +49,7 @@ pub fn ask(now_us: u64) -> ActRequest {
 impl Folds {
     /// `thought/now`, read at `now_us`.
     pub fn thinks(&mut self, said: &ThoughtNow, now_us: u64) {
-        self.thinks = Some((now_us, said.thinking));
+        self.thinks = Some((now_us, said.why.clone()));
     }
 
     /// Whether `id` is the fold asked last.
@@ -58,15 +63,20 @@ impl Folds {
         self.asked = None;
     }
 
-    /// Whether to ask the fold at `now_us`, with the head free, from the newest fresh
-    /// `world/state` (`world`) and `act/now` (`act`).
-    pub fn due(&self, world: Option<&Value>, act: &ActNow, now_us: u64) -> bool {
+    /// What keeps the stream from thinking at `now_us`; none while it can.
+    pub fn why(&self, now_us: u64) -> Option<&str> {
         let lasts = ThoughtNow::LASTS.as_micros() as u64;
-        let thinks = self
-            .thinks
-            .is_some_and(|(at, thinks)| thinks && now_us.saturating_sub(at) <= lasts);
+        match &self.thinks {
+            Some((at, why)) if now_us.saturating_sub(*at) <= lasts => why.as_deref(),
+            _ => Some(GONE),
+        }
+    }
+
+    /// Whether to ask the fold of a lamp nobody can think for, with the head free, from the newest
+    /// fresh `world/state` (`world`) and `act/now` (`act`).
+    pub fn due(&self, world: Option<&Value>, act: &ActNow) -> bool {
         // With no fresh world nobody knows how it stands, and the body folds by its own.
-        let Some(world) = world.filter(|_| !thinks) else {
+        let Some(world) = world else {
             return false;
         };
         let stand = world["self"]["posture"]["stand"].as_str().unwrap_or("");
@@ -121,18 +131,19 @@ mod tests {
         let mut folds = Folds::default();
         folds.thinks(&said(false), S);
         let there = world(json!(true), "standing", 5);
-        assert!(!folds.due(Some(&there), &act, S));
+        assert!(!folds.due(Some(&there), &act));
         let gone = world(json!(false), "standing", 5);
-        assert!(folds.due(Some(&gone), &act, S));
-        let fold = ask(S);
+        assert!(folds.due(Some(&gone), &act));
+        let fold = ask(folds.why(S).unwrap(), S);
         assert_eq!(fold.check(), Ok(()));
+        assert_eq!(fold.cause.as_deref(), Some("nobody-can-choose-unanswered"));
         folds.went(&fold.id, Some(&gone));
-        assert!(folds.is(&fold.id) && !folds.due(Some(&gone), &act, S));
-        assert!(!folds.due(Some(&world(json!(false), "folded", 9)), &act, S));
-        assert!(folds.due(Some(&world(json!(false), "standing", 12)), &act, S));
+        assert!(folds.is(&fold.id) && !folds.due(Some(&gone), &act));
+        assert!(!folds.due(Some(&world(json!(false), "folded", 9)), &act));
+        assert!(folds.due(Some(&world(json!(false), "standing", 12)), &act));
         // A stop, or another's move, came between: asked again after it.
         folds.over();
-        assert!(folds.due(Some(&gone), &act, S));
+        assert!(folds.due(Some(&gone), &act));
     }
 
     /// A stream that thinks chooses for itself. One gone says nothing, and is as one that can't.
@@ -140,13 +151,13 @@ mod tests {
     fn a_stream_that_thinks_is_left_to_choose_and_one_gone_is_not_waited_for() {
         let act = ActNow::default();
         let mut folds = Folds::default();
-        let gone = world(json!(false), "standing", 5);
+        assert_eq!(folds.why(S), Some(GONE), "not heard yet");
         folds.thinks(&said(true), S);
-        assert!(!folds.due(Some(&gone), &act, S));
-        assert!(!folds.due(Some(&gone), &act, 4 * S));
-        assert!(folds.due(Some(&gone), &act, 4 * S + 1));
+        assert_eq!(folds.why(S), None);
+        assert_eq!(folds.why(4 * S), None);
+        assert_eq!(folds.why(4 * S + 1), Some(GONE));
         // No fresh world: nothing is asked.
-        assert!(!Folds::default().due(None, &act, S));
+        assert!(!folds.due(None, &act));
     }
 
     /// Someone the eyes can't see had it stand: it stays up for them, until it has folded since.
@@ -161,13 +172,13 @@ mod tests {
         };
         let folds = Folds::default();
         let up = |since_us| world(json!(false), "standing", since_us);
-        assert!(!folds.due(Some(&up(15)), &stood(json!("line-3")), S));
+        assert!(!folds.due(Some(&up(15)), &stood(json!("line-3"))));
         assert!(
-            folds.due(Some(&up(15)), &stood(json!(null)), S),
+            folds.due(Some(&up(15)), &stood(json!(null))),
             "its own idea"
         );
         assert!(
-            folds.due(Some(&up(30)), &stood(json!("line-3")), S),
+            folds.due(Some(&up(30)), &stood(json!("line-3"))),
             "up again since"
         );
     }

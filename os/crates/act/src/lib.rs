@@ -493,7 +493,11 @@ impl Act {
             .filter(|(at, _)| now_us.saturating_sub(*at) <= STALE_US)
             .and(self.world_seen.as_ref());
         let act = self.turns.now();
-        let request = fold::ask(now_us);
+        let Some(request) = self.folds.why(now_us).map(|why| fold::ask(why, now_us)) else {
+            // It thinks again: the next time it can't is asked for anew.
+            self.folds.over();
+            return;
+        };
         let others = act
             .head
             .now
@@ -505,7 +509,7 @@ impl Act {
         let held = gate.head_reflex || gate.head_leased || turns::held(&request, gate).is_some();
         if others || held {
             self.folds.over();
-        } else if act.head.now.is_none() && self.folds.due(world, &act, now_us) {
+        } else if act.head.now.is_none() && self.folds.due(world, &act) {
             self.folds.went(&request.id, world);
             (self.note)("nobody can think for the lamp and nobody is there: asked down".into());
             let taken = self.weigh(&request, gate, now_us);
@@ -2099,6 +2103,7 @@ mod tests {
             (asked.what.as_deref(), asked.asked_by),
             (Some("fold"), None)
         );
+        assert_eq!(asked.cause.as_deref(), Some("nobody-can-choose-gone"));
         act.turns.stood(&asked.id, &Went::Did, 9);
         act.turns.outcome(&asked.id, &Went::Did, &act.gate(9), 9);
         let now = act.turns.now();
@@ -2112,7 +2117,25 @@ mod tests {
         assert_eq!(head(&act), None, "held");
         act.hold_at = Some((12, Vec::new()));
         act.fold_alone(&act.gate(12), 12);
-        assert!(head(&act).is_some(), "asked again");
+        let again = head(&act).unwrap();
+        // The stream is back, and gone again with the lamp still up: asked anew.
+        act.turns
+            .outcome(&again.id, &Went::Failed, &act.gate(13), 13);
+        act.fold_alone(&act.gate(13), 13);
+        assert_eq!(head(&act), None);
+        let mut said = pai_msgs::ThoughtNow {
+            thinking: true,
+            why: None,
+            since_us: 1,
+        };
+        act.folds.thinks(&said, 14);
+        act.fold_alone(&act.gate(14), 14);
+        assert_eq!(head(&act), None);
+        (said.thinking, said.why) = (false, Some("offline".into()));
+        act.folds.thinks(&said, 15);
+        act.fold_alone(&act.gate(15), 15);
+        let cause = head(&act).unwrap().cause;
+        assert_eq!(cause.as_deref(), Some("nobody-can-choose-offline"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
