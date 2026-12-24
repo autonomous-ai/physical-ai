@@ -573,11 +573,11 @@ async fn a_step_is_published_and_kept_as_one_line() {
             .words
             .contains("It is 09:32 on Tuesday.\nA routine due now, from their page: - 09:30 mon-fri: coffee\nThe picture: {\"people_in_view\":1}")
     );
-    // The history holds the moment as a line, without the picture.
+    // The history holds the moment as a line, without the picture, and the next step isn't sent it.
+    assert_eq!(stream.conversation().kept(), ["A moment (clock)", RECORD]);
     let next = stream.conversation().ask("now");
-    assert_eq!(next.messages.len(), 4);
-    assert_eq!(next.messages[1]["content"], "A moment (clock)");
-    assert_eq!(next.messages[2]["content"], RECORD);
+    assert_eq!(next.messages.len(), 2);
+    assert_eq!(next.messages[1]["content"], "now");
 }
 
 /// A step in flight is never cut by a new moment (#12464 c7972389981): a line heard meanwhile
@@ -641,6 +641,36 @@ async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
     assert_eq!(stream.conversation().exchanges(), 3);
 }
 
+/// A step is never sent its own old answers: it copied them, and asked the same question on while
+/// the person told it they need to focus (#12831 c8028512954). What was said, by both sides, is
+/// in its moment.
+#[tokio::test]
+async fn a_step_is_told_what_was_said_and_never_its_own_old_answers() {
+    let asks =
+        "seeing: a desk\nthought: he is free, I can ask\nactions:\n- talk: ask about the trip\n";
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[asks])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000, &awake(), Fresh::default());
+    until_said(&mut stream, 2_000, &awake()).await;
+    stream.poll(3_000, &awake(), heard("I need to focus"));
+    until_said(&mut stream, 4_000, &awake()).await;
+    until_said(&mut stream, 5_000, &awake()).await;
+    let asked = model.asked();
+    assert!(
+        asked
+            .iter()
+            .any(|ask| ask.words.contains("I need to focus"))
+    );
+    for ask in &asked {
+        let sent = serde_json::to_string(&ask.messages).unwrap();
+        assert!(
+            !sent.contains("ask about the trip") && !sent.contains("he is free"),
+            "{sent}"
+        );
+    }
+    assert!(stream.conversation().kept().contains(&asks));
+}
+
 /// Memory's pages that come later go into the opening in place: the history stays.
 #[tokio::test]
 async fn a_later_opening_takes_the_place_of_the_first_and_the_history_stays() {
@@ -653,7 +683,6 @@ async fn a_later_opening_takes_the_place_of_the_first_and_the_history_stays() {
     let next = stream.conversation().ask("now");
     assert_eq!(next.messages[0]["content"], "opening with yesterday's page");
     assert_eq!(stream.conversation().exchanges(), 1);
-    assert_eq!(next.messages.len(), 4);
 }
 
 /// After memory forgot, the conversation starts afresh: the step under way is cut, the history
@@ -760,7 +789,8 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
         ask.messages[0]["content"],
         "opening\n\nThe day so far:\nHe came in at nine."
     );
-    assert_eq!(ask.messages[1]["content"], "moment 2");
+    assert_eq!(ask.messages[1]["content"], "now");
+    assert_eq!(conversation.kept()[0], "moment 2");
     // The next summary starts from this one.
     assert!(
         conversation.summary_ask(1).messages[1]["content"]
@@ -812,8 +842,8 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
         Some("He worked all morning.")
     );
     assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES + 1);
-    // The next step is asked with the day so far and the kept exchanges. (Five long ones are
-    // still past the size, so a second summary is asked beside it.)
+    // The next step is asked with the day so far, and none of the kept exchanges. (Five long ones
+    // are still past the size, so a second summary is asked beside it.)
     tokio::time::sleep(Duration::from_millis(20)).await;
     let asked = model.asked();
     let last = asked
@@ -824,7 +854,7 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
         last.system
             .ends_with("The day so far:\nHe worked all morning.")
     );
-    assert_eq!(last.messages.len(), 1 + 2 * (KEEP_EXCHANGES + 1) + 1);
+    assert_eq!(last.messages.len(), 2);
 }
 
 #[tokio::test]
@@ -1068,21 +1098,20 @@ async fn three_hundred_quiet_steps_fold_into_two_exchanges_around_the_arrival() 
         "{}",
         stream.conversation().chars()
     );
-    let next = stream.conversation().ask("now");
-    let content = |at: usize| next.messages[at]["content"].as_str().unwrap().to_owned();
+    let kept = stream.conversation().kept();
     // The first run of rests: its count, and the rest's own record, "actions: none".
     assert!(
-        content(1).starts_with("(150 quiet moments like this) A moment (clock)"),
+        kept[0].starts_with("(150 quiet moments like this) A moment (clock)"),
         "{}",
-        content(1)
+        kept[0]
     );
-    assert!(content(2).contains("actions: none"), "{}", content(2));
+    assert!(kept[1].contains("actions: none"), "{}", kept[1]);
     // The arrival, which acted, between the two runs.
-    assert!(content(3).contains("arrived (track-1)"), "{}", content(3));
+    assert!(kept[2].contains("arrived (track-1)"), "{}", kept[2]);
     assert!(
-        content(5).starts_with("(150 quiet moments like this) A moment (clock)"),
+        kept[4].starts_with("(150 quiet moments like this) A moment (clock)"),
         "{}",
-        content(5)
+        kept[4]
     );
 }
 
@@ -1426,28 +1455,22 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
     assert_eq!((step.id.as_str(), step.cause), ("3", Cause::Clock));
     let asked = standin.asked();
     assert_eq!(asked.len(), 3, "{asked:?}");
-    // The refused step left the history as it was: the opening, step 1's exchange, the moment;
-    // every content a word or more, the roles in turn.
+    // Each request is the opening and the moment, every content a word or more.
     for (at, request) in asked.iter().enumerate() {
         let messages = request.body["messages"].as_array().unwrap();
         let roles: Vec<&str> = messages
             .iter()
             .map(|m| m["role"].as_str().unwrap())
             .collect();
-        let want: &[&str] = if at == 0 {
-            &["system", "user"]
-        } else {
-            &["system", "user", "assistant", "user"]
-        };
-        assert_eq!(roles, want, "request {at}");
+        assert_eq!(roles, ["system", "user"], "request {at}");
         assert!(messages.iter().all(|m| !words_of(m).is_empty()));
         assert_eq!(request.body["reasoning_effort"], "none");
         assert_eq!(request.body["model"], "qwen/qwen4-35b-a3b");
     }
     let messages = |at: usize| asked[at].body["messages"].as_array().unwrap().clone();
-    let refused = words_of(&messages(1)[3]);
+    let refused = words_of(&messages(1)[1]);
     assert!(refused.contains("what time is it?"), "{refused}");
-    let next = messages(2)[3]["content"].as_str().unwrap().to_owned();
+    let next = messages(2)[1]["content"].as_str().unwrap().to_owned();
     assert!(
         !next.contains("newest picture") && !next.contains("what time is it?"),
         "{next}"
@@ -2186,16 +2209,10 @@ fn a_run_of_rests_folds_into_one_exchange() {
     );
     conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
     assert_eq!(conversation.exchanges(), 3);
-    let ask = conversation.ask("now");
-    assert_eq!(
-        ask.messages[1]["content"],
-        "(2 quiet moments like this) A moment (clock)"
-    );
-    assert_eq!(
-        ask.messages[2]["content"],
-        "thought: still quiet\nactions: none"
-    );
-    assert_eq!(ask.messages[5]["content"], "A moment (clock)");
+    let kept = conversation.kept();
+    assert_eq!(kept[0], "(2 quiet moments like this) A moment (clock)");
+    assert_eq!(kept[1], "thought: still quiet\nactions: none");
+    assert_eq!(kept[4], "A moment (clock)");
 }
 
 /// A rest whose moment held something (a line heard, an event) keeps its own exchange: the
@@ -2213,16 +2230,10 @@ fn a_rest_that_heard_something_is_never_folded_away() {
     conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
     conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
     assert_eq!(conversation.exchanges(), 3);
-    let ask = conversation.ask("now");
-    assert_eq!(ask.messages[1]["content"], "A moment (clock)");
-    assert_eq!(
-        ask.messages[3]["content"],
-        "A moment (change). heard: 'dear Anna, I hope'"
-    );
-    assert_eq!(
-        ask.messages[5]["content"],
-        "(2 quiet moments like this) A moment (clock)"
-    );
+    let kept = conversation.kept();
+    assert_eq!(kept[0], "A moment (clock)");
+    assert_eq!(kept[2], "A moment (change). heard: 'dear Anna, I hope'");
+    assert_eq!(kept[4], "(2 quiet moments like this) A moment (clock)");
 }
 
 /// Each moment says what the light shows, whose it is and since when, as `world/state` has them,
@@ -2343,7 +2354,7 @@ async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothin
     assert_eq!(stream.take_seen_counts(), (5, 3));
     assert_eq!(stream.take_seen_counts(), (0, 0));
     // The history's lines still say a picture was there.
-    let history = serde_json::to_string(&asked[3].messages).unwrap();
+    let history = stream.conversation().kept().join("\n");
     assert!(history.contains("a picture"), "{history}");
 }
 
