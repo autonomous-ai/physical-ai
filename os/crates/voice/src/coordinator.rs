@@ -9189,16 +9189,23 @@ fn conversation_with_gate_inner(
             rig.publish(snapshot)?;
             return Ok(());
         }
-        if let Some(capture) = capture_lineage
-            && let Some(rejection) = admission.maintain(
-                AdmissionContext {
-                    capture,
-                    authority: owner.snapshot(now())?,
-                },
-                monotonic_us(),
-            )?
-        {
-            record_input_rejection(trace, rejection)?;
+        if let Some(capture) = capture_lineage {
+            let context = AdmissionContext {
+                capture,
+                authority: owner.snapshot(now())?,
+            };
+            let at_us = monotonic_us();
+            // Held up since this pass looked for a gap: the line in hand is
+            // cut by it on the next pass, as by any other. Checked here, its
+            // lapsed lease ended the voice (the lamp, 24 Dec 16:44).
+            if admission.cut_by_a_gap(context, at_us) {
+                gap_cut_utterance = true;
+                gap_cancelled = false;
+                capture_gap.cut = true;
+            }
+            if !gap_cut_utterance && let Some(rejection) = admission.maintain(context, at_us)? {
+                record_input_rejection(trace, rejection)?;
+            }
         }
         if permitted && !capture_requested {
             rig.capture.channels.control.send(Control::StartCapture)?;
@@ -9575,6 +9582,12 @@ fn conversation_with_gate_inner(
                 early.keep_current(reply.as_ref().map(|current| current.owner.turn()));
             }
             let observed_at_us = monotonic_us();
+            // Fresh when it was taken and too old by now, held up in
+            // between: dropped as part of the gap, as one that came so.
+            if observed_at_us.saturating_sub(observation.captured_at_us) >= INPUT_LEASE_US {
+                capture_gap.dropped += 1;
+                continue;
+            }
             // A yield's start may reach back over what was heard with echo
             // evidence, by each block's own score (#828).
             if yielded {

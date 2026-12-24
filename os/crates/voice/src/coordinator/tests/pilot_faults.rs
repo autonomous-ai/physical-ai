@@ -157,6 +157,9 @@ enum Act {
     /// as a capture with buffering and echo work behind it: on time, but
     /// each kept frame already 30 ms old.
     CaptureLag,
+    /// The coordinator itself is held up 120 ms inside its next pass, with
+    /// nothing read meanwhile: every lease lapses in it.
+    StallInPass,
 }
 
 /// How the speaker peer behaves.
@@ -214,6 +217,8 @@ enum PrivacyStart {
     /// After permission, Controls goes silent or reports closed just once.
     ControlsStall,
     ControlsClosedOnce,
+    /// Controls' readings, fresh throughout.
+    Controls,
 }
 
 impl Script {
@@ -782,6 +787,9 @@ impl Peers {
             }
             Act::CaptureUnclocked => self.capture_unclocked = 3,
             Act::CaptureLag => self.capture_lag_us = 30_000,
+            Act::StallInPass => {
+                super::TEST_STALL_IN_PASS.with(|stall| stall.set(Some((0, 120_000))));
+            }
             Act::SlowRead(extra_us) => {
                 self.capture.as_mut().unwrap().origin_us += extra_us;
             }
@@ -1697,7 +1705,7 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         privacy: spawn("privacy"),
         privacy_controls: matches!(
             script.privacy_start,
-            PrivacyStart::ControlsStall | PrivacyStart::ControlsClosedOnce
+            PrivacyStart::ControlsStall | PrivacyStart::ControlsClosedOnce | PrivacyStart::Controls
         ),
         capture_held: false,
         privacy_receipts: false,
@@ -2302,6 +2310,41 @@ fn a_stall_inside_a_question_abandons_it_and_the_voice_goes_on() {
         "a question cut by a gap was sent as finished: {:?}",
         run.seen.ends
     );
+}
+
+/// The lamp, 24 Dec 16:44: the voice itself was held up while somebody was
+/// speaking, and it ended on "accepted capture lineage changed", deaf until
+/// it had started again. Held up inside a pass, the line is cut as any gap
+/// cuts it, and the voice goes on to the mute.
+#[test]
+fn the_voice_held_up_inside_a_question_abandons_it_and_goes_on() {
+    let _one = one_session();
+    super::TEST_PRIVACY_RIDES_STALL.with(|rides| rides.set(true));
+    let run = run(Script {
+        speech: 40..90,
+        actions: vec![
+            (When::Block(60), Act::StallInPass),
+            (When::Block(250), Act::Mute),
+        ],
+        privacy_start: PrivacyStart::Controls,
+        ..Script::question(Answer::Complete(12))
+    });
+    super::TEST_PRIVACY_RIDES_STALL.with(|rides| rides.set(false));
+    super::TEST_STALL_IN_PASS.with(|stall| stall.set(None));
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    run.assert_invariants();
+    assert_eq!(run.seen.starts.len(), 1, "the line was in hand");
+    assert!(
+        run.seen.ends.is_empty(),
+        "a question cut by a stall was sent as finished: {:?}",
+        run.seen.ends
+    );
+    let states: Vec<_> = run
+        .events("privacy_gap")
+        .iter()
+        .map(|event| event["state"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(states, ["began", "reopened"]);
 }
 
 /// The microphone closed and reopened while the lamp answers (#784): the
