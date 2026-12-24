@@ -14,6 +14,7 @@ on:
       - 'os/tools/brain-dash/**'
       - 'os/tools/program-pages/**'
       - 'os/tools/living-score/**'
+      - 'os/tools/motor-heat/**'
       - 'os/docs/brain-v3.md'
       - 'os/docs/brain-v3-contract.md'
       - 'os/crates/mind/src/outcomes.rs'
@@ -67,3 +68,5 @@ jobs:
         run: python3 -B -I os/tools/brain-dash/dash-test.py
       - name: Inside the lamp's camera and microphone (served only with --debug or a media replay)
         run: python3 -B -I os/tools/brain-dash/media-test.py
+      - name: what each posture costs the motors, from a recording
+        run: python3 -B -I os/tools/motor-heat/heat-test.py

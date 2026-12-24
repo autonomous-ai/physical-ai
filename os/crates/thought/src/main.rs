@@ -653,10 +653,19 @@ fn run(args: Args) -> Result<(), String> {
             SOURCE,
         )
         .map_err(|error| format!("{}: {error}", pai_msgs::ThoughtNow::TOPIC))?;
+    // What it attends to when nothing asks for the head: no words, beside the record.
+    let mut attends = bus
+        .publisher_declared(
+            pai_msgs::ThoughtAttends::TOPIC,
+            &pai_msgs::ThoughtAttends::declaration(),
+            SOURCE,
+        )
+        .map_err(|error| format!("{}: {error}", pai_msgs::ThoughtAttends::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
         listening.stamp_monotonic_clock();
         thinks.stamp_monotonic_clock();
+        attends.stamp_monotonic_clock();
         acts.stamp_monotonic_clock();
     }
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
@@ -666,6 +675,7 @@ fn run(args: Args) -> Result<(), String> {
     eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
         let mut thinking = Thinking::default();
+        let mut attending = pai_thought::attends::Attending::default();
         if let Some(chat) = &chat {
             // A real chat on the stream's own route, not the service's model list: a route or
             // a field it refuses shows here, before any step (#11876 c7968944048).
@@ -1121,6 +1131,15 @@ fn run(args: Args) -> Result<(), String> {
                 && let Err(error) = thinks.publish_json(now, &now_said)
             {
                 eprintln!("pai-thought: {} not said: {error}", pai_msgs::ThoughtNow::TOPIC);
+            }
+            let held = stream.attends().filter(|_| thinking.thinks(known));
+            if let Some(held) = attending.say(held, now)
+                && let Err(error) = attends.publish_json(now, &held)
+            {
+                eprintln!(
+                    "pai-thought: {} not said: {error}",
+                    pai_msgs::ThoughtAttends::TOPIC
+                );
             }
             if seen_said.elapsed() >= Duration::from_secs(60) {
                 let (steps, seeing) = stream.take_seen_counts();
