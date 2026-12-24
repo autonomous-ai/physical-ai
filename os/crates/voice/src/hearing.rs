@@ -602,6 +602,37 @@ impl Hearing {
         }
     }
 
+    /// A line typed on the lamp itself, begun at `at_us` (`crate::typed_line`): said once,
+    /// final, with its `words`, called for `typed` and with no `who`, since nobody was
+    /// heard. Its id, from the same count as a heard line's. None while the microphones are
+    /// shut: a muted lamp takes no typed line either.
+    pub fn typed(&mut self, at_us: u64, words: &str) -> Option<String> {
+        if self.shut {
+            return None;
+        }
+        self.serial += 1;
+        let tag = if self.tag.is_empty() {
+            "world"
+        } else {
+            &self.tag
+        };
+        let line = format!("{tag}-typed-{}", self.serial);
+        let called = Called {
+            open: true,
+            why: Some(CalledWhy::Typed),
+        };
+        self.push(HearingLine {
+            line: line.clone(),
+            r#final: true,
+            called,
+            who: None,
+            start_us: at_us.max(1),
+            words: Some(words.to_owned()),
+            sound: None,
+        });
+        Some(line)
+    }
+
     fn say_line(
         &mut self,
         line: &str,
@@ -1010,6 +1041,23 @@ pub const SUBSCRIBER: &str = "voice_hearing";
 /// How often the thread looks: well inside the turn's 100 ms.
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
 
+/// Typed lines waiting for the thread ([`typed_line`]): when each began, its words, and
+/// where its id goes.
+static TYPED: std::sync::Mutex<Vec<(u64, String, std::sync::mpsc::Sender<String>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// The longest a typed line waits for the thread to say it.
+pub const TYPED_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Says a line typed on the lamp itself, `words` begun at `start_us`, on `hearing/line`
+/// ([`Hearing::typed`]), and gives its id; none while the lamp is muted, and when the thread
+/// doesn't say it in [`TYPED_WAIT`] (it isn't running). Not for the coordinator: it waits.
+pub fn typed_line(start_us: u64, words: &str) -> Option<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    TYPED.lock().ok()?.push((start_us, words.to_owned(), tx));
+    rx.recv_timeout(TYPED_WAIT).ok()
+}
+
 /// Says `hearing/turn` and `hearing/line` on `bus_root`, on a thread of the
 /// voice's own, once per process. A bus that can't be opened leaves them
 /// unsaid, with one journal line; the voice goes on.
@@ -1106,7 +1154,17 @@ pub fn run(
                     continue;
                 }
                 let now = pai_bus::monotonic_us();
-                let shut = microphones.shut_for(message.header.at_us, now);
+                // Only the voice's own topics say when by the clock the
+                // microphones open by. The rest carry no words, and may be
+                // stamped from their program's own start (`pai-name` was):
+                // read as of before the opening, each name at its bar cost
+                // its line the words (hear-m2, #12464, 24 Dec: 12 of 12).
+                let shut = match topics[at].0 {
+                    NameHeard::TOPIC | TouchEvent::TOPIC | Faces::TOPIC | RoomSound::TOPIC => {
+                        microphones.shut(now)
+                    }
+                    _ => microphones.shut_for(message.header.at_us, now),
+                };
                 hearing.shut(shut, now);
                 match topics[at].0 {
                     Faces::TOPIC => {
@@ -1178,6 +1236,13 @@ pub fn run(
         }
         hearing.tick(now);
         let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
+        if let Ok(mut typed) = TYPED.lock() {
+            for (start_us, words, id) in typed.drain(..) {
+                if let Some(line) = hearing.typed(start_us, &words) {
+                    let _ = id.send(line);
+                }
+            }
+        }
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
             let _ = turns.publish_json(now, &turn);

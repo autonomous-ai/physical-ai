@@ -337,8 +337,10 @@ pub fn lent<C, R>(
 }
 
 /// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
-/// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
-/// clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
+/// they were said, the day before and the day after it ([`crate::time::said_day`]) when the
+/// lamp's zone and clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
+/// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
+/// know that yet" was said again with the answer in the line beside it (24 Dec).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let Some(entries) = reply["entries"].as_array() else {
         return Vec::new();
@@ -351,25 +353,43 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
                 .map(|text| format!("kept{}: {text}", whose(entry))),
             Some("exchange") => {
                 let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
-                match (side("heard"), side("said")) {
-                    (None, None) => None,
-                    (heard, said) => Some(format!(
-                        "earlier{}{}, heard: {}; said: {}",
-                        whose(entry),
-                        now.zip(entry["at_unix_ms"].as_u64())
-                            .map(|((zone, now_ms), at)| format!(
-                                ", on {}",
-                                crate::time::said_day(zone, now_ms, at)
-                            ))
-                            .unwrap_or_default(),
-                        heard.unwrap_or("-"),
-                        said.unwrap_or("-")
-                    )),
-                }
+                let sides = match (side("heard"), side("said")) {
+                    (None, None) => return None,
+                    (Some(heard), None) => format!("they said: {heard}"),
+                    (None, Some(said)) => format!("you said: {said}"),
+                    (Some(heard), Some(said)) => {
+                        format!("they said: {heard} (you answered then: {said})")
+                    }
+                };
+                Some(format!(
+                    "earlier{}{}, {sides}",
+                    whose(entry),
+                    now.zip(entry["at_unix_ms"].as_u64())
+                        .map(|((zone, now_ms), at)| format!(
+                            ", on {}",
+                            crate::time::said_day(zone, now_ms, at)
+                        ))
+                        .unwrap_or_default(),
+                ))
             }
             _ => None,
         })
         .collect()
+}
+
+/// The recall by a line's words. As the voice asks it: a question's common words ("what", "my")
+/// find nothing on their own, and a word is found in its other forms ("chew" in "chewed"). What was
+/// told comes before what was asked, so a question asked often doesn't find only itself.
+pub fn recall_ask(words: &str) -> Value {
+    json!({
+        "op": "recall",
+        "query": words,
+        "limit": RECALL_ENTRIES,
+        "max_bytes": RECALL_BYTES,
+        "recall_v2": true,
+        "stem": true,
+        "told_first": true,
+    })
 }
 
 /// The `learned` page's sentences, one a line.
@@ -663,12 +683,7 @@ impl Senses for BusSenses {
             lines = ahead_lines(&reply, now);
         }
         let id = crate::new_id("recall");
-        let ask = json!({
-            "op": "recall",
-            "query": words,
-            "limit": RECALL_ENTRIES,
-            "max_bytes": RECALL_BYTES,
-        });
+        let ask = recall_ask(words);
         // Refused, away or late: answered without it.
         lines.extend(
             client
@@ -790,7 +805,8 @@ const KEPT: Duration = Duration::from_secs(10);
 /// What an answer's task tells the door.
 enum News {
     Piece(String),
-    Ended(AnswerEnd),
+    /// And, on the model's usage limit, when that ends if it said.
+    Ended(AnswerEnd, Option<Option<i64>>),
 }
 
 /// `mind/words` held until there are words, or until `until`.
@@ -810,6 +826,8 @@ struct Open {
     /// Where its marked phrases begin, each put here before the words it stands before.
     marks: crate::WordMarks,
     ended: Option<(AnswerEnd, Instant)>,
+    /// It failed on the model's usage limit, which ends then, if that is known.
+    limit: Option<Option<i64>>,
     held: Option<Held>,
     /// When the caller last had a reply about this line: its taking, then each `mind/words`.
     replied: Instant,
@@ -851,10 +869,13 @@ impl Open {
             .lock()
             .map(|marks| marks.iter().filter(here).cloned().collect())
             .unwrap_or_default();
+        let limit = self.limit.filter(|_| ended.is_some());
         Some(MindWordsReply {
             words,
             marks,
             ended,
+            why: limit.map(|_| MindWordsReply::USAGE_LIMIT.to_owned()),
+            back_at: limit.flatten(),
         })
     }
 
@@ -943,7 +964,10 @@ pub fn serve_on(
             if let Some(open) = answers.iter_mut().find(|open| open.serial == of) {
                 match news {
                     News::Piece(piece) => open.pieces.push(piece),
-                    News::Ended(end) => open.ended = Some((end, Instant::now())),
+                    News::Ended(end, limit) => {
+                        open.ended = Some((end, Instant::now()));
+                        open.limit = limit;
+                    }
                 }
             }
         }
@@ -955,6 +979,8 @@ pub fn serve_on(
                     words: Vec::new(),
                     marks: Vec::new(),
                     ended: None,
+                    why: None,
+                    back_at: None,
                 })
             });
             if let Some(told) = told
@@ -1001,6 +1027,7 @@ pub fn serve_on(
                 pieces: Vec::new(),
                 marks: marks.clone(),
                 ended: None,
+                limit: None,
                 held: None,
                 replied: Instant::now(),
                 _stop: stop_tx,
@@ -1049,11 +1076,14 @@ async fn answer(
         let Some(piece) = piece else { break };
         let _ = news.send((serial, News::Piece(piece)));
     }
-    let end = match handler.await {
-        Ok(heard) => end_of(heard.ended),
-        Err(_) => AnswerEnd::Failed,
+    let (end, limit) = match handler.await {
+        Ok(heard) => (
+            end_of(heard.ended),
+            (heard.ended == crate::quiet::USAGE_LIMIT).then_some(heard.back_at),
+        ),
+        Err(_) => (AnswerEnd::Failed, None),
     };
-    let _ = news.send((serial, News::Ended(end)));
+    let _ = news.send((serial, News::Ended(end, limit)));
 }
 
 /// One `mind/words`: held for the words, a stop, or refused. Held even when there are words: the
@@ -1073,6 +1103,8 @@ fn take_words(server: &mut Server, request: Request, answers: &mut Vec<Open>) {
             words: Vec::new(),
             marks: Vec::new(),
             ended: Some(stopped.ended.map_or(AnswerEnd::Cut, |(end, _)| end)),
+            why: None,
+            back_at: None,
         };
         return reply(server, name, request, said(&told));
     }

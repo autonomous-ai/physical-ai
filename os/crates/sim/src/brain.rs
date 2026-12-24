@@ -14,7 +14,8 @@ use pai_bus::{Bus, service::Client};
 use pai_msgs::{
     AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, HearingLine, HearingTurn,
     LineBy, LineSource, MicrophonePrivacy, MindHearReply, MindHearRequest, MindWordsReply,
-    MindWordsRequest, SaidLine, Speech, TouchEvent, TurnState, Voice, VoiceState,
+    MindWordsRequest, PhrasesEnd, SaidLine, Speech, TouchEvent, TurnState, Voice, VoicePhrase,
+    VoiceState, WordMark,
 };
 use serde_json::{Value, json};
 use std::{
@@ -466,6 +467,9 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     // Their `at_us` is the bus's own monotonic time (the scene's, on a scene's clock), so the header says whose clock it is.
     said.stamp_monotonic_clock();
     lines.stamp_monotonic_clock();
+    let mut phrases =
+        bus.publisher_declared(VoicePhrase::TOPIC, &VoicePhrase::declaration(), "voice")?;
+    phrases.stamp_monotonic_clock();
     let mut hearing =
         bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")?;
     hearing.stamp_monotonic_clock();
@@ -501,6 +505,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 (&handed, &handed_over),
                 &mut said,
                 &mut lines,
+                &mut phrases,
             )
         });
         loop {
@@ -751,11 +756,12 @@ fn answer_lines(
     (handed, newest): (&std::sync::mpsc::Receiver<HearingLine>, &AtomicU64),
     said: &mut pai_bus::Publisher,
     lines: &mut pai_bus::Publisher,
+    phrases: &mut pai_bus::Publisher,
 ) {
     let mut request: u64 = 0;
     let mut cut: Option<CutHeard> = None;
     // How much of it was heard, if a person cut it.
-    let mut tell = |words: &str| -> Option<u32> {
+    let mut tell = |of: &str, words: &str, marks: &[WordMark]| -> Option<u32> {
         request += 1;
         let begun = Speech {
             text: words.to_owned(),
@@ -765,17 +771,26 @@ fn answer_lines(
         };
         // Told on `voice/said` as the words begin, as the real voice tells them.
         let mut begun_us = bus.now().monotonic_us;
-        let on_begun = || {
-            begun_us = bus.now().monotonic_us;
-            let _ = said.publish_json(bus.now().monotonic_us, &begun);
-        };
-        let spoken = match say(say_socket, words, on_begun) {
-            Ok(outcome) => outcome == "spoken",
-            Err(error) => {
-                eprintln!("pai-sim: the voice's answer was not said ({error})");
-                false
+        let (speech, begins) = std::sync::mpsc::channel::<PhraseCue>();
+        let spoken = std::thread::scope(|scope| {
+            if !marks.is_empty() {
+                scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases));
             }
-        };
+            let on_begun = || {
+                begun_us = bus.now().monotonic_us;
+                let _ = said.publish_json(begun_us, &begun);
+                let _ = speech.send(PhraseCue::Begun(begun_us));
+            };
+            let spoken = match say(say_socket, words, on_begun) {
+                Ok(outcome) => outcome == "spoken",
+                Err(error) => {
+                    eprintln!("pai-sim: the voice's answer was not said ({error})");
+                    false
+                }
+            };
+            let _ = speech.send(PhraseCue::Over(spoken));
+            spoken
+        });
         let now_us = bus.now().monotonic_us;
         let _ = lines.publish_json(now_us, &reply_line(words, request, !spoken));
         (!spoken).then(|| heard_of(words, now_us.saturating_sub(begun_us)))
@@ -811,7 +826,8 @@ fn answer_lines(
                     answer.first_ms.unwrap_or(0),
                     asked.elapsed().as_millis()
                 );
-                if let Some(heard) = tell(answer.words.trim()) {
+                let marks = marks_of_trimmed(&answer);
+                if let Some(heard) = tell(&line.line, answer.words.trim(), &marks) {
                     cut = Some(CutHeard {
                         line: line.line.clone(),
                         heard,
@@ -824,6 +840,83 @@ fn answer_lines(
             ),
         }
     }
+}
+
+/// What the voice's saying of one answer tells the phrases of it.
+enum PhraseCue {
+    /// Its sound began, at this time of the bus.
+    Begun(u64),
+    /// It is over: spoken to its end, or not.
+    Over(bool),
+}
+
+/// How far into a line a phrase that begins `at` characters in plays, at the pace a line with no speech engine is said.
+fn phrase_after_us(at: u32) -> u64 {
+    u64::from(at) * 70_000
+}
+
+/// `answer`'s marks as they stand in its words with the space around them gone.
+fn marks_of_trimmed(answer: &Answer) -> Vec<WordMark> {
+    let before = answer
+        .words
+        .chars()
+        .take_while(|c| c.is_whitespace())
+        .count();
+    let before = u32::try_from(before).unwrap_or(u32::MAX);
+    let less = |mark: &WordMark| WordMark {
+        id: mark.id.clone(),
+        at: mark.at.saturating_sub(before),
+    };
+    answer.marks.iter().map(less).collect()
+}
+
+/// Tells each marked phrase of the answer to `of` on `voice/phrase` as it begins, and then how the words ended, as the real
+/// voice does (`phrases.rs`): `pai-act` plays a move marked in the words by it.
+fn tell_phrases(
+    bus: &Bus,
+    of: &str,
+    marks: &[WordMark],
+    cues: std::sync::mpsc::Receiver<PhraseCue>,
+    phrases: &mut pai_bus::Publisher,
+) {
+    let mut tell = |mark: Option<String>, at_us: u64, ended: Option<PhrasesEnd>| {
+        let phrase = VoicePhrase {
+            of: of.to_owned(),
+            mark,
+            at_us,
+            ended,
+        };
+        if let Err(error) = phrases.publish_json(bus.now().monotonic_us, &phrase) {
+            eprintln!("pai-sim: a phrase was not told ({error})");
+        }
+    };
+    let mut waiting = marks.iter().peekable();
+    let mut begun_us = None;
+    let whole = loop {
+        let now_us = bus.now().monotonic_us;
+        if let Some(begun_us) = begun_us {
+            let plays = |mark: &&WordMark| begun_us + phrase_after_us(mark.at) <= now_us;
+            while let Some(mark) = waiting.next_if(plays) {
+                tell(
+                    Some(mark.id.clone()),
+                    begun_us + phrase_after_us(mark.at),
+                    None,
+                );
+            }
+        }
+        match cues.recv_timeout(Duration::from_millis(10)) {
+            Ok(PhraseCue::Begun(at_us)) => begun_us = Some(at_us),
+            Ok(PhraseCue::Over(whole)) => break whole,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break false,
+        }
+    };
+    let ended = if whole {
+        PhrasesEnd::Done
+    } else {
+        PhrasesEnd::Cut
+    };
+    tell(None, bus.now().monotonic_us, Some(ended));
 }
 
 /// The reply as the real voice tells it on `voice/line` once it went out (`bus_out.rs`): the lamp's, `source: reply`, its
@@ -841,10 +934,11 @@ pub fn reply_line(words: &str, request: u64, cut: bool) -> SaidLine {
     }
 }
 
-/// The mind's answer: its words, and when its first piece came.
+/// The mind's answer: its words, the phrases of them a move or a light goes with, and when its first piece came.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Answer {
     pub words: String,
+    pub marks: Vec<WordMark>,
     pub first_ms: Option<u128>,
 }
 
@@ -929,6 +1023,7 @@ fn ask_mind_unless(
             ));
         }
         from += u32::try_from(reply.words.len()).unwrap_or(u32::MAX);
+        answer.marks.extend(reply.marks);
         for piece in reply.words.iter().filter(|piece| !piece.is_empty()) {
             answer.first_ms.get_or_insert(started.elapsed().as_millis());
             answer.words.push_str(piece);
@@ -995,6 +1090,63 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_marked_phrase_is_told_as_it_begins_and_the_end_after_it() {
+        let mark = |id: &str, at| WordMark {
+            id: id.to_owned(),
+            at,
+        };
+        let answer = Answer {
+            words: " Ha! Okay.".to_owned(),
+            marks: vec![mark("m1", 1), mark("m2", 5)],
+            first_ms: None,
+        };
+        let marks = marks_of_trimmed(&answer);
+        assert_eq!(marks, [mark("m1", 0), mark("m2", 4)]);
+        let run = |whole: bool, wait_ms: u64| {
+            let bus = Bus::new(folder(&format!("phrases-{whole}"))).unwrap();
+            let mut read = bus
+                .subscribe_typed(VoicePhrase::TOPIC, "test", VoicePhrase::TYPE)
+                .unwrap();
+            let mut out = bus
+                .publisher_declared(VoicePhrase::TOPIC, &VoicePhrase::declaration(), "voice")
+                .unwrap();
+            let (cue, cues) = std::sync::mpsc::channel();
+            let begun_us = bus.now().monotonic_us;
+            cue.send(PhraseCue::Begun(begun_us)).unwrap();
+            std::thread::scope(|scope| {
+                scope.spawn(|| tell_phrases(&bus, "l-1", &marks, cues, &mut out));
+                std::thread::sleep(Duration::from_millis(wait_ms));
+                cue.send(PhraseCue::Over(whole)).unwrap();
+            });
+            let mut told = Vec::new();
+            while let Some(message) = read.recv(Duration::from_millis(50)).unwrap() {
+                let said: VoicePhrase = message.parse().unwrap();
+                said.check().unwrap();
+                assert_eq!(said.of, "l-1");
+                let after = said.mark.is_some().then(|| said.at_us - begun_us);
+                told.push((said.mark, after, said.ended));
+            }
+            told
+        };
+        assert_eq!(
+            run(true, 600),
+            [
+                (Some("m1".to_owned()), Some(0), None),
+                (Some("m2".to_owned()), Some(280_000), None),
+                (None, None, Some(PhrasesEnd::Done)),
+            ]
+        );
+        assert_eq!(
+            run(false, 100),
+            [
+                (Some("m1".to_owned()), Some(0), None),
+                (None, None, Some(PhrasesEnd::Cut)),
+            ],
+            "a phrase the cut came before is not told"
+        );
     }
 
     #[test]
@@ -1550,6 +1702,8 @@ mod tests {
                         words,
                         marks: Vec::new(),
                         ended,
+                        why: None,
+                        back_at: None,
                     })
                     .unwrap();
                     gives.reply(request, Ok(reply)).unwrap();
@@ -1969,6 +2123,8 @@ mod tests {
                     words: piece,
                     marks: Vec::new(),
                     ended: last.then_some(ended),
+                    why: None,
+                    back_at: None,
                 };
                 words
                     .reply(request, Ok(serde_json::to_value(reply).unwrap()))

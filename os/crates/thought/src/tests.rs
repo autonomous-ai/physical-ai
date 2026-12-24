@@ -82,8 +82,8 @@ fn a_record_with_bold_labels_reads_the_same() {
 }
 
 /// The record's own examples in the robot's opening (`record.md`), each from its line
-/// "Example of a whole record" to the next such line or the end: a happy step with
-/// actions, a sad one, then a step where nothing is new.
+/// "Example of a whole record" to the next such line or the end: something new, bad news, then a
+/// step where nothing is new.
 fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
     let mut examples = Vec::new();
@@ -116,7 +116,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "the stream never words a line"
     );
     let examples = openings_examples();
-    assert_eq!(examples.len(), 2, "{examples:?}");
+    assert_eq!(examples.len(), 3, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(example.answers.mood, "excited");
     assert_eq!(
@@ -127,8 +127,17 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // Several at once, and no `note` action: what it means to bring up is in its running notes.
     assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk]);
     assert_eq!(example.actions[0].what, "happy_wiggle");
+    // Bad news is met by coming close, a dimmer light and a word (the PM's 03:16, 24 Dec).
+    let sad = record::parse(examples[1]).unwrap();
+    assert_eq!(sad.answers.mood, "sad");
+    let acts: Vec<(Kind, &str)> = sad.actions[..2]
+        .iter()
+        .map(|action| (action.kind, action.what.as_str()))
+        .collect();
+    assert_eq!(acts, [(Kind::Body, "lean"), (Kind::Light, "dim")]);
+    assert_eq!(sad.actions[2].kind, Kind::Talk);
     // A step where a curious kid would do nothing takes no action.
-    let quiet = record::parse(examples[1]).unwrap();
+    let quiet = record::parse(examples[2]).unwrap();
     assert_eq!(quiet.answers.selection, "no action");
     assert!(quiet.actions.is_empty());
 }
@@ -272,9 +281,25 @@ fn about_them_is_only_a_notes_and_needs_a_fact() {
     assert_eq!(given.actions[0].args.get("about"), Some(&json!("guest")));
 }
 
+/// A moment to keep is a note, typed, with its words alone; any other kind keeps its text.
+#[test]
+fn to_keep_is_only_a_notes_and_needs_what_happened() {
+    let record = record::parse(
+        "thought: x\nactions:\n- note: To keep: her birthday, a cake\n- talk: to keep: it short",
+    )
+    .unwrap();
+    assert_eq!(record.actions[0].what, "her birthday, a cake");
+    assert_eq!(record.actions[0].args.get("keep"), Some(&json!(true)));
+    assert_eq!(record.actions[1].what, "to keep: it short");
+    assert!(record.actions[1].args.is_empty());
+    let refused = record::parse("thought: x\nactions:\n- note: to keep:").unwrap_err();
+    assert_eq!(refused, Refused("an action with nothing to do"));
+}
+
 #[test]
 fn the_opening_asks_for_the_note_the_parser_types() {
     assert!(crate::stream::DEFAULT_OPENING.contains(record::ABOUT_THEM));
+    assert!(crate::stream::DEFAULT_OPENING.contains(record::TO_KEEP));
 }
 
 #[test]
@@ -678,6 +703,7 @@ async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
     let model = Scripted::new(vec![
         Turn::says(&["Sure, here you go."]),
         Turn::says(&["seeing: x"]).ending(End::Failed),
+        Turn::says(&[]).ending(End::UsageLimit(1_794_873_600)),
     ]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(0, &awake(), Fresh::default());
@@ -686,6 +712,14 @@ async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
     stream.poll(10_000_000, &awake(), Fresh::default());
     let out = until_said(&mut stream, 10_000_001, &awake()).await;
     assert!(matches!(out.as_slice(), [Out::Failed(2, _)]), "{out:?}");
+    // The service's usage limit is told as the status it came with, and refuses no request.
+    stream.poll(40_000_000, &awake(), Fresh::default());
+    let out = until_said(&mut stream, 40_000_001, &awake()).await;
+    let [Out::Failed(3, why)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(why, "status 429: code=usage_limit");
+    assert!(!crate::stream::refused(why));
 }
 
 #[test]
@@ -1348,10 +1382,10 @@ fn a_refusals_reason_is_its_error_fields_and_short() {
     assert_eq!(refusal(b""), "");
 }
 
-/// Only the nine kinds the contract names start a step at once (0.47): not the lamp's
+/// Only the ten kinds the contract names start a step at once (0.47): not the lamp's
 /// own doing, not what each line in a busy room brings.
 #[test]
-fn only_the_nine_kinds_start_a_step() {
+fn only_the_ten_kinds_start_a_step() {
     use pai_msgs::WorldEventKind as K;
     for kind in [
         K::Arrived,
@@ -1363,6 +1397,7 @@ fn only_the_nine_kinds_start_a_step() {
         K::Laughed,
         K::FacedLine,
         K::HandRaised,
+        K::SuddenSound,
     ] {
         assert!(kind.starts_a_step(), "{kind:?}");
     }
@@ -2309,6 +2344,37 @@ fn glimpses_are_asked_one_at_a_time_off_the_loop() {
     assert_eq!(take(&mut glimpses), Given::NoPicture);
 }
 
+/// A picture asked for before a forget is never taken, though it comes after it; the next is.
+#[test]
+fn a_picture_on_its_way_at_a_forget_is_let_go() {
+    use crate::glimpse::{AT_MOST_EVERY, Given, Glimpses};
+    let (give, given) = std::sync::mpsc::channel::<Given>();
+    let mut glimpses = Glimpses::start_with(move |calls| {
+        calls.serve(|| given.recv().unwrap_or(Given::Failed));
+    });
+    let picture = |mark: u8| Given::Picture(vec![mark], None);
+    let within = |glimpses: &mut Glimpses| {
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_millis(300) {
+            if let Some(given) = glimpses.taken() {
+                return Some(given);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        None
+    };
+    glimpses.ask();
+    glimpses.forget();
+    give.send(picture(1)).unwrap();
+    assert_eq!(within(&mut glimpses), None, "asked for before the forget");
+    std::thread::sleep(AT_MOST_EVERY);
+    // With none on its way, a forget costs the next picture nothing.
+    glimpses.forget();
+    glimpses.ask();
+    give.send(picture(2)).unwrap();
+    assert_eq!(within(&mut glimpses), Some(picture(2)));
+}
+
 /// The camera's permission taken back with a picture in the history, one in the step under way
 /// and one waiting: that step is let go at once, and nothing sent after it carries a picture
 /// (blue's privacy read on #12668).
@@ -2690,14 +2756,14 @@ fn every_move_the_opening_names_is_a_move() {
         .map(|name| name.trim().trim_start_matches("For big moments only: "))
         .filter(|name| !name.is_empty())
         .collect();
-    assert_eq!(moves.len(), 22, "{moves:?}");
+    assert_eq!(moves.len(), 21, "{moves:?}");
     // The examples' notes say what a note is for and never give a sample: the model copied one,
     // a puppy nobody had mentioned, into its own notes (tests-9674 on #12464, c8001226461).
     let notes: Vec<&str> = opening
         .lines()
         .filter_map(|line| line.strip_prefix("my notes: "))
         .collect();
-    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert_eq!(notes.len(), 4, "{notes:?}");
     assert!(
         notes[1..].iter().all(|note| note.starts_with('(')),
         "{notes:?}"
@@ -2750,6 +2816,28 @@ fn a_talk_carries_the_steps_move_light_and_feeling() {
     assert!(packed.actions[0].check().is_ok());
     let quiet = record::parse("the mood: calm\nactions:\n- body: lean\n- light: warm\n").unwrap();
     assert_eq!(record::packaged(quiet.clone(), true), quiet);
+}
+
+/// A step's task goes with its talk, or as one: the talker asks first, and hears the yes
+/// (contract 0.109).
+#[test]
+fn a_task_is_asked_with_the_steps_talk_or_as_one() {
+    let both = "actions:\n- task: find a pancake recipe\n- body: nod\n- talk: tell him you can\n";
+    let packed = record::packaged(record::parse(both).unwrap(), true);
+    assert_eq!(packed.actions.len(), 1);
+    assert_eq!(packed.actions[0].what, "tell him you can");
+    let args = serde_json::to_value(&packed.actions[0].args).unwrap();
+    assert_eq!(
+        args,
+        json!({"moves": ["nod"], "task": "find a pancake recipe"})
+    );
+    let alone = "actions:\n- light: warm\n- task: find a pancake recipe\n- note: he cooks\n";
+    let packed = record::packaged(record::parse(alone).unwrap(), true);
+    let kinds: Vec<Kind> = packed.actions.iter().map(|act| act.kind).collect();
+    assert_eq!(kinds, [Kind::Talk, Kind::Note]);
+    assert_eq!(packed.actions[0].args["task"], "find a pancake recipe");
+    assert_eq!(packed.actions[0].args["light"], "warm");
+    assert!(packed.actions[0].check().is_ok());
 }
 
 /// Every move the record takes reaches the talker by a name it has a mark for, so a look goes

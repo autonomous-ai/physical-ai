@@ -221,3 +221,42 @@ fn a_key_that_cant_be_used_is_refused_and_never_told() {
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert!(read(folder.path()).is_err());
 }
+
+/// The person's own model at its usage limit gives way like any other failure, and is said to be
+/// down; the limit is told on only when the lamp's own is at its own.
+#[tokio::test]
+async fn a_usage_limit_is_told_on_only_when_it_is_the_lamps_own() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/v1", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut asked = [0; 8192];
+            let _ = stream.read(&mut asked).await;
+            let body = r#"{"error":{"code":"usage_limit","reset_at":"2026-11-17T07:00:00+07:00"}}"#;
+            let answer = format!(
+                "HTTP/1.1 429 Too Many Requests\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(answer.as_bytes()).await;
+        }
+    });
+    let folder = tempfile::tempdir().unwrap();
+    let ours = standin(json!({"again": true, "say": "from the lamp"}));
+    put(folder.path(), "openai_compatible.url", &base);
+    put(folder.path(), "openai_compatible.model", "m");
+    put(folder.path(), "openai_compatible.key", "k");
+    let model = OwnFirst::new(Some(folder.path().to_owned()), lamps(&ours));
+    assert_eq!(said(&model).await, ("from the lamp".into(), Piece::Done));
+    assert_eq!(model.health().unwrap().message, DOWN_WORDS);
+    let limited = Route {
+        url: format!("{base}/chat/completions"),
+        model: "the-lamps".into(),
+        extra: Map::new(),
+        deepseek: false,
+    };
+    let model = OwnFirst::new(None, ChatModel::new(limited, "k").unwrap());
+    let limit = Piece::UsageLimit(Some(1_794_873_600));
+    assert_eq!(said(&model).await, (String::new(), limit));
+}

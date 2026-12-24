@@ -10,8 +10,8 @@ use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HearingLine,
     HumanDoingNow, HumanFamiliar, HumanGesture, MicrophonePrivacy, MoodState, NameHeard,
-    RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, TouchEvent,
-    VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, SuddenSound, TaskStatus,
+    TouchEvent, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -79,10 +79,12 @@ pub enum Input {
     Hand,
     /// Brain v3: `humans/gestures`, a hand raised to the lamp.
     HandRaised,
+    /// Brain v3: `ears/sudden`, a sound that rose out of the room's quiet.
+    Sudden,
 }
 
 impl Input {
-    pub const ALL: [Input; 34] = [
+    pub const ALL: [Input; 35] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -117,6 +119,7 @@ impl Input {
         Input::Consent,
         Input::Hand,
         Input::HandRaised,
+        Input::Sudden,
     ];
 
     /// The only senders a topic is taken from, when it names them: the
@@ -149,6 +152,7 @@ impl Input {
             Input::Air => (AirState::TOPIC, AirState::TYPE),
             Input::Hand => (Hand::TOPIC, Hand::TYPE),
             Input::HandRaised => (HumanGesture::TOPIC, HumanGesture::TYPE),
+            Input::Sudden => (SuddenSound::TOPIC, SuddenSound::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
@@ -229,7 +233,13 @@ pub fn feed(
     clock: Clock<'_>,
     counts: &mut Counts,
 ) {
-    let at = message.header.at_us;
+    // The body and the air sensor stamp by the time since they started
+    // (`docs/bus.md`: a stamp is its writer's own clock), which says nothing
+    // beside the others' times and `now_us`: theirs are taken as they come.
+    let at = match input {
+        Input::Gesture | Input::Hand | Input::Air => clock.now_us,
+        _ => message.header.at_us,
+    };
     // The first state of a voice begun again: the one before it is gone,
     // with the window it kept.
     if message.publisher_restarted && input == Input::VoiceState {
@@ -288,6 +298,9 @@ pub fn feed(
         Input::HandRaised => message
             .parse::<HumanGesture>()
             .map(|v| world.gesture_seen(&v, at)),
+        Input::Sudden => message.parse::<SuddenSound>().map(|v| {
+            eprintln!("pai-world: a sudden sound: {}", world.sudden(&v, at));
+        }),
         // Said by the voice (`pai-voice`'s `hearing.rs`).
         Input::HearingTurn => message
             .parse::<HearingTurn>()

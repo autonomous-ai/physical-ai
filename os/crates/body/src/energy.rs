@@ -162,7 +162,7 @@ pub fn stand_seconds(base: f32, level: u8) -> f32 {
 /// servo's speed (`Limits::clip_ceiling`), and checks it against V1's
 /// anti-tip rule as played. Level 1, and any other clip (a move from a
 /// file, a shift at rest, the call's glance), is the clip itself. Each is
-/// made once and kept: at most 26 clips (`clips::ALL`'s 24 and `V1_ONLY`'s 2) for each of 4 levels.
+/// made once and kept: at most 29 clips (`clips::ALL`'s 24 and `V1_ONLY`'s 5) for each of 4 levels.
 pub fn livelier(clip: &'static Clip, level: u8) -> &'static Clip {
     // ALL's clips, then v1's played only by name (`clips::V1_ONLY`, piece Q).
     const MADE_LEN: usize = crate::clips::ALL.len() + crate::clips::V1_ONLY.len();
@@ -1087,7 +1087,9 @@ mod tests {
                 "dance_waltz",
                 "listening",
                 // v1's, by name only (`clips::V1_ONLY`): its base sweeps 75 counts each way.
-                "playful"
+                "playful",
+                // And `dance_rock`, up to 143 counts one way.
+                "dance_rock"
             ]
         );
         // The same clip at the same level is the same one, made once.
@@ -1099,7 +1101,7 @@ mod tests {
 
     /// Each built-in clip and its `crates/body/recordings/NAME.csv` (#8153), as the
     /// generator names them (`tools/generate_clips.py`).
-    const RECORDINGS: [(&str, &str); 25] = [
+    const RECORDINGS: [(&str, &str); 28] = [
         ("nod", "nod"),
         ("headshake", "headshake"),
         ("greeting", "greeting"),
@@ -1126,6 +1128,9 @@ mod tests {
         // v1's played only by name (`clips::V1_ONLY`, piece Q).
         ("goodbye", "goodbye"),
         ("playful", "playful"),
+        ("dance_classical", "music_classical"),
+        ("dance_hiphop", "music_hiphop"),
+        ("dance_rock", "music_rock"),
     ];
 
     /// Use the same recordings as the clip generator, including in a lampOS-only checkout.
@@ -1627,7 +1632,7 @@ mod tests {
             "playful 2 3: L1 3, cap 0",
             "playful 3 3: L1 3, cap 2",
         ];
-        let pinned: [&str; 68] = [
+        let pinned: [&str; 77] = [
             "curious 2 2: L1 142, now 133",
             "curious 3 2: L1 142, now 133",
             "curious 4 2: L1 142, now 137",
@@ -1697,6 +1702,16 @@ mod tests {
             "playful 4 1: L1 55, now 51",
             "playful 4 3: L1 3, now 3",
             "playful 4 4: L1 60, now 80",
+            // v1's three dances played only by name, measured as the others.
+            "dance_classical 2 3: L1 67, now 66",
+            "dance_classical 3 3: L1 67, now 66",
+            "dance_classical 4 3: L1 67, now 66",
+            "dance_classical 4 4: L1 354, now 468",
+            "dance_hiphop 4 3: L1 116, now 164",
+            "dance_rock 4 1: L1 61, now 84",
+            "dance_rock 4 2: L1 150, now 211",
+            "dance_rock 4 3: L1 64, now 87",
+            "dance_rock 4 4: L1 271, now 389",
         ];
         assert_eq!(floored, floored_at_one);
         assert_eq!(held, pinned);

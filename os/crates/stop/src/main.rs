@@ -14,7 +14,8 @@ use pai_name::{
     said::GAP,
 };
 use pai_stop::{
-    LEAST, LISTENS_ON_US, MODEL, Nears, Once, STEP_MS, own::Own, speech::Speech as Speaks,
+    Bar, LEAST, LEAST_OVER_A_MOVE, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once,
+    STEP_MS, own::Own, speech::Speech as Speaks,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -65,6 +66,8 @@ struct Voice {
     /// Until when the models run ([`LISTENS_ON_US`]).
     listens_until_us: u64,
     speaking: bool,
+    /// When the lamp last spoke: the bar is lower over its voice ([`Bar`]).
+    spoke_us: Option<u64>,
 }
 
 impl Voice {
@@ -80,6 +83,7 @@ impl Voice {
             own: Own::new(),
             listens_until_us: 0,
             speaking: false,
+            spoke_us: None,
         })
     }
 
@@ -88,6 +92,22 @@ impl Voice {
         let now_us = monotonic_us();
         // A body nobody tells of may be moving.
         now_us <= self.listens_until_us || self.acting.moves(now_us).is_none()
+    }
+
+    /// Whether the lamp speaks.
+    fn speaks(&self, now_us: u64) -> bool {
+        self.speaking || self.own.sounds_until_us().is_some_and(|us| now_us <= us)
+    }
+
+    /// What the lamp was doing as it heard a word, for the log.
+    fn doing(&self, now_us: u64) -> &'static str {
+        match self.acting.moves(now_us) {
+            _ if self.speaks(now_us) => "speaking",
+            Some(true) => "moving",
+            _ if self.acting.runs(now_us) => "skill",
+            None => "unknown",
+            Some(false) => "just_after",
+        }
     }
 
     fn read(&mut self) {
@@ -137,6 +157,9 @@ impl Voice {
             }
         });
         let now_us = monotonic_us();
+        if self.speaks(now_us) {
+            self.spoke_us = Some(now_us);
+        }
         let moves = self.acting.moves(now_us) == Some(true);
         if self.speaking || moves || self.acting.runs(now_us) {
             self.listens_until_us = self.listens_until_us.max(now_us + LISTENS_ON_US);
@@ -202,11 +225,12 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
     let mut voice = Voice::on(&bus)?;
     let mut sound = bus.subscribe_typed(SOUND, NAME, Audio::TYPE)?;
     log(&format!(
-        "started loaded_ms={} listening_to={SOUND} least={LEAST} step_ms={STEP_MS}",
+        "started loaded_ms={} listening_to={SOUND} least={LEAST} over_its_voice={LEAST_OVER_ITS_VOICE} over_a_move={LEAST_OVER_A_MOVE} step_ms={STEP_MS}",
         started.elapsed().as_millis()
     ));
-    let mut once = Once::new(LEAST);
-    let mut bare = Once::new(LEAST);
+    let mut bar = Bar::default();
+    let mut once = Once::default();
+    let mut bare = Once::default();
     let mut speaks = Speaks::new();
     let mut nears = Nears::default();
     let mut source = Source::default();
@@ -231,6 +255,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
             resting = !resting;
             // What it held is of before the rest.
             hearer.forget();
+            bar.forget();
             once.forget();
             bare.forget();
             speaks.forget();
@@ -267,6 +292,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                     if follows != Follows::On {
                         counts.lost += u64::from(follows == Follows::Lost);
                         hearer.forget();
+                        bar.forget();
                         once.forget();
                         bare.forget();
                         speaks.forget();
@@ -287,21 +313,29 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                             counts.steps += given.scores.len() as u64;
                             let steps = given.scores.len();
                             for (at, score) in given.scores.iter().enumerate() {
-                                if let Some(best) = nears.score(score.name) {
+                                let now_us = monotonic_us();
+                                let least = bar.at(
+                                    score.name,
+                                    voice.spoke_us,
+                                    voice.acting.performs(now_us),
+                                    now_us,
+                                );
+                                if let Some(best) = nears.score(score.name, least) {
                                     log(&format!("near a stop word: score={best:.3}"));
                                 }
                                 // A word counts from the step there is
                                 // speech with it, if its score is still up.
                                 let spoke = speaks.spoke();
-                                if bare.score(score.name, now) && !spoke {
+                                if bare.score(score.name, least, now) && !spoke {
                                     counts.bare += 1;
                                     log(&format!(
-                                        "a stop word with no speech: score={:.3}",
-                                        score.name
+                                        "a stop word with no speech: score={:.3} lamp={}",
+                                        score.name,
+                                        voice.doing(monotonic_us())
                                     ));
                                 }
                                 let with_speech = if spoke { score.name } else { 0.0 };
-                                if !once.score(with_speech, now) {
+                                if !once.score(with_speech, least, now) {
                                     continue;
                                 }
                                 let score = score.name.clamp(0.0, 1.0);
@@ -324,7 +358,10 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                         word: None,
                                     },
                                 );
-                                log(&format!("heard a stop word: score={score:.3}"));
+                                log(&format!(
+                                    "heard a stop word: score={score:.3} lamp={}",
+                                    voice.doing(monotonic_us())
+                                ));
                             }
                         }
                         Err(why) => {

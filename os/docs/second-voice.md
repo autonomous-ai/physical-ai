@@ -2416,7 +2416,12 @@ order is kept. A written turn is the same from the chat on.
 - **A cut-in, a line that may follow on, and a bare call are told as on
   the Live route** (#1712, item 4 of the first builder's 20:15), each as a
   system message just before the person's words, after the stop's:
-  - **A cut-in** (`PAI_CUT_IN_TOLD=on`, the worker's `--cut-in-told`): a
+  - **A cut-in (removed in Brain v3):** no line is told it cut in now, and
+    no cut answer is marked in the history. `PAI_CUT_IN_TOLD` was read
+    through the simple call, which held it off; the switch, the worker's
+    `--cut-in-told`, `Marks::cut_in` and the notes' place last in the list
+    are gone, and `cut_in_told` keeps only the words for
+    `pai-voice probe-cut-in`. As it was: a
     line begun over the lamp's audible answer (`over_the_lamps_voice`),
     and not the first after a stop, which is told the stop instead, is
     told `cut_in_told::NOTE`, last among the notes, right before the
@@ -3877,7 +3882,10 @@ after a take-over, but now for every turn:
   30 Oct: 3 recalls in 96 turns): before saying it doesn't know or remember
   something about their own life (plans, people, work, what they talked
   about earlier), call `recall` first, say it doesn't remember only if
-  that finds nothing, and use what it finds only to answer the question. The memory note
+  that finds nothing, and use what it finds only to answer the question;
+  before telling how something from an earlier conversation turned out
+  (such as work handed over), call `recall` too unless a line it was given
+  states it, never a guess (#10672). The memory note
   itself names only `recall`, and on lamp-4ace on 20 Oct DeepSeek answered
   "remember …" and "forget that" in words (#1722, 00:34).
 - **The time, as it is asked** (`local_time::told_asked_here`, spoken
@@ -4004,8 +4012,8 @@ after a take-over, but now for every turn:
   part again?", said over the lamp's story, got `not_for_me` and silence.
   Two other people's talk over the lamp is left to `DECLINE_NOTE`'s
   "plainly people talking to each other". The busy-room holds are unchanged.
-  With `PAI_CUT_IN_TOLD=on` such a line is told `cut_in_told::NOTE` with
-  no note saying the opposite beside it. The journal adds `, only as the
+  With `PAI_CUT_IN_TOLD=on` (removed in Brain v3) such a line was told
+  `cut_in_told::NOTE` with no note saying the opposite beside it. The journal adds `, only as the
   conversation going on: the model is told so` to `its answer is played`,
   or `, only as the conversation going on, begun over the lamp's answer:
   the model is not told it may be people's talk`. Gemini Live hears who is talking to whom; this
@@ -9670,6 +9678,32 @@ after its first sound at the least.
 The brightness measurement is diagnostic only. No event from a hearing
 outside a line is published as a call or used to authorize a later line.
 
+## A line typed on the lamp itself
+
+A person can type to the lamp from the page Inside the lamp (the product owner's ask, the PM's
+15:14 on #12464). A typed line skips the name and the words' hearing and goes straight in.
+Everything after it is the real path: the talker answers it aloud, its acts and moves are
+asked, and the stream hears it.
+
+- **Only from the lamp itself:** `pai-voice type '{"text":"…"}'`, run as root (the page runs
+  it over its SSH session with `sudo -n`). It hands the line to the running voice over
+  `/run/pai-voice/typed.sock`, `0600` in the voice's own `0700` folder, and on Linux only a
+  root peer is heard. The text is 1 to 300 characters on one line.
+- **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>","request":<n>}`, or
+  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"busy"|"no_voice"|"not_root"}`. The
+  exit code is 0 either way.
+- **Taken as a person's line:** a written turn marked typed, started when the lamp is free, as
+  any written turn is: nothing in hand, nobody heard, the speaker free. A muted or paused lamp
+  refuses at once (`muted`), and one still busy after 3 s refuses (`busy`), so typing never
+  talks over a person.
+- **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as
+  it comes, though the lamp speaks, and `pai-call` judges it as it does a spoken one. It is
+  accepted with no `request`, since a stop is not answered.
+- **What it says:** its words go on `voice/heard` as one finished piece with its request, so
+  `voice/said` ties to it. Its line goes on `hearing/line`, final at once, called for `typed`,
+  with no `who`. The mind is asked with `why: "typed"`.
+- **The journal:** `a typed line: taken, request N` or `not taken (why)`, never the words.
+
 ## The speech split (`stt_model: "split"`)
 
 The product owner's split (the PM's 15:26 on #12464): Parakeet hears the room, and Deepgram's
@@ -9693,7 +9727,7 @@ route's spoken turn:
 - **What it says:** each final `hearing/line` names the model that heard it from its start,
   `sound.heard_by`, `nova` or `parakeet` (after a fallback, the one that did).
 - **A tap and a typed line:** a line a tap calls began as Parakeet's, so it is re-read by Nova
-  before it is answered; the line after a typed one's answer is in the reply window, so it is Nova's.
+  before it is answered; the line after a typed one follows the lamp's words, so it is Nova's.
 - **When each model is open** (`voice/stt`): one message as it opens and one as it closes, with
   the line's `request`. A re-read's say when its sound began (`from_us`), how long it took
   (`took_ms`) and whether its words are the ones answered (`used`).

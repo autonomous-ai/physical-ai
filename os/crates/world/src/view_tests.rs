@@ -654,8 +654,9 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
         Input::Posture,
         "posture",
         T0,
-        json!({ "stand": "standing", "share": 100, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
-                "moving": false, "at_us": T0 }),
+        json!({ "stand": "standing", "share": 30, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
+                "moving": false, "at_us": T0, "since_us": T0 - 5 * S,
+                "asked": { "share": 30, "at_unix_ms": 1_797_763_919_208u64 }, "by_hand": true }),
     );
     run.feed(
         Input::Touch,
@@ -672,7 +673,17 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
     );
     let view = run.world.view(T0 + 2 * S, false);
     let posture = view.lamp.clone().unwrap().posture.unwrap();
-    assert_eq!((posture.stand, posture.share), (Stand::Standing, 100));
+    assert_eq!((posture.stand, posture.share), (Stand::Standing, 30));
+    // Since when it stands, and the stand a person asked (contract 0.82).
+    assert_eq!(posture.since_us, T0 - 5 * S);
+    assert_eq!(
+        posture.asked,
+        Some(pai_msgs::AskedStand {
+            share: 30,
+            at_unix_ms: 1_797_763_919_208
+        })
+    );
+    assert!(posture.by_hand);
     let touch = view.touch.unwrap();
     assert_eq!((touch.kind, touch.ms_ago), (TouchGesture::Stroke, 2_000));
     let air = view.air.unwrap();
@@ -2271,6 +2282,98 @@ fn a_raised_hand_is_told_once_and_shows_in_the_picture_for_a_minute() {
     let gone = run.world.view(again + 60 * S + MS, false);
     assert!(gone.seen.is_none());
     assert!(!same_view(&last, &gone));
+}
+
+/// A short sudden sound is told once, on `world/events`, and in the line of
+/// what is new, so the stream steps on it. A longer one (a voice beginning, a
+/// chair) isn't told, nor one while the lamp's own gesture plays.
+#[test]
+fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
+    let mut run = Replay::new();
+    let sudden = |short: bool| {
+        json!({"peak_db": -18.1, "floor_db": -52.7, "loud_ms": if short { 60 } else { 280 },
+               "short": short, "ago_ms": 300})
+    };
+    let told = |run: &mut Replay| {
+        run.world
+            .take_events()
+            .into_iter()
+            .filter(|event| event.kind == WorldEventKind::SuddenSound)
+            .collect::<Vec<_>>()
+    };
+    run.feed(Input::Sudden, "ears", T0, sudden(false));
+    assert!(told(&mut run).is_empty(), "not a short one");
+    let at = T0 + S;
+    run.feed(Input::Sudden, "ears", at, sudden(true));
+    let first = told(&mut run);
+    assert_eq!(first.len(), 1);
+    assert_eq!((first[0].at_us, &first[0].r#ref), (at, &None));
+    assert!(first[0].kind.starts_a_step() && !first[0].kind.is_the_lamps_own());
+    assert_eq!(
+        run.world.view(at + 2 * S, false).news.as_deref(),
+        Some("there was a sudden sound 2 s ago")
+    );
+    // Its rattle, soon after, is the same sound.
+    run.feed(Input::Sudden, "ears", at + 2 * S, sudden(true));
+    assert!(told(&mut run).is_empty());
+    // While the lamp's own gesture plays it may be its motors.
+    let nod = |state: &str| json!({"name": "nod", "state": state});
+    run.gesture(at + 10 * S, nod("began"));
+    run.feed(Input::Sudden, "ears", at + 11 * S, sudden(true));
+    assert!(told(&mut run).is_empty(), "its own motors");
+    run.gesture(at + 12 * S, nod("over"));
+    // Its last click is said 300 ms after it began, so after the end.
+    run.feed(Input::Sudden, "ears", at + 12 * S + 100 * MS, sudden(true));
+    assert!(told(&mut run).is_empty(), "its own last click");
+    run.feed(Input::Sudden, "ears", at + 13 * S, sudden(true));
+    assert_eq!(told(&mut run).len(), 1);
+    // A gesture whose end was lost doesn't deafen it for good.
+    run.gesture(at + 20 * S, nod("began"));
+    run.feed(Input::Sudden, "ears", at + 41 * S, sudden(true));
+    assert_eq!(told(&mut run).len(), 1);
+}
+
+/// `pai-body` and `pai-air` stamp by the time since they started, the ears by
+/// the machine's clock: a gesture, a hand and the air count from when they come.
+#[test]
+fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
+    let mut run = Replay::new();
+    let came = |run: &mut Replay, input: Input, source: &str, now_us: u64, value: Value| {
+        let message = message(input, source, 5 * S, value);
+        let clock = Clock {
+            boot: None,
+            now_us,
+            now_unix_ms: 1_900_000_000_000,
+        };
+        feed(&mut run.world, input, &message, clock, &mut run.counts);
+    };
+    let sudden = json!({"peak_db": -18.1, "floor_db": -52.7, "loud_ms": 60, "short": true,
+                        "ago_ms": 300});
+    let told = |run: &mut Replay| {
+        let events = run.world.take_events();
+        events
+            .iter()
+            .any(|event| event.kind == WorldEventKind::SuddenSound)
+    };
+    let nod = |state: &str| json!({"name": "nod", "state": state});
+    came(&mut run, Input::Gesture, "body", T0, nod("began"));
+    run.feed(Input::Sudden, "ears", T0 + S, sudden.clone());
+    assert!(!told(&mut run), "its own motors");
+    came(&mut run, Input::Gesture, "body", T0 + 2 * S, nod("over"));
+    run.feed(Input::Sudden, "ears", T0 + 2 * S + 100 * MS, sudden.clone());
+    assert!(!told(&mut run), "its own last click");
+    run.feed(Input::Sudden, "ears", T0 + 10 * S, sudden);
+    assert!(told(&mut run));
+
+    let at = T0 + 20 * S;
+    let hand = json!({"pushed": true, "since_us": 5 * S});
+    came(&mut run, Input::Hand, "body", at, hand);
+    let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
+                        "temperature": 24.0, "co2_ppm": 1_300, "feel": "stuffy" });
+    came(&mut run, Input::Air, "air", at, air);
+    let view = run.world.view(at + 100 * MS, false);
+    assert_eq!(view.lamp.unwrap().hand.map(|hand| hand.since_us), Some(at));
+    assert!(view.air.is_some());
 }
 
 /// The Dec 22 build, piece 16: a laugh in the room reaches the picture as

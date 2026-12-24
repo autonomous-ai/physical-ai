@@ -8802,12 +8802,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // idle life's gesture under way ends, eased out, said `held`.
         let quiet_began = asked_now.quiet && !was_quiet;
         was_quiet = asked_now.quiet;
-        // A person's stop (`gate/stop`): everything but safety's ends.
+        // A person's stop (`gate/stop`): everything but safety's ends. Looked
+        // at before a hand: a hand leaves the conversation's and a person's
+        // to play on, and a stop said while the head is held must not be lost.
         let stopped = asked_now.stopped;
-        let ends = if in_hand_now {
-            Some(crate::moves::ENDED_BY_HAND)
-        } else if stopped {
+        let ends = if stopped {
             Some(STOPPED)
+        } else if in_hand_now {
+            Some(crate::moves::ENDED_BY_HAND)
         } else if quiet_began {
             Some(QUIET_HELD)
         } else if asked_now.held_still {
@@ -10852,9 +10854,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 commanded[0] > bounds(home_now, 1.0 - breath.under(), limits.stand_roll).1[0];
             let look = asked_now.breath.filter(|_| may && !head_far);
             // An app's own move plays from the height it began at, whatever is felt meanwhile (the SDK's c8000135267 on #12464).
+            // Nor does it breathe in an arrival's moment: the gaze turns to them only once no joint has been asked to move for
+            // `gaze::STILL_US`, and a breath asks the arm on nearly every step.
+            let turns_to_them = may
+                && shifts
+                && gaze.as_ref().is_some_and(|gaze| {
+                    gaze.arrival_due(now.as_micros().try_into().unwrap_or(u64::MAX))
+                });
             let kept = blind
                 || in_hand_now
                 || app_plays
+                || turns_to_them
                 || stalls[3..].iter().any(|stall| stall.hold.is_some())
                 || look.is_some_and(|asked| asked.still);
             if !kept || leaving.is_some() {

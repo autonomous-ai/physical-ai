@@ -164,7 +164,7 @@ score of 0.9 for one step):
   microphone after the canceller say whether it is worth it ("Where it is
   most likely to be wrong on the lamp").
 - **The model:** `models/stop/stop.onnx`, 816,471 bytes, 203,716 weights,
-  SHA-256 `4c5b9907b129f53d7b3c2953363fd46314e987ba6b7e2d4f254c3c09e96dd6c6`
+  SHA-256 `1e21ff488b6a59dee646cad4d1feb26bd7d9206d968e96104b3ea471a8724d51`
   ([SOURCE.md](../../models/stop/SOURCE.md)). The model of 14 October, run inside `hear.rs` under
   tract 0.23.8, on the Mac and in a Linux ARM64 container, gave the
   scores it gave in training's onnxruntime to within 6e-6.
@@ -179,24 +179,24 @@ speech rule of `speech.rs`, through `--example room` on a Mac:
 
 | | 14 October | 24 December |
 |---|---:|---:|
-| 263 real people's "stop" and "wait" over a quiet office | 199 | 229 |
-| The same at a fifth of the level | 178 | 204 |
-| The same words under a reader 10 dB lower | 102 | 116 |
-| The same words under a reader as loud | 60 | 61 |
-| False, an hour: an office (1 h) | 7 | 6 |
-| False, an hour: read Vietnamese (3 h) | 27 | 15 |
-| False, an hour: read English (3 h) | 12 | 10 |
+| 263 real people's "stop" and "wait" over a quiet office | 199 | 217 |
+| The same at a fifth of the level | 178 | 195 |
+| The same words under a reader 10 dB lower | 102 | 101 |
+| The same words under a reader as loud | 60 | 49 |
+| False, an hour: an office (1 h) | 7 | 3 |
+| False, an hour: read Vietnamese (3 h) | 27 | 8 |
+| False, an hour: read English (3 h) | 12 | 6 |
 
 `evaluate.py --every 4`, without the speech rule, real people:
 
 | | 14 October | 24 December |
 |---|---:|---:|
-| "stop" with no other sound, of 183 | 157 | 171 |
-| "wait" with no other sound, of 63 | 56 | 56 |
-| "stop" through a suppressor, both other voices, 0 to -15 dB, of 1,464 | 540 | 715 |
-| "wait" the same way, of 504 | 140 | 165 |
-| "stop" plainly under either voice, 0 to -15 dB, of 1,464 | 138 | 204 |
-| False in 1.6 h of talk | 10 | 12 |
+| "stop" with no other sound, of 183 | 157 | 153 |
+| "wait" with no other sound, of 63 | 56 | 54 |
+| "stop" through a suppressor, both other voices, 0 to -15 dB, of 1,464 | 540 | 568 |
+| "wait" the same way, of 504 | 140 | 130 |
+| "stop" plainly under either voice, 0 to -15 dB, of 1,464 | 138 | 141 |
+| False in 1.6 h of talk | 10 | 6 |
 
 - **Why an average.** The two new models alone gained in a room and lost words
   with no room behind them; the old one is the other way about. They seldom
@@ -206,11 +206,17 @@ speech rule of `speech.rs`, through `--example room` on a Mac:
   of the new ones alone heard three.
 - **What it costs:** five minutes of sound took 6.9 s of a Mac's time in all,
   against 6.0 s. Not timed on a lamp.
-- **What it is worse at: words that hold one of the three.** "Stopped",
+- **Words that hold one of the three** are no better. "Stopped",
   "stopping", "stops", "waited" and "waiting", each cut from a real sentence,
-  set it off in 108 of 139, against 75. In twelve stories read by computer
-  voices with the three words in them, as the lamp might tell, it heard 36
-  words against 29; `own.rs` is what keeps the lamp from obeying those.
+  set it off in 80 of 139, against 75. In twelve stories read by computer
+  voices with the three words in them, as the lamp might tell, both heard 29
+  words; `own.rs` is what keeps the lamp from obeying those.
+- **Why its bar is where it is.** On a test lamp on 24 December the model of 14
+  October sent on ten hearings in 81 minutes with nobody saying any of the
+  words. The first cut of this average, `--bar 0.82`, heard more words (229
+  over the office, 715 through a suppressor) and was wrong 6, 15 and 10 times
+  an hour. `--bar 0.906` gives up most of that gain for about half the false
+  ones.
 - **How far to trust it:** no speaker and no stretch of sound in these tests
   was trained on, but the office hour is very likely the same room as the two
   trained on, and `speech.rs`'s rule was picked on that hour. The model and
@@ -659,8 +665,11 @@ stop model; the offline replay example below still does.
   body it listens. With the lamp still there is nothing to stop, and
   listening costs about 19 % of a core (worked out from `pai-name`'s 76 % for
   eight grids, not measured on a lamp).
-- **It says** `stop/heard` at the step the score first reaches 0.9, once a
-  word: the next counts after the score has fallen and 1 s has passed.
+- **It says** `stop/heard` at the step the score first reaches the bar, 0.9,
+  or 0.7 over the lamp's own voice and for 1.5 s after it, or 0.8 while a
+  skill moves it and it is silent, once a word: the next counts after the score has fallen and 1 s has passed. A score that
+  rose in the quiet keeps the bar of 0.9 until it falls, so talk that ends as
+  the lamp begins to answer is no stop.
   `word` is left out, since the model gives one score for all three.
   `pai-call` decides what a hearing means ([call.md](call.md)).
 - **The lamp's own "wait" is not said.** The voice writes the lamp's words
@@ -675,11 +684,36 @@ stop model; the offline replay example below still does.
   inside the window. **The cost:** a person's stop in that same time is
   left to the line's words, 0.5 to 0.9 s later. The window grows with how
   far into the reply the word is.
+- **Why the bar is lower over the lamp's voice.** A word under a voice scores
+  lower. On 24 Dec a real "stop" over a story reached 0.881 on a lamp, and the
+  story went on for 11 s; the model built in now gives such a sound about
+  0.78. With this model, on a Mac:
+
+  | | At 0.9 | At 0.8 | At 0.7 |
+  |---|---:|---:|---:|
+  | Words under a voice as loud, of 263 | 49 | 65 | 73 |
+  | Words under a voice 10 dB quieter, of 263 | 101 | 118 | 137 |
+  | Words over a quiet office, of 263 | 217 | 229 | 240 |
+  | False in the office hour the rule was picked on | 3 | 6 | 10 |
+  | False an hour in two other office hours | 0 | 1.5 | 5 |
+  | False an hour of read English | 6 | 10 | 18 |
+  | False an hour of read Vietnamese | 8 | 16 | 26 |
+
+  The false ones are for an hour with the lamp speaking all of it: a lamp that
+  speaks 6 minutes in the hour would hear a tenth of them more. A false one
+  holds its voice until the person's words lift it. No canceller was in these,
+  and no lamp has run it.
+- **In a dance, or any skill that moves it, the bar is 0.8.** Its breath and
+  its own small moves keep 0.9: an excited lamp breathes for about 45 % of the
+  time, with nothing to stop. Of 72 bare "stop"s by computer voices
+  with room echo, 43 reached it and 27 reached 0.9 (24 Dec, on a Mac). The
+  "At 0.8" column above is what it hears and mistakes. A wrong one holds the
+  body for 3 s. No lamp has run it.
 - **What it can't tell:** the model's mistakes on the lamp's other words
   (3 an hour of a clean generated voice at 0.9, above), and its own word
   when the voice gives a reply's text only after its sound.
 - **The journal** has each hearing's score, each of its own words', and the
-  best of each run from 0.5 to under the bar, never a word of what was
+  best of each run from 0.5 that never reached the bar, never a word of what was
   said: one played run shows what another bar would have heard. Each of its
   own words also has how far into the reply it was heard and was due, which
   shows how narrow the window can be.
@@ -698,7 +732,7 @@ stop model; the offline replay example below still does.
   same hour, and two other office hours don't confirm it: 22 hearings with
   the rule, 11 an hour. Three hours of read Vietnamese gave 27 an hour,
   and three of read English 12. These are the model of 14 October; [the one
-  after it](#the-model-of-24-december-2026) gives 6, 15 and 10. By a
+  after it](#the-model-of-24-december-2026) gives 3, 8 and 6. By a
   small transcriber none of the 20 was a real "stop" or "wait": 13 had
   little or no speech, 7 were other talk. No word came later for it. The
   status line counts what it turns away as `no_speech`.

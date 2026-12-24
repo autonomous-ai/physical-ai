@@ -512,11 +512,6 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::PauseJoin {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::StopWords {
                 request,
                 privacy_generation,
@@ -668,7 +663,6 @@ impl FixtureProvider {
             ProviderInput::Called { .. }
             | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
-            | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::CountOnly { .. }
             | ProviderInput::StepCall { .. }
@@ -926,6 +920,8 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
+        | ProviderOutput::Marked { request, .. }
+        | ProviderOutput::PieceOver { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::StayedQuiet { request }
@@ -1385,6 +1381,7 @@ mod timed_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
+                    typed: false,
                 },
             )
             .unwrap();
@@ -1429,6 +1426,7 @@ mod timed_tests {
                         quoted: false,
                         news: false,
                         look_of: None,
+                        typed: false,
                     },
                 )
                 .is_err()

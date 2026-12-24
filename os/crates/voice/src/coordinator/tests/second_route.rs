@@ -568,7 +568,6 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::Called { request, .. }
         | ProviderInput::Voiced { request, .. }
         | ProviderInput::Paused { request, .. }
-        | ProviderInput::PauseJoin { request, .. }
         | ProviderInput::StopWords { request, .. }
         | ProviderInput::CountOnly { request, .. }
         | ProviderInput::StepCall { request, .. }
@@ -5536,6 +5535,7 @@ fn only_the_lamps_own_words_queued_count_as_it_speaking() {
         quoted: false,
         news: false,
         look_of: None,
+        typed: false,
     };
     let persons_end = ProviderInput::End {
         request: 2,

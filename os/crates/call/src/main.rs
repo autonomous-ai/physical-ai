@@ -288,7 +288,37 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         any |= take(&mut lines, &mut counts, |message| {
             match message.parse::<HearingLine>() {
                 Ok(line) if line.check().is_ok() => {
+                    let before = call.stop_stands(&line.line).filter(|_| line.r#final);
                     call.words(&line, clock_now());
+                    // Why a near hearing called or didn't: how its words open, by
+                    // kind, never which words (hear-m2, #12464, 24 Dec: 0.899 and
+                    // 0.843 didn't, and nothing told why).
+                    if line.r#final
+                        && let Some(score) = call.nearly_named(&line.line)
+                    {
+                        eprintln!(
+                            "pai-call: line {} nearly had its name ({score:.3}), and opens with {}",
+                            line.line,
+                            pai_call::opens_with(line.words.as_deref().unwrap_or_default())
+                        );
+                    }
+                    // Whether the words came, and lifted the pause: on the test lamp
+                    // they didn't in 7 of 7 lines with the name (hear-m2, #12464,
+                    // 24 Dec). How many words, never which.
+                    if let Some(stood) = before {
+                        let stands = call.stop_stands(&line.line) == Some(true);
+                        let words = line.words.as_deref().unwrap_or_default();
+                        eprintln!(
+                            "pai-call: line {} is over with {} words, a stop heard in it: {}",
+                            line.line,
+                            words.split_whitespace().count(),
+                            match (stood, stands) {
+                                (_, true) => "it stands",
+                                (true, false) => "the words took it back",
+                                (false, false) => "taken back before them",
+                            }
+                        );
+                    }
                     true
                 }
                 _ => false,

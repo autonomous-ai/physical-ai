@@ -93,6 +93,34 @@ socket only when the bus gives no answer (no bus, or a pai-tasks one build
 apart that serves only the socket; `openclaw_install::Tasks`). Sign-in
 exchanges stay on their sockets.
 
+## The night's tidy for routines
+
+Once a day `pai-tasks` finds the owner's routines in their memory pages and
+writes them back as their page's `## Routines` section, for the stream's
+opening to read (`night_routines`; the PM's 08:37 and 14:03 on #12464). A
+routine is a fact, never a rule.
+
+- **When:** nobody has been seen or heard for 15 minutes by `world/state`, or
+  `mood/state` says the lamp has fallen asleep (it never does while sleep is
+  parked), and the last tidy was at least 20 hours before (the store's
+  `night-routines.last`, so a restart doesn't run it twice). A night whose
+  read or model failed tries again the next time nobody
+  is around.
+- **What it reads:** the owner's page and their last 14 days' pages, through
+  `memory/routines`' read (`{who, days}`), which `pai-memory` gives this unit
+  alone.
+- **What it asks:** the model, through pai-cloud's forwarder with its token, as
+  the watch judge does (`think`): the routines seen on 3 or more days, each a
+  line `- HH:MM DAYS: what`, at most 8, without names, health, money or other
+  people.
+- **A forget meanwhile:** the read's answer carries memory's count of forgets, and the write hands it back; memory refuses the write (`forgotten`) if the person or everyone was forgotten while the model was asked, so nothing drawn from forgotten pages is written.
+- **What it keeps:** only lines in that form (`pai_msgs::routines`). A reply
+  with none that doesn't say `none` writes nothing, so a bad night never
+  clears the section; `none` clears it.
+- **What it says:** one journal line, `[pai-tasks] night's tidy: N days read, M
+  routines written for the owner` or `nothing written (why)`, never a word of
+  the pages.
+
 ## What exists and what we take
 
 The chosen route is the installed Harness CLI, as described in

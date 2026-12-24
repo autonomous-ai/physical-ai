@@ -1774,7 +1774,14 @@ sau:
     lời "có" cho câu đọc lại của nó bị buộc như của một lần tạo đã xếp hàng
     (`worker::made_running`, `make_skill_local::cut_only_by_wordless_lines`;
     Lead, tin nhắn harness gửi skill-builder, thứ Tư 23/12 khoảng 14:50 (GMT+7): trên Finn một lần tạo của agent dài 108 giây bị một câu 0
-    chữ cắt, kỹ năng được tạo và bật mà không nói gì). Chỉ dựa vào số chữ
+    chữ cắt, kỹ năng được tạo và bật mà không nói gì). Câu này được hỏi ở
+    mức khẩn (`app_make::LINE_PRIORITY`, `app_make::say_line_at`), như câu
+    của một lần tạo trong app, nên được nói ngay khi đèn rảnh và không chờ
+    hết cuộc nói chuyện (lamp-74ff, thứ Năm 24/12 01:56 (GMT+7): hỏi ở mức
+    thường, câu bị giữ để chờ hết cuộc nói chuyện và thêm một phút, tức 54
+    giây nữa, và 49 giây sau lần tạo vẫn chưa được nói). Mọi câu khác của
+    lần tạo bằng giọng nói (lần tạo đã xếp hàng, lần tạo lại, các lần tạo bị
+    bỏ trong hàng, câu sau khi khởi động lại) vẫn ở mức thường. Chỉ dựa vào số chữ
     của mỗi câu sau đó, khi chữ của câu đã chốt (`make_skill_local::LinesSince`):
     câu có bản cuối không chữ nhưng có lời dừng hay lời "có" cho câu đọc lại
     trên đường, lời dừng được báo trong lúc lệnh chốt chờ, hay chữ trên
@@ -7286,8 +7293,7 @@ camera, so I can't take photos…" với `calls=none`.
   Nó đi qua đúng đường gọi của vòng, như lệnh gọi vòng 1 của model: lệnh
   giữ của quy tắc; lệnh giữ của **Policy** cũ (`PAI_POLICY_HOLDS_ACTIONS`, đã bỏ)
   cho lượt nói, khi giữ thì lượt kết thúc ở trạng thái giữ, không chạy gì
-  và không hỏi chat nào; thời gian ân hạn của quãng ngừng
-  (`PAI_ENDPOINT_PAUSE_JOIN`); bộ chạy của lượt, bản ghi âm kỹ năng đưa
+  và không hỏi chat nào; bộ chạy của lượt, bản ghi âm kỹ năng đưa
   ra được kiểm như mọi lần; và những gì **câu trả lời** của kỹ năng xin:
   một cái nhìn (`"look": true` với `PAI_SECOND_SKILL_LOOK`) được xin ở
   coordinator và đèn nói "Let me look.", một cuộc tìm được đi tiếp như
@@ -8927,7 +8933,7 @@ Phần này thay cho các xung lực bên dưới trong chương trình. Kỹ n�
 
 - **Điều kiện kích hoạt không khởi động gì.** Engine vẫn nhận ra điều kiện đúng (watch, `while`, dòng sự kiện), nhưng trong chương trình lần chạy nó tạo ra không được thực hiện: nó được **đề nghị**, giữ lại, mỗi kỹ năng một lần mới nhất. Sự kiện dừng ở `triggered` và `asked` (journal: `pai-skills: skill:NAME: offered: the stream picks when a skill runs`); khi dòng suy nghĩ yêu cầu, `answered` (allowed) và `done` của nó theo sau, như một lần chạy được bộ chọn cho qua. Không có gì được nêu trên `skills/impulses`.
 - **Ba việc giữ đồng hồ riêng**, vì không khoảnh khắc của ai quyết định chúng (`impulses::keeps_own_clock`): Smoky air (cảnh báo, gate không bao giờ giữ lại), lời nhắc người dùng đặt (nói khi Schedule báo đến hạn, bằng lời của chính nó, `gate/hold` cân nhắc lúc bắt đầu, mỗi lần giao Schedule đưa ra chỉ một lần: `impulses::said_again`), và giấc ngủ đêm của đèn (không hỏi ai).
-- **`skills/run` chạy mọi kỹ năng theo tên**, trừ Reminders (từ chối `gone`). Khi khoảnh khắc của lần chạy được đề nghị còn đúng, `skills/run` chạy nó với chi tiết của khoảnh khắc đó (`Engine::still`) nếu `args.on` nêu đúng bước của nó hoặc không nêu gì. Ngoài ra `args.on` chọn bước nào cho kỹ năng có nhiều bước, theo tên điều kiện kích hoạt; tên không có thì bị từ chối `not_runnable`. Cooldown, giới hạn `[stop]` và `while` của kỹ năng không từ chối lần chạy được yêu cầu. Ánh sáng giữ tới khi khoảnh khắc kết thúc (Light out, Not feeling well) chạy khi được yêu cầu trong lúc khoảnh khắc đó còn đúng, và kết thúc cùng nó; yêu cầu vào lúc khác thì bị từ chối.
+- **`skills/run` chạy mọi kỹ năng theo tên**, trừ Reminders (từ chối `gone`). Khi khoảnh khắc của lần chạy được đề nghị còn đúng, `skills/run` chạy nó với chi tiết của khoảnh khắc đó (`Engine::still`) nếu `args.on` nêu đúng bước của nó hoặc không nêu gì. Kỹ năng có ghi hoặc đọc một dịch vụ thì bị từ chối (`needs_owner`). Kỹ năng giao việc cho agent chỉ chạy khi một người yêu cầu (`priority: person`) qua hàm của chính kỹ năng, do mô hình quyết định, không tìm từ nào (PM, 23/12 23:18), không bao giờ khi chính đèn muốn; lúc giao vẫn cần cái gật của chủ cho thư mục và các quyền của nó và vẫn theo giới hạn trong ngày (quá giới hạn thì `task_not_run`), và câu trả lời luôn có `next` nói đang bắt đầu việc gì. Ngoài ra `args.on` chọn bước nào cho kỹ năng có nhiều bước, theo tên điều kiện kích hoạt; tên không có thì bị từ chối `not_runnable`. Cooldown, giới hạn `[stop]` và `while` của kỹ năng không từ chối lần chạy được yêu cầu. Ánh sáng giữ tới khi khoảnh khắc kết thúc (Light out, Not feeling well) chạy khi được yêu cầu trong lúc khoảnh khắc đó còn đúng, và kết thúc cùng nó; yêu cầu vào lúc khác thì bị từ chối.
 - **Một người yêu cầu, qua mind, một kỹ năng có hàm:** lần chạy không bao giờ chờ một câu nói. `say` của hàm là ghi chú cho bên gọi nó, và mind tự nói câu của mình, nên ghi chú đó và `after = "say"` được bỏ ra; thân, ánh sáng và tư thế đứng được làm ngay (`leave_out_the_note`). Hàm chỉ có ghi chú thì trả ghi chú đó lại trong câu trả lời (`{accepted: true, next: note}`, contract 0.83) để mind diễn đạt, và lần chạy kết thúc `did` ngay, không nhờ giọng nói câu nào. Hàm của một kỹ năng đã cài mà còn cử động hoặc bật ánh sáng (lời động viên: một cái gật, ánh sáng ấm và điều cần nói) cũng trả ghi chú lại như vậy, trong khi phần còn lại được làm (contract 0.92); kỹ năng đi kèm đèn thì không trả. Kỹ năng làm trên đèn vẫn để giọng nói nói ghi chú của nó.
 - **`skills/brief {skill: "", all: true}`** trả danh sách cho phần mở đầu của dòng suy nghĩ: mỗi kỹ năng đang bật (bỏ Reminders), việc nó làm trong một dòng (mô tả, nếu không có thì brief, tối đa 300 byte) và, với kỹ năng nhiều bước, tên các bước (`pai_msgs::SkillListed`). `pai-thought.service` (root) được phép hỏi, như `pai-mind.service`.
 - Runner của test không có phần xung lực của chương trình thì chạy mọi lần chạy như trước.
@@ -8942,6 +8948,9 @@ Lệnh dừng của một người (`gate/stop`, [contract](../brain-v3-contract
 - **Tư thế** giữ lại mỗi giây: không được yêu cầu lại, nên không quay về khi 3 giây của lệnh dừng đã hết.
 - **Màn diễn hoặc lần tìm kiếm:** không có khung hình hay cái nhìn tiếp theo, như khi có người nói.
 - **Các bước sau một câu nói:** không được thực hiện.
+- **Câu nói đầu tiên còn đang chờ,** trong một lần chạy do chính đèn bắt đầu (giọng nói giữ câu như vậy đến một phút sau khi cuộc trò chuyện kết thúc): được rút lại trong 0,1 giây, và không phần nào của lần chạy được thực hiện. Câu còn nợ, như câu của một lời nhắc, vẫn chờ như trước.
+
+Trong lúc câu đó còn chờ, **nếu một người yêu cầu đúng kỹ năng ấy** (`skills/run` với claim `person`), lần chạy đó cũng kết thúc, `dropped`, `superseded`, và không phần nào được thực hiện. Yêu cầu của người đó sau đó là một lần chạy riêng, với lựa chọn của họ và ghi chú của nó. Nó chờ lần chạy trước kết thúc tối đa 0,8 giây, quá thời gian đó thì bị từ chối `under_way`. Trước đây mọi yêu cầu đều bị từ chối suốt cuộc trò chuyện: 5 phút trên đèn thử, ngày 24/12.
 
 Done của nó ghi `a person's stop`. Cảnh báo (`gate::WARNINGS`) vẫn tiếp tục. Việc đã giao cho `pai-tasks` cũng tiếp tục: "stop" kết thúc việc đó bằng yêu cầu riêng của giọng nói, gọi theo tên kỹ năng (`cancel_run`).
 

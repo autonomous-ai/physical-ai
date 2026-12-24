@@ -62,7 +62,7 @@ pub const MOST_WORLD_BYTES: usize = 3_000;
 /// talker knows of the moment beyond the world view.
 pub const THOUGHT_TOPIC: &str = pai_msgs::ThoughtStep::TOPIC;
 /// The most of the stream's awareness, in characters, the model is told.
-pub const MOST_AWARE_CHARS: usize = 600;
+pub const MOST_AWARE_CHARS: usize = 650;
 
 /// A line as the handler takes it, from either door: from `mind/hear`'s ask
 /// (`pai_msgs::MindHearRequest`), or the chat door's one user message.
@@ -166,6 +166,9 @@ pub struct Decision {
 pub struct Heard {
     pub decision: Decision,
     pub ended: &'static str,
+    /// When the model answers again (seconds since 1970 UTC), after [`quiet::USAGE_LIMIT`], if its
+    /// service said.
+    pub back_at: Option<i64>,
 }
 
 /// How an answer ended: whole, or one of [`quiet`]'s codes.
@@ -179,6 +182,8 @@ pub mod quiet {
     pub const NO_WORDS: &str = "no_words";
     /// The model failed, timed out or its stream was cut.
     pub const MODEL_FAILED: &str = "model_failed";
+    /// The model's service has given all it gives for now ([`Heard::back_at`]).
+    pub const USAGE_LIMIT: &str = pai_msgs::MindWordsReply::USAGE_LIMIT;
     /// The model answered with nothing to say.
     pub const MODEL_EMPTY: &str = "model_empty";
     /// The caller stopped reading the answer.
@@ -236,6 +241,11 @@ pub fn own_lines_note(lines: &[Own]) -> String {
     }
     text
 }
+
+/// The slowest the lamp speaks, in characters a second, and what it may wait before it begins: how
+/// long an answer is taken as still being said when no [`Senses::own_lines`] tells it is over.
+const SPOKEN_CHARS: u64 = 10;
+const BEGINS_WITHIN: Duration = Duration::from_secs(10);
 
 /// What the mind reads of the lamp. Blocking: the mind calls it off its answer's task.
 pub trait Senses: Send + Sync + 'static {
@@ -396,6 +406,12 @@ pub struct Mind {
     /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
     lines: std::sync::Mutex<std::collections::VecDeque<(String, String, u64)>>,
+    /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
+    line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
+    /// The words of the last answer to a line, and when it began: the voice tells a line of the
+    /// lamp's only once it is over ([`Self::saying_note`]).
+    saying: std::sync::Mutex<Option<(u64, String)>>,
+    line_ended: tokio::sync::Notify,
 }
 
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
@@ -416,7 +432,9 @@ them across a desk. You talk like a curious kid: short, warm, everyday words, on
 time. What you ask about is what is in front of you or what you remember, and once you have \
 asked, you listen. What goes on out in the world, like the weather or a price, you look up, and \
 when that brings nothing you wonder about it with them. You use the moment below to answer about \
-yourself and the room truthfully. When someone asks you to do something one of your \
+yourself and the room truthfully. What you see is only what the moment below says you see. \
+Anything else you haven't seen yet: you ask to see it, or you guess and say it's a guess. \
+When someone asks you to do something one of your \
 functions does, you call it, and a few words go with it.\n",
     "How you sound, in a few moments:\n\
 - They put a mug down by you. You: \"Is that coffee?\"\n\
@@ -510,6 +528,10 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
     text
 }
 
+/// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
+/// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
+pub const SEES_NOTHING: &str = "What you see now: nothing clearly yet.";
+
 /// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
 /// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
 /// answered "Let me look", and nothing came: the main test lamp, 23 Dec). First the feeling it
@@ -517,7 +539,11 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
 pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     let aware = step.answers.awareness.trim();
     let seeing = step.answers.seeing.trim();
-    let sees = (!seeing.is_empty()).then(|| format!("What you see now: {seeing}"));
+    let sees = if seeing.is_empty() {
+        SEES_NOTHING.to_owned()
+    } else {
+        format!("What you see now, and all you see (the rest you haven't seen yet): {seeing}")
+    };
     let mood = step
         .answers
         .mood
@@ -526,7 +552,7 @@ pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
     let parts: Vec<String> = feels
         .into_iter()
         .chain((!aware.is_empty()).then(|| aware.to_owned()))
-        .chain(sees)
+        .chain([sees])
         .collect();
     // A feeling alone is no awareness: the newest step that had some stays.
     let some = !aware.is_empty() || !seeing.is_empty();
@@ -536,8 +562,8 @@ pub fn awareness(step: &pai_msgs::ThoughtStep) -> Option<String> {
 /// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
 /// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
 /// its heading is core-loop-m2's: with only old lines of a wrong name recalled, the talker used
-/// that name in 0 of 48 answers, and in 36 with a heading that didn't say the list is the newer
-/// (24 Dec). Nothing when there is no list.
+/// that name alone in 0 of 144 answers, in 12 without the sentence on their name, and in 36 of 48
+/// with a heading that didn't say the list is the newer (24 Dec). Nothing when there is no list.
 pub fn learned_note(learned: &[String]) -> String {
     if learned.is_empty() {
         return String::new();
@@ -545,8 +571,8 @@ pub fn learned_note(learned: &[String]) -> String {
     let mut text = String::from(
         "\n\nWhat you know of the person you live with, from talking with them, kept up to date. \
 Where an older memory says otherwise, even in your own words, this is right, and what it replaced \
-is gone. You bring one up when it fits what they just said. Someone who gives another name is a \
-guest:",
+is gone. You bring one up when it fits what they just said. Their name is the one here, whatever \
+an older memory called them. Someone who gives another name is a guest:",
     );
     for line in learned {
         text.push_str("\n- ");
@@ -629,6 +655,9 @@ impl Mind {
             held: held::Held::default(),
             said_impulses: std::sync::Mutex::default(),
             lines: std::sync::Mutex::default(),
+            line_ends: std::sync::Mutex::default(),
+            saying: std::sync::Mutex::default(),
+            line_ended: tokio::sync::Notify::new(),
         })
     }
 
@@ -682,11 +711,13 @@ impl Mind {
                 lines.pop_front();
             }
         }
+        self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
         let id = new_id("d");
         let asked = std::time::Instant::now();
+        let began_us = clock::now_us();
         let mut answer = Answer {
             out,
             said: false,
@@ -707,11 +738,13 @@ impl Mind {
             over: line.cut.is_some(),
             before: None,
             text: String::new(),
+            back_at: None,
             marks: marks::Marks::default(),
             waiting: Vec::new(),
             marked: 0,
             sent_chars: 0,
             marks_out: marks,
+            forgot: false,
         };
         let ended = if line.words.trim().is_empty() {
             quiet::NO_WORDS
@@ -756,7 +789,28 @@ impl Mind {
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
-        self.journal(&line, &answer.text);
+        // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
+        let silent = answer.acts.is_empty()
+            && matches!(
+                quiet,
+                Some(quiet::MODEL_FAILED | quiet::MODEL_EMPTY | quiet::NO_WORDS)
+            );
+        self.line_is(
+            &line.line,
+            if silent {
+                moment::LineEnd::Silent
+            } else {
+                moment::LineEnd::Answered
+            },
+        );
+        // The line that had something forgotten names it, so it isn't kept either.
+        if !answer.forgot {
+            self.journal(&line, &answer.text);
+        }
+        if let Ok(mut saying) = self.saying.lock() {
+            let text = answer.text.trim();
+            *saying = (answer.said && !answer.forgot).then(|| (began_us, text.to_owned()));
+        }
         let decision = Decision {
             id,
             cause: "line".to_owned(),
@@ -772,7 +826,11 @@ impl Mind {
             // Said only at its first words: gone out before the line is done.
             self.published(None).await;
         }
-        Heard { decision, ended }
+        Heard {
+            decision,
+            ended,
+            back_at: answer.back_at,
+        }
     }
 
     /// Whether the person cut in on words not yet told of, told now; the last answer learns it too.
@@ -836,9 +894,7 @@ impl Mind {
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
-        if let Some(aware) = aware {
-            system.push_str(&aware_note(&aware));
-        }
+        system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         let cut = self.take_cut(line);
@@ -851,6 +907,10 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&settings, &skills);
+        // A program's note is only worded: nobody asked for anything to be forgotten.
+        if line.is_note() {
+            tools.retain(|tool| tool["function"]["name"] != acts::FORGET);
+        }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
@@ -975,7 +1035,7 @@ impl Mind {
                         round.came.get_or_insert(now);
                     }
                     Some(Piece::Done) => round.done = Some(now),
-                    Some(Piece::Failed(_)) | None => {}
+                    Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {}
                 }
             }
             if answer.stopped.is_none() && self.newest.load(Ordering::SeqCst) != turn {
@@ -1008,6 +1068,14 @@ impl Mind {
                         return Err(quiet::CUT);
                     }
                     return Ok(calls);
+                }
+                Some(Piece::UsageLimit(back_at)) => {
+                    eprintln!(
+                        "pai-mind: line {}: the model's usage limit is reached",
+                        answer.cause_id
+                    );
+                    answer.back_at = back_at;
+                    return Err(answer.stopped.unwrap_or(quiet::USAGE_LIMIT));
                 }
                 Some(Piece::Failed(why)) => {
                     // The reason is a short code of the client's (a status, `transport`,
@@ -1106,6 +1174,7 @@ impl Mind {
         }
         if begins {
             self.spoken.said(&answer.id);
+            self.line_is(&answer.cause_id, moment::LineEnd::Answered);
             answer.told_acts = Some(answer.acts.len());
             // Handed to the decisions' thread, never waited for here: the first words go now.
             self.publish_soon(Decision {
@@ -1236,7 +1305,9 @@ impl Mind {
             // line took them back.
             let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
             let quiet = self.senses.judged();
-            let not_asked = if held::Held::asks_after_all(cause, quiet.as_ref()).is_some()
+            let not_asked = if line.is_note() && call.name == acts::FORGET {
+                Some("not_asked")
+            } else if held::Held::asks_after_all(cause, quiet.as_ref()).is_some()
                 || !promised && answer.out.is_closed()
             {
                 Some(rules::why::CUT)
@@ -1299,6 +1370,7 @@ impl Mind {
                         };
                         awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
+                    answer.forgot |= calls[at].name == acts::FORGET && result["ok"] == true;
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -1383,6 +1455,62 @@ impl Mind {
         {
             *offer = Some(fresh);
         }
+    }
+
+    /// The work a `talk` of the stream's offers (contract 0.109), prepared by pai-tasks under the
+    /// lamp's own claim: its act for the decision, and the offer to keep once it is asked whole.
+    /// None without work. Not prepared while other work waits for its yes: what a person asked
+    /// for is never let go for the lamp's own idea. One not prepared by `until` isn't offered, so
+    /// the talk is still said in time; it lapses in pai-tasks.
+    async fn offer_of(
+        &self,
+        id: &str,
+        cause: &str,
+        task: Option<&str>,
+        until: Option<std::time::Instant>,
+    ) -> Option<(Act, Option<Offer>)> {
+        let task = task?.trim().to_owned();
+        let act = |why: &str| Act::new("tasks", "prepare", Some(why.to_owned()));
+        let Some(tasks) = self.tasks.clone() else {
+            return Some((act("unavailable"), None));
+        };
+        let waiting = self.offer.lock().map_or(true, |offer| {
+            offer
+                .as_ref()
+                .is_some_and(|held| held.at.elapsed() <= tasks::CONFIRM_WITHIN)
+        });
+        if waiting {
+            return Some((act("offer_waits"), None));
+        }
+        let generation = self.revoked.load(Ordering::SeqCst);
+        let (now, clock_id) = self.actors.clock();
+        let ask = TaskAsk {
+            id: format!("{id}-a1"),
+            cause: Some(cause.to_owned()),
+            claim: pai_msgs::Claim {
+                source: "pai-mind".to_owned(),
+                priority: pai_msgs::Priority::Conversation,
+                clock_id,
+                until_us: now.saturating_add(acts::CLAIM_US),
+            },
+        };
+        let left = until.map_or(Duration::ZERO, |until| {
+            until.saturating_duration_since(std::time::Instant::now())
+        });
+        let prepare = blocking(move || tasks.prepare(&ask, &task));
+        let prepared = match tokio::time::timeout(left, prepare).await {
+            Ok(Ok(prepared)) => prepared,
+            Ok(Err(code)) => return Some((act(&tasks::short_code(&code)), None)),
+            Err(_) => return Some((act("late"), None)),
+        };
+        let offer = Offer {
+            line: cause.to_owned(),
+            who: None,
+            prepared,
+            at: std::time::Instant::now(),
+            generation,
+        };
+        Some((act("accepted"), Some(offer)))
     }
 
     /// A task function the model called: its act for the decision (the answer's code as its
@@ -1577,6 +1705,9 @@ impl Mind {
                 .await
                 .unwrap_or_default();
         let now_us = clock::now_us();
+        if let Ok(mut saying) = self.saying.lock() {
+            saying.take_if(|(began_us, _)| *began_us <= forgot_us);
+        }
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|(_, _, at_us)| *at_us > forgot_us);
             said.extend(
@@ -1595,6 +1726,25 @@ impl Mind {
         said.sort_by_key(|line| std::cmp::Reverse(line.ago));
         said
     }
+
+    /// The answer the lamp is still saying, as a last line after [`own_lines_note`]'s: the lamp's
+    /// own remark, worded meanwhile, doesn't begin the same story again. Empty once `own` has a
+    /// line of the lamp's from since that answer began, or when its words must be over.
+    fn saying_note(&self, own: &[Own]) -> String {
+        let saying = self.saying.lock().ok().and_then(|saying| saying.clone());
+        let Some((began_us, text)) = saying.filter(|(_, text)| !text.is_empty()) else {
+            return String::new();
+        };
+        let since = Duration::from_micros(clock::now_us().saturating_sub(began_us));
+        let lasts = Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
+        if since > lasts || own.iter().any(|line| !line.theirs && line.ago < since) {
+            return String::new();
+        }
+        let words: String = text.chars().take(OWN_CHARS).collect();
+        let words = words.replace('"', "'").replace(['\n', '\r'], " ");
+        format!("\n- now, you are still saying: \"{words}\"")
+    }
+
     /// The learned list, inside its own short wait, beside the recall.
     async fn learned(&self) -> Vec<String> {
         let senses = self.senses.clone();
@@ -1686,6 +1836,8 @@ struct Answer {
     over: bool,
     /// The answer that was held as this one began ([`held::Held::now`]).
     before: Option<held::Telling>,
+    /// [`Heard::back_at`].
+    back_at: Option<i64>,
     /// The model's text, its marks taken out of it.
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
@@ -1696,6 +1848,8 @@ struct Answer {
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.
     marks_out: Option<WordMarks>,
+    /// Something was forgotten at this line's ask ([`acts::FORGET`]).
+    forgot: bool,
 }
 
 /// Where an answer's marked phrases begin, for the door that gives the voice its words.

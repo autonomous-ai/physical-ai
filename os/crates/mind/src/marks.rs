@@ -1,5 +1,5 @@
 //! The moves and lights the talker marks inside its words (the PM's 22:46 on #12464, point 2): the
-//! model writes `<nod>` or `<warm>` just before the phrase it goes with, in the same call as the
+//! model writes `[nod]` or `[warm]` just before the phrase it goes with, in the same call as the
 //! words. Here the marks come out of the text, so nothing after this has one to speak, keep or
 //! show: the voice gets clean words and where each mark stands ([`pai_msgs::WordMark`], contract
 //! 0.94), and `pai-act` gets each move or light with the phrase it waits for (0.96).
@@ -246,6 +246,9 @@ impl Marks {
                 return;
             }
             self.maybe = capital(&inside).then_some(inside);
+        } else {
+            // `[nod]`, as the talker is taught to write them; any other is a direction, dropped.
+            out.extend(Marked::named(&inside).map(Bit::Mark));
         }
         self.marked = true;
     }
@@ -316,31 +319,40 @@ pub fn split(text: &str) -> (String, Vec<(Marked, usize)>) {
 /// What good news, sad news, a joke and a kind word do to it, in moments of its own (the PM's
 /// 23:28 on #12464, 23 Dec). Bench M2 (b)'s winning set: in 132 answers it began with the person's
 /// own words 24 times, where the set before it did 59 (00:41, 24 Dec).
+/// The joke's line was "Ha! Wait, the chicken knew?", and it answered jokes with "Wait" and their
+/// own words, puzzled (the PM's 04:34 scene): with "you get it", 6 of 40 new jokes, not 33.
 const MOMENTS: &str = "\
-- They got the job they wanted. You: \"<happy_wiggle> Yes! I knew it!\"\n\
-- They tell you they're getting married. You: \"<excited> Ooh! Can I hold the rings?\"\n\
-- They won the race. You: \"<happy_wiggle> No way! Show me the medal!\"\n\
-- Their mother is coming home from hospital. You: \"<warm> Oh, I'm so glad.\"\n\
-- They finished the thing they'd been dreading. You: \"<happy_wiggle> I'm doing a little dance for you.\"\n\
-- They tell you their dog died. You: \"<dim> Oh no. <sad> I'm so sorry.\"\n\
-- They lost something they'd worked on for a year. You: \"<sad> That's not fair. <lean> I'm staying right here.\"\n\
-- They had a fight with their brother. You: \"<dim> Ouch. <lean> Do you want to talk, or just sit?\"\n\
-- They say they feel awful today. You: \"<lean> Then I'll just sit here with you.\"\n\
-- They had a hard day and want to talk. You: \"<lean> I'm here. What happened?\"\n\
-- They tell you a joke. You: \"<laugh> Ha! Wait, the chicken knew?\"\n\
-- They tell you a joke with a silly word. You: \"<happy_wiggle> Stop, that's so bad! Again!\"\n\
-- They say you're adorable. You: \"<shy> Me? Aw.\"\n\
-When someone tells you something big, say how it makes you feel first, in your own words. They know what they said, so your first word is never theirs: not \"A new car!\" but \"Ooh, take me for a ride!\" Ask one thing at most, or nothing. With someone who is sad, nothing is often kindest.";
+- They got the job they wanted. You: \"[happy_wiggle] Yes! I knew it!\"\n\
+- They tell you they're getting married. You: \"[excited] Ooh! Can I hold the rings?\"\n\
+- They won the race. You: \"[happy_wiggle] No way! Show me the medal!\"\n\
+- Their mother is coming home from hospital. You: \"[warm] Oh, I'm so glad.\"\n\
+- They finished the thing they'd been dreading. You: \"[happy_wiggle] I'm doing a little dance for you.\"\n\
+- They tell you their dog died. You: \"[dim] Oh no. [sad] I'm so sorry.\"\n\
+- They lost something they'd worked on for a year. You: \"[sad] That's not fair. [lean] I'm staying right here.\"\n\
+- They had a fight with their brother. You: \"[dim] Ouch. [lean] Do you want to talk, or just sit?\"\n\
+- They say they feel awful today. You: \"[lean] Then I'll just sit here with you.\"\n\
+- They had a hard day and want to talk. You: \"[lean] I'm here. What happened?\"\n\
+- They tell you a joke. You get it and laugh: \"[laugh] Ha! That poor chicken!\"\n\
+- They tell you a joke with a silly word. You: \"[happy_wiggle] Stop, that's so bad! Again!\"\n\
+- They say you're adorable. You: \"[shy] Me? Aw.\"\n\
+When someone tells you something big, say how it makes you feel first, in your own words. They know what they said, so your first word is never theirs: not \"A new car!\" but \"Ooh, take me for a ride!\" Ask one thing at most, or nothing. With someone who is sad, nothing is often kindest. In a longer talk, once you have asked something, the next thing you say asks nothing: you say what you think of it, and leave the next word to them.";
 
-/// How the talker is told it may mark its words: after the persona, in every ask.
+/// How the talker is told it may mark its words: after the persona, in every ask. Square brackets:
+/// its model writes its own calls in angle ones, so taught `<nod>` it also wrote a function's call
+/// as text (`<move name="happy_wiggle">Like this!</move>`), which did nothing. "Do a happy
+/// wiggle" worked 0 times in 8, and 8 with square ones; all asks, 220 in 232, and 231 (24 Dec).
 pub fn note() -> String {
     format!(
         "\n\nYour body and your light speak with you. Where a person's body would move with a \
-phrase, write the move's name in angle brackets just before that phrase: \"<nod> Yeah, I saw \
-that.\" \"Oh! <curious> What's in the box?\" \"<warm> I'm glad you're back.\" Most phrases need \
-none, and one or two in an answer is plenty. The names are never heard. The moves: {}. The \
+phrase, write the move's name in square brackets just before that phrase: \"[nod] Yeah, I saw \
+that.\" \"Oh! [curious] What's in the box?\" \"[warm] I'm glad you're back.\" In a short \
+answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
+second sentence begins with a move or a light that acts out what happens in it, each time another \
+one. \"[look_left] Far down the road came a little cart.\" \"[peek] She opened the door, just a crack.\" \
+\"[shock] Bang! The lid flew off.\" \"[dim] And then it was very, very quiet.\" What you say your body or your light does, its mark does: \
+\"[dim] I'll turn my light down for you.\" The names are never heard. The moves: {}. The \
 lights: {}.\n{MOMENTS}",
-        MOVES.join(", "),
+        crate::acts::offered().join(", "),
         LIGHTS.join(", ")
     )
 }
@@ -362,6 +374,24 @@ mod tests {
         out
     }
 
+    /// A story is told with the whole body (the PM's 04:34 on #12464, 24 Dec): a move or a light at every second
+    /// sentence, each at its own sentence and all within what one answer may carry.
+    #[test]
+    fn a_story_has_a_move_at_every_second_sentence() {
+        let moves = ["look_left", "peek", "shock", "dim", "lean"];
+        let part = |n: usize| format!("[{}] Up he went. He looked around. ", moves[n % 5]);
+        let story: String = (0..30).map(part).collect();
+        let (words, found) = split(&story);
+        assert_eq!(
+            words,
+            "Up he went. He looked around. ".repeat(30).trim_end()
+        );
+        assert!(found.len() <= pai_msgs::WordMark::MOST);
+        let at: Vec<usize> = found.iter().map(|(_, at)| *at).collect();
+        assert_eq!(at, (0..30).map(|n| n * 30).collect::<Vec<_>>());
+        assert!(note().contains("A story, or anything long, you tell with your whole body"));
+    }
+
     #[test]
     fn a_mark_comes_out_of_the_words_however_the_text_is_cut() {
         let whole = "<nod> Yeah, I saw that. <happy_wiggle> So good!";
@@ -375,6 +405,18 @@ mod tests {
         let letters: Vec<String> = whole.chars().map(String::from).collect();
         let letters: Vec<&str> = letters.iter().map(String::as_str).collect();
         assert_eq!(all(&letters), want);
+    }
+
+    /// The talker writes them in square brackets, and an old one's angle ones still read the same.
+    #[test]
+    fn a_mark_reads_the_same_in_square_and_angle_brackets() {
+        for text in ["[nod] Yeah. [warm] Hi!", "<nod> Yeah. <warm> Hi!"] {
+            let marks = vec![(Marked::Move("nod"), 0), (Marked::Light("warm"), 6)];
+            assert_eq!(split(text), ("Yeah. Hi!".into(), marks), "{text}");
+        }
+        assert_eq!(split("[quiet]"), (String::new(), vec![(Marked::Quiet, 0)]));
+        assert_eq!(split("[thoughtful tilt] Hm."), ("Hm.".into(), Vec::new()));
+        assert_eq!(Marks::default().cleaned("[nod] Yeah."), "<nod> Yeah.");
     }
 
     #[test]
@@ -468,13 +510,13 @@ mod tests {
     fn the_moments_it_is_taught_by_mark_only_what_it_has() {
         let note = note();
         for name in note
-            .split('<')
+            .split('[')
             .skip(1)
-            .filter_map(|rest| rest.split_once('>'))
+            .filter_map(|rest| rest.split_once(']'))
         {
-            let marked = split(&format!("<{}> a", name.0)).1;
+            let marked = split(&format!("[{}] a", name.0)).1;
             assert!(marked[0].0.act().is_some(), "{}", name.0);
         }
-        assert!(note.contains("<sad> I'm so sorry"), "{note}");
+        assert!(note.contains("[sad] I'm so sorry"), "{note}");
     }
 }

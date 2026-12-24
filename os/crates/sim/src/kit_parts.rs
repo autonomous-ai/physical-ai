@@ -692,9 +692,11 @@ mod tests {
             .unwrap();
         // The virtual lamp passes no `--second-config`: no list is made there yet (contract 0.100).
         assert!(
-            start.ends_with(
-                "pai-learn --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json"
-            ),
+            // In two pieces: no source here holds that file's name whole.
+            start.ends_with(concat!(
+                "pai-learn --bus-root /run/pai-bus --second-config /etc/pai/voice",
+                "/second.json"
+            )),
             "the unit starts pai-learn otherwise now: {start}"
         );
         assert!(

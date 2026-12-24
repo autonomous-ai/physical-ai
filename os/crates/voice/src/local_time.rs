@@ -15,39 +15,7 @@ pub fn offset_at(file: &[u8], now: i64) -> Option<i32> {
     pai_local_time::offset_seconds_in(file, now).filter(|offset| offset.abs() < 86_400)
 }
 
-pub(crate) use pai_local_time::civil;
-
-/// The count of days since 1970-01-01 of a `YYYY-MM-DD`, as the memory
-/// names a day; nothing for anything else or a day no calendar has.
-pub(crate) fn day_of(name: &str) -> Option<i64> {
-    let bytes = name.as_bytes();
-    if bytes.len() != 10
-        || bytes[4] != b'-'
-        || bytes[7] != b'-'
-        || !bytes
-            .iter()
-            .enumerate()
-            .all(|(at, byte)| at == 4 || at == 7 || byte.is_ascii_digit())
-    {
-        return None;
-    }
-    let (year, month, day): (i64, i64, i64) = (
-        name[..4].parse().ok()?,
-        name[5..7].parse().ok()?,
-        name[8..].parse().ok()?,
-    );
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    let shifted_year = if month <= 2 { year - 1 } else { year };
-    let era = shifted_year.div_euclid(400);
-    let year_of_era = shifted_year.rem_euclid(400);
-    let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    let days = era * 146_097 + day_of_era - 719_468;
-    // A 31 February is no day: it must read back as itself.
-    (civil(days) == (year, month as usize, day)).then_some(days)
-}
+pub(crate) use pai_local_time::{civil, day_of};
 
 /// A day as a person says it: its weekday, the day and the month
 /// ("Saturday 24 October").

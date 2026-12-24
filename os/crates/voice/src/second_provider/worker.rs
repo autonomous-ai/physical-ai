@@ -269,11 +269,6 @@ impl Gate {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::PauseJoin {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::StopWords {
                 request,
                 privacy_generation,
@@ -1880,7 +1875,13 @@ pub(crate) const MEMORY_CALLS_TOLD_NOTE: &str = " When someone asks you to remem
 /// "what did we talk about earlier?" never recalled). Only for their own
 /// life, so a joke, a fact or the time asks nothing first; and what recall
 /// finds answers the question, never more (rule 8).
-pub(crate) const RECALL_BEFORE_NOT_KNOWING: &str = " Before you say you don't know or don't remember something about their own life (their plans, the people in it, their work, or what you talked about earlier), call recall first, and say you don't remember only if it finds nothing. Use what it finds only to answer what they asked.";
+///
+/// And before telling how something from earlier turned out (#10672: in
+/// the OpenClaw agent-task ROW on Jade, 24 Dec, 7 of 11 misses told a past
+/// task's outcome with no call, guessed, while memory held the right one;
+/// #10672 comment 8005727667; memory-builder kit-agenttasks-pai/out-at2-261224-002304-361f): the rule asked for recall only
+/// before a don't-know, so a guess passed it. Not measured on a lamp yet.
+pub(crate) const RECALL_BEFORE_NOT_KNOWING: &str = " Before you say you don't know or don't remember something about their own life (their plans, the people in it, their work, or what you talked about earlier), call recall first, and say you don't remember only if it finds nothing. Before you tell how something from an earlier conversation turned out, such as work handed over, call recall too, unless a line you were given states it: never guess it. Use what it finds only to answer what they asked.";
 
 /// Whether a light, volume or timer turn is answered at once with the
 /// acting part's own words (#2135): with no owner's language chosen. Those words are English
@@ -3903,7 +3904,6 @@ pub fn serve(
     let routes_task = net.routes_task();
     // Forgets reach the account's history (`PAI_HISTORY_FORGET`, #7771).
     let history_forget_task = net.history_forget_task();
-    crate::cut_in_told::marking_cut_answers(files.cut_in_told);
     let mut engine = Engine::new(
         Arc::new(net),
         {
@@ -3915,7 +3915,6 @@ pub fn serve(
     .with_after_forget_instruction(forget_character)
     .with_memory_scope(boots.own, face_cache.clone(), scoped_runner, scoped_system)
     .checking_sounds(checked)
-    .telling_cut_ins(files.cut_in_told)
     .ending_spoken_stops(files.spoken_stop_ends)
     .offering_task_stops(task_stops)
     .holding_hand_on(files.said_as_heard)
@@ -6263,7 +6262,7 @@ async fn run_call(
         return made_running(
             request,
             running,
-            say_made_line,
+            say_cut_made_line,
             crate::make_skill_local::cut_only_by_wordless_lines,
             move || {
                 if queue_slot {
@@ -6281,7 +6280,23 @@ async fn run_call(
 /// A voice make's line said through the say service, at the product's
 /// socket: a worker is given no `PAI_SAY_SOCKET`.
 fn say_made_line(line: String) {
-    crate::app_make::say_line_at(Path::new(crate::say::DEFAULT_SOCKET), &line);
+    crate::app_make::say_line_at(
+        Path::new(crate::say::DEFAULT_SOCKET),
+        &line,
+        crate::say::NORMAL_PRIORITY,
+    );
+}
+
+/// [`say_made_line`] for a make whose own turn was cut only by lines with
+/// no words ([`made_running`]): asked urgent
+/// ([`crate::app_make::LINE_PRIORITY`]), so it does not wait out the talk
+/// it was asked in.
+fn say_cut_made_line(line: String) {
+    crate::app_make::say_line_at(
+        Path::new(crate::say::DEFAULT_SOCKET),
+        &line,
+        crate::app_make::LINE_PRIORITY,
+    );
 }
 
 /// A waiting make's work: `call` of `request` answered as a heard make with
@@ -13517,8 +13532,7 @@ fn messages(exchange: crate::thread::Recent) -> Vec<Message> {
 /// [`messages`], with the functions its turn ran told before the lamp's
 /// words ([`messages_marked`]).
 pub(super) fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
-    let cut = crate::cut_in_told::cut_here(exchange.cut);
-    messages_marked(exchange, cut)
+    messages_marked(exchange, None)
 }
 
 /// What a kept call is answered in the history: its result was not kept,
@@ -19652,6 +19666,7 @@ mod tests {
             look_of: None,
             news: true,
             moment: false,
+            typed: false,
         };
         written_here(&mut command);
         let ProviderInput::Written { text, .. } = &command else {
@@ -19695,6 +19710,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -19867,6 +19883,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         };
         let said = [
             (
@@ -20280,8 +20297,6 @@ mod tests {
             ]
         );
         assert_eq!(messages_marked(story(true), None).len(), 2);
-        // Off by default: the switch sets it as the worker starts.
-        assert_eq!(crate::cut_in_told::cut_here(false), None);
     }
 
     /// Lamp build 9699 ("Lamp, you're a bit
@@ -20821,6 +20836,7 @@ mod tests {
             quoted: true,
             news: false,
             look_of: None,
+            typed: false,
         };
         {
             let mut thread = crate::thread::Thread::new();
@@ -20891,6 +20907,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
@@ -20968,6 +20985,7 @@ mod tests {
             quoted,
             news: false,
             look_of: None,
+            typed: false,
         };
         let said = [
             (
@@ -28993,6 +29011,9 @@ mod tests {
             "what you talked about earlier",
             "only if it finds nothing",
             "only to answer what they asked",
+            // #10672: an outcome from earlier is recalled, never guessed.
+            "how something from an earlier conversation turned out",
+            "never guess it",
         ] {
             assert!(super::RECALL_BEFORE_NOT_KNOWING.contains(words), "{words}");
         }

@@ -7,6 +7,7 @@
 //!   function, asked as `run_skill`, `skills/run` to `pai-skills` by the skill's name. With no
 //!   list to be read, `run_skill` itself is offered.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
+//! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
 //!   function, by `skills/run` to `pai-skills` (contract 0.15): its `args` are the function's.
 //! - the settings: each function `pai-actions` offers now (its `tools.json`: volume, light,
@@ -41,10 +42,29 @@ pub const SAY_START_WITHIN_US: u64 = 3_000_000;
 /// answer asked while people talked on ran out unsaid (the main test lamp, 23 Dec, 16:36). Still
 /// within its claim ([`CLAIM_US`]).
 pub const ANSWER_START_WITHIN_US: u64 = 8_000_000;
+/// The rest of what the lamp says of its own, asked while its first words still play: with 3 s it ran out whenever they
+/// lasted longer (24 Dec, #12464).
+pub const REST_START_WITHIN_US: u64 = ANSWER_START_WITHIN_US;
+/// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2` (`Mind::say`).
+pub(crate) fn start_within_us(call_id: &str, answers: bool) -> u64 {
+    if answers {
+        ANSWER_START_WITHIN_US
+    } else if call_id.ends_with("-s1") {
+        SAY_START_WITHIN_US
+    } else {
+        REST_START_WITHIN_US
+    }
+}
+
 /// How long an actor has to take or refuse an ask.
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
 /// How long a claim holds: the act starts within it, or not at all.
 pub const CLAIM_US: u64 = 10_000_000;
+/// Forgets one thing the lamp was told: `memory/forget`'s `forget_about` to `pai-memory`
+/// (contract 0.105).
+pub const FORGET: &str = "forget";
+/// The most words that name what to forget.
+pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
 pub const MOST_ACTS: usize = 4;
 /// The most bytes of a setting the decision names.
@@ -92,6 +112,15 @@ pub const POSES: &[&str] = &["normal", "lower", "sit"];
 /// The moves the model may name: the contract's, which every body plays by name (`pai-body`).
 pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
 
+/// The moves the model is told of: all but `perk_up`. From where a standing lamp's head rests its bounds leave it no
+/// room, so it was made in 3 of 11 asks (the PM's 05:42 on #12464, 24 Dec). Named all the same, it is asked. Back on
+/// the list once the body can make it.
+pub fn offered() -> Vec<&'static str> {
+    let mut moves = MOVES.to_vec();
+    moves.retain(|name| *name != "perk_up");
+    moves
+}
+
 /// One bus service: its name and type stem, and whether it is private.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Service {
@@ -114,6 +143,11 @@ pub const SKILLS_RUN: Service = Service {
 pub const ACTIONS_CALL: Service = Service {
     name: "actions/call",
     stem: "pai_msgs/ActionsCall",
+    private: true,
+};
+pub const MEMORY_FORGET: Service = Service {
+    name: "memory/forget",
+    stem: "pai_msgs/Forget",
     private: true,
 };
 pub const MEMORY_REMEMBER: Service = Service {
@@ -254,7 +288,7 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
              make the one they name or the nearest to it: \"do a happy wiggle\" is happy_wiggle, \
              \"do a curious move\" is curious, \"look at me\" is look_at_face. On your own, make \
              one when it fits what was said: a nod for yes, a headshake for no.",
-            json!({"type": "object", "properties": {"move": {"type": "string", "enum": MOVES}},
+            json!({"type": "object", "properties": {"move": {"type": "string", "enum": offered()}},
                    "required": ["move"]}),
         ),
         function(
@@ -285,6 +319,18 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
             json!({"type": "object", "properties": {"text": {"type": "string"}},
                    "required": ["text"]}),
         ),
+        function(
+            FORGET,
+            "Forget one thing for good, only when the person clearly asks you to: \"forget about \
+             the party\", \"forget what I told you about Anna\". Never for \"never mind\", \
+             \"forget it\" or \"I forgot\". Everything you kept with all of the words goes. If \
+             you can't tell what to forget, ask first.",
+            json!({"type": "object", "properties": {"words": {
+                "type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MOST_FORGET_WORDS,
+                "description": "the one to three words that name it, one word each, as it was \
+                                said and with no filler: \"the recheck party\" is recheck, party"}},
+                "required": ["words"]}),
+        ),
     ];
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
@@ -304,8 +350,25 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
     tools
 }
 
+/// The key words of a forget, each a single word; none for anything else.
+fn forget_words(given: &Value) -> Vec<String> {
+    let words: Vec<String> = given
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .flat_map(|text| text.split(|c: char| !c.is_alphanumeric()))
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if words.len() > MOST_FORGET_WORDS || words.iter().any(|word| word.len() > 64) {
+        return Vec::new();
+    }
+    words
+}
+
 fn fixed(name: &str) -> bool {
-    matches!(name, "move" | "run_skill" | "remember" | SET_POSE)
+    matches!(name, "move" | "run_skill" | "remember" | FORGET | SET_POSE)
 }
 
 /// Whether a call only moves the body: a move or a height, harmless when it is asked twice, unlike
@@ -366,7 +429,9 @@ fn told(reply: Result<Value, String>) -> Value {
                 .or(body["ok"].as_bool())
                 .unwrap_or(false);
             let mut told = json!({"ok": taken});
-            for field in ["why", "error", "result", "say", "message", "next"] {
+            for field in [
+                "why", "error", "result", "say", "message", "next", "removed",
+            ] {
                 if !body[field].is_null() {
                     told[field] = body[field].clone();
                 }
@@ -440,6 +505,19 @@ pub fn act(
             let body = json!({"op": "remember", "at_unix_ms": at_unix_ms, "text": text});
             (None, told(actors.ask(MEMORY_REMEMBER, ask, &body)))
         }
+        FORGET => {
+            let words = forget_words(&call.args["words"]);
+            if words.is_empty() {
+                return refused("nothing_named");
+            }
+            let body = json!({"op": "forget_about", "about": [words]});
+            let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
+            // Nothing found is no forget done: the model says it kept nothing of it.
+            if result["ok"] == true && result["removed"] == 0 {
+                result = json!({"ok": false, "why": "nothing_found"});
+            }
+            (None, result)
+        }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = if call.args.is_object() {
                 call.args.clone()
@@ -482,7 +560,7 @@ fn servers(service: Service) -> &'static [Writer] {
     const ACTIONS: &[Writer] = &[Writer::new("pai-actions.service", "pai")];
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const SKILLS: &[Writer] = &[Writer::new("pai-skills.service", "pai")];
-    if service == MEMORY_REMEMBER {
+    if service == MEMORY_REMEMBER || service == MEMORY_FORGET {
         MEMORY
     } else if service == SKILLS_RUN {
         SKILLS
@@ -552,6 +630,7 @@ impl BusActors {
             "skills/run" => private(bus, "skills/run", SKILLS_RUN.stem, service),
             "actions/call" => private(bus, "actions/call", ACTIONS_CALL.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
+            "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }
@@ -646,11 +725,7 @@ impl Actors for BusActors {
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
-        let start_within_us = if answers {
-            ANSWER_START_WITHIN_US
-        } else {
-            SAY_START_WITHIN_US
-        };
+        let start_within_us = start_within_us(call_id, answers);
         let start_before_us = pai_bus::monotonic_us().saturating_add(start_within_us);
         // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
         // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,

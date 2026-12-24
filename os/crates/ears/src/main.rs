@@ -35,6 +35,17 @@ what quiet, for how long) and the file's quiet and loudest level. It touches no 
 /// The name it publishes under, and reports as.
 const NAME: &str = "ears";
 
+/// The journal's line for a sudden sound: levels and lengths, never the sound.
+fn sudden_line(sound: &pai_msgs::SuddenSound) -> String {
+    format!(
+        "sudden sound: peak={:.1} floor={:.1} loud_ms={} {}",
+        sound.peak_db,
+        sound.floor_db,
+        sound.loud_ms,
+        if sound.short { "short" } else { "went on" }
+    )
+}
+
 fn log(line: &str) {
     let _ = writeln!(io::stderr(), "pai-ears: {line}");
 }
@@ -135,7 +146,7 @@ fn check(rise_db: f32, files: &[String]) -> io::Result<()> {
 
 #[cfg(target_os = "linux")]
 mod serve {
-    use super::{Arguments, NAME, log};
+    use super::{Arguments, NAME, log, sudden_line};
     use alsa::{
         Direction, ValueOr,
         pcm::{Access, Format, HwParams, PCM},
@@ -280,13 +291,7 @@ mod serve {
                             counted.sudden += 1;
                             total_sudden += 1;
                             let _ = sudden.publish_json(at_us(now), &sound);
-                            log(&format!(
-                                "sudden sound: peak={:.1} floor={:.1} loud_ms={} {}",
-                                sound.peak_db,
-                                sound.floor_db,
-                                sound.loud_ms,
-                                if sound.short { "short" } else { "went on" }
-                            ));
+                            log(&sudden_line(&sound));
                         }
                     }
                     Ok(_) => {}

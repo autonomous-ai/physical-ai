@@ -210,9 +210,19 @@ pub struct MindWordsReply {
     /// Given with the last of the words, and not before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<AnswerEnd>,
+    /// Why it `failed`, when the caller can say something of it
+    /// ([`MindWordsReply::USAGE_LIMIT`]); absent for any other failure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// When the model answers again, in seconds since 1970 UTC, if its
+    /// service said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_at: Option<i64>,
 }
 
 impl MindWordsReply {
+    /// The model's service has given all it gives until `back_at`.
+    pub const USAGE_LIMIT: &str = "usage_limit";
     pub const TYPE: &str = "pai_msgs/MindWordsReply";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mind/words/reply";
@@ -253,6 +263,10 @@ pub struct MindTalk {
     /// [`Self::FEELING`], [`Self::MOVES`], [`Self::LIGHT`]. The talker keeps, changes or drops it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub args: BTreeMap<String, serde_json::Value>,
+    /// Work for the lamp's agent the talk offers (contract 0.109), a step's `task`: the mind has
+    /// it prepared, asks the person whether to start it, and keeps the offer for their yes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
 }
 
 impl MindTalk {
@@ -266,6 +280,12 @@ impl MindTalk {
     pub const MOVES: &str = "moves";
     /// The light that would, as a light action's `what`.
     pub const LIGHT: &str = "light";
+    /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
+    /// as [`Self::task`], and never in `args`.
+    pub const TASK: &str = "task";
+    /// The `what` of a talk that is nothing but the offer of its `task` (contract 0.109): with no
+    /// work to offer it isn't said, unless it answers a person's line.
+    pub const OFFER_TASK: &str = "offer to hand this to your agent";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.id)?;
@@ -277,6 +297,11 @@ impl MindTalk {
         }
         if self.what.trim().is_empty() || self.what.len() > Self::WHAT_MOST {
             return invalid(format!("talk: what is 1 to {} bytes", Self::WHAT_MOST));
+        }
+        if let Some(task) = &self.task
+            && (task.trim().is_empty() || task.len() > Self::WHAT_MOST)
+        {
+            return invalid(format!("talk: task is 1 to {} bytes", Self::WHAT_MOST));
         }
         if let Some(line) = &self.answers {
             check_id("answers", line)?;
@@ -527,7 +552,7 @@ impl BodyMoveRequest {
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
     /// of these is refused for its name.
-    pub const NAMED: [&str; 35] = [
+    pub const NAMED: [&str; 43] = [
         "nod",
         "headshake",
         "look_left",
@@ -562,6 +587,15 @@ impl BodyMoveRequest {
         "playful",
         // v1's `idle` (contract 0.86), the calm feeling's move.
         "idle",
+        // v1's eight music dances.
+        "music_chill",
+        "music_classical",
+        "music_groove",
+        "music_hiphop",
+        "music_hype",
+        "music_jazz",
+        "music_rock",
+        "music_waltz",
         // Whole-arm looks shaped like v1's aim presets (contract 0.71, piece Q; `pai-body`'s `aim`):
         // down at a page on the desk, at the person, up at the wall ahead, and to either side.
         "aim_desk",

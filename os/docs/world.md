@@ -17,6 +17,7 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
  humans/gestures ──────┤                         │
+ ears/sudden ──────────┤                         │
  ears/classes ─────────┘                         └─► the voice's "what I know now" (its own switch)
 ```
 
@@ -81,7 +82,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `turn` | `{state, since_us}`: where the line a person is saying is (`speaking`, `pausing`, `resumed`), said within 0.5 s. Left out with no line open | `hearing/turn` |
 | `self.doing[]` | `{who, what, since_us}`: the voice `listening`, `thinking` or `speaking`, and the gesture the body is playing for an ask | `voice/state`, `body/gesture` |
 | `self.last[]` | The newest 8 outcomes, oldest first: `{ask, cause, act, outcome, why}`. A skill can check that something it owed was said from the stored state as well as from the event (contract 0.1) | `robot/outcome` |
-| `self.posture` | `{stand, share}`, when said within 3 s | `body/posture` |
+| `self.posture` | `{stand, share, since_us, asked, by_hand}`, when said within 3 s: `since_us` is when the stand became what it is (host monotonic), `asked` the stand a person asked (`{share, at_unix_ms}`) or null, `by_hand` whether a hand left it where it is (contract 0.82) | `body/posture` |
 | `self.hand` | `{pushed, since_us}`: whether a hand pushes the body, and since when it has been so on this clock (contract 0.10). Taken from the body alone; null once the body has said nothing for 1 s | `body/hand` |
 | `self.mood` | `{awake, energy, warmth}`, each from 0 to 1, while `mood/state` is fresh (2.5 s). `felt` stays out: a face read starts some of it, so `mood/state` gives it to a skill only with the face-expressions yes, and `world/state` reaches every skill. A part that needs it reads `mood/state` | `mood/state` |
 | `self.health` | A short code: `ok`, or the level and the worst part (`warn:body`). Never the message's words. Said within 15 s | `robot/health` |
@@ -101,7 +102,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 - **Nothing of it is in `world/state` or `world/events`.** A reading is taken only while the owner's seen-activity yes holds (said yes within 3 s), and lasts 15 s at most. When the yes lapses (a no, or no word for 3 s) the reading is dropped at once, and a yes said again does not bring it back.
 - **The kind goes on `world/doing`** (`pai_msgs::WorldDoing`), kept, for `pai-mind` alone: `{track, kind, sure, since_s}`. `track` is the nearest face's, `kind` the eyes' kind as a code, `sure` 0 to 1, and `since_s` how long that kind has held. It is said at once on a change and each second while it holds, and cleared at once (`kind` `none`, no track) when the reading runs out or the yes lapses. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (pai-skills' `NEVER_READ`).
 
-**What changed: `world/events`.** An event topic, `{kind, at_us, ref}`: one event each time something in the picture changes. Nine of them make the stream (`pai-thought`) step at once: `arrived`, `left`, `face_came`, `facing`, `touch`, `called`, `laughed`, `faced_line` and `hand_raised` (`WorldEventKind::starts_a_step`, #12464). The rest wait for its next step, `task_ended` too, since the talker says a task's news at once: one line heard brings `talking`, `paused`, `conversation` and their ends, and a step on each would leave no rhythm in a room full of talk.
+**What changed: `world/events`.** An event topic, `{kind, at_us, ref}`: one event each time something in the picture changes. Ten of them make the stream (`pai-thought`) step at once: `arrived`, `left`, `face_came`, `facing`, `touch`, `called`, `laughed`, `faced_line`, `hand_raised` and `sudden_sound` (`WorldEventKind::starts_a_step`, #12464). The rest wait for its next step, `task_ended` too, since the talker says a task's news at once: one line heard brings `talking`, `paused`, `conversation` and their ends, and a step on each would leave no rhythm in a room full of talk.
 
 | About | `kind` | `ref` |
 |---|---|---|
@@ -110,7 +111,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | Talk | `talking`, `talking_over`, `conversation`, `conversation_over`, `paused`, `called` (it heard its name: one each time, also in a conversation) | none |
 | A line | `faced_line`: a line is over (`hearing/line`, final), and someone was turned to the lamp as it was said, from 1 s before it began to its end. A face whose mouth the eyes saw still doesn't count, and a mouth not read does. It doesn't say the line was for the lamp: that is `pai-call`'s | the line's id |
 | A hand | `touch`; `hand_on`, `hand_off` (a hand began to push the body, or let go, against a reading said within 1 s; after a silence only a push is told); `hand_raised` (someone near raised a hand to the lamp, after none for 3 s: both hands up are one) | none |
-| The room | `room_quiet`, `room_busy`, `air` (its `feel`), `laughed` (a laugh began, after none for 3 s) | none |
+| The room | `room_quiet`, `room_busy`, `air` (its `feel`), `laughed` (a laugh began, after none for 3 s), `sudden_sound` (a short sound rose out of the quiet, a knock or something dropped, after none for 3 s; from `ears/sudden`. Never one the ears call long, such as a voice beginning, nor one while a gesture of the lamp's own plays, which may be its motors) | none |
 | Tasks | `task_began`, `task_ended` | none |
 | The lamp | `muted`, `unmuted`, `slide_shut`, `slide_open`, `quiet_hours`, `quiet_hours_over`, `health` | none |
 | An act's end | `outcome` | the ask's id |
@@ -124,6 +125,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 
 **`robot/outcome` before the actors send it.** pai-world builds it from what the actors publish today, and no actor changes. It publishes the result under the bus name `world_outcomes`:
 
+- **Whose clock:** `pai-body` and `pai-air` stamp by the time since they started, so `body/gesture`, `body/hand` and `air/state` are timed as they come (`read.rs`). The others are timed by their stamps, the machine's clock.
 - `body/gesture`: no outcome since `pai-body` sends its own (#11816), for every gesture and move, refused ones included. `body/gesture` only says what the body is playing for an ask (`self.doing`): `over`, or a drop that ended it after it began (`ended: ...`), ends it. A refused second ask of the same clip leaves it playing. The body's own rest moves (`idle`, `tilt_left`, `tilt_right`, `look_up`, `dip`, `settle`), when `pai-body` reports them as `did` or `cut` with no cause, are its idle life: they stay out of `self.last` and `world/events`, or they would fill the last eight within a minute.
 - The voice: a reply starts at its first `voice/said` piece and ends with its `voice/line`, as `did`, or as `cut` if the line was cut. The ask is `voice-<request>`. `voice/said` alone cannot tell a cut. Any other line ends when `voice/state` leaves `speaking` or when the next line begins. A line whose `voice/line` names an `ask` (a Brain v3 ask the voice took, #11909) gets no outcome here: the voice tells its own, so it is counted once. The line before it still ends as it begins. It takes no decision of the mind's as its cause: the voice's outcome carries the ask's own, and `voice/line` can't say whose a claimed line is. A voice that stops or restarts makes everything it had begun `failed`, with `voice_gone`. A reply whose line never comes within 60 s is dropped with no outcome, because how it went is not known.
 - `actions/done`: every act of pai-actions gives an outcome, but not its reads (`volume_level`, `list_reminders`, `caps_*`). The doors of the voice and the tasks, and the body's for a mood or a gaze, give one only when they refuse (`dropped`) or fail (`failed`): when they accept an ask, their own topic says how it went. The body reports its own gestures and moves, and a busy refusal of one. A malformed move (`bad_request`) never reaches the body's choice of a gesture, so it and a failure at the body door are still reported here.

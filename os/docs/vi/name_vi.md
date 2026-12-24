@@ -30,13 +30,18 @@ tên gọi được gắn đúng câu đã nói. Dòng nhật ký mỗi phút k�
 
 Với `--step-ms 10`, tám lưới bước dùng chung phần việc của
 `embedding_model.onnx` (`embed.rs`). Mô hình gồm các lớp tích chập không đệm
-theo thời gian, và cứ tám khung lại cho một embedding. Vì vậy mỗi hàng của
-mỗi lớp chỉ cần tính một lần cho mỗi khung, rồi mỗi lưới lấy embedding của
-76 khung kết thúc ở bước của nó. Các lớp được đọc từ chính tệp mô hình. Khi
-tải, kết quả được so với mô hình chạy nguyên khối. Nếu sai lệch quá 1 phần
-10.000, mọi lưới chạy cả mô hình như trước, và dòng khởi động ghi
-`embedding=whole(...)`. Một lưới chỉ lấy embedding dùng chung khi đúng 76
-khung của nó là các khung đã dùng để tính. Ngược lại, lưới đó chạy cả mô hình,
-nên mọi điểm số vẫn như trước. Trên 20 phút âm thanh văn phòng thu từ micro
-của đèn, kết quả giống hệt, còn thời gian CPU giảm từ 180 s xuống 28 s. Dòng
-`last minute:` đếm `shared_in_all=` và `whole_in_all=`.
+theo thời gian, và cứ tám khung lại cho một embedding. Mỗi lưới chạy mô hình
+theo dòng cho riêng mình (`Net`), mỗi khung vào chỉ tính các hàng mới. Các
+hàng đã tính được giữ chung (`Shared`) cùng với chính các hàng đầu vào của
+nó; lưới nào đến với đúng các hàng đầu vào đó thì lấy lại, không tính nữa.
+Khi có tiếng nói cạnh khoảng gần như im lặng, khung của các lưới có thể khác
+nhau. Khi đó lưới ấy chỉ tính lại các hàng nằm trên khung khác, nên mọi điểm
+số vẫn như khi chạy cả mô hình, chỉ lệch do làm tròn (dưới 0,0001).
+
+Các lớp được đọc từ chính tệp mô hình. Khi tải, kết quả được so với mô hình
+chạy nguyên khối. Nếu sai lệch quá 1 phần 10.000, mọi lưới chạy cả mô hình
+như trước, và dòng khởi động ghi `embedding=whole(...)`. Trên Mac 3, một bản
+thu văn phòng nhiều tiếng nói mất 2,0 ms mỗi bước (trước đó 4,5), bản thu yên
+tĩnh vẫn 1,7 ms, và mọi dòng kết quả giống hệt. Dòng `last minute:` đếm
+`rows_worked_in_all=` (hàng đã tính) và `rows_shared_in_all=` (hàng lấy lại
+từ lưới khác).

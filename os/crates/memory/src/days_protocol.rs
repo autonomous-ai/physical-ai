@@ -221,6 +221,10 @@ enum Extra {
         /// As `search`'s, but a recall answers no `aliases`.
         #[serde(default)]
         alias: bool,
+        /// What was told before what was asked (`Wider::told_first`).
+        /// Absent, as before.
+        #[serde(default)]
+        told_first: bool,
     },
     Forget {
         #[serde(default)]
@@ -606,6 +610,9 @@ enum Extra {
         person: Who,
         about: Vec<Vec<String>>,
     },
+    /// The room's own exchanges and kept things about a subject forgotten
+    /// (contract 0.105, `Days::room_forget_about`), asked by `pai-mind`.
+    ForgetAbout { about: Vec<Vec<String>> },
     /// The voice's `PAI_SERVICE_CONTACTS` (connector records, PR 1c): a
     /// known person's mail contact saved, new or replacing the address
     /// kept for that name (`Days::service_contact_put`).
@@ -1249,6 +1256,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 meaning_query: meaning_query.as_deref(),
                 alias,
                 aliases: aliases.as_deref(),
+                told_first: false,
             };
             let also = also_words(also);
             let started = std::time::Instant::now();
@@ -1395,6 +1403,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             day_lines,
             spread,
             alias,
+            told_first,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1419,6 +1428,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 meaning_query: None,
                 alias,
                 aliases: None,
+                told_first,
             };
             let asked = ask(query.as_deref(), day.as_deref(), limit, max_bytes)?;
             let (entries, more) = store.recall_wider_more(&person, &asked, wider)?;
@@ -1885,6 +1895,9 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
         Extra::ExchangesForget { person, about } => {
             json!({"ok":true,"removed":store.exchanges_forget(&one(person)?, &about)?})
         }
+        Extra::ForgetAbout { about } => {
+            json!({"ok":true,"removed":store.room_forget_about(&about)?})
+        }
         Extra::ServiceRecordsForget { person, about, all } => {
             let person = one(person)?;
             let removed = if all {
@@ -2048,6 +2061,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "service_contacts",
             "service_contacts_forget",
             "exchanges_forget",
+            "forget_about",
             pai_msgs::app_fact::REMEMBER_OP,
             pai_msgs::app_fact::FORGET_OP,
             pai_msgs::MEMORY_FORGOT_EXCHANGES_OP,
@@ -2096,6 +2110,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "day_lines",
                 "spread",
                 "alias",
+                "told_first",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());
@@ -2260,6 +2275,29 @@ mod tests {
     }
 
     const NOW_MS: u64 = NOW;
+
+    /// A word in most of what the room has takes nothing; one in a few takes those (0.105).
+    #[test]
+    fn a_rooms_forget_by_a_word_in_most_of_it_takes_nothing() {
+        let (_scratch, mut store) = Scratch::new("forget-about-much");
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        for n in 0..40_u64 {
+            let heard = if n < 3 {
+                "the lamp and tea"
+            } else {
+                "the lamp"
+            };
+            let line = json!({"op":"append","at_unix_ms":NOW - 1_000 + n,"heard":format!("{heard} {n}"),"said":"Ok."});
+            assert_eq!(send(&mut store, line)["ok"], true);
+        }
+        let ask = |word: &str| json!({"op":"forget_about","about":[[word]]});
+        let much = send(&mut store, ask("lamp"));
+        assert_eq!(much["error"], "too_much", "{much}");
+        assert_eq!(send(&mut store, ask("tea"))["removed"], 3);
+        assert_eq!(send(&mut store, ask("tea"))["removed"], 0);
+    }
 
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101
     /// matching turns): every matching turn goes, none other, and each is
@@ -3159,6 +3197,50 @@ mod tests {
             assert_eq!(of(&dated["id"])["on"], "2026-10-16", "{request}");
             assert!(of(&plain["id"]).get("on").is_none(), "{request} {found}");
         }
+    }
+
+    /// `told_first`: a question asked often before doesn't fill its own recall. What was told
+    /// comes first, and earlier askings only take the places left; without it, as before.
+    #[test]
+    fn a_question_asked_often_still_finds_what_was_told() {
+        let (_scratch, mut store) = Scratch::new("told-first");
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let mut heard = |line: &str| {
+            let kept = send(
+                &mut store,
+                json!({"op":"append","at_unix_ms":NOW,"heard":line,"said":"Hmm."}),
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        };
+        heard("I might make some green tea before bed, want to watch me make it?");
+        heard("My sister Mia is visiting on Sunday, so I have to finish this long report.");
+        for _ in 0..6 {
+            heard("Who is visiting on Sunday?");
+        }
+        let mut recall = |told_first: bool, limit: u64| -> Vec<String> {
+            let mut ask = json!({"op":"recall","query":"Who is visiting on Sunday?","recall_v2":true,"stem":true,"limit":limit,"max_bytes":1500});
+            if told_first {
+                ask["told_first"] = true.into();
+            }
+            let found = send(&mut store, ask);
+            let entries = found["entries"].as_array().unwrap();
+            entries
+                .iter()
+                .map(|entry| entry["heard"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert!(!recall(false, 6).iter().any(|line| line.contains("Mia")));
+        let told = recall(true, 6);
+        assert_eq!(told.len(), 6);
+        assert!(told[0].contains("Mia"), "{told:?}");
+        // A question that matches is still found when nothing told takes its place.
+        assert_eq!(
+            told.iter().filter(|line| line.ends_with('?')).count(),
+            5,
+            "{told:?}"
+        );
     }
 
     /// #3987 with #3627: a bounded span keeps the event day on its kept

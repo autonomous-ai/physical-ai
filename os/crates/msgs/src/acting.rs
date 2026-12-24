@@ -57,6 +57,12 @@ impl Acting {
             .iter()
             .any(|&(_, since_us)| now_us.saturating_sub(since_us) <= RUN_MOST_US)
     }
+
+    /// Whether a skill moves the lamp, as a dance does. Its breath moves it too,
+    /// for much of the day, and there is nothing in it to stop.
+    pub fn performs(&self, now_us: u64) -> bool {
+        self.moves(now_us) == Some(true) && self.runs(now_us)
+    }
 }
 
 #[cfg(test)]
@@ -76,6 +82,9 @@ mod tests {
             },
             moving,
             at_us: 1,
+            since_us: 1,
+            asked: None,
+            by_hand: false,
         }
     }
 
@@ -114,6 +123,22 @@ mod tests {
         assert!(!acting.runs(5 * S));
         acting.skill(&event("dance", SkillStage::Answered, ""), 6 * S);
         assert!(!acting.runs(6 * S + RUN_MOST_US + 1), "never said done");
+    }
+
+    #[test]
+    fn it_performs_only_while_a_skill_moves_it() {
+        let mut acting = Acting::new();
+        acting.posture(&posture(true), S);
+        assert!(!acting.performs(S), "it breathes");
+        acting.skill(&event("dance", SkillStage::Answered, ""), S);
+        assert!(acting.performs(S));
+        acting.posture(&posture(false), 2 * S);
+        assert!(!acting.performs(2 * S), "a skill of words alone");
+        acting.posture(&posture(true), 3 * S);
+        assert!(!acting.performs(6 * S + 1), "nothing says it moves");
+        acting.posture(&posture(true), 7 * S);
+        acting.skill(&event("dance", SkillStage::Done, "moved"), 7 * S);
+        assert!(!acting.performs(7 * S));
     }
 
     #[test]
