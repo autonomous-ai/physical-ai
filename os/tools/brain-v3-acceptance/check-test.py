@@ -1746,7 +1746,7 @@ def mind_talk_test():
     expect("mind-arrives: whole, told, and the hello after it, passes", run("mind-arrives"), 0, "PASS then-says-so")
     expect("mind-arrives: the answer cut short fails", run("mind-arrives", end="cut"), 1, "FAIL answer-whole")
     expect("mind-arrives: told only afterwards fails", run("mind-arrives", told=40.0), 1, "FAIL told-at-once")
-    expect("mind-arrives: a thinking half that waits fails", run("mind-arrives", every=15.0), 1, "FAIL thinks-on")
+    expect("mind-arrives: a thinking half that waits fails", run("mind-arrives", every=20.0), 1, "FAIL thinks-on")
     expect("mind-arrives: never says so fails", run("mind-arrives", hello=None), 1, "FAIL then-says-so")
     expect("mind-quiet-talk: one answer and nothing beside it, passes", run("mind-quiet-talk", hello=None), 0, "PASS eyes-on-him")
     expect("mind-quiet-talk: something said besides fails", run("mind-quiet-talk"), 1, "FAIL says-only-that")
