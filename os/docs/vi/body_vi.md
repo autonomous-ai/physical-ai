@@ -75,6 +75,16 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 - **Giới hạn.** Ở mọi mức, mỗi động tác nằm trong giới hạn của bộ sinh clip về tốc độ nhanh nhất của từng khớp và khoảng cách xa nhất khỏi tư thế. Khi chạy, Body vẫn giữ nó trong tầm với, tốc độ và quy tắc chống đổ của V1.
 - Kiểm thử: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, và `every_named_move_plays_and_reports_once` (mọi tên theo hợp đồng).
 
+**Các động tác riêng của một cảm xúc** (hợp đồng 0.160, #12872; `crate::felt_moves`): `recoil`, `shrink` và `hide`, do `pai-expression` yêu cầu khi đèn ngạc nhiên, sợ hoặc ngượng ở mức vừa. Không model nào được cho biết về chúng.
+
+| động tác | |
+|---|---|
+| `recoil` | cánh tay đưa đèn lên và lùi lại (vai 60, khuỷu 130 đơn vị), đầu ngẩng 40, trong 0,3 giây; đứng yên 1,8 giây; về trong 1 giây |
+| `shrink` | đầu cúi 110 và đế quay 130 sang bên trong 0,35 giây, giữ 0,8 giây, liếc nhanh lại nửa đường, quay đi lần nữa 0,8 giây, về trong 0,9 giây; lần lượt mỗi bên |
+| `hide` | đầu cúi 120 và đế quay 90 sang bên trong 1,1 giây, giữ 1,2 giây, liếc lại nửa đường, quay đi lần nữa 0,5 giây, về trong 1,2 giây; lần lượt mỗi bên |
+
+Chúng chỉ có một cỡ và không nhận `level`. Các bài kiểm thử giữ chúng trong giới hạn của bộ sinh động tác, và trong luật chống lật của V1 từ tư thế đứng.
+
 **Các động tác ghi sẵn của v1, theo tên của v1** (hợp đồng 0.65, piece Q; `crate::v1_moves`):
 - **Các tên:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` và `stretching`, đúng như v1 đặt tên các bản ghi (`hal/recordings/NAME.csv`).
 - **Cái được chạy:** mỗi tên là clip của Body cắt từ bản ghi đó (`fear` là `scared`, `happy_wiggle` là `happy`, `sad` là `caring`, `shock` là `surprised`), ở `level` người yêu cầu chọn. Không có `level` thì chạy như bản ghi: mức 5, cả bản ghi với biên độ và nhịp gần như của v1 (`energy::livelier`).

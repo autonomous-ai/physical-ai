@@ -314,13 +314,14 @@ begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` on
   (`gesture::nearest`) that wasn't the last one played. A gesture's warmth and direction are
   authored, its energy is how fast the recording goes.
 - **Which, at `medium`:** one of the body's moves of the head, the nearest
-  (`gesture::OF_THE_HEAD`, all authored): `perk_up` for happy and excited, `lean` for curious
-  (a `peek` was read as a flinch),
-  `bob` for amused and playful, `tilt` for confused, `look_down` for sad and sleepy,
-  `look_left` and `look_right` in turn for shy, scared and surprised. On a lamp whose roll
-  has no reach, only the lift of `tilt` shows. The four curious moves (`curious::NAMES`)
-  are asked at the `level` of the feeling's energy, 0 to 1 over the body's 1 to 5, so
-  a happy `perk_up` is 12.7° and not 7.9. The looks and the lean have one size.
+  (`gesture::OF_THE_HEAD`, all authored): `look_up` for happy and excited (the arm makes the
+  height: under a face it looks up at, the head has no room left for a `perk_up`), `lean` for
+  curious (a `peek` was read as a flinch), `bob` for amused and playful, `tilt` for confused,
+  `look_down` for sad and sleepy. Surprised, scared and shy have a move each (`recoil`, `shrink`
+  and `hide`, contract 0.160), told apart by how they go: a jolt and then still, away at once
+  with a quick look back, and slowly aside. On a lamp whose roll has no reach, only the lift of
+  `tilt` shows. The curious moves (`curious::NAMES`) are asked at the `level` of the feeling's
+  energy, 0 to 1 over the body's 1 to 5; the others have one size.
 - **When:** once for each feeling (`since_us`), as the head may first begin to show it at
   rest. Begun under the lamp's words, it waits for their end. After a restart nothing is
   played again.

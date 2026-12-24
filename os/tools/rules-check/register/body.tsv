@@ -5,6 +5,7 @@ body/breath.rs SLOWEST	signal	the look of one end of a dial; the model gives the
 body/claims.rs Playing::CALLED	plumbing	a mark in place of a ticket number, for a move called at once; not a limit
 body/claims.rs Playing::OTHER	plumbing	a mark in place of a ticket number, for a move that came another way; not a limit
 body/clips.rs up::EASE	plumbing	the pace of one move, in shares of its way
+body/felt_moves.rs STEP_MS	plumbing	How finely the three drawn moves are cut into frames, as curious.rs's own: it decides nothing.
 body/placed.rs KEPT	signal	how far back joint readings are kept, to find the pose a picture was taken in
 body/placed.rs PITCH	plumbing	the head pitch joint's place in a pose; not a limit
 body/placed.rs YAW	plumbing	the base yaw joint's place in a pose; not a limit

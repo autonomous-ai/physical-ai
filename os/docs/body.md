@@ -5237,6 +5237,16 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
 - Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (every contract name).
 
+**A feeling's own moves** (contract 0.160, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength. No model is told of them.
+
+| move | |
+|---|---|
+| `recoil` | up and back by the arm (shoulder 60, elbow 130 counts) with the head 40 up, in 0.3 s, still for 1.8 s, back over 1 s |
+| `shrink` | the head 110 down and the base 130 aside in 0.35 s, there 0.8 s, a quick look half back, away again for 0.8 s, back over 0.9 s; sides in turn |
+| `hide` | the head 120 down and the base 90 aside over 1.1 s, there 1.2 s, half a look back, away again for 0.5 s, back over 1.2 s; sides in turn |
+
+They have one size and take no `level`. The tests hold them to the generator's bounds, and to V1's anti-tip rule from the stood-up pose.
+
 **v1's recorded moves by v1's names** (contract 0.65, piece Q, the PM's 12:28 and 12:32 on #12464; `crate::v1_moves`):
 - **The names:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` and `stretching`, as v1 named its recordings (`hal/recordings/NAME.csv`).
 - **What plays:** each is the body's own clip cut from that recording (`fear` is `scared`, `happy_wiggle` `happy`, `sad` `caring`, `shock` `surprised`), at the asker's `level`. Without a level it plays as recorded: level 5, the whole recording at about v1's swing and pace (`energy::livelier`). So an excited move is quick and big, and a sleepy one slow.

@@ -7,10 +7,10 @@
 //! wasn't the last one played, so it is not the same twice running; of the head's few moves, the
 //! nearest, taking turns with one that is as near.
 //!
-//! A head's move is as lively as the feeling has energy, on the body's own scale of 1 to 5: a happy
-//! `perk_up` goes higher and quicker than a calm one, and a fright looks away faster than shyness.
-//! As drawn, at 1, the bright ones were too small to be seen (Pipeline's readers on #12872). A gesture
-//! of v1's plays whole, as recorded.
+//! A head's move is as lively as the feeling has energy, on the body's own scale of 1 to 5: an amused
+//! `bob` goes farther and quicker than a mild one. As drawn, at 1, it was too small to be seen
+//! (Pipeline's readers on #12872). The others have one size, and a gesture of v1's plays whole, as
+//! recorded.
 //!
 //! It is asked of `pai-act` as every move is, at the lowest rank there is: whatever a person, the
 //! talker or the stream asks of the body goes before it. Once for each feeling, as the head first
@@ -168,6 +168,7 @@ mod tests {
                 .map(|level| level.as_u64().unwrap() as u8);
             let clip = pai_body::clips::look(&action.what, level)
                 .or_else(|| (action.what == "lean").then_some(&pai_body::clips::LEAN))
+                .or_else(|| pai_body::felt_moves::played(&action.what))
                 .or_else(|| pai_body::curious::played(&action.what, level?))
                 .unwrap();
             let counts = clip.frames.iter().flatten().map(|to| to.unsigned_abs());

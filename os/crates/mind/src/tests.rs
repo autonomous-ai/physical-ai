@@ -2951,7 +2951,10 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
         json!(acts::offered())
     );
     // A move the body mostly can't make isn't offered, in the function or for a mark.
-    assert_eq!(acts::offered().len(), acts::MOVES.len() - 1);
+    // Nor is what a feeling does by itself.
+    let felt = pai_msgs::BodyMoveRequest::FELT;
+    assert_eq!(acts::offered().len(), acts::MOVES.len() - 1 - felt.len());
+    assert!(acts::offered().iter().all(|name| !felt.contains(name)));
     assert!(!crate::marks::note().contains("perk_up"));
 }
 

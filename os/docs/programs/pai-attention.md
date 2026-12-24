@@ -35,7 +35,7 @@ One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/request` | event | `pai-act` |
-| `attention/focus` | kept | `pai-world` |
+| `attention/focus` | kept | `pai-expression`, `pai-world` |
 | `body/gaze_command` | kept | `pai-body` |
 
 ## Its code and tests

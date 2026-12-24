@@ -42,20 +42,19 @@ const DRAWN: [(&str, f32, f32); 17] = [
 
 /// The body's own moves of the head, with what each looks like: energy, warmth, direction. All
 /// authored from the design's table, as no recording gives them. One that suits two feelings is here
-/// twice: a droop is as good for a cold sag as for a warm one, and a look away for a fright as for
-/// shyness.
-const OF_THE_HEAD: [(&str, [f32; 3]); 11] = [
-    ("perk_up", [1.0, 1.0, 1.0]),
+/// twice: a droop is as good for a cold sag as for a warm one. Going up is `look_up`, which has the arm
+/// for it: `perk_up` is the head's alone, and under a face it looks up at, the head has no room left.
+const OF_THE_HEAD: [(&str, [f32; 3]); 10] = [
+    ("look_up", [1.0, 1.0, 1.0]),
     ("peek", [0.75, 1.0, 1.0]),
     ("lean", [0.5, 1.0, 1.0]),
     ("bob", [0.75, 1.0, 0.0]),
     ("tilt", [0.5, 0.0, 0.0]),
     ("look_down", [0.0, -1.0, 0.0]),
     ("look_down", [0.0, 1.0, 0.0]),
-    ("look_left", [1.0, -1.0, -1.0]),
-    ("look_right", [1.0, -1.0, -1.0]),
-    ("look_left", [0.0, 1.0, -1.0]),
-    ("look_right", [0.0, 1.0, -1.0]),
+    ("recoil", [1.0, 0.0, -1.0]),
+    ("shrink", [1.0, -1.0, -1.0]),
+    ("hide", [0.0, 1.0, -1.0]),
 ];
 
 /// How fast a clip's joints go together, on the whole: counts a second.
@@ -199,13 +198,13 @@ mod tests {
         use pai_msgs::FeltKind as Kind;
         for (kind, moves) in [
             (Kind::Curious, &["lean"][..]),
-            (Kind::Happy, &["perk_up"]),
-            (Kind::Excited, &["perk_up"]),
+            (Kind::Happy, &["look_up"]),
+            (Kind::Excited, &["look_up"]),
             (Kind::Amused, &["bob"]),
             (Kind::Playful, &["bob"]),
-            (Kind::Surprised, &["look_left", "look_right"]),
-            (Kind::Scared, &["look_left", "look_right"]),
-            (Kind::Shy, &["look_left", "look_right"]),
+            (Kind::Surprised, &["recoil"]),
+            (Kind::Scared, &["shrink"]),
+            (Kind::Shy, &["hide"]),
             (Kind::Sad, &["look_down"]),
             (Kind::Sleepy, &["look_down"]),
             (Kind::Confused, &["tilt"]),
