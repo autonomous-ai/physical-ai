@@ -1704,6 +1704,18 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
+    // The real pai-lamps, where `LAMPS_TO` names whom to talk to (kit_parts.rs `lamps`): two virtual lamps on one
+    // computer each have their own `LAMPS_PORT` and say to the other's (tools/brain-v3-acceptance/run-lamps.py).
+    if brain {
+        let to = std::env::var("LAMPS_TO").ok();
+        match pai_sim::kit_parts::lamps(&bin, &bus_root, to.as_deref()) {
+            Ok(part) => {
+                let child = watched_group(part.program).args(part.args).spawn_part()?;
+                extras.push((part.name, child));
+            }
+            Err(line) => eprintln!("pai-sim: {line}"),
+        }
+    }
     // pai-mind beside the world view, listening for the voice's hand-over (brain.rs).
     // Its model: the real voice's own settings, else the scripted model, kept running for the lamp's life (`_mind_model`).
     let mut _mind_model = None;
