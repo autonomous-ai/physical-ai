@@ -522,27 +522,30 @@ def thought_test():
     expect("thought-hey: a stream that never hears the line fails",
            r.run("thought-hey", "--thought-asked", "{dir}/thought.jsonl"), 1, "FAIL stream-heard")
 
-    def waited(second_s=13.5, line=True, slow_steps=1, opening=True):
+    def waited(second_s=13.5, line=True, slow_steps=1, opening=True, news_first=False):
         """The arrival asked at 5 s, its slow record stepped at 13.2 s; the next ask at `second_s`, with the line or not."""
         r = Recording().world(1.0)
         for k in range(slow_steps):
             r.add(13.2 + k, "thought/step", {"id": f"s{k + 1}", "at_us": int((13.2 + k) * S), "cause": "change",
                                              "answers": {**ANSWERS, "awareness": "slow record"}, "actions": []})
         step(r, second_s + 0.3, "s9", cause="clock")
-        asks = ([ask(0.5, "say ok."), ask(2.0, "a moment, the room empty")] if opening else []) + [
-            ask(5.0, "a new moment: arrived"), ask(second_s, "heard: i'm back." if line else "a moment")]
+        asks = ([ask(0.5, "say ok."), ask(2.0, "a moment, the room empty")] if opening else []) + (
+            [ask(4.8, "a new moment (clock). news: someone arrived just now")] if news_first else []) + [
+            ask(5.0, "a new moment (change). events: - arrived"), ask(second_s, "heard: i'm back." if line else "a moment")]
         r.files = {"thought.jsonl": stream_asked(asks)}
         return r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-cancel: the slow step ends and the line waits for the next, passes", waited(), 0, "PASS line-waited")
     expect("thought-cancel: the start's chat and the empty room's step before the arrival aren't counted", waited(), 0,
            "PASS not-cut")
+    expect("thought-cancel: a clock's step with the arrival in its news, just before the slow one, isn't the slow one",
+           waited(news_first=True), 0, "PASS not-cut")
     expect("thought-cancel: the next ask inside the slow answer is a cut, and fails", waited(second_s=6.0, slow_steps=0), 1,
            "FAIL not-cut")
     expect("thought-cancel: the slow record never stepped fails", waited(slow_steps=0), 1, "FAIL slow-step-ended")
     expect("thought-cancel: the next moment without the line fails", waited(line=False), 1, "FAIL line-waited")
     r = Recording().world(1.0)
     step(r, 9.5, "s2")
-    r.files = {"thought.jsonl": stream_asked([{"body": {"messages": [{"role": "user", "content": "arrived"}]}},
+    r.files = {"thought.jsonl": stream_asked([{"body": {"messages": [{"role": "user", "content": "- arrived"}]}},
                                               {"body": {"messages": [{"role": "user", "content": "back"}]}}])}
     expect("thought-cancel: asks with no times fail, not pass", r.run("thought-cancel", "--thought-asked", "{dir}/thought.jsonl"),
            1, "FAIL asks-timed")
