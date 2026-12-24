@@ -217,6 +217,7 @@ impl acts::Actors for Stage {
                     at_us: 1,
                     took_ms: after.as_millis() as u64,
                     undone: Vec::new(),
+                    heard: None,
                 });
             });
         }
@@ -295,6 +296,7 @@ impl acts::Actors for Stage {
                 at_us: 1,
                 took_ms: 1,
                 undone: Vec::new(),
+                heard: None,
             });
         }
         Ok(format!("goal-{call_id}"))
@@ -5752,6 +5754,7 @@ fn words_ended(decision: &str, what: &str, went: Went, by: Option<&str>) -> Robo
         at_us: 1,
         took_ms: 800,
         undone: Vec::new(),
+        heard: None,
     }
 }
 

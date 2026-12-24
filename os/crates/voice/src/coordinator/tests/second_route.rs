@@ -589,6 +589,7 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::Written { request, .. }
+        | ProviderInput::Talk { request, .. }
         | ProviderInput::Reminder { request, .. } => *request,
     }
 }

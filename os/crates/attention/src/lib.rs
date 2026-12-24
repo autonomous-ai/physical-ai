@@ -693,6 +693,7 @@ impl Attention {
             when: None,
             drawn: None,
             work: None,
+            piece: None,
         })
     }
 

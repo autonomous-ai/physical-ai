@@ -290,6 +290,62 @@ impl MindWordsReply {
     }
 }
 
+/// One piece of a talk, as the words are written: what a `voice/say` carries beside its line's own
+/// fields, and what `pai-voice` hands on inside itself. The first piece's ask is the whole talk's: its
+/// `robot/outcome` is the talk's one, and to cancel it stops the talk.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkPiece {
+    /// The talk's id, the same on each of its pieces.
+    pub talk: String,
+    /// 1 for the first, then one more for each. One sent again is said once.
+    pub n: u32,
+    /// The words written since the piece before, spaces and all: seldom a whole sentence, and none at
+    /// all in a piece that only ends the talk.
+    #[serde(default)]
+    pub text: String,
+    /// The phrases something goes with, `at` counted over the whole talk's words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<crate::WordMark>,
+    /// Given with the last of the words, and not before. Never [`AnswerEnd::Cut`]: who asks no more
+    /// for a talk cancels its ask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<AnswerEnd>,
+    /// As [`MindWordsReply::why`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// As [`MindWordsReply::back_at`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_at: Option<i64>,
+}
+
+impl TalkPiece {
+    /// The most bytes one piece's words have, as any `voice/say`'s.
+    pub const MOST_BYTES: usize = 900;
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("talk", &self.talk)?;
+        if self.n == 0 {
+            return invalid("a talk's pieces count from 1".into());
+        }
+        if self.text.len() > Self::MOST_BYTES {
+            return invalid(format!("over {} bytes of words", Self::MOST_BYTES));
+        }
+        if self.ended == Some(AnswerEnd::Cut) {
+            return invalid("a talk is stopped by cancelling its ask".into());
+        }
+        if self.ended != Some(AnswerEnd::Failed) && (self.why.is_some() || self.back_at.is_some()) {
+            return invalid("only a talk that failed says why".into());
+        }
+        if self.text.is_empty() && self.marks.is_empty() && self.ended.is_none() {
+            return invalid("a piece with nothing in it".into());
+        }
+        if let Some(why) = &self.why {
+            check_code("why", why)?;
+        }
+        self.marks.iter().try_for_each(crate::WordMark::check)
+    }
+}
+
 /// Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`,
 /// served by `pai-mind`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

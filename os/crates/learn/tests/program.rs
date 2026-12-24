@@ -158,6 +158,7 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
                 at_us: now,
                 took_ms: 3_000,
                 undone: Vec::new(),
+                heard: None,
             },
         )
         .unwrap();
@@ -342,6 +343,7 @@ fn on_a_scenes_clock_its_notes_are_the_scenes_and_a_host_outcome_is_dated_there(
                     at_us: host_us,
                     took_ms: 40,
                     undone: Vec::new(),
+                    heard: None,
                 },
             )
             .unwrap();

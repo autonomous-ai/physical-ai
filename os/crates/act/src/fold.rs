@@ -44,6 +44,7 @@ pub fn ask(why: &str, now_us: u64) -> ActRequest {
         when: None,
         drawn: None,
         work: None,
+        piece: None,
     }
 }
 

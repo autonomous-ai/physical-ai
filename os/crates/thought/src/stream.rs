@@ -2291,6 +2291,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
                 asked_by,
                 drawn: None,
                 work: None,
+                piece: None,
             }
         })
         .collect()

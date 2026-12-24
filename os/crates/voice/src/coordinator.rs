@@ -4231,6 +4231,7 @@ fn flush_provider_input_with(
             | ProviderInput::WalkUnderWay { request, .. }
             | ProviderInput::LongMakeHeard { request, .. }
             | ProviderInput::Reminder { request, .. }
+            | ProviderInput::Talk { request, .. }
             | ProviderInput::Written { request, .. } => *request,
         };
         if request != current.owner.turn() {
@@ -12961,6 +12962,11 @@ fn conversation_with_gate_inner(
                 at_us,
                 owner,
                 reply,
+                (
+                    &mut provider_queue,
+                    unasked_session(&cloud, unasked_paused)
+                        .filter(|_| rig.provider.role == "second"),
+                ),
                 rig.playout_start_now(),
                 trace,
                 bus_out.as_mut(),
@@ -14997,7 +15003,7 @@ fn closes_conversation(reason: &str, muted: bool) -> bool {
 fn own_words(input: &ProviderInput) -> bool {
     matches!(
         input,
-        ProviderInput::Written { .. } | ProviderInput::Reminder { .. }
+        ProviderInput::Written { .. } | ProviderInput::Talk { .. } | ProviderInput::Reminder { .. }
     )
 }
 
@@ -15008,6 +15014,7 @@ fn play_exact_line(
     at_us: u64,
     owner: &mut Controller,
     reply: &mut Option<Reply>,
+    (provider_queue, provider_session): (&mut VecDeque<ProviderInput>, Option<u64>),
     playout_start: PlayoutStart,
     trace: &mut SessionState,
     bus: Option<&mut crate::bus_out::BusOut>,
@@ -15036,7 +15043,9 @@ fn play_exact_line(
     match decided {
         crate::say::ExactNow::Wait(_) => return Ok(None),
         crate::say::ExactNow::Refuse(why) => {
-            if let Some((_, ticket)) = says.take_exact(at_us) {
+            if let Some((_, ticket)) = says.take_talk(at_us) {
+                ticket.answer(crate::say::Outcome::Refused(why.into()));
+            } else if let Some((_, ticket)) = says.take_exact(at_us) {
                 record(
                     trace,
                     json!({"kind":"exact_line","at_us":at_us,"skill":ticket.skill(),"text":ticket.said(),"plays":false,"why":why}),
@@ -15046,6 +15055,47 @@ fn play_exact_line(
             return Ok(None);
         }
         crate::say::ExactNow::Play => {}
+    }
+    if says.talk_next() {
+        // The route that says it is away: it waits for it, or for its end.
+        let Some(session) = provider_session else {
+            return Ok(None);
+        };
+        let Some((name, ticket)) = says.take_talk(at_us) else {
+            return Ok(None);
+        };
+        let snapshot = commit_written_turn(
+            owner,
+            reply,
+            provider_queue,
+            "",
+            false,
+            "mind_talk",
+            session,
+            playout_start,
+            trace,
+            publish,
+        )?;
+        if let Some(input) = provider_queue.back_mut()
+            && let ProviderInput::Written {
+                request,
+                session,
+                privacy_generation,
+                ..
+            } = *input
+        {
+            *input = ProviderInput::Talk {
+                request,
+                session,
+                privacy_generation,
+                name,
+            };
+        }
+        ticket.begun(monotonic_us());
+        if let Some(current) = reply.as_mut() {
+            current.say = Some(ticket);
+        }
+        return Ok(Some(snapshot));
     }
     let Some((samples, ticket)) = says.take_exact(at_us) else {
         return Ok(None);

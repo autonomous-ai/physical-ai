@@ -163,6 +163,24 @@ pub enum Ask {
         answers: Option<String>,
         args: Map<String, Value>,
     },
+    /// A talk's first piece, its words written by its asker: the whole talk's
+    /// ask. `begins_by_us` is its asker's own, if it has one.
+    Say {
+        id: String,
+        cause: Option<String>,
+        answers: Option<String>,
+        piece: Box<pai_msgs::TalkPiece>,
+        begins_by_us: Option<u64>,
+        priority: Priority,
+        holds_us: u64,
+    },
+    /// A later piece of the talk the voice has.
+    More {
+        id: String,
+        piece: Box<pai_msgs::TalkPiece>,
+    },
+    /// Stops the talk asked under `of`, which its asker took back.
+    Hush { id: String, of: String },
     Skill {
         id: String,
         cause: Option<String>,
@@ -208,6 +226,9 @@ impl Ask {
             Self::Move { id, .. }
             | Self::Light { id, .. }
             | Self::Talk { id, .. }
+            | Self::Say { id, .. }
+            | Self::More { id, .. }
+            | Self::Hush { id, .. }
             | Self::Skill { id, .. }
             | Self::Timer { id, .. }
             | Self::Call { id, .. }
@@ -533,6 +554,15 @@ impl Turns {
             what: None,
             since_us: at_us,
         });
+    }
+
+    /// More words came of the talk `id`, whose turn it is: it holds the voice on.
+    pub fn talks_on(&mut self, id: &str, now_us: u64) {
+        if let Some(turn) = self.held.get_mut(&Device::Voice)
+            && turn.act.id == id
+        {
+            turn.until_us = now_us.saturating_add(holds_us(ActionKind::Talk));
+        }
     }
 
     /// Whether the voice answers a person now, so that `request` has to wait or be let go. Not for a
@@ -1036,6 +1066,16 @@ impl Turns {
                     priority,
                 })
             }
+            ActionKind::Talk if request.piece.is_some() => Some(Ask::Say {
+                id,
+                // A person's line is a cause, as the voice's outcome names one.
+                cause: cause.or_else(|| action.answers.clone()),
+                answers: action.answers.clone(),
+                piece: Box::new(request.piece.clone()?),
+                begins_by_us: (action.args.get(ActRequest::BEGINS_BY)).and_then(Value::as_u64),
+                priority,
+                holds_us: lasts_us(request),
+            }),
             ActionKind::Talk if !what.is_empty() => Some(Ask::Talk {
                 id,
                 cause,
@@ -1261,9 +1301,12 @@ fn goes_before(request: &ActRequest, turn: &Turn, device: Device) -> bool {
 
 /// The heard line whose verdict a request waits for: the one a talk answers,
 /// or the one the stream says a person asked in. The stream hears the whole
-/// room, a television too. The talker is given called lines alone, and a touch
-/// or an app's ask is no line.
+/// room, a television too. The talker is given called lines alone, so the words
+/// it writes wait for no verdict, and a touch or an app's ask is no line.
 fn heard_in(request: &ActRequest) -> Option<&str> {
+    if request.piece.is_some() && request.from == ActFrom::Talk {
+        return None;
+    }
     let stream = request.from == ActFrom::Thought;
     let asked = request.asked_by.as_deref().filter(|_| stream);
     request.action.answers.as_deref().or(asked)

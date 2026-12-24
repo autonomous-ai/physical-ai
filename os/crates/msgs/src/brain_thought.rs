@@ -481,6 +481,11 @@ pub struct ActRequest {
     /// holds: `what` then only names it. How long it may be is `pai-tasks`' to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work: Option<String>,
+    /// The words themselves, for a talk its asker writes: a piece of it, as it is written (contract
+    /// 0.153). `what` then only names it. The first piece's request is the whole talk's. On
+    /// [`crate::ActAskReply::SERVICE`] alone, which is private: no topic carries a word.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece: Option<crate::TalkPiece>,
 }
 
 /// The phrase an act goes with ([`ActRequest::when`]).
@@ -498,6 +503,9 @@ impl ActRequest {
     pub const TOPIC: &str = "act/request";
     /// A task's arg that starts work: the id of the ask that offered it.
     pub const START: &str = "start";
+    /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
+    /// all. Without it the talk waits as long as others go before it.
+    pub const BEGINS_BY: &str = "start_before_us";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-thought.service", "root"),
@@ -546,6 +554,12 @@ impl ActRequest {
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());
+        }
+        if let Some(piece) = &self.piece {
+            if self.action.kind != ActionKind::Talk {
+                return invalid("only a talk comes in pieces".into());
+            }
+            piece.check()?;
         }
         self.action.check()
     }

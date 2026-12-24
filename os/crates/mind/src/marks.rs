@@ -73,6 +73,7 @@ impl Marked {
             when,
             drawn: None,
             work: None,
+            piece: None,
         })
     }
 }
