@@ -92,6 +92,9 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
+MIND_ARRIVES_THOUGHT = os.path.join(SCENE_FILES, "mind-arrives.thought.json")
+MIND_QUIET_THOUGHT = os.path.join(SCENE_FILES, "mind-quiet-talk.thought.json")
 REPEAT_FOCUS = os.path.join(SCENE_FILES, "repeat-focus.thought.json")
 REPEAT_QUIET = os.path.join(SCENE_FILES, "repeat-quiet.thought.json")
 REPEAT_LONG = os.path.join(SCENE_FILES, "repeat-long.model.json")
@@ -159,6 +162,10 @@ SCENES = {
                         run=("--brain", "--thought-script", REPEAT_QUIET, "--mind-script", REPEAT_LONG)),
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "mind-arrives": dict(file="mind-arrives.scene", at="10:00", speed=1,
+                         run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_ARRIVES_THOUGHT)),
+    "mind-quiet-talk": dict(file="mind-quiet-talk.scene", at="10:00", speed=1,
+                            run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_QUIET_THOUGHT)),
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
     "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),
@@ -247,7 +254,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-")))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-")))
 # A Unix socket's name holds 103 bytes, and the lamp adds up to 57 to the folder's (the bus's
 # `/bus/humans/faces/tracked/subs/attention.PID.N.sock`: 104 bytes at a 49-byte folder, 8x5090, 21 Dec).
 LONGEST_FOLDER = 44

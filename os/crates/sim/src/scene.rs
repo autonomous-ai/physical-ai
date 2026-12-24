@@ -25,6 +25,8 @@
 //!   who sits down there, so a lamp that has to rise first still has somewhere to turn. `arrive left there` and
 //!   `arrive right there`: it has a place in the room, so its place in the picture moves as the real `pai-body` turns the
 //!   base: turned to them, the lamp has them in the middle, and turned past them, on the other side.
+//! - `another arrives`, `another leaves`: a second face, smaller and at the right of the picture, as somebody who comes in
+//!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
@@ -114,6 +116,9 @@ const SIDE: f32 = 0.25;
 /// How far to the side one with a place in the room comes in (`arrive left there`): about 137 counts of the base, 12 degrees,
 /// so inside the 250 the gaze may take it, with room to go past them.
 const THERE: f32 = 0.09;
+/// The second face, `another arrives`: its left edge, its top and its size, as shares of the picture. Beside the first one's
+/// place in the middle, and half its size.
+const ANOTHER: [f32; 3] = [0.75, 0.25, 0.2];
 /// How long a face that came in at the side stays there. The picture moves with the head, which has turned to it by then,
 /// so it is in the middle after.
 const COMES_IN_US: u64 = 1_000_000;
@@ -294,6 +299,8 @@ impl ComesIn {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
     Arrive(ComesIn),
+    /// A second face in the picture (true), or gone from it.
+    Another(bool),
     Sit,
     Say(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
@@ -351,6 +358,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("arrive", "right stays") => Act::Arrive(ComesIn::StaysRight),
             ("arrive", "left there") => Act::Arrive(ComesIn::ThereLeft),
             ("arrive", "right there") => Act::Arrive(ComesIn::ThereRight),
+            ("another", "arrives") => Act::Another(true),
+            ("another", "leaves") => Act::Another(false),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("stop", "sound") => Act::StopSound(None),
@@ -394,7 +403,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -455,6 +464,8 @@ struct Person {
     yaw_at_arrival: Option<f64>,
     /// Which id the eyes have for the face: one more at each `face new`.
     face: u32,
+    /// A second face is in the picture too (`another arrives`).
+    another: bool,
 }
 
 /// A publisher whose headers say the scene's clock (`clock`: the scene's boot
@@ -1047,6 +1058,7 @@ pub fn play_with(
                     person.in_view = true;
                     person.arrived_us = Some(now_us);
                 }
+                Act::Another(here) => person.another = *here,
                 Act::Sit => person.sat_us = Some(now_us),
                 // As the voice: a muted lamp hears no line.
                 Act::Say(_) | Act::StopSound(_) if muted == Some(true) => {}
@@ -1243,7 +1255,7 @@ pub fn play_with(
             }
             _ => side,
         };
-        let faces = if person.in_view {
+        let mut faces = if person.in_view {
             vec![Face {
                 pitch: None,
                 looking: None,
@@ -1278,6 +1290,27 @@ pub fn play_with(
         } else {
             Vec::new()
         };
+        if person.another {
+            let [left, top, size] = ANOTHER;
+            faces.push(Face {
+                pitch: None,
+                looking: None,
+                id: "another0".to_owned(),
+                xmin: left,
+                ymin: top,
+                xmax: left + size,
+                ymax: top + size,
+                confidence: 0.99,
+                yaw: Some(0.0),
+                facing: Some(true),
+                speaking: Some(Speaking {
+                    state: SpeakingState::No,
+                    score: 0.0,
+                    from: Some(SpeakingFrom::Mesh),
+                }),
+                follows: None,
+            });
+        }
         // The place is where the face is as this is said: a picture taken now.
         let seen = FacesAged {
             faces: Faces { faces },
@@ -1983,6 +2016,31 @@ mod tests {
         for (is, want) in seen.iter().zip([THERE, 0.0, -THERE / 2.0]) {
             assert!((is - want).abs() < 0.001, "{seen:?}");
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `another arrives` puts a second face beside the first, and `another leaves` takes it away.
+    #[test]
+    fn another_face_comes_in_beside_the_first_and_leaves() {
+        let dir = folder("another");
+        let events =
+            parse("0 arrive\n0:05 another arrives\n0:10 another leaves\n0:15 end\n").unwrap();
+        assert_eq!(events[1].act, Act::Another(true));
+        assert!(parse("0:05 another").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [3, 7, 12].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let faces = faces.parse::<Faces>().unwrap().faces;
+                let ids: Vec<String> = faces.iter().map(|face| face.id.clone()).collect();
+                seen.push(ids.join(" "));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(seen, ["scene0", "scene0 another0", "scene0"]);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -1722,6 +1722,38 @@ def stop_waits_test():
     expect("seam-stop-waits: no remark is no case", run(remark=False), 1, "FAIL case-waiting")
 
 
+def mind_talk_test():
+    faces = lambda n: {"faces": {"faces": [{"id": i} for i in ("scene0", "another0")[:n]]}, "age_ms": 0}
+    def run(scene, end="did", told=22.0, hello=36.0, every=2.0, away=False, line=True):
+        r = Recording().world(4.0)
+        rows = [(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps."}, None), (17.0, "voice/state", {"state": "speaking"}, None),
+                (19.0, "attention/focus", {"track": "another0" if away else "scene0", "why": "speaking"}, "attention"),
+                (33.0, "voice/state", {"state": "resting"}, None)]
+        if scene == "mind-arrives":
+            rows.append((21.0, "humans/faces/tracked", {"faces": [{"id": "scene0"}, {"id": "another0"}], "age_ms": 0}, "eyes"))
+        for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, payload, **({"source": source} if source else {}))
+        r.add(33.0, "robot/outcome", {"ask": "reply-1", "cause": "l1", "who": "voice", "what": "reply", "outcome": end, "took_ms": 16000})
+        if hello:
+            r.outcome(hello + 2, "s4-0", "s4", words_s=hello)
+        def sent(at):
+            new = "face_came (another0)" if told and at >= told else "nothing new"
+            told_him = 'he said: "tell me about the history of lamps"' if line else "nothing"
+            return {"scene_us": int(at * S), "body": {"messages": [{"role": "user", "content": told_him}, {"role": "user", "content": new}]}}
+        times = [17.5 + k * every for k in range(int(30 / every))]
+        r.files = {"thought.jsonl": stream_asked([sent(at) for at in times])}
+        return r.world(50.0).run(scene, "--thought-asked", "{dir}/thought.jsonl")
+    expect("mind-arrives: whole, told, and the hello after it, passes", run("mind-arrives"), 0, "PASS then-says-so")
+    expect("mind-arrives: the answer cut short fails", run("mind-arrives", end="cut"), 1, "FAIL answer-whole")
+    expect("mind-arrives: told only afterwards fails", run("mind-arrives", told=40.0), 1, "FAIL told-at-once")
+    expect("mind-arrives: a thinking half that waits fails", run("mind-arrives", every=15.0), 1, "FAIL thinks-on")
+    expect("mind-arrives: never says so fails", run("mind-arrives", hello=None), 1, "FAIL then-says-so")
+    expect("mind-quiet-talk: one answer and nothing beside it, passes", run("mind-quiet-talk", hello=None), 0, "PASS eyes-on-him")
+    expect("mind-quiet-talk: something said besides fails", run("mind-quiet-talk"), 1, "FAIL says-only-that")
+    expect("mind-quiet-talk: his line not told fails", run("mind-quiet-talk", hello=None, line=False), 1, "FAIL knows-the-talk")
+    expect("mind-quiet-talk: its eyes leaving him fails", run("mind-quiet-talk", hello=None, away=True), 1, "FAIL eyes-on-him")
+
+
 def age_scene(sight="30 s ago you saw: a red mug", said='11 s ago he said: "hey lamp, what was i holding?"', picture=True):
     r = Recording().world(4.0)
     r.add(9.0, "voice/camera_permit", {"allowed": True}).add(20.0, "voice/camera_permit", {"allowed": False})
@@ -2127,6 +2159,7 @@ def main():
     judge_test()
     waits_test()
     stop_waits_test()
+    mind_talk_test()
     age_test()
     nobody_test()
     stand_test()
