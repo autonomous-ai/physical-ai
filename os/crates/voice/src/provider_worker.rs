@@ -759,17 +759,6 @@ pub enum ProviderInput {
         request: u64,
         privacy_generation: u64,
     },
-    /// The request's line was ended by a confident verdict
-    /// (`PAI_ENDPOINT_PAUSE_JOIN=on`, [`crate::pause_join`]), sent just
-    /// before its End, only then: the second route keeps its answer's first
-    /// sound back `kept_ms` more, so speech set off in the grace cuts it
-    /// short unheard and is joined to it. The Live worker takes nothing
-    /// from it.
-    PauseJoin {
-        request: u64,
-        privacy_generation: u64,
-        kept_ms: u64,
-    },
     /// The request in hand is a cut-in whose yield committed before its
     /// words came, and they came a stop phrase while the commit waited
     /// (`PAI_STOP_WORDS_COMMIT_WAITS=on`, #5076), sent before its End,
@@ -997,7 +986,6 @@ impl ProviderInput {
             | Self::Called { request, .. }
             | Self::Voiced { request, .. }
             | Self::Paused { request, .. }
-            | Self::PauseJoin { request, .. }
             | Self::StopWords { request, .. }
             | Self::CountOnly { request, .. }
             | Self::StepCall { request, .. }
@@ -1031,9 +1019,6 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::Paused {
-                privacy_generation, ..
-            }
-            | Self::PauseJoin {
                 privacy_generation, ..
             }
             | Self::StopWords {
@@ -5642,7 +5627,6 @@ impl InputHandoff {
             command,
             ProviderInput::Audio { .. }
                 | ProviderInput::Paused { .. }
-                | ProviderInput::PauseJoin { .. }
                 | ProviderInput::StopWords { .. }
         ) {
             SUBMITTED_AT_US.store(now_us, std::sync::atomic::Ordering::Relaxed);
@@ -5877,8 +5861,6 @@ impl InputHandoff {
             // The second route's (`PAI_SECOND_EARLY_FINALIZE`): Live's
             // service ends its own turns.
             ProviderInput::Paused { .. } => {}
-            // The second route's (`PAI_ENDPOINT_PAUSE_JOIN`).
-            ProviderInput::PauseJoin { .. } => {}
             // The second route's (`PAI_STOP_WORDS_COMMIT_WAITS`).
             ProviderInput::StopWords { .. } => {}
             // The second route's (#5931).

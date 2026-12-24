@@ -48,7 +48,6 @@ mod needs_face_said;
 mod not_for_me_words;
 mod nudge_claim;
 mod pause_chat;
-mod pause_join;
 mod person_scope_seen;
 mod read_back_words;
 mod recall_line;
