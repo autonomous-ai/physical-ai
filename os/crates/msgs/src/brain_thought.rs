@@ -196,7 +196,7 @@ pub struct StepSaw {
     pub what: String,
 }
 
-/// What the lamp attends to when nothing asks for its head (0.140).
+/// What the lamp attends to when nothing asks for its head (0.143).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AttendsTo {
@@ -206,7 +206,7 @@ pub enum AttendsTo {
     Nothing,
 }
 
-/// What the stream attends to, in its own words, and since when (0.140).
+/// What the stream attends to, in its own words, and since when (0.143).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StepAttends {
     pub to: AttendsTo,
@@ -253,7 +253,7 @@ pub struct ThoughtStep {
     /// step whose `mood` names none leaves the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<StepFelt>,
-    /// What it attends to after this step, and since when (0.140). Absent until a step names one,
+    /// What it attends to after this step, and since when (0.143). Absent until a step names one,
     /// and after a wake or a forget. A step that names none leaves the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attends: Option<StepAttends>,
@@ -459,7 +459,7 @@ impl ThoughtNow {
     }
 }
 
-/// What the lamp attends to when nothing asks for its head (`thought/attends`, contract 0.140), from
+/// What the lamp attends to when nothing asks for its head (`thought/attends`, contract 0.143), from
 /// `pai-thought` alone: kept until a step names another, said on a change and once a second. Not
 /// said before a step names one, nor while the stream can't think. No words: what the thing is stays
 /// on `thought/step`.

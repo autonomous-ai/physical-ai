@@ -148,7 +148,7 @@ impl Targets<MoodCommand> {
 pub struct Aimed {
     pub seen: Seen,
     pub age: Option<Duration>,
-    /// The face is there, and the head isn't to follow it (contract 0.140).
+    /// The face is there, and the head isn't to follow it (contract 0.143).
     pub let_go: bool,
 }
 

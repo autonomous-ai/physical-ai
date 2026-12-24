@@ -16,7 +16,7 @@ no aim of their own.
 | `hearing/turn` | a line as it begins, before any word of it is known (contract 0.142) |
 | `call/verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
 | `world/state` | `conversation_open`, and whether the lamp speaks now (`self.doing`) |
-| `thought/attends` | what the stream attends to: a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line, speak, a talk opens or the stream comes back to a person. They stay the focus (0.140) |
+| `thought/attends` | what the stream attends to: a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line, speak, a talk opens or the stream comes back to a person. They stay the focus (0.143) |
 
 ## The order
 
@@ -122,7 +122,7 @@ aim was:
   close, the picture cut at the chin, and the head stayed put with no face to
   follow. The focus is unchanged, since it is faces only.
 - **With `"let_go":true`** beside the face, while the stream attends to a thing
-  or to nothing (0.140): they are there, and the head isn't to follow them.
+  or to nothing (0.143): they are there, and the head isn't to follow them.
   The body still stays up for them, answers their call and turns to them for
   a look.
 - **Else no face,** `{"face":null}`: nobody in view, a focus across the room

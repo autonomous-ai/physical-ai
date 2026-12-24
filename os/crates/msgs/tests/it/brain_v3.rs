@@ -2519,7 +2519,7 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         wrong.felt.as_mut().unwrap().since_us = since_us;
         assert!(wrong.check().is_err(), "{since_us}");
     }
-    // What it attends to, and since when (0.140): a thing by its name, nothing without one.
+    // What it attends to, and since when (0.143): a thing by its name, nothing without one.
     let mut attends = step();
     attends["attends"] = json!({"to": "thing", "what": "the mug", "since_us": 1_000_000});
     let attends: ThoughtStep = serde_json::from_value(attends).unwrap();
@@ -2710,7 +2710,7 @@ fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
     }
 }
 
-/// What the lamp attends to, kept, with none of the step's words (0.140).
+/// What the lamp attends to, kept, with none of the step's words (0.143).
 #[test]
 fn a_thought_attends_is_kept_and_has_no_words() {
     use pai_msgs::{AttendsTo, ThoughtAttends};
