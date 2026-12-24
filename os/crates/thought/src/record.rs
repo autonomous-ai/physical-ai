@@ -10,7 +10,7 @@
 //! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
 //! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
 pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
-use pai_msgs::{MindTalk, ThoughtStep};
+use pai_msgs::{AttendsTo, MindTalk, ThoughtStep};
 use serde_json::{Map, Value};
 
 /// A step's record.
@@ -24,6 +24,40 @@ pub struct Record {
     /// The places in `actions` of those the model marked as asked for by a person ([`ASKED`]).
     /// Which line asked is the stream's to say, as it knows what the step was told.
     pub asked: Vec<usize>,
+    /// What the step attends to, when its `attending` line says ([`attending`]).
+    pub attending: Option<Attending>,
+}
+
+/// What a step's `attending` line says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Attending {
+    /// The same as before.
+    Still,
+    /// This, and which one: always named for a thing, never for nothing.
+    On(AttendsTo, Option<String>),
+}
+
+/// The `attending` line: its first word is `person`, `thing`, `nothing` or `still`, and the rest says
+/// which one. `None` for any other word and for a thing without its name: that changes nothing, as a
+/// mood that names no feeling does.
+fn attending(text: &str) -> Option<Attending> {
+    let text = cut(text);
+    let word = (text.find(|c: char| !c.is_ascii_alphabetic())).unwrap_or(text.len());
+    let (word, which) = text.split_at(word);
+    let which = which
+        .trim_start_matches([' ', ',', ':', '-'])
+        .trim_end_matches(['.', ' ']);
+    if which.chars().any(char::is_control) {
+        return None;
+    }
+    let which = (!which.is_empty()).then(|| which.to_owned());
+    match word.to_ascii_lowercase().as_str() {
+        "still" => Some(Attending::Still),
+        "person" => Some(Attending::On(AttendsTo::Person, which)),
+        "thing" if which.is_some() => Some(Attending::On(AttendsTo::Thing, which)),
+        "nothing" => Some(Attending::On(AttendsTo::Nothing, None)),
+        _ => None,
+    }
 }
 
 /// Why a record was refused: a short reason for the journal, never the model's words.
@@ -434,6 +468,11 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             "action selection" | "selection" => &mut record.answers.selection,
             "learning" => &mut record.answers.learning,
             "my notes" | "notes" => &mut record.answers.notes,
+            // No answer of the ten: a state the stream holds.
+            "attending" => {
+                record.attending = attending(rest);
+                continue;
+            }
             "actions" => {
                 in_actions = true;
                 any = true;

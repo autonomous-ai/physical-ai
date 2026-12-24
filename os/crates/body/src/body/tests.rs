@@ -4862,6 +4862,7 @@ fn gesture_run_full(
                 toward: None,
                 seen: None,
                 seen_age: None,
+                let_go: false,
                 gesture,
                 expression: (glancing && expression_at.get() >= Duration::from_secs(6))
                     .then_some([-30.0, 0.0, 0.0]),
@@ -5033,6 +5034,7 @@ fn expression_stream(
             toward: None,
             seen: None,
             seen_age: None,
+            let_go: false,
             gesture: None,
             expression: asked(time.get()),
             called: false,
@@ -5137,7 +5139,39 @@ fn breathes(felt: Option<pai_msgs::FeltKind>) -> Option<crate::breath::Asked> {
     Some(crate::breath::Asked {
         look: crate::breath::look(felt),
         still: false,
+        rest: None,
     })
+}
+
+/// #12872: with nothing on, the lamp settles into a posture and stays there,
+/// breathing. A feeling takes it out, and when that is over it settles into
+/// another one. Nothing else moves it, however long.
+#[test]
+fn a_lamp_at_rest_stays_in_its_posture_until_something_takes_it_out() {
+    use pai_msgs::FeltKind;
+    let told = |at: Duration| {
+        let felt = (60..75).contains(&at.as_secs()).then_some(FeltKind::Happy);
+        let asked = breathes(felt).map(|asked| crate::breath::Asked {
+            rest: felt.is_none().then_some(0.0),
+            ..asked
+        });
+        (Mood::Resting, asked, false)
+    };
+    let (report, seen) = breathing_run(told, 130, true, None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.stalls, [0; 5], "{report:?}");
+    let (early, late) = (arm_between(&seen, 15, 35), arm_between(&seen, 38, 58));
+    let same = |a: (u16, u16), b: (u16, u16)| a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 2;
+    assert!(same(early, late), "it moved by itself: {early:?}, {late:?}");
+    let happy = arm_between(&seen, 68, 74);
+    assert!(happy.1 >= 2_640, "glad, it stands tall: {happy:?}");
+    let after = arm_between(&seen, 85, 105);
+    assert!(
+        !same(early, after),
+        "the same posture: {early:?}, {after:?}"
+    );
+    let on = arm_between(&seen, 108, 128);
+    assert!(same(after, on), "it moved by itself: {after:?}, {on:?}");
 }
 
 /// The lowest and the highest the shoulder was asked to be in `from..until` seconds.
@@ -5477,6 +5511,99 @@ fn a_look_at_a_face_goes_there_once_and_stays_however_often_it_is_asked() {
     assert!(looks >= 3, "only {looks} looks played");
     assert!((125..=150).contains(&farthest), "went {farthest} of 137");
     assert!(back <= 12, "it swung back {back} of {farthest}");
+}
+
+/// #12872, piece 4 (Reviewer 4's two): someone sits there while the stream
+/// attends to a thing (`let_go`). The head lets them go, but they are still
+/// there: the lamp stays up for them, long after one with nobody has folded,
+/// and a call after all that time turns to them.
+#[test]
+fn someone_let_go_of_still_keeps_the_lamp_up_and_is_turned_to_when_they_call() {
+    let s = Duration::from_secs;
+    let (mut lamp, mut clock) = folded(s(1_005));
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+    let yaw_now = Rc::new(Cell::new(HOME[2]));
+    let taken = yaw_now.clone();
+    let mut last = Duration::ZERO;
+    // A look as they come, and one as they call at 1,000 s.
+    let mut looks = vec![s(1_000), s(15)];
+    let mut yaws: Vec<(Duration, i32)> = Vec::new();
+    let (mut stood, mut folded_at) = (false, None);
+    let (mut played, mut was_playing) = (0, false);
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            rest_glance: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 0)),
+        move || {
+            let now = asked_at.get();
+            let someone = now >= s(14);
+            let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                last = now;
+                Seen {
+                    face: someone.then_some(crate::gaze::Sight {
+                        x: (f32::from(HOME[2]) + 137.0 - f32::from(taken.get())) / 342.0,
+                        y: 0.0,
+                        size: 0.2,
+                        turned: 0.0,
+                    }),
+                }
+            });
+            let look = looks.last().is_some_and(|at| now >= *at);
+            if look {
+                looks.pop();
+            }
+            Asked {
+                seen,
+                let_go: (s(30)..s(1_000)).contains(&now),
+                someone: Some(someone),
+                gesture: look.then_some(&crate::clips::FACE_LOOK),
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            let at = seen_at.get();
+            yaw_now.set(glimpse.positions[2]);
+            yaws.push((at, i32::from(glimpse.positions[2]) - i32::from(HOME[2])));
+            stood |= glimpse.stand >= 1.0;
+            if stood && glimpse.stand < 1.0 && at < s(1_004) {
+                folded_at.get_or_insert(at);
+            }
+            let plays = glimpse.gesture == Some("look_at_face");
+            played += u32::from(plays && !was_playing);
+            was_playing = plays;
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let round = |from: u64, to: u64| {
+        let yaws = yaws.iter().filter(|(at, _)| (s(from)..s(to)).contains(at));
+        let (low, high) = yaws.fold((i32::MAX, i32::MIN), |(low, high), (_, yaw)| {
+            (low.min(*yaw), high.max(*yaw))
+        });
+        (low, high)
+    };
+    assert_eq!(folded_at, None, "it folded with someone there");
+    assert!(round(28, 30).0 >= 85, "at them first: {:?}", round(28, 30));
+    let (low, high) = round(50, 1_000);
+    assert!(low >= -30 && high <= 30, "let go: {low} to {high}");
+    assert_eq!(played, 2, "the look at the call was dropped");
+    assert!(round(1_003, 1_004).0 >= 85, "{:?}", round(1_003, 1_004));
 }
 
 /// Someone comes to a folded lamp, and the look at them is asked before it has
@@ -5819,6 +5946,7 @@ fn speaking_run_with(
             toward: None,
             seen: None,
             seen_age: None,
+            let_go: false,
             gesture: None,
             expression: (time.get() >= from && time.get() < until).then_some(offsets),
             called: false,
@@ -6665,6 +6793,7 @@ fn rest_glances_watched(
             toward: None,
             seen: None,
             seen_age: None,
+            let_go: false,
             gesture: None,
             expression: glances
                 .iter()
@@ -6870,6 +6999,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 toward: None,
                 seen: None,
                 seen_age: None,
+                let_go: false,
                 gesture: None,
                 expression: (glance && (GLANCE_FROM..Duration::from_secs(18)).contains(&now))
                     .then_some([40.0, 0.0, 0.0]),
@@ -8526,6 +8656,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             toward: None,
             seen: None,
             seen_age: None,
+            let_go: false,
             gesture: None,
             expression: None,
             called: false,
@@ -8612,6 +8743,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             toward: None,
             seen: None,
             seen_age: None,
+            let_go: false,
             gesture: (!std::mem::replace(&mut asked_once, true)).then_some(&crate::clips::NOD),
             expression: None,
             called: false,
@@ -8716,6 +8848,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 toward: None,
                 seen: None,
                 seen_age: None,
+                let_go: false,
                 gesture: due.then_some(&crate::clips::STRETCHING),
                 expression: None,
                 called: false,
@@ -9499,6 +9632,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                         }),
                     }),
                     seen_age: None,
+                    let_go: false,
                     gesture: None,
                     expression: None,
                     called: false,
@@ -9598,6 +9732,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                     }),
                 }),
                 seen_age: None,
+                let_go: false,
                 gesture: None,
                 expression: None,
                 called: false,
@@ -9702,6 +9837,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                     }),
                 }),
                 seen_age: None,
+                let_go: false,
                 gesture: None,
                 expression: None,
                 called: false,
@@ -12373,6 +12509,7 @@ fn called_run_by(
                         }),
                 }),
                 seen_age: None,
+                let_go: false,
                 gesture: None,
                 expression: None,
                 called,
@@ -12490,6 +12627,7 @@ fn called_standing_run(
                         }),
                 }),
                 seen_age: None,
+                let_go: false,
                 gesture: None,
                 expression: Some([(now.as_secs_f32() * 1.2).sin() * 4.0, 0.0, 0.0]),
                 called,

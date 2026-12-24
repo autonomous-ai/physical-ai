@@ -2986,6 +2986,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 deadlines,
                 seen: aimed.map(|aimed| aimed.seen),
                 seen_age: aimed.and_then(|aimed| aimed.age),
+                let_go: aimed.is_some_and(|aimed| aimed.let_go),
                 gesture,
                 expression: expression
                     .as_mut()
@@ -3010,6 +3011,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 breath: felt_in.as_mut().map(|felt| pai_body::breath::Asked {
                     look: pai_body::breath::look(felt.felt(now_us)),
                     still: stop_in.as_ref().is_some_and(|stop| stop.holding(now_us)) || quiet_now(),
+                    rest: felt.rest(now_us),
                 }),
                 held: false,
                 aim: None,

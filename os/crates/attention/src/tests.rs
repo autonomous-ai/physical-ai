@@ -325,6 +325,7 @@ fn a_focus_without_its_reason_is_refused() {
         why: None,
         since_us: 0,
         aim: None,
+        line: None,
         at_us: 0,
     };
     nobody.check().unwrap();
@@ -333,6 +334,11 @@ fn a_focus_without_its_reason_is_refused() {
         ..nobody.clone()
     };
     assert!(no_why.check().is_err());
+    let nobodys_line = Focus {
+        line: Some("l1".into()),
+        ..nobody.clone()
+    };
+    assert!(nobodys_line.check().is_err());
     let outside = Focus {
         aim: Some(Aim { x: 1.5, y: 0.5 }),
         ..nobody
@@ -347,6 +353,7 @@ fn the_focus_is_said_in_the_contracts_words() {
         why: Some(Why::Called),
         since_us: 5,
         aim: Some(Aim { x: 0.5, y: 0.25 }),
+        line: None,
         at_us: 7,
     };
     assert_eq!(
@@ -359,6 +366,7 @@ fn the_focus_is_said_in_the_contracts_words() {
         why: None,
         since_us: 5,
         aim: None,
+        line: None,
         at_us: 7,
     };
     assert_eq!(
@@ -436,6 +444,7 @@ fn the_aim_is_in_the_shape_the_body_takes() {
             turned: 0.0,
         }),
         age_ms: None,
+        let_go: false,
     };
     // `pai_body::gaze::Seen`, as docs/body.md gives it for `body/gaze_command`.
     assert_eq!(
@@ -445,7 +454,8 @@ fn the_aim_is_in_the_shape_the_body_takes() {
     assert_eq!(
         serde_json::to_string(&Gaze {
             face: None,
-            age_ms: None
+            age_ms: None,
+            let_go: false,
         })
         .unwrap(),
         r#"{"face":null}"#
@@ -454,10 +464,20 @@ fn the_aim_is_in_the_shape_the_body_takes() {
     assert_eq!(
         serde_json::to_string(&Gaze {
             face: None,
-            age_ms: Some(180)
+            age_ms: Some(180),
+            let_go: false,
         })
         .unwrap(),
         r#"{"face":null,"age_ms":180}"#
+    );
+    // There, and the head isn't to follow them (contract 0.143).
+    assert_eq!(
+        serde_json::to_string(&Gaze {
+            let_go: true,
+            ..gaze
+        })
+        .unwrap(),
+        r#"{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0},"let_go":true}"#
     );
     assert_eq!(Gaze::TOPIC, "body/gaze_command");
     assert_eq!(Gaze::TYPE, "pai_msgs/BodyGazeCommand");
@@ -976,4 +996,198 @@ fn a_restart_on_the_same_boot_makes_no_id_twice() {
     assert_ne!(before.id, after.id);
     // The longest id still holds in the contract's 64 bytes.
     first_turn(u64::MAX).check().unwrap();
+}
+
+fn attends(attention: &mut Attention, at: u64, step: &str, to: &str) {
+    let said = serde_json::from_value(json!({
+        "step": step, "to": to, "since_us": 1,
+    }))
+    .unwrap();
+    attention.attends(&said, at);
+}
+
+/// Whether the head follows someone after a look with `faces`.
+fn follows(attention: &mut Attention, at: u64, faces: Vec<Value>) -> bool {
+    look(attention, at, faces);
+    let aim = attention.aim(at);
+    assert!(aim.face.is_some(), "whoever is there is always said");
+    !aim.let_go
+}
+
+/// #12872, piece 4: someone sits at the desk and the stream looks at the mug.
+/// The head lets them go and they stay the focus; it comes back for their
+/// words, for their call, and when the stream comes back to them.
+#[test]
+fn while_the_stream_attends_to_a_thing_the_head_does_not_follow_who_is_there() {
+    for to in ["thing", "nothing"] {
+        let mut attention = Attention::new();
+        let there = || looking(face("a", 0.3, 0.3));
+        assert!(follows(&mut attention, T0, vec![there()]));
+        attends(&mut attention, T0 + S, "s-1", to);
+        assert!(!follows(&mut attention, T0 + S, vec![there()]), "{to}");
+        assert_eq!(focus(&mut attention, T0 + S), on("a", Why::Facing));
+        // Said again each second, however long: still there.
+        for second in 2..600 {
+            attends(&mut attention, T0 + second * S, "s-1", to);
+            assert!(!follows(&mut attention, T0 + second * S, vec![there()]));
+        }
+        let t = T0 + 600 * S;
+        assert!(follows(&mut attention, t, vec![speaking(there())]));
+        attends(&mut attention, t + S, "s-1", to);
+        assert!(!follows(&mut attention, t + S, vec![there()]));
+        attends(&mut attention, t + 2 * S, "s-2", "person");
+        assert!(follows(&mut attention, t + 2 * S, vec![there()]));
+        attends(&mut attention, t + 3 * S, "s-3", to);
+        assert!(!follows(&mut attention, t + 3 * S, vec![there()]));
+        // They begin a line: before a word of it is known, and until it is
+        // settled what it was.
+        attention.line_heard("l1", t + 3 * S);
+        assert!(follows(&mut attention, t + 3 * S, vec![there()]));
+        attention.line_settled("l1");
+        assert!(!follows(&mut attention, t + 3 * S, vec![there()]));
+        attention.name_heard(t + 3 * S);
+        assert!(follows(&mut attention, t + 3 * S, vec![there()]));
+    }
+}
+
+/// Someone who comes is looked at: the stream chose the mug before it knew of
+/// them. Once it has thought again and still chooses it, the head goes back.
+#[test]
+fn someone_new_is_looked_at_though_the_stream_attends_to_a_thing() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![]);
+    let _ = attention.aim(T0);
+    attends(&mut attention, T0 + S, "s-1", "thing");
+    let came = || face("a", 0.3, 0.3);
+    assert!(follows(&mut attention, T0 + 2 * S, vec![came()]));
+    attends(&mut attention, T0 + 2 * S, "s-1", "thing");
+    assert!(follows(&mut attention, T0 + 2 * S + 100 * MS, vec![came()]));
+    attends(&mut attention, T0 + 3 * S, "s-2", "thing");
+    assert!(!follows(&mut attention, T0 + 3 * S, vec![came()]));
+}
+
+/// A conversation is with a person, and while the lamp speaks it looks at who
+/// it speaks to. A stream that stops saying what it attends to holds nothing.
+#[test]
+fn a_talk_and_a_silent_stream_give_the_head_back() {
+    let mut attention = Attention::new();
+    let there = || looking(face("a", 0.3, 0.3));
+    look(&mut attention, T0, vec![there()]);
+    let _ = attention.aim(T0);
+    attends(&mut attention, T0 + S, "s-1", "nothing");
+    assert!(!follows(&mut attention, T0 + S, vec![there()]));
+    attention.conversation(true);
+    assert!(follows(&mut attention, T0 + S, vec![there()]));
+    attention.conversation(false);
+    attention.lamp_speaks(true);
+    assert!(follows(&mut attention, T0 + S, vec![there()]));
+    attention.lamp_speaks(false);
+    assert!(!follows(&mut attention, T0 + S + 100 * MS, vec![there()]));
+    assert!(!follows(&mut attention, T0 + 2 * S, vec![there()]));
+    assert!(!follows(&mut attention, T0 + 3 * S, vec![there()]));
+    assert!(follows(&mut attention, T0 + 5 * S, vec![there()]));
+}
+
+/// "I heard you" (the living lamp's piece 2, contract 0.142): someone who has
+/// sat there facing the lamp begins a line, without its name. They are looked
+/// at from its first sound, once for the line, and again at their next.
+#[test]
+fn someone_already_there_is_turned_to_as_each_line_of_theirs_begins() {
+    let heard = || Some(("heard".to_owned(), "look".to_owned()));
+    let mut attention = Attention::new();
+    let there = || vec![looking(face("f1", 0.3, 0.3))];
+    look(&mut attention, T0, there());
+    assert_eq!(asked(&mut attention, T0), None, "facing is no turn");
+    attention.take(T0);
+    let mut at = T0 + S;
+    for line in ["l1", "l2"] {
+        look(&mut attention, at, there());
+        attention.line_heard(line, at);
+        let said = attention.take(at).expect("said at once, not in a second");
+        said.check().unwrap();
+        assert_eq!(
+            (said.why, said.line.as_deref()),
+            (Some(Why::Heard), Some(line))
+        );
+        let request = attention.ask(at, "0f3c-boot").unwrap();
+        request.check().unwrap();
+        assert_eq!(request.action.args["why"], json!("heard"));
+        assert_eq!(request.action.args["line"], json!(line));
+        // The turn is said each 100 ms while the line is open: one look.
+        attention.line_heard(line, at + 100 * MS);
+        assert_eq!(asked(&mut attention, at + 100 * MS), None);
+        // It is settled what the line was: they are let go, and the same
+        // line said late takes nobody again.
+        attention.line_settled(line);
+        attention.line_heard(line, at + 200 * MS);
+        assert_eq!(focus(&mut attention, at + 200 * MS), on("f1", Why::Facing));
+        assert_eq!(asked(&mut attention, at + 200 * MS), None);
+        at += S / 2;
+    }
+    // In an open conversation the one who called stays `called`, and is still
+    // looked at as their next line begins.
+    attention.conversation(true);
+    look(&mut attention, at, there());
+    attention.line_called("l3", at);
+    assert_eq!(asked(&mut attention, at).unwrap().0, "called");
+    attention.line_settled("l3");
+    attention.line_heard("l4", at + 100 * MS);
+    let said = attention.focus(at + 100 * MS);
+    assert_eq!(
+        (said.why, said.line.as_deref()),
+        (Some(Why::Called), Some("l4"))
+    );
+    assert_eq!(asked(&mut attention, at + 100 * MS), heard());
+}
+
+/// Who says a line is a face that speaks, else one that looks at the lamp;
+/// someone only in view may not be the voice at all, so nobody is turned to.
+#[test]
+fn a_line_is_said_by_the_mouth_that_moves_else_by_who_looks_else_by_nobody() {
+    let mut attention = Attention::new();
+    let quiet = || face("quiet", 0.8, 0.3);
+    look(&mut attention, T0, vec![quiet()]);
+    assert_eq!(asked(&mut attention, T0).unwrap().0, "arrived");
+    attention.line_heard("l1", T0);
+    assert_eq!(focus(&mut attention, T0), on("quiet", Why::Arrived));
+    assert_eq!(asked(&mut attention, T0), None);
+    // One who looks at the lamp is picked first; a mouth seen moving later in
+    // the same line corrects it, and is kept when it rests between words.
+    let (a, b) = (|| looking(face("a", 0.2, 0.3)), || face("b", 0.7, 0.2));
+    let at = T0 + S;
+    look(&mut attention, at, vec![a(), b()]);
+    attention.line_heard("l2", at);
+    assert_eq!(focus(&mut attention, at), on("a", Why::Heard));
+    look(&mut attention, at + 200 * MS, vec![a(), speaking(b())]);
+    attention.line_heard("l2", at + 200 * MS);
+    assert_eq!(focus(&mut attention, at + 200 * MS), on("b", Why::Heard));
+    look(&mut attention, at + 400 * MS, vec![a(), b()]);
+    attention.line_heard("l2", at + 400 * MS);
+    assert_eq!(focus(&mut attention, at + 400 * MS), on("b", Why::Heard));
+    // Another line's end is not this one's.
+    attention.line_settled("l1");
+    assert_eq!(focus(&mut attention, at + 400 * MS), on("b", Why::Heard));
+}
+
+/// The motor's sound cut the lamp's own words (finding 1, #11876): over them
+/// a line begun turns nobody, and one still open as they end does. The name's
+/// first sign has turned the head to them already: no second look for it.
+#[test]
+fn a_line_turns_nobody_while_the_lamp_speaks_nor_after_its_names_first_sign() {
+    let mut attention = Attention::new();
+    let there = || vec![looking(face("f1", 0.3, 0.3))];
+    look(&mut attention, T0, there());
+    attention.lamp_speaks(true);
+    attention.line_heard("l1", T0);
+    assert_eq!(asked(&mut attention, T0), None);
+    attention.lamp_speaks(false);
+    attention.line_heard("l1", T0 + 100 * MS);
+    assert_eq!(asked(&mut attention, T0 + 100 * MS).unwrap().0, "heard");
+    attention.line_settled("l1");
+    let at = T0 + S / 2;
+    look(&mut attention, at, there());
+    attention.name_rising(200, at);
+    assert_eq!(asked(&mut attention, at).unwrap().0, "called");
+    attention.line_heard("l2", at + 20 * MS);
+    assert_eq!(asked(&mut attention, at + 20 * MS), None);
 }

@@ -148,12 +148,18 @@ impl Targets<MoodCommand> {
 pub struct Aimed {
     pub seen: Seen,
     pub age: Option<Duration>,
+    /// The face is there, and the head isn't to follow it (contract 0.143).
+    pub let_go: bool,
 }
 
 impl From<Seen> for Aimed {
     /// One with no picture's age, as the gaze socket's are.
     fn from(seen: Seen) -> Self {
-        Self { seen, age: None }
+        Self {
+            seen,
+            age: None,
+            let_go: false,
+        }
     }
 }
 
@@ -167,13 +173,20 @@ impl Targets<Aimed> {
             face: Option<Sight>,
             #[serde(default)]
             age_ms: Option<u32>,
+            #[serde(default)]
+            let_go: bool,
         }
         Self::on(bus, Seen::TOPIC, Seen::TYPE, GAZE, |m, waited| {
-            let Command { face, age_ms } = m.parse().ok()?;
+            let Command {
+                face,
+                age_ms,
+                let_go,
+            } = m.parse().ok()?;
             Some(Aimed {
                 seen: Seen { face },
                 // Said as the aim was sent: its wait since is added.
                 age: age_ms.map(|ms| Duration::from_millis(ms.into()) + waited),
+                let_go,
             })
         })
     }
@@ -695,6 +708,12 @@ mod tests {
         std::thread::sleep(Duration::from_millis(40));
         let age = input.newest().and_then(|aimed| aimed.age).expect("an age");
         assert!(age >= said + Duration::from_millis(39), "{age:?}");
+        // There, and the head isn't to follow them.
+        assert!(!aimed.let_go);
+        aged["let_go"] = json!(true);
+        eyes.publish_json(7, &aged).unwrap();
+        let aimed = input.newest().expect("the aim");
+        assert_eq!((aimed.seen, aimed.let_go), (face, true));
     }
 
     fn face_at(x: f32) -> Seen {

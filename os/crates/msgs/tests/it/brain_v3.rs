@@ -2519,6 +2519,25 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         wrong.felt.as_mut().unwrap().since_us = since_us;
         assert!(wrong.check().is_err(), "{since_us}");
     }
+    // What it attends to, and since when (0.143): a thing by its name, nothing without one.
+    let mut attends = step();
+    attends["attends"] = json!({"to": "thing", "what": "the mug", "since_us": 1_000_000});
+    let attends: ThoughtStep = serde_json::from_value(attends).unwrap();
+    assert!(attends.check().is_ok());
+    for (to, what, since_us) in [
+        ("thing", None, 1),
+        ("thing", Some(" \n"), 1),
+        ("nothing", Some("the mug"), 1),
+        ("person", None, 0),
+        ("person", None, attends.at_us + 1),
+    ] {
+        let wrong = ThoughtStep {
+            attends: serde_json::from_value(json!({"to": to, "what": what, "since_us": since_us}))
+                .unwrap(),
+            ..attends.clone()
+        };
+        assert!(wrong.check().is_err(), "{to} {what:?} {since_us}");
+    }
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.cause, StepCause::Change);
     assert_eq!(read.actions[2].kind, ActionKind::Talk);
@@ -2688,6 +2707,29 @@ fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
         ThoughtListening { at_us: 0, ..read },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
+    }
+}
+
+/// What the lamp attends to, kept, with none of the step's words (0.143).
+#[test]
+fn a_thought_attends_is_kept_and_has_no_words() {
+    use pai_msgs::{AttendsTo, ThoughtAttends};
+    let read: ThoughtAttends = contract(
+        json!({"step": "s-1", "to": "thing", "since_us": 5, "seen_at_us": 4}),
+        &["step", "to", "since_us"],
+    );
+    assert_eq!((read.check(), read.to), (Ok(()), AttendsTo::Thing));
+    assert_eq!(ThoughtAttends::declaration().kind, Kind::Latest);
+    declared("thought/attends", ThoughtAttends::declaration());
+    assert_eq!(ThoughtAttends::WRITERS, ThoughtStep::WRITERS);
+    for (step, since_us, seen_at_us) in [("", 5, None), ("s-1", 0, None), ("s-1", 5, Some(0))] {
+        let wrong = ThoughtAttends {
+            step: step.into(),
+            since_us,
+            seen_at_us,
+            ..read.clone()
+        };
+        assert!(wrong.check().is_err(), "{wrong:?}");
     }
 }
 
