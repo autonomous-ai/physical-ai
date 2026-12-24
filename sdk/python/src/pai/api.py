@@ -238,6 +238,8 @@ class topics:
     """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words;…"""
     mind_moment_request = Topic("mind/moment/request")
     """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own…"""
+    mind_state = Topic("mind/state")
+    """What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us`, `thinking`, `why` and `since_us` as `thought/now` has them, and `attends`…"""
     mood_state = Topic("mood/state")
     """The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named."""
     name_heard = Topic("name/heard")

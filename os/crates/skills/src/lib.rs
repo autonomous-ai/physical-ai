@@ -14000,7 +14000,15 @@ mod tests {
     #[test]
     fn a_path_that_holds_what_stays_reads_it() {
         let reads = |topic: &str, path: &str| reads_what_stays(topic, std::iter::once(path));
-        for path in ["self", "self.mood", "self.mood.felt", "self.mood.felt.kind"] {
+        for path in [
+            "self",
+            "self.mood",
+            "self.mood.felt",
+            "self.mood.felt.kind",
+            "signals.stop",
+            "happened",
+            "memory",
+        ] {
             assert!(reads("world/state", path), "{path}");
         }
         for path in ["felt", "felt.kind"] {

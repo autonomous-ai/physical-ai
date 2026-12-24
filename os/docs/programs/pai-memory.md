@@ -32,8 +32,8 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | Topic | Kind | Read by |
 |---|---|---|
 | `memory/ahead` | kept | `pai-mind`, `pai-thought` |
-| `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-thought`, `pai-voice` |
-| `memory/forgot_one` | – | `pai-mind`, `pai-thought` |
+| `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-thought`, `pai-voice`, `pai-world` |
+| `memory/forgot_one` | – | `pai-mind`, `pai-thought`, `pai-world` |
 | `memory/pages` | kept | `pai-thought` |
 
 ## Asks

@@ -35,7 +35,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `stop/heard` | event | `pai-call`, `pai-voice` |
+| `stop/heard` | event | `pai-call`, `pai-voice`, `pai-world` |
 
 ## Its code and tests
 

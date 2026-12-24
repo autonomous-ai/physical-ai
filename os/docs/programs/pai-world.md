@@ -7,9 +7,11 @@ The one shared picture of now. It joins what every sense and actor says into `wo
 - **What is so now:** who is in view, whether someone is here and since when, talk, the room, the air, touch, and the lamp itself.
 - **What changed:** one `world/events` message for each change, once the change has held long enough not to be a flicker.
 - **What the person is doing,** on `world/doing`, for `pai-mind` alone.
+- **What the senses said,** in `signals`: the newest of each, as it was said, for the programs that move or stop the lamp by it. It stays on the lamp too.
+- **What happened,** in `world/state`'s `happened`: one numbered list of what was heard, what the lamp said, what its acts came to and what changed in the room, which stays on the lamp.
 - **A bridge, for now:** it writes `robot/outcome` for the voice's lines and some command receipts, until each actor writes its own.
 
-It keeps times, counts and states only: never a word someone said, a name or a picture. The docs say it "decides nothing". It never says whether now is a good moment, but a few fields are small judgments made with timers (see "Rules to go").
+Everywhere but in `happened` it says times, counts and states only: never a word someone said. No name and no picture is on either. The docs say it "decides nothing". It never says whether now is a good moment, but a few fields are small judgments made with timers (see "Rules to go").
 
 ## What it never does
 
@@ -31,32 +33,43 @@ It keeps times, counts and states only: never a word someone said, a name or a p
 | `body/hand` | – | `pai-body` |
 | `body/motors` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
+| `call/verdict` | kept | `pai-call` |
 | `consent/state` | – | `pai-voice` |
+| `controls/gesture` | – | `pai-controls` |
+| `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
+| `controls/touch_state` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |
 | `ears/sudden` | – | `pai-ears` |
 | `gate/hold` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
+| `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/doing_now` | – | `pai-eyes` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
+| `light/command` | kept | `pai-actions`, `pai-cloud`, `pai-voice` |
 | `light/drawn` | – | `pai-voice` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | `pai-voice` |
+| `memory/forgot` | – | `pai-memory` |
+| `memory/forgot_one` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
 | `mind/state` | – | `pai-thought` |
 | `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
+| `name/rising` | – | `pai-name` |
 | `robot/health` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
 | `room/presence` | – | `pai-eyes` |
 | `room/state` | – | `pai-voice` |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/impulses` | kept | `pai-skills` |
+| `stop/heard` | event | `pai-stop` |
 | `tasks/status` | – | `pai-tasks` |
+| `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `voice/mute` | – | `pai-voice` |

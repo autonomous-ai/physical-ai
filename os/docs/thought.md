@@ -625,7 +625,7 @@ still an answer. `pai-act` reads it ([act.md](act.md#a-lamp-nobody-can-think-for
 
 What the mind says back to the world (`back.rs`, `pai_msgs::MindState`, contract 0.152): whether it can think, as `thought/now`
 below has it, and what it attends to, as `thought/attends` has it, in one message on a change and once a second. `pai-world`
-passes it on as `world/state`'s `mind`. `pai-attention` reads it there; the two topics below stay until `pai-act` does too.
+passes it on as `world/state`'s `signals.mind`. `pai-attention` reads it there; the two topics below stay until `pai-act` does too.
 
 ## `thought/attends`
 

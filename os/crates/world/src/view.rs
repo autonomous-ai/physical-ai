@@ -15,9 +15,9 @@ use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
-    HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MindState,
-    MusicStyle, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldLight, WorldState,
-    consent,
+    HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
+    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
+    WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -34,15 +34,11 @@ pub const STAY_US: u64 = 60_000_000;
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
-/// `mind/state` is said each second: three periods old, the mind is gone.
-const MIND_US: u64 = MindState::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
 /// is not known, and `self.hand` is null.
 pub const HAND_US: u64 = 1_000_000;
 /// The air is said every 5 s: three periods old, it is not known.
 pub const AIR_US: u64 = 15_000_000;
-/// `world/state` is said at most 10 times a second.
-pub const MOST_OFTEN_US: u64 = 100_000;
 /// At most this many events wait to be said.
 const EVENTS_KEPT: usize = 64;
 /// A change is in `news` this long after it.
@@ -128,8 +124,6 @@ pub(crate) struct Grown {
     /// folded.
     motors: Option<(u64, BodyMotors)>,
     motors_were: Vec<(String, u8)>,
-    /// The mind's newest `mind/state`, and when it came.
-    mind: Option<(u64, MindState)>,
     /// The body's newest `body/hand`: when it was heard, whether pushed, and
     /// since when it has been so.
     hand: Option<(u64, bool, u64)>,
@@ -147,6 +141,7 @@ pub(crate) struct Grown {
     lone: Option<(String, u64, u64)>,
     arrived_at: Option<u64>,
     events: Vec<WorldEvent>,
+    pub(crate) happened: crate::happened::List,
     changes: Changes,
     /// The faces in view, and when the eyes said them.
     faces: Option<(u64, Vec<FaceSeen>)>,
@@ -239,6 +234,9 @@ fn news_of(kind: WorldEventKind) -> Option<&'static str> {
         | Kind::Talking
         | Kind::TalkingOver
         | Kind::FacedLine
+        | Kind::Heard
+        | Kind::Judged
+        | Kind::Said
         | Kind::Health => return None,
     })
 }
@@ -284,6 +282,11 @@ impl Grown {
             if self.news.len() > NEWS_KEPT {
                 self.news.pop_front();
             }
+        }
+        // An outcome is told there with what it came to ([`Self::outcome`]).
+        if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
+            self.happened
+                .room(kind, at_us, reference.clone(), since_us.min(at_us));
         }
         self.events.push(WorldEvent {
             kind,
@@ -354,6 +357,7 @@ impl Grown {
         while acts.len() > WorldSelf::LAST_MOST {
             acts.pop_front();
         }
+        self.happened.outcome(outcome);
         self.event(
             WorldEventKind::Outcome,
             outcome.at_us,
@@ -518,14 +522,6 @@ impl World {
                 .collect();
         }
         self.grown.posture = Some((at_us, *posture));
-    }
-
-    /// `mind/state`, from the program that thinks: passed on as it said it.
-    pub fn mind(&mut self, mind: MindState, at_us: u64) {
-        // Gone is this program's own word for a mind that says nothing.
-        if mind.check().is_ok() && mind.why.as_deref() != Some(MindState::GONE) {
-            self.grown.mind = Some((at_us, mind));
-        }
     }
 
     /// `body/motors`, from the body: how its motors are.
@@ -905,6 +901,41 @@ impl World {
         }
     }
 
+    /// The same line for `happened`, with its words, once it is over.
+    pub fn line_over(&mut self, line: &pai_msgs::HearingLine, at_us: u64) {
+        if line.r#final {
+            self.grown.happened.heard(line, at_us);
+        }
+    }
+
+    /// `call/verdict`: whether a line was for the lamp, once it is settled.
+    pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict) {
+        self.grown.happened.judged(verdict);
+        self.signals.verdict(verdict);
+    }
+
+    /// Memory forgot at `at_us`: what was said before it goes.
+    pub fn forget(&mut self, at_us: u64) {
+        self.grown.happened.forget(at_us);
+    }
+
+    /// The eyes looked at a picture taken at `at_us`.
+    pub fn picture(&mut self, at_us: u64) {
+        self.grown.happened.picture(at_us);
+    }
+
+    /// `happened` alone, as [`World::view`] gives it.
+    #[cfg(test)]
+    pub fn happened(&mut self) -> WorldHappened {
+        self.grown.settle();
+        self.grown.happened.told()
+    }
+
+    /// The numbers of `happened` go on from `n`.
+    pub fn happened_after(&mut self, n: u64) {
+        self.grown.happened.after(n);
+    }
+
     /// `body/gesture`, through the bridge.
     pub fn gesture(&mut self, gesture: &BodyGesture, at_us: u64) {
         self.grown.outcomes.gesture(gesture, at_us);
@@ -1140,15 +1171,8 @@ impl World {
             seen,
             news: None,
             watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
-            // Gone from the moment its last word ran out, so that it is one state and not a new one
-            // at every look.
-            mind: grown.mind.as_ref().map(|(at, mind)| {
-                if fresh(*at, MIND_US) {
-                    mind.clone()
-                } else {
-                    MindState::gone(at.saturating_add(MIND_US))
-                }
-            }),
+            signals: Some(self.signals.at(now_us)),
+            happened: None,
         };
         let called = self
             .called_at
@@ -1157,8 +1181,9 @@ impl World {
         for (kind, about, since) in self.grown.changes.take(&view, person_in, now_us) {
             self.grown.event_since(kind, now_us, about, since);
         }
-        // Last: a change seen in this look is news in it.
+        // Last: a change seen in this look is news in it, and has happened.
         view.news = self.grown.news(now_us);
+        view.happened = Some(self.grown.happened.told());
         view
     }
 
@@ -1267,18 +1292,41 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
         && heard_same(a.heard.as_ref(), b.heard.as_ref())
         && seen_same(a.seen.as_ref(), b.seen.as_ref())
-        && mind_same(a.mind.as_ref(), b.mind.as_ref())
+        && signals_same(a.signals.as_ref(), b.signals.as_ref())
+        && happened_same(a.happened.as_ref(), b.happened.as_ref())
 }
 
-/// The mind said the same: everything but when it said so.
-fn mind_same(a: Option<&MindState>, b: Option<&MindState>) -> bool {
-    let without = |mind: Option<&MindState>| {
-        mind.map(|mind| MindState {
-            at_us: 0,
-            ..mind.clone()
-        })
+/// The same signals: the mind that says the same again is no change.
+fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
+    let without = |signals: Option<&WorldSignals>| {
+        let mut signals = signals.cloned();
+        if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
+            mind.at_us = 0;
+        }
+        signals
     };
-    without(a) == without(b)
+    a == b || without(a) == without(b)
+}
+
+/// `view` as it is sent, whole or without the oldest of what happened: a message over the bus's
+/// most is refused, and every reader would be left with the view before it.
+pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
+    loop {
+        let bytes = serde_json::to_vec(&view)?;
+        let entries = view.happened.as_mut().map(|list| &mut list.entries);
+        match entries.filter(|entries| !entries.is_empty()) {
+            Some(entries) if bytes.len() > pai_bus::MOST_BYTES => drop(entries.remove(0)),
+            _ => return Ok(bytes),
+        }
+    }
+}
+
+/// The same entries: each has its own number, and none changes once told.
+fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
+    let numbers = |list: Option<&WorldHappened>| {
+        list.map(|list| list.entries.iter().map(|told| told.n).collect::<Vec<_>>())
+    };
+    numbers(a) == numbers(b)
 }
 
 /// The same was heard: everything but how long ago, or for how long, and in
@@ -1336,10 +1384,8 @@ fn people_same(a: &[WorldPerson], b: &[WorldPerson]) -> bool {
         })
 }
 
-/// When a view is said: at once when the moment changes, but at most
-/// once each [`MOST_OFTEN_US`], once a second when it doesn't, and with each
-/// event. Each
-/// one said is numbered from 1.
+/// When a view is said: at once when the moment changes, once a second when
+/// it doesn't, and with each event. Each one said is numbered from 1.
 #[derive(Debug, Default)]
 pub struct ViewCadence {
     last: Option<(WorldView, u64)>,
@@ -1347,15 +1393,14 @@ pub struct ViewCadence {
 }
 
 impl ViewCadence {
-    /// `view`, numbered, if it is to be said at `now_us`; else nothing. A
-    /// change held back for the limit is said at the next look after it. With
+    /// `view`, numbered, if it is to be said at `now_us`; else nothing. With
     /// `news` (an event is about to be said) it is said now, so a reader the
     /// event wakes finds it in the state.
     pub fn take(&mut self, mut view: WorldView, now_us: u64, news: bool) -> Option<WorldView> {
         let due = news
             || self.last.as_ref().is_none_or(|(last, at)| {
                 let since = now_us.saturating_sub(*at);
-                since >= crate::HEARTBEAT_US || (since >= MOST_OFTEN_US && !same_view(last, &view))
+                since >= crate::HEARTBEAT_US || !same_view(last, &view)
             });
         if !due {
             return None;

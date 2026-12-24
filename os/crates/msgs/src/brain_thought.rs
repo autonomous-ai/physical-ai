@@ -531,7 +531,7 @@ impl ThoughtAttends {
 
 /// What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, and what
 /// it attends to when nothing asks for its head. On a change, and once a second. `pai-world` alone
-/// reads it and passes it on whole as `world/state`'s `mind`, as it does `mood/state`; every other
+/// reads it and passes it on whole as `world/state`'s `signals.mind`, as it does `mood/state`; every other
 /// program reads it there. No words.
 ///
 /// Its times are the writer's own clock. How long ago one was is counted from `at_us`, once, as a

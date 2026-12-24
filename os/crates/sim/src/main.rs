@@ -1630,8 +1630,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
-    // The real pai-attention, as every lamp runs it: it reads the eyes' faces, the name heard and the world view, and says
-    // `attention/focus`, which pai-world reads back into the view (kit_parts.rs `attention`).
+    // The real pai-attention, as every lamp runs it: it reads the lamp's one picture (`world/state`) and says
+    // `attention/focus`, which pai-world reads back into it (kit_parts.rs `attention`).
     match pai_sim::kit_parts::attention(&bin, &bus_root) {
         Ok(part) => {
             let mut args = part.args;

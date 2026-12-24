@@ -356,11 +356,13 @@ def goes_fit_the_opening(messages, report):
 
 
 def without_its_words(message):
-    """A message's payload, less the one field of the contract's topics that carries a line's words: `words` on a final
-    `hearing/line` (contract 0.42)."""
+    """A message's payload, less the two fields of the contract's topics that carry a line's words: `words` on a final
+    `hearing/line` (contract 0.42), and `happened` on `world/state` (0.149)."""
     payload = message.payload
     if message.topic == "hearing/line" and isinstance(payload, dict) and payload.get("final") is True:
         return {key: value for key, value in payload.items() if key != "words"}
+    if message.topic == "world/state" and isinstance(payload, dict):
+        return {key: value for key, value in payload.items() if key != "happened"}
     return payload
 
 
