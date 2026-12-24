@@ -372,7 +372,6 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         ("touch", OpenedBy::Touch),
         ("computer", OpenedBy::Computer),
         ("typed", OpenedBy::Typed),
-        ("lamp", OpenedBy::Lamp),
     ] {
         let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
             "called": {"open": false}, "start_us": 1, "opened": opened}))

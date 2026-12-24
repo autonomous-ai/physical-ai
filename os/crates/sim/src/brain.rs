@@ -621,6 +621,7 @@ const PAUSE_FRESH_US: u64 = 1_000_000;
 /// the stop from `gate/stop`): nothing is said back.
 fn cut_as_judged(verdict: &CallVerdict, speaking: bool, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
+        && !verdict.settled
         && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
         && speaking
         && let Err(error) = stop_saying(say_socket)
@@ -730,7 +731,9 @@ fn answer_lines(
         };
         match ask_mind_unless(asks, &request, &newer) {
             Ok(_) if newer() => {
-                eprintln!("pai-sim: a newer line or a stop came before the answer began: it is not said");
+                eprintln!(
+                    "pai-sim: a newer line or a stop came before the answer began: it is not said"
+                );
             }
             Ok(answer) if answer.words.trim().is_empty() => {
                 eprintln!(

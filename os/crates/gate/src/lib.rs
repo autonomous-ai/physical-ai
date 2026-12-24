@@ -161,7 +161,13 @@ impl Gate {
     ///
     /// One that is `unsure` (contract 0.67) may be a stop: kept for
     /// [`Self::hold`] until a verdict on its line says what it was.
+    ///
+    /// A `settled` one (contract 0.114) repeats what was said before it: a
+    /// stop heard before its line had an id would be a second stop by it.
     pub fn verdict(&mut self, verdict: &CallVerdict, now_us: u64) -> Option<GateStop> {
+        if verdict.settled {
+            return None;
+        }
         self.unsure(verdict, now_us);
         self.called(verdict, now_us);
         if verdict.kind != Some(CallKind::Stop)
