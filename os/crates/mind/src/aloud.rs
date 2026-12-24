@@ -441,7 +441,10 @@ fn part(ready: &mut VecDeque<String>) -> Option<String> {
     let mut text = String::new();
     while let Some(clause) = ready.pop_front() {
         let clause = clause.split_whitespace().collect::<Vec<_>>().join(" ");
-        let room = MOST_SAY_BYTES - text.len() - usize::from(!text.is_empty());
+        if clause.is_empty() {
+            continue;
+        }
+        let room = MOST_SAY_BYTES.saturating_sub(text.len() + usize::from(!text.is_empty()));
         if clause.len() > room {
             if !text.is_empty() {
                 ready.push_front(clause);
@@ -469,6 +472,11 @@ mod tests {
         let mut ready: VecDeque<String> = ["One.\nTwo", "", "three."].map(String::from).into();
         assert_eq!(part(&mut ready).as_deref(), Some("One. Two three."));
         assert_eq!(part(&mut ready), None);
+        // One that fills a part to its last byte leaves the next to a part of its own.
+        let full = "a".repeat(MOST_SAY_BYTES);
+        let mut ready: VecDeque<String> = [full.as_str(), "b"].map(String::from).into();
+        assert_eq!(part(&mut ready), Some(full));
+        assert_eq!(part(&mut ready).as_deref(), Some("b"));
         // Two that don't fit together go apart; one too long is parted at a space, never in a word.
         let long = "caf\u{e9} ".repeat(170).trim().to_owned();
         let longer = "caf\u{e9} ".repeat(400).trim().to_owned();
