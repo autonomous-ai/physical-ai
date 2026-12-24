@@ -583,10 +583,10 @@ impl WorldView {
                     return invalid(format!("face {id} is two people's"));
                 }
             }
-            if let Some(who) = &person.person {
-                if !crate::known::is_person_id(who) {
-                    return invalid(format!("track {}: person is not memory's id", person.track));
-                }
+            if let Some(who) = &person.person
+                && !crate::known::is_person_id(who)
+            {
+                return invalid(format!("track {}: person is not memory's id", person.track));
             }
             if person.familiar.is_some() && !person.known {
                 return invalid(format!("track {}: familiar but not known", person.track));
