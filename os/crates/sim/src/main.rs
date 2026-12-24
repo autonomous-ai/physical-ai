@@ -1651,7 +1651,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
-    // The real pai-learn, as every lamp runs it: it reads each act's outcome, the heard lines and the world's events and
+    // The real pai-learn, as every lamp runs it: it reads each act's outcome and what just happened, and
     // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
     match pai_sim::kit_parts::learn(&bin, &bus_root) {
         Ok(part) => {

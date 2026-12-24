@@ -3,8 +3,8 @@
 //! order, and what is not its business is passed over.
 use pai_learn::replay::replay;
 use pai_msgs::{
-    Actor, Called, CalledWhy, HearingLine, LearnNote, NoteWhat, RobotOutcome, Went, WorldEvent,
-    WorldEventKind,
+    Actor, Called, CalledWhy, Happened, HappenedLine, LearnNote, NoteWhat, RobotOutcome, Went,
+    WorldEventKind, WorldHappened,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -85,31 +85,53 @@ fn act(ask: &str, went: Went, at_us: u64, took_ms: u64) -> RobotOutcome {
     }
 }
 
-fn heard(id: &str, start_us: u64, open: bool) -> HearingLine {
-    HearingLine {
-        line: id.into(),
-        r#final: true,
-        called: Called {
-            open,
-            why: open.then_some(CalledWhy::Name),
-        },
-        who: None,
-        face: None,
-        faced: false,
-        start_us,
-        words: None,
-        sound: None,
-        opened: None,
-        care: false,
+fn entry(kind: WorldEventKind, at_us: u64) -> Happened {
+    Happened {
+        n: 0,
+        kind,
+        at_us,
+        since_us: at_us,
+        r#ref: None,
+        heard: None,
+        judged: None,
+        said: None,
+        went: None,
     }
 }
 
-fn world(kind: WorldEventKind, at_us: u64) -> WorldEvent {
-    WorldEvent {
-        kind,
-        at_us,
-        r#ref: None,
-        since_us: None,
+fn heard(id: &str, start_us: u64, open: bool) -> Happened {
+    Happened {
+        r#ref: Some(id.into()),
+        heard: Some(HappenedLine {
+            called: Some(Called {
+                open,
+                why: open.then_some(CalledWhy::Name),
+            }),
+            ..HappenedLine::default()
+        }),
+        ..entry(WorldEventKind::Heard, start_us)
+    }
+}
+
+/// `world/state` as `pai-world` says it: the whole list each time.
+#[derive(Default)]
+struct World(WorldHappened);
+
+impl World {
+    fn says(&mut self, desk: &mut Recording, at_us: u64, new: Option<Happened>) {
+        if let Some(entry) = new {
+            self.0.n += 1;
+            self.0.entries.push(Happened {
+                n: self.0.n,
+                ..entry
+            });
+        }
+        desk.say(
+            "world/state",
+            "lamp_world",
+            at_us,
+            &json!({"happened": self.0}),
+        );
     }
 }
 
@@ -127,31 +149,26 @@ fn note(after: &str, what: NoteWhat, within_ms: u32) -> LearnNote {
 /// an act still watched when the recording ends.
 fn desk() -> Recording {
     let mut desk = Recording::new();
+    let mut world = World::default();
     desk.lines
         .push(json!({"topic": "learn/notes", "declaration": LearnNote::declaration()}).to_string());
-    desk.say(
-        "hearing/line",
-        "voice",
-        100 * S,
-        &heard("line-1", 100 * S, true),
-    );
+    world.says(&mut desk, 99 * S, None);
+    world.says(&mut desk, 100 * S, Some(heard("line-1", 100 * S, true)));
     desk.say(
         "robot/outcome",
         "voice",
         103 * S,
         &act("ask-1", Went::Did, 103 * S, 2_500),
     );
-    desk.say(
-        "world/events",
-        "lamp_world",
+    world.says(
+        &mut desk,
         106 * S,
-        &world(WorldEventKind::Left, 106 * S),
+        Some(entry(WorldEventKind::Left, 106 * S)),
     );
-    desk.say(
-        "world/events",
-        "lamp_world",
+    world.says(
+        &mut desk,
         118 * S,
-        &world(WorldEventKind::Arrived, 118 * S),
+        Some(entry(WorldEventKind::Arrived, 118 * S)),
     );
     desk.say(
         "robot/outcome",
@@ -159,23 +176,17 @@ fn desk() -> Recording {
         120 * S,
         &act("ask-2", Went::Failed, 120 * S, 1_000),
     );
-    desk.say(
-        "hearing/line",
-        "voice",
-        123 * S,
-        &heard("line-2", 123 * S, true),
-    );
+    world.says(&mut desk, 123 * S, Some(heard("line-2", 123 * S, true)));
     desk.say(
         "robot/outcome",
         "voice",
         140 * S,
         &act("ask-3", Went::Cut, 140 * S, 3_000),
     );
-    desk.say(
-        "hearing/line",
-        "voice",
+    world.says(
+        &mut desk,
         140 * S + 200_000,
-        &heard("line-3", 139 * S, true),
+        Some(heard("line-3", 139 * S, true)),
     );
     desk.say(
         "robot/outcome",
@@ -184,12 +195,7 @@ fn desk() -> Recording {
         &act("ask-4", Went::Did, 150 * S, 1_800),
     );
     // Talk not to the lamp, and a reflex: neither answers nor is watched.
-    desk.say(
-        "hearing/line",
-        "voice",
-        152 * S,
-        &heard("line-4", 152 * S, false),
-    );
+    world.says(&mut desk, 152 * S, Some(heard("line-4", 152 * S, false)));
     desk.say(
         "robot/outcome",
         "body",
@@ -207,11 +213,10 @@ fn desk() -> Recording {
         158 * S,
         &json!({"ask": "no id", "who": "voice"}),
     );
-    desk.say(
-        "world/events",
-        "lamp_world",
+    world.says(
+        &mut desk,
         161 * S,
-        &world(WorldEventKind::Paused, 161 * S),
+        Some(entry(WorldEventKind::Touch, 161 * S)),
     );
     desk.say(
         "robot/outcome",
@@ -224,10 +229,10 @@ fn desk() -> Recording {
 
 fn expected() -> Vec<(u64, LearnNote)> {
     vec![
-        (3, note("ask-1", NoteWhat::Left, 3_000)),
-        (6, note("ask-2", NoteWhat::Repeated, 3_000)),
-        (8, note("ask-3", NoteWhat::CutIn, 2_000)),
-        (13, note("ask-4", NoteWhat::WentOn, 10_000)),
+        (4, note("ask-1", NoteWhat::Left, 3_000)),
+        (7, note("ask-2", NoteWhat::Repeated, 3_000)),
+        (9, note("ask-3", NoteWhat::CutIn, 2_000)),
+        (14, note("ask-4", NoteWhat::WentOn, 10_000)),
     ]
 }
 
@@ -236,7 +241,7 @@ fn a_recorded_desk_gives_each_note_once_in_order() {
     let done = replay(desk().text().as_bytes()).unwrap();
     assert_eq!(done.notes, expected());
     assert!(done.said.is_empty());
-    assert_eq!((done.taken, done.unreadable, done.watching), (13, 1, 1));
+    assert_eq!((done.taken, done.unreadable, done.watching), (14, 1, 1));
 }
 
 #[test]
