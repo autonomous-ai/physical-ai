@@ -572,6 +572,7 @@ impl Hearing {
             start_us: waiting.start_us.max(1),
             words: (most > 0).then(|| words[..most].to_owned()),
             sound,
+            opened: None,
         });
     }
 
@@ -629,6 +630,7 @@ impl Hearing {
             start_us: at_us.max(1),
             words: Some(words.to_owned()),
             sound: None,
+            opened: None,
         });
         Some(line)
     }
@@ -649,6 +651,7 @@ impl Hearing {
             start_us: start_us.max(1),
             words: None,
             sound: None,
+            opened: None,
         });
     }
 

@@ -194,6 +194,7 @@ mod tests {
                 at_us,
                 kind,
                 unsure: false,
+                settled: false,
             };
             call.publish_json(at_us, &verdict).unwrap();
         };

@@ -4,7 +4,9 @@
 //! and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_learn::{Learn, PUBLISHER, SUBSCRIBER};
-use pai_msgs::{Diagnostic, HearingLine, LearnNote, Level, RobotOutcome, WorldEvent};
+use pai_msgs::{
+    CallVerdict, Diagnostic, HearingLine, LearnNote, Level, RobotOutcome, WorldEvent,
+};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -160,6 +162,8 @@ fn run(root: PathBuf, clock: Option<Clock>, config: Option<PathBuf>) -> std::io:
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
+    // Which of them were said to the lamp, as `pai-call` judged it.
+    let mut verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
     let mut events = bus.subscribe_typed(WorldEvent::TOPIC, SUBSCRIBER, WorldEvent::TYPE)?;
     let mut out = bus.publisher_declared(LearnNote::TOPIC, &LearnNote::declaration(), PUBLISHER)?;
     let mut diagnostics =
@@ -194,6 +198,19 @@ fn run(root: PathBuf, clock: Option<Clock>, config: Option<PathBuf>) -> std::io:
                     heard_us.store(monotonic_us(), Ordering::Relaxed);
                     if on_this_clock(message, only) {
                         learn.line(&line);
+                    } else {
+                        other_clock += 1;
+                    }
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut verdicts, &mut counts, |message| {
+            match message.parse::<CallVerdict>() {
+                Ok(verdict) if verdict.check().is_ok() => {
+                    if on_this_clock(message, only) {
+                        learn.verdict(&verdict);
                     } else {
                         other_clock += 1;
                     }

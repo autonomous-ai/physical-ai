@@ -459,6 +459,7 @@ fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
         at_us,
         kind,
         unsure: false,
+        settled: false,
     }
 }
 

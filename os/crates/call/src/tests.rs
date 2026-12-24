@@ -362,6 +362,7 @@ fn words(call: &mut Call, line: &str, words: &str, now_us: u64) {
             start_us: now_us - S,
             words: Some(words.into()),
             sound: None,
+            opened: None,
         },
         now_us,
     );
@@ -407,6 +408,7 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
             start_us: 100 * S + after_ms * MS,
             words: Some(said_as.into()),
             sound: None,
+            opened: None,
         };
         call.words(&line, 100 * S + after_ms * MS);
         said(&mut call, 100 * S + after_ms * MS)
@@ -1043,6 +1045,7 @@ fn a_typed_line_is_called_at_once() {
             start_us: 100 * S,
             words: Some(words.into()),
             sound: None,
+            opened: None,
         };
         assert_eq!(line.check(), Ok(()));
         call.words(&line, 100 * S);

@@ -249,6 +249,7 @@ mod late {
             at_us: 1,
             kind: None,
             unsure: false,
+            settled: false,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();
         // A "stop" and a "wait" on later lines, and a lineless stop: none is a yes.

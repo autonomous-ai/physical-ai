@@ -368,6 +368,7 @@ impl Call {
                     at_us: now_us,
                     kind: None,
                     unsure: false,
+                    settled: false,
                 };
                 self.more.push(verdict);
             }
@@ -386,6 +387,7 @@ impl Call {
                     at_us: now_us,
                     kind: None,
                     unsure: false,
+                    settled: false,
                 };
                 self.more.push(verdict);
             }
@@ -461,6 +463,7 @@ impl Call {
             at_us: now_us,
             kind: Some(kind),
             unsure,
+            settled: false,
         });
     }
 
@@ -623,6 +626,7 @@ impl Call {
                 at_us: now_us,
                 kind,
                 unsure: line.unsure,
+                settled: false,
             });
         }
         verdicts

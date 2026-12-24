@@ -367,6 +367,18 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check(), Ok(()));
     }
+    for (opened, read_as) in [
+        ("person", OpenedBy::Person),
+        ("touch", OpenedBy::Touch),
+        ("computer", OpenedBy::Computer),
+        ("typed", OpenedBy::Typed),
+        ("lamp", OpenedBy::Lamp),
+    ] {
+        let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+            "called": {"open": false}, "start_us": 1, "opened": opened}))
+        .unwrap();
+        assert_eq!((line.opened, line.check()), (Some(read_as), Ok(())));
+    }
     let not_called: HearingLine = serde_json::from_value(
         json!({"line": "l", "final": false, "called": {"open": false}, "start_us": 1}),
     )
@@ -457,6 +469,33 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
             read_as != CallKind::Start,
             "{lineless:?}"
         );
+    }
+    // Settled (contract 0.114): of a line it names, for sure, a computer's too.
+    let mut settled = verdict();
+    settled["settled"] = json!(true);
+    let settled: CallVerdict = contract(settled, &["called", "waited_ms", "at_us"]);
+    assert!(settled.settled && !read.settled);
+    let computers = CallVerdict {
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Computer),
+        },
+        ..settled.clone()
+    };
+    assert_eq!((settled.check(), computers.check()), (Ok(()), Ok(())));
+    for bad in [
+        CallVerdict {
+            line: String::new(),
+            kind: Some(CallKind::Stop),
+            ..settled.clone()
+        },
+        CallVerdict {
+            unsure: true,
+            kind: Some(CallKind::Pause),
+            ..settled
+        },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
     }
     let mut no_line = verdict();
     no_line.as_object_mut().unwrap().remove("line");
