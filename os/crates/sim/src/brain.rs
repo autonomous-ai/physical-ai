@@ -225,6 +225,19 @@ pub fn parts(
     )
 }
 
+/// A real voice answers nothing of itself: `pai-mind` answers each line it hears, so `--real-voice` is refused in these words
+/// without it, as it is without `pai-gate`.
+pub fn mind_for_real_voice(bin: &Path) -> Result<(), String> {
+    if bin.join(MIND_PROGRAM).is_file() {
+        Ok(())
+    } else {
+        Err(format!(
+            "--real-voice needs {MIND_PROGRAM} in {}: it answers every line the real voice hears (build it: cargo build --release -p {MIND_PROGRAM} --features pai-bus/sim-paths)",
+            bin.display()
+        ))
+    }
+}
+
 /// The mind's model: the settings file it is given, and the scripted stand-in behind it when there is one (kept running while
 /// this is held).
 pub struct Model {
@@ -1920,7 +1933,10 @@ mod tests {
         assert!(parts.is_empty());
         assert_eq!(missing.len(), 1);
         assert!(missing[0].contains("no pai-mind beside pai-sim"));
+        let refused = mind_for_real_voice(&dir).unwrap_err();
+        assert!(refused.contains(MIND_PROGRAM) && !refused.contains('\n'));
         std::fs::write(dir.join(MIND_PROGRAM), "#!/bin/sh\n").unwrap();
+        assert_eq!(mind_for_real_voice(&dir), Ok(()));
         let (parts, missing) = super::parts(&dir, &dir.join("bus"), address, &config, &dir);
         assert!(missing.is_empty());
         let bus = dir.join("bus").display().to_string();
