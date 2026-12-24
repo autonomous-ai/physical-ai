@@ -80,7 +80,7 @@ fn already(outcome: Outcome) -> String {
 /// "already" so.
 #[test]
 fn a_glow_over_the_light_is_ended_by_asking_for_the_persons_own_light() {
-    let covered = |shown: Wanted| Fake {
+    let covered = |shown: Light| Fake {
         covered: true,
         ..Fake::showing(shown)
     };

@@ -11596,7 +11596,7 @@ mod tests {
         )
         .unwrap();
         let mut ring = bus
-            .publisher(Light::TOPICS[1], Light::TYPE, "light")
+            .publisher_declared(Light::TOPICS[1], &Light::declaration(), "light")
             .unwrap();
         ring.publish_json(1, &Light::new(true, "blue", 3).unwrap())
             .unwrap();
