@@ -239,6 +239,15 @@ thay đổi. Khi Auto update tắt, lần thử vẫn kết thúc `not-quiet`, v
 đang chờ người dùng bấm Update now. Nội dung lý do hoãn vẫn chỉ nằm trong
 nhật ký của lamp-update, dạng `automatic migration deferred: …`.
 
+Trước khi chuyển đổi, trình cập nhật đọc `lamp-update-harness.service` và
+chỉ nhận nội dung do một bản của chúng ta ghi: của 21233, hoặc một trong
+năm nội dung mà các bản trước 20336 đã ghi (`migration/host/late.rs`, theo
+SHA-256). Chỉ vòng cập nhật nào khởi động trình cài Harness mới ghi lại
+tệp này, nên đèn đã có Harness từ trước vẫn giữ nội dung cũ. Nội dung khác
+sẽ hoãn lần chuyển đổi ("unexpected generated installation during
+return"). Khi quay lại, nội dung của 21233 được ghi trở lại nếu bản mới đã
+ghi nội dung của nó; nội dung cũ còn nguyên thì được để yên.
+
 Quy trình thiết lập giữ lại một lần thử chuyển đổi tự động như cách nó giữ
 một vòng cập nhật thường (#3689): tối đa `walk::MOST_HELD` lần thử, đếm
 trong cùng tệp `walk-held`, sau đó lần thử tiếp tục. Khi Auto update tắt,

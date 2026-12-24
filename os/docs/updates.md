@@ -4888,6 +4888,15 @@ the try still ends `not-quiet`, its build waiting for Update now. The
 deferral's own text stays in lamp-update's journal, as `automatic
 migration deferred: …`.
 
+Before the move the updater reads `lamp-update-harness.service`, and takes
+only a text a build of ours wrote: 21233's, or one of the five that builds
+before 20336 wrote (`migration/host/late.rs`, by SHA-256). Only a round
+that starts Harness's installer writes that file again, so a lamp that has
+had Harness since then still carries the text of its day. Any other text
+defers the move ("unexpected generated installation during return"). A
+return puts 21233's text back if the new build had written its own, and
+leaves an older one it finds alone.
+
 The setup walk holds a try of the automatic migration as it holds an
 ordinary round (#3689): at most `walk::MOST_HELD` tries, counted in the
 same `walk-held` file, then the try goes on. With Auto update off, the

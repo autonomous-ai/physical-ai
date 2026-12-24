@@ -1,0 +1,31 @@
+# lamp-update-harness: puts Harness on the lamp before its sign-in, with Harness's own installer, installed only
+# (lampOS/docs/install.md, "Harness before the sign-in", #5197). Written and started by a round of lamp-update
+# with LAMP_HARNESS_AT_ONBOARDING=on, whose own sandbox cannot write /usr/local/bin or Harness's home; never
+# enabled. Outside lampos.target, as lamp-update is. With LAMP_HERMES_ON_LAMP=on it puts the pinned Hermes there
+# after Harness, as lampos, with its wrapper in /usr/local/bin and its namespace script in /usr/local/lib/lampos
+# (lampOS/docs/install.md, "Hermes on the lamp", #5978).
+[Unit]
+Description=lampOS updates, Harness put on the lamp (lamp-update-harness)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/opt/lampOS/update/current/lamp-update harness-install
+StandardInput=null
+SyslogIdentifier=lamp-update-harness
+TimeoutStartSec=3600
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+CPUQuota=150%
+IOWriteBandwidthMax=/var/lib 8M
+IOReadBandwidthMax=/var/lib 16M
+IOWriteIOPSMax=/var/lib 200
+IOReadIOPSMax=/var/lib 400
+NoNewPrivileges=yes
+ProtectSystem=full
+ReadWritePaths=/usr/local/bin -/usr/local/lib/lampos
+ProtectHome=yes
+PrivateTmp=yes

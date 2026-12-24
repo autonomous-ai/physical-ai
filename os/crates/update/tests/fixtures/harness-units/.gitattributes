@@ -1,0 +1,2 @@
+# Texts earlier builds wrote, kept to the byte: the migration knows them by checksum.
+*.fixture -text linguist-generated

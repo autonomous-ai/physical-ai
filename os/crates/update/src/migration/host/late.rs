@@ -41,6 +41,23 @@ fn before_harness() -> String {
     harness_install::TEXT.replace("/usr/local/lib/pai", "/usr/local/lib/lampos")
 }
 
+/// SHA-256 of the installer service as builds before 20336 wrote it, the oldest first. Only a round
+/// that starts Harness's installer writes it again, so a lamp whose Harness was already there keeps
+/// the text of its day: it was refused here at every try, and stayed on its old build.
+const OLDER_HARNESS: [&str; 5] = [
+    "64ce6e7fe807feec4eb90c8417fd3b8f4e2ed275f80c82c1f62fbc38b0c16b97",
+    "e8b3e831dfb470cb1a1c3e955f8972bc0686ff0e36cd6f843b18cc3abd7fbb16",
+    "f6d29345f7a0206ea1e783e0bdc016c452f1f8099f5985b068aa548b0d71411a",
+    "f9c02c2ec34dbfec3fd2f0409a4c5c575bfeb2c84478de81f1fc69442de8974a",
+    "d372e0dad6b4424a868c3044f09af9d044c79fa43cc7a3130c6db3a698fbeabf",
+];
+
+/// Whether `bytes` is the installer service as a build before the move wrote it.
+fn harness_was_ours(bytes: &[u8]) -> bool {
+    bytes == before_harness().as_bytes()
+        || OLDER_HARNESS.contains(&manifest::sha256_hex(bytes).as_str())
+}
+
 fn path(root: &Path, name: &str) -> Result<PathBuf, String> {
     helpers::path(root, &format!("/{}/{name}", writer_unit::FOLDER), false)
 }
@@ -82,14 +99,13 @@ impl Late {
         }
         vacant_scratch(root)?;
         if !self.harness_absent
-            && helpers::read(
+            && !helpers::read(
                 root,
                 &path(root, harness_install::UNIT)?,
                 0o644,
                 manifest::MOST_UNIT_BYTES,
             )?
-            .as_deref()
-                != Some(before_harness().as_bytes())
+            .is_some_and(|bytes| harness_was_ours(&bytes))
         {
             return Err(BAD.into());
         }
@@ -165,9 +181,11 @@ impl Late {
             let p = path(root, harness_install::UNIT)?;
             let old = before_harness();
             let bytes = helpers::read(root, &p, 0o644, manifest::MOST_UNIT_BYTES)?.ok_or(BAD)?;
+            // Rewritten since: the text of the build it returns to goes back, also where an older
+            // one was. One not rewritten stays as it is.
             if bytes == harness_install::TEXT.as_bytes() {
                 restore = Some((p, old));
-            } else if bytes != old.as_bytes() {
+            } else if !harness_was_ours(&bytes) {
                 return Err(BAD.into());
             }
         }
@@ -307,5 +325,60 @@ mod tests {
         }
         fs::remove_file(indexed).unwrap();
         plan.verify(root).unwrap();
+    }
+
+    /// Every text an earlier build of ours wrote passes, and one byte more doesn't. A return leaves
+    /// such a text alone, or gives 21233's where the new build wrote its own.
+    #[test]
+    fn an_older_builds_installer_service_is_ours_and_a_changed_one_is_not() {
+        let older = [
+            &include_bytes!("../../../tests/fixtures/harness-units/64ce6e7f.service.fixture")[..],
+            include_bytes!("../../../tests/fixtures/harness-units/e8b3e831.service.fixture"),
+            include_bytes!("../../../tests/fixtures/harness-units/f6d29345.service.fixture"),
+            include_bytes!("../../../tests/fixtures/harness-units/f9c02c2e.service.fixture"),
+            include_bytes!("../../../tests/fixtures/harness-units/d372e0da.service.fixture"),
+        ];
+        assert_eq!(older.map(manifest::sha256_hex), OLDER_HARNESS);
+        for text in older {
+            let (tmp, dir) = fixture();
+            let root = tmp.path();
+            let unit = dir.join(harness_install::UNIT);
+            records::write_whole(&unit, text, 0o644).unwrap();
+            let plan = Late::capture(root).unwrap();
+            plan.withdraw(root, |_| false).unwrap();
+            assert_eq!(fs::read(&unit).unwrap(), text);
+
+            writer_unit::write_unit(root, harness_install::UNIT, harness_install::TEXT).unwrap();
+            assert!(plan.verify(root).is_err());
+            for _ in 0..2 {
+                plan.withdraw(root, |_| false).unwrap();
+                assert_eq!(fs::read_to_string(&unit).unwrap(), before_harness());
+            }
+            plan.verify(root).unwrap();
+
+            let changed = [text, b"#"].concat();
+            records::write_whole(&unit, &changed, 0o644).unwrap();
+            assert!(Late::capture(root).is_err());
+            assert!(plan.withdraw(root, |_| false).is_err());
+            assert_eq!(fs::read(&unit).unwrap(), changed);
+        }
+    }
+
+    /// The whole reading of the host before the rename takes a lamp with the text 18890 wrote.
+    #[test]
+    fn a_lamp_with_an_older_installer_service_is_read_for_the_move() {
+        let (tmp, state, _build) = super::super::tests::fixture();
+        let unit = tmp
+            .path()
+            .join(writer_unit::FOLDER)
+            .join(harness_install::UNIT);
+        let old = include_bytes!("../../../tests/fixtures/harness-units/f9c02c2e.service.fixture");
+        records::write_whole(&unit, old, 0o644).unwrap();
+        super::super::capture(tmp.path(), &state).unwrap();
+        records::write_whole(&unit, b"edited", 0o644).unwrap();
+        assert_eq!(
+            super::super::capture(tmp.path(), &state).err().as_deref(),
+            Some(BAD)
+        );
     }
 }
