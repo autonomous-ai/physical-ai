@@ -3317,6 +3317,7 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
     };
     Run {
         held: None,
+        asked: None,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(
@@ -8035,6 +8036,9 @@ pub struct Run {
     /// published (they are taken then) so it travels with the run, queued or
     /// asked of the Policy, to the `robot/did` it is told on (#7757).
     pub held: Option<String>,
+    /// The id of the ask it runs for (`skills/run`), if one was: what its steps ask of other parts
+    /// carries it as their `cause` (contract 0.115).
+    pub asked: Option<String>,
 }
 
 impl Run {
@@ -8044,6 +8048,7 @@ impl Run {
     pub fn made(skill: &str, events: Vec<SkillEvent>, calls: Vec<Call>) -> Run {
         Run {
             held: None,
+            asked: None,
             generation: None,
             skill: skill.to_owned(),
             events,
@@ -8432,6 +8437,7 @@ fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -
     }
     Run {
         held: None,
+        asked: None,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(&skill.name, SkillStage::Answered, why, Some(false))],
@@ -9208,6 +9214,7 @@ impl Engine {
                     if std::mem::take(&mut watch.open) {
                         ends.push(Run {
                             held: None,
+                            asked: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: Vec::new(),
@@ -9510,6 +9517,7 @@ impl Engine {
                 first.replace('-', " ")
             );
             return Ok(Run {
+                asked: None,
                 skill: first.clone(),
                 events: vec![event(
                     first,
@@ -9606,6 +9614,7 @@ impl Engine {
             _ => return Err(HOW.into()),
         };
         Ok(Run {
+            asked: None,
             held: None,
             skill: targets[0].clone(),
             events: vec![event(
@@ -10112,6 +10121,7 @@ impl Engine {
                     watch.since_us = None;
                     runs.push(Run {
                         held: None,
+                        asked: None,
                         generation: None,
                         skill: skill.name.clone(),
                         events: Vec::new(),
@@ -10263,6 +10273,7 @@ impl Engine {
             watch.since_us = None;
             ends.push(Run {
                 held: None,
+                asked: None,
                 generation: None,
                 skill: name.clone(),
                 events: Vec::new(),
@@ -10938,6 +10949,7 @@ impl Engine {
                     watch.spent = true;
                     kept_dropped.push(Run {
                         held: None,
+                        asked: None,
                         generation: None,
                         skill: name.clone(),
                         events: vec![event(
@@ -10992,6 +11004,7 @@ impl Engine {
             if std::mem::take(&mut watch.open) {
                 runs.push(Run {
                     held: None,
+                    asked: None,
                     generation: None,
                     skill: skill.name.clone(),
                     events: Vec::new(),
@@ -11631,6 +11644,7 @@ impl Engine {
                     if let Some(why) = why {
                         runs.push(Run {
                             held: None,
+                            asked: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -11668,6 +11682,7 @@ impl Engine {
                         watch.stood_in_us = Some(now_us);
                         runs.push(Run {
                             held: None,
+                            asked: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -12042,6 +12057,7 @@ impl Engine {
                         Ok(true) if spoken => {
                             runs.push(Run {
                                 held: None,
+                                asked: None,
                                 generation: None,
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -12080,6 +12096,7 @@ impl Engine {
                             self.daily_faulted = true;
                             runs.push(Run {
                                 held: None,
+                                asked: None,
                                 generation: Some(self.generation.clone()),
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -12123,6 +12140,7 @@ impl Engine {
                     if let Some(why) = why {
                         runs.push(Run {
                             held: None,
+                            asked: None,
                             generation: None,
                             skill: other.clone(),
                             events: vec![event(other, SkillStage::Answered, why, Some(false))],
@@ -12327,6 +12345,7 @@ impl Engine {
                 if waited {
                     runs.push(Run {
                         held: None,
+                        asked: None,
                         generation: None,
                         skill: other.clone(),
                         events: vec![event(
@@ -12457,6 +12476,7 @@ impl Engine {
         }
         Ok(Run {
             held: None,
+            asked: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12576,6 +12596,7 @@ impl Engine {
             .collect();
         let run = Run {
             held: None,
+            asked: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12738,6 +12759,7 @@ fn decide(
         ];
         return Run {
             held: None,
+            asked: None,
             generation: generation.cloned(),
             skill: skill.name.clone(),
             events,
@@ -12758,6 +12780,7 @@ fn decide(
     ];
     let run = |events, calls, ask| Run {
         held: None,
+        asked: None,
         generation: generation.cloned(),
         skill: skill.name.clone(),
         events,

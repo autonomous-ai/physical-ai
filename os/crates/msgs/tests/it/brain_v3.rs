@@ -299,6 +299,28 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         ..read.clone()
     };
     assert_eq!(outranked.check(), Ok(()));
+    // `by_ask` is that one's ask, left out where there is none.
+    assert!(
+        serde_json::to_value(&outranked)
+            .unwrap()
+            .get("by_ask")
+            .is_none()
+    );
+    let by_ask = |id: &str, by: Option<&str>| RobotOutcome {
+        by: by.map(Into::into),
+        by_ask: Some(id.into()),
+        ..outranked.clone()
+    };
+    assert_eq!(by_ask("a1", Some("mind")).check(), Ok(()));
+    assert!(by_ask("a1", None).check().is_err(), "an ask of nobody's");
+    assert!(
+        by_ask(&outranked.ask, Some("mind")).check().is_err(),
+        "its own"
+    );
+    assert!(
+        by_ask("the red one", Some("mind")).check().is_err(),
+        "words"
+    );
     assert_eq!(RobotOutcome::declaration().kind, Kind::Event);
     declared("robot/outcome", RobotOutcome::declaration());
 }
@@ -1332,6 +1354,13 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
         spoil(&mut bad.earlier[0]);
         assert!(bad.check().is_err(), "{bad:?}");
     }
+    // A care turn says so, and any other says nothing of it (contract 0.121).
+    assert_eq!(serde_json::to_value(&after).unwrap().get("care"), None);
+    let care = MindHearRequest {
+        care: true,
+        ..after.clone()
+    };
+    assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
     // No words, of a sound that cut an answer (contract 0.110).
     let wordless = MindHearRequest {
         words: String::new(),
@@ -2539,12 +2568,23 @@ fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
         &["step", "line", "for_me", "at_us"],
     );
     assert_eq!(read.check(), Ok(()));
+    // A line no step will see gets its no without one.
+    let let_go: ThoughtListening = contract(
+        json!({"line": "l-7", "for_me": false, "at_us": 5}),
+        &["line", "for_me", "at_us"],
+    );
+    assert_eq!((let_go.check(), &let_go.step), (Ok(()), &None));
     assert_eq!(ThoughtListening::declaration().kind, Kind::Event);
     declared("thought/listening", ThoughtListening::declaration());
     assert_eq!(ThoughtListening::WRITERS, ThoughtStep::WRITERS);
     for bad in [
         ThoughtListening {
-            step: String::new(),
+            step: Some(String::new()),
+            ..read.clone()
+        },
+        // A yes is a step's alone.
+        ThoughtListening {
+            step: None,
             ..read.clone()
         },
         ThoughtListening {

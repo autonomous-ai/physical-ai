@@ -412,6 +412,11 @@ pub struct RobotOutcome {
     /// skill's as `skill:<name>`). Never for `did`.
     #[serde(default)]
     pub by: Option<String>,
+    /// Which ask of that one's (stage 1, seam 1): the ask that took this one's place, or that held it
+    /// so that this one was dropped. Absent when no ask did, as for a person's hand or a stop, or when
+    /// the actor doesn't know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_ask: Option<String>,
     /// When it ended.
     pub at_us: u64,
     /// From the ask to the end, in milliseconds.
@@ -472,6 +477,12 @@ impl RobotOutcome {
         }
         if let Some(by) = &self.by {
             check_code("by", by)?;
+        }
+        if let Some(by_ask) = &self.by_ask {
+            check_id("by_ask", by_ask)?;
+            if self.by.is_none() || *by_ask == self.ask {
+                return invalid("by_ask is another ask, of the one `by` names".into());
+            }
         }
         if self.outcome == Went::Did && self.by.is_some() {
             return invalid("an act that was done was cut or outranked by nobody".into());
