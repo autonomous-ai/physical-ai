@@ -812,6 +812,7 @@ fn run(args: Args) -> Result<(), String> {
                         at_us: now,
                         text: line.text.trim().to_owned(),
                         cut: line.cut,
+                        by: line.by,
                     });
                 }
             }
