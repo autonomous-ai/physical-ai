@@ -11,7 +11,10 @@
 //!   stops, resumes when it starts again, and ends when the voice leaves
 //!   listening, the person's words are heard whole, or the voice stops
 //!   saying its activity. While a line is open the turn is said every
-//!   100 ms, and once more as it ends.
+//!   100 ms, and once more as it ends. The ended turn says whether the line
+//!   had words (`words`, yes or no, never which) once they are heard whole:
+//!   when that comes after the line's end, the ended turn is said again,
+//!   the same but for that, unless a newer line has begun.
 //! - **The line** is said twice: as it opens (not final, with what is known
 //!   of the call then: the name heard, or a touch) and when it is over
 //!   (final, with the voice's verdict on it, `voice/turn`: answered is a line
@@ -97,6 +100,8 @@ struct Waiting {
     request: u64,
     start_us: u64,
     ended_at: u64,
+    /// When its ended turn says it ended.
+    since_us: u64,
     who: Option<PersonSlot>,
     sound: Option<HeardSound>,
     words: String,
@@ -104,6 +109,11 @@ struct Waiting {
     worded: bool,
     /// The verdict, when it came before the words, and when.
     judged: Option<(Called, u64)>,
+}
+
+/// Whether what was heard has a word in it, not marks alone.
+fn any_words(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
 }
 
 /// The bridge's state.
@@ -197,8 +207,9 @@ impl Hearing {
     }
 
     /// What was heard (`voice/heard`), kept for its line; words heard whole
-    /// end it. Words whose line was never open, or is already said, are a
-    /// line of their own: none is lost.
+    /// end it, and its ended turn says whether there were any. Words whose
+    /// line was never open, or is already said, are a line of their own:
+    /// none is lost.
     pub fn heard(&mut self, speech: &Speech, at_us: u64) {
         let Some(request) = speech.request else {
             return;
@@ -211,9 +222,22 @@ impl Hearing {
             if !speech.finished {
                 return;
             }
-            self.end(at_us);
-        } else if let Some(waiting) = self.waiting.iter_mut().find(|w| w.request == request) {
+            let words = any_words(&open.words);
+            self.end_with(at_us, Some(words));
+        } else if let Some(at) = self.waiting.iter().position(|w| w.request == request) {
+            let waiting = &mut self.waiting[at];
             waiting.words.push_str(&speech.text);
+            // A newer line's turn is the one kept: never said over.
+            if speech.finished && self.open.is_none() && at + 1 == self.waiting.len() {
+                let waiting = &self.waiting[at];
+                self.turns.push(HearingTurn {
+                    line: waiting.line.clone(),
+                    state: TurnState::Ended,
+                    since_us: waiting.since_us,
+                    request: Some(request),
+                    words: Some(any_words(&waiting.words)),
+                });
+            }
         } else if speech.text.trim().is_empty() {
             return;
         } else {
@@ -225,6 +249,7 @@ impl Hearing {
                 request,
                 start_us: at_us,
                 ended_at: at_us,
+                since_us: at_us,
                 who: None,
                 sound: None,
                 words: speech.text.clone(),
@@ -426,6 +451,7 @@ impl Hearing {
                 state: open.state,
                 since_us: open.since_us,
                 request: Some(open.request),
+                words: None,
             });
         }
         let mut at = 0;
@@ -478,14 +504,21 @@ impl Hearing {
     /// The open line ends at `at_us`: its turn is said once more, as ended,
     /// and it waits for its verdict.
     fn end(&mut self, at_us: u64) {
+        self.end_with(at_us, None);
+    }
+
+    /// [`Self::end`], saying whether it had words, if that is known.
+    fn end_with(&mut self, at_us: u64, words: Option<bool>) {
         let Some(open) = self.open.take() else {
             return;
         };
+        let since_us = at_us.max(open.since_us);
         self.turns.push(HearingTurn {
             line: open.line.clone(),
             state: TurnState::Ended,
-            since_us: at_us.max(open.since_us),
+            since_us,
             request: Some(open.request),
+            words,
         });
         let for_ms = open.spoken_at.saturating_sub(open.start_us) / 1_000;
         self.wait(Waiting {
@@ -493,6 +526,7 @@ impl Hearing {
             request: open.request,
             start_us: open.start_us,
             ended_at: at_us,
+            since_us,
             who: open.who,
             sound: Some(HeardSound {
                 for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
@@ -566,6 +600,37 @@ impl Hearing {
         } else {
             None
         }
+    }
+
+    /// A line typed on the lamp itself, begun at `at_us` (`crate::typed_line`): said once,
+    /// final, with its `words`, called for `typed` and with no `who`, since nobody was
+    /// heard. Its id, from the same count as a heard line's. None while the microphones are
+    /// shut: a muted lamp takes no typed line either.
+    pub fn typed(&mut self, at_us: u64, words: &str) -> Option<String> {
+        if self.shut {
+            return None;
+        }
+        self.serial += 1;
+        let tag = if self.tag.is_empty() {
+            "world"
+        } else {
+            &self.tag
+        };
+        let line = format!("{tag}-typed-{}", self.serial);
+        let called = Called {
+            open: true,
+            why: Some(CalledWhy::Typed),
+        };
+        self.push(HearingLine {
+            line: line.clone(),
+            r#final: true,
+            called,
+            who: None,
+            start_us: at_us.max(1),
+            words: Some(words.to_owned()),
+            sound: None,
+        });
+        Some(line)
     }
 
     fn say_line(
@@ -976,6 +1041,23 @@ pub const SUBSCRIBER: &str = "voice_hearing";
 /// How often the thread looks: well inside the turn's 100 ms.
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
 
+/// Typed lines waiting for the thread ([`typed_line`]): when each began, its words, and
+/// where its id goes.
+static TYPED: std::sync::Mutex<Vec<(u64, String, std::sync::mpsc::Sender<String>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// The longest a typed line waits for the thread to say it.
+pub const TYPED_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Says a line typed on the lamp itself, `words` begun at `start_us`, on `hearing/line`
+/// ([`Hearing::typed`]), and gives its id; none while the lamp is muted, and when the thread
+/// doesn't say it in [`TYPED_WAIT`] (it isn't running). Not for the coordinator: it waits.
+pub fn typed_line(start_us: u64, words: &str) -> Option<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    TYPED.lock().ok()?.push((start_us, words.to_owned(), tx));
+    rx.recv_timeout(TYPED_WAIT).ok()
+}
+
 /// Says `hearing/turn` and `hearing/line` on `bus_root`, on a thread of the
 /// voice's own, once per process. A bus that can't be opened leaves them
 /// unsaid, with one journal line; the voice goes on.
@@ -1072,7 +1154,17 @@ pub fn run(
                     continue;
                 }
                 let now = pai_bus::monotonic_us();
-                let shut = microphones.shut_for(message.header.at_us, now);
+                // Only the voice's own topics say when by the clock the
+                // microphones open by. The rest carry no words, and may be
+                // stamped from their program's own start (`pai-name` was):
+                // read as of before the opening, each name at its bar cost
+                // its line the words (hear-m2, #12464, 24 Dec: 12 of 12).
+                let shut = match topics[at].0 {
+                    NameHeard::TOPIC | TouchEvent::TOPIC | Faces::TOPIC | RoomSound::TOPIC => {
+                        microphones.shut(now)
+                    }
+                    _ => microphones.shut_for(message.header.at_us, now),
+                };
                 hearing.shut(shut, now);
                 match topics[at].0 {
                     Faces::TOPIC => {
@@ -1144,6 +1236,13 @@ pub fn run(
         }
         hearing.tick(now);
         let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
+        if let Ok(mut typed) = TYPED.lock() {
+            for (start_us, words, id) in typed.drain(..) {
+                if let Some(line) = hearing.typed(start_us, &words) {
+                    let _ = id.send(line);
+                }
+            }
+        }
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
             let _ = turns.publish_json(now, &turn);

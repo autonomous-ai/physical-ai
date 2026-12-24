@@ -41,9 +41,12 @@ giây. Cái nghiêng có điểm chuyển giao ở 60 % (`clips::LEAN_HANDS_OVER
 hoặc yêu cầu trước điểm ấy, vẫn bị báo `busy`. Một lần gọi sẽ kết thúc cái
 nghiêng thay vì tạm dừng nó. Động tác này qua quy
 tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
-hơn bản ghi cùng tên. Khi nhìn theo hướng, đế xoay tối đa 60 đơn vị hoặc đầu ngẩng hay cúi
-tối đa 40 đơn vị, dừng một chút rồi trở về vị trí ban đầu trong tổng cộng
-1,2 giây ở tốc độ chuẩn. Động tác `look_up` theo yêu cầu tách biệt với
+hơn bản ghi cùng tên. `look_left`, `look_right` và `look_down` là nhìn một vật ở phía ấy:
+đế xoay tối đa 200 đơn vị (khoảng 18 độ) hoặc đầu cúi tối đa 100 (khoảng 9 độ), dừng ở đó
+1,2 giây rồi trở về, tổng cộng 2,4 giây (`clips::LOOKS_AT`), để người trong phòng thấy đèn
+nhìn đi đâu và mắt đèn chụp được hình. **Ở `level` 1, mỗi động tác là một cái liếc:** đế 60 đơn vị
+hoặc đầu 40, tổng cộng 1,2 giây (`clips::LOOKS`), như `pai-act` yêu cầu cho `glance`. `look_up`
+luôn nhỏ như cái liếc ở mọi mức, vì đầu đèn đang đứng không còn chỗ để ngẩng thêm. Động tác `look_up` theo yêu cầu tách biệt với
 động tác lúc nghỉ. Danh sách cử chỉ qua socket không thay đổi.
 Sau khi một động tác được yêu cầu bắt đầu (nhìn, hay cử chỉ được yêu cầu; không
 tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn không liếc lúc nghỉ trong 15 s
@@ -73,7 +76,14 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 - **Cái được chạy:** mỗi tên là clip của Body cắt từ bản ghi đó (`fear` là `scared`, `happy_wiggle` là `happy`, `sad` là `caring`, `shock` là `surprised`), ở `level` người yêu cầu chọn. Không có `level` thì chạy như bản ghi: mức 5, cả bản ghi với biên độ và nhịp gần như của v1 (`energy::livelier`).
 - **`robot/outcome`** báo theo đúng tên được yêu cầu (`move.fear`).
 - **Các giới hạn:** khi chạy, Body vẫn giữ mỗi động tác trong tốc độ của servo, tầm với và quy tắc chống đổ của V1. Từ tư thế đứng của bài kiểm thử, `greeting` và `scanning` như bản ghi bị quy tắc chống đổ từ chối nguyên vẹn; `level` thấp hơn thì chạy được.
-- **Không có ở đây:** `idle`, động tác lúc nghỉ của chính Body, tự chạy giữa các việc; `goodbye`, `playful` và `thinking_deep`, mà bộ sinh clip chưa lấy; và các điệu nhảy, thuộc `skills/music-sway`.
+- **`goodbye` và `playful`** (hợp đồng 0.69) được cắt từ bản ghi bằng cùng bộ sinh clip nhưng nằm ngoài `clips::ALL` (`clips::V1_ONLY`), nên danh sách cử chỉ của socket và các tên mà động tác của ứng dụng không được dùng vẫn như của rc12. Các mức năng lượng chỉnh cỡ chúng như các động tác khác.
+- **`nod` và `headshake`** cũng nhận `level` theo các tên này; không có `level` thì chạy như trong hội thoại xưa nay (mức 1).
+- **`idle`** (hợp đồng 0.86, động tác của cảm xúc bình yên) được yêu cầu theo tên như các động tác khác, không có `level` thì chạy như bản ghi. Động tác lúc nghỉ của chính Body cắt từ cùng bản ghi và mang cùng tên. Cái được yêu cầu được nhận ra bằng chính clip của nó (`v1_moves::is_asked_idle`), nên có `robot/outcome` riêng và chỉ nhường chỗ như một động tác được yêu cầu.
+- **Tám điệu nhảy của v1** (hợp đồng 0.107) chạy theo tên bản ghi của nó: `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock` và `music_waltz`.
+  - Năm điệu là clip của socket (`music_chill` là `dance_chill`, v.v.). `classical`, `hiphop` và `rock` được cắt riêng cho các tên này (`clips::V1_ONLY`).
+  - `classical` được cắt ở 0,36 và `hiphop` ở 0,50 kích thước bản ghi. Nếu lấy hết tầm với, `hiphop` làm đèn lệch 18,9 mm khỏi trục đế, quá mức 18,7 mm của một clip, còn `classical` vung khuỷu 503 số đếm.
+  - Từ tư thế đứng, không khung nào của cả tám điệu, ở mọi mức, rơi vào tư thế mà bản quét CAD không coi là an toàn, và cả tám đều chạy trọn như bản ghi.
+- **Không có ở đây:** `thinking_deep`, bản ghi giữ mọi khớp đứng yên suốt 15 giây.
 
 Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
 (`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
@@ -221,6 +231,49 @@ nguyên nhân ban đầu, `who=body`, `what=move.<clip>` và một trong bốn k
 nhìn khi được gọi và nhường tay người dùng có mã cục bộ. Vòng điều khiển
 servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như cũ.
 
+## Hơi thở của cánh tay lúc nghỉ
+
+Khi đứng thẳng và không có việc gì, cánh tay hạ xuống một chút theo đường gập của nó rồi lên lại, không bao giờ cao hơn mức được yêu cầu (`crate::breath`, quyết định 23:07 ngày 23/12 của PM trên #12464). Một hơi thở bằng 0,13 quãng đường gập (`SWING`), khoảng 60 đơn vị ở vai.
+
+- **Vì sao là cánh tay:** hơi thở của Expression nâng đầu 1,7 độ, mà đầu của đèn đang đứng gần như hết chỗ để nâng. Trong 69 trên 109 quãng yên của một phiên, mục tiêu của đầu không đổi.
+- **Cảm xúc chỉ đổi tốc độ và chiều cao** (`look`, đọc `felt` trên `mood/state`, `crate::felt_in`):
+
+| Cảm xúc | Đỉnh hơi thở, phần đường gập | Một hơi thở |
+|---|---|---|
+| không có, curious, confused | 0,08 | 5,2 s |
+| excited | 0 | 3,4 s |
+| surprised | 0 | 3,8 s |
+| happy, amused, playful | 0 | 4,4 s |
+| scared | 0,16 | 3,8 s |
+| shy | 0,16 | 6,0 s |
+| sad | 0,18 | 7,5 s |
+| sleepy | 0,20 | 9,0 s |
+
+- **Khi đang nói chuyện, hoặc khi chỉ có đầu chuyển động (gật đầu), nó ngừng đung đưa ngay tại chỗ,** và chỉ chiều cao đi theo cảm xúc, trong khoảng 1,5 s: đèn đứng cao hơn khi có tin vui và thấp hơn khi có tin buồn. Không động cơ nào chạy chỉ vì có người nói. Cuộc nói chuyện bắt đầu khi chưa có hơi thở thì vẫn không có, cho đến khi đèn cảm thấy điều gì.
+- **Dừng dần trong 2 s** khi có động tác của cánh tay, lúc ngồi xuống, ứng dụng giữ thân, hoặc khi đầu đang cúi quá thấp. Khi ứng dụng giữ thân, cảm xúc đổi không làm đèn chuyển động. Sau đó hơi thở trở lại.
+- **Đứng yên đúng chỗ** trong 3 s sau lệnh dừng của người, khi đèn được giữ yên cho ai đó, khi có tay trên cánh tay, và khi động tác của một ứng dụng đang chạy: động tác ấy giữ nguyên hình dạng, và cảm xúc đổi trong lúc đó không đổi chiều cao.
+- **Có người làm việc dưới đèn thì hơi thở vẫn tiếp tục.** Đèn được yêu cầu ngồi thấp, đèn đang gập, đèn không có bus và đèn chạy `--rest-glance off` thì không thở.
+
+## Ai đang giữ thân đèn (`body/lease`, hợp đồng 0.59)
+
+Khi `pai-control` giữ thân đèn qua lease (cho máy tính ghép đôi, chạy với
+`--lease-socket`), Body báo trạng thái lease trên bus mỗi khi đổi và mỗi giây một lần
+(`lease::Report`). Nhờ vậy lớp hành động không trao lượt cho các động tác của bộ não trong lúc đầu
+đèn đang bị giữ:
+
+- `{"state":"held"}` khi đang giữ, kể cả lúc có người nói chuyện với đèn: SDK xếp trên việc nói;
+- `{"state":"suspended"}` khi lần giữ đang chờ vì giọng nói giữ đèn đứng yên cho một người (care hold);
+- `{"state":"free","why":...}` trong các trường hợp còn lại. `why` là lý do lần giữ trước kết thúc
+  (lý do mất lease, `lapsed`, hoặc `gone` khi bên giữ đã đi), cho đến khi có lần giữ mới hoặc lease
+  được trả lại (`{"state":"free"}`).
+
+Khi đang `held`, Body bỏ mọi cử chỉ và chuyển động ở mức ưu tiên `conversation` trở xuống không phải của bên giữ (`replace` của `pai-control`), kể cả cái gật đầu của giọng nói và chuyển động `pai-act` gửi qua `body/move` (`dropped: pai-control holds it`). Cử chỉ của chính bên giữ vẫn chạy, cả lúc có người nói chuyện với đèn: SDK xếp trên việc nói (PM 12:04 trên #12464). Cử chỉ của bên giữ là `replace` mang tên `control:<client>`, và chỉ `pai-control` (hoặc chương trình của chính nhà phát triển trên đèn ảo) được dùng tên đó: phần nhận yêu cầu gỡ tên ấy khỏi yêu cầu của bên gửi khác, như skill hay bridge, nên `replace` của họ không bao giờ di chuyển thân đèn đang bị giữ. Yêu cầu của chính người dùng và của an toàn vẫn chạy.
+
+`since_us` là lúc trạng thái ấy bắt đầu. Lần giữ quá hạn được báo `free`, `lapsed` ngay trong bước
+hết hạn. Chủ đề này chỉ cho biết thân đèn có đang bị giữ hay không, không nói ai giữ. Chỉ
+`pai-control` lấy lease này: ứng dụng SDK qua `pai-bridge` điều khiển thân đèn bằng `body/mood` và
+`body/gaze` mà không lấy lease, nên lúc đó `body/lease` vẫn báo `free`. Không có bus thì không báo gì.
+
 ## Khi người bảo dừng (`gate/stop`, hợp đồng 0.57)
 
 Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `pai-gate` báo việc này trên
@@ -235,11 +288,34 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
   `person` (`body::STOP_DROPPED`).
 - **Không có cử động lúc nghỉ trong 3 s** sau đó (`GateStop::HOLDS`), vì `pai-gate` giữ các hành
   động của chính đèn trong khoảng ấy. Hết 3 s, các cử động lúc nghỉ chạy lại.
-- **Đèn vẫn sống:** đầu trở về tư thế của nó, hơi thở vẫn tiếp tục, và đèn vẫn nhìn theo khuôn mặt.
+- **Đèn vẫn sống:** đầu trở về tư thế của nó và hơi thở vẫn tiếp tục. Khi lệnh giữ sau khi dừng hết
+  (xem dưới), đèn lại nhìn theo khuôn mặt.
   Dừng không có nghĩa là đứng đơ.
 
 Mỗi lần dừng (theo `id`) chỉ được xử lý một lần. Body không có bus thì không nhận lệnh dừng nào và
 chạy như trước.
+
+## Khi các động tác bị giữ (`gate/hold`)
+
+Đèn có thể nghe thấy âm giống "dừng" trước khi biết chắc từ đó là gì. Trong lúc chờ lời nói rõ,
+`pai-gate` giữ động cơ: `gate/hold` có `move` (hoặc `all`) trong `scopes`. Body chỉ nhận nó từ
+`pai-gate.service`, qua datagram, mỗi bước một lần (`gate_hold_in.rs`, `Asked::held_still`). Khi bị giữ:
+
+- **Động tác của chính đèn tạm ngừng,** dừng lại nhẹ nhàng tại chỗ: động tác được yêu cầu ở mức cuộc
+  trò chuyện trở xuống, và cử động lúc nghỉ.
+- **Không động tác nào của chính đèn bắt đầu:** `dropped`, lý do `held` (`body::HELD_STILL`). Cái đang
+  chờ thì chờ thêm.
+- **Động tác do người hay chương trình (SDK qua `pai-bridge`, máy tính đã ghép qua `pai-control`) yêu
+  cầu vẫn chạy,** và vẫn được bắt đầu: lệnh giữ chỉ áp dụng cho
+  hành động của chính đèn. Lệnh dừng thật thì ngắt tất cả (ở trên). Động tác an toàn cũng chạy tiếp.
+- **Đầu ngừng nhìn theo khuôn mặt,** kể cả khi đang quay dở: đèn nghe "dừng" mà vẫn quay thì trông như
+  không nghe thấy. Khi lệnh giữ hết, đèn quay nốt.
+- **Đèn vẫn sống:** hơi thở vẫn tiếp tục.
+
+Khi lệnh giữ hết, động tác đang tạm ngừng chạy tiếp từ chỗ đó, không chạy lại từ đầu. Nếu trong lúc
+ấy một cuộc trò chuyện bắt đầu, cử chỉ của skill kết thúc như bình thường. Có tay chạm vào đèn thì
+động tác của skill kết thúc ngay. Lệnh giữ có hiệu lực 3 s kể từ lần báo cuối, nên nếu `pai-gate`
+chết giữa chừng, body được thả ra. `own` (đèn đang ngủ) không giữ động cơ.
 
 ## Giữ yên khi đèn trả lời
 
@@ -268,10 +344,17 @@ hoặc năm phút trôi qua (#11876). Điểm dừng đó có thể không có t
 23/12, đầu của đèn thử nghiệm bị giữ ở 1.736 suốt năm phút và mười lần
 `perk_up` liên tiếp không nhúc nhích, dù tối đó đầu đã lên tới 1.694.
 
+Đầu tự dừng trước đích như vậy, không bị kéo ra xa đích và tải dưới giới hạn,
+không được coi là có tay giữ: đèn không báo có tay, và một động tác được yêu
+cầu lúc đó vẫn chạy từ vị trí hiện tại của đầu. Trong hai giây đó, và đến khi cử động ấy xong, đầu không
+đi quá chỗ đã dừng, vì vật chặn có thể là một bàn tay.
+
 Vì vậy, chuyển động đầu tiên muốn vượt qua điểm dừng được thử một lần, dù
 là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừng bị quên. Nếu gặp
 lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động nào khác thử
-nữa. Các tư thế (tâm trạng, hướng nhìn, tư thế ứng dụng giữ) không thử.
+nữa. Các tư thế của chính đèn (tâm trạng, hướng nhìn) không thử. Ứng dụng
+đang giữ thân đèn được thử một lần với mỗi hướng nhìn hoặc tư thế mới, chứ
+không phải với tư thế đang giữ. Khi đèn đang kết thúc phiên chạy, hướng nhìn của ứng dụng không còn được tính: đầu trở về cùng lúc cánh tay gập.
 
 ## Hướng nhìn bằng cả cánh tay (`src/aim.rs`)
 

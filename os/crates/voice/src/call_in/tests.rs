@@ -9,6 +9,7 @@ fn turn(request: u64, line: &str) -> HearingTurn {
         state: TurnState::Speaking,
         since_us: 10 * S,
         request: Some(request),
+        words: None,
     }
 }
 

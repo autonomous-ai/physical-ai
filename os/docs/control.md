@@ -17,7 +17,7 @@ SDKs generate from.
 - **piece 2** (#3736): pairing and hello (`pairing.rs`), and each connection's session over grants, leases and rates (`session.rs`).
 - **piece 3**: the door on the network (`server.rs`, `cert.rs`, the `pai-control` binary): WebSocket over TLS 1.3 at `/v1`, the lamp's own certificate, and the owner's admin socket. Its actions were refused until piece 4.
 - **piece 4**: the routing (`parts.rs`). `gesture` and `move` go to the body's mood socket, `light` is a `light/request` on the bus, `say` goes to the voice's say socket with its outcome as a `done` event (a computer's `stop` cancels its own say there, waiting or playing), `sound` is the voice's built-in short hum through the same socket and gates, or a clip of the computer's own (`sounds.rs`, "Sounds" below), played as an exact `say` is, and `express` is the `feelings` skill's own move and light (`feelings.rs`). Each is at `skill` priority as `pai-control`, held to the part's own checks. `look` at `ahead` or `{yaw, pitch}` goes on the body's lease socket under the lease the door holds (`body_lease.rs`), its end a `done` with the angles reached; `look` at `hand` has the body follow the hand in view, said with the body's lease (below). `look` at `face` or `name` is refused as out of this release ("not in this release: look at a face or a name"); `joints` is refused with what it waits for; `play` is the door's own lookup of a pushed skill's recorded move, sent as a `move` (below). A computer's last connection closing, or a revoke, stops what it asked for, and actions a part refuses are bounded at 20 a second.
-- **piece 5**: the bus as events, lease signals and state (`watch.rs`, with `--bus-root`). Events go out by edge, never per message: someone arrived or left, turned to or from the lamp, or stood up; the lamp's name heard; a sound class past its bar (never `speech`); a touch or the button; the lamp talking, paused, private or asleep. Each goes only to a connection subscribed to it that holds its grant. Words heard are matched on the lamp against each connection's own phrases, and only the phrase leaves it. The voice thinking or speaking suspends every lease (a bare listening does not), and listening or resting holds them again; a hand on the body, a stop, a pause, privacy or sleep loses them. `get` answers presence (counts, never who), the light, the inner state and the lamp's own.
+- **piece 5**: the bus as events, lease signals and state (`watch.rs`, with `--bus-root`). Events go out by edge, never per message: someone arrived or left, turned to or from the lamp, or stood up; the lamp's name heard; a sound class past its bar (never `speech`); a touch or the button; the lamp talking, paused, private or asleep. Each goes only to a connection subscribed to it that holds its grant. Words heard are matched on the lamp against each connection's own phrases, and only the phrase leaves it. A talk suspends no lease; a hand on the body, a stop, a pause, privacy or sleep loses them. `get` answers presence (counts, never who), the light, the inner state and the lamp's own.
 - **piece 6**: the body's lease (`body_lease.rs`): with `--lease-socket`, a computer's `body` lease holds pai-body's own, so the lamp's own life stands back, and the body's end of it is the computer's (`slumped` added to the whys).
 - **app push** (#8351, `app_push.rs`, with `--apps-manage-socket`): `app.push`, `app.list` and `app.remove`, a paired computer's own unsigned app installed through the apps' helper with no yes asked, and stopped when the computer is revoked or loses the grant (`off_pushed_by`, `grants_pushed_by`, kept in `--state-dir`'s `apps-helper-owed.json` until answered) ([apps.md](apps.md), "An app from your own computer").
 - **piece 7**: skills pushed from a computer (`push.rs`, with `--manage-socket`): the `skills` grant, `skill.push` in parts, `skill.list` and `skill.remove`, each asked of root's manage helper off the door's lock, and a revoke turning the computer's pushed skills off. The helper's side is pai-skills' (Eighth's piece B); until it is in, the helper refuses what it doesn't know.
@@ -153,8 +153,9 @@ A program that sweeps a room unasked reads as a machine (CLAUDE.md's rule
 this list (the schema's gesture `examples`) in step with the clips.
 
 **Feelings** (`express`, `crates/control/src/feelings.rs`): the `feelings`
-skill's three moves (`skills/feelings/skill.toml`), each with the light
-`pai-expression` shows that feeling in (`crates/expression/src/glow.rs`). `glad`
+skill's three moves (`skills/feelings/skill.toml`), each with a light
+of its own. These three are an app's to ask for; the lamp's own twelve feelings, and
+their lights, are `mood/state`'s ([alive.md](alive.md)). `glad`
 is the `glad-lift` move, and the light breathing every 6 s for 12 s; `lively` is
 `perk`, breathing every 4 s for 8 s; `low` is `low-droop`, steady for 20 s.
 - **The move** is compiled in from `skills/feelings/moves` (pai-control's
@@ -204,9 +205,10 @@ so it never outlives that lease, and only the holder's connection is read.
   (`--reach` up and down), and every pose's own bounds still hold.
 - **How:** eased to as the gaze's own look is, in its place while held, and
   held there while the lease is. When the lease ends or is let go, the head
-  goes back to the pose's own direction. A conversation cuts a look short at
-  once (`cut_short`, why `conversation`) but keeps its aim: when the talk ends
-  and the lease is held again, the head goes back to it, with no new `done`.
+  goes back to the pose's own direction. A talk doesn't cut it. The body keeping
+  still for someone (the voice's care hold) cuts a look short at once
+  (`cut_short`, why `conversation`) but keeps its aim: when that ends and the
+  body's lease is held again, the head goes back to it, with no new `done`.
 - **Its end:** the body answers each look once: `there` when the head and
   base are within 6 counts of where the look sent them and have stopped
   moving for 10 steps (0.2 s); `there` too when they stopped within 24 counts
@@ -301,7 +303,7 @@ The admin socket's `{"clients": true}` answer also says `listening`: whether the
   - The TLS and WebSocket handshakes must finish within 10 s of the TCP connection, or it is closed.
   - At most 128 connections at once (32 until 3 Dec 2026; about 163 kB each idle, 20.9 MB for 128, measured on x86), and 16 from one address (4 until 3 Dec 2026: each OpenClaw run keeps a `lamp-mcp` connected and host apps reach the door as 127.0.0.1 through the container's door relay). Past either, a new connection is closed at once, holding nothing, and the journal says so once a minute for that address (`pai-control: connections from <address> at the limit (16)`; `connections at the limit (128)` for the total). An accept that fails waits 100 ms before the next.
   - A connection that hasn't said `hello` within 30 s of its welcome is closed, a `pair` first included, and other frames before it buy no more time. One quiet for 2 minutes after `hello` is closed too. A WebSocket ping or pong counts, so a client that only listens stays open on its keepalive.
-  - Lease changes (a lapse, a conversation, a hand) go to every connection of the computer that held the lease.
+  - Lease changes (a lapse, a hand) go to every connection of the computer that held the lease.
 - **The owner's side:** `--admin-socket`, `/run/pai-control/admin.sock`, 0600 in a 0700 folder, one JSON object a line:
   - `{"code": {"grants": [...]}}` → `{"code", "pin", "shown", "until_unix_ms"}`, `shown` the pairing screen's words for each grant, in the grants' order, from `Grant::shown()` (the `skills` one: "can put skills on the lamp that run on their own"). `until_unix_ms` is when the code runs out by the wall clock: the code lapses 5 min from now by the lamp's monotonic clock, so this is the wall clock now plus 5 min. With `"say_pin": true` (pai-cloud's `control.code` asks it), the lamp also says the first 8 characters of its pin aloud, as the lamp's own exact `say` ("My pairing check is 3 F 9 A, 0 B 2 C."), and the answer adds `"pin_said"`: whether the voice took it (the spoken pin check, #5299). The pin is in no journal line;
   - `{"set_grants": {"client": "c_…", "grants": [...]}}` → `{"client", "grants", "added", "removed", "saved": true, "shown"}`: the computer's grants become exactly that list, with no new code (the app's `control.set_grants`, docs/cloud.md; `pai-control grants` at the lamp). **The owner's tap is the consent**: this and a pairing code are the only things that ever give a pairing a grant, and each change is journaled with the computer's id and what moved (`added`, `removed`). It is saved at once; if the file won't take it the answer is an `error` ("not saved, so the computer keeps the grants it had") and nothing changes. A camera or microphone stream whose grant goes ends at once, the computer's pushed skills are held to the new grants (as a re-pair does), and so are its pushed apps (one asking a grant it lost is stopped, [apps.md](apps.md), "An app from your own computer"), its notes and clips stay, and its connections close so it reads the new grants at its next `hello` (a program sees `closed` and connects again; lamp-mcp relinks by itself). A grant this build does not know (kept from a newer pai-control's file) is cleared with the change, and a change that only clears one is saved, so none comes back with an update the owner never said yes to. The whole list is asked for: a request with no `grants` is refused (`[]` is none), so a slip never takes every grant. Losing `skills` leaves what the computer already pushed running; only a pushed skill that asks a grant outside the new list is turned off (as in a re-pair), and a revoke turns them all off. At the lamp, a keeper running `pai-control grants` counts as the owner (the journal line says "the owner's app" in both cases). Refused: `no such computer`, `grants: …` for a name this build does not know.
@@ -679,21 +681,13 @@ lease renewed before it lapses is held as long as its holder keeps renewing:
 there is no ceiling (the owner's "no limits for developers", 30 Oct). One
 not renewed in time is lost as `expired`, and every loss below still ends
 it. The lamp says what happens to it:
-`{"ev":"lease","lease":"l_81","state":"suspended","why":"conversation"}`,
-later `held` again or `lost`, with `why` one of `conversation`, `hand`,
+`{"ev":"lease","lease":"l_81","state":"lost","why":"hand"}`,
+with `why` one of `conversation`, `hand`,
 `stop_heard`, `private`, `paused`, `asleep`, `expired`,
 `taken_by_owner_app`, `revoked`, `released` (by the client, or its last
 connection closed), `slumped` (the body gave way under load and let go). Ids are `l_` and a number.
 
-- **Suspended** (`conversation`) starts when the voice thinks or speaks (a bare `listening`, a turn opened by room noise with no words yet, does not suspend) and is held again when the talk ends or the voice goes back to `listening` for a follow-up, if it
-  hasn't lapsed. While suspended, the lease is still the holder's, so nobody
-  else may take the part, and its clock runs. A body op (`look`, `move`,
-  `play`, `joints`) under it is refused `busy`, "your lease on the body is
-  suspended while someone talks to the lamp: it is yours again when they
-  stop" (wait for the lease's `held` event, don't take another), and a
-  `lease.take` of the same part by the same computer says the same; only a
-  computer that never took one is told `no_lease`, and another computer's
-  take says "another computer holds the <part>".
+- **A talk suspends nothing** (the SDK ranks above speaking, which takes only the voice; the PM, 23 Dec, #12464): every lease stays held while someone talks to the lamp, and no event is sent. The protocol keeps the state `suspended` and the why `conversation`, which pai-control no longer sends.
 - **Lost:** an act on a lost lease is refused with how it ended.
 - **A voice restart** (an update, a crash, `systemctl restart pai-voice`) stops its privacy lease for over a second, so every lease is lost with `private` ("Events": private 0.75 to 1.25 s after the last lease). A client takes its lease again once `lamp.changed` says `private` is false.
 
@@ -887,8 +881,8 @@ The moves are the computer's own: a `skill.remove` of the skill deletes its move
 
 This is the body's own order (`docs/body.md`, person > safety >
 conversation > skill > idle) with the owner's app and clients placed in it.
-A conversation suspends a client's body lease, easing out as a skill's
-gesture does; a hand or "stop" ends it; pause, privacy and sleep refuse new
+A client keeps its leases through a conversation (the SDK ranks above
+speaking). A hand or "stop" ends it; pause, privacy and sleep refuse new
 takes. A client's light goes as a `light/request` at the priority
 `pai-control` stamps, never one the client names, and the person's own
 light comes back when it ends. While anyone holds a lease, the ring shows a
@@ -1087,7 +1081,7 @@ connections at once.
 ## The journal
 
 `pai-control` writes one journal line for every command and its answer,
-every lease the lamp takes back, suspends or holds again, and every event it
+every lease the lamp takes back, and every event it
 sends but `body.state`, which at 12.5 a second would spend a computer's lines
 a second on itself (`crates/control/src/journal.rs`).
 

@@ -2486,9 +2486,18 @@ struct Shared {
     /// The kept answer being said in a later line's place
     /// ([`kept_round::SaidInPlace`]).
     kept_said: Mutex<Option<kept_round::SaidInPlace>>,
+    /// The newest line a kept answer was said, or said on, in the place of,
+    /// the line that answer is to, and how many of its characters, spaces
+    /// left out, were heard before: numbers only, kept past the answer
+    /// itself, so a stop over it is told as that answer's
+    /// ([`kept_round::heard_of`]).
+    kept_in_place: Mutex<Option<(u64, u64, usize)>>,
     /// The request whose answer was cut last, and how many characters of it,
     /// spaces left out, were played: told to the mind with the next line.
     cut_heard: Mutex<Option<(u64, u32)>>,
+    /// When each marked phrase plays (`voice/phrase`), told by the
+    /// coordinator.
+    phrases: Arc<crate::phrases::Phrases>,
     /// Changed under in_flight at admitted forget; receipt handles keep their birth epoch.
     send_content_epoch: Arc<AtomicU64>,
     /// The last request whose answer was heard.
@@ -4450,6 +4459,7 @@ async fn play_words(
             }
         }
     }
+    shared.phrases.piece_over(request);
     if played == 0 {
         eprintln!(
             "pai-voice second: request {request}: its fixed line could not be said: the voice gave no sound for it twice ({why})"
@@ -5530,7 +5540,9 @@ impl Engine {
                 kept_round: Mutex::new(None),
                 kept_answer: Mutex::new(None),
                 kept_said: Mutex::new(None),
+                kept_in_place: Mutex::new(None),
                 cut_heard: Mutex::new(None),
+                phrases: crate::phrases::shared(),
                 send_content_epoch: Arc::new(AtomicU64::new(0)),
                 answered_request: Mutex::new(None),
                 cut: Mutex::new(None),
@@ -8576,6 +8588,13 @@ impl Engine {
         self
     }
 
+    /// A loop test's own phrases, in place of the process's.
+    #[cfg(test)]
+    pub(crate) fn phrasing(mut self, phrases: Arc<crate::phrases::Phrases>) -> Self {
+        Arc::get_mut(&mut self.shared).unwrap().phrases = phrases;
+        self
+    }
+
     /// Whether a turn after a quiet spell opens with [`ANNOUNCEMENT`], said
     /// because this voice cannot be Gemini's: off when it is the lamp's only
     /// voice (`PAI_VOICE_ROUTE=second`, `--only-voice`), with no other voice
@@ -8773,7 +8792,12 @@ impl Engine {
                 if !self.begin(request, session) {
                     return;
                 }
-                kept_round::answer_counted(&self.shared, request, heard_of_cut);
+                kept_round::answer_counted(
+                    &self.shared,
+                    request,
+                    heard_of_cut,
+                    over_the_lamps_voice && !after_stop,
+                );
                 // The lines a make whose turn was cut reads, by their heard
                 // words (`make_skill_local::LinesSince`, 23 Dec, #10680,
                 // Lead): this one begun, its words not known yet; the first
@@ -9082,9 +9106,12 @@ impl Engine {
                         (said.0 == cut.request)
                             .then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
                     })
+                    // The rest of an answer, said in another line's place, is
+                    // told as that answer's.
+                    && let (of, heard) = kept_round::heard_of(&self.shared, cut.request, heard)
                     && let Ok(mut told) = self.shared.cut_heard.lock()
                 {
-                    *told = Some((cut.request, u32::try_from(heard).unwrap_or(u32::MAX)));
+                    *told = Some((of, u32::try_from(heard).unwrap_or(u32::MAX)));
                 }
                 let (audio, heard) = mpsc::channel(AUDIO_QUEUE);
                 let sound = Arc::new(AtomicBool::new(false));
@@ -9580,6 +9607,7 @@ impl Engine {
                 look_of,
                 news,
                 moment,
+                typed,
                 ..
             } => {
                 // A written line is a person's for a cut make (#10680).
@@ -9822,6 +9850,20 @@ impl Engine {
                     if quoted && shared.services.agent_route() {
                         return agent_reply::say_quote(&shared, request, &text).await;
                     }
+                    // A line typed on the lamp itself (`crate::typed_line`): its words are what
+                    // the person said, whole, so they go on `voice/heard` with this request, as
+                    // a spoken line's final words do.
+                    if typed
+                        && !shared
+                            .emit(ProviderOutput::Transcript {
+                                request: None,
+                                text: text.clone(),
+                                finished: true,
+                            })
+                            .await
+                    {
+                        return;
+                    }
                     let text = match told {
                         Some((ask, hits)) => {
                             look_told_text(&shared, request, &ask, hits, text).await
@@ -9838,6 +9880,7 @@ impl Engine {
                             quoted,
                             news,
                             moment,
+                            typed,
                         },
                         None,
                         picture,
@@ -10111,8 +10154,12 @@ impl Engine {
     /// line cut it ([`crate::said_as_heard::unheard`]), then those written
     /// whose saying had not begun. `None` unless it answered a spoken line
     /// and was written whole ([`Shared::words_whole`]), and this route's
-    /// newest answer; or when all of it played.
+    /// newest answer; or when all of it played. The mind's own line has its
+    /// rest kept as it is cut ([`crate::phrases::Phrases::rest_of`]).
     fn unheard_of(&self, cut: crate::said_as_heard::HeardOfCut) -> Option<Vec<String>> {
+        if let Some(rest) = self.shared.phrases.rest_of(cut.request) {
+            return Some(rest);
+        }
         if self.shared.words_whole.load(Ordering::Relaxed) != cut.request {
             return None;
         }
@@ -11185,6 +11232,7 @@ impl Shared {
     /// A piece of `request`'s answer begins: its words, none for a wait
     /// sound. The first of a newer request's starts its record afresh.
     fn said_piece(&self, request: u64, words: Option<&str>) {
+        self.phrases.piece(request, words);
         // Any piece but the wait sound, which marks itself after this.
         if let Ok(mut only) = self.wait_sound_only.lock() {
             *only = None;
@@ -11216,6 +11264,7 @@ impl Shared {
 
     /// `samples` more of `request`'s newest piece sent.
     fn said_samples(&self, request: u64, samples: usize) {
+        self.phrases.samples(request, samples);
         if let Ok(mut said) = self.said.lock()
             && said.0 == request
             && let Some(piece) = said.1.last_mut()
@@ -13607,6 +13656,12 @@ async fn spoken(
         || quiet_run_stop
     {
         drop(prepared.take());
+        // Said to the lamp, so told as answered: without a verdict the line is
+        // over only 3 s later (`hearing::VERDICT_WAIT_US`), and `pai-call`'s
+        // stop with it (hear-m2, #12464, 24 Dec: 2.7 to 2.8 s in 7 of 7).
+        if let Some(told) = shared.verdicts.as_ref() {
+            told(request, pai_msgs::TurnVerdict::Answered);
+        }
         a_turn_for_the_forget_hold(&shared, request, &text, scope.as_ref());
         // A stop whose words decline the make under way ends it too, by
         // the model's no's path, and says so (#7912, First on #7570); a
@@ -13837,9 +13892,11 @@ async fn spoken(
             !says_stop(&text)
         };
         if says_kept {
-            match kept_round::take_answer(&shared, request) {
-                Ok((of, answer)) => {
-                    if agent_reply::say_kept(&shared, (request, of), answer).await {
+            // Heard in part, it is said on for a line of no words alone.
+            let wordless = empty && line_words.is_none();
+            match kept_round::take_answer(&shared, request, wordless) {
+                Ok(kept) => {
+                    if agent_reply::say_kept(&shared, request, kept).await {
                         return;
                     }
                 }
@@ -17246,6 +17303,9 @@ enum Asker {
         quoted: bool,
         news: bool,
         moment: bool,
+        /// A person's line typed on the lamp itself (`crate::typed_line`), not the lamp's:
+        /// told to the mind as called for `typed`, and never one of the walk's fixed lines.
+        typed: bool,
     },
     /// A due reminder, said as the Live route says it: a note to say it, and
     /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
@@ -21789,6 +21849,7 @@ async fn answer(
             looking: false,
             search: false,
             quoted: false,
+            typed: false,
             ..
         }
     );
@@ -23845,7 +23906,8 @@ async fn answer(
                     }
                 }
                 match event {
-                    ChatEvent::Calling(_) | ChatEvent::Argued(..) => {}
+                    // Only the mind marks phrases (`agent_reply`).
+                    ChatEvent::Calling(_) | ChatEvent::Argued(..) | ChatEvent::Mark(..) => {}
                     ChatEvent::Text(piece) => {
                         let piece = match silent_after.as_mut() {
                             Some(silent) => silent.piece(piece),
@@ -27474,6 +27536,7 @@ impl Playback<'_> {
                     }
                 }
             }
+            shared.phrases.piece_over(request);
             if answering && played {
                 pieces_said += 1;
                 eprintln!("{}", piece_audio_line(request, pieces_said, piece_samples));
@@ -28181,6 +28244,7 @@ mod requested_audio_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
+                    typed: false,
                 });
             } else {
                 engine.submit(ProviderInput::Start {
@@ -28385,6 +28449,7 @@ mod requested_audio_tests {
                     quoted: false,
                     news: false,
                     look_of: None,
+                    typed: false,
                 });
             } else {
                 engine.submit(ProviderInput::Start {

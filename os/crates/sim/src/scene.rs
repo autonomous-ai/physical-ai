@@ -1110,6 +1110,7 @@ pub fn play_with(
                     footsteps: 0.0,
                 },
                 own_voice: OwnVoiceEvidence::Clear,
+                styles: Vec::new(),
             };
             out.ears.publish_json(now_us, &heard)?;
             played.talking += u64::from(talking);

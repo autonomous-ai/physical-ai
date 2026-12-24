@@ -52,7 +52,9 @@ notifications. Callers that still use sockets need no changes.
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
-| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service as root | Only the page asks: yesterday's, today's, the place's, its own or one person's, below ("The pages") |
+| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service, pai-mind.service and pai-learn.service, each as root | Only the page asks: yesterday's, today's, the place's, its own, one person's or the `learned` list, below ("The pages") |
+| `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the list's mark, and `{op: learned, from: mark, list: [text]}`, at most 40: the `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
+| `memory/recall` | same | pai-learn.service as root (contract 0.100) | Only `{op: exchanges_after, after, limit, person?}`: the talk after an exchange's id, oldest first (`memory-days.md`); the room's when no person is named |
 
 Use the socket request fields inside the service body. All five services
 are private, forget too (the PM's 14 Dec ruling, a deletion request is
@@ -144,6 +146,12 @@ They start with `--bus-root`.
   takes neither "an" nor "AN".
 - **Kept as long as the journal's days** (`--keep-days`): an older day's page
   is removed, once a day, at the first note of a new day.
+- **`pai-learn`'s list** (contract 0.100), `learned.md`: a heading, then one
+  `- sentence` a line, at most 40 of at most 200 characters, each one line
+  with the owner's own name kept, on this page alone, since a wrong name is
+  corrected here (the PM, 24 Dec). Written whole by `memory/remember`'s
+  `learned` op from `pai-learn.service` alone, to a new file renamed over the
+  old one, so a reader sees one list whole. An empty list removes it.
 - **A note from the shared action layer** through the private ask `memory/note`
   (the Dec 22 build, piece I), from `pai-act.service` as `pai` alone:
   `{id, cause, what, about?}`, the step's `note` action as `pai-act` carries it. The
@@ -153,16 +161,31 @@ They start with `--bus-root`.
   line is a bad request. Until `pai-act` carries notes, memory goes on taking them
   from `thought/step` as above; the switch that has `pai-act` carry them stops that
   reading, so no note is written twice.
-- **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service` as root alone:
+- **A person's routines** through the private ask `memory/routines` (contract
+  0.62), from `pai-tasks.service` as `pai` alone, for the night's tidy: at most 8
+  lines in one form, `- HH:MM DAYS: what` (`pai_msgs::routines`), written whole as
+  the person's page's `## Routines` section, just under its title, so the notes
+  after it are never part of it. A name is taken out as from a note, and an empty
+  list removes the section. A routine is a fact the stream reads, never a rule.
+  The tidy reads on the same ask, `{who, days}`: the person's page and their
+  last 1 to 14 days' pages, each cut to its newest whole lines (8 KiB, 2.5 KiB a
+  day), with memory's count of forgets, which the write hands back: a write after
+  any forget since the read is refused (`forgotten`). The tidy itself is `pai-tasks`' night run ([tasks.md](tasks.md), "The
+  night's tidy for routines").
+- **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service`, and
+  by `pai-mind.service` and `pai-learn.service` (contract 0.100), as root:
   `yesterday` (the newest day before today with a page), `today`, `place`,
-  `self`, or `person` with memory's id for them. The answer is the page as
+  `self`, `learned`, or `person` with memory's id for them. The answer is the page as
   written, or its newest whole lines within 8 KiB. No page is an empty text.
 - **Forgotten with the store.** A forget of everything removes every page.
-  A forget of one person removes their own page and every day's page, since
-  a day's page can't yet be told apart by person.
+  A forget of one person removes their own page, every day's page and the
+  `learned` list, since neither can yet be told apart by person. A forget of
+  one thing that removed something takes the `learned` list too, and `pai-learn`
+  makes it again from the talk that's left.
 - **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
-  the night's tidy by `pai-tasks`, which rewrites a day's page and folds what
-  it learnt into the person, place and self pages through memory.
+  the rest of the night's tidy, which would rewrite a day's page and fold what
+  it learnt into the place and self pages through memory. Its routines part is
+  in `pai-tasks`.
 
 ## The process
 

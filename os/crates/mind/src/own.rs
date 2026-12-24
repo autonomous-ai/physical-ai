@@ -5,7 +5,9 @@
 //! The folder is looked at as each ask begins, so a key set or removed in the app counts from the
 //! next line, with no restart. No key, address or word goes to the journal: only the service's
 //! name and why it gave way.
-use crate::model::{Ask, ChatModel, Model, Piece, REPLY_TEMPERATURE, Route, read_private};
+use crate::model::{
+    Ask, ChatModel, Model, Piece, REPLY_TEMPERATURE, Route, USAGE_LIMIT_WHY, read_private,
+};
 use pai_msgs::own_model::{Model as Service, PRECEDENCE, fits_model, https_url};
 use pai_msgs::{Diagnostic, Level};
 use serde_json::{Map, Value, json};
@@ -291,6 +293,7 @@ impl Model for OwnFirst {
                 ended => {
                     let why = match ended {
                         Some(Piece::Failed(why)) => why,
+                        Some(Piece::UsageLimit(_)) => USAGE_LIMIT_WHY.to_owned(),
                         Some(_) => "an answer with no word".to_owned(),
                         None => "cut".to_owned(),
                     };

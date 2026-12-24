@@ -97,18 +97,8 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-attention.service"),
     ),
     (
-        "pai-choice",
-        include_str!("../../../deploy/product/pai-choice.service"),
-    ),
-    (
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
-    ),
-    // The choice asks `skills/run` and `mind/moment` privately: named, or
-    // refused (#11999, as `pai-policy` was before it).
-    (
-        "pai-choice",
-        include_str!("../../../deploy/product/pai-choice.service"),
     ),
     // Brain v3's mind, in the product list since ruling 1 of 23 Dec 2026; the
     // virtual lamp starts it with `--brain`.
@@ -125,6 +115,16 @@ const PARTS: &[(&str, &str)] = &[
     (
         "pai-thought",
         include_str!("../../../deploy/product/pai-thought.service"),
+    ),
+    // The shared action layer: the parts take its asks by its name.
+    (
+        "pai-act",
+        include_str!("../../../deploy/product/pai-act.service"),
+    ),
+    // The mind's web look-ups: it takes `search/ask` answers from this unit alone.
+    (
+        "pai-search",
+        include_str!("../../../deploy/product/pai-search.service"),
     ),
 ];
 

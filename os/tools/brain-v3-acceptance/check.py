@@ -2187,7 +2187,9 @@ def scene_first_pause(messages, report, args, requests):
                  else "not speaking within 3 s of the go on")
 
 
-FELT_HOLD_US = 90_000_000   # a named feeling holds 90 s after it was last named (#12537's `FELT_HOLD_US`)
+CALM_WAITS_US = 20_000_000   # a feeling shows this long before `calm` ends it (`rest.rs`'s `CALM_WAITS_US`)
+# The names a step may answer, but `calm` (`pai_msgs::FeltKind::NAMED`).
+FEELINGS = ("curious", "excited", "happy", "amused", "playful", "surprised", "scared", "shy", "sad", "sleepy", "confused")
 FELT_SLACK_US = 5_000_000   # a tick of the rule and a step's length
 
 
@@ -2218,9 +2220,9 @@ def felt_changes(messages):
 
 
 def scene_thought_mood(messages, report, args, requests):
-    """The feeling held (#12537): a step naming `glad` puts it on `mood/state` within 1 s; it holds while named and
-    drops by itself about 90 s after it was last named. `mood/state` says it each second."""
-    named = [m for m in steps(messages) if answer_of(m, "mood") in ("glad", "lively", "low")]
+    """The feeling held (#12537, #12770): a step naming `happy` puts it on `mood/state` within 1 s, and the steps that say
+    `calm` after it end it once it has shown for 20 s, not sooner. `mood/state` says it each second."""
+    named = [m for m in steps(messages) if answer_of(m, "mood") in FEELINGS]
     if not need(report, named, "named", "a step whose `mood` answer names a feeling"):
         return
     held = lambda m: (m.payload.get("felt") or {}).get("kind")
@@ -2234,8 +2236,8 @@ def scene_thought_mood(messages, report, args, requests):
         return
     last = max(m.at_us for m in named if answer_of(m, "mood") == answer_of(first, "mood"))
     gone = next((m for m in moods if m.at_us > felt.at_us and held(m) is None), None)
-    want = last + FELT_HOLD_US * args.speed
-    report.check(gone is not None and abs(gone.at_us - want) <= FELT_SLACK_US * args.speed, "drops-after-90s",
+    want = last + CALM_WAITS_US * args.speed
+    report.check(gone is not None and abs(gone.at_us - want) <= FELT_SLACK_US * args.speed, "calm-ends-it-after-20s",
                  f"dropped {(gone.at_us - last) / 1e6:.0f} s after it was last named" if gone
                  else f"still held at the end, {(messages[-1].at_us - last) / 1e6:.0f} s after it was last named")
 

@@ -777,6 +777,10 @@ fn service(
             }
             _ => {}
         }
+        // The lamp's breath and feeling, on every pass: a feeling that comes in
+        // the middle of the lamp's words colours them (`ring_face`).
+        let breath = mood.as_mut().and_then(|mood| mood.tick(at));
+        face.feels(mood.as_ref().and_then(|mood| mood.felt()));
         // The head is optional input: read after revocation and expiry, and
         // only a bounded few at a time (#849 review).
         if let Some(head) = head.as_mut() {
@@ -960,7 +964,6 @@ fn service(
             face.fade(light.fade(), at);
             face.pixels(light.pixels());
         }
-        let breath = mood.as_mut().and_then(|mood| mood.tick(at));
         // An update's look (#7516), over the resting face only: never over
         // the person's light off, the night's sleep, or a light asked for.
         let look = update

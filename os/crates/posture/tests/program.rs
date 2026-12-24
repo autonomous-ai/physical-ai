@@ -2,7 +2,7 @@
 //! itself started on a bus of its own, fed the body's two topics as pai-body
 //! says them, and stopped as systemd stops it.
 use pai_bus::{Bus, monotonic_us};
-use pai_msgs::{BodyLimits, Diagnostic, JointLimits, JointState};
+use pai_msgs::{AskedStand, BodyLimits, Diagnostic, JointLimits, JointState, StandAsked};
 use pai_posture::{BodyPosture, Stand};
 use std::f64::consts::TAU;
 use std::io::Read;
@@ -36,6 +36,7 @@ fn every_name_pai_posture_takes_on_the_bus_is_one_the_bus_takes() {
         for (topic, type_name) in [
             (JointState::TOPIC, JointState::TYPE),
             (BodyLimits::TOPIC, BodyLimits::TYPE),
+            (pai_msgs::Hand::TOPIC, pai_msgs::Hand::TYPE),
         ] {
             if let Err(error) = bus.subscribe_typed(topic, name, type_name) {
                 panic!("the bus refuses subscriber {name:?} on {topic}: {error}");
@@ -388,4 +389,82 @@ fn on_the_scene_clock_only_the_scenes_body_is_read() {
             .all(|posture| (posture.stand, posture.share) == (Stand::Standing, 100)),
         "{postures:?}"
     );
+}
+
+/// The main lamp on 23 Dec: `body/stand_asked {"share":30}` kept by the bus
+/// since 20 Dec, from `pai-skills`' pose skill. pai-posture, started after it,
+/// says that ask on `body/posture` with the time it was said, and a new ask
+/// within a second or so; 100, the stand as made, is no ask. The body itself isn't here: only its topics.
+#[test]
+fn it_says_the_stand_a_person_asked_as_the_bus_keeps_it() {
+    let root = root("psa");
+    let bus = Bus::new(root.path()).unwrap();
+    let mut said = bus
+        .subscribe_typed(BodyPosture::TOPIC, "test", BodyPosture::TYPE)
+        .unwrap();
+    let mut body_limits = bus
+        .publisher_declared(BodyLimits::TOPIC, &BodyLimits::declaration(), "body")
+        .unwrap();
+    let mut joints = bus
+        .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+        .unwrap();
+    let mut asks = bus
+        .publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), "skills")
+        .unwrap();
+    body_limits.publish_json(monotonic_us(), &limits()).unwrap();
+    asks.publish_json(monotonic_us(), &StandAsked { share: 30 })
+        .unwrap();
+    let kept = bus.latest(StandAsked::TOPIC).unwrap().unwrap();
+    let asked_at = kept.header.at_unix_ms;
+    let mut posture = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-posture"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    // The first posture said with an ask, and then the first with `share`.
+    let mut until = |share: u8, within: Duration| -> BodyPosture {
+        let deadline = Instant::now() + within;
+        loop {
+            joints.publish_json(monotonic_us(), &standing()).unwrap();
+            if let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {
+                let posture: BodyPosture = message.parse().unwrap();
+                assert_eq!(posture.check(), Ok(()), "{posture:?}");
+                if posture.asked.map(|asked| asked.share) == Some(share) {
+                    return posture;
+                }
+            }
+            if let Some(status) = posture.0.try_wait().unwrap() {
+                panic!("pai-posture ended, {status}: {}", posture.stderr());
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no body/posture asking {share} in time"
+            );
+        }
+    };
+    let first = until(30, Duration::from_secs(20));
+    assert_eq!(
+        first.asked,
+        Some(AskedStand {
+            share: 30,
+            at_unix_ms: asked_at
+        })
+    );
+    assert_eq!(first.stand, Stand::Standing);
+    assert!(
+        first.since_us > 0 && first.since_us <= first.at_us,
+        "{first:?}"
+    );
+    asks.publish_json(monotonic_us(), &StandAsked { share: 60 })
+        .unwrap();
+    let again = until(60, Duration::from_secs(3));
+    assert!(again.asked.unwrap().at_unix_ms >= asked_at);
+    // The same stand all along: when it began to stand is kept.
+    assert_eq!(again.since_us, first.since_us);
 }

@@ -125,21 +125,61 @@ pub(super) async fn answer(
 /// what its answer says). Kept in the thread as the lamp's words, as a fixed
 /// line is. An answer that sends nothing for [`kept_round::KEPT_FOR`] ends
 /// there. False when none of it could be said (it failed, came empty, or
-/// sent nothing in time): the line goes on as one not answered.
-pub(super) async fn say_kept(
-    shared: &Shared,
-    (request, of): (u64, u64),
-    answer: futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
-) -> bool {
-    let said = say_kept_pieces(shared, (request, of), answer).await;
-    kept_round::said_done(shared, request);
+/// sent nothing in time): the line goes on as one not answered. One heard in
+/// part ([`kept_round::Kept::from`]) is said on from the sentence it was cut
+/// in; its marks are not told again, as their line was told cut.
+pub(super) async fn say_kept(shared: &Shared, request: u64, kept: kept_round::Kept) -> bool {
+    let (of, from) = (kept.of, kept.from);
+    if from.is_some() {
+        // An offer in the rest is answered after it, as this line's.
+        crate::seen_yes::answered_in_place(kept.cut, request);
+    }
+    let said = say_kept_pieces(shared, (request, of), from, kept.events).await;
+    if !said {
+        kept_round::said_done(shared, request);
+    }
     said
+}
+
+/// What is left of an answer's words as they come, once its first `left`
+/// characters, spaces left out, are passed over.
+struct Rest {
+    left: usize,
+    /// The words go on from here: the space between is passed over too.
+    begun: bool,
+}
+
+impl Rest {
+    fn after(heard: Option<usize>) -> Self {
+        Self {
+            left: heard.unwrap_or(0),
+            begun: heard.unwrap_or(0) == 0,
+        }
+    }
+
+    fn of<'a>(&mut self, text: &'a str) -> &'a str {
+        if self.begun {
+            return text;
+        }
+        for (at, c) in text.char_indices() {
+            if c.is_whitespace() {
+                continue;
+            }
+            if self.left == 0 {
+                self.begun = true;
+                return &text[at..];
+            }
+            self.left -= 1;
+        }
+        ""
+    }
 }
 
 /// [`say_kept`]'s pieces, as they come.
 async fn say_kept_pieces(
     shared: &Shared,
     (request, of): (u64, u64),
+    from: Option<usize>,
     mut answer: futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
 ) -> bool {
     let most = crate::say::tts_cache::MOST_FRAMES as usize;
@@ -149,6 +189,7 @@ async fn say_kept_pieces(
         ..Pieces::default()
     };
     let mut said = 0usize;
+    let mut rest = Rest::after(from);
     loop {
         let Ok(next) = tokio::time::timeout(kept_round::KEPT_FOR, answer.next()).await else {
             eprintln!(
@@ -160,20 +201,31 @@ async fn say_kept_pieces(
         let text = match next {
             Some(Ok(ChatEvent::Text(text))) => Some(text),
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
+            Some(Ok(ChatEvent::Mark(line, mark))) => {
+                if from.is_none() {
+                    shared.phrases.mark(request, &line, mark);
+                }
+                continue;
+            }
             Some(Ok(ChatEvent::Done)) | None => None,
             // Failed, or a tool event: nothing more of it is said.
             Some(_) => break,
         };
-        let pieces: Vec<String> = text
-            .as_deref()
-            .unwrap_or_default()
+        let pieces: Vec<String> = rest
+            .of(text.as_deref().unwrap_or_default())
             .chars()
             .map(Some)
             .chain(text.is_none().then_some(None))
             .filter_map(|next| splitter.push(next).ok().flatten())
             .collect();
         for piece in pieces {
-            if said == 0 {
+            if said == 0
+                && let Some(from) = from
+            {
+                eprintln!(
+                    "pai-voice second: request {request}: a line with no words cut request {of}'s answer from the agent: the rest of it is said, after its first {from} characters (#11514)"
+                );
+            } else if said == 0 {
                 eprintln!(
                     "pai-voice second: request {request}: a line not answered began before request {of}'s answer from the agent was heard: that answer, read on past it, is said in its place"
                 );
@@ -193,6 +245,13 @@ async fn say_kept_pieces(
             said += 1;
         }
         if text.is_none() {
+            // Said on to its end: the agent is no longer told it was cut.
+            if said > 0
+                && from.is_some()
+                && let Ok(mut cut) = shared.cut_heard.lock()
+            {
+                cut.take_if(|(cut, _)| *cut == of);
+            }
             break;
         }
     }
@@ -212,6 +271,7 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
         led.is_some_and(|led| led(playback.request))
     };
     match playback.asked {
+        Asker::Written { typed: true, .. } => CalledWhy::Typed,
         Asker::Written { .. } => CalledWhy::Computer,
         _ if crate::attention::called_by_name_on(said, true) || led() => CalledWhy::Name,
         _ => CalledWhy::Window,
@@ -266,6 +326,10 @@ async fn stream_reply(
             }
             Some(Ok(ChatEvent::Done)) => None,
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
+            Some(Ok(ChatEvent::Mark(line, mark))) => {
+                shared.phrases.mark(request, &line, mark);
+                continue;
+            }
             Some(Err(e)) => return Err(Stop::Failed(fault(&e))),
             // A tool event or a truncated stream must never trigger local work.
             _ => return Err(Stop::Failed(Fault::Protocol)),
@@ -356,9 +420,27 @@ mod tests {
     use super::*;
     use futures_util::stream::{self, BoxStream};
 
+    /// The rest begins at a word, wherever the text it comes in is split.
+    #[test]
+    fn the_rest_of_an_answer_begins_after_what_was_heard() {
+        let story = "Once upon a time. Then a ship came.";
+        for size in [1, 4, 100] {
+            let mut rest = Rest::after(Some(14));
+            let parts: Vec<char> = story.chars().collect();
+            let said: String = parts
+                .chunks(size)
+                .map(|part| rest.of(&part.iter().collect::<String>()).to_owned())
+                .collect();
+            assert_eq!(said, "Then a ship came.", "{size}");
+        }
+        assert_eq!(Rest::after(None).of(" All of it."), " All of it.");
+        assert_eq!(Rest::after(Some(99)).of(story), "");
+    }
+
     struct Adapter {
         replies: Mutex<Option<BoxStream<'static, net::Result<ChatEvent>>>>,
         inputs: Mutex<Vec<String>>,
+        whys: Mutex<Vec<pai_msgs::CalledWhy>>,
         speech: Mutex<Vec<String>>,
     }
 
@@ -369,6 +451,7 @@ mod tests {
 
         fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
             self.inputs.lock().unwrap().push(line.words);
+            self.whys.lock().unwrap().push(line.why);
             self.replies.lock().unwrap().take().expect("no retry")
         }
 
@@ -390,6 +473,7 @@ mod tests {
         let adapter = Arc::new(Adapter {
             replies: Mutex::new(Some(events)),
             inputs: Mutex::default(),
+            whys: Mutex::default(),
             speech: Mutex::default(),
         });
         let tools: ToolRunner = Arc::new(|_, _, _, _| panic!("no local tools"));
@@ -458,6 +542,7 @@ mod tests {
                 quoted: true,
                 news: false,
                 moment: false,
+                typed: false,
             }
         ));
         for timer in [false, true] {
@@ -510,6 +595,7 @@ mod tests {
                     quoted: false,
                     news: false,
                     moment: false,
+                    typed: false,
                 },
             ] {
                 let chunks = reply
@@ -632,6 +718,7 @@ mod tests {
             quoted: false,
             news: false,
             moment: false,
+            typed: false,
         };
         for (asked, alone, line) in [
             (Asker::Spoken, false, "Should I start my English lesson?"),
@@ -677,6 +764,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_marked_answers_phrases_are_placed_in_the_sound_it_was_said_with() {
+        let mark = |id: &str, at| {
+            let mark = pai_msgs::WordMark { id: id.into(), at };
+            Ok(ChatEvent::Mark("line-7".into(), mark))
+        };
+        let events = [
+            mark("nod", 0),
+            Ok(ChatEvent::Text("Oh, ".into())),
+            Ok(ChatEvent::Text("hello. ".into())),
+            mark("lean", 11),
+            Ok(ChatEvent::Text("Sit down.".into())),
+            Ok(ChatEvent::Done),
+        ];
+        let (adapter, mut engine) = fixture(stream::iter(events).boxed());
+        let phrases = Arc::new(crate::phrases::Phrases::default());
+        Arc::get_mut(&mut engine.shared).unwrap().phrases = phrases.clone();
+        run(&mut engine, Asker::Spoken, "Hi.").await;
+        // The voice is given the words alone.
+        assert_eq!(
+            *adapter.speech.lock().unwrap(),
+            ["Oh, hello. ", "Sit down."]
+        );
+        // Each of its two pieces was one packet of sound.
+        let packet_us = PACKET_SAMPLES as u64 * 1_000_000 / u64::from(net::TTS_SAMPLE_RATE);
+        let playing = crate::phrases::Playing {
+            handed: 2 * PACKET_SAMPLES as u64,
+            until_us: 5_000_000 + 2 * packet_us,
+        };
+        let told: Vec<_> = phrases
+            .tick(Some(7), Some(playing), 5_000_000)
+            .into_iter()
+            .map(|phrase| (phrase.of, phrase.mark, phrase.at_us))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ("line-7".into(), Some("nod".into()), 5_000_000),
+                ("line-7".into(), Some("lean".into()), 5_000_000 + packet_us),
+            ]
+        );
+    }
+
+    #[tokio::test]
     async fn first_audio_before_done_and_cut_drops_the_stream() {
         let (tx, rx) = mpsc::channel(1);
         let (adapter, mut engine) = fixture(
@@ -716,6 +846,34 @@ mod tests {
         assert!(turn.await.unwrap_err().is_cancelled());
         assert!(tx.is_closed());
         assert_eq!(adapter.speech.lock().unwrap().concat(), "Already here. ");
+    }
+
+    /// A line typed on the lamp itself goes to the mind as the person's words, called for
+    /// `typed`, and its answer is spoken; a written turn of the lamp's own stays a computer's.
+    #[tokio::test]
+    async fn a_typed_line_goes_to_the_mind_called_for_typed_and_is_spoken() {
+        for (typed, why) in [
+            (true, pai_msgs::CalledWhy::Typed),
+            (false, pai_msgs::CalledWhy::Computer),
+        ] {
+            let chunks = [
+                Ok(ChatEvent::Text("Here's a wiggle! ".into())),
+                Ok(ChatEvent::Done),
+            ];
+            let (adapter, mut engine) = fixture(stream::iter(chunks).boxed());
+            let asked = Asker::Written {
+                looking: false,
+                search: false,
+                quoted: false,
+                news: false,
+                moment: false,
+                typed,
+            };
+            run(&mut engine, asked, "do a happy wiggle").await;
+            assert_eq!(*adapter.inputs.lock().unwrap(), ["do a happy wiggle"]);
+            assert_eq!(*adapter.whys.lock().unwrap(), [why]);
+            assert_eq!(adapter.speech.lock().unwrap().concat(), "Here's a wiggle! ");
+        }
     }
 
     #[tokio::test]

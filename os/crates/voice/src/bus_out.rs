@@ -1324,6 +1324,8 @@ pub struct BusOut {
     said: Publisher,
     /// `voice/line` (#4209): each line the lamp says, once.
     line: Publisher,
+    /// `voice/phrase`: when the marked phrases of the lamp's words play.
+    phrase: Publisher,
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
     replying: Option<(u64, String, u64)>,
@@ -1419,6 +1421,11 @@ impl BusOut {
             heard: bus.publisher_declared(heard, &Speech::declaration(), SOURCE)?,
             said: bus.publisher_declared(said, &Speech::declaration(), SOURCE)?,
             line: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), SOURCE)?,
+            phrase: bus.publisher_declared(
+                pai_msgs::VoicePhrase::TOPIC,
+                &pai_msgs::VoicePhrase::declaration(),
+                SOURCE,
+            )?,
             replying: None,
             reply_alone: false,
             reply_verbatim: false,
@@ -1711,6 +1718,16 @@ impl BusOut {
         held.1.push_str(text);
         held.2 = now_us;
         let _ = finished;
+    }
+
+    /// When the marked phrases of the lamp's words play (`voice/phrase`).
+    pub fn phrases(&mut self, told: Vec<pai_msgs::VoicePhrase>, now_us: u64) {
+        for phrase in told {
+            crate::bus_out::loud(
+                self.phrase.publish_json(now_us, &phrase),
+                self.phrase.topic(),
+            );
+        }
     }
 
     /// The reply to `request` has played out: told as its line, `cut` if

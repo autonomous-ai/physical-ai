@@ -119,9 +119,132 @@ pub fn of_page(page: &str) -> Vec<Routine> {
         .collect()
 }
 
+/// `memory/routines` (contract 0.62): the night's tidy hands `pai-memory` one person's routines,
+/// written whole as their page's section. Private: its one caller is `pai-tasks`, which runs the
+/// tidy, and the answer goes to it alone.
+pub const SERVICE: &str = "memory/routines";
+/// Its message type.
+pub const TYPE: &str = "pai_msgs/MemoryRoutines";
+
+/// The ask: whose routines (memory's person id, `owner` for the owner) and each routine's line in
+/// the one form, at most [`MOST`]. An empty list removes the section.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ask {
+    pub who: String,
+    pub routines: Vec<String>,
+    /// The forgets as the tidy's [`Read`] found them ([`Pages::forgets`]): the write is refused
+    /// (`why: "forgotten"`) if anything was forgotten since.
+    pub forgets: u64,
+}
+
+impl Ask {
+    /// Its own sense: a person id, and at most [`MOST`] lines, each a routine in the one form.
+    pub fn check(&self) -> Result<Vec<Routine>, crate::Invalid> {
+        if !crate::memory_page::person_id(&self.who) {
+            return crate::invalid("who: one of memory's person ids".into());
+        }
+        if self.routines.len() > MOST {
+            return crate::invalid(format!("routines: at most {MOST}"));
+        }
+        self.routines
+            .iter()
+            .map(|line| {
+                Routine::parse(line)
+                    .ok_or_else(|| crate::Invalid("routines: each a line in the one form".into()))
+            })
+            .collect()
+    }
+}
+
+/// The most days the tidy reads back ([`Read`]).
+pub const MOST_DAYS: u8 = 14;
+/// Each day's page in a [`Read`]'s answer: its newest whole lines within this.
+pub const READ_DAY_BYTES: usize = 2_560;
+/// The person's page in a [`Read`]'s answer: its newest whole lines within this.
+pub const READ_PERSON_BYTES: usize = 8 * 1024;
+
+/// The tidy's read on the same service: `{who, days}` gives the person's page and the pages of
+/// the last `days` days that have one (at most [`MOST_DAYS`]), so it can find routines in them.
+/// Each is cut to its newest whole lines ([`READ_PERSON_BYTES`], [`READ_DAY_BYTES`]), so the
+/// answer fits one message.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Read {
+    pub who: String,
+    pub days: u8,
+}
+
+impl Read {
+    pub fn check(&self) -> Result<(), crate::Invalid> {
+        if !crate::memory_page::person_id(&self.who) {
+            return crate::invalid("who: one of memory's person ids".into());
+        }
+        if self.days == 0 || self.days > MOST_DAYS {
+            return crate::invalid(format!("days: 1 to {MOST_DAYS}"));
+        }
+        Ok(())
+    }
+}
+
+/// One day's page in a [`Pages`] answer.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DayPage {
+    /// `YYYY-MM-DD`, the lamp's local day.
+    pub day: String,
+    pub text: String,
+}
+
+/// A [`Read`]'s answer: the person's page, and each day's page, oldest first. A page not
+/// there is empty, and a day with none is left out.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pages {
+    pub person: String,
+    pub days: Vec<DayPage>,
+    /// How many forgets `pai-memory` had seen as it read, counted from its start: handed back
+    /// with the write ([`Ask::forgets`]).
+    pub forgets: u64,
+}
+
+/// The answer: `taken` once the section is written, else `why` (`full`, `none`, `failed`, or
+/// `forgotten` when something was forgotten since the tidy's read).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Answer {
+    pub taken: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tidys_ask_holds_a_person_and_routines_in_the_form_only() {
+        let ask = |who: &str, lines: &[&str]| Ask {
+            who: who.into(),
+            routines: lines.iter().map(|line| (*line).to_owned()).collect(),
+            forgets: 0,
+        };
+        assert_eq!(
+            ask("owner", &["- 09:30 mon-fri: coffee"])
+                .check()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(ask("owner", &[]).check().unwrap().len(), 0);
+        assert!(ask("The Owner", &[]).check().is_err());
+        assert!(ask("owner", &["coffee around 9:30"]).check().is_err());
+        let many: Vec<String> = (0..=MOST)
+            .map(|n| format!("- {n:02}:00 daily: thing"))
+            .collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert!(ask("owner", &many).check().is_err());
+    }
 
     #[test]
     fn a_routine_is_one_line_in_one_form_and_reads_back_the_same() {

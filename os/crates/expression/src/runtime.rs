@@ -129,6 +129,30 @@ fn on_host(
     (host, ask)
 }
 
+/// What is asked of the body at `at_us` on the service's clock, as it goes: on
+/// a scene, its lease and gaze taken over to the host's clock, the same time
+/// left (`pai-body` judges both on the host's); otherwise as it is.
+fn body_on_host(
+    host_now: Option<fn() -> u64>,
+    at_us: u64,
+    body: &ExpressionBody,
+) -> (u64, std::borrow::Cow<'_, ExpressionBody>) {
+    let Some(host_now) = host_now else {
+        return (at_us, std::borrow::Cow::Borrowed(body));
+    };
+    let host = host_now();
+    let over = |time: &mut u64| *time = host.saturating_add(*time).saturating_sub(at_us);
+    let mut body = body.clone();
+    over(&mut body.lease.issued_us);
+    over(&mut body.lease.apply_us);
+    over(&mut body.lease.valid_until_us);
+    if let Some(gaze) = &mut body.gaze {
+        over(&mut gaze.observed_us);
+        over(&mut gaze.valid_until_us);
+    }
+    (host, std::borrow::Cow::Owned(body))
+}
+
 /// How often `room/presence` is read for the notice: it is said every
 /// second and at once on a change (`RoomPresence::EVERY`).
 const PRESENCE_READ_US: u64 = 250_000;
@@ -595,6 +619,9 @@ pub struct Service {
     /// clock and boot (the contract's "On a scene's clock"), so each ask's
     /// `until_us` and stamp are taken over to it as it goes.
     light_on_host: Option<fn() -> u64>,
+    /// The same for the body: its joints come stamped on the host's clock, and
+    /// it takes `expression/body` on the host's.
+    body_on_host: Option<fn() -> u64>,
     /// The local minute of the day last told to the planner, while known.
     minute: Option<u16>,
     held: GateHeld,
@@ -673,6 +700,7 @@ impl Service {
             notice: crate::notice::Notice::default(),
             presence: None,
             light_on_host: None,
+            body_on_host: None,
             minute: None,
             held: GateHeld::default(),
             unplug: unplug
@@ -766,6 +794,26 @@ impl Service {
         self
     }
 
+    /// On a scene, the body is the host's as the light is: its joints are read
+    /// from `host`, their age judged by the host's clock, and what is asked of
+    /// it goes there, its lease on `host_now`'s clock. Read as the scene's,
+    /// every joint reading was refused (`future wall timestamp`), so nothing
+    /// was asked of the head and no feeling showed in it or in the ring.
+    pub fn with_body_on_host(mut self, host: &Bus, host_now: fn() -> u64) -> io::Result<Self> {
+        for input in &mut self.inputs {
+            if input.topic() == JointState::TOPIC {
+                *input = host.subscribe_typed(JointState::TOPIC, "expression", JointState::TYPE)?;
+            }
+        }
+        self.body = host.publisher_declared(
+            ExpressionBody::TOPIC,
+            &ExpressionBody::declaration(),
+            "expression",
+        )?;
+        self.body_on_host = Some(host_now);
+        Ok(self)
+    }
+
     /// `PAI_REST_THROUGH_SOUNDS=on` (#1672): asleep for the night, only the
     /// voice speaking wakes the lamp, not its thinking; its name stirs it.
     pub fn with_rest_through_sounds(mut self) -> Self {
@@ -787,8 +835,8 @@ impl Service {
     }
 
     /// Read the local time of day, from the wall clock this many minutes east
-    /// of UTC, at once and every minute: the ring glows with a feeling only by
-    /// day (`glow::by_day`). Sleep is Mood's and has no hour.
+    /// of UTC, at once and every minute. Nothing the lamp feels asks for it:
+    /// joy shows at any hour (`glow.rs`), and sleep has none.
     pub fn with_local_time(self, utc_offset_minutes: i32) -> Self {
         self.with_local(crate::local_time::LocalTime::Offset(utc_offset_minutes))
     }
@@ -874,7 +922,7 @@ impl Service {
                     if set {
                         "the clock is set: the time of day is known again"
                     } else {
-                        "the clock is not set: no time of day, so the ring does not glow"
+                        "the clock is not set: no time of day"
                     }
                 );
             }
@@ -907,7 +955,11 @@ impl Service {
                 // The wall sample belongs to `began`, not this later receive.
                 // Slow draining must age observations rather than renew them.
                 let observed_wall_ms =
-                    wall_ms.saturating_add(received.saturating_sub(began) / 1_000);
+                    if self.body_on_host.is_some() && message.header.topic == JointState::TOPIC {
+                        unix_ms()
+                    } else {
+                        wall_ms.saturating_add(received.saturating_sub(began) / 1_000)
+                    };
                 let parsed = input_from_message(
                     &message,
                     received,
@@ -1032,7 +1084,7 @@ impl Service {
         // the head: paused, or ready to unplug (`glow.rs`).
         let light_on_host = self.light_on_host;
         if let Some((asks, glow)) = &mut self.glow {
-            let may = if output.body.is_none() || !crate::glow::by_day(self.minute) {
+            let may = if output.body.is_none() {
                 crate::glow::May::default()
             } else {
                 self.engine.may_glow()
@@ -1090,7 +1142,8 @@ impl Service {
             account(&mut self.counts, unplug.acknowledge(at_us, &request));
         }
         if let Some(body) = &output.body {
-            account(&mut self.counts, self.body.publish_json(at_us, body));
+            let (stamp, body) = body_on_host(self.body_on_host, at_us, body);
+            account(&mut self.counts, self.body.publish_json(stamp, &*body));
         }
         // Publish the current actuator requests before journal I/O. A slow
         // journal must not hold an already-stamped command behind a notice.
@@ -1554,7 +1607,7 @@ mod unplug_tests {
                     familiar: None,
                     breath: None,
                     felt: Some(Felt {
-                        kind: FeltKind::Glad,
+                        kind: FeltKind::Happy,
                         until_us: 60_000_000,
                     }),
                 },
@@ -1584,6 +1637,74 @@ mod unplug_tests {
             }
             let asked = ring.recv(Duration::ZERO).unwrap().is_some();
             assert_eq!(asked, !ready, "ready to unplug: {ready}");
+        }
+    }
+
+    /// On a scene the body stays on the host's clock and boot: its joints are
+    /// fresh to a service on the scene's, and what is asked of the head comes
+    /// on the host's clock with its whole lease left. The scene's morning is
+    /// hours from the host's time, before it or after.
+    #[test]
+    fn on_a_scene_the_head_is_asked_on_the_hosts_clock() {
+        const SCENE_US: u64 = 1_000_000;
+        fn host_now() -> u64 {
+            7_000_000_000
+        }
+        let hours = 9 * 3_600_000;
+        for (name, scene_wall) in [("before", unix_ms() - hours), ("after", unix_ms() + hours)] {
+            let root = std::path::Path::new("/tmp")
+                .join(format!("ex-scene-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            let host = Bus::new(&root).unwrap();
+            let scene = host
+                .clone()
+                .clocks(move || scene_wall, || SCENE_US)
+                .boot_id(Some("pai-sim-scene"));
+            let mut service =
+                Service::new_with_unplug(&scene, Catalogue::builtin(), true, "test", false)
+                    .unwrap()
+                    .with_body_on_host(&host, host_now)
+                    .unwrap();
+            let mut head = host
+                .subscribe_typed(ExpressionBody::TOPIC, "body", ExpressionBody::TYPE)
+                .unwrap();
+            let mut voice = scene
+                .publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
+                .unwrap();
+            Fixture::publish_speaking(&mut voice);
+            host.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+                .unwrap()
+                .publish_json(
+                    host_now(),
+                    &JointState {
+                        name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                            .map(str::to_owned)
+                            .to_vec(),
+                        position: vec![0.; 5],
+                        velocity: vec![0.; 5],
+                        effort: vec![0.; 5],
+                        commanded: vec![0.; 5],
+                    },
+                )
+                .unwrap();
+            let output = service.step(|| SCENE_US, scene_wall);
+            let planned = output.body.expect("fresh joints, so the head is asked");
+            let said = head
+                .recv(Duration::ZERO)
+                .unwrap()
+                .expect("asked on the host's bus");
+            assert_eq!(said.header.at_us, host_now(), "{name}");
+            let asked: ExpressionBody = said.parse().unwrap();
+            assert!(asked.check().is_ok(), "{name}: {asked:?}");
+            assert_eq!(
+                asked.lease.valid_until_us - host_now(),
+                planned.lease.valid_until_us - SCENE_US,
+                "{name}: the same time left"
+            );
+            assert_eq!(asked.lease.issued_us, host_now(), "{name}");
+            assert_eq!(asked.offsets, planned.offsets, "{name}");
+            drop(service);
+            fs::remove_dir_all(root).unwrap();
         }
     }
 

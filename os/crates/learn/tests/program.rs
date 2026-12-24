@@ -40,6 +40,8 @@ fn every_name_pai_learn_takes_on_the_bus_is_one_the_bus_takes() {
             (RobotOutcome::TOPIC, RobotOutcome::TYPE),
             (HearingLine::TOPIC, HearingLine::TYPE),
             (WorldEvent::TOPIC, WorldEvent::TYPE),
+            // The list's learner (contract 0.100): a list made across a forget isn't written.
+            (pai_msgs::MemoryForgot::TOPIC, pai_msgs::MemoryForgot::TYPE),
         ] {
             if let Err(error) = bus.subscribe_typed(topic, name, type_name) {
                 panic!("the bus refuses subscriber {name:?} on {topic}: {error}");

@@ -170,6 +170,7 @@ pub mod world_told;
 pub mod silent_capture;
 pub mod spoken_stop;
 pub mod turned_away;
+pub mod typed_line;
 pub mod untied_going_on;
 pub use pai_ipc::{log_relay, stalls};
 // The ring of light is a crate of its own; the voice runs its loop (`ring_link`) until `pai-light` does.
@@ -193,6 +194,8 @@ pub mod options;
 pub mod devices_tools;
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 pub(crate) mod peer_stop;
+#[cfg(unix)]
+mod phrases;
 #[cfg(target_os = "linux")]
 pub mod physical_privacy;
 #[cfg(unix)]

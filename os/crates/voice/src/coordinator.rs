@@ -2933,6 +2933,9 @@ fn run_source(
     // not only once a run has opened the microphones (#3697).
     if lifetime.continuous() {
         crate::say::Says::start(notices.recordings());
+        // A line typed on the lamp itself (`crate::typed_line`): bound with the say service,
+        // and taken only when the lamp is free, as any written turn is.
+        crate::typed_line::start();
     }
     // A skill typed in the app, handed over and told aloud as the voice's
     // own (#2813): a socket for pai-cloud, made
@@ -5577,6 +5580,11 @@ thread_local! {
     /// place of the environment's (`body/hand`).
     pub(super) static TEST_HAND_IN: std::cell::RefCell<Option<crate::search_pushed::HandIn>> =
         const { std::cell::RefCell::new(None) };
+    /// A loop test's own bus for what the voice tells, and the phrases its
+    /// second route marks.
+    pub(super) static TEST_PHRASES: std::cell::RefCell<
+        Option<(crate::bus_out::BusOut, std::sync::Arc<crate::phrases::Phrases>)>,
+    > = const { std::cell::RefCell::new(None) };
     /// The same for `pai-call`'s pauses (`call/verdict`) and the gate's
     /// stops (`gate/stop`).
     pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
@@ -6437,6 +6445,15 @@ fn conversation_with_gate_inner(
     if let Some(given) = TEST_HAND_IN.with(|slot| slot.borrow_mut().take()) {
         hand_in = Some(given);
     }
+    // When each marked phrase plays (`voice/phrase`), and when the last sound
+    // the speaker took ends, by its turn.
+    #[cfg_attr(not(test), expect(unused_mut))]
+    let mut phrases = crate::phrases::shared();
+    #[cfg(test)]
+    if let Some((bus, marked)) = TEST_PHRASES.with(|slot| slot.borrow_mut().take()) {
+        (bus_out, phrases) = (Some(bus), marked);
+    }
+    let mut sounding_until: Option<(u64, u64)> = None;
     // The voice's own timing, for the part that plans what the lamp shows
     // (docs/expression.md). Only if that is switched on.
     let mut expression_out = rig
@@ -10042,6 +10059,7 @@ fn conversation_with_gate_inner(
                         lamp_words_ended_us,
                         accepted.candidate.trigger_read_at_us,
                     );
+                    keep_rest_of_line(&phrases, reply.as_ref());
                     let heard_of_cut = heard_of_cut(
                         said_as_heard,
                         reply.as_ref(),
@@ -11137,6 +11155,16 @@ fn conversation_with_gate_inner(
                 && !sound_finished;
             if let Some(bus) = bus_out.as_mut() {
                 bus.reply_ended(turn, !played_whole, monotonic_us());
+                // A reply cut short is taken away before it comes here
+                // ([`crate::phrases::Phrases::tick`]); a gap in its sound is
+                // no cut.
+                let failed = matches!(current.cloud.outcome, Some(RequestOutcome::Failed { .. }));
+                let how = if failed || current.notice.fed_whole() == Some(false) {
+                    pai_msgs::PhrasesEnd::Cut
+                } else {
+                    pai_msgs::PhrasesEnd::Done
+                };
+                bus.phrases(phrases.ended(turn, how, monotonic_us()), monotonic_us());
             }
             holding_answer.settled(turn, played_whole, monotonic_us());
             care_still.settled(turn, played_whole, monotonic_us());
@@ -11359,6 +11387,46 @@ fn conversation_with_gate_inner(
             mic.tick(clock);
         }
         let taken = playback_mask.take_taken();
+        if let Some(piece) = taken.last() {
+            let (_, until_us) = crate::expression_out::sounds(
+                piece.frames,
+                piece.queued_frames,
+                piece.queue_observed_at_us,
+            );
+            sounding_until = Some((piece.turn, until_us));
+        }
+        if let Some(bus) = bus_out.as_mut() {
+            let exact = reply
+                .as_ref()
+                .filter(|current| current.notice.origin() == SpeechOrigin::ExactLine);
+            if let Some(current) = exact {
+                let turn = current.owner.turn();
+                if !phrases.has(turn)
+                    && let Some(marked) = current.say.as_ref().and_then(crate::say::Ticket::marked)
+                {
+                    phrases.line(turn, marked.of, marked.marks, marked.words);
+                }
+                if phrases.has(turn) {
+                    let (ends, put) = current.notice.laid();
+                    phrases.laid(turn, &ends, put);
+                }
+            }
+            // Held back for a person, what waits has no time to play at.
+            let playing = reply
+                .as_ref()
+                .filter(|current| current.playback.is_some() && !attending)
+                .and_then(|current| {
+                    let (_, until_us) =
+                        sounding_until.filter(|(turn, _)| *turn == current.owner.turn())?;
+                    let handed = match current.notice.origin() {
+                        SpeechOrigin::ExactLine => current.notice.handed(),
+                        _ => current.handed,
+                    };
+                    Some(crate::phrases::Playing { handed, until_us })
+                });
+            let turn = reply.as_ref().map(|current| current.owner.turn());
+            bus.phrases(phrases.tick(turn, playing, clock), clock);
+        }
         if let Some(out) = expression_out.as_mut() {
             // The first sound of an answer that has come and is not yet
             // playing: when its start will open, and the speaker's queue
@@ -11999,6 +12067,49 @@ fn conversation_with_gate_inner(
                     })?;
                 last_publish = monotonic_us();
                 back_owed_since = None;
+            }
+        }
+        // A line typed on the lamp itself (`crate::typed_line`, the PM's 15:14 on #12464): a
+        // person's line, started as a written turn marked typed when the lamp is free, as the
+        // give-way line below is. Muted or paused, refused at once; still not free after
+        // `WAIT_FREE`, refused as busy. Never over a person or the lamp's own words, but one
+        // `pai-call` judged a stop or a pause has already cut them (`crate::pause_in`).
+        if let Some(ask) = crate::typed_line::next() {
+            let muted =
+                paused || owner.snapshot(now())?.microphone_permission() != Permission::Allowed;
+            if muted {
+                ask.answer(crate::typed_line::Outcome::refused("muted"));
+            } else if reply.is_none()
+                && provider_queue.is_empty()
+                && speaker_pending.is_none()
+                && !admission.owns_stream()
+                && !submission_draining
+                && playback_mask.available(clock)
+                && snapshot.listening_ready(now())
+                && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
+            {
+                snapshot = commit_written_turn(
+                    owner,
+                    reply,
+                    &mut provider_queue,
+                    &ask.text,
+                    false,
+                    crate::typed_line::BASIS,
+                    provider_session,
+                    rig.playout_start_now(),
+                    trace,
+                    |state| rig.publish(state),
+                )?;
+                last_publish = monotonic_us();
+                let request = reply.as_ref().map_or(0, |current| current.owner.turn());
+                record(
+                    trace,
+                    json!({"kind":"typed_line_taken","turn":request,"at_us":monotonic_us()}),
+                )?;
+                let line = ask.line.clone();
+                ask.answer(crate::typed_line::Outcome::taken(line, request));
+            } else {
+                crate::typed_line::put_back(ask);
             }
         }
         // The owner's Update now (#7517): once a round, to someone near, the
@@ -14663,7 +14774,7 @@ fn play_stream(
             )?;
             return Ok(None);
         }
-        crate::say::Admitted::Opened { by, ticket, feed } => (by, ticket, feed),
+        crate::say::Admitted::Opened { by, ticket, feed } => (by, *ticket, feed),
     };
     record(
         trace,
@@ -16399,6 +16510,7 @@ fn commit_written_turn(
         quoted: false,
         // A task's news, its short line or the whole (#10162).
         news: basis == crate::task_news::BASIS,
+        typed: basis == crate::typed_line::BASIS,
     });
     let current = Reply {
         owner: turn,
@@ -16468,7 +16580,29 @@ fn hear_the_call(
 fn heard_of(current: &Reply) -> crate::said_as_heard::HeardOfCut {
     crate::said_as_heard::HeardOfCut {
         request: current.owner.turn(),
-        samples: current.handed,
+        samples: match current.notice.origin() {
+            SpeechOrigin::ExactLine => current.notice.handed(),
+            _ => current.handed,
+        },
+    }
+}
+
+/// What was not said whole of the mind's own line `reply`, as a newer line
+/// cuts it, kept for that line: with no words, it says the rest (#11514).
+fn keep_rest_of_line(phrases: &crate::phrases::Phrases, reply: Option<&Reply>) {
+    let Some(current) = reply.filter(|reply| reply.notice.origin() == SpeechOrigin::ExactLine)
+    else {
+        return;
+    };
+    let words = current
+        .say
+        .as_ref()
+        .and_then(crate::say::Ticket::minds_words);
+    if let Some(words) = words {
+        let (ends, put) = current.notice.laid();
+        let handed = current.notice.handed();
+        let rest = crate::phrases::rest_of_line(&words, &ends, put, handed);
+        phrases.line_cut(current.owner.turn(), rest);
     }
 }
 
@@ -22396,6 +22530,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         }]);
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());

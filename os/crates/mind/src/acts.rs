@@ -41,6 +41,20 @@ pub const SAY_START_WITHIN_US: u64 = 3_000_000;
 /// answer asked while people talked on ran out unsaid (the main test lamp, 23 Dec, 16:36). Still
 /// within its claim ([`CLAIM_US`]).
 pub const ANSWER_START_WITHIN_US: u64 = 8_000_000;
+/// The rest of what the lamp says of its own, asked while its first words still play: with 3 s it ran out whenever they
+/// lasted longer (24 Dec, #12464).
+pub const REST_START_WITHIN_US: u64 = ANSWER_START_WITHIN_US;
+/// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2` (`Mind::say`).
+pub(crate) fn start_within_us(call_id: &str, answers: bool) -> u64 {
+    if answers {
+        ANSWER_START_WITHIN_US
+    } else if call_id.ends_with("-s1") {
+        SAY_START_WITHIN_US
+    } else {
+        REST_START_WITHIN_US
+    }
+}
+
 /// How long an actor has to take or refuse an ask.
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
 /// How long a claim holds: the act starts within it, or not at all.
@@ -69,13 +83,17 @@ pub fn goes_on(name: &str) -> bool {
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is a motion under way ([`goes_on`]). A second call could
-/// only say the same move again ("Like this!", then "I'm wiggling!").
+/// only say the same move again ("Like this!", then "I'm wiggling!"). Never when the actor gave
+/// something to be worded (`next`: a skill's note, the answer the person asked for).
 pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
     !results.is_empty()
         && calls.len() == results.len()
         && calls.iter().zip(results).all(|(call, result)| {
-            all_did(std::slice::from_ref(result))
-                || (goes_on(&call.name) && result["ok"] == true && result["state"] == "started")
+            result["next"].is_null()
+                && (all_did(std::slice::from_ref(result))
+                    || (goes_on(&call.name)
+                        && result["ok"] == true
+                        && result["state"] == "started"))
         })
 }
 
@@ -87,6 +105,15 @@ pub const POSES: &[&str] = &["normal", "lower", "sit"];
 
 /// The moves the model may name: the contract's, which every body plays by name (`pai-body`).
 pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
+
+/// The moves the model is told of: all but `perk_up`. From where a standing lamp's head rests its bounds leave it no
+/// room, so it was made in 3 of 11 asks (the PM's 05:42 on #12464, 24 Dec). Named all the same, it is asked. Back on
+/// the list once the body can make it.
+pub fn offered() -> Vec<&'static str> {
+    let mut moves = MOVES.to_vec();
+    moves.retain(|name| *name != "perk_up");
+    moves
+}
 
 /// One bus service: its name and type stem, and whether it is private.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,6 +156,10 @@ pub trait Actors: Send + Sync + 'static {
     fn skills(&self) -> Value {
         Value::Null
     }
+    /// The running apps, whose tools the model may call: none by default.
+    fn apps(&self) -> Option<&dyn crate::app_tools::Apps> {
+        None
+    }
     /// Words said through the voice (`voice/say`), caused by `cause` (the decision's id): the
     /// goal's id once the voice has taken them, within `within` (the ask's own deadline: past it
     /// the voice never starts them). `answers`: they answer a person's line, so the conversation
@@ -138,11 +169,15 @@ pub trait Actors: Send + Sync + 'static {
         _call_id: &str,
         _cause: &str,
         _text: &str,
+        _marks: &[pai_msgs::WordMark],
         _answers: bool,
         _within: Duration,
     ) -> Result<String, String> {
         Err("not_there".to_owned())
     }
+    /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
+    /// says how it went on `robot/outcome`.
+    fn request(&self, _request: &pai_msgs::ActRequest) {}
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`): on
@@ -242,7 +277,7 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
              make the one they name or the nearest to it: \"do a happy wiggle\" is happy_wiggle, \
              \"do a curious move\" is curious, \"look at me\" is look_at_face. On your own, make \
              one when it fits what was said: a nod for yes, a headshake for no.",
-            json!({"type": "object", "properties": {"move": {"type": "string", "enum": MOVES}},
+            json!({"type": "object", "properties": {"move": {"type": "string", "enum": offered()}},
                    "required": ["move"]}),
         ),
         function(
@@ -354,7 +389,7 @@ fn told(reply: Result<Value, String>) -> Value {
                 .or(body["ok"].as_bool())
                 .unwrap_or(false);
             let mut told = json!({"ok": taken});
-            for field in ["why", "error", "result", "say", "message"] {
+            for field in ["why", "error", "result", "say", "message", "next"] {
                 if !body[field].is_null() {
                     told[field] = body[field].clone();
                 }
@@ -451,10 +486,17 @@ pub struct BusActors {
     /// The voice's say action, kept between asks.
     voice: Mutex<Option<pai_bus::action::Client>>,
     clients: Mutex<HashMap<&'static str, Client>>,
+    /// The journal's own `memory/remember` client: a slow save never holds up the next line's
+    /// asks, which share `clients` (hear-m2 on #12756).
+    journal: Mutex<Option<Client>>,
+    /// `act/request`, kept from the first marked move on.
+    requests: Mutex<Option<pai_bus::Publisher>>,
     /// The actors' outcomes, as `robot/outcome` brings them.
     outcomes: Arc<crate::outcomes::Kept>,
     /// `pai-skills`' folder, read for each line: named at the mind's start alone.
     skills: PathBuf,
+    /// The running apps, through pai-control.
+    apps: crate::app_tools::BusApps,
 }
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
@@ -483,12 +525,34 @@ impl BusActors {
         Self::with_outcomes(bus, outcomes)
     }
 
+    fn send_request(&self, request: &pai_msgs::ActRequest) -> std::io::Result<()> {
+        request.check().map_err(std::io::Error::other)?;
+        let mut held = self
+            .requests
+            .lock()
+            .map_err(|_| std::io::Error::other("busy"))?;
+        let publisher = match held.as_mut() {
+            Some(publisher) => publisher,
+            None => held.insert(self.bus.publisher_declared(
+                pai_msgs::ActRequest::TOPIC,
+                &pai_msgs::ActRequest::declaration(),
+                crate::bus_door::SOURCE,
+            )?),
+        };
+        publisher
+            .publish_json(pai_bus::monotonic_us(), request)
+            .map(drop)
+    }
+
     /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them.
     pub fn with_outcomes(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
         Self {
+            apps: crate::app_tools::BusApps::new(bus.clone()),
             bus,
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
+            journal: Mutex::new(None),
+            requests: Mutex::new(None),
             outcomes,
             skills: SKILLS_FOLDER.into(),
         }
@@ -547,6 +611,12 @@ fn code(error: &io::Error) -> String {
 }
 
 impl Actors for BusActors {
+    fn request(&self, request: &pai_msgs::ActRequest) {
+        if let Err(error) = self.send_request(request) {
+            eprintln!("pai-mind: act/request {}: not sent: {error}", request.id);
+        }
+    }
+
     fn ask(&self, service: Service, call_id: &str, body: &Value) -> Result<Value, String> {
         let mut clients = self.clients.lock().map_err(|_| "busy".to_owned())?;
         if !clients.contains_key(service.name) {
@@ -560,7 +630,16 @@ impl Actors for BusActors {
     }
 
     fn journal(&self, call_id: &str, body: &Value) -> Result<(), String> {
-        self.ask(MEMORY_REMEMBER, call_id, body).map(drop)
+        let mut journal = self.journal.lock().map_err(|_| "busy".to_owned())?;
+        if journal.is_none() {
+            *journal = Some(self.client(MEMORY_REMEMBER).map_err(|error| code(&error))?);
+        }
+        journal
+            .as_mut()
+            .ok_or("busy")?
+            .call(call_id, body, ASK_LIMIT)
+            .map(drop)
+            .map_err(|error| code(&error))
     }
 
     /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
@@ -571,6 +650,7 @@ impl Actors for BusActors {
         call_id: &str,
         cause: &str,
         text: &str,
+        marks: &[pai_msgs::WordMark],
         answers: bool,
         within: Duration,
     ) -> Result<String, String> {
@@ -589,11 +669,7 @@ impl Actors for BusActors {
         // Begun soon or not at all: words for a moment that has passed read as a machine's.
         // On the voice's own host clock, which the voice judges it by, whatever clock the mind
         // runs on.
-        let start_within_us = if answers {
-            ANSWER_START_WITHIN_US
-        } else {
-            SAY_START_WITHIN_US
-        };
+        let start_within_us = start_within_us(call_id, answers);
         let start_before_us = pai_bus::monotonic_us().saturating_add(start_within_us);
         // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
         // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
@@ -605,9 +681,12 @@ impl Actors for BusActors {
             clock_id,
             until_us: now.saturating_add(CLAIM_US),
         };
-        let asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
+        let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": answers,
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
+        if !marks.is_empty() {
+            asked["marks"] = json!(marks);
+        }
         match client.goal(call_id, &asked, within) {
             Ok(Ok(goal)) => Ok(goal),
             Ok(Err(why)) => Err(if named(&why) {
@@ -648,6 +727,10 @@ impl Actors for BusActors {
 
     fn skills(&self) -> Value {
         skills_file(&self.skills).unwrap_or(Value::Null)
+    }
+
+    fn apps(&self) -> Option<&dyn crate::app_tools::Apps> {
+        Some(&self.apps)
     }
 }
 

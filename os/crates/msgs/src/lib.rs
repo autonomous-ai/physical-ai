@@ -85,6 +85,8 @@ pub mod doctor;
 pub use body_sound::*;
 mod lamp_did;
 pub use lamp_did::*;
+mod acting;
+pub use acting::Acting;
 // Brain v3's contract (`docs/brain-v3-contract.md`): its topics, the
 // world view's additions and its asks. Nothing publishes them yet.
 mod brain_v3;
@@ -97,6 +99,8 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
+mod brain_act;
+pub use brain_act::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -219,6 +223,8 @@ mod onboarding;
 pub use onboarding::*;
 mod online;
 pub use online::*;
+mod phrase;
+pub use phrase::*;
 mod arrival;
 pub use arrival::*;
 mod attachments;
@@ -291,6 +297,9 @@ pub use speaker_state::*;
 mod world;
 pub use world::*;
 
+/// `camera/glimpse`: the camera's newest picture, small, for the stream,
+/// the eyes' private service with `pai-thought` its one caller.
+pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).

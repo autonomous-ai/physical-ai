@@ -25,13 +25,14 @@
 use pai_bus::{Bus, Subscriber};
 use pai_local_time::{LocalTime, civil};
 use pai_msgs::memory_page::{self, Answer, Page};
+use pai_msgs::routines;
 use pai_msgs::{ActionKind, ThoughtStep};
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -48,6 +49,12 @@ pub const MOST_NOTES_A_STEP: usize = 8;
 pub const MOST_DAY_BYTES: u64 = 256 * 1024;
 /// A person's page is not grown past this many bytes.
 pub const MOST_PERSON_BYTES: u64 = 64 * 1024;
+/// `pai-learn`'s list's page (contract 0.100), beside the place's and the lamp's own.
+pub const LEARNED_FILE: &str = "learned.md";
+/// The most entries the `learned` page keeps, as `pai-learn`'s engine gives at most.
+pub const MOST_LEARNED_ENTRIES: usize = 40;
+/// The most characters of one entry of the `learned` page.
+pub const MOST_LEARNED_ENTRY_CHARS: usize = 200;
 /// The bus name the watcher reads under.
 const NAME: &str = "memory";
 /// How long the watcher waits for a step before it looks at its stop.
@@ -70,6 +77,14 @@ pub struct Pages {
     /// at each note so that the name is never written on a page
     /// ([`Self::without_name`]).
     owner_file: Option<PathBuf>,
+    /// Held while a person's page is written: a note appended in place ([`Self::note_about`],
+    /// the steps' thread) and the routines written whole by a rename ([`Self::set_routines`], the
+    /// services' thread) never cross, so no note goes to a page about to be replaced (Reviewers 1
+    /// and 4 on #12584). A forget of a person or of everyone takes it too, so a page read before
+    /// it is never renamed back after it.
+    people: std::sync::Mutex<u64>,
+    /// The `learned` list's mark ([`Self::list_mark`]).
+    mark: AtomicU64,
 }
 
 impl Pages {
@@ -97,6 +112,8 @@ impl Pages {
             keep_days: keep_days.max(1),
             pruned: AtomicI64::new(i64::MIN),
             owner_file: None,
+            people: std::sync::Mutex::new(forgets_from()),
+            mark: AtomicU64::new(now_unix_ms().saturating_mul(1_000)),
         })
     }
 
@@ -198,6 +215,10 @@ impl Pages {
         if !memory_page::person_id(who) || at_unix_ms < CLOCK_SET_UNIX_MS {
             return Ok(false);
         }
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let file = self.root.join("people").join(format!("{who}.md"));
         let new = match fs::symlink_metadata(&file) {
             Ok(metadata) if !metadata.is_file() => {
@@ -227,6 +248,105 @@ impl Pages {
         Ok(true)
     }
 
+    /// A person's routines, written whole as their page's [`routines::HEADING`] section (the
+    /// night's tidy, "Routines", the PM's 11:16 on #12464): each in the one form, a name taken out
+    /// as from a note, at most [`routines::MOST`]. The section sits under the page's title, so the
+    /// notes that follow are never inside it; no routines remove it. False when nothing was
+    /// written: no fit person, or a page that would pass [`MOST_PERSON_BYTES`]. A routine is a
+    /// fact the stream reads; nothing here decides an act.
+    pub fn set_routines(&self, who: &str, list: &[routines::Routine]) -> io::Result<bool> {
+        Ok(self.set_routines_since(who, list, None)?.unwrap_or(false))
+    }
+
+    /// The forgets counted so far ([`Self::tidy_read`]).
+    pub fn forgets(&self) -> u64 {
+        *self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// [`Self::set_routines`] for the night's tidy, which read the pages when the forgets were at
+    /// `forgets` ([`Self::tidy_read`]): `None`, and nothing written, when anything was forgotten
+    /// since, so routines drawn from pages a person had forgotten never come back (Reviewer 1 on
+    /// #12638).
+    pub fn set_routines_unless_forgotten(
+        &self,
+        who: &str,
+        list: &[routines::Routine],
+        forgets: u64,
+    ) -> io::Result<Option<bool>> {
+        self.set_routines_since(who, list, Some(forgets))
+    }
+
+    fn set_routines_since(
+        &self,
+        who: &str,
+        list: &[routines::Routine],
+        forgets: Option<u64>,
+    ) -> io::Result<Option<bool>> {
+        if !memory_page::person_id(who) {
+            return Ok(Some(false));
+        }
+        // From the read to the rename, nothing else writes a person's page.
+        let people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if forgets.is_some_and(|forgets| forgets != *people) {
+            return Ok(None);
+        }
+        let file = self.root.join("people").join(format!("{who}.md"));
+        let old = match fs::symlink_metadata(&file) {
+            Ok(metadata) if !metadata.is_file() => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "a person's page is not a regular file",
+                ));
+            }
+            Ok(_) => {
+                let mut text = String::new();
+                OpenOptions::new()
+                    .read(true)
+                    .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+                    .open(&file)?
+                    .read_to_string(&mut text)?;
+                text
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => format!("# {who}\n\n"),
+            Err(error) => return Err(error),
+        };
+        let section: Vec<String> = list
+            .iter()
+            .filter_map(|routine| {
+                let what = one_line(&self.without_name(&routine.what))?;
+                let named = routines::Routine {
+                    what,
+                    ..routine.clone()
+                };
+                // Written only as the form reads back: what the name left must still be one.
+                routines::Routine::parse(&named.to_string()).map(|_| named.to_string())
+            })
+            .take(routines::MOST)
+            .collect();
+        let new = with_routines(&old, &section);
+        if new.len() as u64 > MOST_PERSON_BYTES {
+            return Ok(Some(false));
+        }
+        let partial = self.root.join("people").join(format!(".{who}.md.new"));
+        let _ = fs::remove_file(&partial);
+        let mut out = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(&partial)?;
+        out.write_all(new.as_bytes())?;
+        out.sync_data()?;
+        fs::rename(&partial, &file)?;
+        Ok(Some(true))
+    }
+
     /// The answer to `page`, at `now_unix_ms`.
     pub fn answer(&self, page: &Page, now_unix_ms: u64) -> io::Result<Answer> {
         let today = self.local.day(now_unix_ms);
@@ -245,6 +365,7 @@ impl Pages {
             },
             Page::Place => (None, Some(self.root.join("place.md"))),
             Page::Myself => (None, Some(self.root.join("self.md"))),
+            Page::Learned => (None, Some(self.root.join(LEARNED_FILE))),
             Page::Person(who) => {
                 if !memory_page::person_id(who) {
                     return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
@@ -263,6 +384,41 @@ impl Pages {
             page: page.name().to_owned(),
             day: day.filter(|_| !text.is_empty()),
             text: memory_page::newest(&text),
+        })
+    }
+
+    /// The night's tidy's read ([`routines::Read`]): `who`'s page and the pages of the last
+    /// `days` days up to the day of `now_unix_ms` that have one, oldest first, each its newest
+    /// whole lines within the read's bounds.
+    pub fn tidy_read(&self, who: &str, days: u8, now_unix_ms: u64) -> io::Result<routines::Pages> {
+        if !memory_page::person_id(who) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
+        }
+        // Read under the people lock, beside the forgets so far: the tidy's write hands them
+        // back, and is refused if anything was forgotten in between.
+        let people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let forgets = *people;
+        let person = read_page(&self.root.join("people").join(format!("{who}.md")))?;
+        let today = self.local.day(now_unix_ms);
+        let mut pages = Vec::new();
+        for back in (0..i64::from(days)).rev() {
+            let day = day_name(today - back);
+            let text = read_page(&self.day_file(&day))?;
+            if !text.trim().is_empty() {
+                pages.push(routines::DayPage {
+                    day,
+                    text: memory_page::newest_within(&text, routines::READ_DAY_BYTES),
+                });
+            }
+        }
+        drop(people);
+        Ok(routines::Pages {
+            person: memory_page::newest_within(&person, routines::READ_PERSON_BYTES),
+            days: pages,
+            forgets,
         })
     }
 
@@ -314,10 +470,17 @@ impl Pages {
         Ok(true)
     }
 
-    /// A forget of everything kept under one person: their page, and every
-    /// day's page, since a day's page can't yet be told apart by person (no
-    /// tidy strips one person's lines).
+    /// A forget of everything kept under one person: their page, every
+    /// day's page and the `learned` list, since neither a day's page nor the
+    /// list can yet be told apart by person (no tidy strips one person's
+    /// lines).
     pub fn forget_person(&self, who: &str) -> io::Result<()> {
+        let mut people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Counted first: a tidy that read before it writes nothing after ([`Self::tidy_read`]).
+        *people = people.wrapping_add(1);
         if memory_page::person_id(who) {
             match fs::remove_file(self.root.join("people").join(format!("{who}.md"))) {
                 Ok(()) => {}
@@ -325,11 +488,85 @@ impl Pages {
                 Err(error) => return Err(error),
             }
         }
+        self.forget_list()?;
         remove_files(&self.root.join("days"))
+    }
+
+    /// The list's mark: another after each forget that removed something,
+    /// and after a start. `pai-learn` takes it before it reads the talk, and
+    /// its list is kept only while it still stands, so a list made from what
+    /// was since forgotten is never kept.
+    pub fn list_mark(&self) -> u64 {
+        self.mark.load(Ordering::Relaxed)
+    }
+
+    /// Remove the `learned` list, since it can't be told which entry came
+    /// from what was forgotten, and move its mark on: `pai-learn` makes it
+    /// again from the talk that's left.
+    pub fn forget_list(&self) -> io::Result<()> {
+        self.mark.fetch_add(1, Ordering::Relaxed);
+        match fs::remove_file(self.root.join(LEARNED_FILE)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    /// `pai-learn`'s list (contract 0.100) as the whole `learned` page, in
+    /// place of the one before: a heading, then `- entry` a line, each one
+    /// line, at most
+    /// [`MOST_LEARNED_ENTRIES`] and [`MOST_LEARNED_ENTRY_CHARS`] characters
+    /// each, empty ones dropped. Written to a new file and renamed over the
+    /// old, so a reader sees the old list or the new one whole. No entry
+    /// removes the page. Alone of the pages it holds the owner's own name
+    /// (the PM's 02:14 on #12464, 24 Dec): it is where a wrong name is
+    /// corrected. The number of entries kept.
+    pub fn learned(&self, list: &[String]) -> io::Result<usize> {
+        let entries: Vec<String> = list
+            .iter()
+            .filter_map(|entry| one_line(entry))
+            .map(|entry| entry.chars().take(MOST_LEARNED_ENTRY_CHARS).collect())
+            .take(MOST_LEARNED_ENTRIES)
+            .collect();
+        let file = self.root.join(LEARNED_FILE);
+        if entries.is_empty() {
+            return match fs::remove_file(&file) {
+                Ok(()) => Ok(0),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(0),
+                Err(error) => Err(error),
+            };
+        }
+        let mut page = "# What the lamp has learned\n\n".to_owned();
+        for entry in &entries {
+            page.push_str(&format!("- {entry}\n"));
+        }
+        let new = self.root.join(format!(".{LEARNED_FILE}.new"));
+        match fs::remove_file(&new) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let mut out = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(&new)?;
+        out.write_all(page.as_bytes())?;
+        out.sync_data()?;
+        fs::rename(&new, &file)?;
+        Ok(entries.len())
     }
 
     /// Remove every page: a forget of everything the lamp remembers.
     pub fn forget_all(&self) -> io::Result<()> {
+        // A person's page being rewritten ([`Self::set_routines`]) is never put back over the
+        // forget with the notes it read (Reviewer 1 on #12584).
+        let mut people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *people = people.wrapping_add(1);
+        self.forget_list()?;
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;
         for file in ["place.md", "self.md"] {
@@ -442,6 +679,57 @@ fn read_page(file: &Path) -> io::Result<String> {
 /// `text` as one line: whitespace runs, line breaks included, become one
 /// space; control and direction characters go; at most [`MOST_NOTE_CHARS`]
 /// characters. None if nothing is left.
+/// `page` with its [`routines::HEADING`] section (the heading and the routine lines right under
+/// it) replaced by `lines` (none: the section goes), placed right under the page's title line, and
+/// every other line kept in its order.
+pub fn with_routines(page: &str, lines: &[String]) -> String {
+    let mut kept = Vec::new();
+    let mut inside = false;
+    for line in page.lines() {
+        if line.trim_end() == routines::HEADING {
+            inside = true;
+            continue;
+        }
+        // The section is its heading and the routine lines right under it: the first other line,
+        // a note, a blank or a heading, ends it, so no note is ever taken for part of it.
+        if inside && routines::Routine::parse(line).is_none() {
+            inside = false;
+        }
+        if !inside {
+            kept.push(line);
+        }
+    }
+    // The old section's blank line after it, if any, went with it; one blank line is kept.
+    let (title, rest) = match kept.split_first() {
+        Some((first, rest)) if first.starts_with("# ") => (Some(*first), rest),
+        _ => (None, &kept[..]),
+    };
+    let rest: Vec<&str> = rest
+        .iter()
+        .copied()
+        .skip_while(|line| line.trim().is_empty())
+        .collect();
+    let mut out = String::new();
+    if let Some(title) = title {
+        out.push_str(title);
+        out.push_str("\n\n");
+    }
+    if !lines.is_empty() {
+        out.push_str(routines::HEADING);
+        out.push('\n');
+        for line in lines {
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.push('\n');
+    }
+    for line in rest {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
 pub fn one_line(text: &str) -> Option<String> {
     let mut out = String::new();
     for word in text
@@ -516,6 +804,14 @@ pub fn notes_about(step: &ThoughtStep) -> Vec<(Option<String>, String)> {
 
 /// The wall clock, in milliseconds since 1970: the pages' days are the
 /// lamp's own, never a scene's.
+/// Where the forgets are counted from in this process: its start, so a count read before a
+/// restart never matches one after it.
+fn forgets_from() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos() as u64)
+}
+
 pub fn now_unix_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

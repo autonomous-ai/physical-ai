@@ -145,6 +145,24 @@ impl Varier {
 mod tests {
     use super::*;
 
+    /// v1's moves played only by name (`clips::V1_ONLY`, piece Q) play as the
+    /// energy level plays them, never a variant: `cog`'s variant test holds
+    /// `clips::ALL`'s alone, and these need none.
+    #[test]
+    fn v1_only_moves_are_never_varied() {
+        let mut varier = Varier::new(7);
+        for clip in clips::V1_ONLY {
+            for level in 1..=5 {
+                let played = crate::energy::livelier(clip, level);
+                for _ in 0..4 {
+                    let (asked, variant) = varier.asked(clip, played);
+                    assert!(std::ptr::eq(asked, played), "{} {level}", clip.name);
+                    assert_eq!(variant, 0);
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_move_is_first_as_recorded_and_never_twice_the_same_in_a_row() {
         for seed in 0..50 {

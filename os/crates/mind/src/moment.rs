@@ -20,12 +20,14 @@
 //!   it). The choice runs the skill itself only on this answer, so the lamp never says one thing
 //!   twice. A person's line coming in the meantime stops the rest.
 use crate::clauses::Clauses;
+use crate::marks::{self, Marked};
 use crate::model::{Ask, Piece};
 use crate::{Decision, Mind, new_id, prompt};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
 use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -81,6 +83,8 @@ pub mod quiet {
     pub const ALREADY_SAID: &str = "already_said";
     /// The person is on a call (`world/doing`): the lamp's own words wait.
     pub const ON_A_CALL: &str = "on_a_call";
+    /// The talker thought better of it, and says nothing.
+    pub const UNSAID: &str = "unsaid";
 }
 
 /// How the lamp words what it has to say at a moment.
@@ -160,11 +164,47 @@ pub struct Talk {
     pub id: String,
     pub what: String,
     pub answers: Option<Answers>,
+    /// What the stream thought would go with it, as the talker is told it ([`with_it`]).
+    pub with: String,
+}
+
+/// The package the stream hands over with a `talk` (contract 0.97): how it feels, and the moves and
+/// the light it had in mind, written as the marks the talker would use. What isn't one word, or no
+/// mark takes, is left out.
+pub fn with_it(args: &BTreeMap<String, Value>) -> String {
+    use pai_msgs::MindTalk;
+    let word = |value: &Value| {
+        let word = value.as_str()?.trim();
+        let plain = word.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+        (!word.is_empty() && word.len() <= 24 && plain).then(|| word.to_owned())
+    };
+    let mut text = String::new();
+    if let Some(feeling) = args.get(MindTalk::FEELING).and_then(word) {
+        text.push_str(&format!("\nHow you feel saying it: {feeling}."));
+    }
+    let moves = args.get(MindTalk::MOVES).and_then(Value::as_array);
+    let named: Vec<String> = moves
+        .into_iter()
+        .flatten()
+        .chain(args.get(MindTalk::LIGHT))
+        .filter_map(word)
+        .map(|name| format!("[{name}]"))
+        .filter(|mark| !marks::split(mark).1.is_empty())
+        .collect();
+    if !named.is_empty() {
+        text.push_str(&format!(
+            "\nWhat you thought would go with it: {}. Use it at the phrase it fits, or another, or \
+none.",
+            named.join(" ")
+        ));
+    }
+    text
 }
 
 /// The model's ask for a `talk`: what to say, and the person's words when it answers them.
 pub fn talk_ask(talk: &Talk) -> String {
     let mut text = format!("{TALK_ASK} {}", talk.what.trim());
+    text.push_str(&talk.with);
     match &talk.answers {
         Some(answers) if !answers.words.trim().is_empty() => {
             text.push_str("\nIt answers what the person just said to you: \"");
@@ -172,7 +212,8 @@ pub fn talk_ask(talk: &Talk) -> String {
             text.push('"');
         }
         Some(_) => text.push_str("\nIt answers what the person just said to you."),
-        None => {}
+        // Its own remark, thought better of: a person keeps many of theirs.
+        None => text.push_str("\nIf it is better left unsaid now, write only [quiet]."),
     }
     text
 }
@@ -184,10 +225,64 @@ impl Mind {
         Talk {
             id: talk.id.clone(),
             what: talk.what.clone(),
+            with: with_it(&talk.args),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
             }),
+        }
+    }
+}
+
+/// How a line the talker heard by `mind/hear` came out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LineEnd {
+    /// The talker is at it, and has said nothing yet.
+    Answering,
+    /// It said something, did something, or meant to say nothing (a stop, a newer line).
+    Answered,
+    /// Its model failed or came back empty, or the line reached it with no words: the person got
+    /// no answer.
+    Silent,
+}
+
+/// Kept from a talk's deadline to word it in, when it waits to see whether the talker answers.
+/// `pai-act` gives a talk 3 s in all (`TALK_WITHIN_MS`), so the wait is 1 s at most.
+const TO_WORD_IT: Duration = Duration::from_secs(2);
+
+impl Mind {
+    /// `line` came out as `end`, or began.
+    pub(crate) fn line_is(&self, line: &str, end: LineEnd) {
+        if let Ok(mut ends) = self.line_ends.lock() {
+            ends.retain(|(id, _)| id != line);
+            ends.push_back((line.to_owned(), end));
+            while ends.len() > crate::LINES_KEPT {
+                ends.pop_front();
+            }
+        }
+        self.line_ended.notify_waiters();
+    }
+
+    /// Whether the talker has `line`: heard it and answered it, or is still at it when a talk due
+    /// by `by` can wait no longer. A line it never heard, or was left silent on, it has not.
+    async fn has_line(&self, line: &str, by: Instant) -> bool {
+        let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
+        loop {
+            // Listening before it looks, so no change between the two is missed.
+            let changed = self.line_ended.notified();
+            let end = self.line_ends.lock().ok().and_then(|ends| {
+                let mut ends = ends.iter();
+                ends.find(|(id, _)| id == line).map(|(_, end)| *end)
+            });
+            match end {
+                None | Some(LineEnd::Silent) => return false,
+                Some(LineEnd::Answered) => return true,
+                Some(LineEnd::Answering) => {}
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            if tokio::time::timeout(left, changed).await.is_err() {
+                return true;
+            }
         }
     }
 }
@@ -304,14 +399,16 @@ impl Mind {
                 .await;
         }
         let words = recall_words(&taken);
-        let (world, time, own, briefed, recalled) = tokio::join!(
+        let (world, time, own, briefed, recalled, learned) = tokio::join!(
             self.world(),
             self.time(),
             self.last_lines(None),
             self.briefed(&taken),
-            self.recall(&id, &words)
+            self.recall(&id, &words),
+            self.learned()
         );
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own));
         let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
         let wording = Wording {
@@ -372,11 +469,11 @@ impl Mind {
         // Said once by its id, and a line the talker heard by `mind/hear` was answered there: the
         // stream's talk answering it again would be a second answer to one line (one voice,
         // Quiet 2 on #12464). Both are answered taken, so the choice never asks again, and nothing
-        // is said.
-        let answered = talk
-            .answers
-            .as_ref()
-            .is_some_and(|answers| self.line_words(&answers.line).is_some());
+        // is said. A line it heard and was left silent on is still to be answered, by this talk.
+        let answered = match &talk.answers {
+            Some(answers) => self.has_line(&answers.line, by).await,
+            None => false,
+        };
         if answered || self.said_before(&talk.id) {
             let again = Taken {
                 taken: vec![talk.id.clone()],
@@ -391,14 +488,16 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
-        let (world, time, own, aware, recalled) = tokio::join!(
+        let (world, time, own, aware, recalled, learned) = tokio::join!(
             self.world(),
             self.time(),
             self.last_lines(talk.answers.as_ref().map(|answers| answers.line.as_str())),
             self.aware(),
-            self.recall(&id, &talk.what)
+            self.recall(&id, &talk.what),
+            self.learned()
         );
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
+        system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own));
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
@@ -442,27 +541,41 @@ impl Mind {
         };
         let mut pieces = self.model.ask(Ask::line(&system, &ask, Vec::new()));
         let mut clauses = Clauses::default();
-        // The first words: one clause, before the deadline. Any more the same piece completed are
-        // kept for after it.
+        // The first words: one clause, before the deadline, with the marks before it. Any more the
+        // same piece completed are kept for after it. Only marks, and no words: its choice too.
+        let mut first = String::new();
+        let mut directions = marks::Marks::default();
         let first =
             tokio::time::timeout(deadline.saturating_duration_since(Instant::now()), async {
                 loop {
                     match pieces.recv().await {
                         Some(Piece::Text(text)) => {
-                            let mut ready = clauses.push(&text);
-                            if !ready.is_empty() {
-                                let first = ready.remove(0);
-                                return Ok((first, ready));
+                            let mut ready = clauses.push(&directions.cleaned(&text)).into_iter();
+                            while let Some(clause) = ready.next() {
+                                first.push_str(&clause);
+                                first.push(' ');
+                                if !marks::split(&first).0.is_empty() {
+                                    return Ok((first, ready.collect()));
+                                }
                             }
                         }
                         Some(Piece::Calls(_)) => {}
                         Some(Piece::Done) => {
-                            return clauses
-                                .finish()
-                                .map(|first| (first, Vec::new()))
-                                .ok_or(quiet::MODEL);
+                            for clause in clauses.push(&directions.cleaned_end()) {
+                                first.push_str(&clause);
+                                first.push(' ');
+                            }
+                            first.push_str(&clauses.finish().unwrap_or_default());
+                            let (words, marked) = marks::split(&first);
+                            return if words.is_empty() && marked.is_empty() {
+                                Err(quiet::MODEL)
+                            } else {
+                                Ok((first, Vec::new()))
+                            };
                         }
-                        Some(Piece::Failed(_)) | None => return Err(quiet::MODEL),
+                        Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {
+                            return Err(quiet::MODEL);
+                        }
                     }
                 }
             })
@@ -502,8 +615,23 @@ impl Mind {
                 .quiet(reply, again, decide(false, Some(quiet::ALREADY_SAID)))
                 .await;
         }
+        let mut acts = Vec::new();
+        let (words, marked) = marks::split(&first);
+        // It thought better of it: taken, so the stream isn't asked for it again, and what it
+        // marked without words goes at once.
+        let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
+        if words.is_empty() || unsaid {
+            self.ask_marked_say(id, 1, &marked, false, &mut acts);
+            let kept = Taken {
+                taken: ids.iter().cloned().chain(before).collect(),
+                said: false,
+            };
+            let mut decision = decide(false, Some(quiet::UNSAID));
+            decision.acts = acts;
+            return self.quiet(reply, kept, decision).await;
+        }
         let within = by.saturating_duration_since(Instant::now());
-        let said = self.say(id, 1, first, answers, within).await;
+        let said = self.say(id, 1, words, &marked, answers, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
         // (Reviewer 4's P3 on #12215). Refused, or taken late and stopped: let go.
@@ -527,24 +655,31 @@ impl Mind {
             said: true,
         });
         self.spoken.said(id);
+        self.ask_marked_say(id, 1, &marked, true, &mut acts);
         // The rest, said once the model has written it, unless a person has begun a line.
         loop {
             match pieces.recv().await {
-                Some(Piece::Text(text)) => rest.extend(clauses.push(&text)),
+                Some(Piece::Text(text)) => rest.extend(clauses.push(&directions.cleaned(&text))),
                 Some(Piece::Done) => {
+                    rest.extend(clauses.push(&directions.cleaned_end()));
                     rest.extend(clauses.finish());
                     break;
                 }
                 Some(Piece::Calls(_)) => {}
-                Some(Piece::Failed(_)) | None => break,
+                Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => break,
             }
         }
-        if !rest.is_empty() && current() {
-            let _ = self
-                .say(id, 2, rest.join(" "), answers, Duration::from_secs(3))
-                .await;
+        let (words, marked) = marks::split(&rest.join(" "));
+        if current() {
+            let within = Duration::from_secs(3);
+            let worded = !words.is_empty();
+            let said = self.say(id, 2, words, &marked, answers, within);
+            if !worded || said.await.is_ok() {
+                self.ask_marked_say(id, 2, &marked, worded, &mut acts);
+            }
         }
-        let decision = decide(true, None);
+        let mut decision = decide(true, None);
+        decision.acts = acts;
         self.publish(decision.clone()).await;
         decision
     }
@@ -568,14 +703,49 @@ impl Mind {
         id: &str,
         n: u32,
         text: String,
+        marked: &[(Marked, usize)],
         answers: bool,
         within: Duration,
     ) -> Result<String, String> {
         let actors = self.actors.clone();
         let (call_id, cause) = (format!("{id}-s{n}"), id.to_owned());
-        tokio::task::spawn_blocking(move || actors.say(&call_id, &cause, &text, answers, within))
-            .await
-            .unwrap_or_else(|_| Err("failed".to_owned()))
+        let marks: Vec<pai_msgs::WordMark> = marked
+            .iter()
+            .take(pai_msgs::WordMark::MOST)
+            .enumerate()
+            .map(|(nth, (_, at))| pai_msgs::WordMark {
+                id: format!("m{}", nth + 1),
+                at: u32::try_from(*at).unwrap_or(u32::MAX),
+            })
+            .collect();
+        tokio::task::spawn_blocking(move || {
+            actors.say(&call_id, &cause, &text, &marks, answers, within)
+        })
+        .await
+        .unwrap_or_else(|_| Err("failed".to_owned()))
+    }
+
+    /// What this decision's say `n` marked, asked of `pai-act` once the voice took the words, so a
+    /// refused line moves nothing: each with its phrase (contract 0.94), or at once when it was
+    /// marked with no words (`worded` false).
+    fn ask_marked_say(
+        &self,
+        id: &str,
+        n: u32,
+        marked: &[(Marked, usize)],
+        worded: bool,
+        acts: &mut Vec<crate::Act>,
+    ) {
+        for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
+            let Some(act) = mark.act() else { continue };
+            let (of, mark_id) = (format!("{id}-s{n}"), format!("m{}", nth + 1));
+            let call_id = format!("{of}-{mark_id}");
+            let when = worded.then_some(pai_msgs::ActWhen { of, mark: mark_id });
+            if let Some(request) = mark.request(call_id, id, when) {
+                self.actors.request(&request);
+                acts.push(act);
+            }
+        }
     }
 
     /// Words the voice took too late: stopped.
