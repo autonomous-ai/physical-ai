@@ -435,9 +435,10 @@ pub trait Senses: Send + Sync + 'static {
     fn judged(&self) -> Option<held::Judged> {
         None
     }
-    /// When the person last said stop or "wait", as `pai-call` was sure of it: none by default.
-    fn stopped(&self) -> Option<std::time::Instant> {
-        None
+    /// When the person last pressed stop, or began to say stop or "wait" ([`held::Calls::stopped_us`]):
+    /// 0 by default.
+    fn stopped_us(&self) -> u64 {
+        0
     }
 }
 
@@ -988,14 +989,18 @@ impl Mind {
         marks: Option<WordMarks>,
     ) -> Heard {
         // Someone's words, not a sound or a program's note: what still waits is answered with them.
-        if !line.is_note() && !line.words.trim().is_empty() {
-            self.take_along(&mut line);
-        }
+        let said = !line.is_note() && !line.words.trim().is_empty();
+        let mut along = said.then(|| self.take_along(&mut line));
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        self.hear_as(turn, new_id("d"), line, out, marks, None)
-            .await
+        let heard = self
+            .hear_as(turn, new_id("d"), line, out, marks, None)
+            .await;
+        if let Some(along) = &mut along {
+            along.answered = heard.decision.said || !heard.decision.acts.is_empty();
+        }
+        heard
     }
 
     /// [`Self::hear_marked`] as the turn `turn`, with the decision's id given: who says the words by
