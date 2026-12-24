@@ -2,6 +2,8 @@
 
 Every team builds on the branch `first/brain-v3`. `main` is the migration and stays stable for its releases. This page says which team owns which program, so that each team changes its own programs only and many teams can build at once without colliding. The design is [brain-v3.md](brain-v3.md), the messages are [brain-v3-contract.md](brain-v3-contract.md), and how to run it is [brain-v3-try.md](brain-v3-try.md).
 
+Each program has one short page to read first: [programs/](programs/README.md).
+
 ## The owners
 
 | Programs | Team | Where to ask |

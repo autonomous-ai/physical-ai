@@ -184,16 +184,16 @@ def rows_of(links, topics, program, kind, other, nobody):
 
 
 def tests(crate, repo):
-    inside, own = 0, []
-    for path in sorted(crate.rglob("*.rs")):
-        n = len(TEST.findall(path.read_text(errors="replace")))
-        if not n:
-            continue
-        if path.relative_to(crate).parts[0] == "tests":
-            own.append(f"`{path.relative_to(crate)}` ({n})")
-        else:
-            inside += n
-    return inside, own
+    """Where the program's tests are. Not how many: a count would be out of date with every pull request."""
+    has = {p.relative_to(crate) for p in crate.rglob("*.rs") if TEST.search(p.read_text(errors="replace"))}
+    own = sorted(p for p in has if p.parts[0] == "tests")
+    where = crate.relative_to(repo)
+    said = ["beside the code"] if len(has) > len(own) else []
+    if len(own) > 4:
+        said.append(f"in `{where}/tests`")
+    elif own:
+        said.append("in " + ", ".join(f"`{where / p}`" for p in own))
+    return " and ".join(said) or "none"
 
 
 def scenes(repo, writes):
@@ -237,13 +237,10 @@ def facts(repo, data, links, program, crate):
         out += table(("It answers", "Asked by"), served)
         out += table(("It asks", "Answered by"), asked)
     where = crate.relative_to(repo)
-    inside, own = tests(crate, repo)
-    if len(own) > 4:
-        own = [f"{sum(int(re.search(r'(\d+)\)$', o)[1]) for o in own)} in {len(own)} files under `{where}/tests`"]
     out += ["## Its code and tests", "", f"- **Code:** `{where}`"]
     units = [u for u in (repo / f"os/deploy/product/{program}.service", crate / f"{program}.service") if u.is_file()]
     out += [f"- **On a lamp:** `{u.relative_to(repo)}`" for u in units[:1]] or ["- **On a lamp:** no unit of its own"]
-    out += [f"- **Tests:** {inside} beside the code" + (f"; on their own: {', '.join(own)}" if own else "")]
+    out += [f"- **Tests:** {tests(crate, repo)}"]
     out += [f"- **Run them,** from `os/`: `cargo test --locked -p {program}`"]
     named = scenes(repo, {row[0].split("`")[1] for row in writes})
     out += ["- **Scenes that check a topic it writes:** " + (", ".join(f"`{s}`" for s in named) if named else "none")]
@@ -283,7 +280,10 @@ def index(shown):
              "[brain-v3-contract.md](../brain-v3-contract.md), who owns which is [brain-v3-owners.md](../brain-v3-owners.md), and the rules "
              "for changing any of them are [design-rules.md](../design-rules.md).", "",
              "The facts on each page are made by `os/tools/program-pages/pages.py`. After a change to a program's topics or tests, run "
-             "it; `--check` says which page no longer fits the code.", ""]
+             "it; `--check` says which page no longer fits the code. In the tables, \"by the design, not seen in the code\" is an end that the "
+             "design names and no code was found for, \"not yet\" is one the design itself says is still to come, and a – under Kind means "
+             "the contract has no row for the topic.", "",
+             "To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh pai-NAME`. Each page says what to look for.", ""]
     return "\n".join(lines + table(("Program", "What it does"), [(f"[`{p}`]({p}.md)", role) for p, role in shown]))
 
 

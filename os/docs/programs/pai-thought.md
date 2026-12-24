@@ -1,0 +1,112 @@
+# `pai-thought`: the stream: one continuing conversation with the model, a step at a time
+
+## What it owns
+
+The stream: one conversation with a model that goes on all day. As soon as one step ends the next begins.
+
+- **What each step is told:** what happened since the last one, the world as it is now, the camera's newest pictures, and what was said. It also keeps the conversation short enough, by summing up its older part.
+- **What the step decided,** read from the model's answer: what it sees, feels and thinks, and up to 8 actions. All of it goes on `thought/step`; the actions go on `act/request`.
+- **Whether a line it heard was meant for the lamp,** as the model reads it, on `thought/listening`.
+- **The feeling held, and awake or asleep,** on `mood/state`. Sleep is parked in the code today: the lamp is always awake, though [brain-v3.md](../brain-v3.md) still describes the sleep rule.
+- **Its own notes of what it saw today,** in words, kept for one day.
+
+## What it never does
+
+- It does not write the lamp's words. It says "greet him"; `pai-mind` writes the line.
+- It does not reach a motor, a light or a skill, or decide who goes first. That is `pai-act`.
+- It does not have the last word on whether a line was for the lamp. That is `pai-call`, which takes the stream's yes.
+- It does not work out who is there or hold the camera. That is `pai-world` and `pai-eyes`. What the lamp remembers past today is `pai-memory`'s.
+
+<!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
+
+## What it reads
+
+| Topic | Kind | Written by |
+|---|---|---|
+| `call/verdict` | kept | `pai-call` |
+| `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
+| `hearing/line` | event | `pai-voice` |
+| `learn/notes` | event | `pai-learn` |
+| `light/show` | kept | `pai-light` |
+| `memory/ahead` | kept | `pai-memory` |
+| `memory/forgot` | – | `pai-memory` |
+| `memory/forgot_one` | – | `pai-memory` |
+| `name/heard` | – | `pai-name` |
+| `robot/online` | – | – |
+| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `schedule/due` | – | `pai-schedule` |
+| `voice/camera_permit` | – | `pai-voice` |
+| `voice/line` | – | `pai-voice` |
+| `world/events` | event | `pai-world` |
+| `world/state` | kept | `pai-world` |
+
+## What it writes
+
+| Topic | Kind | Read by |
+|---|---|---|
+| `act/request` | event | `pai-act` |
+| `mood/state` | kept | `pai-body`, `pai-control`, `pai-expression`, `pai-gate`, `pai-skills`, `pai-tasks`, `pai-world` |
+| `thought/listening` | – | `pai-call` |
+| `thought/step` | event | `pai-memory`, `pai-mind` |
+
+## Asks
+
+| It asks | Answered by |
+|---|---|
+| `camera/glimpse` | `pai-eyes` |
+| `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-eyes` |
+| `memory/page` | `pai-memory` |
+| `memory/recall` (the design's; not seen in the code) | `pai-memory` |
+| `skills/brief` | `pai-skills` |
+
+## Its code and tests
+
+- **Code:** `os/crates/thought`
+- **On a lamp:** `os/deploy/product/pai-thought.service`
+- **Tests:** beside the code and in `os/crates/thought/tests/opening40.rs`, `os/crates/thought/tests/program.rs`
+- **Run them,** from `os/`: `cargo test --locked -p pai-thought`
+- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `seam-answer-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-welcome`
+
+<!-- /facts -->
+
+## Rules to go
+
+None marked yet: the audit's rows for this program are not in the rules register yet.
+
+Look at these first (our reading of the code, not a ruling):
+
+- `FELT_STAYS_US` (5 s), `CALM_WAITS_US` (20 s) and `FELT_HOLD_US` (90 s): how long a feeling stays before another, or calm, or nothing takes its place. The model names the feeling; these decide when it shows and ends.
+- `EVERY` (60 s, in `os/crates/thought/src/moment.rs`): at most one moment a minute is kept in memory, even when the model asks for more.
+- `DUE_WITHIN_MINUTES` (5): how near its usual time a habit is told to the model as due.
+- `SLEEP_AFTER_US` (15 min with nobody there): the parked sleep rule. Look at it before sleep comes back.
+
+## Run it alone
+
+```sh
+os/tools/program-pages/alone.sh pai-thought pai-world
+```
+
+It builds both programs and runs them beside `pai-sim`, the virtual lamp, until Ctrl-C. `pai-world` is there because the stream takes no step without the world; alone it only says `mood/state`. It needs Rust. It prints the bus folder: `BUS` below. `LAMP` is the folder above it, and `pai-bus` and `pai-sim` are in `LAMP/alone/`. In another terminal:
+
+```sh
+pai-bus --root BUS tap thought/step     # each step's record
+pai-bus --root BUS tap mood/state       # the feeling, and awake: every second
+```
+
+The model here is scripted, and by default it answers that nothing happens. To see actions, start with a script, then make someone leave and come back:
+
+```sh
+os/tools/program-pages/alone.sh pai-thought pai-world -- --thought-script "$PWD/os/crates/sim/scenes/thought-step.thought.json"
+pai-sim people 0 LAMP     # wait 5 s or more
+pai-sim people 1 LAMP     # the arrival begins a step, with actions
+```
+
+The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-step`: a person arrives, and the step's actions reach the head, the light and the voice. It needs no key.
+
+## Start reading here
+
+- `os/deploy/robots/lamp/thought/`: what the model is told at the start of the day. `character.md` is who the lamp is, `record.md` the form of its answer.
+- `os/crates/thought/src/stream.rs`: when a step begins, what each one is told, and how the conversation is kept short.
+- `os/crates/thought/src/record.rs`: the model's answer, read into answers and actions.
+- `os/crates/thought/src/rest.rs`: the feeling held, and the parked sleep rule. `os/crates/thought/src/main.rs` is the loop around it all.
+- The long page is [thought.md](../thought.md).

@@ -1,0 +1,165 @@
+# `pai-skills`: habits: an impulse, then a run
+
+## What it owns
+
+It keeps the lamp's skills, and knows how each one is done.
+
+- **The skill folders:** it loads each `skill.toml` with its `SKILL.md`, and looks for changes every 2 s.
+- **When a skill's moment holds:** its trigger, its cooldown, its budget for the day and its rest.
+- **The run:** each step in order, through the body, the light, the settings and the voice, and how it ended.
+
+A skill's trigger starts nothing by itself. The run is kept as an offer, and the stream (`pai-thought`) picks it through `skills/run`. Three things still start alone: a reminder the person set, a warning, and the lamp's own sleep. The table in `brain-v3.md` still says a trigger asks `pai-choice`; the code no longer does.
+
+## What it never does
+
+- It doesn't pick the moment for the lamp's own ideas: `pai-thought` does, and `pai-act` carries it out.
+- It doesn't keep the reminders: `pai-schedule` does, and says when one is due.
+- It doesn't move a servo or draw the ring: `pai-body` and `pai-light` do.
+- It doesn't do long work with an agent: `pai-tasks` does.
+
+<!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
+
+## What it reads
+
+| Topic | Kind | Written by |
+|---|---|---|
+| `air/state` | – | `pai-air` |
+| `body/gesture` | – | `pai-body` |
+| `body/hand` | – | `pai-body` |
+| `body/limits` | – | `pai-body` |
+| `body/unplug_cancel` | – | – |
+| `body/unplug_request` | – | – |
+| `body/unplug_state` | – | `pai-body` |
+| `clock/local` | – | – |
+| `consent/state` | – | `pai-voice` |
+| `controls/pet` | – | `pai-controls` |
+| `controls/state` | – | `pai-controls` |
+| `controls/touch` | – | `pai-controls` |
+| `ears/classes` | – | `pai-ears` |
+| `expression/rest_state` | – | `pai-expression` |
+| `expression/state` | – | `pai-expression` |
+| `expression/unplug_state` | – | `pai-expression` |
+| `gate/hold` | kept | `pai-gate` |
+| `gate/stop` | kept | `pai-gate` |
+| `humans/doing` | – | `pai-seen` |
+| `humans/doing_more` | – | `pai-seen` |
+| `humans/faces/tracked` | – | `pai-eyes` |
+| `humans/posture` | – | `pai-seen` |
+| `light/outranked` | – | `pai-light` |
+| `light/reached` | – | `pai-voice` |
+| `light/state` | – | – |
+| `memory/rules` | – | `pai-voice` |
+| `mind/decision` | event | `pai-mind` |
+| `mood/state` | kept | `pai-thought` |
+| `name/heard` | – | `pai-name` |
+| `onboarding/pending` | – | `pai-voice` |
+| `ring/unplug_state` | – | – |
+| `robot/health` | – | – |
+| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/pause` | – | – |
+| `room/activity` | – | `pai-eyes` |
+| `room/presence` | – | `pai-eyes` |
+| `room/state` | – | `pai-voice` |
+| `room/stood_up` | – | `pai-eyes` |
+| `schedule/due` | – | `pai-schedule` |
+| `setup/language` | – | `pai-setup` |
+| `skills/folder` | – | – |
+| `skills/holds` | – | – |
+| `skills/push_kept` | – | `pai-control` |
+| `tasks/status` | – | `pai-tasks` |
+| `voice/heard` | – | `pai-voice` |
+| `voice/mute` | – | `pai-voice` |
+| `voice/privacy` | – | `pai-voice` |
+| `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
+| `voice/state` | – | `pai-voice` |
+| `world/events` (not yet) | event | `pai-world` |
+| `world/state` | kept | `pai-world` |
+
+## What it writes
+
+| Topic | Kind | Read by |
+|---|---|---|
+| `body/gaze_command` | kept | `pai-body` |
+| `body/request` | – | `pai-body` |
+| `body/stand_asked` | – | `pai-body`, `pai-posture` |
+| `body/unplug_cancel` | – | `pai-body` |
+| `body/unplug_request` | – | `pai-body`, `pai-expression` |
+| `brain/calls` | – | no program |
+| `expression/rest_request` | – | `pai-expression` |
+| `light/request` | event | `pai-light` |
+| `messages/out` | – | `pai-cloud` |
+| `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-thought`, `pai-world` |
+| `skills/events` | – | `pai-call`, `pai-cloud`, `pai-peek`, `pai-stop` |
+| `skills/holds` | – | `pai-voice` |
+| `skills/impulses` | kept | `pai-mind`, `pai-world` |
+| `skills/tasks` | – | `pai-peek` |
+| `skills/tools` | – | `pai-voice` |
+
+## Asks
+
+| It answers | Asked by |
+|---|---|
+| `skills/brief` | `pai-mind`, `pai-thought` |
+| `skills/call` | `pai-voice` |
+| `skills/catalog` | `pai-cloud` |
+| `skills/run` | `pai-act`, `pai-mind` |
+| `skills/state` | `pai-cloud` |
+
+| It asks | Answered by |
+|---|---|
+| `body/move` (not yet) | `pai-body` |
+| `cloud/day_used` | `pai-cloud` |
+| `eyes/who` | `pai-eyes` |
+| `memory/person` | `pai-memory` |
+| `voice/say` | `pai-voice` |
+
+## Its code and tests
+
+- **Code:** `os/crates/skills`
+- **On a lamp:** `os/deploy/product/pai-skills.service`
+- **Tests:** beside the code and in `os/crates/skills/tests`
+- **Run them,** from `os/`: `cargo test --locked -p pai-skills`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+
+<!-- /facts -->
+
+## Rules to go
+
+None marked yet: the audit's rows for this program are not in the rules register yet.
+
+**Look at these first** (my reading of the code, not a ruling; [design-rules.md](../design-rules.md) has the ruling):
+
+- `AFTER_TALK_US`, 1 min: after talk with a person, skills of an `apart` group start nothing.
+- `NOTICED_WITHIN_US`, 1 min: a look or a movement this soon after a run counts as "noticed". A skill nobody notices is rested.
+- `HELLO_EVERY_US`, 1 h: one hello an hour to each person. It belongs to the old path through `pai-choice`, so check first whether anything still uses it.
+- The numbers in each `skill.toml`: `cooldown`, `[quiet]` and `[budget]` decide too, outside this crate.
+
+## Run it alone
+
+    os/tools/program-pages/alone.sh pai-skills
+
+It builds the program and runs it beside `pai-sim`, the virtual lamp, with the developer kit, until Ctrl-C. It needs Rust. It starts with no skills, so give it one, from the repo's root:
+
+    cp -R skills/smoky-air ~/.lampsim/skills/skills/
+
+In another terminal, listen:
+
+    ~/.lampsim/skills/alone/pai-bus --root ~/.lampsim/skills/bus tap skills/events
+
+Then give it clean air, wait 10 s, and give it smoke. The skill waits for 30 s of smoke before it begins:
+
+    ~/.lampsim/skills/alone/pai-sim air pm2_5=5 ~/.lampsim/skills
+    ~/.lampsim/skills/alone/pai-sim air pm2_5=200 ~/.lampsim/skills
+
+The best acceptance scene is a skill the stream picks:
+
+    python3 os/tools/brain-v3-acceptance/run-scene.py thought-welcome
+
+## Start reading here
+
+- `skills/smoky-air/skill.toml`: one whole skill, with comments that say why. Read it before any code.
+- `os/crates/skills/src/main.rs`: `dispatch` first (what is offered, what starts alone), then `start` and `perform` (a run and its steps).
+- `os/crates/skills/src/lib.rs`: `Trigger` and `Engine`, which say when a skill's moment holds. Very long: search for those two names.
+- `os/crates/skills/src/impulses.rs`: `keeps_own_clock` and `direct`, the skills that start alone. The notes at its top describe the older path.
+- The long pages: [skills.md](../skills.md) and [skill-format.md](../skill-format.md).
