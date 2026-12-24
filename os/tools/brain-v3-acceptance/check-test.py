@@ -778,15 +778,15 @@ def first_minute_test():
                   "velocity": [0.0] * 5, "effort": [0.1] * 5, "commanded": [0.0] * 5}, recv_us=int((6.0 + k) * S))
         r.world(40.0)
         return r.run("thought-curious")
-    def reply_scene(over=False, why="window", answered=True, late_s=0.0):
+    def reply_scene(over=False, why="window", answered=True, late_s=0.0, told_late=False, spoke=True):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "answers": ANSWERS,
                                      "actions": [{"kind": "talk", "what": "greet him, one word"}]})
         text = "Ha, yes, I saw that too." if over else "I'm good, thanks for asking."
         heard_s = 10.0 if over else 14.0
-        if over:
+        if over and spoke:
             r.add(7.0, "voice/state", {"state": "speaking"})
-        else:
+        elif spoke:
             r.outcome(9.0, "s1-1", "s1", took_ms=2000)
         r.add(heard_s, "voice/heard", {"text": text, "finished": True})
         r.add(heard_s + 0.1, "hearing/line", {"line": "l2", "called": {"open": why is not None, "why": why}})
@@ -794,7 +794,9 @@ def first_minute_test():
             r.add(heard_s + 0.3, "mind/decision", {"cause": "line", "said": True})
         if over:
             r.add(16.0, "voice/state", {"state": "resting"})
-            r.add(16.0, "robot/outcome", {"ask": "s1-1", "cause": "s1", "who": "voice", "what": "say", "outcome": "did",
+            if told_late:
+                r.add(16.05, "voice/state", {"state": "speaking"})
+            r.add(16.1 if told_late else 16.0, "robot/outcome", {"ask": "s1-1", "cause": "s1", "who": "voice", "what": "say", "outcome": "did",
                                           "why": None, "by": None, "at_us": int(16.0 * S), "took_ms": 9000})
         if answered:
             r.outcome(heard_s + (8.0 if over else 2.5) + late_s, "m2", "line", took_ms=1500)
@@ -806,6 +808,9 @@ def first_minute_test():
     expect("thought-reply-over: over its line, called and answered after it, passes", reply_scene(over=True), 0, "PASS over-its-line")
     expect("thought-reply-over: answered 4 s after the lamp's long line ends fails", reply_scene(over=True, late_s=4.0), 1,
            "FAIL in-time")
+    expect("thought-reply-over: the lamp's line told ended as its answer begins, passes", reply_scene(over=True, told_late=True),
+           0, "PASS lamp-spoke-first")
+    expect("thought-reply: a lamp that didn't speak first fails", reply_scene(spoke=False), 1, "FAIL lamp-spoke-first")
     expect("thought-reply-over: not called fails", reply_scene(over=True, why=None, answered=False), 1, "FAIL called-window")
 
     expect("thought-curious: all four did, one after another, passes", curious_scene(), 0, "PASS bob-did")
