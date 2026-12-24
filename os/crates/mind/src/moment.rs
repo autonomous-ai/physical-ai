@@ -648,6 +648,10 @@ impl Mind {
         if let Some(aware) = aware {
             system.push_str(&crate::aware_note(&aware));
         }
+        if let Some(answers) = &talk.answers {
+            let face = self.face_of(&answers.line).await;
+            system.push_str(crate::who_note(face.as_deref(), world.as_ref()));
+        }
         let wording = Wording {
             id: &id,
             system,

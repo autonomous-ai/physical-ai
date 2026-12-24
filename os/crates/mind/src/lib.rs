@@ -196,6 +196,26 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
     text
 }
 
+/// Who said a line, by the `face` the eyes saw saying it: what the model is told beside the words.
+/// Told nothing of it, it gave a voice from out of its sight the name in its learned list (the
+/// main test lamp, 25 Dec 05:31). By the face alone: somebody being in view, or having been, says
+/// nothing of whose words these were. Never who by name: the eyes give none (contract 0.159).
+fn who_note(face: Option<&str>, world: Option<&Value>) -> &'static str {
+    let Some(face) = face else {
+        return "\n\nYou didn't see who this line is from, so you don't know who is speaking.";
+    };
+    let people = world.and_then(|world| world["people"].as_array());
+    let them = people.into_iter().flatten().find(|person| {
+        let ids = person["ids"].as_array();
+        person["track"] == face || ids.is_some_and(|ids| ids.iter().any(|id| id == face))
+    });
+    if them.is_some_and(|them| them["known"] == true || them["person"].is_string()) {
+        "\n\nYou saw who said this line: somebody whose face you know."
+    } else {
+        "\n\nYou saw who said this line, and you don't know whose face it is."
+    }
+}
+
 /// Whether two faces' ids are one person's; none when nobody can tell. The eyes give a face they
 /// lost for a while a new id, so two ids are two people's only when the world has each under a
 /// person of its own, both in view (`people[].ids`, contract 0.139).
@@ -1341,6 +1361,10 @@ impl Mind {
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
+        // A program's note is nobody's line.
+        if !line.is_note() {
+            system.push_str(who_note(line.face.as_deref(), world.as_ref()));
+        }
         system.push_str(&earlier_note(line, world.as_ref(), clock::now_us()));
         system.push_str(&over_note(line));
         system.push_str(early_note(line));
@@ -2329,6 +2353,15 @@ impl Mind {
         tokio::task::spawn_blocking(move || senses.learned())
             .await
             .unwrap_or_default()
+    }
+
+    /// The face the eyes saw saying `line`, when they saw one.
+    async fn face_of(&self, line: &str) -> Option<String> {
+        let (senses, line) = (self.senses.clone(), line.to_owned());
+        tokio::task::spawn_blocking(move || senses.heard_line(&line)?.face)
+            .await
+            .ok()
+            .flatten()
     }
 
     async fn aware(&self) -> Option<String> {

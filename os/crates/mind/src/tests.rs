@@ -2481,8 +2481,9 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         );
         // With no step it is told that it sees nothing yet, or it makes up what it is asked about.
         let told = format!(
-            "from your own stream of thought (yours, not the person's):\n{}",
-            aware.unwrap_or(SEES_NOTHING)
+            "from your own stream of thought (yours, not the person's):\n{}{}",
+            aware.unwrap_or(SEES_NOTHING),
+            who_note(None, None)
         );
         assert!(system.ends_with(&told), "{system}");
     }
@@ -8557,6 +8558,60 @@ async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
         let asked = model.asked();
         let system = &asked[0].system;
         assert!(system.contains(told), "{theirs:?} {now:?}: {system}");
+    }
+}
+
+/// Whose line it is, is told by the face seen saying it and by nothing else: a voice with no face
+/// is nobody's the lamp can name, also with somebody it knows in view (25 Dec: a voice from out of
+/// its sight was wished goodnight by the name in the learned list). A program's note is nobody's.
+#[tokio::test]
+async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
+    let known = "You saw who said this line: somebody whose face you know.";
+    let stranger = "You saw who said this line, and you don't know whose face it is.";
+    let unseen = "You didn't see who this line is from, so you don't know who is speaking.";
+    let some_here = json!([
+        {"track": "f1", "ids": ["f1", "f4"], "known": true},
+        {"track": "f2", "ids": ["f2"], "known": false},
+        {"track": "f3", "ids": ["f3"], "known": false, "person": "p-0123456789abcdef"},
+    ]);
+    for (face, people, told) in [
+        (Some("f1"), &some_here, Some(known)),
+        // The same face, under the id it had before.
+        (Some("f4"), &some_here, Some(known)),
+        // Not the nearest one, whom the eyes know too.
+        (Some("f3"), &some_here, Some(known)),
+        (Some("f2"), &some_here, Some(stranger)),
+        (Some("f9"), &some_here, Some(stranger)),
+        (None, &some_here, Some(unseen)),
+        (None, &json!([]), Some(unseen)),
+        // A note.
+        (None, &json!([]), None),
+    ] {
+        let mut world = standing();
+        world["people"] = people.clone();
+        let model = Scripted::new(vec![Turn::says(&["Good night!"])]);
+        let senses = Given {
+            world: Some(world),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), Arc::new(senses), kept, Stage::none());
+        let mut said = line("l-1", "good night");
+        said.who = face.map(|_| 0);
+        said.face = face.map(str::to_owned);
+        if told.is_none() {
+            said.why = Some(pai_msgs::CalledWhy::Computer);
+        }
+        hear(&mind, said).await;
+        let system = &model.asked()[0].system;
+        for note in [known, stranger, unseen] {
+            assert_eq!(
+                system.contains(note),
+                told == Some(note),
+                "{face:?}: {system}"
+            );
+        }
     }
 }
 
