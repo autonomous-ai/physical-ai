@@ -1291,6 +1291,13 @@ impl Mind {
         {
             self.keep(fresh);
         }
+        // Answered whole with no yes taken, the question they were asked is over. Cut short, it
+        // waits on: the model may not have come to their yes.
+        if ended == ended::WHOLE
+            && let Some(offer) = answer.forget_yes.take()
+        {
+            self.forget_over(&offer);
+        }
         // The same for what somebody asked to have forgotten: their yes answers a question asked.
         if let Some(offer) = answer.forget.take()
             && ended == ended::WHOLE
@@ -1457,11 +1464,18 @@ impl Mind {
         if !line.is_note() {
             tools.extend(asked::tools());
             tools.push(forget_me::tool());
-            if let Some(offer) = self.forget_waiting(line, answer) {
-                system.push_str("\n\n");
-                system.push_str(&offer.note());
-                tools.push(forget_me::confirm_tool());
-                answer.forget_yes = Some(offer);
+            match self.forget_waiting(line, answer) {
+                Some((offer, true)) => {
+                    system.push_str("\n\n");
+                    system.push_str(&offer.note());
+                    tools.push(forget_me::confirm_tool());
+                    answer.forget_yes = Some(offer);
+                }
+                Some((offer, false)) => {
+                    system.push_str("\n\n");
+                    system.push_str(&offer.not_theirs());
+                }
+                None => {}
             }
         } else {
             tools.retain(|tool| {
@@ -2493,18 +2507,26 @@ impl Mind {
         .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}))
     }
 
-    /// What waits for a yes this line may say ([`forget_me::Offer::may_be_answered`]). It is let go
-    /// at its person's next line, whatever they say there, and when its time is up; somebody
-    /// else's line leaves it.
-    fn forget_waiting(&self, line: &Line, answer: &Answer) -> Option<forget_me::Offer> {
+    /// What waits for a yes, if anything does, and whether this line may say it
+    /// ([`forget_me::Offer::may_be_answered`]). It waits until the yes is taken, or a line that may
+    /// say it was answered whole without one, or its time is up. Any other line leaves it: with
+    /// somebody else's words in it, or nobody known to have said it, the yes may not be theirs.
+    fn forget_waiting(&self, line: &Line, answer: &Answer) -> Option<(forget_me::Offer, bool)> {
         let mut forgetting = self.forgetting.lock().ok()?;
-        let person = answer.person.as_deref();
-        let held = forgetting.take_if(|held| {
-            person == Some(held.person.as_str()) || held.at.elapsed() > tasks::CONFIRM_WITHIN
-        })?;
-        // With somebody else's words in the same line, the yes may be theirs.
-        let person = answer.person_of_all.as_deref();
-        held.may_be_answered(&line.line, person).then_some(held)
+        if (forgetting.as_ref()).is_some_and(|held| held.at.elapsed() > tasks::CONFIRM_WITHIN) {
+            *forgetting = None;
+        }
+        let held = forgetting.clone().filter(|held| held.line != line.line)?;
+        let may = held.may_be_answered(&line.line, answer.person_of_all.as_deref());
+        Some((held, may))
+    }
+
+    /// `offer` waits no more: whether it still did.
+    fn forget_over(&self, offer: &forget_me::Offer) -> bool {
+        let Ok(mut forgetting) = self.forgetting.lock() else {
+            return false;
+        };
+        forgetting.take_if(|held| held == offer).is_some()
     }
 
     /// Either function of [`forget_me`]: the first offers, the second does what this line's person
@@ -2520,14 +2542,16 @@ impl Mind {
             let person = answer.person_of_all.as_deref();
             return match forget_me::Offer::of(&call.args, person, &line.line) {
                 Ok(offer) => {
+                    let next = offer.what.asks();
                     answer.forget = Some(offer);
                     answer.read_back = false;
-                    serde_json::json!({"ok": true, "done": false, "next": forget_me::ASKS})
+                    serde_json::json!({"ok": true, "done": false, "next": next})
                 }
                 Err(told) => told,
             };
         }
-        let Some(offer) = answer.forget_yes.take() else {
+        let yes = answer.forget_yes.take();
+        let Some(offer) = yes.filter(|offer| self.forget_over(offer)) else {
             return serde_json::json!({"ok": false, "why": "nothing_asked"});
         };
         // Whatever went, this line isn't kept: it would begin them again.
@@ -2684,7 +2708,7 @@ struct Answer {
     person_of_all: Option<String>,
     /// What they asked in this answer to have forgotten, not yet asked back.
     forget: Option<forget_me::Offer>,
-    /// What this line may say yes to.
+    /// What this line may say yes to, until the model takes it as said.
     forget_yes: Option<forget_me::Offer>,
     /// What the model was told that they asked of the lamp.
     asked: asked::Told,

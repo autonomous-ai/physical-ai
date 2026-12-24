@@ -17,6 +17,10 @@ pub const CONFIRM: &str = "confirm_forget_me";
 pub const CANT_TELL_WHO: &str = "Nothing was forgotten: you can't tell who is asking. Ask them to look at you and say it again.";
 /// Told of an offer.
 pub const ASKS: &str = "Not done yet. Ask them once, in a few plain words, whether you should: it can't be brought back. Then stop.";
+/// Told with an offer of the face alone.
+pub const FACE_ALONE: &str = "Only their face goes. What they told you stays, and without their face you can't tell it is theirs.";
+/// Told of a part whose keeper gave no answer.
+pub const NOT_KNOWN: &str = "not known: no answer came, so it may be gone or not";
 /// What "everything" leaves, told with what went.
 pub const STAYS: &str = "what was said here when you couldn't see who said it, what others told you about them, and reminders they set";
 
@@ -40,6 +44,14 @@ impl What {
         match self {
             Self::Face => "forget their face",
             Self::Everything => "forget everything about them, their name and face too",
+        }
+    }
+
+    /// What the model is told once it has offered.
+    pub fn asks(self) -> String {
+        match self {
+            Self::Face => format!("{FACE_ALONE} {ASKS}"),
+            Self::Everything => ASKS.to_owned(),
         }
     }
 }
@@ -75,6 +87,15 @@ impl Offer {
         self.line != line
             && person == Some(self.person.as_str())
             && self.at.elapsed() <= crate::tasks::CONFIRM_WITHIN
+    }
+
+    /// The note beside a line that can't be the yes, while it still waits: without it the model
+    /// has its own question and somebody's "yes" before it, and nothing that says it didn't count.
+    pub fn not_theirs(&self) -> String {
+        format!(
+            "(For you to know, not to answer: you asked somebody whether to {}, and nothing has gone. Only that person's own yes counts, and you can't tell that this line is all theirs. If it is a yes to that, say that you couldn't see who said it, and that they can look at you and say it again.)",
+            self.what.told()
+        )
     }
 
     /// The note beside the line that may say yes.
@@ -113,6 +134,15 @@ pub fn confirm_tool() -> Value {
     )
 }
 
+/// How a part stands that its keeper didn't say it forgot: kept, or, where the answer never came
+/// or can't be read, not known, as it may have gone by then.
+fn left(why: &str) -> &'static str {
+    match why {
+        "no_answer" | "refused" => NOT_KNOWN,
+        _ => "kept",
+    }
+}
+
 /// The forget itself, each part by the program that keeps it, under the ask's id. Memory goes
 /// first: once the face is gone nobody could be told by it, and a memory still there could never
 /// be asked for again. Blocking, as every ask of an actor is.
@@ -121,11 +151,14 @@ pub fn run(actors: &dyn Actors, offer: &Offer, ask: &str) -> Value {
     if offer.what == What::Everything {
         let body = json!({"op": "forget_person", "person": offer.person});
         if let Err(why) = actors.ask(MEMORY_FORGET, &format!("{ask}-m"), &body) {
-            return json!({"ok": false, "why": why, "memory": "kept", "face": "kept"});
+            let memory = left(&why);
+            return json!({"ok": false, "why": why, "memory": memory, "face": "kept"});
         }
         told["memory"] = json!("gone");
         // As `next`, so it is worded also after words that came with the call.
         told["next"] = json!(format!("Say what is gone, and that this isn't: {STAYS}."));
+    } else {
+        told["memory"] = json!("kept");
     }
     match actors.ask(
         EYES_WHO,
@@ -146,8 +179,8 @@ pub fn run(actors: &dyn Actors, offer: &Offer, ask: &str) -> Value {
         }
         Err(why) => {
             told["ok"] = json!(false);
+            told["face"] = json!(left(&why));
             told["why"] = json!(why);
-            told["face"] = json!("kept");
         }
     }
     told
