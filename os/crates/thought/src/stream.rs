@@ -1521,6 +1521,12 @@ impl Stream {
                         answered(record, &running.line_ids, running.cause, &running.cause_id)
                             // A glance goes left, then right, as a person's would.
                             .map(|record| record::packaged(record, running.id % 2 == 1))
+                            .map(|record| {
+                                offered(
+                                    record,
+                                    about(&running.line_ids, running.cause, &running.cause_id),
+                                )
+                            })
                     }) {
                         Ok(record) => {
                             if record.dropped > 0 {
@@ -1699,13 +1705,24 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         .iter()
         .enumerate()
         .filter(|(_, action)| action.kind != pai_msgs::ActionKind::Intention)
-        .map(|(n, action)| pai_msgs::ActRequest {
-            id: format!("{}-{n}", step.id),
-            at_us,
-            cause: Some(step.id.clone()),
-            from: pai_msgs::ActFrom::Thought,
-            action: action.clone(),
-            when: None,
+        .map(|(n, action)| {
+            let mut action = action.clone();
+            // The line in which a person asked for it: a talk's is the line it answers, which
+            // stays in the act too, as `pai-act` waits for that line's verdict.
+            let asked_by = action.answers.clone();
+            if action.kind != ActionKind::Talk {
+                action.answers = None;
+            }
+            pai_msgs::ActRequest {
+                id: format!("{}-{n}", step.id),
+                at_us,
+                cause: Some(step.id.clone()),
+                from: pai_msgs::ActFrom::Thought,
+                action,
+                when: None,
+                asked_by,
+                drawn: None,
+            }
         })
         .collect()
 }
@@ -1734,12 +1751,14 @@ fn answered(
     cause: Cause,
     cause_id: &Option<String>,
 ) -> Result<record::Record, Refused> {
-    let started_by_a_line = match (cause, cause_id) {
-        (Cause::Change, Some(id)) if told.contains(id) => Some(id.clone()),
-        _ => told.last().cloned(),
-    };
-    for action in &mut record.actions {
+    let started_by_a_line = about(told, cause, cause_id);
+    for (n, action) in record.actions.iter_mut().enumerate() {
         if action.kind != record::Kind::Talk {
+            // Asked for by a person, in the line the step is about; with no line told, nobody
+            // asked, and it is the lamp's own.
+            if record.asked.contains(&n) {
+                action.answers = started_by_a_line.clone();
+            }
             continue;
         }
         match action.args.remove("answers") {
@@ -1749,6 +1768,27 @@ fn answered(
         }
     }
     Ok(record)
+}
+
+/// The line a step is about: the one that started it, or else the newest its moment told. None
+/// when it told none.
+fn about(told: &[String], cause: Cause, cause_id: &Option<String>) -> Option<String> {
+    match (cause, cause_id) {
+        (Cause::Change, Some(id)) if told.contains(id) => Some(id.clone()),
+        _ => told.last().cloned(),
+    }
+}
+
+/// The talk made of a step's task ([`record::packaged`]) answers the line its step is about, as
+/// any other talk of the step does: with none named it went as the lamp's own remark, and could
+/// hold the voice while the person's answer came (the laptop team on #12464, 24 Dec).
+fn offered(mut record: record::Record, about: Option<String>) -> record::Record {
+    for action in &mut record.actions {
+        if action.kind == record::Kind::Talk && action.answers.is_none() {
+            action.answers = about.clone();
+        }
+    }
+    record
 }
 
 /// How the model says, at the start of its `listening` answer, that what it heard was said to the

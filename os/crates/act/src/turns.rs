@@ -6,7 +6,9 @@
 //!   rank goes before the turn holding its device is given at once: its
 //!   claim is higher, so the part cuts the one before, as it does today. One
 //!   that doesn't is `busy`, except a step's later move, which follows its
-//!   move before it.
+//!   move before it, and what a person asked for, which waits its turn
+//!   (stage 1, seam 1: the lamp's own asks wait too once each asker can take
+//!   one back).
 //! - **The same id again renews** its turn and its claim: a reflex keeping
 //!   its light or its look while its reason holds.
 //! - **The light** takes every request: the ring keeps the newest of each
@@ -22,7 +24,10 @@
 //!   the head of `what`, the light's words. That's the stream's own
 //!   vocabulary, not the meaning of the rest.
 
-use pai_msgs::{ActFor, ActFrom, ActRequest, ActionKind, GateHold, Output, Priority, Went, rank};
+use pai_msgs::{
+    ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, DrawnMove, GateHold,
+    Output, Priority, Went, rank,
+};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
 
@@ -68,7 +73,7 @@ pub enum Device {
 }
 
 /// The device a kind takes: none for the light, which takes every request,
-/// nor for a timer (two set in one step are both set), nor for an intention,
+/// nor for a timer or a setting (two set in one step are both set), nor for an intention,
 /// which stays in the stream.
 pub fn device_of(kind: ActionKind) -> Option<Device> {
     match kind {
@@ -77,7 +82,11 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         ActionKind::Skill => Some(Device::Skills),
         ActionKind::Task => Some(Device::Tasks),
         ActionKind::Note => Some(Device::Memory),
-        ActionKind::Light | ActionKind::Timer | ActionKind::Intention => None,
+        ActionKind::Light
+        | ActionKind::Timer
+        | ActionKind::Call
+        | ActionKind::Withdraw
+        | ActionKind::Intention => None,
     }
 }
 
@@ -116,6 +125,11 @@ pub enum Ask {
         name: String,
         level: Option<u8>,
         priority: Priority,
+        /// The move itself, when a skill drew it: passed on unread, `name`
+        /// its own.
+        drawn: Option<DrawnMove>,
+        /// When it was asked: the body plays none asked before a stop.
+        asked_at_us: u64,
     },
     /// `back`: the light given back to what the ring shows by itself (its
     /// claim asked again, already lapsed, with no id). `pattern` and
@@ -155,6 +169,16 @@ pub enum Ask {
         seconds: u64,
         priority: Priority,
     },
+    /// A setting, or another act of `pai-actions`' own, by its name.
+    Call {
+        id: String,
+        cause: Option<String>,
+        name: String,
+        args: Map<String, Value>,
+        priority: Priority,
+    },
+    /// Ends the move `of`, which its asker took back.
+    End { id: String, of: String },
     /// Not carried yet: a task, a note. Let go by the bus side until its
     /// part's ask is agreed.
     Other { id: String, kind: ActionKind },
@@ -168,6 +192,8 @@ impl Ask {
             | Self::Talk { id, .. }
             | Self::Skill { id, .. }
             | Self::Timer { id, .. }
+            | Self::Call { id, .. }
+            | Self::End { id, .. }
             | Self::Other { id, .. } => id,
         }
     }
@@ -183,7 +209,8 @@ pub enum Taken {
     Renewed(Option<Ask>),
     /// A step's later move: it waits for the move before it.
     Follows,
-    /// A talk answering a line: it waits for `pai-call`'s verdict.
+    /// A talk answering a line, waiting for `pai-call`'s verdict; or what a
+    /// person asked for, waiting for its device.
     Waits,
     /// Passed over, with a short code: `busy`, `leased`, `held`, `shut`,
     /// `world_holds`, `not_for_lamp`, `unknown_move`, `empty`, `seen`,
@@ -191,12 +218,27 @@ pub enum Taken {
     Passed(&'static str),
 }
 
+/// What an act its asker takes back was doing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Withdrawn {
+    /// It waited, and waits no more.
+    Waited(Box<ActRequest>),
+    /// It holds this device: its part ends it, and its outcome frees the
+    /// device.
+    Holds(Device),
+    /// Neither: it has ended, was never asked, or is another's.
+    Over,
+}
+
 /// A turn holding a device.
 #[derive(Clone, Debug)]
 struct Turn {
-    id: String,
-    cause: Option<String>,
+    /// The act that holds it, as `act/now` says it.
+    act: ActHeld,
     rank: u8,
+    /// Whether it's a person's: they asked for it ([`by_a_person`]), or it's
+    /// the turn to their call ([`reflex`]).
+    asked: bool,
     until_us: u64,
 }
 
@@ -206,7 +248,10 @@ pub struct Turns {
     held: HashMap<Device, Turn>,
     /// A step's later moves, in order, behind the move holding the head.
     following: VecDeque<ActRequest>,
-    /// Talks answering a line, waiting for its verdict, each since when.
+    /// What a person asked for, waiting for its device, in the order it came.
+    asked: VecDeque<ActRequest>,
+    /// What the stream asks for a line it heard, a talk that answers it or an
+    /// act asked for in it, waiting for its verdict, each since when.
     waiting_verdict: VecDeque<(ActRequest, u64)>,
     seen: VecDeque<String>,
     /// The light last asked, while its claim holds: `dim` and `lift` go from it.
@@ -267,7 +312,9 @@ impl Turns {
             return Taken::Passed("held");
         }
         if let Some(why) = held(request, gate) {
-            return Taken::Passed(why);
+            // An act already asked ends as its part says: only a new one ends here.
+            let asked = self.seen.contains(&request.id);
+            return Taken::Passed(if asked { "seen" } else { why });
         }
         if let Some(taken) = self.renew(request, now_us) {
             return taken;
@@ -279,17 +326,32 @@ impl Turns {
         while self.seen.len() > SEEN_MOST {
             self.seen.pop_front();
         }
-        if let Some(line) = &action.answers {
-            match verdict(line) {
-                Some(true) => {}
-                Some(false) => return Taken::Passed("not_for_lamp"),
-                None => {
-                    self.waiting_verdict.push_back((request.clone(), now_us));
-                    return Taken::Waits;
-                }
+        if heard_in(request).is_none() {
+            return self.give(request, gate, now_us);
+        }
+        match settled(request, verdict) {
+            Some(settled) => self.give_settled(settled, gate, now_us),
+            None => {
+                self.waiting_verdict.push_back((request.clone(), now_us));
+                Taken::Waits
             }
         }
-        self.give(request, gate, now_us)
+    }
+
+    /// A request whose line has its verdict: weighed as what it now is.
+    fn give_settled(
+        &mut self,
+        settled: Result<ActRequest, &'static str>,
+        gate: &Gate,
+        now_us: u64,
+    ) -> Taken {
+        match settled {
+            Ok(request) => match held(&request, gate) {
+                Some(why) => Taken::Passed(why),
+                None => self.give(&request, gate, now_us),
+            },
+            Err(why) => Taken::Passed(why),
+        }
     }
 
     /// A request past its holds and its verdict: its device's turn, or why
@@ -313,7 +375,10 @@ impl Turns {
         {
             return Taken::Passed("not_a_turn");
         }
-        if action.kind == ActionKind::Body && body_word(&action.what).is_none() {
+        if action.kind == ActionKind::Body
+            && request.drawn.is_none()
+            && body_word(&action.what).is_none()
+        {
             return Taken::Passed(if action.what.trim().is_empty() {
                 "empty"
             } else {
@@ -324,19 +389,29 @@ impl Turns {
             return Taken::Passed("leased");
         }
         self.lapse(now_us);
+        // A device just let go is the first waiting person's, not whoever
+        // asks next.
+        let promised = !self.held.contains_key(&device)
+            && self
+                .asked
+                .iter()
+                .any(|first| device_of(first.action.kind) == Some(device) && !reflex(request));
+        if promised {
+            return self.wait_or_pass(request);
+        }
         if let Some(turn) = self.held.get(&device) {
             // A move marked in the lamp's words never follows another: played
             // after it, it would land on other words.
             let same_plan = action.kind == ActionKind::Body
                 && request.when.is_none()
                 && request.cause.is_some()
-                && request.cause == turn.cause
+                && request.cause == turn.act.cause
                 && rank(request.from) == turn.rank;
             if same_plan {
                 self.following.push_back(request.clone());
                 return Taken::Follows;
             }
-            if rank(request.from) >= turn.rank {
+            if !goes_before(request, turn, device) {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
                 // waits it out, where it was lost. One only, as a second would land on other words.
                 if request.when.is_some()
@@ -346,11 +421,13 @@ impl Turns {
                     self.following.push_back(request.clone());
                     return Taken::Follows;
                 }
-                return Taken::Passed("busy");
+                return self.wait_or_pass(request);
             }
             // A higher rank: what waited behind the turn it cuts goes too.
             if device == Device::Head {
+                let cut = turn.act.cause.clone();
                 self.pass_following("busy");
+                self.pass_asked(cut.as_deref(), "busy");
             }
         }
         let Some(ask) = self.ask(request, now_us) else {
@@ -359,13 +436,45 @@ impl Turns {
         self.held.insert(
             device,
             Turn {
-                id: request.id.clone(),
-                cause: request.cause.clone(),
+                act: act_of(request, now_us),
                 rank: rank(request.from),
+                asked: by_a_person(request) || reflex(request),
                 until_us: now_us.saturating_add(lasts_us(request)),
             },
         );
         Taken::Given(ask)
+    }
+
+    /// A request whose device isn't free for it: what a person asked for waits
+    /// its turn, and the lamp's own idea is passed over.
+    fn wait_or_pass(&mut self, request: &ActRequest) -> Taken {
+        // A mark goes with its phrase, and is never asked for.
+        if request.when.is_none() && by_a_person(request) {
+            self.asked.push_back(request.clone());
+            return Taken::Waits;
+        }
+        Taken::Passed("busy")
+    }
+
+    /// What a person asked for whose device is now free, in the order it
+    /// came: given, or passed over if a hold or the lease now keeps it.
+    fn asked_next(&mut self, gate: &Gate, now_us: u64) -> Vec<(Option<ActRequest>, Taken)> {
+        let mut done = Vec::new();
+        for request in std::mem::take(&mut self.asked) {
+            let device = device_of(request.action.kind);
+            if device.is_some_and(|device| self.held.contains_key(&device)) {
+                self.asked.push_back(request);
+                continue;
+            }
+            // `asked` holds only those still waiting before this one, each for
+            // another device, so this one is the first for its own.
+            let taken = match held(&request, gate) {
+                Some(why) => Taken::Passed(why),
+                None => self.give(&request, gate, now_us),
+            };
+            done.push((Some(request), taken));
+        }
+        done
     }
 
     /// What a thought's talk carried (`moves`, `light` and its `level`,
@@ -374,7 +483,7 @@ impl Turns {
     /// them. Each takes its own turn under its own holds: a muted lamp still
     /// nods, and one told to stop doesn't. None for a talk asked again.
     pub fn left_of(&self, talk: &ActRequest, why: &str) -> Vec<ActRequest> {
-        let given = self.held.values().any(|turn| turn.id == talk.id);
+        let given = self.held.values().any(|turn| turn.act.id == talk.id);
         if talk.action.kind != ActionKind::Talk || why == "seen" || given {
             return Vec::new();
         }
@@ -386,6 +495,8 @@ impl Turns {
             act.action.what = what.as_str()?.to_owned();
             act.action.answers = None;
             act.action.args = Default::default();
+            // The step's own idea of what goes with its words.
+            act.asked_by = None;
             Some(act)
         };
         let moves = args.get("moves").and_then(Value::as_array);
@@ -422,7 +533,7 @@ impl Turns {
         let turn = self
             .held
             .get_mut(&device)
-            .filter(|turn| turn.id == request.id && turn.until_us > now_us)?;
+            .filter(|turn| turn.act.id == request.id && turn.until_us > now_us)?;
         turn.until_us = until;
         Some(Taken::Renewed(None))
     }
@@ -436,13 +547,17 @@ impl Turns {
         let device = self
             .held
             .iter()
-            .find_map(|(device, turn)| (turn.id == id).then_some(*device))?;
-        self.held.remove(&device);
+            .find_map(|(device, turn)| (turn.act.id == id).then_some(*device))?;
+        let ended = self.held.remove(&device);
         if device != Device::Head {
             return None;
         }
         if !matches!(went, Went::Did) {
             self.pass_following("before_ended");
+            self.pass_asked(
+                ended.and_then(|turn| turn.act.cause).as_deref(),
+                "before_ended",
+            );
             return None;
         }
         self.next_move(gate, now_us)
@@ -461,6 +576,21 @@ impl Turns {
             .extend(following.into_iter().map(|request| (request, why)));
     }
 
+    /// The moves a person asked for in one line, or one step, are one plan:
+    /// "look left, then nod". One of `cause` ended early, so those of it still
+    /// waiting go no further.
+    fn pass_asked(&mut self, cause: Option<&str>, why: &'static str) {
+        let Some(cause) = cause else {
+            return;
+        };
+        let (ended, kept): (Vec<_>, Vec<_>) = self.asked.drain(..).partition(|request| {
+            request.action.kind == ActionKind::Body && request.cause.as_deref() == Some(cause)
+        });
+        self.asked = kept.into();
+        self.passed_over
+            .extend(ended.into_iter().map(|request| (request, why)));
+    }
+
     /// At `now_us`: turns past their claim let go; each talk whose verdict
     /// came, or whose wait ran out, decided; and the head's next waiting move
     /// sent if its turn lapsed. Returns each, with the request it answers
@@ -474,21 +604,14 @@ impl Turns {
         let mut done = Vec::new();
         let waiting = std::mem::take(&mut self.waiting_verdict);
         for (request, since) in waiting {
-            let line = request.action.answers.as_deref().unwrap_or_default();
-            let taken = match verdict(line) {
-                Some(true) => match held(&request, gate) {
-                    Some(why) => Taken::Passed(why),
-                    None => self.give(&request, gate, now_us),
-                },
-                Some(false) => Taken::Passed("not_for_lamp"),
-                None if now_us.saturating_sub(since) >= VERDICT_WITHIN_US => {
-                    Taken::Passed("not_for_lamp")
-                }
-                None => {
-                    self.waiting_verdict.push_back((request, since));
-                    continue;
-                }
+            // Never judged is not called.
+            let late = now_us.saturating_sub(since) >= VERDICT_WITHIN_US;
+            let by = |line: &str| verdict(line).or(late.then_some(false));
+            let Some(settled) = settled(&request, &by) else {
+                self.waiting_verdict.push_back((request, since));
+                continue;
             };
+            let taken = self.give_settled(settled, gate, now_us);
             done.push((Some(request), taken));
         }
         let head_lapsed = self
@@ -499,12 +622,14 @@ impl Turns {
         if head_lapsed && let Some(ask) = self.next_move(gate, now_us) {
             done.push((None, Taken::Given(ask)));
         }
+        done.extend(self.asked_next(gate, now_us));
         done
     }
 
     /// A person's stop, taken at `at_us` (`gate/stop`): every turn ends, as
     /// every part ends what it has under way, and nothing waits on: a step's
-    /// later moves and the talks waiting for a verdict are returned, to be
+    /// later moves, what a person asked for and the talks waiting for a
+    /// verdict are returned, to be
     /// passed over as `held` (the gate holds `all` just after a stop). A
     /// request made before the stop gets no turn after it.
     pub fn stop(&mut self, at_us: u64) -> Vec<ActRequest> {
@@ -512,8 +637,40 @@ impl Turns {
         self.held.clear();
         self.shown = None;
         let mut dropped: Vec<ActRequest> = self.following.drain(..).collect();
+        dropped.extend(self.asked.drain(..));
         dropped.extend(self.waiting_verdict.drain(..).map(|(request, _)| request));
         dropped
+    }
+
+    /// Whether a timer called `label` waits for its line's verdict: the same
+    /// one asked again meanwhile is that one.
+    pub fn timer_waits(&self, label: &str) -> bool {
+        self.waiting_verdict.iter().any(|(request, _)| {
+            request.action.kind == ActionKind::Timer
+                && request.action.what.trim().eq_ignore_ascii_case(label)
+        })
+    }
+
+    /// The act `id` is no longer wanted by `from`, who asked it. Only its own
+    /// asker takes an act back.
+    pub fn withdraw(&mut self, id: &str, from: ActFrom) -> Withdrawn {
+        let its = |request: &ActRequest| request.id == id && request.from == from;
+        let waited = if let Some(at) = self.following.iter().position(its) {
+            self.following.remove(at)
+        } else if let Some(at) = self.asked.iter().position(its) {
+            self.asked.remove(at)
+        } else if let Some(at) = self.waiting_verdict.iter().position(|(r, _)| its(r)) {
+            self.waiting_verdict.remove(at).map(|(request, _)| request)
+        } else {
+            None
+        };
+        if let Some(request) = waited {
+            return Withdrawn::Waited(Box::new(request));
+        }
+        self.held
+            .iter()
+            .find(|(_, turn)| turn.act.id == id && turn.act.from == from)
+            .map_or(Withdrawn::Over, |(device, _)| Withdrawn::Holds(*device))
     }
 
     /// The speech `of` was cut: a move marked in it that still waits goes no further, or the lamp would laugh after it was
@@ -524,6 +681,45 @@ impl Turns {
         self.following = kept.into();
         self.passed_over
             .extend(cut.into_iter().map(|request| (request, "speech_over")));
+    }
+
+    /// The act `request` waits behind: the last one waiting before it for its
+    /// device, or the one that holds it.
+    pub fn ahead_of(&self, request: &ActRequest) -> Option<String> {
+        let device = device_of(request.action.kind)?;
+        let waiting = if device == Device::Head {
+            self.following.iter().chain(&self.asked)
+        } else {
+            // No step's later moves wait for another device.
+            self.asked.iter().chain(&self.following)
+        };
+        waiting
+            .take_while(|other| other.id != request.id)
+            .filter(|other| device_of(other.action.kind) == Some(device))
+            .last()
+            .map(|other| other.id.clone())
+            .or_else(|| self.held.get(&device).map(|turn| turn.act.id.clone()))
+    }
+
+    /// What holds each device now, and what waits for it, the next first
+    /// (`act/now`). A talk or an act still waiting for its line's verdict is
+    /// in no queue yet.
+    pub fn now(&self) -> ActNow {
+        let queue = |device: Device| {
+            let waits = self.following.iter().chain(&self.asked);
+            ActQueue {
+                now: self.held.get(&device).map(|turn| turn.act.clone()),
+                waiting: waits
+                    .filter(|request| device_of(request.action.kind) == Some(device))
+                    .map(|request| act_of(request, request.at_us))
+                    .collect(),
+            }
+        };
+        ActNow {
+            head: queue(Device::Head),
+            voice: queue(Device::Voice),
+            skills: queue(Device::Skills),
+        }
     }
 
     /// How many requests wait behind the head's turn.
@@ -550,9 +746,9 @@ impl Turns {
                 self.held.insert(
                     Device::Head,
                     Turn {
-                        id: request.id.clone(),
-                        cause: request.cause.clone(),
+                        act: act_of(&request, now_us),
                         rank: rank(request.from),
+                        asked: by_a_person(&request),
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
                     },
                 );
@@ -566,10 +762,20 @@ impl Turns {
     fn ask(&mut self, request: &ActRequest, now_us: u64) -> Option<Ask> {
         let action = &request.action;
         let id = request.id.clone();
-        let cause = request.cause.clone();
-        let priority = priority_of(request.from);
+        // A part takes `person` only with the line, or the call, it is for.
+        let cause = request.cause.clone().or_else(|| request.asked_by.clone());
+        let priority = claim_of(request);
         let what = action.what.trim();
         match action.kind {
+            ActionKind::Body if request.drawn.is_some() => Some(Ask::Move {
+                id,
+                cause,
+                name: what.to_owned(),
+                level: None,
+                priority,
+                drawn: request.drawn.clone(),
+                asked_at_us: request.at_us,
+            }),
             ActionKind::Body => {
                 let word = body_word(what)?;
                 let level = action
@@ -587,6 +793,8 @@ impl Turns {
                     name: self.move_of(&word),
                     level,
                     priority,
+                    drawn: None,
+                    asked_at_us: request.at_us,
                 })
             }
             ActionKind::Light => {
@@ -616,12 +824,21 @@ impl Turns {
                 args: Value::Object(action.args.clone().into_iter().collect()),
                 priority,
             }),
-            ActionKind::Talk | ActionKind::Skill | ActionKind::Intention => None,
+            ActionKind::Talk | ActionKind::Skill | ActionKind::Withdraw | ActionKind::Intention => {
+                None
+            }
             ActionKind::Timer if !what.is_empty() => Some(Ask::Timer {
                 id,
                 cause,
                 label: what.to_owned(),
                 seconds: action.args.get("seconds").and_then(Value::as_u64)?,
+                priority,
+            }),
+            ActionKind::Call if !what.is_empty() => Some(Ask::Call {
+                id,
+                cause,
+                name: what.to_owned(),
+                args: action.args.clone().into_iter().collect(),
                 priority,
             }),
             // A task, a note.
@@ -741,16 +958,110 @@ pub fn holds_us(kind: ActionKind) -> u64 {
     }
 }
 
+/// The claim one request is sent under: `person` for what a person asked for,
+/// as every part knows it by (the contract's claim lines). A light keeps its asker's: over the person's
+/// own light from the app or a switch it would hide what they set since.
+fn claim_of(request: &ActRequest) -> Priority {
+    if request.action.kind != ActionKind::Light && by_a_person(request) {
+        Priority::Person
+    } else {
+        priority_of(request.from)
+    }
+}
+
+/// An act as `act/now` says it: its ids, and its name when it is a move or a
+/// skill whose `what` is a name. A talk's is words.
+fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
+    let action = &request.action;
+    let what = match action.kind {
+        ActionKind::Body if request.drawn.is_none() => body_word(&action.what),
+        ActionKind::Body | ActionKind::Skill => Some(action.what.trim().to_owned()),
+        _ => None,
+    };
+    ActHeld {
+        id: request.id.clone(),
+        from: request.from,
+        asked_by: request.asked_by.clone().or_else(|| action.answers.clone()),
+        cause: request.cause.clone(),
+        what: what.filter(|name| pai_msgs::RobotOutcome::act("run", Some(name)).is_some()),
+        since_us,
+    }
+}
+
+/// Turning to someone who called the lamp by name: the one reflex that asks
+/// here.
+fn called(request: &ActRequest) -> bool {
+    request.from == ActFrom::Attention
+        && request.action.args.get("why").and_then(Value::as_str) == Some("called")
+}
+
+/// Whether a request waits for nobody: turning to a call, or a person's own
+/// app or computer.
+fn reflex(request: &ActRequest) -> bool {
+    called(request) || request.from == ActFrom::App
+}
+
+/// Whether a request goes before the turn that holds its device, and cuts it:
+/// what a person asked for goes before the lamp's own, and never the other way
+/// round. Between two of one kind, the rank. The voice can't cut a talk under
+/// way yet, so there the answer waits it out.
+fn goes_before(request: &ActRequest, turn: &Turn, device: Device) -> bool {
+    let first = rank(request.from) < turn.rank;
+    if reflex(request) {
+        return first;
+    }
+    match (by_a_person(request), turn.asked) {
+        (true, false) => first || device != Device::Voice,
+        (_, true) => false,
+        (false, false) => first,
+    }
+}
+
+/// The heard line whose verdict a request waits for: the one a talk answers,
+/// or the one the stream says a person asked in. The stream hears the whole
+/// room, a television too. The talker is given called lines alone, and a touch
+/// or an app's ask is no line.
+fn heard_in(request: &ActRequest) -> Option<&str> {
+    let stream = request.from == ActFrom::Thought;
+    let asked = request.asked_by.as_deref().filter(|_| stream);
+    request.action.answers.as_deref().or(asked)
+}
+
+/// A request as `pai-call`'s verdict on its line leaves it; none before the
+/// verdict. Of a line not called, a talk that answers it goes no further
+/// (`not_for_lamp`), and an act is the lamp's own idea.
+fn settled(
+    request: &ActRequest,
+    verdict: &dyn Fn(&str) -> Option<bool>,
+) -> Option<Result<ActRequest, &'static str>> {
+    let called = heard_in(request).map_or(Some(true), verdict)?;
+    let mut settled = request.clone();
+    if !called {
+        if request.action.answers.is_some() {
+            return Some(Err("not_for_lamp"));
+        }
+        settled.asked_by = None;
+    }
+    Some(Ok(settled))
+}
+
+/// Whether a person asked for it: it names the line, the touch or the app's
+/// ask it came from, or it's the talk that answers a line.
+fn by_a_person(request: &ActRequest) -> bool {
+    request.asked_by.is_some() || request.action.answers.is_some()
+}
+
 /// Why the gate or the world holds a request now, if they do. A person's
 /// own app is never held by the lamp's own holds; the lamp's minds are.
 fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if request.from == ActFrom::App {
         return None;
     }
-    // A talk answering a line is that person's, and goes only on the line's
-    // own verdict: the line that ends the quiet after a stop is answered,
-    // though the gate may still hold `all` as it is read (#12765).
-    let act = if request.action.kind == ActionKind::Talk && request.action.answers.is_some() {
+    // What a person asked for is never held (contract 0.9). A talk answering
+    // a line goes only on the line's own verdict: the line that ends the
+    // quiet after a stop is answered, though the gate may still hold `all` as
+    // it is read (#12765).
+    let act = if by_a_person(request) {
         ActFor::Person
     } else {
         ActFor::Own
@@ -850,6 +1161,146 @@ mod tests {
         serde_json::from_value(json!({"id": id, "at_us": 1, "cause": cause, "from": from,
             "action": {"kind": kind, "what": what}}))
         .unwrap()
+    }
+
+    /// A move a skill drew takes the head's turn as any move of its run, and goes to the body whole,
+    /// by its own name, with when it was asked.
+    #[test]
+    fn a_skills_drawn_move_goes_on_whole_in_its_turn() {
+        let mut wave = req("run-1-0", "run-1", "skill", "body", "wave-to-you");
+        let drawn = DrawnMove {
+            step_ms: 40,
+            frames: vec![[0; 5], [0, 0, 90, 0, 0], [0; 5]],
+            hand_over_at_ms: Some(40),
+        };
+        wave.drawn = Some(drawn.clone());
+        assert_eq!(wave.check(), Ok(()));
+        let mut turns = Turns::new();
+        let taken = turns.request(&wave, &open(), &unjudged, 1);
+        assert_eq!(
+            given(&taken),
+            &Ask::Move {
+                id: "run-1-0".into(),
+                cause: Some("run-1".into()),
+                name: "wave-to-you".into(),
+                level: None,
+                priority: Priority::Skill,
+                drawn: Some(drawn),
+                asked_at_us: 1,
+            }
+        );
+        // The head is its own until it ends.
+        let nod = req("s2-0", "s2", "thought", "body", "nod");
+        let taken = turns.request(&nod, &open(), &unjudged, 2);
+        assert_eq!(taken, Taken::Passed("busy"));
+    }
+
+    /// `act/now`: the act that holds each device and those behind it, in the order they will go,
+    /// by id and name; a talk without its words; and nothing once each has ended.
+    #[test]
+    fn what_holds_each_device_and_what_waits_is_said_in_order() {
+        let mut turns = Turns::new();
+        let mut asked = |id: &str, kind: &str, what: &str, line: &str, now| {
+            let mut act = req(id, line, "talk", kind, what);
+            act.asked_by = Some(line.into());
+            act.at_us = now;
+            turns.request(&act, &open(), &judged, now)
+        };
+        assert!(matches!(
+            asked("a1", "body", "happy_wiggle", "line-1", 10),
+            Taken::Given(_)
+        ));
+        assert_eq!(asked("a2", "body", "nod", "line-2", 20), Taken::Waits);
+        assert_eq!(asked("a3", "body", "bob", "line-3", 30), Taken::Waits);
+        assert!(matches!(
+            asked("a4", "skill", "clock", "line-3", 40),
+            Taken::Given(_)
+        ));
+        let mut talk = req("a5", "s1", "thought", "talk", "say good night to Linh");
+        talk.action.answers = Some("line-7".into());
+        turns.request(&talk, &open(), &judged, 50);
+        let said = |act: &ActHeld| (act.id.clone(), act.what.clone(), act.since_us);
+        let now = turns.now();
+        assert_eq!(now.check(), Ok(()));
+        let name = |what: &str| Some(what.to_owned());
+        assert_eq!(
+            now.head.now.as_ref().map(said),
+            Some(("a1".into(), name("happy_wiggle"), 10))
+        );
+        let waiting: Vec<_> = now.head.waiting.iter().map(said).collect();
+        assert_eq!(
+            waiting,
+            [
+                ("a2".to_owned(), name("nod"), 20),
+                ("a3".to_owned(), name("bob"), 30)
+            ]
+        );
+        assert_eq!(
+            now.skills.now.as_ref().map(said),
+            Some(("a4".into(), name("clock"), 40))
+        );
+        let voice = now.voice.now.expect("the talk holds the voice");
+        assert_eq!((voice.what, voice.asked_by), (None, name("line-7")));
+        for id in ["a1", "a4", "a5"] {
+            turns.outcome(id, &Went::Did, &open(), 60);
+        }
+        turns.poll(&open(), &judged, 60);
+        let now = turns.now();
+        assert_eq!(now.head.now.as_ref().map(said).unwrap().0, "a2");
+        assert_eq!((now.voice, now.skills), Default::default());
+        // A stop leaves nothing under way and nothing waiting.
+        turns.stop(70);
+        assert_eq!(turns.now(), ActNow::default());
+    }
+
+    /// An asker takes back its own act and no other's: one that waits leaves the queue and the rest
+    /// keep their order; one that holds the head holds it until its outcome comes.
+    #[test]
+    fn an_asker_takes_back_its_own_act_waiting_or_under_way() {
+        let mut turns = Turns::new();
+        for (id, what) in [("a1", "happy_wiggle"), ("a2", "nod"), ("a3", "bob")] {
+            let mut act = req(id, id, "talk", "body", what);
+            act.asked_by = Some(id.into());
+            turns.request(&act, &open(), &unjudged, 0);
+        }
+        let talk = ActFrom::Talk;
+        assert_eq!(turns.withdraw("a2", ActFrom::Thought), Withdrawn::Over);
+        assert!(
+            matches!(turns.withdraw("a2", talk), Withdrawn::Waited(act) if act.id == "a2"),
+            "it waited"
+        );
+        assert_eq!(turns.withdraw("a2", talk), Withdrawn::Over);
+        assert_eq!(turns.withdraw("a1", talk), Withdrawn::Holds(Device::Head));
+        assert_eq!(turns.now().head.now.unwrap().id, "a1", "until it has ended");
+        turns.outcome("a1", &Went::Cut, &open(), 1);
+        let done = turns.poll(&open(), &unjudged, 1);
+        assert!(
+            matches!(&done[..], [(Some(next), Taken::Given(_))] if next.id == "a3"),
+            "{done:?}"
+        );
+        // One waiting for its line's verdict is taken back too.
+        let mut answer = req("s1-0", "s1", "thought", "talk", "it is noon");
+        answer.action.answers = Some("line-9".into());
+        assert_eq!(turns.request(&answer, &open(), &unjudged, 2), Taken::Waits);
+        let taken = turns.withdraw("s1-0", ActFrom::Thought);
+        assert!(matches!(taken, Withdrawn::Waited(_)), "{taken:?}");
+    }
+
+    /// A timer waiting for its line's verdict is known by its label till it is settled.
+    #[test]
+    fn a_timer_waiting_for_its_verdict_is_known_by_its_label() {
+        let mut turns = Turns::new();
+        let mut timer = req("s1-0", "s1", "thought", "timer", "Tea");
+        timer.action.args.insert("seconds".into(), json!(300));
+        timer.asked_by = Some("line-7".into());
+        assert_eq!(turns.request(&timer, &open(), &unjudged, 0), Taken::Waits);
+        assert!(turns.timer_waits("tea") && !turns.timer_waits("eggs"));
+        let done = turns.poll(&open(), &judged, 1);
+        assert!(
+            matches!(&done[..], [(Some(_), Taken::Given(Ask::Timer { .. }))]),
+            "{done:?}"
+        );
+        assert!(!turns.timer_waits("tea"));
     }
 
     /// Two timers of one step are both asked, each its label and seconds: a
@@ -1085,6 +1536,271 @@ mod tests {
             turns.request(&late, &open(), no, 50 + MOVE_HOLDS_US),
             Taken::Given(_)
         ));
+    }
+
+    /// The answer to a called line waits out the lamp's own remark, where it was refused and the
+    /// person got no answer (hear-m2's 11:10 on #12464). It goes before a newer remark, and a stop
+    /// ends it.
+    #[test]
+    fn an_answer_waits_out_the_lamps_own_remark() {
+        let remark = |id: &str| req(id, id, "thought", "talk", "wonder about the rain");
+        let mut answer = req("s2-0", "s2", "thought", "talk", "tell him a story");
+        answer.action.answers = Some("line-7".into());
+        let mut turns = Turns::new();
+        assert!(matches!(
+            turns.request(&remark("s1-0"), &open(), &judged, 0),
+            Taken::Given(_)
+        ));
+        assert_eq!(turns.request(&answer, &open(), &judged, 10), Taken::Waits);
+        assert!(turns.poll(&open(), &judged, 20).is_empty());
+        assert_eq!(turns.ahead_of(&answer).as_deref(), Some("s1-0"));
+        // The remark is over: the voice is the answer's, not the next remark's.
+        assert_eq!(turns.outcome("s1-0", &Went::Did, &open(), 30), None);
+        assert_eq!(
+            turns.request(&remark("s3-0"), &open(), &judged, 31),
+            Taken::Passed("busy")
+        );
+        let done = turns.poll(&open(), &judged, 32);
+        assert!(
+            matches!(&done[..], [(Some(request), Taken::Given(Ask::Talk { .. }))] if request.id == "s2-0"),
+            "{done:?}"
+        );
+        // A stop ends what waits.
+        let mut turns = Turns::new();
+        turns.request(&remark("s1-0"), &open(), &judged, 0);
+        turns.request(&answer, &open(), &judged, 10);
+        let dropped = turns.stop(20);
+        assert_eq!(
+            dropped.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["s2-0"]
+        );
+        assert!(turns.poll(&open(), &judged, 30).is_empty());
+    }
+
+    /// Two moves a person asked for in one line, while the lamp turns to who spoke: both wait for
+    /// the turn and play in order. The lamp's own idea meanwhile is passed over.
+    #[test]
+    fn what_a_person_asked_for_waits_its_turn_in_order() {
+        let no = &judged;
+        let asked = |id: &str, cause: &str, what: &str| {
+            let mut act = req(id, cause, "thought", "body", what);
+            act.asked_by = Some("line-7".into());
+            act
+        };
+        let mut turns = Turns::new();
+        turns.request(&turn_to("a1", Some("called")), &open(), no, 0);
+        for (id, cause, what) in [("d1", "d1", "happy_wiggle"), ("d2", "d2", "nod")] {
+            assert_eq!(
+                turns.request(&asked(id, cause, what), &open(), no, 10),
+                Taken::Waits
+            );
+        }
+        let own = req("s1-0", "s1", "thought", "body", "lean");
+        assert_eq!(turns.request(&own, &open(), no, 20), Taken::Passed("busy"));
+        let mut played = Vec::new();
+        for (at, ended) in [(100, "a1"), (200, "d1"), (300, "d2")] {
+            assert_eq!(turns.outcome(ended, &Went::Did, &open(), at), None);
+            for (_, taken) in turns.poll(&open(), no, at) {
+                played.push(given(&taken).id().to_owned());
+            }
+        }
+        assert_eq!(played, ["d1", "d2"]);
+    }
+
+    /// A dance a person asked for cuts the lamp's own move, and nothing of the lamp's own cuts the
+    /// dance: only a call by name does. It is sent as the person's, with the line it answers, which
+    /// is how each part knows it; the lamp's own move and light never are.
+    #[test]
+    fn what_a_person_asked_for_goes_before_the_lamps_own() {
+        let no = &judged;
+        let mut dance = req("d1", "l1", "thought", "body", "happy_wiggle");
+        dance.cause = None;
+        dance.asked_by = Some("line-7".into());
+        let priority = |taken: &Taken| match given(taken) {
+            Ask::Move { priority, .. } | Ask::Light { priority, .. } => *priority,
+            other => panic!("{other:?}"),
+        };
+        let mut turns = Turns::new();
+        let own = req("s1-0", "s1", "thought", "body", "nod");
+        assert_eq!(
+            priority(&turns.request(&own, &open(), no, 0)),
+            Priority::Skill
+        );
+        let taken = turns.request(&dance, &open(), no, 10);
+        assert_eq!(priority(&taken), Priority::Person);
+        assert!(
+            matches!(given(&taken), Ask::Move { cause: Some(cause), .. } if cause == "line-7"),
+            "{taken:?}"
+        );
+        let mark = req("m1", "l0", "talk", "body", "laugh");
+        for lamps in [&turn_to("a1", Some("arrived")), &mark] {
+            assert_eq!(
+                turns.request(lamps, &open(), no, 20),
+                Taken::Passed("busy"),
+                "{lamps:?}"
+            );
+        }
+        let taken = turns.request(&turn_to("a2", Some("called")), &open(), no, 30);
+        assert_eq!(priority(&taken), Priority::Conversation);
+        let mut warm = req("d2", "l1", "thought", "light", "warm");
+        warm.asked_by = Some("line-7".into());
+        assert_eq!(
+            priority(&turns.request(&warm, &open(), no, 40)),
+            Priority::Skill
+        );
+    }
+
+    /// The stream says a person asked for a dance in a line it heard: it goes as the person's once
+    /// `pai-call` says the line was for the lamp. For a line that wasn't, a television's, or one never
+    /// judged, it is the lamp's own idea: held as one, and it cuts nothing.
+    #[test]
+    fn what_the_stream_says_was_asked_waits_for_its_lines_verdict() {
+        let dance = |line: &str| {
+            let mut act = req("d1", "s1", "thought", "body", "happy_wiggle");
+            act.asked_by = Some(line.into());
+            act
+        };
+        let holding = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["own".into()],
+                why: Some("asleep".into()),
+            }),
+            ..open()
+        };
+        let is_persons = |taken: &Taken| {
+            matches!(
+                given(taken),
+                Ask::Move {
+                    priority: Priority::Person,
+                    ..
+                }
+            )
+        };
+        let taken = Turns::new().request(&dance("line-7"), &holding, &judged, 0);
+        assert!(is_persons(&taken));
+        let taken = Turns::new().request(&dance("line-8"), &holding, &judged, 0);
+        assert_eq!(taken, Taken::Passed("held"));
+        let mut turns = Turns::new();
+        let nod = req("m1", "l0", "talk", "body", "nod");
+        turns.request(&nod, &open(), &judged, 0);
+        let taken = turns.request(&dance("line-8"), &open(), &judged, 1);
+        assert_eq!(taken, Taken::Passed("busy"));
+        // The verdict comes just after the ask, or never.
+        for (at, line, persons) in [(1, "line-7", true), (VERDICT_WITHIN_US, "line-9", false)] {
+            let mut turns = Turns::new();
+            assert_eq!(
+                turns.request(&dance(line), &open(), &unjudged, 0),
+                Taken::Waits
+            );
+            let done = turns.poll(&open(), &judged, at);
+            assert!(
+                matches!(&done[..], [(Some(_), taken)] if is_persons(taken) == persons),
+                "{line}: {done:?}"
+            );
+        }
+    }
+
+    /// What a person asked for is never held: a hold on the lamp's own moves that comes while it
+    /// waits doesn't lose it, nor one there as it is asked. The lamp's own nod is held.
+    #[test]
+    fn what_a_person_asked_for_is_never_held() {
+        let no = &judged;
+        let mut dance = req("d1", "l1", "talk", "body", "happy_wiggle");
+        dance.asked_by = Some("line-7".into());
+        let mut turns = Turns::new();
+        turns.request(&turn_to("a1", Some("called")), &open(), no, 0);
+        assert_eq!(turns.request(&dance, &open(), no, 10), Taken::Waits);
+        for scope in ["move", "own", "all"] {
+            let holding = Gate {
+                hold: Some(GateHold {
+                    scopes: vec![scope.into()],
+                    why: Some("asleep".into()),
+                }),
+                ..open()
+            };
+            let mut nod = req("s1-0", "s1", "thought", "body", "nod");
+            assert_eq!(
+                Turns::new().request(&nod, &holding, no, 0),
+                Taken::Passed("held"),
+                "{scope}"
+            );
+            nod.asked_by = Some("line-7".into());
+            assert!(
+                matches!(Turns::new().request(&nod, &holding, no, 0), Taken::Given(_)),
+                "{scope}"
+            );
+        }
+        let holding = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["move".into()],
+                why: Some("asleep".into()),
+            }),
+            ..open()
+        };
+        assert_eq!(turns.outcome("a1", &Went::Did, &holding, 100), None);
+        let done = turns.poll(&holding, no, 100);
+        assert!(
+            matches!(&done[..], [(Some(request), Taken::Given(_))] if request.id == "d1"),
+            "{done:?}"
+        );
+    }
+
+    /// A setting a person asked for takes no device: it goes at once, by its name, with its
+    /// arguments as they came.
+    #[test]
+    fn a_setting_is_asked_by_its_name() {
+        let mut volume = req("c1", "l1", "talk", "call", "set_volume");
+        volume.asked_by = Some("l1".into());
+        volume.action.args.insert("level".into(), json!(40));
+        assert_eq!(volume.check(), Ok(()));
+        let mut turns = Turns::new();
+        let taken = turns.request(&volume, &open(), &unjudged, 0);
+        assert!(
+            matches!(given(&taken), Ask::Call { name, args, .. }
+                if name == "set_volume" && args["level"] == 40),
+            "{taken:?}"
+        );
+        assert_eq!(turns.ahead_of(&volume), None);
+    }
+
+    /// "Look left, then nod", asked while the head is busy: the look fails, so the nod goes no
+    /// further. A move asked for in another line still plays.
+    #[test]
+    fn a_plan_a_person_asked_for_ends_with_its_failed_move() {
+        let no = &unjudged;
+        let asked = |id: &str, cause: &str, what: &str| {
+            let mut act = req(id, cause, "talk", "body", what);
+            act.asked_by = Some(cause.into());
+            act
+        };
+        let mut turns = Turns::new();
+        turns.request(&turn_to("a1", Some("called")), &open(), no, 0);
+        for (id, cause, what) in [
+            ("r1-0", "l1", "look_left"),
+            ("r1-1", "l1", "nod"),
+            ("r2-0", "l2", "bob"),
+        ] {
+            assert_eq!(
+                turns.request(&asked(id, cause, what), &open(), no, 10),
+                Taken::Waits
+            );
+        }
+        turns.outcome("a1", &Went::Did, &open(), 20);
+        turns.poll(&open(), no, 20);
+        turns.outcome("r1-0", &Went::Failed, &open(), 30);
+        let passed = turns.passed_over();
+        assert_eq!(
+            passed
+                .iter()
+                .map(|(r, why)| (r.id.as_str(), *why))
+                .collect::<Vec<_>>(),
+            [("r1-1", "before_ended")]
+        );
+        let done = turns.poll(&open(), no, 30);
+        assert!(
+            matches!(&done[..], [(Some(request), Taken::Given(_))] if request.id == "r2-0"),
+            "{done:?}"
+        );
     }
 
     /// While a paired computer holds the head, every move of the lamp's own

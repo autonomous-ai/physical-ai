@@ -290,6 +290,12 @@ the record gives it (`stream::act_requests`). A rest sends none, and an `intenti
 stream. The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
 by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
 
+**Who asked for an act** (stage 1, seam 1): the model writes `(asked)` after an act a person asked it
+for (`record::ASKED`), and the stream names the line in the act's `answers`: the line the step is
+about. `act/request` carries it as `asked_by`; a `talk`'s is the line it answers. An act with neither is
+the lamp's own idea. A move or a light he asked for stays an act of its own beside a talk, as a mark in
+the lamp's words would say it was the lamp's own.
+
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
 its model can't be reached: why` at start. Then it gives one line per step:
 - `pai-thought: step <id>: <cause>, <n> actions, <ms> ms` when the step is published;
@@ -359,7 +365,7 @@ their own, so nothing plays twice and `pai-talk` has the last say. The moves go 
 names (`look` as `look_at_face`), the only ones the talker has marks for; what it has none for, such
 as a colour or a light at a `level`, stays an act. With no talk they all stay acts.
 
-**A step's `task` goes in its talk too** (`task`, contract 0.109), or as a talk of its own when the step has none: the talker asks the person first, and nothing starts without a yes.
+**A step's `task` goes in its talk too** (`task`, contract 0.109), or as a talk of its own when the step has none, about the line the step was about as any talk is: the talker asks the person first, and nothing starts without a yes.
 
 The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
 else nothing.

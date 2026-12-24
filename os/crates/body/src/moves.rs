@@ -256,6 +256,8 @@ pub struct Source {
 pub(crate) struct MoveTag {
     pub ticket: u64,
     pub until_us: u64,
+    /// `body/move`'s own: when its ask was made, if the asker said.
+    pub asked_at_us: Option<u64>,
 }
 
 impl Source {

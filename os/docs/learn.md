@@ -18,7 +18,7 @@ the people (below, "The list"), reads the talk from `pai-memory`.
 | Note | When | `within_ms` |
 |---|---|---|
 | `cut_in` | The act was cut, and a line said to the lamp began while it ran, or within 1 s of its end (a cut can be told before the line that made it) | from the act's start to the line's start |
-| `repeated` | The act was dropped or failed, and a line said to the lamp began within 10 s of its end | from the act's end to the line's start |
+| `repeated` | The act failed, or was dropped and a person's line had asked for it (its `cause`), and a line said to the lamp began within 10 s of its end. A dropped act nobody asked for isn't watched: nobody saw it | from the act's end to the line's start |
 | `left` | `world/events` said `left` within 10 s of the act's end | from the act's end to the leaving |
 | `went_on` | None of these in the 10 s after `pai-learn` took the outcome | 10000 |
 | `corrected`, `thanked` | Not said yet: they need the words, which come with `mind/thread` | |

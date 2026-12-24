@@ -493,11 +493,17 @@ pub struct BodyMoveRequest {
     pub renews: Option<String>,
     /// The move, by name (`nod`, `look_left`).
     pub r#move: String,
-    /// The move itself, when the asker drew it (contract 0.30, from
-    /// `pai-skills` only): `move` then only names it, and is never one of
-    /// the body's own names.
+    /// The move itself, when a skill drew it (contract 0.30, from
+    /// `pai-skills`, or from `pai-act`, which passes a skill's on unread):
+    /// `move` then only names it, and is never one of the body's own names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn: Option<DrawnMove>,
+    /// When what it was made for was asked, on the lamp's one clock
+    /// (`act/request`'s `at_us`; stage 1, seam 1): a move asked before a
+    /// person's stop (`gate/stop`'s `at_us`) never plays after it. Absent,
+    /// not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_at_us: Option<u64>,
     /// How lively the move is, 1 to 5 (contract 0.64, piece Q): the
     /// asker's choice for this move alone, sized and paced as the energy
     /// level sizes and paces a built-in clip. Taken by the curious moves
@@ -624,6 +630,30 @@ impl BodyMoveRequest {
             return invalid("a move's level is 1 to 5".into());
         }
         self.drawn.as_ref().map_or(Ok(()), DrawnMove::check)
+    }
+}
+
+/// Ends one move asked on `body/move` and nothing else (stage 1, seam 1): the same service, with
+/// `end` where an ask has its `move`; a call with a `move` is an ask. Playing, it eases out and is told `cut`; waiting, it is told
+/// `dropped`; either way why [`BodyMoveEnd::WHY`], under its own id. Only the unit that asked a move
+/// may end it. Refused [`BodyMoveEnd::OVER`] when no such move is open, as it has already ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BodyMoveEnd {
+    /// This call's own id.
+    pub id: String,
+    /// The ask to end, by its id.
+    pub end: String,
+}
+
+impl BodyMoveEnd {
+    /// The `why` of the outcome of a move ended so.
+    pub const WHY: &str = "withdrawn";
+    /// Why it is refused when the move is no longer open.
+    pub const OVER: &str = "over";
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("id", &self.id)?;
+        check_id("end", &self.end)
     }
 }
 

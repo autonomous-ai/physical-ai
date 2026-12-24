@@ -214,6 +214,58 @@ impl BodyLease {
     }
 }
 
+/// What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body`
+/// alone: on change, and once a second. `pai-act` checks its own turn against it, and sends again
+/// what the body refused as `held` once `reflex` goes back to null: a reflex has no ask, so no
+/// `robot/outcome` tells its end by an id. Both null: nothing asked by `body/move` plays, and no
+/// reflex does. The body's own small shifts at rest, which any ask ends, and a move that still
+/// comes by the mood socket or `body/request`, aren't told here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BodyNow {
+    /// The ask on `body/move` whose move plays, by its id.
+    pub ask: Option<String>,
+    /// The body's own reflex that plays, by short code: [`BodyNow::CALLED`].
+    pub reflex: Option<String>,
+    /// Since when, on the lamp's one clock.
+    pub since_us: u64,
+}
+
+impl BodyNow {
+    pub const TYPE: &str = "pai_msgs/BodyNow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "body/now";
+    /// The look to someone who calls the lamp by its name.
+    pub const CALLED: &str = "called";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Good for three periods, as [`BodyLease::LASTS`]: a body gone plays nothing.
+    pub const LASTS: Duration = Duration::from_secs(3);
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = BodyLease::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(ask) = &self.ask {
+            check_id("ask", ask)?;
+        }
+        if let Some(reflex) = &self.reflex {
+            check_code("reflex", reflex)?;
+            if self.ask.is_some() {
+                return invalid("one thing plays at a time".into());
+            }
+        }
+        if self.since_us == 0 {
+            return invalid("since_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// The stand a person asked of the body (`body/stand_asked`, kept by the
 /// bus) as `body/posture` tells it: the share, 1 to 100 of the stand as
 /// made, and when the ask was said, in Unix milliseconds. An ask outlives a
@@ -1275,6 +1327,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     let mut topics = vec![
         (BodyPosture::TOPIC, BodyPosture::declaration()),
         (BodyLease::TOPIC, BodyLease::declaration()),
+        (BodyNow::TOPIC, BodyNow::declaration()),
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),

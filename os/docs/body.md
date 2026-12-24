@@ -5227,7 +5227,7 @@ The socket's list of gestures is unchanged.
 
 A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
-send one. It is held to what the mood socket holds one to: this lamp's reach,
+send one, or `pai-act`, which passes a skill's on unread. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
 name the body plays itself, the twelve contract names included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
@@ -5235,6 +5235,19 @@ other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's, each with its
 own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
+
+**Ending one move** (`BodyMoveEnd`): the same service takes `{id, end: <ask id>}` from whoever asked that
+move. If it plays, it eases out as any cut one does; if it waits, it's let go. Its outcome is `cut` or
+`dropped`, why `withdrawn`, under its own id, and no other move is touched. A move that has already ended is
+refused `over`.
+
+**What plays now** (`body/now`, `BodyNow`): the id of the ask that plays, or `called` while the body looks to
+someone who called it, said on a change and each second. A reflex has no ask, so no outcome tells its end by an
+id; this does. A move's outcome is always out before this leaves it.
+
+An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
+person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
+the stop, so nothing that was on its way plays once the lamp was told to stop.
 
 **Whole-arm looks** (contract 0.71, piece Q; Builder 4's `aim`, the run's side in `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right` point the camera the way v1's aim presets did.
 - **How it's made:** the door takes a still marker for each, and the motor loop swaps it, as it does `look_at_face`'s, for the move `aim::frames` makes from the pose the lamp is in. The reach it's held to:
