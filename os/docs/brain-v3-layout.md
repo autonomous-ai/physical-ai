@@ -99,6 +99,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.146 | `answers_line` on `voice/say`: the heard line these words answer, told on `voice/line` as `answers`, as a reply's is | the 24 Dec repeat (#12831) | Hearing, Core Loop (140c) | the voice's half built, for the repeat's group | no |
 | 0.148 | `shift` on `body/move`: another way of sitting, when the stream asks for it; and `sits_since_us` on `body/now`, since when it sits so, told to the stream | the living lamp (#12872) | Builder 4, Quiet 2 | built, not yet tested | no |
 | 0.152 | `mind/state` and `world/state`'s `mind`: what the mind says back to the world, whether it can think and what it attends to | one mind, step 1 (#12831) | Quiet 2, Quiet, World | built, not yet tested | no |
+| 0.155 | `mind/turn`: the mind's one message for each thing it takes up, in place of `call/verdict`, `thought/listening`, `thought/step` and `mind/decision` | one mind, step 3 (#12831) | Core Loop (140c), Brain Loop, Builder #3 | the type built | no |
 
 The next free number is 0.149 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.145 and 0.147 are given and not in yet; 0.138 was withdrawn and stays unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

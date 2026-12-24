@@ -3047,3 +3047,114 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
     let said = serde_json::to_value(&view).unwrap();
     assert_eq!(said["mind"], serde_json::to_value(&read).unwrap());
 }
+
+/// The mind's one message for each thing it takes up (0.155).
+#[test]
+fn a_mind_turn_says_which_half_and_what_became_of_its_lines() {
+    use pai_msgs::{MindEnd, MindHalf, MindTurn};
+    let ended: MindTurn = contract(
+        json!({"id": "t-1", "at_us": 9, "began_us": 5, "half": "talk", "new_n": 7,
+               "happened_n": 8, "seen_at_us": 4, "lines": [{"line": "h-1.2-3", "took_ms": 250,
+                   "called": {"open": true, "why": "for_me"}}],
+               "end": "done", "felt": {"kind": "curious", "since_us": 2}, "asked": ["t-1-a1"]}),
+        &["id", "at_us", "began_us"],
+    );
+    declared("mind/turn", MindTurn::declaration());
+    let on = MindTurn {
+        end: None,
+        ..ended.clone()
+    };
+    let thought = MindTurn {
+        half: Some(MindHalf::Think),
+        lines: Vec::new(),
+        ..ended.clone()
+    };
+    let mut others = MindTurn {
+        half: None,
+        asked: Vec::new(),
+        ..ended.clone()
+    };
+    others.lines[0].called = Some(pai_msgs::Called {
+        open: false,
+        why: None,
+    });
+    // The model was asked whom the line was for and gave no answer: told so, and never as a no.
+    let mut nobody_knows = MindTurn {
+        end: Some(MindEnd::Failed),
+        why: Some("no_answer".into()),
+        ..others.clone()
+    };
+    nobody_knows.lines[0].called = None;
+    // It chose to say nothing, and says why.
+    let quiet = MindTurn {
+        asked: Vec::new(),
+        why: Some("left".into()),
+        ..ended.clone()
+    };
+    let failed = MindTurn {
+        end: Some(MindEnd::Failed),
+        why: Some("model_failed".into()),
+        ..ended.clone()
+    };
+    // A line nobody answered is left to the mind that starts again; one that was not for it is not.
+    for (turn, dealt_with) in [
+        (&ended, true),
+        (&on, false),
+        (&thought, true),
+        (&others, true),
+        (&failed, false),
+        (&nobody_knows, false),
+        (&quiet, true),
+    ] {
+        assert_eq!(turn.check(), Ok(()), "{turn:?}");
+        assert_eq!(turn.dealt_with(), dealt_with, "{turn:?}");
+    }
+    for wrong in [
+        MindTurn {
+            began_us: 10,
+            ..ended.clone()
+        },
+        MindTurn {
+            new_n: Some(9),
+            ..ended.clone()
+        },
+        MindTurn {
+            why: None,
+            ..failed.clone()
+        },
+        MindTurn {
+            why: Some("left".into()),
+            ..ended.clone()
+        },
+        // Nobody knew whom it was for: neither a no nor something to answer.
+        MindTurn {
+            end: Some(MindEnd::Done),
+            why: None,
+            ..nobody_knows.clone()
+        },
+        MindTurn {
+            lines: nobody_knows.lines.clone(),
+            ..ended.clone()
+        },
+        // A thought answers no line, and is said once, when it is over.
+        MindTurn {
+            half: Some(MindHalf::Think),
+            ..ended.clone()
+        },
+        MindTurn {
+            end: None,
+            ..thought.clone()
+        },
+        // A talk is for lines said to the lamp, and nothing is asked for one that was not.
+        MindTurn {
+            lines: others.lines.clone(),
+            ..ended.clone()
+        },
+        MindTurn {
+            asked: ended.asked.clone(),
+            ..others.clone()
+        },
+    ] {
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+}
