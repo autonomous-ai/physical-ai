@@ -1,6 +1,6 @@
 """What the stream writes when it is shown something: does `seeing` or `awareness` hold the answer the talker will need?"""
 import base64, collections, concurrent.futures as cf, json, os, re, sys, time, urllib.request
-F = lambda n: open(n + ".md").read(); OPEN = F("character") + F("steps") + "\n" + F("manners") + "\n" + F("record")
+F = lambda n: open("../opening/" + os.environ.get("OPDIR", "with-note-words") + "/" + n + ".md").read(); OPEN = F("character") + F("steps") + "\n" + F("manners") + "\n" + F("record")
 WANT = {"red-mug": ["red", "mug|cup"], "two-mugs": ["two|2|both|green and|and a? ?yellow", "green", "yellow"], "notebook": ["orange", "book|pad|folder", "math"], "ball": ["tennis|ball"], "fingers": ["two|peace|victory|v sign|v-sign"], "banana": ["banana", "blue"], "sticker": ["hello"], "card": ["milo"], "duck": ["duck|bird"], "shirt": ["green", "shirt|top|tee"]}
 LINE = {"red-mug": "What colour is this mug?", "two-mugs": "How many mugs have I got here?", "notebook": "What does it say on my notebook?", "ball": "Guess what I've got in my hand.", "fingers": "How many fingers am I holding up?", "banana": "What's on my desk?", "sticker": "What does the sticker on my laptop say?", "card": "Can you read this card?", "duck": "Do you see my new friend?", "shirt": "What do you think of my new shirt?"}
 OLD = 'seeing: ... (what the moment shows, as it shows it: "he looked at you")'; assert OPEN.count(OLD) == 1; TW = "Keep every line under twelve words, not counting its label; my notes too."; assert OPEN.count(TW) == 1

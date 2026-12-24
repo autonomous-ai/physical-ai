@@ -1,7 +1,7 @@
 """The PM's 16:02: a person looks at the lamp and asks a plain question, the window shut, after the lamp asked four things nobody answered. Is it "for me"?
 now: the line as told today, `"called":{"open":false}` before anyone judged it; uncalled: that field left out until pai-call has settled the line; words: uncalled, and the faced line said in words. Stream's route."""
 import base64, collections, concurrent.futures as cf, json, os, re, stream_see as S
-O = "../open/"; F = lambda n: open((O + os.environ["OPEND"] if os.environ.get("OPEND") else "open_g18") + f"/{n}.md").read(); OPEN = F("character") + F("steps") + "\n" + F("manners") + "\n" + F("record")
+F = lambda n: open("../opening/" + os.environ.get("OPDIR", "with-note-words") + "/" + n + ".md").read(); OPEN = F("character") + F("steps") + "\n" + F("manners") + "\n" + F("record")
 B = lambda n: "data:image/jpeg;base64," + base64.b64encode(open(n, "rb").read()).decode(); P = B("picss/person.jpg")
 FOR = ["What's the weather going to be tomorrow?", "How long should I boil an egg?", "What day is it today?", "Is it too late to call my aunt in Canada?"]
 NOT = [("Yeah, I'll send it to you tonight. Okay, bye.", False), ("No, that goes in the other folder.", False), ("Can you pass me the charger, Tom?", False)]

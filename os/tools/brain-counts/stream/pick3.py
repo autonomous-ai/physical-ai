@@ -6,7 +6,7 @@ SK = "../skills/"
 DESC = {"welcome-back": "Greets someone who has come back to the desk after being away a while: the lamp turns to them, warms its light and says a short hello, by name if it knows them. It is the whole hello, so nothing else is said with it."} if os.environ.get("DESC") else {}
 if os.environ.get("DESC") == "2": DESC = {"welcome-back": "The hello for someone who comes back to the desk after a good while away: the lamp turns to them, warms its light and says a short hello, by name if it knows them. It is the whole hello, so nothing else is said with it. Somebody who only stepped out for a moment gets a look, without a word."}
 def skills(): return "The skills on this lamp. A skill runs only when a step asks for it: an action of kind skill names it in `what`, for one with steps `args.on` names the step, and what a skill takes goes in `args` by its name.\n" + "\n".join(f"- {os.path.basename(f)[:-3]}: " + (DESC.get(os.path.basename(f)[:-3]) or re.search(r"^description: *(.*)$", open(f).read(), re.M)[1].strip('"')) for f in sorted(glob.glob(SK + "*.md")) if not (os.environ.get("BEFORE") and os.path.basename(f)[:-3] in ("welcome-back", "music-sway")))
-G = lambda n: open(os.environ.get("OPDIR", "../note_both") + f"/{n}.md").read()
+G = lambda n: open(os.environ.get("OPDIR", "../opening/with-note-words") + f"/{n}.md").read()
 def opening(): return G("character") + G("steps") + "\n" + G("manners") + "\n" + skills() + "\n" + G("record")
 W = lambda n: [("here", 60 + 3 * i, None) for i in range(n)]
 def away(ages): return [("gone", a, "left" if i == 0 else None) for i, a in enumerate(ages)]
