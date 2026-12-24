@@ -3,9 +3,8 @@ use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionState, Faces, JointState,
-    Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, Speech, SuddenSound,
-    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
-    VoiceTiming,
+    Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, SuddenSound, TouchEvent,
+    TouchState, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -22,7 +21,7 @@ use std::{
 };
 
 /// Every input has a separate bounded drain so noisy text cannot starve a stop.
-pub const INPUTS: [(&str, &str); 17] = [
+pub const INPUTS: [(&str, &str); 15] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
     (VoicePlayout::TOPIC, VoicePlayout::TYPE),
@@ -32,8 +31,6 @@ pub const INPUTS: [(&str, &str); 17] = [
     (VoiceState::TOPIC, VoiceState::TYPE),
     (RoomState::TOPIC, RoomState::TYPE),
     (Light::TOPICS[0], Light::TYPE),
-    (Speech::TOPICS[0], Speech::TYPE),
-    (Speech::TOPICS[1], Speech::TYPE),
     (NameHeard::TOPIC, NameHeard::TYPE),
     (SuddenSound::TOPIC, SuddenSound::TYPE),
     (ControlGesture::TOPIC, ControlGesture::TYPE),
@@ -357,14 +354,6 @@ pub fn input_from_message(
             value: Box::new(message.parse()?),
         },
         "light/command" => Input::Light {
-            stamp,
-            value: message.parse()?,
-        },
-        "voice/heard" => Input::Heard {
-            stamp,
-            value: message.parse()?,
-        },
-        "voice/said" => Input::Said {
             stamp,
             value: message.parse()?,
         },
