@@ -324,7 +324,7 @@ impl Clients {
                 Some(AnswerEnd::Whole) => return Ok(()),
                 // Nothing said, as the model's usage limit is reached: told
                 // as a chat service's own, so the lamp says so, and when it
-                // comes back, not that it was slow (contract 0.93).
+                // comes back (`agent_reply::say_the_limit`, contract 0.93).
                 Some(_)
                     if from == 0 && reply.why.as_deref() == Some(MindWordsReply::USAGE_LIMIT) =>
                 {

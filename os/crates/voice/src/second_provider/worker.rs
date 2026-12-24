@@ -5249,6 +5249,15 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.name_fired_for(request))
             }));
         }
+        // Whether it called the lamp itself, for the usage limit's line.
+        {
+            let heeding = heeding.clone();
+            engine = engine.knowing_what_called(Arc::new(move |request| {
+                heeding
+                    .lock()
+                    .is_ok_and(|heeding| heeding.called_itself(request))
+            }));
+        }
         // And as it began, for the look's force alone
         // (`PAI_LOOK_ASKED_FORCED`).
         if crate::look_asked::on() {
@@ -9959,6 +9968,12 @@ impl Heeding {
     /// (`PAI_LOOK_ASKED_FORCED`, [`crate::look_asked::name_led`]).
     pub(crate) fn name_led_for(&self, request: u64) -> bool {
         self.led == Some(request)
+    }
+
+    /// Whether `request`'s line, let out, called the lamp itself
+    /// ([`Self::by_name`]).
+    pub(crate) fn called_itself(&self, request: u64) -> bool {
+        self.by_name == Some(request)
     }
 
     /// The note `request` earned when it was judged, if any.
@@ -29407,7 +29422,9 @@ mod tests {
             let mut heeding = super::Heeding::new(true, true, None, None);
             heeding.as_the_only_voice(true, false);
             assert_eq!(heeding.judge(9, line, heard, signs), None, "{heard}");
-            heeding.call_note_for(9)
+            let note = heeding.call_note_for(9);
+            assert_eq!(heeding.called_itself(9), note == super::BY_NAME_NOTE);
+            note
         };
         assert_eq!(
             note("Lamp, what time is it?", signs(None, Vec::new())),

@@ -208,6 +208,17 @@ async fn say_kept_pieces(
                 continue;
             }
             Some(Ok(ChatEvent::Done)) | None => None,
+            // The room's sound cut its line before the usage limit was told.
+            Some(Err(net::Error::UsageLimit(reset))) => {
+                let told = said == 0
+                    && say_the_limit(shared, (request, true, false), reset)
+                        .await
+                        .unwrap_or(false);
+                if told {
+                    complete_fixed(shared, request).await;
+                }
+                return told || said > 0;
+            }
             // Failed, or a tool event: nothing more of it is said.
             Some(_) => break,
         };
@@ -278,6 +289,35 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
     }
 }
 
+/// The mind answered: its model's usage limit, if it was at one, has passed.
+fn limit_over(shared: &Shared) {
+    if let Some(down) = &shared.down {
+        down.answered();
+    }
+}
+
+/// The mind's model is at its usage limit, and nothing of this line was
+/// answered: a person who spoke (`heard`) hears so, and when it comes back
+/// ([`say_limit`]), not that their line was lost. A line that `called` the
+/// lamp itself always hears it; one let in only as the conversation going on
+/// hears the first of a run alone, so talk near the lamp is not told it again
+/// and again. Nothing is done here without the mind: it may have acted before
+/// its model was refused. True when the line was said.
+async fn say_the_limit(
+    shared: &Shared,
+    (request, heard, called): (u64, bool, bool),
+    reset: Option<i64>,
+) -> Result<bool, Stop> {
+    let Some(lasted) = shared
+        .down
+        .as_ref()
+        .and_then(|down| down.refused(429, true))
+    else {
+        return Ok(false);
+    };
+    say_limit(shared, (request, heard, called), called, lasted, reset).await
+}
+
 async fn stream_reply(
     playback: &Playback<'_>,
     scope: Option<&crate::memory_scope::ScopeLease>,
@@ -322,15 +362,30 @@ async fn stream_reply(
         let text = match event {
             Some(Ok(ChatEvent::Text(text))) => {
                 reached(times, |t| &mut t.chat);
+                limit_over(shared);
                 Some(text)
             }
-            Some(Ok(ChatEvent::Done)) => None,
+            Some(Ok(ChatEvent::Done)) => {
+                limit_over(shared);
+                None
+            }
             Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
             Some(Ok(ChatEvent::Mark(line, mark))) => {
                 shared.phrases.mark(request, &line, mark);
                 continue;
             }
-            Some(Err(e)) => return Err(Stop::Failed(fault(&e))),
+            Some(Err(e)) => {
+                if let net::Error::UsageLimit(reset) = e {
+                    let called = why == pai_msgs::CalledWhy::Name
+                        || shared
+                            .called_itself
+                            .as_ref()
+                            .is_some_and(|called| called(request));
+                    let heard = playback.asked == Asker::Spoken;
+                    say_the_limit(shared, (request, heard, called), reset).await?;
+                }
+                return Err(Stop::Failed(fault(&e)));
+            }
             // A tool event or a truncated stream must never trigger local work.
             _ => return Err(Stop::Failed(Fault::Protocol)),
         };
