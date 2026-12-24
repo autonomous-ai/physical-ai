@@ -2025,6 +2025,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             None
         }
     };
+    // Whether `pai-act` is there to choose how the lamp stands (`act/now`, contract 0.119).
+    let mut act_in = pai_bus::Bus::from_environment().ok().map(|bus| {
+        let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
+        pai_body::act_in::ActIn::on(bus, on_scene)
+    });
     // Open again after that sleep, told once: it stands at once.
     let woken = std::cell::Cell::new(false);
     let mut unknown_said = Hush::default();
@@ -3009,6 +3014,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 pose: None,
                 limp: false,
                 unseat: false,
+                act_gone: act_in.as_mut().is_none_or(|act| act.gone()),
                 aim_from_home: false,
                 replace,
                 lively,
