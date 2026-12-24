@@ -1232,6 +1232,13 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     let list = json!({"op":"learned","from":from,"list":["Plans a recheck party."]});
     let late = remember.call("l1", &list, WAIT).unwrap_err();
     assert!(late.to_string().contains("forgotten"), "{late}");
+    // One thing asked over the socket, as the voice does, is told the same way; a refused one isn't.
+    let theirs = |person| json!({"op":"exchanges_forget","person":person,"about":[["recheck"]]});
+    assert_ne!(socket(&path, theirs(Value::Null))["ok"], true);
+    assert_eq!(socket(&path, theirs(json!(PERSON)))["ok"], true);
+    assert!(one.recv(WAIT).unwrap().is_some());
+    assert!(one.recv(Duration::from_millis(200)).unwrap().is_none());
+    assert!(all.recv(Duration::ZERO).unwrap().is_none());
     stop.stop();
     worker.join().unwrap();
 }
@@ -1331,6 +1338,101 @@ fn the_stream_has_a_moment_kept_with_its_picture() {
             "{body}"
         );
     }
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// `memory/record` (contract 0.124): a row handed over as the three programs do it
+/// (`pai_ipc::day_record`) is on the day's record under its writer's name, a forget by any way takes
+/// it all, and nobody but the three may write one.
+#[test]
+fn a_row_handed_over_is_kept_until_a_forget() {
+    let _turn = one_store_at_a_time();
+    let (_, _, callers) = Operation::Record.descriptor();
+    assert_eq!(callers, &[THOUGHT, MIND, ACT]);
+    let root = PathBuf::from(format!("/tmp/lmd{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
+        })
+        .unwrap();
+    let record = crate::day_record::DayRecord::open(&store_dir, |_| {}).unwrap();
+    server.keeping_record(record);
+    let stop = server.stopper();
+    let kept_in = store_dir.join(crate::day_record::DIR);
+    let options = Options {
+        dir: store_dir,
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(options, NOW).unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let deadline = std::time::Instant::now() + 4 * WAIT;
+    while !scratch.0.join("ready").exists() {
+        assert!(!worker.is_finished(), "memory ended before it was ready");
+        assert!(std::time::Instant::now() < deadline, "memory never ready");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let kept = || -> Vec<Value> {
+        fs::read_dir(&kept_in)
+            .unwrap()
+            .flat_map(|file| {
+                let text = fs::read_to_string(file.unwrap().path()).unwrap_or_default();
+                text.lines()
+                    .filter_map(|line| serde_json::from_str(line).ok())
+                    .collect::<Vec<Value>>()
+            })
+            .collect()
+    };
+    let hand = pai_ipc::day_record::DayRecord::open(&bus, "mind", |_| {}).unwrap();
+    // Longer than a bus message, as a whole prompt can be.
+    let prompt = "what time is it ".repeat(8_000);
+    let words = json!({"messages": [prompt]});
+    let about = hand.about("d-1");
+    about.row("asked", 7, json!({"cause_id": "line-7"}), words, Vec::new());
+    let until = std::time::Instant::now() + WAIT;
+    while kept().is_empty() && std::time::Instant::now() < until {
+        thread::sleep(Duration::from_millis(5));
+    }
+    let rows = kept();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (&rows[0]["id"], &rows[0]["by"]),
+        (&json!("d-1"), &json!("talker"))
+    );
+    assert_eq!(rows[0]["words"]["messages"][0], prompt);
+    // Nothing in the store is about it, and the record goes all the same.
+    let mut forget = client(&bus, Operation::Forget);
+    let ask = json!({"op": "forget_about", "about": [["party"]]});
+    forget.call("f1", &ask, WAIT).unwrap();
+    assert!(kept().is_empty());
+    let mut bare = client(&bus, Operation::Record);
+    assert!(bare.call("r1", &json!({}), WAIT).is_err(), "no row");
     stop.stop();
     worker.join().unwrap();
 }

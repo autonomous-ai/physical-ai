@@ -24,6 +24,7 @@ pub mod model;
 pub mod moment;
 pub mod outcomes;
 pub mod own;
+mod record;
 pub mod repair;
 pub mod rules;
 pub mod search;
@@ -32,6 +33,7 @@ pub mod time;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
+use pai_msgs::memory_record::Withheld;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -279,6 +281,48 @@ pub fn feeling(felt: &pai_msgs::StepFelt, now_us: u64) -> String {
     format!("You feel {name}, since {since}.")
 }
 
+/// The light that shows at rest, in `world/state`'s words for it (`self.light`). None when it
+/// says none, or a colour or a level there isn't.
+pub fn light_of(world: &Value) -> Option<pai_msgs::WorldLight> {
+    let light: pai_msgs::WorldLight =
+        serde_json::from_value(world["self"]["light"].clone()).ok()?;
+    light.light.check().ok()?;
+    Some(light)
+}
+
+/// What the light shows now, whose it is and since when, as both models are told it.
+pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
+    use pai_msgs::LightOwner;
+    let mut shows = if light.light.on {
+        format!("{} at level {}", light.light.colour, light.light.level)
+    } else {
+        "off".to_owned()
+    };
+    if let Some(kind) = light.pattern
+        && let Ok(Value::String(kind)) = serde_json::to_value(kind)
+    {
+        shows.push_str(&format!(", {kind}"));
+    }
+    let whose = match (light.whose, &light.skill) {
+        (LightOwner::Person, _) => "the person's own light".to_owned(),
+        (LightOwner::Lamp, _) => "the light you asked for".to_owned(),
+        (LightOwner::Mood, _) => "your mood's glow".to_owned(),
+        (LightOwner::Skill, Some(skill)) => format!("the light of the skill {skill}"),
+        (LightOwner::Skill, None) => "a skill's light".to_owned(),
+        (LightOwner::Computer, _) => "the light a paired computer asked for".to_owned(),
+        (LightOwner::App, _) => "the light the app is showing".to_owned(),
+        (LightOwner::Part, _) => "a light another part of you asked for".to_owned(),
+    };
+    let since = light.since_us.map_or_else(
+        || "since before you started".to_owned(),
+        |since| {
+            let since = Duration::from_micros(now_us.saturating_sub(since));
+            format!("since {}", ago(since))
+        },
+    );
+    format!("Your light now: {shows}, {whose}, {since}.")
+}
+
 /// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
 /// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
 /// and from what it was answered. Nothing when nothing was said.
@@ -360,6 +404,10 @@ pub trait Senses: Send + Sync + 'static {
     /// is let go too. Read after [`Senses::own_lines`], which takes the forgets in.
     fn forgot_us(&self) -> u64 {
         0
+    }
+    /// As [`Senses::forgot_us`], a forget of one thing too, after which the talk goes on.
+    fn any_forgot_us(&self) -> u64 {
+        self.forgot_us()
     }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
@@ -475,6 +523,11 @@ pub struct Mind {
     /// lamp's only once it is over ([`Self::saying_note`]).
     saying: std::sync::Mutex<Option<(u64, String)>>,
     line_ended: tokio::sync::Notify,
+    /// The day's record (`record`), once it is kept.
+    record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
+    /// When words the record may not have were last said here, or words told from them, on the
+    /// mind's clock, and why it may not ([`Self::withheld`]).
+    withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
 }
 
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
@@ -514,9 +567,10 @@ my desk. Is it raining?\"\n\
 );
 
 /// What the world view says of the moment that a model can't read from its numbers, in plain words:
-/// how long someone has been here (`here.since_us` is a clock's count) and how the lamp stands now
-/// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose). Facts only; nothing
-/// for what the view doesn't know.
+/// how long someone has been here (`here.since_us` is a clock's count), or with nobody seen here
+/// how long ago a face was last seen and someone last heard, and how the lamp stands now
+/// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose), and what its light
+/// shows and whose it is ([`light_now`]). Facts only; nothing for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
     let mut text = String::new();
     let here = &world["here"];
@@ -534,6 +588,9 @@ pub fn now_note(world: &Value) -> String {
             ),
         });
     }
+    if let Some(unseen) = unseen(world) {
+        text.push_str(&format!("\n{unseen}"));
+    }
     if let Some(share) = world["self"]["posture"]["share"].as_u64() {
         text.push_str(&if share >= FULL_SHARE {
             "\nYou are standing at your full height.".to_owned()
@@ -541,7 +598,42 @@ pub fn now_note(world: &Value) -> String {
             format!("\nYou are standing at {share}% of your full height.")
         });
     }
+    if let Some(at_ms) = world["at_ms"].as_u64()
+        && let Some(light) = light_of(world)
+    {
+        text.push('\n');
+        text.push_str(&light_now(&light, at_ms.saturating_mul(1_000)));
+    }
     text
+}
+
+/// With nobody seen here: the last face, and the last words and touch, each with how long ago
+/// (contract 0.123). Never that nobody is here: a camera that is closed, or a person out of its
+/// sight, looks the same, and someone may be speaking to the lamp all along. Both models are told
+/// this by the same words; `None` with someone here, or with nothing known.
+pub fn unseen(world: &Value) -> Option<String> {
+    if world["here"]["someone"] != false {
+        return None;
+    }
+    let past = |ms: &Value| ms.as_u64().map(|ms| ago(Duration::from_millis(ms)));
+    let mut text = match (
+        past(&world["seen"]["face_ms_ago"]),
+        world["watching_s"].as_u64(),
+    ) {
+        (Some(face), _) => format!("You see no face now. The last one you saw was {face}."),
+        (None, Some(watching)) => format!(
+            "You have seen no face since you began to watch, {}.",
+            ago(Duration::from_secs(watching))
+        ),
+        (None, None) => return None,
+    };
+    if let Some(spoke) = past(&world["heard"]["spoke_ms_ago"]) {
+        text.push_str(&format!(" Someone last spoke here {spoke}."));
+    }
+    if let Some(touch) = past(&world["touch"]["ms_ago"]) {
+        text.push_str(&format!(" Someone last touched you {touch}."));
+    }
+    Some(text)
 }
 
 /// A stand this near the whole is the full height: the body's own reading of it wavers a little.
@@ -605,17 +697,19 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
     let since = |at_us: u64| ago(Duration::from_micros(now_us.saturating_sub(at_us)));
     let aware = step.answers.awareness.trim();
     let seeing = step.answers.seeing.trim();
-    let sees = match step.seen_at_us {
-        _ if seeing.is_empty() => SEES_NOTHING.to_owned(),
-        Some(at_us) => format!(
-            "What you saw {}, and all you saw (the rest you haven't seen yet): {seeing}",
-            since(at_us)
-        ),
-        // It was shown no picture: its words are from an earlier one.
-        None => {
-            format!("What you last saw, and all you saw (the rest you haven't seen yet): {seeing}")
-        }
+    // Shown no picture, a step's own `seeing` is from none: what the last picture showed is told,
+    // by when that one was taken.
+    let saw = match (step.seen_at_us, &step.last_saw) {
+        (Some(at_us), _) if !seeing.is_empty() => Some((at_us, seeing)),
+        (None, Some(saw)) => Some((saw.at_us, saw.what.trim())),
+        _ => None,
     };
+    let sees = saw.map_or(SEES_NOTHING.to_owned(), |(at_us, saw)| {
+        format!(
+            "What you saw {}, and all you saw (the rest you haven't seen yet): {saw}",
+            since(at_us)
+        )
+    });
     let mood = step
         .answers
         .mood
@@ -630,7 +724,7 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
         .chain([sees])
         .collect();
     // A feeling alone is no awareness: the newest step that had some stays.
-    let some = !aware.is_empty() || !seeing.is_empty();
+    let some = !aware.is_empty() || saw.is_some();
     some.then(|| parts.join("\n"))
 }
 
@@ -733,7 +827,81 @@ impl Mind {
             line_ends: std::sync::Mutex::default(),
             saying: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
+            record: std::sync::OnceLock::new(),
+            withheld_us: std::sync::Mutex::default(),
         })
+    }
+
+    /// Hands what it asks and is answered to the day's record from now on (contract 0.124).
+    pub fn recording(&self, record: pai_ipc::day_record::DayRecord) {
+        let _ = self.record.set(record);
+    }
+
+    /// The record's rows for the decision `id`, which begins now. `care`: a care turn's own.
+    fn telling(&self, id: &str, cause: Value, care: bool) -> record::Telling {
+        let mut telling = record::Telling::new(self.record.get(), id, cause);
+        if care {
+            self.withhold(Withheld::Care);
+        }
+        if let Some(why) = self.withheld() {
+            telling.withhold(why);
+        }
+        telling
+    }
+
+    /// What an answer is told before it asks the model: the world view, and which of its first
+    /// reads gave nothing. A forget read with them counts for it.
+    fn told_from(&self, telling: &mut record::Telling, world: Option<&Value>, none: &[bool]) {
+        if let Some(why) = self.withheld() {
+            telling.withhold(why);
+        }
+        telling.facts(world, none);
+    }
+
+    /// The last row of `telling`. What it said may say again the words kept out of it, and the next
+    /// answer is told of it.
+    fn told(&self, telling: &record::Telling, decision: &Decision, ended: &str, sent: &str) {
+        if decision.said
+            && let Some(why) = telling.withheld().or_else(|| self.withheld())
+        {
+            self.withhold(why);
+        }
+        telling.ended(decision, ended, sent);
+    }
+
+    /// Words the record may not have were heard or said now.
+    fn withhold(&self, why: Withheld) {
+        if let Ok(mut told) = self.withheld_us.lock() {
+            *told = Some((clock::now_us(), why));
+        }
+    }
+
+    /// Whether an answer now is told of words the record may not have: a care turn's, or some from
+    /// before a forget, as the talker is told what was said for [`OWN_KEEPS`].
+    fn withheld(&self) -> Option<Withheld> {
+        let since = |at_us| Duration::from_micros(clock::now_us().saturating_sub(at_us));
+        self.withheld_since()
+            .filter(|(at_us, _)| since(*at_us) < OWN_KEEPS)
+            .map(|(_, why)| why)
+    }
+
+    /// When such words were last heard or said, however long ago, and why they may not be kept.
+    fn withheld_since(&self) -> Option<(u64, Withheld)> {
+        let ours = self.withheld_us.lock().ok().and_then(|told| *told);
+        let forgot_us = Some(self.senses.any_forgot_us()).filter(|at_us| *at_us > 0);
+        ours.into_iter()
+            .chain(forgot_us.map(|at_us| (at_us, Withheld::Forgot)))
+            .max_by_key(|(at_us, _)| *at_us)
+    }
+
+    /// The lamp's lines, as they were heard to their end: one within [`OWN_KEEPS`] of such words may
+    /// say them, and it is told for as long from its own time, not from when it was written.
+    fn withhold_while_told(&self, said: &[Own], now_us: u64) {
+        if let Some((at_us, why)) = self.withheld_since()
+            && let Ok(mut told) = self.withheld_us.lock()
+        {
+            *told = Some((record::carried_to(at_us, said, now_us), why));
+        }
     }
 
     /// A decision handed to the decisions' thread, not waited for.
@@ -825,6 +993,11 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            telling: self.telling(
+                &id,
+                serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
+                line.care,
+            ),
         };
         // No words, of a sound that cut an answer: the model says what is said now.
         let wordless = line.words.trim().is_empty();
@@ -905,6 +1078,7 @@ impl Mind {
             said: answer.said,
             quiet: quiet.map(str::to_owned),
         };
+        self.told(&answer.telling, &decision, ended, &answer.text);
         // Said once its first words went: again, whole, only if it acted after them.
         if answer.told_acts != Some(decision.acts.len()) {
             self.publish(decision.clone()).await;
@@ -953,6 +1127,8 @@ impl Mind {
             .iter()
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
+        let none = [world.is_none(), time.is_none(), recalled.is_empty()];
+        self.told_from(&mut answer.telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
@@ -1025,6 +1201,10 @@ impl Mind {
             let results = self
                 .act(turn, id, line, (&settings, &apps), &calls, answer)
                 .await;
+            for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
+                let ask = format!("{id}-a{}", at + 1);
+                answer.telling.result(&ask, &call.name, result);
+            }
             // Stopped once its words were heard: the acts they promised are asked, and nothing
             // more is said.
             if let Some(stopped) = answer.stopped {
@@ -1074,6 +1254,7 @@ impl Mind {
             return quiet::NO_WORDS;
         };
         let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
+        self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(world.as_ref(), None, &[]);
         system.push_str(&own_lines_note(&own));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
@@ -1106,7 +1287,7 @@ impl Mind {
         ask: Ask,
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
-        let mut pieces = self.model.ask(ask);
+        let mut pieces = answer.telling.ask(self.model.as_ref(), ask);
         answer.rounds.push(Round {
             asked: answer.asked_at(),
             came: None,
@@ -1800,6 +1981,7 @@ impl Mind {
                 .await
                 .unwrap_or_default();
         let now_us = clock::now_us();
+        self.withhold_while_told(&said, now_us);
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
@@ -1943,6 +2125,8 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// Its rows of the day's record.
+    telling: record::Telling,
 }
 
 /// Where an answer's marked phrases begin, for the door that gives the voice its words.

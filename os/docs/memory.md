@@ -189,6 +189,23 @@ They start with `--bus-root`.
   it learnt into the place and self pages through memory. Its routines part is
   in `pai-tasks`.
 
+### The day's record
+
+What the lamp did today and why (contract 0.124), a row at a time, on the
+private ask `memory/record` from `pai-thought.service`, `pai-mind.service` and
+`pai-act.service` alone (`crate::day_record`; the sender is
+`pai_ipc::day_record`). `Record/day.<hour>.jsonl` under `--dir`, a line of JSON
+a row, at most 24 hours and 256 MiB. It never touches the store, and nothing
+here reads it back.
+
+- **Any forget takes all of it, before the store forgets,** whatever the store
+  then finds. A file that can't go is tried again each minute, and no row is
+  written until it has.
+- **`withheld` on a row** says why it has no words: `care`, `forgot` (it began
+  before the last forget) or `restart` (it began before this process did).
+- **Written on a thread of its own,** so no other caller waits for the disk.
+  With 64 rows waiting, the next is refused as `full`.
+
 ## The process
 
 Its own process, so that the lamp talks on, without recalling earlier days,
@@ -405,9 +422,10 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
 - **When:** after the asker has its answer, so a forget never waits for the
   bus, and whether or not the asker took the answer, since the forget was
   done either way.
-- **Not told:** a refused forget, a `forget_last`, a forget of one thing,
-  and every other request.
-- **One thing** (`forget_about`, contract 0.105) is told on
+- **Not told:** a refused forget, a forget of one thing, and every other
+  request.
+- **One thing** (`forget_about`, contract 0.105, and over the socket each other
+  request that forgets: `forget_last`, `exchanges_forget`) is told on
   `memory/forgot_one` instead (`pai_msgs::MemoryForgotOne`, contract 0.108),
   with nothing in it, once it is done and whether or not memory held any of
   it: what `pai-thought` saw that day may hold it, or a line `pai-mind` heard
@@ -419,6 +437,11 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   and how often each page was written since, a forget and the day's turn
   included. No word, and no name: `person` counts any person's page. A reader
   asks `memory/page` when a count moved, never on a clock.
+- **A program that was down during a forget** learns of it from `forgot` on
+  the same topic: a mark that is another one after each forget of any kind
+  (one thing by the app's socket too), kept in `pages/forgot`, so a restart
+  keeps it. The program stores it beside what it keeps of a person, and lets
+  that go when the mark differs. It says nothing of who or what.
 - **A bus that can't be written to:** the journal says "a forget could not be
   told on the bus (memory/forgot)", and the publisher is made again at the
   next forget. Without `--bus-root`, nothing is told.
