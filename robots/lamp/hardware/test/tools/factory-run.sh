@@ -183,7 +183,7 @@ rec "RESULT_${MODE^^}=FAIL: interrupted (this run did not finish)" "RESULT_${MOD
 # stopped at the camera, read as a passed fan. Its own copy is in history/.
 if [[ $MODE == unset ]]; then
   for k in CAMERA_4B UPDATE_CHANNEL_4F V1_UNITS_4G CARD_4I FAN_TEST FAN_RPM_100 FAN_RPM_50 FAN_RPM_0 FACTORY_FAN \
-           INPUTS HEAD_PAD_LINES HEAD_PADS HEAD_PAD_DROPOUT BUTTON_PRIMARY RESET_BUTTON PRIVACY_SWITCH BUTTON_BT3 SLIDE_SWITCH \
+           INPUTS HEAD_PAD_LINES HEAD_PADS HEAD_PAD_DROPOUT BUTTON_PRIMARY RESET_BUTTON PRIVACY_SWITCH BUTTON_BT3 SLIDE_SWITCH PRIVACY_LEFT \
            SERVO_STRESS SERVO_STRESS_CPU_RESULT SERVO_RELEASED HATV2_SETUP FACTORY_4C1 FACTORY_4C2 FACTORY_4C3 FACTORY_4D FACTORY_4H; do
     grep -q "^$k=" "$REC" && rec "$k=not run in this run"
   done
@@ -279,7 +279,9 @@ release_servos() {
     sleep 0.5
   done
   (( n < 60 )) || say "WARN it still has them after 30 s: they are let go all the same"
-  out=$(timeout 15 python3 "$HOME_DIR/servo-calibrate.py" release 2>&1) && rec "SERVO_RELEASED=yes" || rec "SERVO_RELEASED=NO: $(tail -1 <<<"$out")"
+  for n in 1 2; do                           # twice: a stop that comes right now ends the first one
+    out=$(timeout 15 python3 "$HOME_DIR/servo-calibrate.py" release 2>&1) && break
+  done && rec "SERVO_RELEASED=yes" || rec "SERVO_RELEASED=NO: $(tail -1 <<<"$out")"
   say "$out"
 }
 # HAT v2: a holder of v2's lines that the lamp has from an earlier run, held off for this one; it is stopped by the caller.
@@ -353,6 +355,7 @@ wire_unread_board() {
 }
 cleanup() {
   local u own=()
+  trap : TERM                                # a "systemctl stop" from here on does not end this half way, the lamp's parts off and nothing sent
   # Stopped while it waited for an update of the lamp's own: that must not lose a part now (21233 refused for good, 24 Dec).
   [[ $stage == run ]] || { report; return; }
   body_off                                   # against the reloads below; stopped and let go at the end, as ever
@@ -426,7 +429,10 @@ stage=run
 if [[ $MODE == unset || ${RESET:-no} == yes ]]; then
   lamp_old_folders mend
   out=$(bash "$HOME_DIR/lamp-guard.sh" start 2>&1); why=$(tail -1 <<<"$out")
-  [[ $why == "GUARD|ok" ]] || { echo "$out"; fail "this lamp could not be reset after the run: ${why#GUARD|refused|}"; }
+  if [[ $why != "GUARD|ok" ]]; then
+    echo "$out"; [[ $MODE != unset ]] || { quiet_voice; speak factory_run_start; }   # "Hands off me": the clean-up folds the arm and lets it go
+    fail "this lamp could not be reset after the run: ${why#GUARD|refused|}"
+  fi
 fi
 # On the renamed lampOS the record says so, and whether the old names are still there as links. lamp-guard.sh asks for it: a
 # PASS from before a lamp renamed itself is not one for the lamp it is now.
@@ -594,7 +600,7 @@ if [[ $HAT == v2 ]]; then
   build=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)
   if [[ $PRE == lamp ]] && (( build < V2_FROM_BUILD )); then
     why="build $build is older than $V2_FROM_BUILD, and lampOS's updater takes no HAT v2 lamp further"
-    [[ ${V2_ANY_BUILD:-no} == yes ]] || fail "HAT v2: $why. Flash the lamp with a newer image"
+    [[ ${V2_ANY_BUILD:-no} == yes ]] || fail "HAT v2: $why. Flash the lamp with lampOS 23970 or later (21233 does for a v1 arm only). V2_ANY_BUILD=yes tests it as it is, never a PASS"
     not_tested+=("a build this lamp can be sold on: $why")
   fi
 else
@@ -883,7 +889,11 @@ else
   speak factory_cal_ok
   # A rerun soon after a calibration (a stand that stopped, the accel-50
   # rerun) keeps the touches made while calibrating: nothing pressed twice.
-  [[ -n $(find "$DIR/cal-touch.json" -mmin -120 -size +0 2>/dev/null) ]] &&
+  # Only in the power-on and on the board they were made in (input-check.py,
+  # made_here): after the lamp was off it can have another HAT, or its card be
+  # in another lamp, whose pads and slide nobody has touched.
+  made=$(jq -r '"\(.made.boot_id) \(.made.end0)"' "$DIR/cal-touch.json" 2>/dev/null)
+  [[ -n $(find "$DIR/cal-touch.json" -mmin -120 -size +0 2>/dev/null) && $made == "$(cat /proc/sys/kernel/random/boot_id) $end0" ]] &&
     touch_args=(--touch-from "$DIR/cal-touch.json")
 fi
 
@@ -904,6 +914,20 @@ if [[ $ARM == v2 && ${BODY_V2:-no} != yes ]]; then
   say "a v2 arm: BODY_V2=yes from here on"; BODY_V2=yes; rec "BODY_V2_FROM=the arm (the run was started without BODY_V2=yes)"
 elif [[ $ARM == v1 && ${BODY_V2:-no} == yes ]]; then
   fail "BODY_V2=yes on a v1 arm (head pitch servo $lim): it cannot reach the v2 stands. Start again without it"
+fi
+# Whether this lampOS's body can hold a v2 arm's lower stand (its help is read whole, then looked through: a grep that stops early ends the writer).
+body_takes_v2() {
+  local bin
+  bin=$(systemctl show -p ExecStart --value $PRE-body | grep -o 'path=[^ ;]*' | head -1 | cut -d= -f2)
+  [[ -x $bin && $("$bin" --help 2>&1) == *'--body v2'* ]]
+}
+# 18890, 20540 and 21233 cannot: a v2 arm looks at the table there, and its run ended PARTLY TESTED after half an hour, every time. Said now. The
+# kit's own body v2 (tools/body-v2) holds the stand on these builds, and such a lamp goes on.
+OWN_BODY_V2=/etc/systemd/system/lamp-body.service.d/zz-hw-body-v2.conf
+if [[ $ARM == v2 && $PRE == lamp && ${V2_ANY_BUILD:-no} != yes && ! -f $OWN_BODY_V2 ]] && ! body_takes_v2; then
+  why="Flash it with such an image"
+  [[ $HAT == v2 ]] || why="$why, or let it update itself: sudo bash $HOME_DIR/lamp-updates.sh free, then off and on, and wait until it is on the new build. Then start again"
+  fail "this lamp has a v2 arm, and build $(jq -r .installed.sequence /var/lib/lampos-update/state.json) cannot hold its lower stand: it needs lampOS 23970 or later. $why. V2_ANY_BUILD=yes tests it as it is, never a PASS"
 fi
 
 # 4c2 beside 4c1 (kyle-aus 4 Nov, ~70 s a lamp): the inputs are read while
@@ -971,8 +995,14 @@ rec "${inputs[@]}"
 # and its old ones' failed touches would have failed it again.
 [[ $rc == 0 ]] || { rm -f "$DIR/cal-touch.json"; fail "inputs: $(sed -n 's/^RECORD INPUTS=//p' <<<"$out")"; }
 rec "FACTORY_4C2=PASS"
+# The slide is where the person left it. Closed, no reset goes on (lamp-guard.sh): asked for while he is still there, and said again on the
+# run's longest step.
+slide_left=""
+if grep -q '^RECORD PRIVACY_LEFT=closed' <<<"$out"; then
+  slide_left="; the privacy slide is closed: open it (HAT v2: position 1), or the lamp is not reset"; speak factory_slide_open
+fi
 
-status "RUNNING 4c3 update key"
+status "RUNNING 4c3 update key$slide_left"
 speak factory_key_next
 steps -- ./steps.sh --unit-id "$ID" --write --from 3 --to 3 || fail "step 3 (the update key) stopped"
 rec "FACTORY_4C3=PASS"
@@ -1007,9 +1037,7 @@ PY
 # PARTLY TESTED and says so (until 24 Dec it ended PASS).
 if [[ ${BODY_V2:-no} == yes ]]; then
   [[ -L $ENV_FILE ]] && ENV_FILE=$(readlink -f "$ENV_FILE")   # sed -i would replace the link, not the file behind it
-  bbin=$(systemctl show -p ExecStart --value $PRE-body | grep -o 'path=[^ ;]*' | head -1 | cut -d= -f2)
-  help=""; [[ -x $bbin ]] && help=$("$bbin" --help 2>&1)   # whole, then looked through: a grep that stops early ends the writer
-  if [[ $help == *'--body v2'* ]]; then
+  if body_takes_v2; then
     v2s=$(low_stand "${BODY_V2_LOWER:-431,1,-994}") || fail "body v2: the lower stand cannot be worked out from $ENV_FILE"
     # lampOS's body does not start on a head pitch nearer than 20 counts to that servo's own limits (lo and hi, read above).
     (( ${v2s%%,*} >= lo + 20 && ${v2s%%,*} <= hi - 20 )) || fail "body v2: the lower stand wants the head at ${v2s%%,*}, and its servo goes $lim: lamp.env not changed. Calibrate again with the head moved all the way up (CALIBRATE=yes)"
@@ -1020,7 +1048,7 @@ if [[ ${BODY_V2:-no} == yes ]]; then
     rec "BODY_V2_STAND=$v2s (the lower stand, head pitched up; --body v2)"
   else
     rec "BODY_V2_STAND=not written: this lampOS's lamp-body has no --body v2, the v1 stand stays"
-    if [[ $PRE == lamp && -f /etc/systemd/system/lamp-body.service.d/zz-hw-body-v2.conf ]]; then
+    if [[ $PRE == lamp && -f $OWN_BODY_V2 ]]; then
       # tools/body-v2 wrote its poses once, from the lamp.env of that day. After a calibration they count from a rest that is
       # gone: written again as its install.sh writes them, before the body may start, and its put.sh has to check the stand.
       bv2=/opt/hw-first/body-v2/stand.env
@@ -1073,7 +1101,7 @@ if [[ $SERVO_STRESS_MIN == 0 ]]; then
   rec "SERVO_STRESS=NOT RUN (SERVO_STRESS_MIN=0)"
   not_tested+=("the arm stress (4h): SERVO_STRESS_MIN=0")
 else
-  status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min${BODY_V2:+, BODY_V2=$BODY_V2})"
+  status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min${BODY_V2:+, BODY_V2=$BODY_V2})$slide_left"
   # Lamp body v2 (kyle-aus, 14 Dec, lamp-f76a): BODY_V2=yes cycles the lower
   # and high stands for 5 min, then holds the lower stand for the rest, 20 of
   # 25 min, to load the shoulder (kyle-aus, 18 Dec; servo-stress.py says how).
@@ -1139,5 +1167,8 @@ if (( ${#not_tested[@]} )); then
 fi
 at=$(date '+%F %T %z')
 rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$at" "RESULT_UNSET_KIT=${KIT:-not sent} $at"   # this PASS is this kit's (lamp-guard.sh)
-status "PASS unset"
+# What would stop its reset now, said with the PASS, not when the person has left: the slide closed, for one.
+why=$(LAMP_GUARD_OWN=factory-run bash "$HOME_DIR/lamp-guard.sh" pass 2>&1 | tail -1)
+[[ $why == "GUARD|ok" ]] && why="" || why=": it would not be reset now: ${why#GUARD|refused|}"
+status "PASS unset$why"
 [[ $spoke_done == yes ]] || speak factory_all_done

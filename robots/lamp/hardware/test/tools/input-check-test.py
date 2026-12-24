@@ -8,11 +8,12 @@
 # as it is, fails on a BT_3 never pressed, on a shorted slide, on one nobody
 # moved and on a slide end that never changed; that a v1 run still writes the
 # head pads, and fails on a privacy switch not moved and on a pins file that
-# names no button, reset or privacy switch; and that servo-calibrate.py ends a
-# v2 calibration on BT_3.
+# names no button, reset or privacy switch; that where the slide is left is
+# recorded; that a stopped input check puts its parts back; and that
+# servo-calibrate.py ends a v2 calibration on BT_3.
 #
 #   python3 input-check-test.py
-import argparse, ast, contextlib, errno, importlib.util, io, json, os, sys, tempfile
+import argparse, ast, contextlib, errno, importlib.util, io, json, os, signal, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -174,6 +175,9 @@ def main():
     rc, out, _ = run(Board(V2_REST), V1_PINS, {**v2_touched, "SLIDE_PL9": pressed(0), "SLIDE_PL4": pressed(0)})
     ok &= check("v2 slide nobody moved fails", rc == 1 and records(out).get("INPUTS") == "FAIL: the slide switch was not moved",
                 records(out).get("INPUTS", ""))
+    ok &= check("v2 slide left open is recorded", r.get("PRIVACY_LEFT") == "open", r.get("PRIVACY_LEFT", ""))
+    rc, out, _ = run(Board({**V2_REST, (CHIP1, 9): 1, (CHIP1, 4): 0}), V1_PINS, v2_touched)
+    ok &= check("v2 slide left on privacy is recorded, no failure", rc == 0 and records(out).get("PRIVACY_LEFT") == "closed", out)
     rc, out, _ = run(Board(V2_REST), V1_PINS, {**v2_touched, "pad98": pressed(0)})
     ok &= check("v2 one pad only fails", rc == 1 and "head pads on [99]" in records(out).get("INPUTS", ""),
                 records(out).get("INPUTS", ""))
@@ -186,7 +190,9 @@ def main():
                 and [p["line"] for p in written["head_pads"]] == [96, 98]
                 and all(not p["active_low"] for p in written["head_pads"]), out)
     ok &= check("v1 privacy recorded as before", records(out).get("PRIVACY_SWITCH") == "moved 2x"
-                and "SLIDE_SWITCH" not in records(out))
+                and "SLIDE_SWITCH" not in records(out) and records(out).get("PRIVACY_LEFT") == "open")
+    rc, out, _ = run(Board({**V1_REST, (CHIP1, 9): 0}), V1_PINS, v1_touched)
+    ok &= check("v1 slide left on privacy is recorded, no failure", rc == 0 and records(out).get("PRIVACY_LEFT") == "closed", out)
     rc, out, written = run(Board(V1_REST), V1_PINS, {**v1_touched, "PRIVACY_SWITCH": pressed(0)})
     ok &= check("v1 privacy switch nobody moved fails, nothing written", rc == 1 and written is None
                 and records(out).get("INPUTS") == "FAIL: the privacy switch was not moved", records(out).get("INPUTS", ""))
@@ -194,6 +200,27 @@ def main():
     ok &= check("v1 pins that name no button and no reset fail", rc == 1 and written is None and
                 "names no button: not tested; the pins file names no reset button: not tested" in records(out).get("INPUTS", ""),
                 records(out).get("INPUTS", ""))
+
+    # A run's clean-up stops it with SIGINT, which a shell has a background program ignore, and "systemctl stop" with SIGTERM: either
+    # way it ends at once, and starts again what it had stopped, also when the second comes on top of the first.
+    with tempfile.TemporaryDirectory() as d:
+        said, ctl = os.path.join(d, "said"), os.path.join(d, "systemctl")
+        open(ctl, "w").write(f'#!/bin/sh\necho "$*" >> {said}\nsleep 0.1\n'); os.chmod(ctl, 0o755)
+        json.dump(V1_PINS, open(os.path.join(d, "pins.json"), "w"))
+        body = (f"import importlib.util, sys; s = importlib.util.spec_from_file_location('t', {os.path.abspath(__file__)!r})\n"
+                f"t = importlib.util.module_from_spec(s); s.loader.exec_module(t); t.Board(t.V1_REST).install(); t.ic.SYSTEMCTL = {ctl!r}\n"
+                f"sys.argv = ['input-check.py', '--pins', {d!r} + '/pins.json', '--no-voice', '--wait-seconds', '20']; t.ic.main()")
+        for name, sigs in (("SIGINT", [signal.SIGINT]), ("SIGTERM, then SIGINT", [signal.SIGTERM, signal.SIGINT])):
+            open(said, "w").close(); at = time.time()
+            p = subprocess.Popen(["sh", "-c", '"$0" -c "$1" >/dev/null 2>&1 & echo $!; wait', sys.executable, body], stdout=subprocess.PIPE, text=True)
+            pid = int(p.stdout.readline())
+            while open(said).read().count("stop ") < 3 and time.time() - at < 10:
+                time.sleep(0.05)
+            time.sleep(0.5)
+            for s in sigs:
+                os.kill(pid, s); time.sleep(0.05)
+            p.wait(timeout=30); back = [l.split()[-1] for l in open(said).read().splitlines() if l.startswith("start ")]
+            ok &= check(f"stopped by {name}: ended at once, its three parts started again", time.time() - at < 10 and len(back) == 3, f"{time.time() - at:.1f} s, {back}")
 
     # HAT v2's filter (the hardware team's handoff of 8 Dec): the lit ring's
     # blinks are dropped and counted, a touch counts after 80 ms, a release

@@ -71,11 +71,14 @@
 # PINS.before-input-check-STAMP and the new pins renamed over it. These parts
 # and the pins file go by the names lampOS has on this lamp (lamp-names.sh).
 #
+# Where the slide is left is recorded (PRIVACY_LEFT=open|closed): with it closed
+# the lamp is not reset. Touches count for the power-on and the board they were
+# made in only (made_here, factory-run.sh).
 # Exit 0 pass (pins written, or left as they are on v2), 1 fail (nothing
 # written), 2 could not run.
 # Python 3 standard library only.
 
-import argparse, fcntl, json, os, struct, subprocess, sys, time
+import argparse, fcntl, json, os, signal, struct, subprocess, sys, time
 
 CANDIDATES = [37, 96, 97, 98]
 INPUT, PULL_UP, PULL_DOWN = 1 << 2, 1 << 8, 1 << 9
@@ -252,6 +255,18 @@ def open_inputs(hat, profile):
             l.close()
         raise
     return held, rest, switches, said
+
+
+def made_here():
+    """The power-on and the board that touches are made in, kept with them. A HAT, or a card, is not changed without switching the
+    lamp off, and nobody has touched the pads and the slide of the new one."""
+    def read(path):
+        try:
+            with open(path) as f:
+                return f.read().strip()
+        except OSError:
+            return "not readable"
+    return {"boot_id": read("/proc/sys/kernel/random/boot_id"), "end0": read("/sys/class/net/end0/address")}
 
 
 def slide_state(pl9, pl4):
@@ -436,6 +451,15 @@ def main():
         print(f"input-check: cannot read {args.pins}: {e}", file=sys.stderr)
         return 2
 
+    def leave(*_):
+        """Stopped: what is put back below is not to be cut by a second signal. A shell starts a background program with SIGINT ignored,
+        so factory-run.sh's was not heard until it is set here."""
+        for s in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(s, signal.SIG_IGN)
+        raise KeyboardInterrupt
+
+    for s in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(s, leave)
     stopped = [u for u in (f"{part}-voice", f"{part}-ears", f"{part}-controls")
                if subprocess.run([SYSTEMCTL, "is-active", "--quiet", u]).returncode == 0]
     for u in stopped:
@@ -506,6 +530,7 @@ def main():
             subprocess.run([SYSTEMCTL, "reset-failed", u], check=False)
             subprocess.run([SYSTEMCTL, "start", u], check=False)
 
+    touch["made"] = counted.get("made") if args.touch_from else made_here()
     path = f"/var/tmp/factory-input-check-{stamp}.json"
     try:
         json.dump({"stamp": stamp, "pad_rest": {str(n): rest[n] for n in rest},
@@ -536,6 +561,7 @@ def main():
     if hat == "v1":                             # what the pins file does not name, nobody was asked for
         problems += [f"the pins file names no {what}: not tested" for what, key in
                      (("button", "buttons"), ("reset button", "reset"), ("privacy switch", "privacy")) if not profile.get(key)]
+    left = lambda key: held[key][1] ^ int(quiet[key]["away_at_end"])   # an input's level as the reading ended
     slide = {}                                  # v2: each end's changes, by name
     for key, _, line, _, idle in switches:
         t, q = touch[key], quiet[key]
@@ -547,6 +573,7 @@ def main():
             state = f"moved {t['changes']}x" if t["changes"] else "not moved"
             if not t["changes"]:
                 problems.append("the privacy switch was not moved")
+            record.append(f"PRIVACY_LEFT={'closed' if left(key) != int(profile['privacy'].get('active_low', True)) else 'open'}")
         else:
             state = "STUCK" if stuck else (f"ok ({t['pulses']} presses)" if t["pulses"] else "NOT PRESSED")
             if stuck or not t["pulses"]:
@@ -576,6 +603,7 @@ def main():
             problems.append(f"slide switch: {still} never changed, one end not wired")
         print(f"slide_switch (PL9, PL4): {state}")
         record.append(f"SLIDE_SWITCH={state}")
+        record.append(f"PRIVACY_LEFT={'closed' if left('SLIDE_PL9') else 'open'}")   # PL9 high: privacy, between the positions too
     if restless:
         problems.append(f"pad lines {restless} changed with hands off (#1764)")
     if len(pads) < 2:

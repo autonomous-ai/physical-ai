@@ -71,7 +71,7 @@ REST_OFF = 150
 ENV_FILE = os.environ.get("ENV_FILE")          # this lamp's own when not given
 STAND_ENV = os.environ.get("STAND_ENV", "/opt/hw-first/body-v2/stand.env")   # tools/body-v2's, on the lamps that have it
 PINS = os.environ.get("PINS")
-# The presses counted while calibrating, as input-check.py --touch-from reads them.
+# The presses counted while calibrating, as input-check.py --touch-from reads them, with the power-on and the board they were made in.
 TOUCH_FILE = os.environ.get("CAL_TOUCH_FILE", "/var/lib/lamp-test/cal-touch.json")
 # There from a calibration's first write until it is through: lamp.env is set aside by then, so the rest no longer tells.
 BEGUN_FILE = os.environ.get("CAL_BEGUN_FILE", "/var/lib/lamp-test/cal-begun")
@@ -388,7 +388,7 @@ def calibrate(secs):
         if c["away_at_end"] and since[k] is not None:
             c["longest_s"] = max(c["longest_s"], round(time.time() - t0 - since[k], 2))
     with open(TOUCH_FILE, "w") as f:
-        json.dump(seen, f, indent=1)
+        json.dump({**seen, "made": input_check().made_here()}, f, indent=1)
     print("RECORD SERVO_CAL_INPUTS=" + " ".join(f"{k.lower()}:{c['pulses']}" for k, c in seen.items())
           + f" (ended by {ended})")
     for line, _ in inputs.values():
