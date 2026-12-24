@@ -154,10 +154,22 @@ answers its asker with what comes back
   (`crates/light/src/jobs.rs`, whose `catalog` is what the model is told of
   them). On and off keep the colour and the level, a colour switches the light
   on, a step is one level or one shade and stops at the ends.
+- **What each says back**, with the reasons a model once chose wrongly:
+
+| Function | What it does | What it says back |
+|---|---|---|
+| `light_on`, `light_off` | On, in the colour and at the level it had; off, which leaves a faint glow | "My light is on, blue." / "My light is off. The faint glow that is left shows I am still listening." |
+| `light_colour` | One of ten named colours, and nothing else; its description names all ten and says white and warm are colours, not brightness ("make your light white" and "make it whiter" went to `light_brighter` on lamp-4ace, the first builder, 17 Oct 15:26). Switches the light on | "My light is blue now." |
+| `light_brighter`, `light_dimmer` | One level of five either way, keeping the colour. Brighter brings a light that is off back on; dimmer stops at the lowest and does not switch off. Dimmer is also "softer", "a touch softer", "gentler" or "lower": "softer" with nothing said of the voice or sound is the light, and `volume_down`'s description says so too (the first builder's light scene on lamp-4ace, 18 Oct, on #1367: "a touch softer, please" turned the volume down); brighter is not for "white" or "whiter". Neither is for "turn yourself down" or "up", which is the voice, and the volume's descriptions name it (#1712: on lamp-4ace on 19 Oct the second route took both for the light, where Live took them for the voice) | "My light is a step brighter, at level 4 of 5." / "My light is already at its dimmest. I can switch it off if you like." |
+| `light_warmer`, `light_cooler` | One step along the light's warmth, white, the amber warm, orange (`jobs::WARMTH`, each with less green and blue), keeping its level. A light in another colour becomes warm (warmer) or white (cooler), said as what it is now, not as a step. A step is said with its way and both ends, and `warm` is said as "warm white" in every answer (`light_on` and `light_colour` too, El on #1476): "a step cooler, warm now" came back as "Okay, warmed it up a step" (the same scene). Each stops at its end and switches a light on. For "warmer", "cosier", "more golden", "cooler", "whiter", "a cooler white", "more like daylight", and for a little, a bit, a touch or slightly warm(er) or cool(er) (lamp-52e6, build 12104, #6456: a cut-in "make the light a little warmer" heard as "a little warm" called nothing, since `light_colour` took "make it warm" and `light_warmer` sent every "warm" to it); "softer" is `light_dimmer`'s, and only a bare colour by name ("make it warm", "warm light", "make it white") is `light_colour`'s (the first builder, 17 Oct 14:16: "Can you make your light a little warmer?" was answered "my light is a fixed color", since nothing stepped the colour) | "My light is a step cooler, from orange to warm white." / "My light is white now." (from blue) / "My light is already as cool as it goes, white." |
+
 - **"Done" is said only once the ring shows it.** The new light goes on
   `light/command`, and the answer waits for `light/state` to say the ring took
   it, at most 600 ms. After that the asker is told it could not be confirmed.
   Other lights are settled meanwhile.
+  While the ring draws something over the person's light (`light/drawn` differs
+  from `light/state`), the answer is said as a change, since the person's ask is
+  what ends it.
 - **One at a time:** a second ask is worked out from the light the first left,
   so "brighter, brighter" is two steps.
 - **Nothing to change** ("it already is") is answered at once. With a skill's
