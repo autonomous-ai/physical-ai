@@ -5249,6 +5249,21 @@ An ask may say when what it's for was asked, `asked_at_us`. A move asked before 
 person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
 the stop, so nothing that was on its way plays once the lamp was told to stop.
 
+An ask the body refuses at its door has the reply and one `robot/outcome` too: `dropped`, with the
+reply's `why`. The same id asked again is refused and told no second time, and a refused renewal is told by its first ask.
+
+An ask may also say which move it takes the place of, `instead`: an ask's id, or null for none. The
+body then weighs no rank between the two. It checks that this is what plays, or waits to:
+- **It is, or nothing plays:** the new one plays. A move already on its way home is blended into it,
+  and any other eases out first. The old one ends as `cut`, why `replaced`.
+- **Another ask's move is there:** the new one is dropped, why `playing`, with `by` the part that asked the other.
+- **The look on a call is there:** it is dropped, why `held`, and may be asked again once `body/now` says the look is over.
+- **It names an ask that has ended:** that counts as null.
+
+While a move asked with `instead` plays, one that comes by the mood socket or `body/request` is dropped as
+`playing`, whoever sent it. A computer holding the body, and safety, still take it. An ask without
+`instead` over another ask's move is ranked by its claim, as before.
+
 **Whole-arm looks** (contract 0.71, piece Q; Builder 4's `aim`, the run's side in `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right` point the camera the way v1's aim presets did.
 - **How it's made:** the door takes a still marker for each, and the motor loop swaps it, as it does `look_at_face`'s, for the move `aim::frames` makes from the pose the lamp is in. The reach it's held to:
   - the base inside the body's own span around home (`own_yaw_reach`, up to 42°);

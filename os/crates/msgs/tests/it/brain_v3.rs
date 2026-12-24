@@ -1693,6 +1693,26 @@ fn a_move_may_be_sent_whole() {
             .unwrap()
             .contains("asked_at_us")
     );
+    // What it takes the place of: a move, nothing (null), or not said; the three stay apart.
+    assert_eq!(named.instead, None);
+    assert!(!serde_json::to_string(&named).unwrap().contains("instead"));
+    for (sent, read, right) in [
+        (json!("move-3"), Some(Some("move-3".to_owned())), true),
+        (json!(null), Some(None), true),
+        (
+            json!("not an id"),
+            Some(Some("not an id".to_owned())),
+            false,
+        ),
+    ] {
+        let ask: BodyMoveRequest = serde_json::from_value(
+            json!({"id": "move-6", "claim": claim(), "move": "nod", "instead": sent}),
+        )
+        .unwrap();
+        assert_eq!(ask.instead, read);
+        assert_eq!(ask.check().is_ok(), right);
+        assert_eq!(serde_json::to_value(&ask).unwrap()["instead"], sent);
+    }
     // A curious move at the asker's level (piece Q): 1 to 5, or none.
     assert_eq!(named.level, None);
     assert!(!serde_json::to_string(&named).unwrap().contains("level"));
