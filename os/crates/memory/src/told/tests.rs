@@ -75,10 +75,10 @@ impl Lamp {
         Some((message.header.seq, message.json().unwrap()))
     }
 
-    fn person(&self, id: &str) -> Option<MemoryPerson> {
+    fn person(&self, id: &str) -> Option<MemoryOfPerson> {
         let topic = pai_msgs::person_topic(id).unwrap();
         let (_, said) = self.said(&topic)?;
-        let person: MemoryPerson = serde_json::from_value(said).unwrap();
+        let person: MemoryOfPerson = serde_json::from_value(said).unwrap();
         assert_eq!(person.check(), Ok(()));
         Some(person)
     }
@@ -149,7 +149,10 @@ fn a_long_week_keeps_its_newest_days() {
             lamp.pages.note(NOW - back * DAY_MS + n, &text).unwrap();
         }
     }
-    let week = lamp.pages.week(NOW).unwrap();
+    let week = MemoryWeek {
+        days: lamp.pages.week(NOW).unwrap(),
+        forgot: lamp.pages.forgot(),
+    };
     assert_eq!(week.check(), Ok(()));
     let yesterday = week.days.last().unwrap();
     assert_eq!(yesterday.day, "2026-12-21");
@@ -196,23 +199,52 @@ fn a_forgotten_person_leaves_an_empty_topic_also_when_memory_started_again() {
         lamp.pages.note_about(PERSON, NOW, "plays chess").unwrap();
         lamp.keep(Some(PERSON), "Be a pirate.");
         lamp.tell(NOW);
-        assert_ne!(lamp.person(PERSON).unwrap(), MemoryPerson::default());
+        let before = lamp.person(PERSON).unwrap();
+        assert!(!before.nothing_known());
         if again {
             lamp.told = ToldOut::on_clock(&lamp.dir.join("bus"), Clock::Host).unwrap();
         }
         lamp.ask(json!({"op": "forget_person", "person": PERSON}));
         lamp.pages.forget_person(PERSON).unwrap();
         lamp.tell(NOW);
-        assert_eq!(lamp.person(PERSON).unwrap(), MemoryPerson::default());
+        let after = lamp.person(PERSON).unwrap();
+        assert!(after.nothing_known(), "{after:?}");
+        assert_ne!(after.forgot, before.forgot);
     }
+}
+
+/// A reader that missed `memory/forgot` finds it on whichever topic it kept something from, with
+/// the mark `memory/pages` has; memory starting again is no forget.
+#[test]
+fn every_topic_says_the_newest_forgets_mark() {
+    let mut lamp = Lamp::new("mark");
+    lamp.pages.note(NOW, "the first coffee").unwrap();
+    lamp.pages.note_about(PERSON, NOW, "plays chess").unwrap();
+    let person = pai_msgs::person_topic(PERSON).unwrap();
+    let topics = [MemoryToday::TOPIC, MemoryWeek::TOPIC, person.as_str()];
+    let marks = |lamp: &Lamp| topics.map(|topic| lamp.said(topic).unwrap().1["forgot"].clone());
+    lamp.tell(NOW);
+    let first = json!(lamp.pages.forgot());
+    assert_eq!(marks(&lamp), [(); 3].map(|()| first.clone()));
+    lamp.told = ToldOut::on_clock(&lamp.dir.join("bus"), Clock::Host).unwrap();
+    lamp.tell(NOW);
+    assert_eq!(marks(&lamp), [(); 3].map(|()| first.clone()));
+    // One thing, which none of the three had: another part may have made something of it.
+    lamp.pages.forgot_elsewhere().unwrap();
+    lamp.tell(NOW);
+    let second = json!(lamp.pages.forgot());
+    assert_ne!(second, first);
+    assert_eq!(marks(&lamp), [(); 3].map(|()| second.clone()));
 }
 
 #[test]
 fn a_clock_not_set_yet_has_no_day() {
     let mut lamp = Lamp::new("unset");
+    assert!(!lamp.told.day_turned(&lamp.pages, 1_000));
     lamp.tell(1_000);
     assert_eq!(lamp.said(MemoryToday::TOPIC), None);
     assert_eq!(lamp.said(MemoryWeek::TOPIC), None);
+    assert!(lamp.told.day_turned(&lamp.pages, NOW), "it is set now");
 }
 
 #[test]

@@ -468,6 +468,109 @@ fn the_minds_lines_are_recalled_and_say_whose_they_are() {
     worker.join().unwrap();
 }
 
+/// A store that counts how often everybody it knows is asked for, as each look at all that is told
+/// does once.
+struct Looks(Days, std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl Memory for Looks {
+    fn answer(&mut self, line: &[u8], now_unix_ms: u64) -> protocol::Answer {
+        let ask: Value = serde_json::from_slice(line).unwrap();
+        if ask["op"] == "status" {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.0.answer(line, now_unix_ms)
+    }
+}
+
+/// The mind keeps a line of every answer, and a recall may wait behind it: memory doesn't read all
+/// that is told again for one. A thing kept is told, and at midnight the next ask, whichever it is
+/// and by either way in, finds the new day, with no quiet minute needed.
+#[test]
+fn a_line_kept_reads_nothing_again_and_the_first_ask_of_a_day_tells_it() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    };
+    const DAY_MS: u64 = 86_400_000;
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmt{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus_root = scratch.0.join("b");
+    let bus = Bus::new(&bus_root).unwrap();
+    let path = scratch.0.join("m");
+    let mut server = Server::bind(&path).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            let allowed = rooted(allowed);
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+        })
+        .unwrap();
+    let options = Options {
+        dir: scratch.0.join("store"),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let store = Days::open(options, NOW).unwrap();
+    server.keeping_pages(
+        crate::pages::Pages::open(&scratch.0.join("store"), LocalTime::Offset(0), 30).unwrap(),
+    );
+    server.telling(crate::told::ToldOut::on_clock(&bus_root, crate::ahead::Clock::Host).unwrap());
+    let stop = server.stopper();
+    let looks = Arc::new(AtomicUsize::new(0));
+    let now = Arc::new(AtomicU64::new(NOW));
+    let mut counted = Looks(store, Arc::clone(&looks));
+    let clock = Arc::clone(&now);
+    let worker = thread::spawn(move || {
+        let mut clock = || clock.load(Ordering::Relaxed);
+        server.run(&mut counted, &mut clock, &mut |_| {}).unwrap();
+    });
+    let looked = || looks.load(Ordering::Relaxed);
+    // What is told comes after the answer, so the next answer is there only once it is told.
+    let settled = |recall: &mut Client, id: &str| {
+        recall.call(id, &json!({"query":"dog"}), 4 * WAIT).unwrap();
+    };
+    let day = || bus.latest("memory/today").unwrap().unwrap().json().unwrap()["day"].clone();
+    let mut remember = client(&bus, Operation::Remember);
+    let mut recall = client(&bus, Operation::Recall);
+    settled(&mut recall, "start");
+    assert_eq!(looked(), 1, "at the start");
+    let first = day();
+
+    let line = json!({"op":"append","at_unix_ms":NOW,"heard":"hello","said":"Hi!"});
+    assert_eq!(remember.call("line1", &line, WAIT).unwrap()["ok"], true);
+    settled(&mut recall, "after a line");
+    assert_eq!(looked(), 1, "a line kept changes nothing of it");
+    let keep = json!({"person":PERSON,"at_unix_ms":NOW,"text":"takes tea with honey"});
+    assert_eq!(remember.call("keep1", &keep, WAIT).unwrap()["ok"], true);
+    settled(&mut recall, "after a thing kept");
+    assert_eq!(looked(), 2, "a thing kept may");
+    assert_eq!(day(), first);
+
+    now.store(NOW + DAY_MS, Ordering::Relaxed);
+    settled(&mut recall, "over midnight");
+    settled(&mut recall, "and after");
+    assert_eq!(looked(), 3, "once for the day");
+    let second = day();
+    assert_ne!(second, first);
+    now.store(NOW + 2 * DAY_MS, Ordering::Relaxed);
+    assert_eq!(
+        socket(&path, json!({"op":"recall","query":"dog"}))["ok"],
+        true
+    );
+    settled(&mut recall, "after the socket's");
+    assert_eq!(looked(), 4);
+    assert_ne!(day(), second);
+    stop.stop();
+    worker.join().unwrap();
+}
+
 /// Recall ahead of the turn, through the application's own server loop,
 /// Days store, socket and bus: a line the voice places on the one known
 /// person alone in view is recalled at once and said ready on

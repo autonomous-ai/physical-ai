@@ -28,7 +28,7 @@ pub use pai_msgs::memory_note::one_line;
 use pai_msgs::memory_note::turns;
 use pai_msgs::memory_page::{self, Answer, Page};
 use pai_msgs::routines;
-use pai_msgs::{MemoryPages, MemoryWeek, PageCounts, WeekDay, memory_told};
+use pai_msgs::{MemoryPages, PageCounts, WeekDay, memory_told};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -505,7 +505,7 @@ impl Pages {
     /// The pages of the [`memory_told::WEEK_DAYS`] before the day of `now_unix_ms` that have one
     /// (`memory/week`): the newest days whole first, within [`memory_told::WEEK_BYTES`] together,
     /// and of the one that no longer fits its newest whole lines.
-    pub fn week(&self, now_unix_ms: u64) -> io::Result<MemoryWeek> {
+    pub fn week(&self, now_unix_ms: u64) -> io::Result<Vec<WeekDay>> {
         let today = self.local.day(now_unix_ms);
         let mut room = memory_told::WEEK_BYTES;
         let mut days = Vec::new();
@@ -524,7 +524,7 @@ impl Pages {
             }
         }
         days.reverse();
-        Ok(MemoryWeek { days })
+        Ok(days)
     }
 
     /// Everybody who has a page, by the name it is kept under.

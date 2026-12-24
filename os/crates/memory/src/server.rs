@@ -118,11 +118,11 @@ enum Ready {
 }
 
 /// How long the loop waits for somebody before it looks at the day: at midnight another page is
-/// today's, with no ask to say so.
+/// today's, with no ask to say so. After an ask it looks at once ([`Server::day_turned`]).
 const DAY_LOOKED_AT: Duration = Duration::from_secs(60);
 
 /// The store's asks that change nothing of what is told (`crate::told`), and that a turn waits
-/// behind. After any other, what is told is looked at again.
+/// behind, on a socket or over the bus. After any other, what is told is looked at again.
 fn may_change_what_is_told(line: &[u8]) -> bool {
     let op = serde_json::from_slice::<serde_json::Value>(line)
         .ok()
@@ -371,6 +371,15 @@ impl Server {
         }
     }
 
+    /// Whether another page is today's than the one last told: looked at after every ask, since a
+    /// busy lamp may have no minute without one ([`DAY_LOOKED_AT`]).
+    fn day_turned(&self, now_unix_ms: u64) -> bool {
+        self.told
+            .as_ref()
+            .zip(self.pages.as_ref())
+            .is_some_and(|(told, pages)| told.day_turned(pages, now_unix_ms))
+    }
+
     /// Say on `memory/pages` how often each of the pages was written ([`crate::pages::tell`]), on
     /// the bus at `root`, on the host's clock as every ask of a page is. It ends with the server.
     pub fn telling_pages(&self, root: &Path, log: fn(&str)) -> io::Result<()> {
@@ -501,9 +510,8 @@ impl Server {
             }
             match ready {
                 Ready::Service(index) => {
-                    let changes = self.services[index].0.may_change_what_is_told();
-                    self.call(index, store, clock, log, health);
-                    if changes {
+                    let changes = self.call(index, store, clock, log, health);
+                    if changes || self.day_turned(clock()) {
                         self.tell_what_is_known(store, clock(), log);
                     }
                 }
@@ -636,7 +644,7 @@ impl Server {
             let one = forgets && forgot.is_none() && std::str::from_utf8(&line).is_ok_and(done);
             self.pages_forget(forgot.as_ref(), log);
             // What is told is without it first: a part told of the forget reads it again.
-            if changes {
+            if changes || self.day_turned(clock()) {
                 self.tell_what_is_known(store, clock(), log);
             }
             self.tell(forgot, log);

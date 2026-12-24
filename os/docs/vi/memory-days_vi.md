@@ -3613,9 +3613,13 @@ nó thay đổi: `memory/today` (trang của hôm nay và điều căn phòng d�
   chú; khi quá dài thì phần cuối của tóm tắt và các ghi chú cũ nhất bị bỏ.
 - Được dựng lại từ các trang và kho sau mỗi yêu cầu có thể làm chúng thay đổi, và
   chỉ báo khi khác lần báo trước. Gợi lại, tìm kiếm và ghi thêm một dòng không
-  thuộc loại đó, nên lượt nói không phải chờ. Mỗi phút vòng lặp cũng xem lại một
-  lần, vì sang nửa đêm trang của hôm nay là trang khác.
-- Một lần quên làm trống chúng trước khi báo `memory/forgot`.
+  thuộc loại đó, dù qua socket hay qua bus, nên lượt nói không phải chờ. Sang nửa
+  đêm trang của hôm nay là trang khác: yêu cầu đầu tiên của ngày mới làm nó được
+  báo, sau khi đã trả lời; nếu không có ai hỏi thì mỗi phút vòng lặp xem lại một
+  lần.
+- Một lần quên làm trống chúng trước khi báo `memory/forgot`, và mỗi chủ đề ghi
+  dấu của lần quên mới nhất (`forgot`, giống `memory/pages`), để chương trình đã
+  lỡ sự kiện đó vẫn biết.
 - Chỉ ở trên đèn, và không skill nào được đọc.
 
 ## Dịch vụ bộ nhớ

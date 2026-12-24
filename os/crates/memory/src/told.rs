@@ -7,7 +7,7 @@ use crate::pages::{CLOCK_SET_UNIX_MS, Pages};
 use crate::server::Memory;
 use pai_bus::{Bus, Declaration, Publisher};
 use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES};
-use pai_msgs::{Chapter, MemoryPerson, MemoryToday, MemoryWeek, known, routines};
+use pai_msgs::{Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -38,7 +38,9 @@ pub struct ToldOut {
     clock: Clock,
     today: Option<Said<MemoryToday>>,
     week: Option<Said<MemoryWeek>>,
-    people: BTreeMap<String, Option<Said<MemoryPerson>>>,
+    people: BTreeMap<String, Option<Said<MemoryOfPerson>>>,
+    /// The day of the last look, none while the clock wasn't set.
+    day: Option<String>,
 }
 
 impl ToldOut {
@@ -58,7 +60,13 @@ impl ToldOut {
             today: None,
             week: None,
             people,
+            day: None,
         })
+    }
+
+    /// Whether `now_unix_ms` is on another day than the last look was, so another page is today's.
+    pub fn day_turned(&self, pages: &Pages, now_unix_ms: u64) -> bool {
+        now_unix_ms >= CLOCK_SET_UNIX_MS && self.day.as_ref() != Some(&pages.day_name(now_unix_ms))
     }
 
     /// Says each topic that is no longer what `pages` and `store` hold at `now_unix_ms`. One that
@@ -70,14 +78,21 @@ impl ToldOut {
         now_unix_ms: u64,
     ) -> io::Result<()> {
         let at = self.clock.now_us();
+        // Before anything is read: what is read after it is without what that forget took.
+        let forgot = pages.forgot();
         let mut failed = Ok(());
         // A lamp whose clock isn't set yet has no day.
         if now_unix_ms >= CLOCK_SET_UNIX_MS {
+            self.day = Some(pages.day_name(now_unix_ms));
             let today = today(pages, store, now_unix_ms).and_then(|now| {
+                let forgot = forgot.clone();
+                let now = MemoryToday { forgot, ..now };
                 let (name, declared) = (MemoryToday::TOPIC, MemoryToday::declaration());
                 say(&self.bus, name, &declared, &mut self.today, now, at)
             });
-            let week = pages.week(now_unix_ms).and_then(|now| {
+            let week = pages.week(now_unix_ms).and_then(|days| {
+                let forgot = forgot.clone();
+                let now = MemoryWeek { days, forgot };
                 let (name, declared) = (MemoryWeek::TOPIC, MemoryWeek::declaration());
                 say(&self.bus, name, &declared, &mut self.week, now, at)
             });
@@ -104,16 +119,15 @@ impl ToldOut {
                 .map(|(_, name)| name.as_str());
             let told = person(pages, store, id, name, now_unix_ms).and_then(|now| {
                 let topic = pai_msgs::person_topic(id).ok_or(io::ErrorKind::InvalidInput)?;
-                if said.is_none()
-                    && now == MemoryPerson::default()
-                    && self.bus.latest(&topic)?.is_none()
-                {
+                if said.is_none() && now.nothing_known() && self.bus.latest(&topic)?.is_none() {
                     return Ok(());
                 }
+                let forgot = forgot.clone();
+                let now = MemoryOfPerson { forgot, ..now };
                 say(
                     &self.bus,
                     &topic,
-                    &MemoryPerson::declaration(),
+                    &MemoryOfPerson::declaration(),
                     said,
                     now,
                     at,
@@ -157,6 +171,7 @@ fn today(
         day: pages.day_name(now_unix_ms),
         text: page.text,
         asked: asked(store, None, now_unix_ms)?,
+        ..MemoryToday::default()
     })
 }
 
@@ -199,7 +214,7 @@ fn person(
     id: &str,
     name: Option<&str>,
     now_unix_ms: u64,
-) -> io::Result<MemoryPerson> {
+) -> io::Result<MemoryOfPerson> {
     let mut page = String::new();
     // The owner's page is kept as the owner's, not by their id.
     if name.is_some() {
@@ -207,14 +222,14 @@ fn person(
     }
     page.push_str(&pages.page_of(id)?);
     let written = store.written_of(id)?;
-    let known = MemoryPerson {
-        name: None,
+    let known = MemoryOfPerson {
         about: about(&page, &written.summary),
         week: written.week,
         asked: asked(store, Some(id), now_unix_ms)?,
+        ..MemoryOfPerson::default()
     };
-    let name = name.filter(|_| known != MemoryPerson::default());
-    Ok(MemoryPerson {
+    let name = name.filter(|_| !known.nothing_known());
+    Ok(MemoryOfPerson {
         name: name.map(str::to_owned),
         ..known
     })

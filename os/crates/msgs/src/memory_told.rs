@@ -4,7 +4,9 @@
 //!
 //! They carry people's words and what is known of them, so they stay on the lamp and no skill reads
 //! them. A forget empties them; the bus can't take a topic away, so an emptied one keeps its name,
-//! which is an id.
+//! which is an id. Each also says the newest forget's mark, since `memory/forgot` is an event and
+//! can be missed.
+use crate::changed::run_ok;
 use crate::memory_asked::Asked;
 use crate::{Invalid, invalid};
 use pai_bus::{Declaration, Kind, Writer};
@@ -31,6 +33,10 @@ pub struct MemoryToday {
     /// What somebody asked of it from then on, when nobody could tell who, until it is taken back.
     #[serde(default)]
     pub asked: Vec<Asked>,
+    /// The newest forget's mark, as [`crate::MemoryPages`] has it: this was said after that forget
+    /// and is without what went. A reader that kept something made from an earlier one lets it go
+    /// when this differs, so a forget it was busy or down for reaches it too.
+    pub forgot: String,
 }
 
 /// One day of [`MemoryWeek`].
@@ -45,6 +51,10 @@ pub struct WeekDay {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryWeek {
     pub days: Vec<WeekDay>,
+    /// The newest forget's mark, as [`crate::MemoryPages`] has it: this was said after that forget
+    /// and is without what went. A reader that kept something made from an earlier one lets it go
+    /// when this differs, so a forget it was busy or down for reaches it too.
+    pub forgot: String,
 }
 
 /// A week of one person's, as the night wrote it: its first and last day, and what it was.
@@ -55,9 +65,10 @@ pub struct Chapter {
     pub text: String,
 }
 
-/// One person, on their own topic.
+/// One person, on their own topic. Not `pai_msgs/MemoryPerson`, which is the ask
+/// [`crate::memory_person`] that gives a skill the owner's name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MemoryPerson {
+pub struct MemoryOfPerson {
     /// Their name, when memory has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -69,6 +80,10 @@ pub struct MemoryPerson {
     /// What they asked of the lamp from then on, until they take it back.
     #[serde(default)]
     pub asked: Vec<Asked>,
+    /// The newest forget's mark, as [`crate::MemoryPages`] has it: this was said after that forget
+    /// and is without what went. A reader that kept something made from an earlier one lets it go
+    /// when this differs, so a forget it was busy or down for reaches it too.
+    pub forgot: String,
 }
 
 fn day_ok(day: &str) -> Result<(), Invalid> {
@@ -99,6 +114,7 @@ impl MemoryToday {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
+        run_ok(&self.forgot)?;
         day_ok(&self.day)?;
         if self.text.len() > crate::memory_page::MOST_BYTES {
             return invalid("text: a page's answer at most".into());
@@ -118,6 +134,7 @@ impl MemoryWeek {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
+        run_ok(&self.forgot)?;
         for day in &self.days {
             day_ok(&day.day)?;
         }
@@ -131,8 +148,8 @@ impl MemoryWeek {
     }
 }
 
-impl MemoryPerson {
-    pub const TYPE: &str = "pai_msgs/MemoryPerson";
+impl MemoryOfPerson {
+    pub const TYPE: &str = "pai_msgs/MemoryOfPerson";
     pub const VERSION: u32 = 1;
     pub const WRITERS: &'static [Writer] = MEMORY_WRITERS;
 
@@ -140,7 +157,13 @@ impl MemoryPerson {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
     }
 
+    /// Whether nothing is known of them, or all of it was forgotten.
+    pub fn nothing_known(&self) -> bool {
+        self.name.is_none() && self.about.is_empty() && self.week.is_none() && self.asked.is_empty()
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
+        run_ok(&self.forgot)?;
         if self.about.len() > ABOUT_BYTES || self.about.lines().count() > ABOUT_LINES {
             return invalid(format!(
                 "about: at most {ABOUT_LINES} lines and {ABOUT_BYTES} bytes"
@@ -168,19 +191,43 @@ mod tests {
 
     #[test]
     fn what_is_told_of_a_person_is_a_profiles_length_at_most() {
-        let person = |about: String| MemoryPerson {
+        let person = |about: String| MemoryOfPerson {
             about,
-            ..MemoryPerson::default()
+            forgot: "17f".into(),
+            ..MemoryOfPerson::default()
         };
         assert_eq!(person(String::new()).check(), Ok(()));
         assert_eq!(person("- a\n".repeat(ABOUT_LINES)).check(), Ok(()));
         assert!(person("- a\n".repeat(ABOUT_LINES + 1)).check().is_err());
         assert!(person("a".repeat(ABOUT_BYTES + 1)).check().is_err());
+        let emptied = person(String::new());
+        assert!(emptied.nothing_known());
         assert_eq!(
-            serde_json::to_string(&MemoryPerson::default()).unwrap(),
-            r#"{"about":"","asked":[]}"#,
+            serde_json::to_string(&emptied).unwrap(),
+            r#"{"about":"","asked":[],"forgot":"17f"}"#,
             "emptied, it says nobody's name"
         );
+        assert!(
+            MemoryOfPerson::default().check().is_err(),
+            "always with the newest forget's mark"
+        );
+    }
+
+    /// A reader takes a message by its type's name, so no two shapes of memory's share one.
+    #[test]
+    fn each_shape_of_memorys_has_a_type_name_of_its_own() {
+        let types = [
+            MemoryToday::TYPE,
+            MemoryWeek::TYPE,
+            MemoryOfPerson::TYPE,
+            crate::MemoryPages::TYPE,
+            crate::MemoryForgot::TYPE,
+            crate::MemoryForgotOne::TYPE,
+            crate::memory_person::TYPE,
+            crate::memory_page::TYPE,
+        ];
+        let names: std::collections::BTreeSet<_> = types.iter().collect();
+        assert_eq!(names.len(), types.len(), "{types:?}");
     }
 
     #[test]
@@ -193,6 +240,7 @@ mod tests {
                     text: "- 09:00 rain".into(),
                 })
                 .collect(),
+            forgot: "17f".into(),
         };
         assert_eq!(week(&["2026-12-21", "2026-12-23"]).check(), Ok(()));
         for bad in [

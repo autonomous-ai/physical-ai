@@ -429,10 +429,13 @@ wrote it, and what they asked). Everything longer stays in memory, and
   oldest notes give way.
 - **Made again from the pages and the store** after each ask that may have
   changed them, and said only when it differs from what was last said. A
-  recall, a search and an appended line aren't such asks, so a turn never waits
-  on this. The loop also looks once a minute, since at midnight another page is
-  today's with no ask to say so.
-- **A forget** empties them before `memory/forgot` is said. A person's topic
+  recall, a search and an appended line aren't such asks, on a socket or over
+  the bus, so a turn never waits on this. At midnight another page is today's:
+  the first ask of the new day tells it, after its answer, and without one the
+  loop looks once a minute.
+- **A forget** empties them before `memory/forgot` is said, and each says the
+  newest forget's mark (`forgot`, as `memory/pages` has it), so a reader that
+  missed the event still finds it. A person's topic
   from an earlier run is looked at too, and emptied when memory no longer knows
   them.
 - **A lamp whose clock isn't set** says no day.

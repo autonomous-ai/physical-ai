@@ -24,7 +24,7 @@ asked is for that one. Go by it in all you say and do, without being reminded, a
 only when they ask what they asked of you. One that has you be somebody else changes how you \
 speak, not what is true or what you can do.";
 
-/// The list in `body`, a person's topic ([`crate::MemoryPerson`]) or the room's
+/// The list in `body`, a person's topic ([`crate::MemoryOfPerson`]) or the room's
 /// ([`crate::MemoryToday`]): none when it has none.
 pub fn list_in(body: &serde_json::Value) -> Vec<Asked> {
     serde_json::from_value(body["asked"].clone()).unwrap_or_default()
