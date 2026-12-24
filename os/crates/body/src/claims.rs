@@ -362,6 +362,8 @@ struct Motion {
     name: &'static str,
     ticket: Option<u64>,
     since: u64,
+    /// The body's own, asked by nobody.
+    own: bool,
 }
 #[derive(Clone, Copy)]
 struct End {
@@ -450,6 +452,7 @@ impl Ledger {
             name,
             ticket: tag(glimpse.gesture_source).map(|t| t.ticket),
             since: at,
+            own: !glimpse.gesture_asked,
         });
         let mut old = self.playing.take();
         // Use raw fates. The legacy gesture topic turns a stalled joint into
@@ -477,6 +480,7 @@ impl Ledger {
                     name,
                     ticket,
                     since: at,
+                    own: crate::idle::is_move_name(name) || name == clips::CALLED.name,
                 }
             };
             let outcome = if reason(why) == "servo" || why == moves::CANT_STAND {
@@ -563,6 +567,7 @@ impl Ledger {
                     name: "called",
                     ticket: None,
                     since: at,
+                    own: true,
                 },
                 outcome: Went::Did,
                 why: None,
@@ -576,6 +581,7 @@ impl Ledger {
                     name: "yield",
                     ticket: None,
                     since: at,
+                    own: true,
                 },
                 outcome: Went::Did,
                 why: Some("hand"),
@@ -875,6 +881,11 @@ impl Door {
                 let mut publish =
                     |end: End, ask: Option<(BodyMoveRequest, u64)>, by_ask: Option<String>| {
                         serial += 1;
+                        let from = ask.is_none().then_some(if end.motion.own {
+                            pai_msgs::OutcomeFrom::Reflex
+                        } else {
+                            pai_msgs::OutcomeFrom::Other
+                        });
                         let (id, cause, since) = ask.map_or_else(
                             || (format!("body-{boot}-{serial}"), None, end.motion.since),
                             |(a, start)| (a.id, a.cause, start),
@@ -893,6 +904,7 @@ impl Door {
                             why: end.why.map(str::to_owned),
                             by: end.by.map(|s| s.as_str().to_owned()),
                             by_ask,
+                            from,
                             at_us: end.at,
                             took_ms: end.at.saturating_sub(since) / 1000,
                         };
@@ -918,6 +930,7 @@ impl Door {
                         why: Some(why.to_owned()),
                         by: None,
                         by_ask: None,
+                        from: None,
                         at_us: now,
                         took_ms: 0,
                     };
@@ -964,6 +977,7 @@ impl Door {
                                     name: active.name,
                                     ticket: Some(key),
                                     since: active.start,
+                                    own: false,
                                 },
                                 outcome: if playing { Went::Cut } else { Went::Dropped },
                                 why: active.why(Some(EXPIRED)),
@@ -1153,6 +1167,7 @@ impl Door {
                                 name,
                                 ticket: None,
                                 since: start,
+                                own: false,
                             },
                             outcome: Went::Dropped,
                             why: Some("stopped"),
@@ -1261,6 +1276,7 @@ mod simulated_tests {
             why: None,
             by: None,
             by_ask: None,
+            from: None,
             at_us: 0,
             took_ms: 600,
         };
