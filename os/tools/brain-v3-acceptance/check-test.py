@@ -1480,13 +1480,13 @@ def look_stays_test():
     expect("thought-look-stays: a dropped look fails", run(look_stays_scene(outcome="dropped")), 1, "FAIL looked")
 
 
-def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=None, talks=False):
+def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=None, talks=False, up=(0, -10, 45, 140)):
     """He left at 94 s; four looks 8 s apart from 100 s, each a turn out and back; `flip` goes the other way, `still`
     doesn't move, `stuck` doesn't come back and `refused` isn't played."""
     r = Recording().world(5.0)
     if left_s:
         r.add(left_s, "world/events", {"kind": "left", "at_us": int(left_s * S)})
-    looks = {"look left": (1, -200), "look right": (1, 200), "look up": (0, -40), "look down": (0, 100)}
+    looks = {"look left": (1, -200), "look right": (1, 200), "look up": (0, up[1]), "look down": (0, 100)}
     turns = []
     for n, (look, (joint, counts)) in enumerate(looks.items()):
         at = 100.0 + 8 * n
@@ -1498,11 +1498,13 @@ def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=No
         r.add(120.0, "voice/state", {"state": "speaking"})
     for tick in range(980, 1360):
         t, where = tick / 10, [0, 0]
+        # The arm's part of the look up (`clips::up`): shoulder and elbow, 16 s after the first look.
+        arm = up[2:] if 116.5 <= t < 118.0 and still != "look up" else (0, 0)
         for at, joint, counts, stays in turns:
             if at + 0.5 <= t < at + 2.0 or stays and at + 0.5 <= t < at + 7.0:
                 where[joint] = counts
-        r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw"],
-                                       "position": [where[0] * math.pi / 2048, 0.0, where[1] * math.pi / 2048]}, recv_us=int(t * S))
+        r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw", "shoulder", "elbow"],
+                                       "position": [c * math.pi / 2048 for c in (where[0], 0, where[1], *arm)]}, recv_us=int(t * S))
     return r
 
 
@@ -1513,6 +1515,8 @@ def looks_alone_test():
     expect("thought-looks-alone: looks before he left don't count", run(looks_alone_scene(left_s=130.0)), 1, "FAIL look-left-asked")
     expect("thought-looks-alone: the wrong way fails", run(looks_alone_scene(flip="look left")), 1, "FAIL look-left-seen")
     expect("thought-looks-alone: a look that moves nothing fails", run(looks_alone_scene(still="look up")), 1, "FAIL look-up-seen")
+    expect("thought-looks-alone: a look up the head has no room for fails", run(looks_alone_scene(up=(0, -17, 0, 0))), 1, "went 17 counts")
+    expect("thought-looks-alone: an arm that only leans back is no look up", run(looks_alone_scene(up=(0, 0, 60, 60))), 1, "FAIL look-up-seen")
     expect("thought-looks-alone: a head that stays there fails", run(looks_alone_scene(stuck="look right")), 1, "FAIL look-right-back")
     expect("thought-looks-alone: a refused look fails", run(looks_alone_scene(refused="look down")), 1, "FAIL look-down-did")
     expect("thought-looks-alone: talk to nobody fails", run(looks_alone_scene(talks=True)), 1, "FAIL says-nothing")
@@ -1706,7 +1710,8 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
     if left:
         r.add(94.0, "world/events", {"kind": "left", "at_us": 94 * S})
     if back:
-        r.add(120.0, "world/events", {"kind": "arrived", "at_us": 120 * S})
+        r.add(120.0, "humans/faces/tracked", {"faces": [{"id": "f2"}]}, source="eyes")
+    r.add(149.9, "world/events", {"kind": "arrived", "at_us": int(149.9 * S)})   # his voice, to `pai-world`
     r.add(150.0, "voice/heard", {"text": "Hey Lamp, who is at the desk?"})
     r.files = {"asked.jsonl": stream_asked([{"scene_us": 151 * S, "body": {"messages": [
                    {"role": "system", "content": "You are the lamp.\n" + told}, {"role": "user", "content": "Hey Lamp, who is at the desk?"}]}}] if asked else [])}
