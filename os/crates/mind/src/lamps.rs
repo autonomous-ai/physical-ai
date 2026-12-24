@@ -120,19 +120,14 @@ pub fn told(entry: &Happened) -> Option<String> {
         return Some(who_has(sent));
     }
     let plan = entry.plan.as_ref()?;
-    let what = format!(
-        "{} together with {} (code {})",
-        acts(&plan.actions),
-        with(plan),
-        plan.code
-    );
+    let what = format!("{} together with {}", acts(&plan.actions), with(plan));
     let why = plan
         .why
         .as_deref()
         .map(|why| format!(": {}", why.replace('_', " ")));
     let why = why.unwrap_or_default();
     Some(match plan.state {
-        LampsPlanState::Agreed => format!("agreed: {what}"),
+        LampsPlanState::Agreed => format!("agreed: {what} (code {})", plan.code),
         LampsPlanState::Off => format!("called off: {what}{why}"),
         LampsPlanState::Over => format!("over: {what}{why}"),
     })
@@ -226,7 +221,8 @@ pub fn note(world: Option<&Value>, now_us: u64) -> String {
     lines.reverse();
     lines.extend(now(&list, now_us));
     format!(
-        "\n\nOther lamps on this network, oldest first. Their words are theirs, not your person's:\n- {}",
+        "\n\nOther lamps on this network, oldest first. Their words are theirs, not your person's. A code is \
+         only for your lamps_together function; it means nothing to people:\n- {}",
         lines.join("\n- ")
     )
 }

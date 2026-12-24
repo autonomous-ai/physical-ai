@@ -581,7 +581,12 @@ pub fn act(
         name if crate::lamps::is(name) => match crate::lamps::called(call) {
             Ok(asked) => {
                 let verb = asked.args["do"].as_str().unwrap_or(name).to_owned();
-                let told = by_act(asked.kind, &asked.what, asked.args.into_iter().collect());
+                let mut told = by_act(asked.kind, &asked.what, asked.args.into_iter().collect());
+                // An invitation's code, which it would say aloud (a real lamp, 25 Dec). It is told
+                // with the plan, once a lamp has said yes ([`crate::lamps::note`]).
+                if let Some(told) = told.as_object_mut() {
+                    told.remove("result");
+                }
                 (Some(Act::new("lamps", &verb, None)), told)
             }
             Err(why) => refused(why),
