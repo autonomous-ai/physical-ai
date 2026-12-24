@@ -10,6 +10,7 @@
 (function () {
   "use strict";
   const DB_LO = -90, DB_HI = 0, SPAN_MS = 15000, POLL_MS = 250;
+  const LATE_MS = 5000;          // a picture older than this has its age written on it
   const WHY = { name: "its name", window: "the open window", touch: "a touch", computer: "a computer" };
   const COL = { good: "#3fb950", warn: "#d29922", dim: "#8a93a3", text: "#d8dde6", name: "#58a6ff", rise: "#8ab4f8",
                 stop: "#f0883e", own: "#a371f7", touch: "#56d4c0", line: "#2a2f3a" };
@@ -99,13 +100,20 @@
     if (!st) veil = "waiting for the lamp…";
     else if (!live) veil = connText(st.conn)[0];
     else if (st.cam === false) veil = "the camera is shut (muted, privacy, or the eyes are off): nothing is sent";
-    else if (!fr || fr.old || !img) veil = "no frame yet";
+    else if (!fr || !img) veil = "the camera is open: waiting for its first picture";
     cam.veil.textContent = veil;
     cam.veil.style.display = veil ? "flex" : "none";
     if (veil) return;
     const iw = img.naturalWidth || fr.w || 4, ih = img.naturalHeight || fr.h || 3;
     const s = Math.min(w / iw, h / ih), dw = iw * s, dh = ih * s, ox = (w - dw) / 2, oy = (h - dh) / 2;
     g.drawImage(img, ox, oy, dw, dh);
+    const late = st.now - fr.t;
+    if (late > LATE_MS) {
+      const text = "this picture is " + (late / 1000).toFixed(0) + " s old: a slow link, or the eyes stopped";
+      g.font = (12 * k) + "px ui-monospace, Menlo, monospace"; g.textBaseline = "bottom";
+      g.fillStyle = "rgba(0,0,0,.7)"; g.fillRect(0, h - 20 * k, w, 20 * k);
+      g.fillStyle = COL.warn; g.fillText(text, 6 * k, h - 4 * k);
+    }
     const faces = (st.faces && st.faces.f) || [];
     const stale = st.faces && (!st.faces.fresh || Math.abs(fr.t - st.faces.t) > 1500);
     g.font = (12 * k) + "px ui-monospace, Menlo, monospace";
@@ -147,7 +155,8 @@
   }
   function fetchFrame() {
     const fr = st && st.frame;
-    if (!cam || fetching || !fr || fr.old || fr.seq === lastSeq) return;
+    if (cam && !fr) { img = null; lastSeq = 0; }          // shut, or no session: the last picture goes
+    if (!cam || fetching || !fr || fr.seq === lastSeq) return;
     fetching = true;
     const want = fr.seq, next = new Image();
     next.onload = () => { if (mounted) { img = next; lastSeq = want; frameTimes.push(Date.now()); } fetching = false; };

@@ -2,8 +2,9 @@
 
 serve.py hands it every path starting /media (after its own loopback Host check):
   /media.js          the drawing, for the page's own elements: Media.mount({camera, audio}), Media.unmount()
-  /media             media.html, the two panes alone on a page of their own, drawn by media.js
-  /media/frame.jpg   the eyes' newest frame, as the camera made it (204 while there is none, or it is over 3 s old)
+  /media/frame.jpg   the eyes' newest frame, as the camera made it (204 while there is none: the camera is shut, or
+                     no session is live). However old it is, it is served: state.json gives its time, and the page
+                     says its age
   /media/state.json  the faces on that frame, the room's level for the last 15 s, the last name, stop, line and
                      touch events, the air's newest reading, and the session's state
 
@@ -22,10 +23,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOOP_PY = os.path.join(HERE, "media_loop.py")
-PAGE = os.path.join(HERE, "media.html")
 SCRIPT = os.path.join(HERE, "media.js")
 IDLE_S = 20             # the session outlives the last ask by this long
-FRAME_OLD_S = 3.0       # a frame older than this is not shown: the camera is shut or the session down
 LEVEL_KEEP_S = 15
 EVENTS_KEEP = 80
 SPEECH = ("voice/heard", "voice/said")
@@ -33,7 +32,10 @@ TEXT_MOST = 2000        # a line's words, joined from its pieces, are cut here
 WORDS_KEEP_S = 600      # a line's words go after 10 minutes, as the page's other messages do (debug.py)
 FORGOT = "memory/forgot"
 STALL_S = 15            # no line for this long: the session is taken for dead (the loop says its state every 2 s)
-REMOTE = "exec sudo -n /usr/bin/python3 -u -"
+# The loop comes on standard input after a line with its length; the input stays open for the line the loop waits for
+# after each frame (media_loop.py's on_its_way).
+REMOTE = ("exec sudo -n /usr/bin/python3 -u -c "
+          "'import sys; i = sys.stdin.buffer; exec(compile(i.read(int(i.readline())), \"media_loop\", \"exec\"))'")
 
 
 def now_ms():
@@ -90,17 +92,14 @@ class Media:
             fr = self.frame
             return {"now": now, "conn": dict(self.conn), "cam": self.status.get("cam"),
                     "subs": self.status.get("subs") or {},
-                    "frame": None if fr is None else {"t": fr[1], "w": fr[2], "h": fr[3], "seq": fr[4],
-                                                      "old": now - fr[1] > FRAME_OLD_S * 1000},
+                    "frame": None if fr is None else {"t": fr[1], "w": fr[2], "h": fr[3], "seq": fr[4]},
                     "faces": self.faces, "level": list(self.level), "events": [dict(e, f=dict(e["f"])) for e in self.events],
                     "air": self.air, "words": words}
 
     def frame_bytes(self):
         with self.lock:
             fr = self.frame
-        if fr is None or now_ms() - fr[1] > FRAME_OLD_S * 1000:
-            return None
-        return fr[0]
+        return None if fr is None else fr[0]
 
     # -- lines from the lamp ---------------------------------------------------------------------------------
     def here(self, t):
@@ -145,6 +144,8 @@ class Media:
             elif k == "st":
                 self.status = {"cam": raw.get("cam"), "subs": raw.get("subs") if isinstance(raw.get("subs"), dict)
                                else {}}
+                if raw.get("cam") is False:
+                    self.frame = None           # the camera is shut: the last picture goes with it
 
     def speech(self, topic, t, f):
         """A piece of a line's words (voice/heard, voice/said): the pieces of one line are joined into one entry,
@@ -201,8 +202,7 @@ class Media:
                     for b in iter(proc.stderr.readline, b""):
                         err.append(b.decode("utf-8", "replace").strip()[:200])
                 threading.Thread(target=read_err, daemon=True).start()
-                proc.stdin.write(script)
-                proc.stdin.close()
+                proc.stdin.write(b"%d\n" % len(script) + script)
                 last = [time.time()]
 
                 def guard():
@@ -225,6 +225,8 @@ class Media:
                         self.log("media: live")
                     got += 1
                     self.line(raw)
+                    if raw.get("k") == "cam":
+                        proc.stdin.write(b"\n")          # it came: the loop may send the next
                 proc.wait(timeout=10)
                 why = "the session ended (exit %s)" % proc.returncode
             except Exception as e:
@@ -233,6 +235,8 @@ class Media:
                 if self.proc and self.proc.poll() is None:
                     self.proc.kill()
                 self.proc = None
+                with self.lock:
+                    self.frame = None           # no session: no picture that may be hours old
             if not self.wanted():
                 break
             tail = " | ".join(x for x in err if x)
@@ -291,13 +295,6 @@ class Media:
                     handler.send_body(200, "text/javascript; charset=utf-8", f.read())
             except OSError:
                 handler.send_body(404, "text/plain", b"no media.js")
-            return True
-        if path in ("/media", "/media/"):
-            try:
-                with open(PAGE, "rb") as f:
-                    handler.send_body(200, "text/html; charset=utf-8", f.read())
-            except OSError:
-                handler.send_body(404, "text/plain", b"no media.html")
             return True
         if path == "/media/state.json":
             self.asked()

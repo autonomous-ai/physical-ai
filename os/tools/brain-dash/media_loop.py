@@ -1,14 +1,16 @@
 # media_loop.py: the camera and audio panes' loop on the lamp, run by media.py over its own SSH session.
 #
-# It is sent on standard input (`sudo -n /usr/bin/python3 -u -`), so nothing is installed on the lamp, and it
-# runs only while a camera or audio pane is open (media.py ends it 20 s after the last pane stops asking).
+# It is sent on standard input (media.py's REMOTE: its length on one line, then itself), so nothing is installed on
+# the lamp. After it, standard input carries one line back for each frame that reached the computer: the next frame is
+# sent only then, so frames never queue on a slow link and the newest one is the one on the page. It runs only while a camera or audio pane is open (media.py ends it 20 s after the last pane stops asking).
 # It runs as root because the eyes' frame file is the `lampos` user's alone and the bus is the `pai` group's;
 # it writes nothing on the lamp but its own subscriber sockets, which it gives the topic folder's group, as a
 # subscriber of that group would have them, and removes as it ends.
 #
 # What it prints, one JSON line each:
 #   {"k": "cam", "t": ms, "w": w, "h": h, "b": base64 JPEG}   the eyes' newest frame (camera/image's file), at
-#                                                            most 4 a second, only while the camera is open
+#                                                            most 4 a second, only while the camera is open, and
+#                                                            none while the one before is still on its way
 #   {"k": "faces", "t": ms, "f": [...]}                       humans/faces/tracked: each face's id, box,
 #                                                            confidence, facing, looking and speaking
 #   {"k": "lvl", "t": ms, "db": dBFS, "floor": dBFS, "own": bool}   ears/level, the room's loudness
@@ -270,6 +272,9 @@ def main():
     parent = os.getppid()
     subs = Subs()
     last_frame = None
+    on_its_way = False           # a frame was sent and the computer hasn't said it came
+    os.set_blocking(0, False)
+    subs.ep.register(0, select.EPOLLIN)
     last_faces = None
     last_level = None
     last_air = None
@@ -281,6 +286,13 @@ def main():
     try:
         while not signal_stop and time.time() - started < LIFETIME_S and os.getppid() == parent:
             now = time.time()
+            try:
+                back = os.read(0, 64)
+                if not back:
+                    break                # the computer's side is gone
+                on_its_way = False
+            except BlockingIOError:
+                pass
             if now >= next_status:
                 subs.sync()
                 emit({"k": "st", "t": now_ms(), "cam": os.path.exists(FRAME), "subs": dict(subs.why)})
@@ -290,7 +302,7 @@ def main():
                 try:
                     st = os.stat(FRAME)
                     key = (st.st_mtime_ns, st.st_size, st.st_ino)
-                    if key != last_frame and 0 < st.st_size <= FRAME_MOST:
+                    if not on_its_way and key != last_frame and 0 < st.st_size <= FRAME_MOST:
                         with open(FRAME, "rb") as f:
                             data = f.read(FRAME_MOST + 1)
                         if data[:2] == b"\xff\xd8" and len(data) <= FRAME_MOST:
@@ -298,7 +310,10 @@ def main():
                             emit({"k": "cam", "t": st.st_mtime_ns // 1000000, "w": w, "h": h,
                                   "b": base64.b64encode(data).decode("ascii")})
                             last_frame = key
+                            on_its_way = True
                 except OSError:
+                    if last_frame is not None:
+                        next_status = 0.0        # the camera was just shut: say so at once
                     last_frame = None
                 head, body = read_kept(FACES)
                 if head is not None and head.get("seq") != last_faces:

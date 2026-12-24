@@ -79,7 +79,13 @@ section.pane>h2{margin:0 0 8px;font:600 11px var(--sans);letter-spacing:.05em;te
 #others .pill{margin-bottom:2px}
 /* media (Bench M2's page) */
 .media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.media iframe{width:100%;height:380px;border:0;border-radius:8px;background:var(--card2)}
+/* the tabs: the same stages and data, the Stream tab without the raw ones (.dbg) */
+#tabs{display:flex;gap:4px}
+#tabs button{font-weight:600}
+body[data-tab=stream] .dbg{display:none}
+body[data-tab=stream] .stage>h2 b{display:none}
+body[data-tab=stream] .media{grid-template-columns:minmax(0,1fr)}
+#side>.stage{margin-bottom:14px}
 /* world */
 table{border-collapse:collapse;width:100%}
 td,th{text-align:left;padding:3px 6px;border-bottom:.5px solid var(--sep);vertical-align:top;font-size:12px}
@@ -104,6 +110,10 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
 <body>
 <header>
   <h1>Inside the lamp</h1>
+  <nav id="tabs" role="tablist">
+    <button role="tab" data-tab="stream" title="What it sees and hears, what it thinks, what it says (1)">Stream</button>
+    <button role="tab" data-tab="debug" title="Every stage in the lamp's own order, and any raw message (2)">Debug</button>
+  </nav>
   <span id="conn"><i></i><span>connecting</span></span>
   <span id="lamp" class="q"></span>
   <button id="play" class="on" title="Follow live (space)">Live</button>
@@ -116,18 +126,18 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
 </header>
 <section id="bar" class="bar"><span class="q">The done bar: waiting for the lamp…</span></section>
 <main>
-  <div>
-    <section class="stage"><h2><b>1</b> What it sees and hears, raw</h2>
+  <div id="flow">
+    <section class="stage" id="see"><h2><b>1</b> What it sees and hears, raw</h2>
       <div class="media" id="media"><div class="q">Loading the camera and the microphone…</div></div>
     </section>
-    <div class="arrow" data-a="senses"></div>
-    <section class="stage"><h2><b>2</b> What the senses make of it</h2>
+    <div class="arrow dbg" data-a="senses"></div>
+    <section class="stage dbg"><h2><b>2</b> What the senses make of it</h2>
       <h3>What it follows: the faces and the person it sees, and where the head is trying to look</h3>
       <div class="follow"><canvas id="followc" width="640" height="480"></canvas><div id="followt" class="q">No face, person or aim yet.</div></div>
       <h3>Each sense, newest</h3><div id="senses" class="q">Nothing from the senses yet.</div></section>
-    <div class="arrow" data-a="world"></div>
-    <section class="stage"><h2><b>3</b> The shared world, now</h2><div id="world" class="q">Nothing from pai-world yet.</div></section>
-    <div class="arrow" data-a="think"></div>
+    <div class="arrow dbg" data-a="world"></div>
+    <section class="stage dbg"><h2><b>3</b> The shared world, now</h2><div id="world" class="q">Nothing from pai-world yet.</div></section>
+    <div class="arrow dbg" data-a="think"></div>
     <section class="stage"><h2><b>4</b> How it thinks</h2>
       <div class="think">
         <div><h3>The stream, each step: what went in, what it thought, what it chose</h3><div id="rest" class="kv q"></div><div id="steps" class="q">No step yet.</div></div>
@@ -142,17 +152,17 @@ th{color:var(--grey);font-weight:600;font-size:10.5px;text-transform:uppercase;l
         </div>
       </div>
     </section>
-    <div class="arrow" data-a="act"></div>
-    <section class="stage"><h2><b>5</b> What it does</h2>
+    <div class="arrow dbg" data-a="act"></div>
+    <section class="stage dbg"><h2><b>5</b> What it does</h2>
       <h3>Each act: given or passed by rank, then what the part did</h3><div id="does" class="q">No act yet.</div>
       <h3>By rank, the last 10 minutes</h3><div id="act" class="q">No turn from pai-act yet.</div>
       <h3>Body and voice: plain facts</h3><div id="body" class="q">No move or own line yet.</div>
     </section>
-    <div class="arrow" data-a="back"></div>
+    <div class="arrow dbg" data-a="back"></div>
   </div>
-  <aside>
-    <section class="pane"><h2 id="msghead">Click a topic on an arrow for its raw message</h2><pre id="msg" class="q">Every arrow on the left is a real bus message.</pre></section>
-    <section class="pane"><h2>Every other topic seen</h2><div id="others" class="pills"></div></section>
+  <aside id="side">
+    <section class="pane dbg"><h2 id="msghead">Click a topic on an arrow for its raw message</h2><pre id="msg" class="q">Every arrow on the left is a real bus message.</pre></section>
+    <section class="pane dbg"><h2>Every other topic seen</h2><div id="others" class="pills"></div></section>
   </aside>
 </main>
 <script>
@@ -182,6 +192,7 @@ const byTopic = new Map();     // topic -> [[at, body, pid], ...] in time order
 const journal = [];            // [at, ev] in time order
 const units = [];              // [at, {units, since, nr0}]: the lamp's services, from the session's snapshots
 let newest = 0, lastN = 0, cursor = null;   // cursor: null = live, else the time shown
+let tab = "stream";             // the tab shown: stream or debug
 let skew = 0;                   // this computer's clock less the bus's, from the stream's newest message
 function insertSorted(arr, item){
   let i = arr.length;
@@ -242,8 +253,8 @@ document.addEventListener("click", e => {
   selected = p.dataset.t;
   render();
 });
+const stages = [...document.querySelectorAll(".stage")];       // in the lamp's own order, wherever a tab puts them
 function renderFlow(t){
-  const stages = document.querySelectorAll(".stage");
   Object.values(ARROWS).forEach(a => {
     if (stages[a.to]) stages[a.to].classList.toggle("lit", a.topics.some(x => flashing(x, t)));
   });
@@ -286,20 +297,19 @@ function renderSenses(t){
 // pai-attention attends to (attention/focus), and where the head is told to look (body/gaze_command's face, -1 to 1
 // from the middle). The picture is always the newest: stepping back moves the marks, not the picture.
 const frame = new Image();
-let frameAt = 0, frameOk = false;
+let frameAt = 0, frameOk = false, noFrame = "waiting for the camera";       // frameAt: when the eyes made it
 frame.onload = () => { frameOk = true; render(); };
 frame.onerror = () => { frameOk = false; };
 function fetchFrame(){
   if (cursor != null || document.hidden) return;          // paused: the picture stays as it was
   frame.src = "/media/frame.jpg?t=" + Date.now();
-  frameAt = Date.now();
 }
 const FRESH_MS = 1500;          // a mark older than this at the time shown is not drawn (the person has gone)
 function renderFollow(t){
   const cv = $("followc"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
   g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
   if (frameOk && frame.naturalWidth) g.drawImage(frame, 0, 0, W, H);
-  else { g.fillStyle = "#555"; g.font = "13px sans-serif"; g.fillText("no picture (the camera pane needs --debug and the eyes' frame)", 14, 24); }
+  else { g.fillStyle = "#555"; g.font = "13px sans-serif"; g.fillText("no picture: " + noFrame, 14, 24); }
   const fresh = topic => { const x = latest(topic, t); return x && t - x[0] <= FRESH_MS ? x : null; };
   const faces = fresh("humans/faces/tracked"), bodies = fresh("humans/bodies/tracked");
   const focus = fresh("attention/focus"), gaze = fresh("body/gaze_command");
@@ -413,6 +423,9 @@ async function pollWords(){
     const r = await fetch("/media/state.json");
     if (r.ok){
       const st = await r.json(), before = JSON.stringify(words.slice(-3));
+      if (st.frame) frameAt = Date.now() - (st.now - st.frame.t);
+      noFrame = st.conn.state !== "live" ? "the camera's session is " + st.conn.state
+        : st.cam === false ? "the camera is shut (muted, privacy, or the eyes are off)" : "waiting for the first one";
       wordsSeen(st.events);
       if (JSON.stringify(words.slice(-3)) !== before) render();      // words come between the bus's messages
     }
@@ -648,6 +661,10 @@ function renderHold(t){
 function renderRest(t){
   const all = (byTopic.get("thought/step") || []).filter(x => x[0] <= t && x[0] > t - WINDOW_MS);
   if (!all.length) return;
+  const ended = journal.filter(x => x[0] <= t && x[0] > t - WINDOW_MS).map(x => x[1]);
+  const took = median(ended.filter(e => e.k === "tstep" && e.ms != null).map(e => e.ms));
+  const how = {};
+  for (const e of ended) if (e.k === "tend") how[e.how] = (how[e.how] || 0) + 1;
   let rest = 0, alone = 0, aloneActs = {};
   for (const [at, b] of all){
     const acts = b.actions || [];
@@ -659,6 +676,8 @@ function renderRest(t){
   const pct = Math.round(rest / all.length * 100);
   const kinds = Object.entries(aloneActs).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${esc(k)}`).join(", ");
   const html = `<span>last 10 min:</span> <b>${all.length}</b> steps, <b class="${pct >= 90 ? "ok" : "warn"}">${pct}%</b> ended in rest` +
+    (took != null ? ` · <span>median</span> <b>${took} ms</b>` : "") +
+    Object.entries(how).map(([k, n]) => ` · <b class="warn">${n}</b> ${esc(k)}`).join("") +
     ` · <span>steps that acted with nobody in view:</span> <b>${alone}</b>${kinds ? ` <span class="q">(${kinds})</span>` : ""}`;
   if ($("rest").dataset.h !== html){ $("rest").dataset.h = html; $("rest").innerHTML = html; $("rest").classList.remove("q"); }
 }
@@ -760,7 +779,7 @@ const isInteger = Number.isInteger;
 
 function renderSteps(t){
   renderRest(t);
-  const steps = (byTopic.get("thought/step") || []).filter(x => x[0] <= t).slice(-8).reverse();
+  const steps = (byTopic.get("thought/step") || []).filter(x => x[0] <= t).slice(tab === "stream" ? -20 : -8).reverse();
   if (!steps.length) return;
   const cards = steps.map(([at, b], i) => {
     const prevAt = i + 1 < steps.length ? steps[i + 1][0] : at - 5000;
@@ -814,7 +833,9 @@ $("back").onclick = () => { const ts = stepTimes().filter(x => x < now()); if (t
 $("fwd").onclick = () => { const ts = stepTimes().filter(x => x > now()); ts.length ? setCursor(ts[0]) : setCursor(null); };
 $("scrub").oninput = e => { const v = +e.target.value; setCursor(v >= 1000 ? null : newest - WINDOW_MS + v / 1000 * WINDOW_MS); };
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT") return;
+  if (e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "1") showTab("stream");
+  else if (e.key === "2") showTab("debug");
   if (e.key === " "){ e.preventDefault(); cursor == null ? $("pause").onclick() : $("play").onclick(); }
   else if (e.key === "ArrowLeft") $("back").onclick();
   else if (e.key === "ArrowRight") $("fwd").onclick();
@@ -841,11 +862,30 @@ function render(){
   renderSteps(t);
 }
 
-// -- the camera and audio panes: Bench M2's /media page, when this server has it ---------------------------------
-fetch("/media?pane=camera").then(r => {
-  $("media").innerHTML = r.ok ? `<iframe src="/media?pane=camera" title="camera"></iframe><iframe src="/media?pane=audio" title="audio"></iframe>`
-    : `<div class="q">The camera and the microphone come from pai-eyes and pai-ears through /media; this server has no media yet.</div>`;
-}).catch(() => {});
+// -- the tabs: one page and one set of data; a tab only chooses the stages shown and where the camera stands -------
+function showTab(name){
+  tab = name === "debug" ? "debug" : "stream";
+  document.body.dataset.tab = tab;
+  $(tab === "stream" ? "side" : "flow").prepend($("see"));
+  document.querySelectorAll("#tabs button").forEach(b => {
+    b.classList.toggle("on", b.dataset.tab === tab);
+    b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  });
+  history.replaceState(null, "", location.search + "#" + tab);
+  render();
+}
+document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+
+// -- the camera and the microphone, drawn into this page by media.js (served with --debug or a replay of them) ------
+const script = document.createElement("script");
+script.src = "/media.js";
+script.onload = () => {
+  $("media").innerHTML = `<div id="camera"></div><div id="audio"></div>`;
+  Media.mount({camera: $("camera"), audio: $("audio")});
+};
+script.onerror = () => { $("media").innerHTML = `<div class="q">The camera and the microphone need --debug.</div>`; };
+document.head.appendChild(script);
 
 // -- the stream from serve.py ------------------------------------------------------------------------------------
 function off(){
@@ -867,6 +907,7 @@ function connect(){
   es.onerror = () => { $("conn").className = ""; $("conn").lastChild.textContent = "reconnecting"; };
 }
 drawFlowOnce();
+showTab(location.hash.slice(1));
 if (/[?&]once=1/.test(location.search)){        // one picture of what is kept, no stream (a screenshot)
   fetch("/debug/kept.json").then(r => { if (!r.ok){ off(); throw new Error("off"); } return r.json(); }).then(items => { take(items); $("conn").className = "live"; $("conn").lastChild.textContent = "once"; render(); });
 } else {

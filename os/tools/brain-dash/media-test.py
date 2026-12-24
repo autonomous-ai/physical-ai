@@ -66,7 +66,10 @@ check("a frame is kept", m.frame_bytes() == jpg)
 m.line({"k": "cam", "t": now, "b": base64.b64encode(b"not a jpeg").decode()})
 check("a frame that is not a JPEG is not taken", m.frame_bytes() == jpg)
 m.line({"k": "cam", "t": now - 10000, "w": 640, "h": 480, "b": base64.b64encode(jpg).decode()})
-check("a frame over 3 s old is not served", m.frame_bytes() is None)
+check("a frame that came late is served with its own time, so the page can say its age",
+      m.frame_bytes() == jpg and m.state()["now"] - m.state()["frame"]["t"] >= 10000)
+m.line({"k": "st", "t": now, "cam": False, "subs": {}})
+check("a shut camera takes the last frame with it", m.frame_bytes() is None and m.state()["frame"] is None)
 m.line({"k": "lvl", "t": now - 20000, "db": -50, "floor": -60, "own": False})
 m.line({"k": "lvl", "t": now, "db": -40, "floor": -60, "own": True})
 check("levels older than 15 s are let go", [p[1] for p in m.state()["level"]] == [-40])
@@ -155,6 +158,72 @@ if hasattr(__import__("select"), "epoll"):
 else:
     print("SKIP the loop's own read of a forget (no epoll here; CI runs it on Linux)")
 
+# one frame on its way at a time, over the real session: media.py gives the loop its text after the text's length and
+# leaves the input open; it answers each frame with one line. The "ssh" here is this computer's python, whose "lamp"
+# sends a frame, then a second only if the line for the first came (else it says so with a frame of another size).
+FAKE_SSH = r"""
+import base64, json, select, sys, time
+i = sys.stdin.buffer
+src = i.read(int(i.readline()))
+compile(src, "media_loop", "exec")
+jpg = base64.b64encode(b"\xff\xd8" + b"\0" * 200000).decode()
+def cam(w):
+    print(json.dumps({"k": "cam", "t": int(time.time() * 1000), "w": w, "h": 1, "b": jpg}), flush=True)
+print(json.dumps({"k": "st", "t": int(time.time() * 1000), "cam": True, "subs": {}}), flush=True)
+cam(1)
+came = select.select([i], [], [], 10)[0] and i.readline() == b"\n"
+cam(2 if came else 99)
+time.sleep(30)
+"""
+m6 = media.Media(ssh=[sys.executable, "-c", FAKE_SSH])
+m6.asked()
+end = time.time() + 15
+while time.time() < end and (m6.state()["frame"] or {}).get("seq") != 2:
+    time.sleep(0.05)
+got = m6.state()
+check("each frame that came is answered, and the next one follows", got["conn"]["state"] == "live"
+      and (got["frame"] or {}).get("w") == 2)
+m6.stop()
+m6.thread.join(20)
+check("the end of the session takes the last frame with it", m6.state()["frame"] is None)
+
+# the loop itself, on Linux: a newer frame waits until the one before is answered, and the loop ends with its input
+if hasattr(__import__("select"), "epoll"):
+    import select
+    with tempfile.TemporaryDirectory() as root:
+        cam_file = os.path.join(root, "camera.jpg")
+        with open(cam_file, "wb") as f:
+            f.write(jpg)
+        with open(os.path.join(HERE, "media_loop.py")) as f:
+            src = f.read()
+        src = src.replace('"/run/pai-bus"', repr(root)).replace('"/run/pai-eyes-image/camera.jpg"', repr(cam_file)).encode()
+        boot = media.REMOTE.split(" -c ", 1)[1].strip("'")
+        proc = subprocess.Popen([sys.executable, "-u", "-c", boot], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        proc.stdin.write(b"%d\n" % len(src) + src)
+
+        def frames(seconds):
+            n, end = 0, time.time() + seconds
+            while time.time() < end:
+                if select.select([proc.stdout], [], [], 0.05)[0]:
+                    n += json.loads(proc.stdout.readline())["k"] == "cam"
+            return n
+        first = frames(2)
+        with open(cam_file, "wb") as f:
+            f.write(jpg + b"\0")
+        held = frames(1.5)
+        proc.stdin.write(b"\n")
+        after = frames(1.5)
+        check("the loop holds a newer frame until the one before has come", (first, held, after) == (1, 0, 1))
+        proc.stdin.close()
+        try:
+            ended = proc.wait(timeout=5) == 0
+        except subprocess.TimeoutExpired:
+            ended = False
+            proc.kill()
+        check("the loop ends when the computer's side is gone", ended)
+else:
+    print("SKIP the loop's own wait for a frame's answer (no epoll here; CI runs it on Linux)")
+
 # a lamp whose clock is 9 s behind: its frame is placed on this computer's clock, so it is not taken for old
 m2 = media.Media()
 m2.line({"k": "st", "t": now - 9000, "cam": True, "subs": {}})
@@ -177,7 +246,7 @@ def media_status(extra, port):
                 try:
                     c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
                     out = {}
-                    for path in ("/media", "/media.js", "/media/state.json", "/media/frame.jpg"):
+                    for path in ("/media.js", "/media/state.json", "/media/frame.jpg"):
                         c.request("GET", path, headers={"Host": "127.0.0.1:%d" % port})
                         r = c.getresponse()
                         r.read()
@@ -192,12 +261,11 @@ def media_status(extra, port):
 
 
 plain = media_status(None, 8791)
-check("the plain dashboard answers 404 on every /media path", plain == {"/media": 404, "/media.js": 404,
+check("the plain dashboard answers 404 on every /media path", plain == {"/media.js": 404,
                                                                          "/media/state.json": 404,
                                                                          "/media/frame.jpg": 404})
 replayed = media_status("media-replay", 8792)
-check("with --media-replay /media is served", replayed is not None and replayed["/media"] == 200
-      and replayed["/media.js"] == 200 and replayed["/media/state.json"] == 200)
+check("with --media-replay the panes are served", replayed is not None and replayed["/media.js"] == 200 and replayed["/media/state.json"] == 200)
 
 print("%d failed" % len(FAILS) if FAILS else "all passed")
 sys.exit(1 if FAILS else 0)

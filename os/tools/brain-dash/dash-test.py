@@ -328,5 +328,25 @@ if (words.length !== 1 || words[0][2] !== "hello again") throw new Error("a new 
         self.assertEqual(p.returncode, 0, p.stderr)
 
 
+class TheOnePage(unittest.TestCase):
+    """One address and one page: the Stream and Debug tabs choose stages of the same page, with no frame of another
+    page or address in it, and the page asks only this server."""
+
+    def test_the_tabs_are_of_one_page(self):
+        with open(os.path.join(HERE, "inside.html")) as f:
+            page = f.read()
+        self.assertEqual(re.findall(r'<button role="tab" data-tab="(\w+)"', page), ["stream", "debug"])
+        self.assertNotIn("<iframe", page)
+        self.assertNotIn("http://", page)
+        self.assertNotIn("https://", page)
+        self.assertEqual([n for n in sorted(os.listdir(HERE)) if n.endswith(".html")], ["inside.html"])
+
+    def test_the_readme_opens_with_the_one_command(self):
+        with open(os.path.join(HERE, "README.md")) as f:
+            top = f.read().split("```")
+        self.assertLessEqual(top[0].count("\n"), 4)
+        self.assertEqual(top[1].split("\n")[1], "python3 os/tools/brain-dash/serve.py --lamp lamp-XXXX --debug")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,11 +1,18 @@
-# brain-dash: watch Brain v3 think on your lamp
-
-A live dashboard for one lamp, served on your own computer at `http://127.0.0.1:8770/` (loopback only), read
-from the lamp over one SSH session. Any team can run it against its own lamp from a checkout of this branch:
+# brain-dash: see inside your lamp
 
 ```sh
 python3 os/tools/brain-dash/serve.py --lamp lamp-XXXX --debug
 ```
+
+Run that one command from a checkout of this branch, then open the one address, **`http://127.0.0.1:8770/`**. It is
+one page with two tabs:
+
+- **Stream** (key 1): the camera and the microphone, each step of its thought (what went in, what it thought, what it
+  chose and how that went), and the conversation, with a box to type to the lamp.
+- **Debug** (key 2): every stage in the lamp's own order, from its senses to its motors, and any raw message.
+
+It is live, for one lamp, and served on your own computer alone (loopback only). `#stream` or `#debug` after the
+address opens that tab.
 
 **`--debug` is the switch that reads the lamp** (the PM's 11:52 on #12464, the owner's visual debugger): with it,
 every message is read whole, the topics that stay on the lamp too, and the camera and microphone. Without it the
@@ -36,6 +43,10 @@ The owner's ask (the PM's 14:09 on #12464): one page that shows the lamp's inner
 hears to what it does, at one address, when the server runs with `--debug`. It replaces the earlier pages (the views, the Stream screen and the visual
 debugger), which are gone. Open `http://127.0.0.1:<port>/`.
 
+**The two tabs are one page with one set of data**, so both stay live, and Pause and the scrub bar hold for both. The
+Debug tab shows every stage below. The Stream tab shows stages 1 and 4 (the camera and the microphone beside the last
+20 steps) and leaves the raw ones out.
+
 **The done bar** runs across the top (plan #12464 c7976733406), each check over the last 10 minutes from the real
 messages, green when it passes and red when it fails:
 - **"Hey Lamp" answered within 3 s:** from each `name/heard` (pieces within 4 s are one call) to the lamp's first
@@ -52,7 +63,7 @@ messages, green when it passes and red when it fails:
 Top to bottom, in the lamp's own order:
 
 1. **What it sees and hears, raw:** the camera picture and the microphone, with the exact words heard
-   (`media.py`'s two panes, `/media?pane=camera` and `?pane=audio`).
+   (`media.py`'s two panes, drawn by `media.js`).
 2. **What the senses make of it:** first, **what it follows**: the eyes' newest picture with each face
    (`humans/faces/tracked`), the person's points and box (`humans/bodies/tracked`), the face `pai-attention` attends
    to (`attention/focus`) and where the head is told to look (`body/gaze_command`), and in words why it follows or
@@ -66,7 +77,7 @@ Top to bottom, in the lamp's own order:
      Each action shows `pai-act`'s turn and rank (`act/turns`), `pai-choice`'s fate while it runs, what happened
      (`robot/outcome`) and what the person did next (`learn/notes`), plus the step's time from the journal.
    - **The rest share** above the cards: over 10 minutes, the steps, the share that ended in rest (green from 90%),
-     and how many acted with nobody in view (`world/state`'s `people_in_view` 0), by kind.
+     the median step's time, how many were cut, failed or refused, and how many acted with nobody in view (`world/state`'s `people_in_view` 0), by kind.
    - **The conversation**, beside them: the words heard and said (`voice/heard`, `voice/said`, as the media
      session keeps them, `/media/state.json`), each line's call (`hearing/line`: for the lamp or not, typed, and with the speech split which model heard it, `heard_by`, and any re-read of the kept sound, `reread`), the
      call's verdict, and each act that answers (everything but the reflexes) with `pai-act`'s turn and the part's
@@ -168,9 +179,8 @@ loop about 1.7% of one core, the journal follower 0.02%, about 18 MB.
 
 ## Camera and audio
 
-Section 1 of Inside the lamp, at `/media` (`media.html`; `?pane=camera` or `?pane=audio` shows one alone, as
-the page places them; `media.js` draws them into a page's own elements, `Media.mount({camera, audio})` and
-`Media.unmount()`). **Only with `--debug`** or `--media-replay`: without either, every `/media` path answers
+Section 1 of Inside the lamp, in both tabs: `media.js` draws the two panes into the page
+(`Media.mount({camera, audio})` and `Media.unmount()`). **Only with `--debug`** or `--media-replay`: without either, every `/media` path answers
 404 and no session reaches the lamp. Their session reaches the lamp only while the page is watched. **Local only:** they are served
 on `127.0.0.1` alone, kept in the server's memory (the newest frame and the last 15 s), never written to a file or
 a log, and never posted. That holds for the words heard and said too, by one rule: **running `serve.py` is the
@@ -179,9 +189,11 @@ a forget** (`memory/forgot`, whoever it was for). While the lamp's loop can't he
 the pane says so.
 
 - **Camera:** the eyes' newest frame, as the camera made it (`camera/image`'s file, `/run/pai-eyes-image/camera.jpg`),
-  at most 4 a second, with `humans/faces/tracked` drawn on it: each face's box and id, green when it looks at the
-  lamp, amber when it faces it, grey when turned away, and thick while it speaks. While the camera is shut (a mute,
-  privacy, or the eyes off) the eyes keep no file, so nothing is sent and the pane says the camera is shut.
+  at most 4 a second, and the next one only once the last has arrived, so on a slow link frames don't queue and the
+  page shows the newest the link can carry. A picture over 5 s old stays, with its age written on it.
+  `humans/faces/tracked` is drawn on it: each face's box and id, green when it looks at the lamp, amber when it faces
+  it, grey when turned away, and thick while it speaks. While the camera is shut (a mute, privacy, or the eyes off)
+  the eyes keep no file, so nothing is sent, the last picture goes, and the pane says the camera is shut.
 - **Audio:** `ears/level` (the room's loudness in dBFS, with its floor, and the lamp's own voice in purple) over
   the last 15 s, with the scores of `name/heard`, `name/rising` and `stop/heard` as bars on the same time line, and
   a table of the last events: each score; each `hearing/line` with its id, final or not, how it was called and
