@@ -164,7 +164,7 @@ score of 0.9 for one step):
   microphone after the canceller say whether it is worth it ("Where it is
   most likely to be wrong on the lamp").
 - **The model:** `models/stop/stop.onnx`, 816,471 bytes, 203,716 weights,
-  SHA-256 `4c5b9907b129f53d7b3c2953363fd46314e987ba6b7e2d4f254c3c09e96dd6c6`
+  SHA-256 `1e21ff488b6a59dee646cad4d1feb26bd7d9206d968e96104b3ea471a8724d51`
   ([SOURCE.md](../../models/stop/SOURCE.md)). The model of 14 October, run inside `hear.rs` under
   tract 0.23.8, on the Mac and in a Linux ARM64 container, gave the
   scores it gave in training's onnxruntime to within 6e-6.

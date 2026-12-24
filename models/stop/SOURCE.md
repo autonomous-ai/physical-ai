@@ -7,7 +7,7 @@ had SHA-256 `5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41`.
 | | |
 |---|---|
 | File | `stop.onnx`, 816,471 bytes |
-| SHA-256 | `4c5b9907b129f53d7b3c2953363fd46314e987ba6b7e2d4f254c3c09e96dd6c6` |
+| SHA-256 | `1e21ff488b6a59dee646cad4d1feb26bd7d9206d968e96104b3ea471a8724d51` |
 | Input | `input`, float32 `[1, 16, 96]`: the newest sixteen openWakeWord embeddings, exactly as `crates/name/src/hear.rs` makes them for `name.onnx` |
 | Output | `output`, float32 `[1, 1]`: a score from 0 to 1 that one of the three was just said |
 | Graph | ONNX opset 13, IR 8: three models side by side, each Transpose, Conv, Relu, Conv, Relu, ReduceMax over time, Gemm; then Add and Sigmoid. The first is the model of 2026-10-14 (64 wide), the other two are 128 wide. 203,716 weights |
