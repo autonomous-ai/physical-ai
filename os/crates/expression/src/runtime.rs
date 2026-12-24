@@ -948,10 +948,9 @@ impl Service {
         // `expression/light`, and the ring draws the turn and the unplug's
         // sleep itself. What the lamp feels is asked of the ring, in the
         // tick that planned the head, and never while nothing is asked of
-        // the head: paused, or ready to unplug (`glow.rs`). Nor while the gate
-        // holds the lamp's own light: `pai-act` would pass each ask over.
+        // the head: paused, or ready to unplug (`glow.rs`).
         if let Some((asks, glow)) = &mut self.glow {
-            let may = if output.body.is_none() || self.held.own_light {
+            let may = if output.body.is_none() {
                 crate::glow::May::default()
             } else {
                 self.engine.may_glow()

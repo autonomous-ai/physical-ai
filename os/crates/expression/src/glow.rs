@@ -271,7 +271,7 @@ mod tests {
                 let person = light(colour, level);
                 for (kind, name) in FeltKind::NAMED {
                     let shown = over(kind, &person);
-                    let asks = run(&mut Glow::default(), 0, S, Some(kind), YES, &person);
+                    let asks = run(&mut Glow::default(), S, 2 * S, Some(kind), YES, &person);
                     assert_eq!(asks.is_empty(), shown.is_none(), "{name} {person:?}");
                     for (_, ask) in &asks {
                         ask.check().unwrap();
