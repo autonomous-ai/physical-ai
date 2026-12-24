@@ -24,7 +24,7 @@ use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
 use pai_msgs::{
-    ActAskReply, ActFrom, ActRequest, ActionKind, Claim, Priority, RobotOutcome, StepAction,
+    ActAskReply, ActFrom, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome, StepAction,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -580,7 +580,11 @@ pub fn act(
         }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();
-            let act = Act::new("actions", name, closed(&call.args));
+            let who = match Actor::of_call(name) {
+                Actor::Voice => "voice",
+                _ => "actions",
+            };
+            let act = Act::new(who, name, closed(&call.args));
             (Some(act), by_act(ActionKind::Call, name, args))
         }
         _ => refused("unknown_function"),
