@@ -180,7 +180,7 @@ up to 16 senders) is said once, by the bus in the eyes' journal, with
 numbers and a unit name only, never what it sent:
 
 ```
-pai-bus: voice/camera_permit: a message from pai-skills.service as uid 990 refused: only pai-voice.service as root may write it (1 refused so far)
+pai-bus: voice/camera_permit: a message from pai-skills.service as uid 990 refused: this reader takes pai-voice.service as root alone (1 refused so far)
 ```
 
 The topic's kept file (`latest`), which any group member can write, is never

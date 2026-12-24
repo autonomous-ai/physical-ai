@@ -10,6 +10,10 @@
 //! by the holder. Only closed codes cross the bus: the words go on
 //! `voice/line` alone, as the real voice's do.
 //!
+//! A talk comes in pieces (`talk`, `n`; contract 0.153). The stand-in has no
+//! streaming voice: it gathers them and says the talk once its last piece is
+//! in, as it says an answer it asked the mind for ([`crate::brain`]).
+//!
 //! Who asks is not told apart as on a lamp: every part of a virtual lamp
 //! runs as its developer, so the door lets in that user, and a claim is held
 //! to what the voice takes from the mind (`person` only with a cause).
@@ -21,7 +25,10 @@ use pai_bus::{
     action::{Goal, Outcome, Server},
     service::Writer,
 };
-use pai_msgs::{Actor, Claim, Priority, RobotOutcome, Went};
+use pai_msgs::{
+    Actor, AnswerEnd, Claim, Priority, RobotOutcome, Speech, TalkPiece, VoicePhrase, Went,
+};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     io,
@@ -122,6 +129,8 @@ fn outranked_by<'a>(
 pub(super) struct Ended {
     pub begun: bool,
     pub stopped: Option<&'static str>,
+    /// Of a talk: how many of its characters were heard.
+    pub heard: Option<u32>,
 }
 
 /// Its one outcome's kind, reason and by: said whole is `did`; stopped by
@@ -154,6 +163,43 @@ struct Voices {
     state: Arc<Mutex<State>>,
     bus: Bus,
     phonon: Option<Arc<Phonon>>,
+    /// Where a talk's words and phrases are told, and its request number.
+    talks: Arc<Mutex<TalkTopics>>,
+}
+
+struct TalkTopics {
+    said: Publisher,
+    phrases: Publisher,
+    request: u64,
+}
+
+/// A talk whose pieces are still coming.
+#[derive(Clone, Debug, Default)]
+struct Talk {
+    id: String,
+    /// The heard line it answers.
+    line: String,
+    /// The number its next piece has.
+    next: u32,
+    words: crate::brain::Answer,
+    ended: Option<AnswerEnd>,
+}
+
+impl Talk {
+    /// Takes `piece`; one taken already is taken again, its words said once.
+    fn take(&mut self, piece: TalkPiece) -> Result<(), &'static str> {
+        if piece.n < self.next {
+            return Ok(());
+        }
+        if piece.n > self.next || self.ended.is_some() {
+            return Err("piece_missing");
+        }
+        self.next += 1;
+        self.words.marks.extend(piece.marks);
+        self.words.words.push_str(&piece.text);
+        self.ended = piece.ended;
+        Ok(())
+    }
 }
 
 /// One say taken and not yet ended.
@@ -162,6 +208,7 @@ struct Taken {
     ask: Option<Ask>,
     asked_us: u64,
     cancel: Arc<AtomicBool>,
+    talk: Option<Talk>,
 }
 
 /// Says `body`'s line once its turn comes, unless `cancelled` first or its
@@ -174,22 +221,10 @@ fn speak(
     cancelled: &Arc<AtomicBool>,
     voices: &Voices,
 ) -> Ended {
-    let not_begun = |why| Ended {
-        begun: false,
-        stopped: Some(why),
-    };
     let turn = Arc::clone(&locked(&voices.state).turn);
-    let _turn = loop {
-        match turn.try_lock() {
-            Ok(guard) => break guard,
-            Err(std::sync::TryLockError::Poisoned(poisoned)) => break poisoned.into_inner(),
-            Err(_) if cancelled.load(Ordering::SeqCst) => return not_begun("cancelled"),
-            Err(_) => thread::sleep(POLL),
-        }
+    let Some(_turn) = its_turn(&turn, cancelled) else {
+        return not_begun("cancelled", None);
     };
-    if cancelled.load(Ordering::SeqCst) {
-        return not_begun("cancelled");
-    }
     let start_by = [
         body["start_before_us"].as_u64(),
         ask.and_then(|ask| ask.claim.as_ref())
@@ -203,20 +238,116 @@ fn speak(
             .as_u64()
             .is_some_and(|ms| taken.elapsed() >= Duration::from_millis(ms));
     if late {
-        return not_begun("expired");
+        return not_begun("expired", None);
     }
     let at_us = voices.bus.now().monotonic_us;
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
-    locked(&voices.state).begin(cancelled);
-    utter(body, cancelled, voices.phonon.as_deref());
-    let by_a_person = locked(&voices.state).end();
     Ended {
         begun: true,
-        stopped: if by_a_person {
-            Some(INTERRUPTED)
-        } else {
-            cancelled.load(Ordering::SeqCst).then_some("cancelled")
+        stopped: uttered(body, cancelled, voices, &mut || {}),
+        heard: None,
+    }
+}
+
+fn not_begun(why: &'static str, heard: Option<u32>) -> Ended {
+    Ended {
+        begun: false,
+        stopped: Some(why),
+        heard,
+    }
+}
+
+/// The voice's turn, one line at a time; none when `cancelled` first.
+fn its_turn<'a>(
+    turn: &'a Mutex<()>,
+    cancelled: &AtomicBool,
+) -> Option<std::sync::MutexGuard<'a, ()>> {
+    loop {
+        if cancelled.load(Ordering::SeqCst) {
+            return None;
+        }
+        match turn.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => thread::sleep(POLL),
+        }
+    }
+}
+
+/// Speaks `body`'s line in the turn it holds, and gives what stopped it.
+fn uttered(
+    body: &Value,
+    cancelled: &Arc<AtomicBool>,
+    voices: &Voices,
+    begun: &mut dyn FnMut(),
+) -> Option<&'static str> {
+    locked(&voices.state).begin(cancelled);
+    begun();
+    utter(body, cancelled, voices.phonon.as_deref());
+    let by_a_person = locked(&voices.state).end();
+    if by_a_person {
+        Some(INTERRUPTED)
+    } else {
+        cancelled.load(Ordering::SeqCst).then_some("cancelled")
+    }
+}
+
+/// Says a talk whose last piece is in, once its turn comes. Its time to
+/// start is not judged here: the real voice begins with the first piece,
+/// which came in time.
+fn speak_talk(
+    talk: &Talk,
+    ask: Option<&Ask>,
+    cancelled: &Arc<AtomicBool>,
+    voices: &Voices,
+) -> Ended {
+    let words = talk.words.words.trim();
+    if words.is_empty() {
+        return match talk.ended {
+            Some(AnswerEnd::Whole) => Ended {
+                begun: true,
+                stopped: None,
+                heard: Some(0),
+            },
+            _ => not_begun("no_answer", Some(0)),
+        };
+    }
+    let turn = Arc::clone(&locked(&voices.state).turn);
+    let Some(_turn) = its_turn(&turn, cancelled) else {
+        return not_begun("cancelled", Some(0));
+    };
+    let mut topics = locked(&voices.talks);
+    topics.request += 1;
+    let TalkTopics {
+        said,
+        phrases,
+        request,
+    } = &mut *topics;
+    let marks = crate::brain::marks_of_trimmed(&talk.words);
+    let answer = crate::brain::Said {
+        of: &talk.line,
+        words,
+        marks: &marks,
+        request: *request,
+        ask: ask.map(|ask| ask.id.as_str()),
+    };
+    let told = crate::brain::Told {
+        bus: &voices.bus,
+        said,
+        lines: &mut |at_us, line| {
+            let _ = locked(&voices.lines).publish_json(at_us, line);
         },
+        phrases,
+    };
+    let mut stopped = None;
+    let (_, heard) = crate::brain::say_answer(told, &answer, |begun| {
+        stopped = uttered(&json!({"text": words}), cancelled, voices, begun);
+        stopped.is_none()
+    });
+    Ended {
+        begun: true,
+        stopped,
+        heard: Some(heard),
     }
 }
 
@@ -233,6 +364,7 @@ impl Door {
         ask: &Ask,
         (outcome, why, by): (Went, Option<String>, Option<String>),
         asked_us: u64,
+        heard: Option<u32>,
     ) {
         let at_us = self.bus.now().monotonic_us;
         let value = RobotOutcome {
@@ -248,6 +380,7 @@ impl Door {
             at_us,
             took_ms: at_us.saturating_sub(asked_us) / 1_000,
             undone: Vec::new(),
+            heard,
         };
         debug_assert!(value.check().is_ok(), "{value:?}");
         if self.outcomes.publish_json(at_us, &value).is_err() {
@@ -273,6 +406,16 @@ pub(super) fn serve(
 ) -> io::Result<()> {
     let callers = [Writer::same_user()];
     let server = Server::bind_private(asks, NAME, TYPE, "voice", &callers)?;
+    serve_on(server, bus, lines, state, phonon)
+}
+
+fn serve_on(
+    server: Server,
+    bus: &Bus,
+    lines: Arc<Mutex<Publisher>>,
+    state: Arc<Mutex<State>>,
+    phonon: Option<Arc<Phonon>>,
+) -> io::Result<()> {
     let mut outcomes =
         bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")?;
     if bus.this_boot() == Some(crate::scene::BOOT_ID) {
@@ -288,6 +431,7 @@ pub(super) fn serve(
         state,
         bus: bus.clone(),
         phonon,
+        talks: Arc::new(Mutex::new(talk_topics(bus)?)),
     };
     let (done, ended) = mpsc::channel::<(String, Ended)>();
     let mut active: Vec<Taken> = Vec::new();
@@ -296,6 +440,10 @@ pub(super) fn serve(
             && let Some(taken) = active.iter().find(|taken| taken.goal == cancel.goal_id)
         {
             taken.cancel.store(true, Ordering::SeqCst);
+            // With its last piece not in, nobody is saying it.
+            if taken.talk.as_ref().is_some_and(|talk| talk.ended.is_none()) {
+                let _ = done.send((cancel.goal_id, not_begun("cancelled", Some(0))));
+            }
         }
         while let Ok((goal, how)) = ended.try_recv() {
             let Some(at) = active.iter().position(|taken| taken.goal == goal) else {
@@ -317,12 +465,12 @@ pub(super) fn serve(
             };
             let _ = door.server.finish(&goal, result, &body);
             if let Some(ask) = &taken.ask {
-                door.tell(ask, went(how, ask), taken.asked_us);
+                door.tell(ask, went(how, ask), taken.asked_us, how.heard);
             }
         }
         match door.server.recv_goal(POLL) {
             Ok(Some(goal)) => {
-                if let Some(taken) = take(&mut door, goal, &active, &done, &voices) {
+                if let Some(taken) = take(&mut door, goal, &mut active, &done, &voices) {
                     active.push(taken);
                 }
             }
@@ -337,13 +485,44 @@ pub(super) fn serve(
 fn take(
     door: &mut Door,
     goal: Goal,
-    active: &[Taken],
+    active: &mut [Taken],
     done: &mpsc::Sender<(String, Ended)>,
     voices: &Voices,
 ) -> Option<Taken> {
     let body = goal.body.clone();
     let asked_us = door.bus.now().monotonic_us;
-    if body["text"]
+    let mut talk = None;
+    if body.get("talk").is_some_and(|talk| !talk.is_null()) {
+        let piece = TalkPiece::deserialize(&body).ok();
+        let Some(piece) = piece.filter(|piece| piece.check().is_ok()) else {
+            let _ = door.server.refuse(goal, "invalid_piece");
+            return None;
+        };
+        let of = |taken: &&mut Taken| taken.talk.as_ref().is_some_and(|had| had.id == piece.talk);
+        if let Some(taken) = active.iter_mut().find(of) {
+            more(door, goal, taken, piece, done, voices);
+            return None;
+        }
+        if piece.n != 1 {
+            let _ = door.server.refuse(goal, "cut");
+            return None;
+        }
+        let line = body["answers_line"]
+            .as_str()
+            .filter(|line| pai_msgs::is_id(line));
+        let Some(line) = line else {
+            let _ = door.server.refuse(goal, "invalid_line");
+            return None;
+        };
+        let mut begun = Talk {
+            id: piece.talk.clone(),
+            line: line.to_owned(),
+            next: 1,
+            ..Talk::default()
+        };
+        let _ = begun.take(piece);
+        talk = Some(begun);
+    } else if body["text"]
         .as_str()
         .is_none_or(|text| text.trim().is_empty())
     {
@@ -370,11 +549,23 @@ fn take(
             ask,
             (Went::Dropped, Some("outranked".to_owned()), Some(by)),
             asked_us,
+            None,
         );
         return None;
     }
     let id = door.server.accept(goal).ok()?;
     let cancel = Arc::new(AtomicBool::new(false));
+    if talk.is_some() {
+        let taken = Taken {
+            goal: id,
+            ask,
+            asked_us,
+            cancel,
+            talk,
+        };
+        say_if_whole(&taken, done, voices);
+        return Some(taken);
+    }
     let (spoken, done, voices) = (Arc::clone(&cancel), done.clone(), voices.clone());
     let (goal, its_ask, taken) = (id.clone(), ask.clone(), Instant::now());
     thread::spawn(move || {
@@ -386,6 +577,66 @@ fn take(
         ask,
         asked_us,
         cancel,
+        talk: None,
+    })
+}
+
+/// The next piece of a talk taken: its goal ends as soon as it is in.
+fn more(
+    door: &mut Door,
+    goal: Goal,
+    taken: &mut Taken,
+    piece: TalkPiece,
+    done: &mpsc::Sender<(String, Ended)>,
+    voices: &Voices,
+) {
+    let Some(talk) = &mut taken.talk else {
+        return;
+    };
+    let ended = talk.ended.is_some();
+    let took = if taken.cancel.load(Ordering::SeqCst) {
+        Err("cut")
+    } else {
+        talk.take(piece)
+    };
+    if let Err(why) = took {
+        let _ = door.server.refuse(goal, why);
+        return;
+    }
+    if let Ok(id) = door.server.accept(goal) {
+        let _ = door
+            .server
+            .finish(&id, Outcome::Succeeded, &json!({"outcome": "taken"}));
+    }
+    if !ended {
+        say_if_whole(taken, done, voices);
+    }
+}
+
+/// Says a talk, on a thread of its own, once its last piece is in.
+fn say_if_whole(taken: &Taken, done: &mpsc::Sender<(String, Ended)>, voices: &Voices) {
+    let Some(talk) = taken.talk.clone().filter(|talk| talk.ended.is_some()) else {
+        return;
+    };
+    let (goal, ask, cancel) = (taken.goal.clone(), taken.ask.clone(), taken.cancel.clone());
+    let (done, voices) = (done.clone(), voices.clone());
+    thread::spawn(move || {
+        let how = speak_talk(&talk, ask.as_ref(), &cancel, &voices);
+        let _ = done.send((goal, how));
+    });
+}
+
+/// The topics an answer is told on, on `bus`'s own clock.
+fn talk_topics(bus: &Bus) -> io::Result<TalkTopics> {
+    let mut said = bus.publisher_declared(Speech::TOPICS[1], &Speech::declaration(), "voice")?;
+    let mut phrases =
+        bus.publisher_declared(VoicePhrase::TOPIC, &VoicePhrase::declaration(), "voice")?;
+    said.stamp_monotonic_clock();
+    phrases.stamp_monotonic_clock();
+    Ok(TalkTopics {
+        said,
+        phrases,
+        request: 0,
     })
 }
 

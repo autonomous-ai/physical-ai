@@ -124,6 +124,8 @@ for the place and one for the lamp itself. They are Markdown under `Pages/` in
 memory's own directory (`days/YYYY-MM-DD.md`, `people/ID.md`, `place.md`,
 `self.md`), 0700 directories and 0600 files, and memory is their only writer.
 No store takes `Pages` for a person: a person's directory name is lowercase.
+Memory's own folders are listed once (`MEMORY_FOLDERS` in `pai-msgs`): the updater
+reads every other one as a person's when a lamp moves to new program names or back.
 They start with `--bus-root`.
 
 - **Written from the stream's notes.** Each `note` action comes through the

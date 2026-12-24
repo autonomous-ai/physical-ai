@@ -1,19 +1,19 @@
 //! The mind acting on purpose (`docs/brain-v3-contract.md`, "Services" and "An ask, a claim, an
-//! outcome"): a small list of functions the model may call, each one ask on the bus to the actor
-//! that owns the act.
+//! outcome"): a small list of functions the model may call. Each act is asked of the action layer
+//! (`pai-act`, by `act/ask`), which has its actor do it; what is kept or forgotten, of memory.
 //!
-//! - `move`: a named move, `body/move` to `pai-body`.
+//! - `move`: a named move of the body.
 //! - the skills installed now (`pai-skills`' `tools.json`, [`skill_functions`]): each one's own
-//!   function, asked as `run_skill`, `skills/run` to `pai-skills` by the skill's name. With no
+//!   function, asked as `run_skill`, by the skill's name. With no
 //!   list to be read, `run_skill` itself is offered.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
 //! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
-//!   function, by `skills/run` to `pai-skills` (contract 0.15): its `args` are the function's.
+//!   function (contract 0.15): its `args` are the function's.
 //! - the settings: each function `pai-actions` offers now (its `tools.json`: volume, light,
-//!   timers), `actions/call` to `pai-actions`.
+//!   timers).
 //!
-//! Every ask to an actor carries its id, its cause (the line) and a claim at the person's priority.
+//! Every act carries its id and the line that asked for it, so `pai-act` asks it as the person's.
 //! An actor that refuses, or is not there, is told to the model as a short code, and the model
 //! words what happened. The decision lists every act asked, by actor, verb and a closed setting;
 //! never words (a thing remembered is no actor's act, and is not listed).
@@ -23,7 +23,9 @@ use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
-use pai_msgs::{Claim, Priority, RobotOutcome};
+use pai_msgs::{
+    ActAskReply, ActFrom, ActRequest, ActionKind, Claim, Priority, RobotOutcome, StepAction,
+};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::io;
@@ -134,20 +136,10 @@ pub struct Service {
     pub private: bool,
 }
 
-pub const BODY_MOVE: Service = Service {
-    name: "body/move",
-    stem: "pai_msgs/BodyMove",
-    private: false,
-};
-pub const SKILLS_RUN: Service = Service {
-    name: "skills/run",
-    stem: "pai_msgs/SkillsRun",
-    // Private since #11808 (`9f830bff38`), as `pai-skills.service` serves it.
-    private: true,
-};
-pub const ACTIONS_CALL: Service = Service {
-    name: "actions/call",
-    stem: "pai_msgs/ActionsCall",
+/// The action layer, which every act is asked of.
+pub const ACT_ASK: Service = Service {
+    name: ActAskReply::SERVICE,
+    stem: ActAskReply::STEM,
     private: true,
 };
 pub const MEMORY_FORGET: Service = Service {
@@ -170,6 +162,9 @@ pub const MEMORY_REMEMBER: Service = Service {
 pub trait Actors: Send + Sync + 'static {
     /// One ask: the reply's body, or a short code why there is none.
     fn ask(&self, service: Service, call_id: &str, body: &Value) -> Result<Value, String>;
+    /// One act a person asked for, asked of the action layer (`act/ask`): what became of it, or a
+    /// short code why nothing did.
+    fn act(&self, request: &ActRequest) -> Result<ActAskReply, String>;
     /// The settings' functions `pai-actions` offers now, in its `tools.json` shape
     /// (`{name, description, parameters}`); none when it offers none or is away.
     fn settings(&self) -> Vec<Value>;
@@ -440,6 +435,31 @@ fn closed(args: &Value) -> Option<String> {
     (text.len() <= MOST_SETTING).then_some(text)
 }
 
+/// An act's answer as the model is told it: taken, or a short code why not, with the note and the
+/// result its actor gave. One that waits its turn is taken: its outcome says when it is done.
+fn told_act(reply: Result<ActAskReply, String>) -> Value {
+    let reply = match reply {
+        Ok(reply) => reply,
+        Err(why) => return json!({"ok": false, "why": why}),
+    };
+    let taken = reply.turn != "refused";
+    let mut told = json!({"ok": taken});
+    if let Some(why) = reply.why {
+        told["why"] = json!(why);
+    }
+    if let Some(next) = reply.next {
+        told["next"] = json!(next);
+    }
+    if let Some(mut result) = reply.result {
+        // An actor's reason in words, for the lamp to say.
+        match result.get_mut("error").filter(|_| !taken) {
+            Some(error) => told["error"] = error.take(),
+            None => told["result"] = result,
+        }
+    }
+    told
+}
+
 /// An ask's reply as the model is told it: taken, or a short code why not, and anything the
 /// actor said for the lamp to say (`pai-actions`' sentence).
 fn told(reply: Result<Value, String>) -> Value {
@@ -482,15 +502,27 @@ pub fn act(
     settings: &[Value],
     call: &Call,
     ask: &str,
-    // The line, and when it was asked: a stop asked after it ends what it asked (contract 0.122).
-    (cause, said_us): (&str, u64),
+    cause: &str,
 ) -> (Option<Act>, Value) {
-    let (now, clock_id) = actors.clock();
-    let claim = Claim {
-        source: "pai-mind".to_owned(),
-        priority: Priority::Person,
-        clock_id,
-        until_us: now.saturating_add(CLAIM_US),
+    let by_act = |kind: ActionKind, what: &str, args: Map<String, Value>| {
+        told_act(actors.act(&ActRequest {
+            id: ask.to_owned(),
+            at_us: crate::clock::now_us().max(1),
+            cause: Some(cause.to_owned()),
+            asked_by: Some(cause.to_owned()),
+            from: ActFrom::Talk,
+            action: StepAction {
+                kind,
+                what: what.to_owned(),
+                answers: None,
+                args: args.into_iter().collect(),
+            },
+            when: None,
+            drawn: None,
+            work: None,
+            piece: None,
+            said_us: None,
+        }))
     };
     let refused = |why: &str| (None, json!({"ok": false, "why": why}));
     match call.name.as_str() {
@@ -498,9 +530,8 @@ pub fn act(
             let Some(name) = call.args["move"].as_str().filter(|m| MOVES.contains(m)) else {
                 return refused("unknown_move");
             };
-            let body = json!({"id": ask, "cause": cause, "claim": claim, "said_us": said_us, "move": name});
             let act = Act::new("body", "move", Some(name.to_owned()));
-            (Some(act), told(actors.ask(BODY_MOVE, ask, &body)))
+            (Some(act), by_act(ActionKind::Body, name, Map::new()))
         }
         "run_skill" => {
             let Some(skill) = call.args["skill"].as_str().filter(|s| named(s)) else {
@@ -509,21 +540,16 @@ pub fn act(
             let Some(args) = facts(&call.args["args"]) else {
                 return refused("args_not_facts");
             };
-            let mut body = json!({"id": ask, "cause": cause, "claim": claim, "said_us": said_us, "skill": skill});
-            if !args.is_empty() {
-                body["args"] = Value::Object(args);
-            }
             let act = Act::new("skills", "run", Some(skill.to_owned()));
-            (Some(act), told(actors.ask(SKILLS_RUN, ask, &body)))
+            (Some(act), by_act(ActionKind::Skill, skill, args))
         }
         SET_POSE => {
             let Some(pose) = call.args["pose"].as_str().filter(|p| POSES.contains(p)) else {
                 return refused("unknown_pose");
             };
-            let body = json!({"id": ask, "cause": cause, "claim": claim, "said_us": said_us, "skill": POSE_SKILL,
-                              "args": {"pose": pose}});
+            let args = Map::from_iter([("pose".to_owned(), json!(pose))]);
             let act = Act::new("skills", "run", Some(POSE_SKILL.to_owned()));
-            (Some(act), told(actors.ask(SKILLS_RUN, ask, &body)))
+            (Some(act), by_act(ActionKind::Skill, POSE_SKILL, args))
         }
         "remember" => {
             let Some(text) = call.args["text"]
@@ -553,17 +579,9 @@ pub fn act(
             (None, result)
         }
         name if settings.iter().any(|s| s["name"] == name) => {
-            let args = if call.args.is_object() {
-                call.args.clone()
-            } else {
-                json!({})
-            };
-            // The claim is how `pai-actions` knows a person asked, so no hold keeps it; the id
-            // and the cause are how its outcome is linked to the line.
-            let body = json!({"op": "call", "name": name, "args": args,
-                "id": ask, "cause": cause, "claim": claim});
-            let act = Act::new("actions", name, closed(&args));
-            (Some(act), told(actors.ask(ACTIONS_CALL, ask, &body)))
+            let args = call.args.as_object().cloned().unwrap_or_default();
+            let act = Act::new("actions", name, closed(&call.args));
+            (Some(act), by_act(ActionKind::Call, name, args))
         }
         _ => refused("unknown_function"),
     }
@@ -591,18 +609,15 @@ pub struct BusActors {
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
 #[cfg(target_os = "linux")]
 fn servers(service: Service) -> &'static [Writer] {
-    const ACTIONS: &[Writer] = &[Writer::new("pai-actions.service", "pai")];
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
-    const SKILLS: &[Writer] = &[Writer::new("pai-skills.service", "pai")];
+    const ACT: &[Writer] = &[Writer::new("pai-act.service", "pai")];
     const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
-    if service == MEMORY_REMEMBER || service == MEMORY_FORGET {
-        MEMORY
-    } else if service == SKILLS_RUN {
-        SKILLS
+    if service == ACT_ASK {
+        ACT
     } else if service == GATE_ASK_STOP {
         GATE
     } else {
-        ACTIONS
+        MEMORY
     }
 }
 
@@ -661,11 +676,8 @@ impl BusActors {
     /// Each ask's client, its name written out so the no-orphans check sees every call.
     fn client(&self, service: Service) -> io::Result<Client> {
         let bus = &self.bus;
-        let source = crate::bus_door::SOURCE;
         match service.name {
-            "body/move" => Client::new(bus, "body/move", BODY_MOVE.stem, source),
-            "skills/run" => private(bus, "skills/run", SKILLS_RUN.stem, service),
-            "actions/call" => private(bus, "actions/call", ACTIONS_CALL.stem, service),
+            ActAskReply::SERVICE => private(bus, ActAskReply::SERVICE, ACT_ASK.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
@@ -718,9 +730,23 @@ impl Actors for BusActors {
             clients.insert(service.name, client);
         }
         let client = clients.get_mut(service.name).ok_or("busy")?;
+        // The action layer answers once its actor has: it gives that one as long.
+        let within = if service == ACT_ASK {
+            ASK_LIMIT * 2
+        } else {
+            ASK_LIMIT
+        };
         client
-            .call(call_id, body, ASK_LIMIT)
+            .call(call_id, body, within)
             .map_err(|error| code(&error))
+    }
+
+    fn act(&self, request: &ActRequest) -> Result<ActAskReply, String> {
+        if request.check().is_err() {
+            return Err("args_not_facts".to_owned());
+        }
+        let reply = self.ask(ACT_ASK, &request.id, &json!(request))?;
+        serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
     }
 
     fn journal(&self, call_id: &str, body: &Value) -> Result<(), String> {
