@@ -1382,7 +1382,7 @@ pub(crate) mod tests {
         let checked = flags(&[
             "--attention",
             crate::first_output::FLAG,
-            "/run/pai-voice/first-output",
+            "/x/first-output",
             crate::not_speech::CHECKED_FLAG,
         ]);
         let (files, visual) = parse_flags(dir, &checked).unwrap();
@@ -1415,7 +1415,7 @@ pub(crate) mod tests {
             crate::attention::PASSING_FLAG,
             crate::attention::SPOKEN_TO_FLAG,
             crate::first_output::FLAG,
-            "/run/pai-voice/first-output",
+            "/x/first-output",
         ]
         .map(str::to_owned);
         let (files, visual) = parse_flags(dir, &flags).unwrap();
@@ -1432,7 +1432,7 @@ pub(crate) mod tests {
             crate::attention::SPOKEN_TO_FLAG,
             crate::attention::BY_DAY_FLAG,
             crate::first_output::FLAG,
-            "/run/pai-voice/first-output",
+            "/x/first-output",
         ]
         .map(str::to_owned);
         let (files, _) = parse_flags(dir, &by_day).unwrap();

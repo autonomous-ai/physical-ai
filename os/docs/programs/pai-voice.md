@@ -43,7 +43,6 @@
 | `body/hand` | – | `pai-body` |
 | `body/joint_states` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
-| `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
 | `brain/events` | – | `pai-tasks` |
 | `call/verdict` | kept | `pai-call` |
@@ -56,7 +55,6 @@
 | `devices/answer` | – | `pai-cloud` |
 | `ears/level` | – | `pai-ears` |
 | `expression/state` | – | `pai-expression` |
-| `expression/unplug_state` | – | `pai-expression` |
 | `eyes/camera_closed` | – | `pai-eyes` |
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
@@ -64,18 +62,14 @@
 | `hearing/turn` | kept | – |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
-| `light/command` | kept | `pai-actions`, `pai-cloud` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
-| `light/test` | – | `pai-selftest` |
 | `memory/forgot` | – | `pai-memory` |
 | `mic1/audio` | – | `pai-ears` |
-| `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
 | `name/step` | – | `pai-name` |
-| `output/caps` | – | `pai-actions` |
 | `reports/state` | – | `pai-cloud` |
 | `robot/health` | – | – |
 | `robot/online` | – | – |
@@ -112,16 +106,12 @@ From the hardware: microphone 2.
 | `devices/ask` | – | `pai-cloud` |
 | `hearing/line` | event | `pai-call`, `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-body`, `pai-call`, `pai-mind`, `pai-world` |
-| `light/command` | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-world` |
-| `light/drawn` | – | `pai-actions`, `pai-control`, `pai-selftest`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
-| `light/state` | – | `pai-act`, `pai-actions`, `pai-cloud`, `pai-control`, `pai-peek`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `memory/rules` | – | `pai-skills` |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest`, `pai-stop` |
 | `onboarding/pending` | – | `pai-cloud`, `pai-skills` |
 | `reports/request` | – | `pai-cloud` |
-| `ring/unplug_state` | – | `pai-skills` |
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `room/state` | – | `pai-body`, `pai-skills`, `pai-world` |
 | `selftest/speaker` | – | `pai-selftest` |
@@ -176,7 +166,7 @@ To the hardware: the speaker.
 - **On a lamp:** `os/deploy/product/pai-voice.service`
 - **Tests:** beside the code and in `os/crates/voice/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-voice`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-pause`, `first-rest`, `first-stop`, `first-two-talking`, `first-unnamed`, `reminder`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-need-focus`, `seam-offer-yes`, `seam-record`, `seam-same-ask`, `seam-sight-age`, `seam-stand-fold`, `split-stop`, `task`, `thought-busy`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-reply`, `thought-said`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-faced`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-pause`, `first-rest`, `first-stop`, `first-two-talking`, `first-unnamed`, `living-heard`, `reminder`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-need-focus`, `seam-offer-yes`, `seam-record`, `seam-same-ask`, `seam-sight-age`, `seam-stand-fold`, `split-stop`, `task`, `thought-busy`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-reply`, `thought-said`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

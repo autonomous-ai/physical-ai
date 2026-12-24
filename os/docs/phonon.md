@@ -261,10 +261,9 @@ then kept under `/var/lib/pai-phonon/`.
 On a lamp whose build predates the product unit, with `PAI_OWN_KEYS=on`
 in `pai-voice.service` (the product's since #8367):
 
-1. Install the unit: copy `deploy/units/pai-phonon.service` to
-   `/etc/systemd/system/`, replace `@PAI_USER@` with `pai` and
-   `@PHONON_SHA256@` with the folder of the installed `pai-phonon` (or
-   point `ExecStart=` at the binary), then `systemctl daemon-reload` and
+1. Install the unit: copy `deploy/product/pai-phonon.service` to
+   `/etc/systemd/system/` and, where `/opt/pai/phonon/current` is not there,
+   point `ExecStart=` at the installed `pai-phonon`, then `systemctl daemon-reload` and
    `systemctl enable pai-phonon.service`. From then on the app's Voice
    page offers "On this lamp" too, and choosing it there does steps 2
    and 3's restarts itself.

@@ -1835,7 +1835,7 @@ mod tests {
             ] {
                 assert!(!lower.contains(word), "{word}");
             }
-            assert!(pai_gemini::wire::encode_context(fact).is_ok());
+            assert!(pai_gemini::wire::note_fits(fact));
         }
         let flags = [FLAG.to_owned(), "x".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));

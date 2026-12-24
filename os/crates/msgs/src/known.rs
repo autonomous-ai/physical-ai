@@ -211,6 +211,17 @@ impl KnownAnswer {
             ..Self::default()
         }
     }
+
+    /// The answer as `pai-world` is given it: memory's id, the face it goes with and its age,
+    /// and no name, so the world view can't say one (contract 0.159).
+    pub fn for_world(self) -> Self {
+        let face = self.face.clone();
+        Self {
+            name: None,
+            face,
+            ..self.for_skills()
+        }
+    }
 }
 
 /// The eyes' answer line to [`KNOWN_ASK`], if it is one: an error line (old
@@ -409,9 +420,12 @@ mod tests {
         ] {
             assert_eq!(known_answer(not), None, "{not}");
         }
-        let skills = answer.for_skills();
+        let skills = answer.clone().for_skills();
         assert_eq!(skills.face, None);
         assert_eq!(skills.name.as_deref(), Some("Minh"));
+        let world = answer.clone().for_world();
+        assert_eq!((&world.name, &world.unsure), (&None, &None));
+        assert_eq!((&world.id, &world.face), (&answer.id, &answer.face));
     }
 
     #[test]

@@ -70,6 +70,6 @@ mod tests {
         for word in ["quiet", "silen", "say nothing", "do not", "don't", "never"] {
             assert!(!fact.contains(word), "{word}");
         }
-        assert!(pai_gemini::wire::encode_context(FACT).is_ok());
+        assert!(pai_gemini::wire::note_fits(FACT));
     }
 }
