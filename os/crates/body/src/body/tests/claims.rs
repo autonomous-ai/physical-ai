@@ -1354,7 +1354,7 @@ fn a_stand_is_said_at_once_and_leaves_the_moves_time() {
     let since = until(false);
     for is in [true, false] {
         let glimpse = Glimpse {
-            stands: is,
+            stand_moves: is,
             ..Default::default()
         };
         f.door.borrow_mut().step(&glimpse, &[]);

@@ -93,7 +93,7 @@ impl Playing {
 
     /// From the motor loop alone.
     fn see(&self, glimpse: &Glimpse) {
-        self.stands.store(glimpse.stands, Ordering::Release);
+        self.stands.store(glimpse.stand_moves, Ordering::Release);
         let key = if glimpse.gesture == Some(clips::CALLED.name) {
             Self::CALLED
         } else {

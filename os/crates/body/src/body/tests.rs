@@ -5372,7 +5372,7 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     assert!(!still, "the breath stopped for the arrival");
 }
 
-/// The body says it stands up or folds only while it does (`Glimpse::stands`, for `body/now`): its
+/// The body says it stands up or folds only while it does (`Glimpse::stand_moves`, for `body/now`): its
 /// breath and a change of feeling move the same arm and aren't told so, or a "stop" said to someone
 /// else would be the lamp's (first-hey on #12831, c8025785580).
 #[test]
@@ -5416,7 +5416,7 @@ fn a_change_of_feeling_is_no_stand() {
                 ..Asked::default()
             }
         },
-        |glimpse| seen.push((seen_at.get(), glimpse.arm_goals[0], glimpse.stands)),
+        |glimpse| seen.push((seen_at.get(), glimpse.arm_goals[0], glimpse.stand_moves)),
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let within = |from: u64, until: u64| {
