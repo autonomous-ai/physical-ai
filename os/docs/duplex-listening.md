@@ -517,12 +517,21 @@ whose words came at +3.15 s, after the kit's window; row-8159d run 1 try
 person's words with this rule and not without it. Nothing changes at a
 reply's start or after a resume for `Unknown`.
 
-**All boards use the same onset rule** (#10573). Earlier tests with the
-ReSpeaker Lite recorded self-interruptions (#9865). Recheck quiet playback
-and real cut-ins on that board before drawing conclusions about false yields.
-The root (whether the voice reads the ReSpeaker's processed channel, and
-whether the lamp's sound goes out through the ReSpeaker, its echo canceller's
-reference) is still open on #9865.
+**All boards use the same onset rule** (#10573), with one exception for
+HAT v2's ReSpeaker Lite (`2886:0019`, `respeaker_stream::lite_here`; #12192
+R11e1). The lamp's sound goes out through the Lite, so its chip has the
+reference and cancels the lamp's voice before our canceller sees the
+microphone. The Lite's two capture channels are the same samples, so the
+voice reads its processed output. Our canceller then never finds the lamp's
+sound in the microphone, and every speech-like block over the lamp is
+`Unknown`. What the chip leaves of the lamp's voice is still speech-like,
+and counted as a person it made lamp-9e5f yield to itself: 11 times in 4 min
+of one recording and 3 in 5 min of another. On the Lite only
+(`PlaybackMask::hear_over_the_lite`, `duplex::LiteLeftover`), an `Unknown`
+block counts toward a yield only when it is 12 dB louder, before
+cancellation, than the middle of the lamp's own sounding blocks of the last
+3 s. Every other block, every other board and the turn detector's score are
+unchanged.
 
 **With this rule, too, a reply going on after a pause in which its sound
 fell still (`Still`, the render quiet 30 blocks) has begun again for the

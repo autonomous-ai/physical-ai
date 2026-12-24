@@ -837,6 +837,87 @@ impl Margin {
     }
 }
 
+/// On HAT v2's ReSpeaker Lite only (`2886:0019`, the voice's
+/// `respeaker_stream::lite_here`): which [`Heard::Unknown`] blocks may count
+/// toward a yield.
+///
+/// The Lite's own chip cancels the lamp's voice before our canceller sees the
+/// microphone, so our canceller never finds the lamp's sound in it: on
+/// lamp-9e5f every speech-like block over the lamp is `Unknown`, and those
+/// blocks are all that make it yield (#12192 R11e1). What the chip leaves of
+/// the lamp's voice is still speech-like, and counted as a person it made the
+/// lamp yield to itself: 11 times in 4 min of lamp-9e5f's v3b recording (24
+/// Dec 09:05) and 3 in 5 min of its 23 Dec 10:15 one. A block counts only
+/// when it is [`Self::OVER_TENTHS`] louder, before cancellation, than the
+/// middle of the lamp's own sounding blocks of the last
+/// [`Self::BLOCKS`] (those in a yield left out).
+///
+/// [`Self::OVER_TENTHS`] is a calibration of that chip, from those two
+/// recordings replayed through this module (own-voice yields, v3b and 23 Dec,
+/// by the margin: none 11 and 3, 3 dB 7 and 3, 6 dB 4 and 2, 9 dB 3 and 1,
+/// 12 dB 0 and 1, that one in the first 0.4 s of a sound, where the voice's
+/// first-match guard holds) and the v5e stop margins (#12192).
+#[derive(Clone, Debug)]
+pub struct LiteLeftover {
+    levels: [i16; Self::BLOCKS],
+    len: usize,
+    next: usize,
+}
+
+impl Default for LiteLeftover {
+    fn default() -> Self {
+        Self {
+            levels: [0; Self::BLOCKS],
+            len: 0,
+            next: 0,
+        }
+    }
+}
+
+impl LiteLeftover {
+    /// The lamp's own sounding blocks the middle is taken over: 3 s.
+    pub const BLOCKS: usize = 300;
+    /// How much louder than that middle an `Unknown` block must be, in
+    /// tenths of a decibel: 12 dB.
+    pub const OVER_TENTHS: i16 = 120;
+
+    /// `heard` as the yield is to count it: an `Unknown` block not loud
+    /// enough over the lamp's own leftover is `Under`. Every other block is
+    /// unchanged. `yielded` is whether a yield is in force.
+    pub fn judge(
+        &mut self,
+        heard: Heard,
+        evidence: &EchoEvidence,
+        clear_after_blocks: u8,
+        yielded: bool,
+    ) -> Heard {
+        let level = evidence.capture_level.tenths_of_db();
+        let judged = match (heard, self.middle()) {
+            (Heard::Unknown, Some(middle)) if level >= middle.saturating_add(Self::OVER_TENTHS) => {
+                Heard::Unknown
+            }
+            (Heard::Unknown, _) => Heard::Under,
+            (heard, _) => heard,
+        };
+        if evidence.render_quiet_blocks < clear_after_blocks && !yielded {
+            self.levels[self.next] = level;
+            self.next = (self.next + 1) % Self::BLOCKS;
+            self.len = (self.len + 1).min(Self::BLOCKS);
+        }
+        judged
+    }
+
+    fn middle(&self) -> Option<i16> {
+        if self.len == 0 {
+            return None;
+        }
+        let mut sorted = self.levels;
+        let kept = &mut sorted[..self.len];
+        let half = kept.len() / 2;
+        Some(*kept.select_nth_unstable(half).1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1715,5 +1796,85 @@ mod tests {
         assert_eq!(later.observe(Heard::Own, false, false), Step::Carry);
         assert!(!later.force_pending());
         assert_eq!(later.observe(Heard::Own, false, true), Step::Carry);
+    }
+
+    /// A speech-like block over the lamp with no alignment, as every one is
+    /// on the ReSpeaker Lite, at `db` before cancellation.
+    fn unaligned(db: f32) -> EchoEvidence {
+        EchoEvidence {
+            capture_level: level(db),
+            ..evidence(0, None)
+        }
+    }
+
+    /// The blocks of a reply, the lamp's own leftover at -20 dBFS, judged
+    /// with or without the Lite's rule, to the first step that isn't Carry.
+    fn reply(lite: Option<&mut LiteLeftover>, person_db: Option<f32>) -> Option<(usize, Step)> {
+        let mut interruption = Interruption::new(Confirmation::EVALUATED);
+        interruption.count_unknown_onsets();
+        let mut lite = lite;
+        for block in 0..1_000 {
+            let evidence = unaligned(match person_db {
+                Some(db) if block >= 600 => db,
+                _ => -20.0,
+            });
+            let heard = HEARING.heard(0.9, &evidence);
+            assert_eq!(heard, Heard::Unknown);
+            let yielded = interruption.yielded();
+            let counted = match lite.as_deref_mut() {
+                Some(lite) => lite.judge(heard, &evidence, HEARING.clear_after_blocks, yielded),
+                None => heard,
+            };
+            let step = interruption.observe_evidence(counted, &evidence, true);
+            if step != Step::Carry {
+                return Some((block, step));
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn the_lites_leftover_of_the_lamps_voice_makes_no_yield() {
+        // Without the rule the leftover yields as soon as the reply's first
+        // blocks are past: the lamp stops for itself.
+        assert!(matches!(reply(None, None), Some((_, Step::Yield))));
+        assert_eq!(reply(Some(&mut LiteLeftover::default()), None), None);
+        // 11.9 dB over the leftover is still the leftover.
+        assert_eq!(reply(Some(&mut LiteLeftover::default()), Some(-8.1)), None);
+    }
+
+    #[test]
+    fn a_person_well_over_the_lites_leftover_still_makes_the_lamp_yield() {
+        let (block, step) = reply(Some(&mut LiteLeftover::default()), Some(-6.0)).unwrap();
+        assert_eq!(step, Step::Yield);
+        // On the onset's own count, from the person's first block.
+        assert_eq!(
+            block,
+            600 + usize::from(Confirmation::EVALUATED.onset_blocks) - 1
+        );
+    }
+
+    #[test]
+    fn the_lites_rule_leaves_every_other_block_as_heard() {
+        let mut lite = LiteLeftover::default();
+        let quiet = evidence(40, None);
+        for heard in [
+            Heard::Still,
+            Heard::Clear,
+            Heard::Under,
+            Heard::Own,
+            Heard::Over,
+        ] {
+            assert_eq!(
+                lite.judge(heard, &quiet, HEARING.clear_after_blocks, false),
+                heard
+            );
+        }
+        // Nothing of the lamp's own heard yet: an Unknown block counts for
+        // nothing.
+        assert_eq!(
+            lite.judge(Heard::Unknown, &quiet, HEARING.clear_after_blocks, false),
+            Heard::Under
+        );
     }
 }

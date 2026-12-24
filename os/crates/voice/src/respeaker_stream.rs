@@ -119,7 +119,7 @@ pub fn here() -> Chosen {
 /// Whether the ReSpeaker Lite (USB `2886:0019`, HAT v2's ReSpeaker
 /// variant) is on this lamp's USB now. A list that could not be read says
 /// it isn't, so the lamp keeps its stream.
-fn lite_here() -> bool {
+pub(crate) fn lite_here() -> bool {
     use crate::slide_wiring::{HAT_V2_SPEAKER, USB_DEVICES, usb_ids};
     usb_ids(std::path::Path::new(USB_DEVICES)).is_some_and(|usb| {
         usb.iter()

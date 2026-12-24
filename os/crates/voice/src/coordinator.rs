@@ -7053,6 +7053,9 @@ fn conversation_with_gate_inner(
             "addressee_inference":false}),
         )?;
         let mut mask = PlaybackMask::duplex();
+        if crate::respeaker_stream::lite_here() {
+            mask.hear_over_the_lite();
+        }
         if first_words {
             mask.keep_first_words();
         }

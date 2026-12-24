@@ -11,7 +11,7 @@ use crate::{
     options::TurnTaking,
 };
 use pai_audio::{
-    duplex::{Confirmation, Heard, Hearing, Interruption, Margin, Step},
+    duplex::{Confirmation, Heard, Hearing, Interruption, LiteLeftover, Margin, Step},
     evidence::EchoEvidence,
     ownership::{PlaybackCursor, QueuedRange},
 };
@@ -165,6 +165,8 @@ enum Yielded {
 struct Duplex {
     hearing: Hearing,
     interruption: Interruption,
+    /// On the ReSpeaker Lite only ([`PlaybackMask::hear_over_the_lite`]).
+    lite: Option<LiteLeftover>,
     margin: Margin,
     heard: VecDeque<(u64, Heard)>,
     /// How many blocks' hearing is kept: [`MAX_HEARD`] or
@@ -278,6 +280,7 @@ impl PlaybackMask {
                     interruption.count_unknown_onsets();
                     interruption
                 },
+                lite: None,
                 margin: Margin::default(),
                 heard: VecDeque::with_capacity(MAX_HEARD),
                 max_heard: MAX_HEARD,
@@ -412,6 +415,14 @@ impl PlaybackMask {
     /// Remember enough hearing for a yield's first words (#828): every
     /// block of a candidate that reaches back is checked against it before
     /// the candidate is let through.
+    /// HAT v2's ReSpeaker Lite is on this lamp (#12192): an `Unknown` block
+    /// counts toward a yield only well over the chip's leftover of the
+    /// lamp's own voice (`LiteLeftover`).
+    pub fn hear_over_the_lite(&mut self) {
+        if let Some(duplex) = self.duplex.as_mut() {
+            duplex.lite = Some(LiteLeftover::default());
+        }
+    }
     pub fn keep_first_words(&mut self) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex.max_heard = duplex.max_heard.max(FIRST_WORDS_HEARD);
@@ -575,9 +586,18 @@ impl PlaybackMask {
         if under.is_some() {
             duplex.under_asker_db = under;
         }
+        let counted = match duplex.lite.as_mut() {
+            Some(lite) => lite.judge(
+                heard,
+                evidence,
+                duplex.hearing.clear_after_blocks,
+                was_yielded,
+            ),
+            None => heard,
+        };
         let step = duplex
             .interruption
-            .observe_evidence(heard, evidence, may_yield);
+            .observe_evidence(counted, evidence, may_yield);
         if step == Step::Yield {
             duplex.under_asker_db = None;
         }
