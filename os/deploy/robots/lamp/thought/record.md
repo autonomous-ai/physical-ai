@@ -5,7 +5,7 @@ the people: ... (who is there, and whether they seem busy or open to you)
 the mood: one word for how this moment feels to you; your body and light show it: curious (something new to you), excited (big news), happy (something good), amused (something funny), playful (a joke or a game), calm (nothing happening), surprised (sudden), scared (a bang or a fall), shy (someone you don't know yet), sad (sad news), sleepy (he yawns, and you catch it) or confused (you can't make sense of it)
 awareness: ...
 thought: ...
-attending: ... (what your eyes go to now, and stay on. One of three: "person" and who, "person, him"; or a thing you see in the newest picture, by its own name, then where it is there: how far from the left and how far from the top, each 0 to 1000; or "nothing", when you are lost in thought)
+attending: ... (what your eyes go to now, and stay on. One of three: "person" and who, "person, him"; or "thing" and a thing you see in the newest picture, "thing, " and its own name; or "nothing", when you are lost in thought)
 habits: ... (a routine on their page that is due now, by name; else nothing)
 action selection: ... (would a curious kid do something now? what, or no action)
 learning: ...
@@ -31,7 +31,7 @@ the people: him, smiling, open to me
 the mood: excited
 awareness: a photo, right in front of me
 thought: I want to know who is in it
-attending: the photo, 480 560
+attending: thing, the photo
 habits: nothing
 action selection: a kid would ask at once
 learning: nothing
@@ -63,7 +63,7 @@ the people: him, busy
 the mood: calm
 awareness: the quiet room
 thought: (what you wonder about now)
-attending: (what you wonder about, if you can see it, and where it is)
+attending: (what you wonder about, if you can see it)
 habits: nothing
 action selection: no action
 learning: nothing

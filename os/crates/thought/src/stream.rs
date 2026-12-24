@@ -947,6 +947,8 @@ struct Running {
     seeing: bool,
     /// When the newest picture it carried was taken.
     seen_at_us: Option<u64>,
+    /// That picture as it was sent, to ask where a thing it names is ([`Stream::find`]).
+    newest: Option<(u64, String)>,
     /// The line that started this step, for its early "for me" (`thought/listening`); none for a
     /// clock step or one an event started.
     early_line: Option<String>,
@@ -1023,6 +1025,8 @@ pub struct Stream {
     /// What it attended to before that, oldest first: what, and for how long. Told in every moment,
     /// so it knows how its attention went and how long it has stayed.
     attended: std::collections::VecDeque<(String, u64)>,
+    /// Where the thing it attends to is, being asked ([`Self::find`]).
+    finding: Option<crate::find::Finding>,
     /// Its own running notes, as the last step that wrote any left them (contract 0.91): told
     /// in the next moment, so a curiosity, a boredom or something to bring up carries over. With
     /// when that step began.
@@ -1151,6 +1155,7 @@ impl Stream {
             felt: None,
             attends: None,
             attended: std::collections::VecDeque::new(),
+            finding: None,
             recent: std::collections::VecDeque::new(),
             words_us: None,
             heard_us: None,
@@ -1291,6 +1296,7 @@ impl Stream {
         // What it attended to was in the conversation that is gone.
         self.attends = None;
         self.attended.clear();
+        self.finding = None;
         self.conversation = Conversation::new(opening);
         // The history is gone. What was said and noted may still be told ([`Self::forget_said`]).
         self.carried_us = Some(self.polled_us);
@@ -1379,6 +1385,8 @@ impl Stream {
         // Every picture kept for the next moment, so a step that fails doesn't send one again
         // either (Reviewer 1's HOLD on #12676). None is kept with a step or in the history.
         self.recent.clear();
+        // The question of where a thing is carries one too.
+        self.finding = None;
     }
 
     /// The camera's permission was taken back (a no on `voice/camera_permit`, or no yes for its
@@ -1638,6 +1646,34 @@ impl Stream {
         }
     }
 
+    /// Asks where the thing it attends to is in `newest`, a step's own picture and when it was
+    /// taken ([`crate::find`]). Nothing for a person or nothing, without a picture, or while it is
+    /// being asked already. No step waits for it.
+    fn find(&mut self, newest: Option<&(u64, String)>) {
+        if let (Some((held, Some(what))), Some((seen_at_us, url)), None) =
+            (&self.attends, newest, &self.finding)
+            && held.to == pai_msgs::AttendsTo::Thing
+        {
+            let step = held.step.clone();
+            let asked = crate::find::Finding::ask(&self.model, what, step, *seen_at_us, url);
+            self.finding = Some(asked);
+        }
+    }
+
+    /// The answer of [`Self::find`], once it has come: the place and its picture, together. With no
+    /// place in it, what was known before stays.
+    fn found(&mut self) {
+        let Some(place) = self.finding.as_mut().and_then(crate::find::Finding::taken) else {
+            return;
+        };
+        if let (Some(asked), Some(place), Some((held, _))) =
+            (self.finding.take(), place, &mut self.attends)
+            && held.step == asked.step
+        {
+            (held.at, held.seen_at_us) = (Some(place), Some(asked.seen_at_us));
+        }
+    }
+
     /// The moment as it stays in the history: one line, the picture left out.
     fn line(&self, cause: Cause, shown: usize) -> String {
         let mut parts = vec![format!("A moment ({})", cause_name(cause))];
@@ -1671,7 +1707,7 @@ impl Stream {
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
         let shown = self.to_show(cause);
-        let urls: Vec<String> = self
+        let mut urls: Vec<String> = self
             .recent
             .iter()
             .enumerate()
@@ -1734,6 +1770,7 @@ impl Stream {
             took: (self.events.len(), self.lines.len()),
             seeing,
             seen_at_us,
+            newest: seen_at_us.zip(urls.pop()),
             early_line,
             early_sent: false,
             withheld: self.withheld,
@@ -1746,6 +1783,7 @@ impl Stream {
     /// 50 ms or so), on the runtime that runs the model's calls.
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         self.polled_us = now_us;
+        self.found();
         for line in &fresh.line_ids {
             if !self.unanswered.contains(line) {
                 self.unanswered.push(line.clone());
@@ -1805,6 +1843,7 @@ impl Stream {
             if let Some(running) = self.running.take() {
                 out.push(running.cut("asleep"));
             }
+            self.finding = None;
             // Falling asleep (the rule's, or offline) forgets what was waiting too: nothing
             // said before it is told once the lamp wakes.
             self.forget();
@@ -1989,26 +2028,20 @@ impl Stream {
                             // So does what it attends to: `still`, or the same one named again.
                             // Then only when it was last said moves on.
                             let again = match (&record.attending, &self.attends) {
-                                (Some(record::Attending::Still), Some(_)) => Some(None),
-                                (Some(record::Attending::On(to, which, at)), Some((held, was)))
-                                    if held.to == *to && was == which =>
-                                {
-                                    Some(*at)
+                                (Some(record::Attending::Still), Some(_)) => true,
+                                (Some(record::Attending::On(to, which)), Some((held, was))) => {
+                                    held.to == *to && was == which
                                 }
-                                _ => None,
+                                _ => false,
                             };
-                            if let Some(at) = again {
+                            if again {
                                 if let Some((held, _)) = &mut self.attends {
                                     held.said_at_us = Some(running.at_us);
-                                    // Its place in a newer picture, with that picture: it may have
-                                    // been moved, or never had one. Without one the old two stay,
-                                    // together.
-                                    if at.is_some() && running.seen_at_us.is_some() {
-                                        (held.at, held.seen_at_us) = (at, running.seen_at_us);
-                                    }
                                 }
-                            } else if let Some(record::Attending::On(to, which, at)) =
-                                record.attending
+                                // At every step: somebody may have the head for longer than the
+                                // body keeps where it pointed, or have moved the thing.
+                                self.find(running.newest.as_ref());
+                            } else if let Some(record::Attending::On(to, which)) = record.attending
                             {
                                 let named = pai_msgs::ThoughtAttends {
                                     step: step_id(&self.run, running.id),
@@ -2016,8 +2049,8 @@ impl Stream {
                                     since_us: running.at_us,
                                     said_at_us: None,
                                     seen_at_us: running.seen_at_us,
-                                    // A place is one in the newest picture it was shown.
-                                    at: at.filter(|_| running.seen_at_us.is_some()),
+                                    // Where a thing is comes with the answer of [`Self::find`].
+                                    at: None,
                                 };
                                 if let Some((was, what)) = self.attends.replace((named, which)) {
                                     self.attended.push_back((
@@ -2028,6 +2061,8 @@ impl Stream {
                                         self.attended.pop_front();
                                     }
                                 }
+                                self.finding = None;
+                                self.find(running.newest.as_ref());
                             }
                             // No part ever sees such an ask, so its end is told here, as every
                             // other's is (contract 0.115): once, in the next moment.

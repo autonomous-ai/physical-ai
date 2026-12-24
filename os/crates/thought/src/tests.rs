@@ -5,9 +5,11 @@ use crate::stream::{
     View, awake as awake_for, base64, picture, time_told,
 };
 use crate::{door, route};
-use pai_mind::model::{End, Scripted, Settings, Turn};
+use pai_mind::model::{End, Model, Piece, Scripted, Settings, Turn};
 use pai_msgs::memory_record::Withheld;
 use serde_json::json;
+use std::collections::VecDeque;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const RECORD: &str = "seeing: a man at the desk, typing\n\
@@ -124,11 +126,11 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         example.answers.notes,
         "(what is new here, what you still want to know, how he seems)"
     );
-    // What its eyes go to: a thing with its place, a person, and a hint that is no answer.
+    // What its eyes go to: a thing, a person, and a hint that is no answer.
     let attending = |n: usize| record::parse(examples[n]).unwrap().attending;
     assert!(matches!(
         attending(0),
-        Some(record::Attending::On(pai_msgs::AttendsTo::Thing, Some(what), Some(_))) if what == "the photo"
+        Some(record::Attending::On(pai_msgs::AttendsTo::Thing, Some(what))) if what == "the photo"
     ));
     assert!(matches!(
         attending(1),
@@ -1819,40 +1821,20 @@ fn a_record_says_what_it_attends_to() {
         "Thing: the mug by his hand.",
         "thing the mug by his hand",
     ] {
-        assert_eq!(read(line), Some(On(Thing, mug.clone(), None)), "{line}");
+        assert_eq!(read(line), Some(On(Thing, mug.clone())), "{line}");
     }
-    assert_eq!(read("person"), Some(On(Person, None, None)));
-    let him = On(Person, Some("him, typing".into()), None);
+    assert_eq!(read("person"), Some(On(Person, None)));
+    let him = On(Person, Some("him, typing".into()));
     assert_eq!(read("person, him, typing"), Some(him));
-    assert_eq!(read("nothing."), Some(On(Nothing, None, None)));
+    assert_eq!(read("nothing."), Some(On(Nothing, None)));
     assert_eq!(read("still, the mug"), Some(Still));
     for line in [
         "",
         "none",
+        "the mug, 463 804",
         "thing",
         "things on the desk",
         "(what you look at)",
-    ] {
-        assert_eq!(read(line), None, "{line}");
-    }
-    // Where the thing is, in thousandths of the picture; the word `thing` may be left out then.
-    let placed = |name: &str, x, y| {
-        let at = pai_msgs::Place { x, y };
-        Some(On(Thing, Some(name.to_owned()), Some(at)))
-    };
-    let mug = placed("the mug by his hand", 0.463, 0.804);
-    assert_eq!(read("thing, the mug by his hand, 463 804"), mug);
-    assert_eq!(read("the mug by his hand, 463, 804."), mug);
-    assert_eq!(read("the plant 0 1000"), placed("the plant", 0.0, 1.0));
-    // A person has their face, and no place; one named without the word `person` is no thing.
-    let him = Some(On(Person, Some("him".to_owned()), None));
-    assert_eq!(read("person, him, 500 300"), him);
-    for line in [
-        "him, typing",
-        "the mug, 463 1804",
-        "the mug, 463",
-        "463 804",
-        "thing, 463 804",
     ] {
         assert_eq!(read(line), None, "{line}");
     }
@@ -1943,56 +1925,133 @@ async fn what_it_attends_to_is_held_until_a_step_names_another() {
     assert_eq!(stream.eyes(9_000_000), None);
 }
 
-/// A thing named again in the same words has its place in the newest picture, with that picture's
-/// time: it may have been moved, or the head called off it since. `still`, and a line with no
-/// place, leave the old place with its own picture (Reviewer 1's HOLD on #12887).
+/// A model that keeps what each of its two kinds of question was asked: a step, answered by the
+/// next record, and where a thing is, answered by the next place.
+struct Finds {
+    records: Mutex<VecDeque<String>>,
+    places: Mutex<VecDeque<&'static str>>,
+    where_is: Mutex<Vec<String>>,
+}
+
+impl Model for Finds {
+    fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+        let asked = serde_json::to_string(&ask.messages).unwrap();
+        let answer = if asked.contains("Where is ") {
+            self.where_is.lock().unwrap().push(asked);
+            self.places.lock().unwrap().pop_front().map(str::to_owned)
+        } else {
+            self.records.lock().unwrap().pop_front()
+        };
+        let (tx, rx) = tokio::sync::mpsc::channel(4);
+        tokio::spawn(async move {
+            if let Some(answer) = answer {
+                let _ = tx.send(Piece::Text(answer)).await;
+                let _ = tx.send(Piece::Done).await;
+            }
+        });
+        rx
+    }
+}
+
+/// Where a thing is, is asked by itself with the step's newest picture alone, at every step that
+/// goes on with it, and told with that picture's time: it may have been moved, or somebody may
+/// have had the head since (Reviewer 1's HOLD on #12887). With no place in the answer the old one
+/// stays with its own picture. Nobody asks where a person is.
 #[tokio::test]
-async fn a_thing_named_again_has_its_newest_place() {
+async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
     let lines = [
         "thing, the mug",
-        "the mug, 400 500",
         "still",
         "thing, the mug",
-        "the mug, 700 500",
         "still",
+        "person, him",
     ];
     let records =
         lines.map(|line| RECORD.replace("actions:", &format!("attending: {line}\nactions:")));
-    let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
+    let model = std::sync::Arc::new(Finds {
+        records: Mutex::new(records.into()),
+        places: Mutex::new(VecDeque::from([
+            r#"{"x": 400, "y": 500}"#,
+            r#"{"x": null, "y": null}"#,
+            r#"{"x": 700, "y": 500}"#,
+        ])),
+        where_is: Mutex::default(),
+    });
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let mut held = Vec::new();
-    for at in 1..=6u64 {
-        let fresh = Fresh {
+    // Each thing it held in turn, and where that was.
+    let mut held: Vec<(pai_msgs::AttendsTo, Option<u32>)> = Vec::new();
+    for at in 1..=5u64 {
+        let now_us = at * 1_000_000;
+        let mut fresh = Fresh {
             frames: vec![Frame {
-                at_us: at * 1_000_000 - 100_000,
-                jpeg: vec![at as u8],
+                at_us: now_us - 100_000,
+                jpeg: format!("small {at}").into_bytes(),
                 changed_pct: None,
-                large: None,
+                large: Some(format!("large {at}").into_bytes()),
             }],
             ..Fresh::default()
         };
-        stream.poll(at * 1_000_000, &awake(), fresh);
-        held.extend(stream.attends().cloned());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        for later in [0, 300_000, 600_000] {
+            stream.poll(now_us + later, &awake(), std::mem::take(&mut fresh));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let Some(on) = stream.attends() else { continue };
+            on.check().unwrap();
+            let x = on.at.map(|at| (at.x * 1_000.0).round() as u32);
+            if x == Some(400) {
+                assert_eq!(on.seen_at_us, Some(900_000), "the picture it was asked of");
+            }
+            if held.last() != Some(&(on.to, x)) {
+                held.push((on.to, x));
+            }
+        }
     }
-    let of: Vec<_> = (held.iter())
-        .map(|held| {
-            held.check().unwrap();
-            let x = held.at.map(|at| (at.x * 1_000.0).round() as u32);
-            (x, held.seen_at_us.unwrap() / 100_000, held.since_us)
-        })
-        .collect();
-    let since = 1_000_000;
+    use pai_msgs::AttendsTo::{Person, Thing};
     assert_eq!(
-        of,
+        held,
         [
-            (None, 9, since),
-            (Some(400), 19, since),
-            (Some(400), 19, since),
-            (Some(400), 19, since),
-            (Some(700), 49, since),
+            (Thing, None),
+            (Thing, Some(400)),
+            (Thing, Some(700)),
+            (Person, None)
         ]
     );
+    let asked = model.where_is.lock().unwrap();
+    assert_eq!(asked.len(), 4, "{asked:?}");
+    for (at, asked) in asked.iter().enumerate() {
+        assert!(asked.contains("Where is the mug?"), "{asked}");
+        assert_eq!(asked.matches("image_url\":{").count(), 1, "{at}: {asked}");
+        assert!(!asked.contains("opening"), "no history goes with it");
+    }
+    assert!(asked[0].contains(&base64(b"large 1")), "{}", asked[0]);
+}
+
+/// The camera closing lets the question of where a thing is go, as it carries a picture.
+#[tokio::test]
+async fn where_a_thing_is_is_let_go_as_the_eyes_close() {
+    let record = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
+    let model = std::sync::Arc::new(Finds {
+        records: Mutex::new(VecDeque::from([record])),
+        places: Mutex::new(VecDeque::from([r#"{"x": 400, "y": 500}"#])),
+        where_is: Mutex::default(),
+    });
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let fresh = Fresh {
+        frames: vec![Frame {
+            at_us: 900_000,
+            jpeg: b"small".to_vec(),
+            changed_pct: None,
+            large: None,
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), fresh);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    stream.poll(1_100_000, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(model.where_is.lock().unwrap().len(), 1);
+    stream.eyes_closed();
+    stream.poll(1_200_000, &awake(), Fresh::default());
+    assert_eq!(stream.attends().unwrap().at, None);
 }
 
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so
