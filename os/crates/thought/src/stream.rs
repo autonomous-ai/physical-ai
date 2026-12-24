@@ -33,6 +33,7 @@ pub use pai_msgs::StepCause as Cause;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
 use serde_json::{Value, json};
+use std::cmp::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
@@ -190,6 +191,8 @@ pub struct Now {
     /// The body's posture (`self.posture`): its stand, how far up, since when (once `pai-body`
     /// says it, #12703), and the share a person asked it to hold, if any.
     pub posture: Option<Posture>,
+    /// The motor that is warmest (`self.motors`).
+    pub motor: Option<Motor>,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
@@ -221,6 +224,17 @@ pub struct Posture {
     pub asked: Option<u64>,
     /// Who had it stand or fold so ([`Now::chosen`]); none when that isn't known.
     pub chosen: Option<Chosen>,
+}
+
+/// A motor of the body as `world/state` gives it (`pai_msgs::SelfMotor`, contract 0.144).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Motor {
+    pub name: String,
+    pub temperature_c: u8,
+    /// What it read when the lamp last stood up or folded.
+    pub was_c: Option<u8>,
+    /// The reading at which the body sits down by itself.
+    pub folds_at_c: u8,
 }
 
 /// Whose `stand` or `fold` the posture is (contract 0.119).
@@ -266,6 +280,17 @@ impl Now {
             asked: lamp["posture"]["asked"]["share"].as_u64(),
             chosen: None,
         });
+        let motor = serde_json::from_value::<pai_msgs::SelfMotors>(lamp["motors"].clone())
+            .ok()
+            .and_then(|said| {
+                let warmest = said.motors.into_iter().max_by_key(|m| m.temperature_c)?;
+                Some(Motor {
+                    name: warmest.name,
+                    temperature_c: warmest.temperature_c,
+                    was_c: warmest.was_c,
+                    folds_at_c: said.folds_at_c,
+                })
+            });
         let hand = (lamp["hand"]["pushed"].as_bool() == Some(true))
             .then(|| since(&lamp["hand"]))
             .flatten();
@@ -277,6 +302,7 @@ impl Now {
             turn,
             doing,
             posture,
+            motor,
             hand,
             light: pai_mind::light_of(world),
             waiting: Vec::new(),
@@ -348,6 +374,37 @@ impl Now {
                 None => "",
             });
             text.push_str(".\n");
+        }
+        if let Some(motor) = &self.motor {
+            let up = self
+                .posture
+                .as_ref()
+                .map(|posture| posture.stand != "folded");
+            let than = |was: u8| {
+                let then = if up? { "stood up" } else { "folded" };
+                Some(match motor.temperature_c.cmp(&was) {
+                    Ordering::Greater => {
+                        format!(
+                            ", {} warmer than when you {then}",
+                            motor.temperature_c - was
+                        )
+                    }
+                    Ordering::Equal => format!(", as when you {then}"),
+                    Ordering::Less => {
+                        format!(
+                            ", {} cooler than when you {then}",
+                            was - motor.temperature_c
+                        )
+                    }
+                })
+            };
+            text.push_str(&format!(
+                "Your warmest motor, {}: {} degrees{}. At {} your body folds by itself.\n",
+                motor.name.replace('_', " "),
+                motor.temperature_c,
+                motor.was_c.and_then(than).unwrap_or_default(),
+                motor.folds_at_c,
+            ));
         }
         if let Some(since) = self.hand {
             text.push_str(&format!(
