@@ -3940,3 +3940,40 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
     let (rows, said) = step(&mut stream, &kept, 30_000_000).await;
     assert!(rows.iter().any(|row| !row.words.is_empty()) && said.is_none());
 }
+
+/// What came of an act can come after a step began that the act had ended before. No step was told
+/// it yet, so the next one is told it as new, with when it was; it isn't put into the entry of the
+/// step that never knew it.
+#[tokio::test]
+async fn what_came_late_is_new_to_the_step_after_with_its_own_time() {
+    use crate::stream::Did;
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(5_000_000, &awake(), Fresh::default());
+    let late = Fresh {
+        did: vec![Did {
+            at_us: 4_000_000,
+            ask: "s1-0".into(),
+            what: "move.nod".into(),
+            went: "did".into(),
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(5_100_000, &awake(), late);
+    until_said(&mut stream, 6_000_000, &awake()).await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let words = model.asked()[1].words.clone();
+    assert!(
+        words.contains(
+            "What has happened since, oldest first:\n  - 2 s ago, your act: move.nod (did)\n"
+        ),
+        "{words}"
+    );
+    until_said(&mut stream, 7_000_000, &awake()).await;
+    let history = stream.history();
+    assert_eq!(history.len(), 2, "{history:?}");
+    assert!(
+        history[0].0.ends_with("nothing new.") && history[1].0.contains("move.nod"),
+        "{history:?}"
+    );
+}
