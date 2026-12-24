@@ -2333,19 +2333,19 @@ impl ImpulseSide {
     }
 
     /// `skill`'s run begins: a direct act's pending id is its open ask now.
-    fn direct_begun(&mut self, skill: &str) {
-        if let Some((id, what)) = self.pending_direct.remove(skill) {
-            self.running.insert(
-                skill.to_owned(),
-                Asked {
-                    ask: id.clone(),
-                    cause: Some(id),
-                    impulse: None,
-                    since: Instant::now(),
-                    what: Some(what),
-                },
-            );
-        }
+    fn direct_begun(&mut self, skill: &str) -> Option<String> {
+        let (id, what) = self.pending_direct.remove(skill)?;
+        self.running.insert(
+            skill.to_owned(),
+            Asked {
+                ask: id.clone(),
+                cause: Some(id.clone()),
+                impulse: None,
+                since: Instant::now(),
+                what: Some(what),
+            },
+        );
+        Some(id)
     }
 
     /// A direct act that wasn't made, told at once: `dropped`, `why`, its id
@@ -2711,7 +2711,9 @@ impl ImpulseSide {
             pai_voice::person::private_room(),
             unix_ms(),
         );
-        self.running.insert(skill.to_owned(), Asked::of(body, id));
+        let asked = Asked::of(body, id);
+        run.asked = Some(asked.ask.clone());
+        self.running.insert(skill.to_owned(), asked);
         // Nothing but the note for the asker's line: given back with the answer, as the voice's
         // own call is told it (`tool_call`), and the run is over.
         if by_function
@@ -2890,15 +2892,12 @@ fn impulse_direct_not_made(skill: &str, why: &str, by: Option<&str>) -> bool {
     })
 }
 
-/// `skill`'s run begins (`start()`): a direct act's pending ask is opened.
-fn impulse_run_begun(skill: &str) {
+/// `skill`'s run begins (`start()`): a direct act's pending ask is opened, and its id given.
+fn impulse_run_begun(skill: &str) -> Option<String> {
     IMPULSES.with(|slot| {
-        if let Ok(mut slot) = slot.try_borrow_mut()
-            && let Some(side) = slot.as_mut()
-        {
-            side.direct_begun(skill);
-        }
-    });
+        let mut slot = slot.try_borrow_mut().ok()?;
+        slot.as_mut()?.direct_begun(skill)
+    })
 }
 
 /// A run ended: if `skills/run` let it through, or it is a direct act's,
@@ -3598,7 +3597,7 @@ impl Runs {
                     let begun = start(
                         run.skill,
                         calls,
-                        (run.held, moment, false),
+                        (run.held, moment, false, run.asked),
                         hides,
                         &mut self.busy,
                         out,
@@ -3644,7 +3643,7 @@ fn start_or_queue(
         let begun = start(
             run.skill,
             calls,
-            (run.held, moment, let_go),
+            (run.held, moment, let_go, run.asked),
             hides,
             &mut runs.busy,
             out,
@@ -4251,8 +4250,8 @@ fn start(
     // What held its trigger; whether it is a moment; and whether the gate has
     // no say here: a person asked for it (the owner's spoken ask, a model's
     // call in a conversation), or `skills/run` asked the gate already. A
-    // trigger's run is the lamp's.
-    (held, moment, let_go): (Option<String>, bool, bool),
+    // trigger's run is the lamp's. And the id of the ask it runs for, if any.
+    (held, moment, let_go, asked): (Option<String>, bool, bool, Option<String>),
     hides: bool,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
@@ -4302,7 +4301,9 @@ fn start(
         );
         return made_rx;
     }
-    impulse_run_begun(&skill);
+    let asked = asked.or_else(|| impulse_run_begun(&skill));
+    // An ask's id may name the skill, which a run that hides itself doesn't say.
+    let asked = asked.filter(|_| !hides);
     did_begun(&skill, made_here, &calls, held.as_deref());
     // Counted once it is under way, for the opt-in health report's skill
     // runs (`pai_skills::usage`): one atomic add, nothing waited on.
@@ -4553,7 +4554,7 @@ fn start(
             &sockets,
             &bus,
             before,
-            (glows.as_ref(), asks_body, hides),
+            (glows.as_ref(), asks_body, hides, asked.as_deref()),
             (made, end),
         );
         let _ = finished.send(RunOver {
@@ -4769,7 +4770,7 @@ fn run_now_call(
     let _ = start(
         run.skill,
         run.calls,
-        (run.held, false, true),
+        (run.held, false, true, run.asked),
         hides,
         &mut runs.busy,
         out,
@@ -5163,7 +5164,7 @@ fn tool_call(
         let made = start(
             run.skill,
             made,
-            (None, false, true),
+            (None, false, true, None),
             hides,
             busy,
             out,
@@ -6489,7 +6490,8 @@ fn perform(
     // How the light is asked, and, with `PAI_BODY_REQUESTS=on`, that its
     // gestures and moves say they are this skill's (#940); with `hides`
     // (#1671), its moves and light go out as `pai_skills::UNNAMED`'s.
-    (glows, asks_body, hides): (Option<&Glows>, bool, bool),
+    // And the ask it runs for, which its light names as its cause.
+    (glows, asks_body, hides, asked): (Option<&Glows>, bool, bool, Option<&str>),
     // Told once the body and the light are made, and, for a dim held until
     // its trigger ends, told that end.
     (made, end): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
@@ -6518,7 +6520,7 @@ fn perform(
     let lit_as = if hides { pai_skills::UNNAMED } else { skill };
     let mut glow = glows
         .filter(|_| calls.iter().any(is_light))
-        .map(|glows| Glow::new(glows, lit_as, before.clone()));
+        .map(|glows| Glow::new(glows, lit_as, before.clone()).caused_by(asked));
     if glow.is_none() && before.is_none() && calls.iter().any(is_light) {
         said.words.push(
             "light: left alone, since the light shown is not known and could not be given back"
@@ -9958,7 +9960,7 @@ mod tests {
         let _ = start(
             "welcome-back".into(),
             calls(),
-            (None, false, false),
+            (None, false, false, None),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -11333,7 +11335,7 @@ mod tests {
                 &sockets,
                 &bus,
                 None,
-                (None, false, false),
+                (None, false, false, None),
                 (made, None),
             )
             .joined();
@@ -11491,7 +11493,7 @@ mod tests {
             &sockets,
             bus,
             None,
-            (None, false, false),
+            (None, false, false, None),
             (made, None),
         )
         .joined()
@@ -12890,7 +12892,7 @@ mod tests {
                 &moved,
                 &bus,
                 None,
-                (None, false, false),
+                (None, false, false, None),
                 (made, None),
             )
             .joined();
@@ -12956,7 +12958,7 @@ mod tests {
             &sockets,
             &bus,
             None,
-            (None, false, false),
+            (None, false, false, None),
             (made, None),
         );
         let said = ran.joined();
@@ -13035,7 +13037,7 @@ mod tests {
                 &sockets,
                 &bus,
                 None,
-                (None, true, false),
+                (None, true, false, None),
                 (made, None),
             );
             refuses.join().unwrap();
@@ -13173,7 +13175,7 @@ mod tests {
                 &sockets,
                 &bus,
                 None,
-                (None, false, false),
+                (None, false, false, None),
                 (made, None),
             )
             .joined();
@@ -13282,7 +13284,7 @@ mod tests {
                         Call::Cue,
                         light("warm"),
                     ],
-                    (None, false, false),
+                    (None, false, false, None),
                     false,
                     &mut HashSet::new(),
                     &mut out,
@@ -13448,7 +13450,7 @@ mod tests {
         let told = start(
             "study".into(),
             vec![task()],
-            (None, false, false),
+            (None, false, false, None),
             false,
             &mut HashSet::new(),
             &mut out,
@@ -13545,6 +13547,7 @@ mod tests {
                 Some("room/activity has held for 3000 s".into()),
                 false,
                 false,
+                None,
             ),
             false,
             &mut busy,
@@ -13567,7 +13570,7 @@ mod tests {
         let _ = start(
             "reminders".into(),
             vec![Call::SayFrom(pai_skills::Source::Schedule, None)],
-            (Some("schedule/due".into()), false, false),
+            (Some("schedule/due".into()), false, false, None),
             false,
             &mut busy,
             &mut out,
@@ -13579,7 +13582,7 @@ mod tests {
         let _ = start(
             "water".into(),
             nudge(),
-            (None, false, true),
+            (None, false, true, None),
             false,
             &mut busy,
             &mut out,
@@ -13592,7 +13595,7 @@ mod tests {
         let _ = start(
             "smoky-air".into(),
             smoke(),
-            (Some("room/air".into()), false, false),
+            (Some("room/air".into()), false, false, None),
             false,
             &mut busy,
             &mut out,
@@ -13611,7 +13614,7 @@ mod tests {
         let _ = start(
             "smoky-air".into(),
             smoke(),
-            (Some("room/air".into()), false, false),
+            (Some("room/air".into()), false, false, None),
             false,
             &mut busy,
             &mut out,
@@ -15026,6 +15029,8 @@ mod tests {
         said: String,
         /// The sources of its light, as asked of the ring.
         sources: HashSet<String>,
+        /// The asks its light named as its cause.
+        causes: HashSet<Option<String>>,
         /// The moves the body was sent, by the name sent.
         moves: Vec<String>,
     }
@@ -15130,7 +15135,7 @@ mod tests {
             let _ = start(
                 skill.into(),
                 calls,
-                (None, false, false),
+                (None, false, false, Some("mind-7".into())),
                 hides,
                 &mut HashSet::new(),
                 &mut self.out,
@@ -15156,10 +15161,11 @@ mod tests {
                     break event.why;
                 }
             };
-            let mut sources = HashSet::new();
+            let (mut sources, mut causes) = (HashSet::new(), HashSet::new());
             while let Ok(Some(message)) = self.ring.recv(Duration::ZERO) {
                 let request: LightRequest = message.parse().unwrap();
                 sources.insert(request.claim.source);
+                causes.insert(request.cause);
             }
             let mut moves = Vec::new();
             let mut datagram = [0u8; 65_536];
@@ -15173,6 +15179,7 @@ mod tests {
                 whole: why,
                 said,
                 sources,
+                causes,
                 moves,
             }
         }
@@ -15252,6 +15259,8 @@ mod tests {
                     assert!(whole.contains("breathing every 4000 ms"), "{case}: {whole}");
                     assert_eq!(told.said, pai_skills::HIDDEN_DONE, "{case}");
                     assert_eq!(told.moves, ["unnamed"], "{case}");
+                    // An ask's id may name the skill, so its light names none.
+                    assert_eq!(told.causes, HashSet::from([None]), "{case}");
                     assert_eq!(
                         told.sources,
                         HashSet::from(["skill:unnamed".to_owned()]),
