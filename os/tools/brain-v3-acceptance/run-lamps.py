@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Two virtual lamps on one computer that hear each other, and the scenes of lamps together.
+
+    python3 os/tools/brain-v3-acceptance/run-lamps.py SCENE [--root DIR] [--bin DIR] [--no-build] [--keep]
+
+SCENE is `alive` (both lamps come up and each moves; needs no pai-lamps), `tell`, `join`, `decline`, `stop`, `both`
+(both invite at once) or `all`.
+
+Each lamp is a `pai-sim run --kit --full --brain` of its own folder, on ports found free. One computer has one of
+each port, so each lamp listens on its own `LAMPS_PORT` and says its datagrams to the other's (`LAMPS_TO`). No scene
+clock: the two lamps must agree on a start time, and both buses stamp the computer's one monotonic clock, so what the
+two recorders hold can be compared directly.
+
+The script stands where the brain does: it asks `pai-act` on `act/ask` as `pai-mind` (written so in the sim's table),
+with what a model would ask, and reads the invitation's code off the bus, which a fixed model script can't know.
+The models themselves are the scripted ones and say nothing here; whether a real model tells, joins or declines is
+measured elsewhere.
+
+Exit 0: every check passed. 1: a check failed. 2: the run itself did not work. Only what this starts is stopped."""
+
+import argparse
+import importlib.util
+import json
+import os
+import shlex
+import socket
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def module(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, file))
+    made = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(made)
+    return made
+
+
+rs = module("run_scene", "run-scene.py")
+check = module("check", "check.py")
+
+PACKAGES = tuple(dict.fromkeys(rs.PACKAGES + ("pai-act",)
+                               + (("pai-lamps",) if os.path.isfile(os.path.join(rs.OS, "crates", "lamps", "Cargo.toml"))
+                                  else ())))
+#: What a lamp's program has to do something after it is asked, on a shared computer.
+WITHIN_S = 8.0
+#: From an invitation to its start: long enough for the script's answer, short for a run.
+IN_MS = 6000
+#: The two lamps' first movement, apart at most (lead's target for 25 Dec).
+TOGETHER_MS = 150
+#: Told on one lamp to heard on the other (the target is on Wi-Fi; on one computer it is far under).
+TOLD_MS = 300
+
+
+class Failed(Exception):
+    pass
+
+
+def now_us():
+    return time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000
+
+
+def free_udp_ports(count):
+    holding = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(count)]
+    try:
+        for one in holding:
+            one.bind(("127.0.0.1", 0))
+        return [one.getsockname()[1] for one in holding]
+    finally:
+        for one in holding:
+            one.close()
+
+
+class Lamp:
+    def __init__(self, name, folder, release, port, other):
+        self.name, self.folder, self.release = name, folder, release
+        self.environment = rs.child_environment(release)
+        self.environment.update(HOME=os.path.join(folder, "home"), PAI_SIM_SPEAKER="silent", LAMPS_NAME=name,
+                                LAMPS_PORT=str(port), LAMPS_TO=f"127.0.0.1:{other}")
+        os.makedirs(self.environment["HOME"], mode=0o700)
+        self.bus = os.path.join(folder, "bus")
+        self.recording = os.path.join(folder, "rec.jsonl")
+        self.pids = rs.Pids(folder)
+        self.asked = 0
+
+    def program(self, name):
+        return os.path.join(self.release, name)
+
+    def start(self):
+        kit, listen = rs.free_ports(2)
+        lamp = rs.start(self.pids, "lamp", [self.program("pai-sim"), "run", self.folder, "--listen",
+                        f"127.0.0.1:{listen}", f"--kit={kit}", "--full", "--brain"], "sim.log", self.environment, self.folder)
+        rs.wait_alive(lamp, 12, f"{self.name} (pai-sim run)", self.folder, "sim.log")
+        recorder = rs.start(self.pids, "recorder", [self.program("pai-bus"), "--root", self.bus, "record-all",
+                            "--max-mb", "200", self.recording], "rec.log", self.environment, self.folder)
+        rs.wait_alive(recorder, 2, f"{self.name}'s recorder", self.folder, "rec.log")
+        if rs.SIM_PATHS_LINE not in rs.read(self.folder, "sim.log") + rs.read(self.folder, "rec.log"):
+            raise Failed("not a sim-paths build: build without --no-build")
+
+    def stop(self):
+        self.pids.stop_all()
+
+    def said(self, topic, since=0):
+        """What the recorder has of `topic` from `since` on (its own clock), oldest first."""
+        if not os.path.isfile(self.recording):
+            return []
+        try:
+            messages = check.read(self.recording)
+        except ValueError:  # the last line is still being written
+            time.sleep(0.05)
+            messages = check.read(self.recording)
+        return sorted((m for m in messages if m.topic == topic and m.recv_us >= since), key=lambda m: m.recv_us)
+
+    def wait(self, topic, fits, since, within=WITHIN_S):
+        until = time.monotonic() + within
+        while True:
+            for message in self.said(topic, since):
+                if fits(message.payload):
+                    return message
+            if time.monotonic() >= until:
+                return None
+            time.sleep(0.1)
+
+    def ask(self, what, **args):
+        """One act of the kind `lamps`, asked of pai-act as the mind asks a person's: its id and when it was asked."""
+        self.asked += 1
+        made = now_us()
+        ask = f"{self.name}-{self.asked}-{made}"
+        body = {"id": ask, "at_us": made, "cause": f"{ask}-line", "asked_by": f"{ask}-line", "from": "talk",
+                "action": {"kind": "lamps", "what": what, "args": args}}
+        command = " ".join(shlex.quote(word) for word in (
+            self.program("pai-sim"), "units", "started", self.bus))
+        call = " ".join(shlex.quote(word) for word in (
+            self.program("pai-bus"), "--root", self.bus, "call", "act/ask", "pai_msgs/ActAsk", json.dumps(body),
+            "--private", "on"))
+        done = subprocess.run(["sh", "-c", f"{command} $$ pai-mind && exec {call}"], env=self.environment,
+                              capture_output=True, text=True, timeout=20)
+        print(f"  {self.name} asks {args.get('do')} {what!r}: {(done.stdout or done.stderr).strip()[:200]}")
+        return ask, made
+
+    def hear(self, text):
+        subprocess.run([self.program("pai-sim"), "hear", text, self.folder], env=self.environment,
+                       capture_output=True, text=True, timeout=20)
+
+
+class Report:
+    def __init__(self):
+        self.failed = 0
+        self.passed = 0
+
+    def check(self, ok, name, detail=""):
+        self.passed += bool(ok)
+        self.failed += not ok
+        print(f"{'PASS' if ok else 'FAIL'} {name}{': ' + detail if detail else ''}")
+        return ok
+
+
+def began(lamp, move, since):
+    return [m for m in lamp.said("body/gesture", since)
+            if m.payload.get("name") == move and m.payload.get("state") == "began"]
+
+
+def invitation(at, sender, since):
+    return at.wait("lamps/invited", lambda p: p.get("from") == sender.name, since)
+
+
+def plan(lamp, code, state, since, within=WITHIN_S):
+    return lamp.wait("lamps/plan", lambda p: p.get("code") == code and p.get("state") == state, since, within)
+
+
+def alive(a, b, report):
+    for lamp in (a, b):
+        since = now_us()
+        lamp.hear("Hey Lamp, hello.")
+        heard = lamp.wait("voice/line", lambda p: True, since) or lamp.wait("voice/heard", lambda p: True, since, 0)
+        report.check(lamp.said("body/now"), f"{lamp.name} is up", "its body says where it is")
+        print(f"  {lamp.name} heard the line: {bool(heard)}")
+
+
+def tell(a, b, report):
+    since = now_us()
+    ask, made = a.ask("Shall we dance?", do="tell", to=b.name)
+    heard = b.wait("lamps/heard", lambda p: p.get("from") == a.name, since)
+    if report.check(heard, "the other lamp hears it", f"{b.name} lamps/heard"):
+        report.check(heard.payload.get("text") == "Shall we dance?", "the words are the ones told",
+                     repr(heard.payload.get("text")))
+        report.check(heard.payload.get("mine") is True, "it knows it was meant")
+        took = (heard.recv_us - made) / 1000
+        report.check(took <= TOLD_MS, "told to heard", f"{took:.0f} ms (at most {TOLD_MS})")
+    out = a.wait("robot/outcome", lambda p: p.get("ask") == ask, since)
+    report.check(out and out.payload.get("outcome") == "did", "the teller learns it got there",
+                 json.dumps(out.payload) if out else "no outcome")
+
+
+def agreed(a, b, report, move="nod"):
+    """`a` invites, `b` joins: the code both plans say, or None."""
+    since = now_us()
+    a.ask(move, do="invite", in_ms=IN_MS)
+    invited = invitation(b, a, since)
+    if not report.check(invited, "the other lamp is invited", f"{b.name} lamps/invited"):
+        return None
+    report.check(invited.payload.get("can") is True, "it can do it", str(invited.payload.get("why_not")))
+    code = invited.payload.get("code")
+    b.ask(code, do="join")
+    for lamp in (a, b):
+        if not report.check(plan(lamp, code, "agreed", since), f"{lamp.name} has the plan", code):
+            return None
+    return code, since
+
+
+def together(a, b, code, since, report, move="nod"):
+    within = IN_MS / 1000 + WITHIN_S
+    for lamp in (a, b):
+        lamp.wait("body/gesture", lambda p: p.get("name") == move and p.get("state") == "over", since, within)
+    moves = [began(lamp, move, since) for lamp in (a, b)]
+    for lamp, seen in zip((a, b), moves):
+        report.check(len(seen) == 1, f"{lamp.name} does it once", f"{len(seen)} times")
+    if all(moves):
+        apart = abs(moves[0][0].recv_us - moves[1][0].recv_us) / 1000
+        report.check(apart <= TOGETHER_MS, "they start together", f"{apart:.0f} ms apart (at most {TOGETHER_MS})")
+    for lamp in (a, b):
+        report.check(plan(lamp, code, "over", since), f"{lamp.name}'s plan ends over")
+
+
+def join(a, b, report):
+    made = agreed(a, b, report)
+    if made:
+        together(a, b, *made, report)
+
+
+def decline(a, b, report):
+    since = now_us()
+    ask, _ = a.ask("nod", do="invite", in_ms=IN_MS)
+    invited = invitation(b, a, since)
+    if not report.check(invited, "the other lamp is invited"):
+        return
+    b.ask(invited.payload.get("code"), do="decline", why="busy")
+    out = a.wait("robot/outcome", lambda p: p.get("ask") == ask, since, IN_MS / 1000 + WITHIN_S)
+    report.check(out and out.payload.get("outcome") != "did", "the inviter learns nobody joined",
+                 json.dumps(out.payload) if out else "no outcome")
+    time.sleep(IN_MS / 1000)
+    for lamp in (a, b):
+        report.check(not began(lamp, "nod", since), f"{lamp.name} doesn't move")
+
+
+def stop(a, b, report):
+    made = agreed(a, b, report)
+    if not made:
+        return
+    code, since = made
+    b.hear("Hey Lamp, stop.")
+    for lamp in (a, b):
+        report.check(plan(lamp, code, "off", since), f"{lamp.name}'s plan is off")
+    time.sleep(IN_MS / 1000 + 2)
+    for lamp in (a, b):
+        report.check(not began(lamp, "nod", since), f"{lamp.name} doesn't move after the stop")
+
+
+def both(a, b, report):
+    since = now_us()
+    a.ask("nod", do="invite", in_ms=IN_MS)
+    b.ask("nod", do="invite", in_ms=IN_MS)
+    codes = {}
+    for at, sender in ((a, b), (b, a)):
+        got = invitation(at, sender, since)
+        if not report.check(got, f"{at.name} hears {sender.name}'s invitation"):
+            return
+        codes[sender.name] = got.payload.get("code")
+    keeper, joiner = (a, b) if codes[a.name] < codes[b.name] else (b, a)
+    code = codes[keeper.name]
+    joiner.ask(code, do="join")
+    for lamp in (a, b):
+        report.check(plan(lamp, code, "agreed", since), f"{lamp.name} has the lower code's plan", code)
+    together(a, b, code, since, report)
+    dropped = codes[joiner.name]
+    for lamp in (a, b):
+        report.check(not [m for m in lamp.said("lamps/plan", since)
+                          if m.payload.get("code") == dropped and m.payload.get("state") == "agreed"],
+                     f"{lamp.name} never agrees the other one", dropped)
+
+
+SCENES = {"alive": alive, "tell": tell, "join": join, "decline": decline, "stop": stop, "both": both}
+
+
+def play(scene, root, release, keep):
+    folder = rs.make_folder(root, "lamps-" + scene)
+    ports = free_udp_ports(2)
+    lamps = []
+    for index, name in enumerate(("lamp-a", "lamp-b")):
+        each = os.path.join(folder, name[-1])
+        os.makedirs(each, mode=0o700)
+        lamps.append(Lamp(name, each, release, ports[index], ports[1 - index]))
+    report = Report()
+    print(f"{scene}: folder {folder}")
+    try:
+        for lamp in lamps:
+            lamp.start()
+        time.sleep(6)  # each lamp's parts say they're up, and its body stands
+        SCENES[scene](*lamps, report)
+    finally:
+        for lamp in lamps:
+            lamp.stop()
+    print(f"{scene}: {report.passed} PASS, {report.failed} FAIL")
+    return report.failed
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("scene", choices=sorted(SCENES) + ["all"])
+    parser.add_argument("--root", default="~/.lampsim", help="where each run's folder is made (private, short)")
+    parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
+    parser.add_argument("--no-build", action="store_true")
+    parser.add_argument("--keep", action="store_true", help="keep the run's folder")
+    arguments = parser.parse_args(argv)
+    release = os.path.abspath(arguments.bin or os.path.join(os.environ.get("CARGO_TARGET_DIR") or
+                                                           os.path.join(rs.OS, "target"), "release"))
+    try:
+        if not arguments.no_build:
+            rs.PACKAGES = PACKAGES
+            rs.build(release)
+        failed = 0
+        for scene in (list(SCENES) if arguments.scene == "all" else [arguments.scene]):
+            failed += play(scene, os.path.abspath(os.path.expanduser(arguments.root)), release, arguments.keep)
+    except (Failed, rs.Failed, subprocess.TimeoutExpired) as error:
+        print(f"run-lamps: {error}")
+        return 2
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
