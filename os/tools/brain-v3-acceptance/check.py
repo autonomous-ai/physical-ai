@@ -1632,6 +1632,13 @@ def scene_first_two_talking(messages, report, args, requests):
                  f"called, it spoke after {ms:.0f} ms (at most {ANSWER_MS})" if spoke else "called, it never spoke")
 
 
+def called_of(messages, line):
+    """What called a `hearing/line`: `pai-call`'s settled verdict on it where there is one (contract 0.114: the line itself then
+    says only facts, no call by the window), else what the line says."""
+    said = [m for m in on(messages, "call/verdict") if m.payload.get("settled") is True and m.payload.get("line") == line.payload.get("line")]
+    return (said[0] if said else line).payload.get("called") or {}
+
+
 def verdicts_for(messages, line):
     """`pai-call`'s `call/verdict` (its one writer) for the `hearing/line`s heard within 5 s of `line`, by the line's id. The
     voice's own `hearing/line.called` doesn't carry a call by the face (Reviewer 4, Hearing, #12464)."""
@@ -2057,7 +2064,7 @@ def split_called(messages, report, args, why, model="deepgram", within_us=SPLIT_
     lines = split_lines(messages)
     if not split_need_fields(report, lines):
         return None
-    called = [m for m in lines if (m.payload.get("called") or {}).get("why") == why]
+    called = [m for m in lines if called_of(messages, m).get("why") == why]
     if not need(report, called, f"called-{why}", f"a `hearing/line` called by `{why}`"):
         return None
     line = called[0]
@@ -2095,7 +2102,7 @@ def split_reread(messages, report, args, whole=False):
     lines = split_lines(messages)
     if not split_need_fields(report, lines):
         return
-    unnamed = [m for m in lines if (m.payload.get("called") or {}).get("why") not in ("name", "touch", "computer")]
+    unnamed = [m for m in lines if called_of(messages, m).get("why") not in ("name", "touch", "computer")]
     reread = [m for m in unnamed if (m.payload.get(REREAD) or {}).get("by") == "deepgram"]
     if not need(report, reread, "reread", "a line with no name re-read by Deepgram"):
         return
@@ -2184,10 +2191,10 @@ def scene_split_conversation(messages, report, args, requests):
     lines = split_lines(messages)
     if not split_need_fields(report, lines):
         return
-    called = [m for m in lines if (m.payload.get("called") or {}).get("open")]
+    called = [m for m in lines if called_of(messages, m).get("open")]
     report.check(len(called) >= 3 and all(by(m) == "deepgram" for m in called), "conversation-deepgram",
                  f"{sum(by(m) == 'deepgram' for m in called)} of {len(called)} called line(s) heard by Deepgram")
-    after = [m for m in lines if called and m.n > called[-1].n and not (m.payload.get("called") or {}).get("open")]
+    after = [m for m in lines if called and m.n > called[-1].n and not called_of(messages, m).get("open")]
     report.check(bool(after) and all(by(m) == "parakeet" for m in after), "back-to-parakeet",
                  f"{sum(by(m) == 'parakeet' for m in after)} of {len(after)} room line(s) after it heard by Parakeet")
     spans = deepgram_open(messages)
@@ -2518,9 +2525,9 @@ def scene_thought_reply(messages, report, args, requests, over=False):
                      else "the lamp was still speaking when he began: the scene's timing is off")
     heard = [m for m in on(messages, "hearing/line") if words in str(m.payload.get("words", m.payload.get("text", ""))).lower()
              or abs(m.at_us - reply.at_us) <= 2_000_000]
-    why = [(m.payload.get("called") or {}).get("why") for m in heard]
-    report.check("window" in why, "called-window", "`hearing/line` called by the window" if "window" in why
-                 else f"`hearing/line` called: {why or 'no line'}")
+    why = [called_of(messages, m).get("why") for m in heard]
+    report.check("window" in why, "called-window", "his line was called by the window" if "window" in why
+                 else f"his line was called: {why or 'no line'}")
     verdicts = [m for m in on(messages, "call/verdict") if abs(m.at_us - reply.at_us) <= 3_000_000]
     if verdicts:
         said = [(m.payload.get("called") or {}).get("why") for m in verdicts]
