@@ -127,6 +127,11 @@ const PARTS: &[(&str, &str)] = &[
         "pai-act",
         include_str!("../../../deploy/product/pai-act.service"),
     ),
+    // The lamps on one network: the parts take what it says (`lamps/heard`, `lamps/invited`) from this unit.
+    (
+        "pai-lamps",
+        include_str!("../../../deploy/product/pai-lamps.service"),
+    ),
     // The mind's web look-ups: it takes `search/ask` answers from this unit alone.
     (
         "pai-search",

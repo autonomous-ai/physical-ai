@@ -275,6 +275,32 @@ pub fn act(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
+/// The real pai-lamps' program name: the lamps on one network talking (`docs/lamps.md`).
+pub const LAMPS_PROGRAM: &str = "pai-lamps";
+
+/// The real pai-lamps on the lamp's bus, as its unit starts it (`--bus-root`), when its binary is in `bin` and `to`
+/// (`LAMPS_TO`, which pai-lamps reads itself) says whom this virtual lamp talks to. With none it is not started: its
+/// own default is the whole network, and a virtual lamp must not speak to a room's real lamps unasked.
+pub fn lamps(bin: &Path, bus_root: &Path, to: Option<&str>) -> Result<Part, String> {
+    let program = bin.join(LAMPS_PROGRAM);
+    if !program.is_file() {
+        return Err(format!(
+            "no {LAMPS_PROGRAM} beside pai-sim: this lamp talks to no other lamp"
+        ));
+    }
+    if to.is_none_or(|to| to.trim().is_empty()) {
+        return Err(format!(
+            "{LAMPS_PROGRAM} not started: set LAMPS_TO to the lamps this virtual lamp talks to"
+        ));
+    }
+    Ok(Part {
+        name: LAMPS_PROGRAM,
+        program,
+        args: words(&["--bus-root", &bus_root.display().to_string()]),
+        env: &[],
+    })
+}
+
 /// One program to start: what it is called, its arguments and its switches.
 #[derive(Debug)]
 pub struct Part {
@@ -392,6 +418,19 @@ pub fn actions_environment(bin: &Path, dir: &Path) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_lamps_program_starts_only_when_told_whom_to_talk_to() {
+        let bin = std::env::temp_dir().join(format!("pai-sim-lamps-{}", std::process::id()));
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join(super::LAMPS_PROGRAM), "").unwrap();
+        let bus = std::path::Path::new("/tmp/bus");
+        assert!(super::lamps(&bin, bus, Some("127.0.0.1:17802")).is_ok());
+        for to in [None, Some(""), Some("  ")] {
+            let line = super::lamps(&bin, bus, to).unwrap_err();
+            assert!(line.contains("set LAMPS_TO"), "{line}");
+        }
+        std::fs::remove_dir_all(&bin).unwrap();
+    }
     use super::*;
 
     fn folder(name: &str) -> PathBuf {
