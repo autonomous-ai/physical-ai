@@ -2,7 +2,7 @@
 # servo-bench-loop.sh ID — on the lamp, as root, as the unit servo-bench-loop: servo-bench.sh blocks of 25 min, one after
 # another, without the processor load, until the file "stop" is there (bench/servo-bench.sh ID IP stop). The lamp's body and
 # updates stay off for the whole loop and after it, until the next boot: hands may be on the arm once it is let go (24 Dec:
-# lifting the hold at the end made the body start four times under a hand). After each block its log is summed up (blocks.csv), then packed.
+# lifting the hold at the end made the body try to start three times under a hand). After each block its log is summed up (blocks.csv), then packed.
 # A servo at its heat limit: the arm lies let go until all five are under COOL_C, then the loop goes on; three in a row end it.
 # Anything else that stops a block (a strain, a swing held up, a servo that does not answer) ends the loop: a person looks first.
 ID=$1; H=${BENCH_HOME:-/home/orangepi}; R=${BENCH_DIR:-/var/lib/lamp-test/servo-bench}; U=${BENCH_UNITS:-/etc/systemd/system}; RUN=${BENCH_RUN:-/run}
