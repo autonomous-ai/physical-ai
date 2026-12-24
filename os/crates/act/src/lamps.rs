@@ -420,4 +420,46 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    /// A plan said agreed just before a stop and read after it, as when
+    /// `pai-lamps`' "off" hasn't come: its move never takes the head, and ends
+    /// as held.
+    #[test]
+    fn a_plan_read_after_a_stop_it_was_asked_before_never_starts() {
+        let (root, bus, mut act, _lamps) = unanswered("lamps-late");
+        let mut asks = bus
+            .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "test")
+            .unwrap();
+        let mut plans = bus
+            .publisher_declared(LampsPlan::TOPIC, &LampsPlan::declaration(), "test")
+            .unwrap();
+        let mut ends = bus
+            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
+            .unwrap();
+        let now = pai_ipc::monotonic_us();
+        act.together.sent(invite("a1", now));
+        let stop = GateStop {
+            id: "touch-1".into(),
+            by: StopBy::Touch,
+            at_us: now + 1,
+            said_us: Some(now + 1),
+        };
+        asks.publish_json(now, &stop.asks()).unwrap();
+        act.poll(now + 2);
+        plans.publish_json(now, &plan("agreed", now + 3)).unwrap();
+        act.poll(now + 4);
+        assert!(!act.turns.has("5f2a-move"));
+        let mut told = Vec::new();
+        while let Ok(Some(message)) = ends.recv(Duration::ZERO) {
+            let end: RobotOutcome = message.parse().unwrap();
+            told.push((end.ask, end.outcome, end.why));
+        }
+        let held = (
+            "5f2a-move".to_owned(),
+            Went::Dropped,
+            Some("held".to_owned()),
+        );
+        assert!(told.contains(&held), "{told:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
