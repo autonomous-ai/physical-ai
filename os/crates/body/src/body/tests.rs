@@ -5076,6 +5076,9 @@ fn expression_stream(
 /// and whether an app holds the body.
 type Breathing = (Mood, Option<crate::breath::Asked>, bool);
 
+/// What was seen at each step, and when.
+type At<T> = Vec<(Duration, T)>;
+
 /// The shoulder's goal at each step of a lamp left at rest for `seconds`,
 /// found standing (`found_up`) or folded, asked to stand at `share`.
 fn breathing_run(
@@ -5096,7 +5099,7 @@ fn shifting_run(
     found_up: bool,
     share: Option<f32>,
     shift: Option<u64>,
-) -> (BodyReport, Vec<(Duration, u16)>, Vec<(Duration, bool)>) {
+) -> (BodyReport, At<u16>, At<bool>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
