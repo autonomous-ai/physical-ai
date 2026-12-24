@@ -5685,6 +5685,40 @@ async fn a_cut_with_no_words_is_the_models_to_answer() {
     assert_eq!(model.asked().len(), 3, "neither asks the model");
 }
 
+/// A model that fails, or is past its limit, when only a sound asked it: the answer ends as one with
+/// no words, so the voice tells nobody that it failed. One that fails a person's words still does.
+#[tokio::test]
+async fn a_model_that_fails_a_sound_with_no_words_tells_nobody() {
+    for (end, why) in [
+        (End::Failed, quiet::MODEL_FAILED),
+        (End::UsageLimit(1), quiet::USAGE_LIMIT),
+    ] {
+        let mind = Mind::new(
+            Scripted::new(vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&[]).ending(end),
+                Turn::says(&[]).ending(end),
+            ]),
+            Arc::new(Called::default()),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let sound = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+            }),
+            ..line("l-2", "")
+        };
+        let (heard, out) = hear_how(&mind, sound).await;
+        assert_eq!(heard.ended, quiet::NO_WORDS);
+        assert!(!heard.decision.said && out.is_empty(), "{out:?}");
+        let (heard, _) = hear_how(&mind, line("l-3", "go on")).await;
+        assert_eq!(heard.ended, why);
+    }
+}
+
 /// Once the lamp has gone on after a sound with no words, the cut is over: the next line isn't told
 /// that the rest wasn't heard. After a quiet it wasn't, so that line is.
 #[tokio::test]
