@@ -1246,6 +1246,25 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
         &["line", "words", "called", "start_us"],
     );
     assert_eq!(after.check(), Ok(()));
+    // The lines called before it and never asked (contract 0.117).
+    assert_eq!(after.earlier, []);
+    let beside: MindHearRequest = contract(
+        json!({"line": "line-6", "words": "and tomorrow?", "who": 1,
+               "called": {"open": true, "why": "window"}, "start_us": 9,
+               "earlier": [{"line": "line-5", "words": "what's the weather?", "who": 0,
+                            "called": {"open": true, "why": "name"}, "start_us": 3}]}),
+        &["line", "words", "called", "start_us"],
+    );
+    assert_eq!(beside.check(), Ok(()));
+    for spoil in [
+        |line: &mut pai_msgs::EarlierLine| line.line = "line-6".into(),
+        |line: &mut pai_msgs::EarlierLine| line.words = " ".into(),
+        |line: &mut pai_msgs::EarlierLine| line.start_us = 0,
+    ] {
+        let mut bad = beside.clone();
+        spoil(&mut bad.earlier[0]);
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
     // No words, of a sound that cut an answer (contract 0.110).
     let wordless = MindHearRequest {
         words: String::new(),

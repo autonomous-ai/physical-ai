@@ -108,3 +108,74 @@ async fn words_on_the_way_are_told_and_not_judged_here() {
         );
     }
 }
+
+/// hear-m2's 10:19:58 (#12464, 24 Dec): a request's words came back after a
+/// newer sound had begun, and nothing was asked. Settled as called, it is asked
+/// in the newer line's turn, once: alone when that one had no words or was not
+/// called, beside it when it was. Not called, or let go by a stop, it is
+/// not asked.
+#[tokio::test(start_paused = true)]
+async fn a_called_line_overtaken_by_a_newer_one_is_still_asked() {
+    let window = Some(CalledWhy::Window);
+    let story = "Tell me a story.";
+    for (at, (first, newer, second, asks)) in [
+        (window, "", (None, None), Some(story)),
+        (window, "Dinner is ready.", (None, None), Some(story)),
+        (window, "A long one.", (window, None), Some("A long one.")),
+        (window, "Stop.", (window, Some(CallKind::Stop)), None),
+        (None, "", (None, None), None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let _thread = thread_held();
+        let base = 9_341 + 10 * at as u64;
+        let script = Arc::new(Script {
+            agent_route: true,
+            finish_after: Some(Duration::from_millis(800)),
+            heard: Mutex::new([Ok(story.to_owned()), Ok(newer.to_owned())].into()),
+            chats: Mutex::new([vec![text("Once."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let (told, judge) = (settled.clone(), settled.clone());
+        let mut engine = engine
+            .telling_every_line(Arc::new(move |request, _| {
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                let (why, kind) = if request == base {
+                    (first, None)
+                } else {
+                    second
+                };
+                told.take(verdict(&line, why, kind));
+            }))
+            .heeding(Arc::new(move |request, _, _, _, _| {
+                let said = judge.now(request).expect("judged only once settled");
+                match crate::settled::answered(&said) {
+                    crate::attention::Verdict::Play(_) => None,
+                    crate::attention::Verdict::Hold(why) => Some(why),
+                }
+            }))
+            .settling(settled);
+        engine.submit(start(base));
+        engine.submit(audio(base, 1));
+        engine.submit(end(base));
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        engine.submit(start(base + 1));
+        engine.submit(audio(base + 1, 1));
+        engine.submit(end(base + 1));
+        turn_within(&mut engine, Duration::from_secs(5)).await;
+        let asked = script.asked.lock().unwrap();
+        let expected: Vec<_> = asks
+            .iter()
+            .map(|words| vec![Message::user((*words).to_owned())])
+            .collect();
+        assert_eq!(*asked, expected, "{newer:?}");
+        let beside = engine.shared.overtaken.beside(base + 1);
+        let beside: Vec<_> = beside.iter().map(|line| line.words.as_str()).collect();
+        let both = asks == Some(newer);
+        assert_eq!(beside, if both { vec![story] } else { vec![] }, "{newer:?}");
+    }
+}

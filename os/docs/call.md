@@ -118,6 +118,11 @@ no line, and waits for nothing. While `pai-call` is not running nobody else
 judges: the turn waits, and the voice says every line not settled yet again as
 soon as a new `pai-call` is on `diagnostics`. A mute or the slide drops them.
 
+A line whose words or verdict come after a newer one has begun is still asked if
+it was called, once, in the newer line's turn (`second_provider/overtaken.rs`):
+beside it as a line of its own (`mind/hear`'s `earlier`), or alone when that one
+isn't called or had none. The newer turn waits for the older line. A stop, a pause or a mute lets the older one go.
+
 The voice also keeps its own stop by words until this one is shown on a lamp.
 
 ## Stop and pause

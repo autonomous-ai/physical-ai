@@ -1070,6 +1070,7 @@ pub fn play_with(
                             called: line.called,
                             start_us: line.start_us,
                             cut: None,
+                            earlier: Vec::new(),
                         };
                         match ask_mind(client, &request) {
                             Ok(true) => {

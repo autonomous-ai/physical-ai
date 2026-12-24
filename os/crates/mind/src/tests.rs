@@ -435,6 +435,7 @@ fn only_a_computers_line_is_a_note() {
             },
             start_us: 1,
             cut: None,
+            earlier: Vec::new(),
         };
         assert_eq!(Line::from(asked).is_note(), note, "{why:?}");
     }

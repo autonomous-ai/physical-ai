@@ -5925,7 +5925,8 @@ after a take-over, but now for every turn:
     (lamp-74ff's switches), `with_hey_only_words_call_the_lamp_only_after_a_greeting`.
   - **One simple rule, with `PAI_SIMPLE_CALL=on`** (on in the product).
     - **`pai-call` says which lines are answered** (`settled.rs`;
-      [call.md](call.md)): the turn waits for its line's settled verdict. The
+      [call.md](call.md)): the turn waits for its line's settled verdict. One
+      that comes after a newer line began is asked in that line's turn. The
       rule below is the voice's own copy, used only where there is no bus.
     - A detector wake at the start and an explicit “Hey Lamp” at the start of
       the transcript independently count as calls. A later mention, “Mom”,
