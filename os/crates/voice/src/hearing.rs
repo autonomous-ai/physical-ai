@@ -120,6 +120,11 @@ pub struct Hearing {
     barred: VecDeque<u64>,
     turns: Vec<HearingTurn>,
     lines: Vec<HearingLine>,
+    /// Which line each request's final one is, or that it has none, not yet
+    /// told ([`line_of`]).
+    finals: Vec<(u64, Option<String>)>,
+    /// The microphones shut since this was last asked ([`Self::take_shut`]).
+    shut_since: bool,
 }
 
 impl Hearing {
@@ -144,6 +149,18 @@ impl Hearing {
             std::mem::take(&mut self.turns),
             std::mem::take(&mut self.lines),
         )
+    }
+
+    /// Each request whose final line is among those [`Self::take`] gives, and
+    /// that line; or none, for a request with no line to say.
+    fn take_finals(&mut self) -> Vec<(u64, Option<String>)> {
+        std::mem::take(&mut self.finals)
+    }
+
+    /// Whether the microphones shut since this was last asked, if only for a
+    /// moment.
+    fn take_shut(&mut self) -> bool {
+        std::mem::take(&mut self.shut_since)
     }
 
     /// The person's activity in the voice's listening turn (`voice/activity`).
@@ -196,6 +213,7 @@ impl Hearing {
     /// open, or is already said, are a line of their own: none is lost.
     pub fn words(&mut self, request: u64, text: &str, at_us: u64) {
         if self.shut || self.barred.contains(&request) {
+            self.finals.push((request, None));
             return;
         }
         if self
@@ -217,6 +235,7 @@ impl Hearing {
                 });
             }
         } else if text.trim().is_empty() {
+            self.finals.push((request, None));
             return;
         } else {
             let line = self.next_id();
@@ -258,6 +277,7 @@ impl Hearing {
     /// and what still comes of them is not told.
     pub fn shut(&mut self, shut: bool, at_us: u64) {
         if shut && !self.shut {
+            self.shut_since = true;
             // Those made and not yet told are told with no words either.
             for line in &mut self.lines {
                 line.words = None;
@@ -451,6 +471,8 @@ impl Hearing {
         while !words.is_char_boundary(most) {
             most -= 1;
         }
+        self.finals
+            .push((waiting.request, Some(waiting.line.clone())));
         self.push(HearingLine {
             line: waiting.line,
             r#final: true,
@@ -781,24 +803,77 @@ fn take_by_a_computer(request: u64) -> bool {
 /// Lines' words by their own number, until the thread takes them: the
 /// request, its words, and when they were told. Memory only.
 #[derive(Default)]
-pub struct Told(std::sync::Mutex<VecDeque<(u64, String, u64)>>);
+pub struct Told {
+    kept: std::sync::Mutex<VecDeque<(u64, String, u64)>>,
+    came: std::sync::Condvar,
+    /// The final lines said and not settled by `pai-call` yet, for a new one
+    /// ([`say_again`]). Memory only, and gone when the microphones shut.
+    unsettled: std::sync::Mutex<VecDeque<HearingLine>>,
+    /// A new `pai-call` runs, and hasn't heard them.
+    again: std::sync::atomic::AtomicBool,
+}
 
 impl Told {
     fn tell(&self, request: u64, text: &str) {
         let mut kept = self
-            .0
+            .kept
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         kept.push_back((request, text.to_owned(), pai_bus::monotonic_us()));
         while kept.len() > PLACED_MOST {
             kept.pop_front();
         }
+        self.came.notify_all();
+    }
+
+    fn unsettled(&self) -> std::sync::MutexGuard<'_, VecDeque<HearingLine>> {
+        self.unsettled
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// `line`, final, is said: kept until it is settled.
+    fn said(&self, line: &HearingLine) {
+        let mut unsettled = self.unsettled();
+        unsettled.push_back(line.clone());
+        while unsettled.len() > PLACED_MOST {
+            unsettled.pop_front();
+        }
+    }
+
+    fn settled(&self, line: &str) {
+        self.unsettled().retain(|said| said.line != line);
+    }
+
+    fn say_again(&self) {
+        self.again.store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    /// The lines to say again now, if a new `pai-call` asked for them.
+    fn to_say_again(&self) -> Vec<HearingLine> {
+        if self.again.swap(false, std::sync::atomic::Ordering::Acquire) {
+            self.unsettled().iter().cloned().collect()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Rests until words come, or for `most`: a line's words are said at
+    /// once, and nobody who waits to judge them waits for the next look.
+    fn rest(&self, most: std::time::Duration) {
+        let kept = self
+            .kept
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if kept.is_empty() {
+            let _ = self.came.wait_timeout(kept, most);
+        }
     }
 
     fn give(&self, hearing: &mut Hearing, microphones: &Microphones, at_us: u64) {
         let kept = std::mem::take(
             &mut *self
-                .0
+                .kept
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
@@ -809,12 +884,79 @@ impl Told {
     }
 }
 
-static TOLD: Told = Told(std::sync::Mutex::new(VecDeque::new()));
+static TOLD: Told = Told {
+    kept: std::sync::Mutex::new(VecDeque::new()),
+    came: std::sync::Condvar::new(),
+    unsettled: std::sync::Mutex::new(VecDeque::new()),
+    again: std::sync::atomic::AtomicBool::new(false),
+};
 
 /// `request`'s words, whole and only the person's, told by the voice's engine
 /// (`Engine::telling_every_line`) as they come back, or none once none will.
 pub fn words(request: u64, text: &str) {
+    // Requests count from 1 again after a mute: an older line under the same
+    // number is not this one's.
+    FINALS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .retain(|(of, _)| *of != request);
     TOLD.tell(request, text);
+}
+
+/// Which line each request's final one is, or that it has none, newest last.
+/// Memory only.
+static FINALS: std::sync::Mutex<VecDeque<(u64, Option<String>)>> =
+    std::sync::Mutex::new(VecDeque::new());
+/// Told as [`FINALS`] gains one.
+static FINALS_CAME: std::sync::LazyLock<tokio::sync::watch::Sender<()>> =
+    std::sync::LazyLock::new(|| tokio::sync::watch::Sender::new(()));
+
+/// `request`'s final line is `line`, or it has none.
+pub(crate) fn line_is(request: u64, line: Option<&str>) {
+    let mut kept = FINALS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.push_back((request, line.map(str::to_owned)));
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+    drop(kept);
+    FINALS_CAME.send_replace(());
+}
+
+/// Woken as a request's final line is said, or is known to be none.
+pub fn finals_came() -> tokio::sync::watch::Receiver<()> {
+    FINALS_CAME.subscribe()
+}
+
+/// The line `request`'s words were said as, once its final one is said: the
+/// id every program knows it by.
+pub fn line_of(request: u64) -> Option<String> {
+    final_of(request).flatten()
+}
+
+/// [`line_of`], and `Some(None)` for a request that has no line: a sound with
+/// no words that opened none, or one the microphones shut on.
+pub fn final_of(request: u64) -> Option<Option<String>> {
+    let kept = FINALS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.iter()
+        .rev()
+        .find(|(of, _)| *of == request)
+        .map(|(_, line)| line.clone())
+}
+
+/// `pai-call` settled `line`.
+pub fn line_settled(line: &str) {
+    TOLD.settled(line);
+}
+
+/// A new `pai-call` runs: the lines nobody has settled are said again, as
+/// they were (contract 0.114: while it is gone nobody else judges, and no
+/// line is lost). `start_us` tells how old each is.
+pub fn say_again() {
+    TOLD.say_again();
 }
 
 /// Whether the microphones may be heard now, from the voice's own two
@@ -1115,11 +1257,25 @@ pub fn run(
         for (at_us, said) in stt_uses.take() {
             let _ = stt.publish_json(at_us, &said);
         }
-        for line in said_lines {
-            keep_placed(&line);
+        for (request, line) in hearing.take_finals() {
+            line_is(request, line.as_deref());
+        }
+        // Nothing said before the microphones shut is said after it.
+        if hearing.take_shut() {
+            told.unsettled().clear();
+        }
+        for line in told.to_say_again() {
             let _ = lines.publish_json(now, &line);
         }
-        std::thread::sleep(LOOK_EVERY);
+        for line in said_lines {
+            keep_placed(&line);
+            // Kept before it is said: its verdict may be back at once.
+            if line.r#final {
+                told.said(&line);
+            }
+            let _ = lines.publish_json(now, &line);
+        }
+        told.rest(LOOK_EVERY);
     }
     Ok(())
 }

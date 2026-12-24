@@ -2085,6 +2085,8 @@ struct Shared {
     words_back: Option<WordsBack>,
     /// Told every line's words ([`Engine::telling_every_line`]).
     every_line: Option<EveryLine>,
+    /// What each line was, as `pai-call` settled it ([`Engine::settling`]).
+    settled: Option<Arc<crate::settled::Settled>>,
     asked: Option<Asked>,
     /// `PAI_SHORT_REPLIES_CARRY` (#8772): whether a conversation is going on
     /// for a checked sound ([`Engine::carrying_short_sounds_in_conversation`]).
@@ -5410,6 +5412,7 @@ impl Engine {
                 voiced: Mutex::new(None),
                 words_back: None,
                 every_line: None,
+                settled: None,
                 asked: None,
                 sound_carries: None,
                 simple_call: false,
@@ -7820,6 +7823,16 @@ impl Engine {
     pub fn telling_every_line(mut self, every: EveryLine) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.every_line = Some(every);
+        }
+        self
+    }
+
+    /// Each spoken line is what `pai-call` says it was, and its turn waits
+    /// for that (contract 0.114, [`crate::settled::Settled`]). Before any
+    /// turn only.
+    pub fn settling(mut self, settled: Arc<crate::settled::Settled>) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.settled = Some(settled);
         }
         self
     }
@@ -13270,13 +13283,33 @@ async fn spoken(
         && shared.care.as_ref().is_some_and(|care| {
             crate::care_line::said_harm(&text) && !care.own_line_heard(&text, Instant::now())
         });
+    // What the line was is `pai-call`'s to say, from the words told above
+    // (contract 0.114): the turn waits for it, and nothing here judges.
+    let judged = match &shared.settled {
+        Some(settled) if !echoed => settled.of(request).await,
+        _ => None,
+    };
+    let settles = shared.settled.is_some();
+    let kind = judged.as_ref().and_then(|verdict| verdict.kind);
+    let stop_judged = kind == Some(pai_msgs::CallKind::Stop);
+    // A stop or a pause: what it cut short is let go, not said in its place.
+    let asked_quiet = |words: &str| {
+        if settles {
+            stop_judged || kind == Some(pai_msgs::CallKind::Pause)
+        } else {
+            says_stop(words)
+        }
+    };
     // The rule judges this very line (`carried_past_silent_undone`).
     let heed_ran = shared.heed.is_some() && !echoed && !empty && !held && !care_caught;
     // `PAI_NAME_WORDS`: a line only the second read of its wake segment
     // decides waits for one that is out, at most `name_rule::SEGMENT_WAIT`
     // from when it was sent. Sure by its score, or its own words opening
     // with the call or with "OK Lamp", it waits for nothing.
-    if heed_ran && let Some(rule) = &shared.name_rule {
+    if heed_ran
+        && !settles
+        && let Some(rule) = &shared.name_rule
+    {
         let own = said.lock().map_or(0, |said| said.0);
         let began = match &name_of {
             Some(name) if name.said_from != 0 && own != 0 => own.min(name.said_from),
@@ -13533,17 +13566,27 @@ async fn spoken(
             .is_ok_and(|said| crate::spoken_stop::could_be_echo(&text, &said.1))
     };
     let caller_hold = matches!(heeded, Some(SIMPLE_HELD));
-    let quiet_run_stop = !marks.over_the_lamps_voice
+    let run_stopped = if settles {
+        (stop_judged && !marks.over_the_lamps_voice)
+            .then(|| crate::made_run::run_stopped(Instant::now()))
+            .flatten()
+    } else if !marks.over_the_lamps_voice
         && !echoed
         && !went_on
         && !empty
-        && (!just_after || (caller_hold && crate::wait_words::only_a_stop(&text) && !could_be_echo()))
-        && crate::made_run::quiet_stop_taken(
+        && (!just_after
+            || (caller_hold && crate::wait_words::only_a_stop(&text) && !could_be_echo()))
+    {
+        crate::made_run::quiet_stop_taken(
             &text,
             name_of.is_some() || heard_at.is_some() || name_at_start(&text),
             heed_ran && heeded.is_none(),
             Instant::now(),
         )
+    } else {
+        None
+    };
+    let quiet_run_stop = run_stopped
         .inspect(|skill| {
             eprintln!(
                 "pai-voice second: request {request}: a stop said to the lamp while it is quiet, the run of {skill} under way: it ends the run (#8475)"
@@ -13560,7 +13603,9 @@ async fn spoken(
         && caller_hold
         && crate::wait_words::only_a_stop(&text)
         && !crate::pause_in::just_judged(pai_bus::monotonic_us());
-    if (shared.spoken_stop_ends
+    if stop_judged
+        || (!settles
+        && shared.spoken_stop_ends
         && !echoed
         && !held
         && !went_on
@@ -13698,7 +13743,7 @@ async fn spoken(
         // A stop or "never mind" withdraws them: never asked again, in its
         // place or joined to it.
         .filter(|carried| {
-            let stop = says_stop(&text);
+            let stop = asked_quiet(&text);
             if stop {
                 eprintln!(
                     "pai-voice second: request {}'s words, cut short, are let go: request {request} says stop or never mind",
@@ -13817,9 +13862,9 @@ async fn spoken(
         // lamp, 22 Dec 02:06: request 611's answer dropped by request 612,
         // its words on the way thrown away, and the journal said nothing).
         let says_kept = if empty {
-            heeded.is_none() && on_the_way.is_none()
+            heeded.is_none() && on_the_way.is_none() && !asked_quiet("")
         } else {
-            !says_stop(&text)
+            !asked_quiet(&text)
         };
         if says_kept {
             // A sound with no words that cut the agent's answer in its middle
@@ -13872,6 +13917,7 @@ async fn spoken(
                 && heeded.is_none()
                 && on_the_way.is_none()
                 && line_words.is_none()
+                && !asked_quiet("")
                 && let (Some(cut), Some(rest)) = (marks.cut_of, marks.rest_of_cut.clone())
             {
                 say_rest_in_place(&shared, request, cut, rest).await;

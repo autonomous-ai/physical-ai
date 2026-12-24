@@ -719,6 +719,8 @@ fn words_with_no_open_line_are_a_line_of_their_own() {
     hearing.words(45, " ", 2 * S);
     hearing.tick(9 * S);
     assert!(finals(&mut hearing).is_empty());
+    // And its turn is told there is none, so it waits for no verdict.
+    assert_eq!(hearing.take_finals().last(), Some(&(45, None)));
 }
 
 /// Shut in the middle of a line, or before its words are in:
@@ -1045,6 +1047,74 @@ fn the_voices_thread_says_every_line_and_none_while_muted() {
     }
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(words, ["pass the salt", "good night"]);
+}
+
+/// A line `pai-call` has not settled is said again to a new `pai-call`, the
+/// same line with its words; one it settled is not, and none from before the
+/// microphones shut.
+#[test]
+fn a_line_nobody_settled_is_said_again_to_a_new_pai_call() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    use std::time::{Duration, Instant};
+    let root = std::path::PathBuf::from(format!("/tmp/vha-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut lines = bus.subscribe(HearingLine::TOPIC, "test_line").unwrap();
+    let mut mutes = bus
+        .publisher_declared(
+            pai_msgs::VoiceMute::TOPIC,
+            &pai_msgs::VoiceMute::declaration(),
+            "voice",
+        )
+        .unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let told = Arc::new(Told::default());
+    let thread = {
+        let (bus, stop, told) = (bus.clone(), stop.clone(), told.clone());
+        std::thread::spawn(move || super::run(&bus, false, &told, &SttUses::default(), &stop))
+    };
+    let up_by = Instant::now() + Duration::from_secs(5);
+    while bus.subscribers(RoomSound::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "the thread never listened");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut finals = || {
+        std::thread::sleep(Duration::from_millis(200));
+        let mut finals = Vec::new();
+        while let Some(message) = lines.recv(Duration::ZERO).unwrap() {
+            let line = message.parse::<HearingLine>().unwrap();
+            if line.r#final {
+                finals.push((line.line, line.words));
+            }
+        }
+        finals
+    };
+    told.tell(9_401, "what time is it?");
+    told.tell(9_402, "and tomorrow?");
+    let said = finals();
+    assert_eq!(said.len(), 2, "{said:?}");
+    told.settled(&said[0].0);
+    told.say_again();
+    assert_eq!(finals(), said[1..]);
+    for muted in [true, false] {
+        let mute = pai_msgs::VoiceMute {
+            muted,
+            reason: None,
+            muted_by: None,
+            control: false,
+            hears_name: false,
+        };
+        mutes.publish_json(pai_bus::monotonic_us(), &mute).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    told.say_again();
+    assert_eq!(finals(), []);
+    stop.store(true, Ordering::Relaxed);
+    thread.join().unwrap().unwrap();
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// The lamp's name in a line, on a lamp with a privacy slide: `name/heard`

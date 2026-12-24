@@ -56,6 +56,7 @@ mod remove_words;
 mod round_one_forced;
 mod schedule_change;
 mod sent_write;
+mod settled_verdicts;
 mod setup_input;
 mod short_done;
 mod short_sound_name;
