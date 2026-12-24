@@ -88,7 +88,7 @@ together):
 | 1 | memory, actions, controls | The voice reads what is kept before its first session and calls the actions for its functions. It starts after Controls, so at a shutdown it stops before Controls (#3697) |
 | 2 | voice | The lamp's reason to be: listening as early as it can. The ring is the voice's own, so "the light" comes with it |
 | 3 | body, name, policy | The body's mood comes from the voice; name and policy read and write the voice's topics |
-| 4 | seen, then eyes and Expression | `pai-seen` (#6543) starts before the eyes: the opt-in it says on `seen/opt_in`, which the eyes count visits by, is there as they start (seen.md, "The opt-in on the bus"). The eyes send each look to the body's gaze socket; Expression's requests go to the body and the ring's owner |
+| 4 | seen, then eyes and Expression | `pai-seen` (#6543) starts before the eyes: the opt-in it says on `seen/opt_in`, which the eyes count visits by, is there as they start (seen.md, "The opt-in on the bus"). The eyes say each look's faces on the bus, and send the body nothing; Expression's requests go to the body and the ring's owner |
 
 Health is ordered against none of them: it starts and stops with the
 target, at no fixed point in either order.
@@ -100,11 +100,10 @@ memory, actions and controls.
 
 What is known and what is not:
 
-- **Body before eyes**: checked in the code. `pai-eyes` sends each look as
-  a datagram to `--body-socket` and ignores a failure to send
-  (`crates/eyes/src/main.rs`), so eyes without a body work and their looks
-  are dropped. With the body `Type=notify`, the eyes start once the body is
-  ready, and its gaze socket is there for the first look.
+- **Body before eyes**: checked in the code. `pai-eyes` sends the body
+  nothing (`pai-attention` aims the head, on `body/gaze_command`), so eyes
+  without a body work. They read its joints (`body/joint_states`), and go on
+  without them.
 - **Voice before body**: as on lamp-4ace since 2026-10-13. Nothing needs it:
   the voice sends moods without waiting. It is chosen so that the lamp can
   talk before it can move, and a slow body start does not delay listening.
@@ -247,7 +246,7 @@ still speaking after an end sent early goes on with the same request.
 `voice/state` then says resting as for any finished turn, which is what
 `stop lamp` waits for. A change is a line in the journal and `keeper_pause`
 in the session record. Expression, paused, publishes nothing on
-`expression/body` or `expression/light`; what it sent runs out with its
+`expression/body`; what it sent runs out with its
 200 ms lease, and the next request after resume is the planner's own.
 With nothing said on `robot/pause` both do exactly what they did before.
 

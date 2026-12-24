@@ -5571,6 +5571,12 @@ fn stop_in_flight(mut body: Value) -> Value {
     body
 }
 
+/// The requests that are acts (Brain v3: each ends with one
+/// `robot/outcome`): starting work, confirming it, cancelling and stopping a
+/// task. The outcome is the ask's own: a `work` that was taken is `did`;
+/// how the task itself goes is its news on `tasks/status`.
+pub const TASK_ACTS: [&str; 4] = ["work", "confirm", "cancel", "stop"];
+
 fn serve_client(
     mut stream: UnixStream,
     accepted: Instant,
@@ -5585,10 +5591,14 @@ fn serve_client(
     }
     // The reply's write bound: past a `stop`'s longer wait too.
     let mut write_by = accepted + CLIENT_DEADLINE;
+    let mut act = None;
     let reply = match read_line(&mut stream, MAX_LINE_BYTES, accepted + READ_DEADLINE) {
         Ok(line) => match Request::parse(&line) {
             Ok(request) => {
                 call.operation(request.name());
+                if TASK_ACTS.contains(&request.name()) {
+                    act = Some(pai_ipc::robot_outcome::begin(request.name(), None, None));
+                }
                 // A person's stop may wait 32 s for its engine: its reply
                 // is awaited on a thread of its own, so this worker serves
                 // the next client at once (the Reviewer-lead's P2 on #8996).
@@ -5613,14 +5623,26 @@ fn serve_client(
                             if let Some(slot) = slot {
                                 // A thread that cannot start drops the
                                 // stream: the client reads no answer, which
-                                // it takes as a stop not confirmed.
-                                let _ = thread::Builder::new()
+                                // it takes as a stop not confirmed. The
+                                // stop is with the owner already, so its
+                                // act still ends, `failed` as `uncertain`
+                                // ([`stop_unanswered`]).
+                                let parked = Arc::new(Mutex::new(Some((call, act))));
+                                let theirs = Arc::clone(&parked);
+                                let spawned = thread::Builder::new()
                                     .name("tasks-stop-reply".into())
                                     .spawn(move || {
                                         let reply = awaited(&rx, deadline);
-                                        write_reply(&mut stream, &reply, write_by, call);
+                                        if let Some((call, act)) = take_parked(&theirs) {
+                                            write_reply(&mut stream, &reply, write_by, call, act);
+                                        }
                                         drop(slot);
                                     });
+                                if spawned.is_err()
+                                    && let Some((call, act)) = take_parked(&parked)
+                                {
+                                    stop_unanswered(call, act);
+                                }
                                 return;
                             }
                             awaited(&rx, deadline)
@@ -5649,7 +5671,30 @@ fn serve_client(
             "A complete request did not arrive within 300 ms.",
         ),
     };
-    write_reply(&mut stream, &reply, write_by, call);
+    write_reply(&mut stream, &reply, write_by, call, act);
+}
+
+/// A stop's call and act, parked for the thread that answers it.
+type Parked = Arc<Mutex<Option<(Call, Option<pai_ipc::robot_outcome::Act>)>>>;
+
+/// The parked call and act, taken once: by the stop's thread, or, when that
+/// thread could not start, by [`stop_unanswered`].
+fn take_parked(parked: &Parked) -> Option<(Call, Option<pai_ipc::robot_outcome::Act>)> {
+    parked
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+}
+
+/// A stop the owner took whose answer no thread could wait for: its
+/// receipt and its `robot/outcome` end `failed`, `uncertain`, as a stop
+/// whose answer did not come in time does (Brain v3: every act ends with one
+/// outcome).
+fn stop_unanswered(call: Call, act: Option<pai_ipc::robot_outcome::Act>) {
+    if let Some(act) = act {
+        act.end(pai_msgs::Went::Failed, Some("uncertain"), None);
+    }
+    call.finish(ActionOutcome::Failed, Some(ActionReason::Uncertain));
 }
 
 /// The owner's answer on `rx`, waited for until `deadline`.
@@ -5665,8 +5710,15 @@ fn awaited(rx: &mpsc::Receiver<Result<Value, EngineError>>, deadline: Instant) -
 }
 
 /// Writes `reply` on `stream` as one bounded line, by `write_by`, and
-/// finishes `call` with its outcome.
-fn write_reply(stream: &mut UnixStream, reply: &Value, write_by: Instant, call: Call) {
+/// finishes `call` with its outcome, and `act`, if the request was one,
+/// with its `robot/outcome`.
+fn write_reply(
+    stream: &mut UnixStream,
+    reply: &Value,
+    write_by: Instant,
+    call: Call,
+    act: Option<pai_ipc::robot_outcome::Act>,
+) {
     let (mut outcome, mut reason) = action_result(reply);
     if let Ok(mut bytes) = serde_json::to_vec(reply) {
         if bytes.len() > MAX_REPLY_BYTES {
@@ -5682,6 +5734,17 @@ fn write_reply(stream: &mut UnixStream, reply: &Value, write_by: Instant, call: 
     } else {
         outcome = ActionOutcome::Failed;
         reason = Some(ActionReason::Internal);
+    }
+    if let Some(act) = act {
+        let went = match outcome {
+            ActionOutcome::Done => pai_msgs::Went::Did,
+            ActionOutcome::Refused => pai_msgs::Went::Dropped,
+            ActionOutcome::Failed => pai_msgs::Went::Failed,
+        };
+        let why = reason
+            .and_then(|reason| serde_json::to_value(reason).ok())
+            .and_then(|value| value.as_str().map(str::to_owned));
+        act.end(went, why.as_deref(), None);
     }
     call.finish(outcome, reason);
 }
@@ -6461,8 +6524,18 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None => None,
     };
     let bus = Bus::new(&config.bus_root)?;
+    // Brain v3: each act asked of the tasks ends with this actor's own
+    // robot/outcome (`serve_client`, `TASK_ACTS`).
+    if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Tasks, "tasks") {
+        eprintln!("tasks: robot/outcome is not said: {error}");
+    }
     // The brain's hops mirrored on the bus (#10724 step 3), off every
     // turn's path: a failure here leaves them off, never the part.
+    // The night's tidy: the owner's routines found in their pages once a day, when nobody
+    // is around (`night_routines`). A failure here leaves it off, never the part.
+    if let Err(error) = crate::night_routines::start(&bus, &config.dir) {
+        eprintln!("[pai-tasks] the night's tidy is off: {error}");
+    }
     if let Err(error) = crate::brain_bus::start(&bus, &config.dir) {
         eprintln!("tasks: brain mirrors off: {error}");
     }
@@ -9777,6 +9850,8 @@ mod tests {
                     session: None,
                     no_news: false,
                     engine: None,
+                    cause: None,
+                    claim: None,
                 },
                 &clock(0),
                 false,
@@ -9788,6 +9863,8 @@ mod tests {
             id,
             prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
             session_id: engine.session_id().into(),
+            cause: None,
+            claim: None,
         };
         engine.handle(&confirm, &clock(0), true).unwrap();
         let job = engine.begin_launch(&clock(0)).unwrap().unwrap();
@@ -9880,6 +9957,8 @@ mod tests {
                         session: None,
                         no_news,
                         engine: None,
+                        cause: None,
+                        claim: None,
                     },
                     &clock(at),
                     false,
@@ -9891,6 +9970,8 @@ mod tests {
                 id,
                 prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
                 session_id: engine.session_id().into(),
+                cause: None,
+                claim: None,
             };
             engine.handle(&confirm, &clock(at), true).unwrap();
             id
@@ -10474,6 +10555,8 @@ mod tests {
                         session: None,
                         no_news: false,
                         engine: None,
+                        cause: None,
+                        claim: None,
                     },
                     &boot(0),
                     false,
@@ -10485,6 +10568,8 @@ mod tests {
                 id,
                 prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
                 session_id: engine.session_id().into(),
+                cause: None,
+                claim: None,
             };
             engine.handle(&confirm, &boot(0), true).unwrap();
             ids.push(id);

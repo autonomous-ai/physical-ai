@@ -20,6 +20,11 @@ pub const ASKED: [(f32, f32); 4] = [(1.0, 1.0), (0.75, 1.2), (1.2, 0.85), (0.85,
 /// nor so small the joint does not wake.
 pub const SHIFTS: [(f32, f32); 4] = [(1.0, 1.0), (0.85, 1.25), (1.0, 0.7), (0.85, 0.85)];
 
+/// The same for the glance a call with nobody in view plays
+/// ([`clips::CALLED`]): a little larger or smaller, quicker or slower, so a
+/// lamp called again does not look round the same way it did the last time.
+pub const CALLS: [(f32, f32); 4] = [(1.0, 1.0), (0.85, 1.15), (1.15, 0.9), (0.9, 0.85)];
+
 /// The clips that never grow: played 1.2 times as large, they would pass
 /// V1's anti-tip rule on a deployed lamp's standing pose at some energy level
 /// (`cog`, `every_built_in_clip_at_every_level_passes_v1s_rule`).
@@ -43,8 +48,13 @@ pub fn as_recorded(name: &str, from_a_skill: bool) -> bool {
             .any(|(dance, _)| *dance == name)
 }
 
-/// Made once each and kept: by the clip's frames and step, and the variant.
-static MADE: Mutex<BTreeMap<(usize, u16, usize), &'static Clip>> = Mutex::new(BTreeMap::new());
+/// What a made clip is kept by: the clip's frames and step, and the size and
+/// pace it is played at. Never the variant's number: a shift at rest asked for
+/// by its name has other sizes under the same numbers ([`ASKED`], [`SHIFTS`]).
+type Key = (usize, u16, u32, u32);
+
+/// Made once each and kept.
+static MADE: Mutex<BTreeMap<Key, &'static Clip>> = Mutex::new(BTreeMap::new());
 
 /// `clip` as `(size, pace)` of `table[variant]` plays it.
 pub fn made(clip: &'static Clip, table: &[(f32, f32); 4], variant: usize) -> &'static Clip {
@@ -57,7 +67,12 @@ pub fn made(clip: &'static Clip, table: &[(f32, f32); 4], variant: usize) -> &'s
     } else {
         size
     };
-    let key = (clip.frames.as_ptr() as usize, clip.step_ms, variant);
+    let key = (
+        clip.frames.as_ptr() as usize,
+        clip.step_ms,
+        size.to_bits(),
+        pace.to_bits(),
+    );
     MADE.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .entry(key)
@@ -102,6 +117,14 @@ impl Varier {
         (made(clip, &SHIFTS, variant), variant)
     }
 
+    /// The call's glance as it plays this time, and its variant: as
+    /// recorded the first time, then never the variant it played last.
+    pub fn called(&mut self) -> (&'static Clip, usize) {
+        let variant = self.draw(clips::CALLED.name);
+        eprintln!("pai-body: {} plays variant {variant}", clips::CALLED.name);
+        (made(&clips::CALLED, &CALLS, variant), variant)
+    }
+
     /// A move asked for, `played` being how the energy level plays `clip`.
     /// Only a built-in clip varies.
     pub fn asked(&mut self, clip: &Clip, played: &'static Clip) -> (&'static Clip, usize) {
@@ -122,6 +145,24 @@ impl Varier {
 mod tests {
     use super::*;
 
+    /// v1's moves played only by name (`clips::V1_ONLY`, piece Q) play as the
+    /// energy level plays them, never a variant: `cog`'s variant test holds
+    /// `clips::ALL`'s alone, and these need none.
+    #[test]
+    fn v1_only_moves_are_never_varied() {
+        let mut varier = Varier::new(7);
+        for clip in clips::V1_ONLY {
+            for level in 1..=5 {
+                let played = crate::energy::livelier(clip, level);
+                for _ in 0..4 {
+                    let (asked, variant) = varier.asked(clip, played);
+                    assert!(std::ptr::eq(asked, played), "{} {level}", clip.name);
+                    assert_eq!(variant, 0);
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_move_is_first_as_recorded_and_never_twice_the_same_in_a_row() {
         for seed in 0..50 {
@@ -138,6 +179,36 @@ mod tests {
                 last = next;
             }
             assert_eq!(seen, [true; 4], "seed {seed}");
+        }
+    }
+
+    /// Asked for by its name first, a shift at rest still plays at its own
+    /// size after: never larger than recorded.
+    #[test]
+    fn a_move_asked_for_by_name_leaves_the_shift_at_rest_its_own_sizes() {
+        for clip in clips::ALL
+            .iter()
+            .copied()
+            .chain([&clips::DIP, &clips::SETTLE])
+        {
+            for variant in 1..4 {
+                for table in [&ASKED, &SHIFTS, &CALLS] {
+                    let (size, pace) = table[variant];
+                    let size = if NEVER_LARGER.contains(&clip.name) {
+                        size.min(1.0)
+                    } else {
+                        size
+                    };
+                    let own = crate::energy::varied(clip, size, pace);
+                    let kept = made(clip, table, variant);
+                    assert_eq!(
+                        (kept.name, kept.step_ms, kept.frames),
+                        (own.name, own.step_ms, own.frames),
+                        "{} {variant}",
+                        clip.name
+                    );
+                }
+            }
         }
     }
 
@@ -160,6 +231,40 @@ mod tests {
                 let size = (pitch(one) - pitch(other)).abs();
                 let time = one.duration_us().abs_diff(other.duration_us());
                 assert!(size >= 25 || time >= 200_000, "{index}: {size} {time}");
+            }
+        }
+    }
+
+    /// The call's glance (the Dec 22 design: the name gets a body that
+    /// varies a little each time, not the same 11 frames): first as
+    /// recorded, then never the same twice in a row, each variant a
+    /// different size or length, the name kept, and none past the
+    /// recording by more than a fifth.
+    #[test]
+    fn the_calls_glance_varies_and_never_plays_the_same_twice_running() {
+        let yaw = |clip: &Clip| {
+            clip.frames
+                .iter()
+                .map(|f| i32::from(f[2]).abs())
+                .max()
+                .unwrap()
+        };
+        let played = |clip: &Clip| (clip.step_ms, clip.frames.to_vec());
+        for seed in 0..50 {
+            let mut varier = Varier::new(seed);
+            let mut last = varier.called();
+            assert_eq!(last, (&clips::CALLED, 0));
+            for _ in 0..20 {
+                let next = varier.called();
+                assert_ne!(next.1, last.1, "seed {seed}");
+                assert_ne!(played(next.0), played(last.0), "seed {seed}");
+                assert_eq!(next.0.name, clips::CALLED.name);
+                assert!(
+                    yaw(next.0) <= yaw(&clips::CALLED) * 6 / 5 + 1,
+                    "{}",
+                    yaw(next.0)
+                );
+                last = next;
             }
         }
     }

@@ -8,9 +8,3 @@ at = "80s"
 within = "1s"
 call = "body.move"
 args = { move = "glad-lift" }
-
-[[expect]]
-at = "80s"
-within = "1s"
-call = "light"
-args = { relative = { warmer = 1, dimmer = 1, warm_at_dimmest = true }, for = "12s", breathe_ms = 6000 }

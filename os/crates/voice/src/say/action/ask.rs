@@ -245,6 +245,15 @@ impl End {
     pub(super) fn outranked(holder: &Claim) -> Self {
         Self::new(Went::Dropped, "outranked", Some(holder.source.clone()))
     }
+
+    /// An ask `gate/hold` holds: not taken, by the gate.
+    pub(super) fn held() -> Self {
+        Self::new(
+            Went::Dropped,
+            super::gate::HELD,
+            Some(super::gate::BY.to_owned()),
+        )
+    }
 }
 
 /// A reason the voice gives in words, as a closed code: the sentences of

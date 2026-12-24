@@ -39,8 +39,8 @@
 //! - **The asker's voice** ([`Voices::like_asker`], #4306): the print of the
 //!   line that began the conversation, kept apart from the conversation's
 //!   voice, which a line let out as going on can add to. How alike a line
-//!   is to it goes to the Policy on `attention/addressed` as `like_asker`,
-//!   and is no part of the rule.
+//!   is to it is kept in the addressed judgement as `like_asker`, and is no
+//!   part of the rule (its one reader, `pai-policy`, is gone: #11999).
 use std::{
     collections::VecDeque,
     io::{self, BufRead, BufReader, Write},
@@ -893,8 +893,8 @@ impl<P: Printer> Voices<P> {
 
     /// How alike the line `request` sounds to the conversation's asker: the
     /// cosine of its print against the print of the line that began the
-    /// conversation, kept as it began, once both are known. A sign for the
-    /// Policy (`attention/addressed`'s `like_asker`, #4306), read at any
+    /// conversation, kept as it began, once both are known. A sign kept in the
+    /// addressed judgement (`like_asker`, #4306), read at any
     /// time and never the line's one judgement ([`Self::likeness`]). The
     /// caller says whether a conversation is going on at all: what is kept
     /// here lasts until the next one begins.

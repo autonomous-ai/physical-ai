@@ -510,198 +510,6 @@ fn the_lamps_own_voice_through_a_whole_reply_neither_yields_nor_becomes_a_turn()
     assert_eq!(h.mask.suppressed_blocks(), 0, "heard, not masked");
 }
 
-/// the lamp's own line over talk (#2602; lamp-52e6 on 22 Oct): talk over the
-/// lamp's own line in a busy room is let go, and the line doesn't pause for
-/// it either. There every candidate of the talk was let go, but each yield
-/// had withheld the line's audio, the speaker played zeros, and the say
-/// ended `dropped` (`audio_written_with_playback_gaps_unscored`). With the
-/// mask's `room_talk`, every block of a long run of talk over the line is
-/// handed to the speaker, in order, with no yield: no gap, so the say is
-/// `spoken`. The talk is still candidates, for the name or a face turned to
-/// the lamp to be judged in: one not let go takes the turn as before, and a
-/// stop heard by its own listener still yields. Without it, as before.
-#[test]
-fn talk_over_the_lamps_own_line_in_a_busy_room_leaves_no_playback_gap() {
-    for room_talk in [false, true] {
-        let mut h = Harness::new(TurnTaking::Duplex, 400);
-        h.let_go = true;
-        h.mask.room_talk(room_talk);
-        let old = h.old();
-        assert_eq!(dispatched(&h.blocks(20, 0.99, Some(evidence(0, OWN)))), 20);
-        let talk = h.blocks(200, 0.9, Some(evidence(0, OVER)));
-        assert!(!h.events("input_candidate").is_empty(), "{room_talk}");
-        assert_eq!(h.old(), old, "{room_talk}");
-        assert!(h.events("turn_finished").is_empty(), "{room_talk}");
-        if room_talk {
-            assert_eq!(dispatched(&talk), 200, "the line paused for the talk");
-            assert!(h.events("duplex_yield").is_empty());
-            let firsts: Vec<i16> = talk
-                .iter()
-                .map(|tick| tick.dispatched.as_ref().unwrap()[0])
-                .collect();
-            // The reply's samples count up from zero, modulo 30 000.
-            assert!(
-                firsts
-                    .windows(2)
-                    .all(|pair| i32::from(pair[1]) == (i32::from(pair[0]) + 240) % 30_000)
-            );
-        } else {
-            // Today's: each yield withholds the line from the speaker.
-            assert!(dispatched(&talk) < 200);
-            assert!(!h.events("duplex_yield").is_empty());
-        }
-    }
-    // A candidate not let go (the lamp's name in it) takes the turn.
-    let mut h = Harness::new(TurnTaking::Duplex, 400);
-    h.mask.room_talk(true);
-    let old = h.old();
-    h.blocks(20, 0.99, Some(evidence(0, OWN)));
-    let talk = h.blocks(40, 0.9, Some(evidence(0, OVER)));
-    assert!(talk.iter().any(|tick| tick.accepted.is_some()));
-    assert_ne!(h.old(), old);
-    assert_eq!(h.events("turn_finished")[0]["outcome"], "user_interrupted");
-    // A stop heard by its own listener still yields.
-    let mut h = Harness::new(TurnTaking::Duplex, 400);
-    h.let_go = true;
-    h.mask.room_talk(true);
-    h.blocks(20, 0.99, Some(evidence(0, OWN)));
-    assert!(h.mask.force_yield());
-    assert!(h.block(0.9, Some(evidence(0, OVER))).dispatched.is_none());
-    assert_eq!(h.events("duplex_yield").len(), 1);
-}
-
-/// #4868, the night of 2 Nov (the busy-room rule, a busy room): a
-/// sound over a sounding answer whose onset blocks held none over the lamp
-/// (Under, Unknown, Clear, Still) never yields, so the yield rules never
-/// held it; the mask passed it and it ended the answer `user_interrupted`.
-/// Now the coordinator holds it for the lamp's name or a stop word, as talk
-/// over the lamp's own line in a busy room is held (`ForName`), then lets
-/// it go as the room's (`over_bed`). The switch off, a room not busy, or an
-/// onset heard over the lamp: as before.
-#[test]
-fn over_a_busy_room_a_sound_that_never_yields_waits_for_the_name_then_is_let_go() {
-    // Through the production hearing: an answer sounding, then six blocks of
-    // a person heard in the clear, none over the lamp.
-    let mut h = Harness::new(TurnTaking::Duplex, 400);
-    h.let_go = true;
-    h.mask.over_bed(true, true);
-    assert_eq!(dispatched(&h.blocks(20, 0.99, Some(evidence(0, OWN)))), 20);
-    h.blocks(6, 0.9, Some(evidence(40, None)));
-    assert!(h.events("duplex_yield").is_empty());
-    let candidates = h.events("input_candidate");
-    assert_eq!(candidates.len(), 1);
-    let at = |field: &str| candidates[0]["candidate"][field].as_u64().unwrap();
-    let candidate = crate::admission::Candidate {
-        id: crate::admission::CandidateId::for_test(1),
-        capture: h.lineage,
-        displaced_owner: None,
-        trigger_sequence: at("trigger_sequence"),
-        trigger_read_at_us: at("trigger_read_at_us"),
-        first_read_at_us: at("first_read_at_us"),
-        decision_deadline_us: at("decision_deadline_us"),
-    };
-    assert_eq!(
-        h.mask.candidate(candidate).unwrap(),
-        Disposition::Pass,
-        "the mask passes it, as it did"
-    );
-    let turn = h.old().turn();
-    let trigger = candidate.trigger_read_at_us;
-    let holds = |on: bool, busy: bool| {
-        over_bed_holds(
-            on,
-            Some((turn, busy)),
-            &h.reply,
-            &h.mask,
-            &candidate,
-            trigger,
-        )
-    };
-    assert!(holds(true, true));
-    assert!(!holds(false, true), "the switch off");
-    assert!(!holds(true, false), "a room not busy");
-    assert!(
-        !over_bed_holds(
-            true,
-            Some((turn + 1, true)),
-            &h.reply,
-            &h.mask,
-            &candidate,
-            trigger
-        ),
-        "busy as another reply began"
-    );
-    let wait = OwnLineWait {
-        heard: true,
-        over_bed: true,
-        ..OwnLineWait::default()
-    };
-    let judge = |wait, at_us| while_own_line_waits(wait, h.reply.as_ref(), &candidate, at_us);
-    // Held while the name could still come, then the room's.
-    assert_eq!(judge(wait, trigger), WhileOwnLineWaits::ForName);
-    assert_eq!(
-        judge(wait, trigger + OWN_LINE_NAME_LAG_US),
-        WhileOwnLineWaits::LetGo("over_bed")
-    );
-    // The lamp's name or a stop word in it takes the turn as before.
-    let in_it = Some(candidate.first_read_at_us);
-    for (case, said) in [
-        (
-            "the lamp's name",
-            OwnLineWait {
-                name_began_us: in_it,
-                ..wait
-            },
-        ),
-        (
-            "a stop word",
-            OwnLineWait {
-                stop_began_us: in_it,
-                ..wait
-            },
-        ),
-        (
-            "the switch off or a room not busy",
-            OwnLineWait {
-                over_bed: false,
-                ..wait
-            },
-        ),
-    ] {
-        assert_eq!(
-            judge(said, trigger + OWN_LINE_NAME_LAG_US),
-            WhileOwnLineWaits::AsBefore,
-            "{case}"
-        );
-    }
-    // A name heard before the sound began is not in it.
-    assert_eq!(
-        judge(
-            OwnLineWait {
-                name_began_us: Some(trigger - crate::activity::CALL_BEFORE_US - 1),
-                ..wait
-            },
-            trigger + OWN_LINE_NAME_LAG_US
-        ),
-        WhileOwnLineWaits::LetGo("over_bed")
-    );
-    // An onset heard over the lamp is the yield rules' to hold: not this.
-    let mut h = Harness::new(TurnTaking::Duplex, 400);
-    h.let_go = true;
-    h.mask.over_bed(true, true);
-    h.blocks(20, 0.99, Some(evidence(0, OWN)));
-    h.blocks(ONSET, 0.9, Some(evidence(0, OVER)));
-    let candidates = h.events("input_candidate");
-    assert_eq!(candidates.len(), 1);
-    let over = crate::admission::Candidate {
-        trigger_sequence: candidates[0]["candidate"]["trigger_sequence"]
-            .as_u64()
-            .unwrap(),
-        ..candidate
-    };
-    assert!(!h.mask.plain_onset(&over));
-}
-
 /// #5076 (onset fade): a run heard over the lamp lowers the reply
 /// from its first block, before any yield, and the reply comes back to full
 /// level over `ONSET_FADE_RISE_CHUNKS` once the run comes to nothing. On
@@ -710,8 +518,8 @@ fn over_a_busy_room_a_sound_that_never_yields_waits_for_the_name_then_is_let_go(
 #[test]
 fn with_the_onset_fade_a_run_over_the_lamp_lowers_the_reply_before_it_yields() {
     use crate::turn_taking::{ONSET_FADE_FLOOR, ONSET_FADE_RISE_CHUNKS};
+    // Every duplex mask fades (Dec 22 build): no switch to turn on.
     let mut h = Harness::new(TurnTaking::Duplex, 400);
-    h.mask.fade_at_onset();
     let chunk = |k: usize| -> Vec<i16> {
         (k * 240..(k + 1) * 240)
             .map(|n| (n % 30_000) as i16)
@@ -2758,6 +2566,8 @@ fn with_backchannel_holds_openers_and_stops_still_commit() {
 #[test]
 fn a_cancelled_echo_costs_a_pause_and_none_of_the_reply() {
     let mut h = Harness::new(TurnTaking::Duplex, 400);
+    // Every sample is read back by its value below: kept at full level.
+    h.mask.without_onset_fade();
     let old = h.old();
     let mut ticks = h.blocks(20, 0.99, Some(evidence(0, OWN)));
     // A matched echo, 120 ms over the lamp.
@@ -2909,6 +2719,7 @@ fn a_stop_heard_by_the_listener_ends_the_reply_though_only_quiet_follows() {
         &pai_msgs::StopHeard {
             score: 0.95,
             ago_ms: 0,
+            word: None,
         },
     )
     .unwrap();

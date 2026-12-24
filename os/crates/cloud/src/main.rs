@@ -200,6 +200,29 @@ fn main() -> ExitCode {
     {
         eprintln!("pai-cloud: model call receipts off: {error}");
     }
+    // The relay's day used, as the forwarder keeps it, answered to pai-skills
+    // on the private `cloud/day_used` (#10709 A43): pai-skills no longer
+    // opens the forwarder's file. Its own thread, for the process's life.
+    if let (Some(bus), Some(state)) = (&bus, &hermes_state) {
+        use pai_skills::relay_share::{CALLERS, SERVICE, TYPE, serve};
+        match pai_bus::service::Server::bind_private(bus, SERVICE, TYPE, "cloud", CALLERS) {
+            Ok(server) => {
+                let state = state.clone();
+                let spawned =
+                    std::thread::Builder::new()
+                        .name("day-used".into())
+                        .spawn(move || {
+                            static NEVER: std::sync::atomic::AtomicBool =
+                                std::sync::atomic::AtomicBool::new(false);
+                            serve(server, &state, &NEVER);
+                        });
+                if let Err(error) = spawned {
+                    eprintln!("pai-cloud: {SERVICE} off: {error}");
+                }
+            }
+            Err(error) => eprintln!("pai-cloud: {SERVICE} off: {error}"),
+        }
+    }
     // The build the lamp runs now, for the ping, the app and the reports
     // alike (#8874, #8884): lamp-update's word on the bus, the credential's
     // until it says one.
@@ -282,6 +305,17 @@ fn main() -> ExitCode {
         .flatten();
     // The eyes are asked on this part's own bus (`eyes/who`, #10152).
     let who_bus = bus.as_ref().map(|bus| bus.root().to_path_buf());
+    // So is Schedule, for the app's timers page (`schedule/call`).
+    let schedule_bus = bus.clone();
+    // The app's skills page (#1722): its skills and what pai-skills keeps
+    // asked on this bus (`skills/catalog`, `skills/state`), its
+    // desk-noticing yes followed on `consent/state`
+    // with the seen_more switch on.
+    let skills_page = skills::on_from_environment().then(|| {
+        let mut places = skills::Places::product(bus.as_ref());
+        skills::follow_consent(&mut places, bus.as_ref());
+        places
+    });
     let mut lamp = Real {
         places: Places::default(),
         bus,
@@ -294,8 +328,7 @@ fn main() -> ExitCode {
             .carrying_skill_lines(pai_cloud::unasked::on_from_environment())
             .checking_names_at(who_bus.clone()),
         reports: shared,
-        // The app's skills page (#1722).
-        skills: skills::on_from_environment().then(skills::Places::product),
+        skills: skills_page,
         // Names and the zone after setup (#1959): only with PAI_SETTINGS_CHANGE=on too.
         // The Wi-Fi too only with PAI_SETTINGS_WIFI=on (#1959's second piece).
         // A person's own keys only with PAI_OWN_KEYS=on (#2094).
@@ -315,8 +348,9 @@ fn main() -> ExitCode {
         // The faces it knows, and removing one (#2192): where the eyes can be
         // asked, on the bus.
         faces: pai_cloud::faces::Eyes::from_environment(who_bus),
-        // The lamp's timers and reminders for the app (#2195).
-        schedule: pai_cloud::schedule::from_environment(),
+        // The lamp's timers and reminders for the app (#2195), on the bus
+        // with one (#10152).
+        schedule: pai_cloud::schedule::from_environment_on(schedule_bus.as_ref()),
         // The lamp's software update for the app (#2194).
         update_page: true,
         // The lamp's agents, a missing one installed from the app (#6240).

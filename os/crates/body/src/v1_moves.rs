@@ -1,0 +1,187 @@
+//! v1's recorded moves by their v1 names (piece Q, the PM's 12:28 and 12:32 on
+//! #12464, contract 0.65): the brain asks `body/move` for `happy_wiggle` or
+//! `sad` as v1 named its recordings (`hal/recordings/NAME.csv` on `v1`), and
+//! the body plays its own clip cut from that recording ([`crate::clips`],
+//! generated from the same files), at the level the asker chose. With no
+//! level it is level 5: the whole recording at about v1's own swing and pace
+//! (`crate::energy::livelier`, #8153: "level 5 is almost V1"), so an excited
+//! move is quick and big and a sleepy one slow, as recorded. The body holds
+//! it to the servo's speed, its reach and V1's anti-tip rule as it plays, as
+//! it does every clip.
+//!
+//! `goodbye` and `playful` are cut from their recordings as the others are but
+//! kept out of the mood socket's gestures (`clips::V1_ONLY`); `nod` and
+//! `headshake`, the conversation's own, take a level by these names too and
+//! without one play as they always have.
+//!
+//! `idle` is asked by name too (contract 0.86, the calm feeling's move). The
+//! body also shifts by it by itself at rest (`crate::idle`): the asked one is
+//! told apart by which clip it is ([`is_asked_idle`]), never by its name.
+//!
+//! The eight music dances play by v1's file names, `music_chill` to
+//! `music_waltz`. Five are the mood socket's `dance_…` clips; `classical`,
+//! `hiphop` and `rock` are cut for these names alone (`clips::V1_ONLY`).
+//!
+//! Not here: `thinking_deep`, whose recording holds every joint still for
+//! 15 s.
+
+use crate::clips::Clip;
+use std::sync::OnceLock;
+
+/// Each v1 name, and the body's clip cut from that recording.
+pub const NAMES: [(&str, &str); 28] = [
+    ("acknowledge", "acknowledge"),
+    ("confused", "confused"),
+    ("curious", "curious"),
+    ("excited", "excited"),
+    ("fear", "scared"),
+    ("greeting", "greeting"),
+    ("happy_wiggle", "happy"),
+    ("laugh", "laugh"),
+    ("listening", "listening"),
+    ("sad", "caring"),
+    ("scanning", "scanning"),
+    ("shock", "surprised"),
+    ("shy", "shy"),
+    ("sleepy", "sleepy"),
+    ("stretching", "stretching"),
+    // Played only by these names (`clips::V1_ONLY`), never a mood-socket gesture (the PM's 14:05 backlog).
+    ("goodbye", "goodbye"),
+    ("playful", "playful"),
+    // Already contract names (0.39's eight): their v1 names take a `level` too, and without one play as
+    // the conversation's nod and headshake always have (`AS_THEY_WERE`).
+    ("nod", "nod"),
+    ("headshake", "headshake"),
+    // The calm feeling's move (contract 0.86). The body's own shift at rest is cut from the same
+    // recording under the same name; asked for, it is a move like the others ([`is_asked_idle`]).
+    ("idle", "idle"),
+    // v1's eight dances, by its files' names. The five cut for the mood socket are `dance_…` there.
+    ("music_chill", "dance_chill"),
+    ("music_classical", "dance_classical"),
+    ("music_groove", "dance_groove"),
+    ("music_hiphop", "dance_hiphop"),
+    ("music_hype", "dance_hype"),
+    ("music_jazz", "dance_jazz"),
+    ("music_rock", "dance_rock"),
+    ("music_waltz", "dance_waltz"),
+];
+
+/// The moves that, with no `level`, play as they did before v1's names came: the conversation's small
+/// nod and headshake (level 1), not their whole recording.
+const AS_THEY_WERE: [&str; 2] = ["nod", "headshake"];
+
+/// The level a v1 move plays at when its asker names none: as recorded.
+pub const AS_RECORDED: u8 = 5;
+
+/// Each move at each level, made once and kept.
+static MADE: [[OnceLock<Clip>; 5]; NAMES.len()] =
+    [const { [const { OnceLock::new() }; 5] }; NAMES.len()];
+
+/// Whether `clip` is v1's `idle` as somebody asked for it ([`played`]), and not the body's own shift at
+/// rest of the same name, which is told to nobody and gives way to anything.
+pub fn is_asked_idle(clip: &Clip) -> bool {
+    clip.name == "idle"
+        && MADE
+            .iter()
+            .flatten()
+            .filter_map(OnceLock::get)
+            .any(|made| std::ptr::eq(made, clip))
+}
+
+/// v1's move `name` at `level` (none: [`AS_RECORDED`]), under v1's name, so
+/// its `robot/outcome` names the move as it was asked (`move.fear`, not the
+/// clip's `move.scared`). None for any other name. Each made once and kept.
+pub fn played(name: &str, level: Option<u8>) -> Option<&'static Clip> {
+    let index = NAMES.iter().position(|(v1, _)| *v1 == name)?;
+    let (v1, own) = NAMES[index];
+    let clip = crate::clips::named(own).or_else(|| crate::clips::v1_only(own))?;
+    let unset = if AS_THEY_WERE.contains(&v1) {
+        1
+    } else {
+        AS_RECORDED
+    };
+    let level = crate::energy::taken(level.unwrap_or(unset));
+    Some(MADE[index][usize::from(level) - 1].get_or_init(|| Clip {
+        name: v1,
+        ..*crate::energy::livelier(clip, level)
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_v1_name_is_a_clip_cut_from_its_own_recording() {
+        for (v1, own) in NAMES {
+            let clip = crate::clips::named(own)
+                .or_else(|| crate::clips::v1_only(own))
+                .unwrap_or_else(|| panic!("{v1}: no clip {own}"));
+            assert_eq!(clip.name, own);
+            // Level 1 is the clip as cut; no level is v1's own pace and size;
+            // each under v1's name.
+            let cut = played(v1, Some(1)).unwrap();
+            assert_eq!(
+                (cut.name, cut.step_ms, cut.frames),
+                (v1, clip.step_ms, clip.frames)
+            );
+            let recorded = played(v1, Some(5)).unwrap();
+            let five = crate::energy::livelier(clip, 5);
+            assert_eq!(
+                (recorded.name, recorded.step_ms, recorded.frames),
+                (v1, five.step_ms, five.frames)
+            );
+            let unset = if AS_THEY_WERE.contains(&v1) { 1 } else { 5 };
+            assert!(
+                std::ptr::eq(played(v1, None).unwrap(), played(v1, Some(unset)).unwrap()),
+                "{v1}"
+            );
+            assert_eq!(recorded.frames.first(), Some(&[0; 5]), "{v1}");
+            assert_eq!(recorded.frames.last(), Some(&[0; 5]), "{v1}");
+        }
+        assert!(played("happy", None).is_none() && played("dance_rock", None).is_none());
+    }
+
+    /// The names are v1's own files' (core-loop-m2's opening lists them so).
+    #[test]
+    fn the_names_are_v1s_and_the_contracts() {
+        for (v1, _) in NAMES {
+            assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&v1), "{v1}");
+        }
+    }
+
+    /// v1's eight dances are all here, and from the stand no frame of any, at any level, is a pose
+    /// where the CAD sweep has the head meet the lamp or the desk.
+    #[test]
+    fn the_eight_dances_stay_clear_of_the_lamp_and_the_desk() {
+        const SLOT: [usize; 5] = [2, 3, 4, 1, 0];
+        // The base, shoulder, elbow, head roll and head pitch a lamp stands at.
+        const STAND: [f32; 5] = [2_048.0, 2_650.0, 2_600.0, 2_044.0, 1_772.0];
+        let dances: Vec<&str> = NAMES
+            .iter()
+            .map(|(v1, _)| *v1)
+            .filter(|v1| v1.starts_with("music_"))
+            .collect();
+        assert_eq!(dances.len(), 8, "{dances:?}");
+        let mut met = Vec::new();
+        for name in dances {
+            for level in 1..=5 {
+                let clip = played(name, Some(level)).unwrap();
+                for (index, frame) in clip.frames.iter().enumerate() {
+                    let at =
+                        std::array::from_fn(|joint| STAND[joint] + f32::from(frame[SLOT[joint]]));
+                    let judged = crate::collide::judge(at);
+                    if judged != crate::collide::Sweep::Clear {
+                        met.push((name, level, index, judged));
+                    }
+                }
+            }
+        }
+        assert!(
+            met.is_empty(),
+            "{} frames: {:?}",
+            met.len(),
+            &met[..met.len().min(6)]
+        );
+    }
+}

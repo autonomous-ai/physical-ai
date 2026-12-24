@@ -115,9 +115,8 @@ pub struct Permit {
     hold: Arc<AtomicU64>,
     /// Datagrams refused for their sender, as the subscriber counted them.
     refused: Arc<AtomicU64>,
-    /// Set and signalled at each grant taken ([`Permit::apply`]), from the
-    /// topic or the `eyes/permit` service: the loop's sleep
-    /// ([`Permit::wait`]) ends at once (`pace`).
+    /// Set and signalled at each grant taken ([`Permit::apply`]): the loop's
+    /// sleep ([`Permit::wait`]) ends at once (`pace`).
     wake: Arc<(Mutex<bool>, Condvar)>,
 }
 
@@ -187,9 +186,8 @@ impl Permit {
         Ok(permit)
     }
 
-    // One order for both transports. A queued yes cannot undo a newer no.
-    // Each grant taken wakes the loop's sleep at once ([`Permit::wait`]),
-    // from the topic and the `eyes/permit` service alike.
+    // A queued yes cannot undo a newer no. Each grant taken wakes the loop's
+    // sleep at once ([`Permit::wait`]).
     pub(crate) fn apply(
         &self,
         grant: CameraPermit,

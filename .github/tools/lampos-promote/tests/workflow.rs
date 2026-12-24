@@ -4,7 +4,15 @@ fn promotion_is_manual_separate_and_branch_protected() {
     let workflow = include_str!("../../../workflows/lampos-arm64.yml");
     // Promotion and reuse skip both build jobs. Pushes and trains skip ask,
     // while an ordinary PR needs a successful, ready decision.
-    for job in ["arm64", "arm64-release"] {
+    // A draft into first/brain-v3 builds the release only when its paths need it.
+    for (job, needs, due) in [
+        ("arm64", "route, reuse, ask", ""),
+        (
+            "arm64-release",
+            "route, reuse, ask, release-due",
+            "      && needs.release-due.outputs.due != 'no'\n",
+        ),
+    ] {
         let header = workflow
             .split_once(&format!("\n  {job}:\n"))
             .unwrap()
@@ -12,12 +20,20 @@ fn promotion_is_manual_separate_and_branch_protected() {
             .split_once("\n    steps:\n")
             .unwrap()
             .0;
-        assert!(header.contains("needs: [route, reuse, ask]\n"), "{job}");
-        assert!(header.contains(concat!(
-            "if: ${{ !cancelled() && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''\n",
-            "      && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' ",
-            "&& needs.ask.outputs.ready == 'yes')) }}\n",
-        )), "{job}");
+        assert!(header.contains(&format!("needs: [{needs}]\n")), "{job}");
+        // A draft defers the build, except into first/brain-v3, whose pull
+        // requests stay drafts by rule (#11446).
+        assert!(
+            header.contains(&format!(
+                "{}{}{}{due}{}{}",
+                "if: ${{ !cancelled() && (github.event_name != 'pull_request' ",
+                "|| !github.event.pull_request.draft || github.base_ref == 'first/brain-v3')\n",
+                "      && !inputs.promote_sequence && needs.reuse.outputs.run_id == ''\n",
+                "      && (needs.ask.result == 'skipped' || (needs.ask.result == 'success' ",
+                "&& needs.ask.outputs.ready == 'yes')) }}\n",
+            )),
+            "{job}"
+        );
         assert!(header.contains("name: lampOS — build and test on Linux ARM64 ("));
     }
     let publish = workflow

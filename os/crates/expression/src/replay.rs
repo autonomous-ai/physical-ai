@@ -672,52 +672,6 @@ pub fn import_bus_with_anchor(paths: &[PathBuf], anchor: &ClockAnchor) -> Result
     convert(captured, warnings, anchor.clone(), DEFAULT_BOUNDS)
 }
 
-/// Add the local time of day to an import, as the live service tells it,
-/// at its first record and every minute after: the recording's wall clock
-/// through its anchor, `utc_offset_minutes` east of UTC. A recording has no
-/// time of day of its own; without this a replay never sees night.
-pub fn add_daytime(imported: &mut Imported, utc_offset_minutes: i32) -> Result<(), Error> {
-    add_local_daytime(
-        imported,
-        &crate::local_time::LocalTime::Offset(utc_offset_minutes),
-    )
-}
-
-/// As [`add_daytime`], in a zone whose offset is taken at each moment (#820).
-pub fn add_local_daytime(
-    imported: &mut Imported,
-    local: &crate::local_time::LocalTime,
-) -> Result<(), Error> {
-    let (Some(first), Some(last)) = (imported.records.first(), imported.records.last()) else {
-        return Ok(());
-    };
-    let (first, last) = (first.at_us, last.at_us);
-    let anchor = &imported.anchor;
-    let mut at_us = first;
-    let mut sequence = 0;
-    while at_us <= last {
-        let wall =
-            i128::from(anchor.at_unix_ms) + (i128::from(at_us) - i128::from(anchor.at_us)) / 1_000;
-        let wall =
-            u64::try_from(wall).map_err(|_| Error("the time of day falls before 1970".into()))?;
-        sequence += 1;
-        imported.records.push(Record {
-            at_us,
-            input: Input::DayTime {
-                stamp: ClockStamp {
-                    clock_id: anchor.clock_id.clone(),
-                    at_us,
-                    sequence,
-                },
-                minute: local.minute_of_day(wall),
-            },
-        });
-        at_us = at_us.saturating_add(crate::runtime::DAYTIME_EVERY_US);
-    }
-    imported.records.sort_by_key(|record| record.at_us);
-    Ok(())
-}
-
 fn convert(
     captured: Vec<Captured>,
     mut warnings: Vec<Warning>,
@@ -789,6 +743,7 @@ fn convert(
         | Input::Joints { stamp, .. }
         | Input::Faces { stamp, .. }
         | Input::Room { stamp, .. }
+        | Input::World { stamp, .. }
         | Input::Light { stamp, .. }
         | Input::Heard { stamp, .. }
         | Input::Said { stamp, .. }

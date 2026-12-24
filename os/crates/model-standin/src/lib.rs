@@ -233,6 +233,13 @@ impl Last {
 }
 
 /// What the stand-in shares between its connections.
+/// Where one answer's waits count from ([`Shared::since`]).
+struct Since {
+    /// The scene's clock and its time then, when the stand-in follows one.
+    scene: Option<(PathBuf, u64)>,
+    real: Instant,
+}
+
 struct Shared {
     script: Script,
     used: Mutex<Vec<bool>>,
@@ -242,9 +249,19 @@ struct Shared {
     started: Instant,
     stop: AtomicBool,
     clock: Mutex<Option<PathBuf>>,
+    chat_at: Mutex<Option<String>>,
 }
 
 impl Shared {
+    /// Whether a chat asked on `path` is answered ([`Standin::only_chat_at`]).
+    fn chat_answers(&self, path: &str) -> bool {
+        self.chat_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_deref()
+            .map_or(path.ends_with("/chat/completions"), |at| path == at)
+    }
+
     /// The turn that answers `last`, marked used unless it fits again.
     fn take(&self, last: &Last) -> Option<usize> {
         let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
@@ -272,20 +289,36 @@ impl Shared {
     /// time (a scene played fast moves it faster; one that has ended stops
     /// it). Otherwise `span` of real time.
     fn wait(&self, span: Duration) {
-        if span.is_zero() {
-            return;
+        self.until(&self.since(), span);
+    }
+
+    /// Now, as the waits of one answer count from it: on the scene's clock
+    /// when the stand-in follows one, and on the host's.
+    fn since(&self) -> Since {
+        Since {
+            scene: self
+                .clock()
+                .and_then(|path| scene_us(&path).map(|at| (path, at))),
+            real: Instant::now(),
         }
-        let start = self
-            .clock()
-            .and_then(|path| scene_us(&path).map(|at| (path, at)));
-        let Some((path, start)) = start else {
-            std::thread::sleep(span);
+    }
+
+    /// Until `at` after `since`: on the scene's clock when the stand-in
+    /// follows one, never later than `at` of real time after it; otherwise
+    /// `at` of real time after it. An answer's words each wait until their
+    /// own time from its start, not a span after the word before: a scene
+    /// clock moves a look at a time (`pai-sim`'s 200 ms), so a span shorter
+    /// than a look, chained, would wait a whole look for every word, and a
+    /// sentence's 30 ms between words would take seconds of the scene.
+    fn until(&self, since: &Since, at: Duration) {
+        let latest = since.real + at;
+        let Some((path, start)) = &since.scene else {
+            std::thread::sleep(latest.saturating_duration_since(Instant::now()));
             return;
         };
-        let goal = start.saturating_add(u64::try_from(span.as_micros()).unwrap_or(u64::MAX));
-        let latest = Instant::now() + span;
+        let goal = start.saturating_add(u64::try_from(at.as_micros()).unwrap_or(u64::MAX));
         loop {
-            if scene_us(&path).is_some_and(|now| now >= goal) {
+            if scene_us(path).is_some_and(|now| now >= goal) {
                 return;
             }
             let left = latest.saturating_duration_since(Instant::now());
@@ -327,7 +360,9 @@ fn append(path: &Path, line: &Value) -> io::Result<()> {
         .append(true)
         .mode(0o600)
         .open(path)?;
-    writeln!(file, "{line}")
+    // One write a line: the stream's step and its summary may ask at the same
+    // moment, and a line written piece by piece mixes with the other's.
+    file.write_all(format!("{line}\n").as_bytes())
 }
 
 /// A running stand-in. It stops when dropped.
@@ -381,6 +416,7 @@ impl Standin {
             started: Instant::now(),
             stop: AtomicBool::new(false),
             clock: Mutex::new(None),
+            chat_at: Mutex::new(None),
         });
         let serving = shared.clone();
         std::thread::Builder::new()
@@ -392,6 +428,15 @@ impl Standin {
     /// Where a client points its OpenAI-compatible base URL.
     pub fn base_url(&self) -> String {
         format!("http://{}/v1", self.address)
+    }
+
+    /// From now on, a chat is answered on `path` alone and any other path is a 404, as a real service answers a wrong address.
+    pub fn only_chat_at(&self, path: &str) {
+        *self
+            .shared
+            .chat_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(path.to_owned());
     }
 
     pub fn address(&self) -> SocketAddr {
@@ -512,7 +557,7 @@ fn one(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
                 json!({"object": "list", "data": [{"id": shared.script.model, "object": "model"}]});
             whole(stream, 200, &body)
         }
-        ("POST", path) if path.ends_with("/chat/completions") => {
+        ("POST", path) if shared.chat_answers(path) => {
             let body: Value = match serde_json::from_slice(&request.body) {
                 Ok(body) => body,
                 Err(error) => return answer(stream, 400, &format!("not JSON: {error}")),
@@ -618,12 +663,16 @@ fn reply(
         chunk(json!({}), Some(finish(turn))).to_string(),
     ));
     events.push((Duration::ZERO, "[DONE]".to_owned()));
+    // Each event at its own time from the answer's start (`Shared::until`).
+    let since = shared.since();
+    let mut at = Duration::ZERO;
     for (sent, (wait, data)) in events.into_iter().enumerate() {
         if turn.cut_after == Some(sent) {
             // Ends as a dropped connection does: no closing chunk.
             return stream.shutdown(std::net::Shutdown::Both);
         }
-        shared.wait(wait);
+        at += wait;
+        shared.until(&since, at);
         let event = format!("data: {data}\n\n");
         write!(stream, "{:x}\r\n{event}\r\n", event.len())?;
         stream.flush()?;

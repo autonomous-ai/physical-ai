@@ -168,12 +168,20 @@ fn the_posture_is_written_as_the_contract_has_it() {
         },
         moving: true,
         at_us: 7,
+        since_us: 3,
+        asked: Some(AskedStand {
+            share: 30,
+            at_unix_ms: 1_797_763_919_208,
+        }),
+        by_hand: true,
     };
     let json = serde_json::to_value(posture).unwrap();
     assert_eq!(
         json,
         serde_json::json!({"stand": "rising", "share": 42,
-            "aim": {"yaw_rad": 0.25, "pitch_rad": -0.5}, "moving": true, "at_us": 7})
+            "aim": {"yaw_rad": 0.25, "pitch_rad": -0.5}, "moving": true, "at_us": 7,
+            "since_us": 3, "asked": {"share": 30, "at_unix_ms": 1_797_763_919_208u64},
+            "by_hand": true})
     );
     assert_eq!(posture.check(), Ok(()));
     assert!(
@@ -184,4 +192,142 @@ fn the_posture_is_written_as_the_contract_has_it() {
         .check()
         .is_err()
     );
+}
+
+/// A rise and a settle: settled at `share` from `from_us`, by readings 40 ms
+/// apart, until `to_us`.
+fn hold(posture: &mut Posture, share: f64, from_us: u64, to_us: u64) {
+    let mut at = from_us;
+    while at <= to_us {
+        posture.joints(&joints(share, 0.0, 0.0), at);
+        at += 40_000;
+    }
+}
+
+#[test]
+fn the_posture_says_since_when_its_stand_is_what_it_is() {
+    let mut posture = Posture::new();
+    posture.limits(&limits(true));
+    // Folded from the first reading: nothing earlier is known.
+    hold(&mut posture, 0.0, 1_000_000, 2_000_000);
+    let folded = posture.take(2_000_000).unwrap();
+    assert_eq!((folded.stand, folded.since_us), (Stand::Folded, 1_000_000));
+    // It rises over a second and settles at 30%.
+    let mut at = 2_040_000;
+    for step in 1..=25 {
+        let share = 0.3 * f64::from(step) / 25.0;
+        posture.joints(&joints(share, 0.0, 30.0), at);
+        at += 40_000;
+    }
+    let rising = posture.take(at).unwrap();
+    assert_eq!(rising.stand, Stand::Rising);
+    let rose_at = rising.since_us;
+    assert!((2_040_000..at).contains(&rose_at), "{rising:?}");
+    hold(&mut posture, 0.3, at, at + 2_000_000);
+    let standing = posture.take(at + 2_000_000).unwrap();
+    assert_eq!((standing.stand, standing.share), (Stand::Standing, 30));
+    let stood_at = standing.since_us;
+    assert!(
+        stood_at > rose_at && stood_at <= at + SETTLE_US + 40_000,
+        "{standing:?}"
+    );
+    // A small shift while standing keeps when it began to stand.
+    hold(&mut posture, 0.33, at + 2_040_000, at + 4_000_000);
+    let shifted = posture.take(at + 4_000_000).unwrap();
+    assert_eq!(
+        (shifted.stand, shifted.since_us),
+        (Stand::Standing, stood_at)
+    );
+    assert_eq!(shifted.check(), Ok(()));
+}
+
+/// The main lamp on 23 Dec: `body/stand_asked {"share":30}` kept since 20 Dec
+/// 17:51:59, and every pai-body since stood it at 30%. The posture says it.
+#[test]
+fn the_posture_says_the_stand_a_person_asked_and_when() {
+    let mut posture = Posture::new();
+    posture.limits(&limits(true));
+    let asked_at = 1_797_763_919_208;
+    posture.asked(Some((StandAsked { share: 30 }, asked_at)));
+    hold(&mut posture, 0.3, 1_000_000, 2_000_000);
+    let said = posture.take(2_000_000).unwrap();
+    assert_eq!(
+        (said.stand, said.share, said.asked),
+        (
+            Stand::Standing,
+            30,
+            Some(AskedStand {
+                share: 30,
+                at_unix_ms: asked_at
+            })
+        )
+    );
+    // A new ask is said within the least gap, not a second later.
+    posture.asked(Some((StandAsked { share: 60 }, asked_at + 60_000)));
+    posture.joints(&joints(0.3, 0.0, 0.0), 2_040_000);
+    assert_eq!(posture.take(2_040_000), None);
+    let again = posture.take(2_000_000 + LEAST_GAP_US).unwrap();
+    assert_eq!(again.asked.map(|asked| asked.share), Some(60));
+    // None kept, one the body would not take, or the stand as made: no ask.
+    let mut at = 3_000_000;
+    for kept in [
+        None,
+        Some((StandAsked { share: 0 }, asked_at)),
+        Some((StandAsked { share: 101 }, asked_at)),
+        Some((StandAsked { share: 100 }, asked_at)),
+    ] {
+        posture.asked(kept);
+        posture.joints(&joints(0.3, 0.0, 0.0), at);
+        assert_eq!(posture.take(at).unwrap().asked, None, "{kept:?}");
+        at += HEARTBEAT_US;
+    }
+}
+
+/// The joints with the head's pitch at `pitch` counts from home, turning at
+/// `speed` radians a second, the arm settled at 30%.
+fn head_at(pitch: f64, speed: f64) -> JointState {
+    let mut state = joints(0.3, 0.0, 0.0);
+    state.position[4] = (1_817.0 + pitch - MIDDLE) * TAU / 4096.0;
+    state.velocity[4] = speed;
+    state
+}
+
+/// A hand pushes the head down and lets go: the posture says a hand left it
+/// there, until the body turns it again by itself. A turn with no hand, or
+/// with a push heard over a second ago, is the body's own.
+#[test]
+fn the_posture_says_a_hand_left_it_where_it_is_until_the_body_moves() {
+    let mut posture = Posture::new();
+    posture.limits(&limits(true));
+    hold(&mut posture, 0.3, 1_000_000, 2_000_000);
+    assert!(!posture.take(2_000_000).unwrap().by_hand);
+    // Pushed: the head turns under the hand.
+    posture.hand(true, 2_040_000);
+    posture.joints(&head_at(-40.0, -0.5), 2_040_000);
+    posture.joints(&head_at(-80.0, -0.5), 2_080_000);
+    assert!(posture.take(2_000_000 + LEAST_GAP_US).unwrap().by_hand);
+    // Let go, it stays where the hand left it: still a hand's.
+    posture.hand(false, 2_120_000);
+    hold_head(&mut posture, -80.0, 2_120_000, 3_000_000);
+    assert!(posture.take(3_000_000).unwrap().by_hand);
+    // The body turns the head back by itself: no longer where a hand left it.
+    posture.joints(&head_at(-40.0, 0.5), 3_040_000);
+    assert!(!posture.take(3_000_000 + LEAST_GAP_US).unwrap().by_hand);
+    // A push heard more than a second before a turn is no hand on that turn.
+    posture.hand(true, 3_080_000);
+    posture.joints(&head_at(-60.0, -0.5), 3_080_000 + HAND_FRESH_US + 40_000);
+    assert!(
+        !posture
+            .take(3_080_000 + HAND_FRESH_US + 40_000)
+            .unwrap()
+            .by_hand
+    );
+}
+
+fn hold_head(posture: &mut Posture, pitch: f64, from_us: u64, to_us: u64) {
+    let mut at = from_us;
+    while at <= to_us {
+        posture.joints(&head_at(pitch, 0.0), at);
+        at += 40_000;
+    }
 }

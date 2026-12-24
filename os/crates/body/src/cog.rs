@@ -21,6 +21,12 @@
 //!
 //! The masses are V1's estimates (1.49 kg against 7 kg on the spec), so the
 //! millimetres are V1's, not a measurement of any lamp (docs/lean.md).
+//!
+//! Beside it, and refusing nothing: [`worst_moving`], how close a clip's
+//! own speed brings the lamp to tipping and how hard it works each joint,
+//! on the body study's masses (`lean-cad.json`, docs/body-study.md: from the
+//! CAD, not yet weighed) and the lamp's real feet; and [`past_stops`], a
+//! joint asked past V1's limits for it.
 
 use crate::JOINT_COUNT;
 use pai_lean::{Angles, Geometry, Joint, Model};
@@ -32,6 +38,12 @@ pub const CLIP_MM: f64 = 22.0;
 pub const LOOK_MM: f64 = 16.0;
 /// V1 warns of a recording from this share of [`CLIP_MM`] up.
 pub const WARN_SHARE: f64 = 0.85;
+
+/// How far inside the feet the lamp's weight must keep pressing while it
+/// moves, mm (docs/body-study.md, "What this allows").
+pub const FEET_MM: f64 = 10.0;
+/// What a joint's servo is rated to hold for long, newton metres.
+pub const RATED_NM: f64 = 0.98;
 
 struct Body {
     model: Model,
@@ -53,6 +65,14 @@ static BODY: LazyLock<Body> = LazyLock::new(|| {
         model: Model::new(geometry).expect("V1's body model is valid"),
         yaw_zero,
     }
+});
+
+/// The body study's lamp: 4.0 kg, the stricter of its two cases (without the
+/// base plate).
+static STUDY: LazyLock<Model> = LazyLock::new(|| {
+    Geometry::from_json(include_str!("../../../deploy/robots/lamp/lean-cad.json"))
+        .and_then(Model::new)
+        .expect("the body study's model is valid")
 });
 
 /// Whether every count is one a servo can be at, 0 to 4,095. A count
@@ -144,10 +164,208 @@ pub fn worst_frame(pose: [u16; 5], frames: &[[i16; 5]]) -> (usize, f64) {
     worst
 }
 
+/// The joint of a pose standing farthest past its stop, and by how many
+/// degrees. Counts by servo ID 1..5. None if every joint is inside, or a
+/// count is outside 0..=4,095 (`in_range` refuses that pose already).
+pub fn past_stops(counts: [f32; JOINT_COUNT]) -> Option<(Joint, f64)> {
+    if !in_range(counts) {
+        return None;
+    }
+    let angles = Angles::new(radians(counts)).expect("counts 0..4095 are within -pi..pi");
+    let (joint, past) = BODY.model.past_stops(angles)?;
+    Some((joint, past.to_degrees()))
+}
+
+/// What a clip's own movement asks of the lamp.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Moving {
+    /// The frame that comes closest to tipping it.
+    pub frame: usize,
+    /// How far inside its feet its weight still presses there, mm: under 0
+    /// it begins to tip, and [`FEET_MM`] is the least the study allows.
+    pub margin_mm: f64,
+    /// The most each joint's motor must give over the clip, by servo ID
+    /// 1..5, newton metres.
+    pub load_nm: [f64; JOINT_COUNT],
+}
+
+/// `frames` laid over `pose` (both in a clip's order) and played, `step_us`
+/// giving the time from a frame to the next: the frame where its speed and
+/// the lamp's lean together come closest to tipping it, and the most each
+/// joint works. It starts and ends still.
+///
+/// A joint's speed at a frame is taken from the frames beside it, so a
+/// change of speed is spread over a frame's time, as a servo following its
+/// goals spreads it. None for a frame with a count outside 0..=4,095, or no
+/// time to reach it in.
+pub fn worst_moving(
+    pose: [u16; 5],
+    frames: &[[i16; 5]],
+    step_us: impl Fn(usize) -> u64,
+) -> Option<Moving> {
+    let angles = frames
+        .iter()
+        .map(|frame| {
+            let at = |slot: usize| f32::from(pose[slot]) + f32::from(frame[slot]);
+            let counts = [at(2), at(3), at(4), at(1), at(0)];
+            in_range(counts).then(|| radians(counts))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let last = angles.len().checked_sub(1)?;
+    let seconds = |frame: usize| step_us(frame) as f64 / 1e6;
+    let mut worst = Moving {
+        frame: 0,
+        margin_mm: f64::INFINITY,
+        load_nm: [0.0; JOINT_COUNT],
+    };
+    for (index, now) in angles.iter().enumerate() {
+        // Still before the first frame and after the last, for as long as
+        // the step beside it.
+        let before = (index > 0).then(|| seconds(index - 1));
+        let after = (index < last).then(|| seconds(index));
+        let (before, after) = match (before, after) {
+            (None, None) => (1.0, 1.0),
+            (before, after) => (before.or(after)?, after.or(before)?),
+        };
+        if before <= 0.0 || after <= 0.0 {
+            return None;
+        }
+        let from = angles[index.saturating_sub(1)];
+        let to = angles[(index + 1).min(last)];
+        let coming: [f64; JOINT_COUNT] = std::array::from_fn(|j| (now[j] - from[j]) / before);
+        let going: [f64; JOINT_COUNT] = std::array::from_fn(|j| (to[j] - now[j]) / after);
+        let speed =
+            std::array::from_fn(|j| (coming[j] * after + going[j] * before) / (before + after));
+        let faster = std::array::from_fn(|j| 2.0 * (going[j] - coming[j]) / (before + after));
+        let check = STUDY
+            .check_moving(
+                Angles::new(*now).expect("counts 0..4095 are within -pi..pi"),
+                speed,
+                faster,
+            )
+            .ok()?;
+        let margin_mm = check.clearance_m * 1000.0;
+        if margin_mm < worst.margin_mm {
+            worst.frame = index;
+            worst.margin_mm = margin_mm;
+        }
+        for (most, load) in worst.load_nm.iter_mut().zip(check.torque_nm) {
+            *most = most.max(load.abs());
+        }
+    }
+    Some(worst)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::clips;
+
+    /// Played slowly enough, nothing is added by speed: twice as slow is the
+    /// same margin. Played faster it comes closer, and works the joints
+    /// harder.
+    #[test]
+    fn a_faster_clip_comes_closer_to_tipping_and_works_the_joints_harder() {
+        let stand = LAMPS[0].1;
+        let clip = clips::ALL
+            .iter()
+            .max_by_key(|clip| {
+                let shoulder = |frame: &[i16; 5]| frame[3].unsigned_abs();
+                clip.frames.iter().map(shoulder).max()
+            })
+            .unwrap();
+        let slow = worst_moving(stand, clip.frames, |_| 10_000_000).unwrap();
+        let slower = worst_moving(stand, clip.frames, |_| 20_000_000).unwrap();
+        assert!(
+            (slow.margin_mm - slower.margin_mm).abs() < 0.1,
+            "{slow:?} {slower:?}"
+        );
+        let own = u64::from(clip.step_ms) * 1_000;
+        let played = worst_moving(stand, clip.frames, |_| own).unwrap();
+        let hurried = worst_moving(stand, clip.frames, |_| own / 4).unwrap();
+        assert!(
+            hurried.margin_mm < played.margin_mm,
+            "{hurried:?} {played:?}"
+        );
+        assert!(
+            played.margin_mm <= slow.margin_mm + 1e-6,
+            "{played:?} {slow:?}"
+        );
+        assert!(hurried.load_nm[1] > slow.load_nm[1], "{hurried:?} {slow:?}");
+    }
+
+    #[test]
+    fn a_clip_that_cannot_be_judged_is_not_passed() {
+        let stand = LAMPS[0].1;
+        assert_eq!(worst_moving(stand, &[], |_| 50_000), None);
+        assert_eq!(worst_moving(stand, &[[0; 5], [1; 5]], |_| 0), None);
+        assert_eq!(worst_moving(stand, &[[-4_000; 5]], |_| 50_000), None);
+    }
+
+    /// V1's limits hold every pose a deployed lamp is given and every clip
+    /// at every level, so stops from this file would cut nothing today.
+    #[test]
+    fn nothing_the_lamp_plays_today_is_past_v1s_stops() {
+        for (lamp, stand, folded) in LAMPS {
+            assert_eq!(past_stops(by_id(stand)), None, "{lamp} standing");
+            assert_eq!(past_stops(by_id(folded)), None, "{lamp} folded");
+            for clip in clips::ALL {
+                for level in 1..=5 {
+                    for frame in crate::energy::livelier(clip, level).frames {
+                        let pose: [u16; 5] = std::array::from_fn(|joint| {
+                            (i32::from(stand[joint]) + i32::from(frame[joint])) as u16
+                        });
+                        // A count is 0.088°: a frame at the stop, rounded
+                        // to its count, may be a part of one past it.
+                        let past = past_stops(by_id(pose)).map_or(0.0, |(_, past)| past);
+                        assert!(past < 0.088, "{lamp} {} {level}: {past}", clip.name);
+                    }
+                }
+            }
+        }
+        let mut turned = by_id(LAMPS[0].1);
+        turned[0] = 3_275.0 + 1_024.0 / 9.0;
+        let (joint, past) = past_stops(turned).unwrap();
+        assert_eq!(joint, Joint::BaseYaw);
+        assert!((past - 10.0).abs() < 0.01, "{past}");
+    }
+
+    /// The product unit's `--servo-speed`, counts a second, which every step
+    /// of a clip is stretched under (`Limits::clip_ceiling`).
+    const SERVO_SPEED: f32 = 1_000.0;
+
+    /// Every built-in clip as each level plays it, each step stretched under
+    /// the servo's speed as the body stretches it, keeps the lamp's weight
+    /// [`FEET_MM`] inside its feet, and no frame, held, works a joint past
+    /// its rating. Prints each one's margin and loads at level 5, for the
+    /// record.
+    #[test]
+    fn every_built_in_clip_as_played_keeps_the_lamp_on_its_base() {
+        for (lamp, stand, _) in LAMPS {
+            for clip in clips::ALL {
+                for level in 1..=5 {
+                    let played = crate::energy::livelier(clip, level);
+                    let moving = worst_moving(stand, played.frames, |frame| {
+                        played.step_within_us(frame, SERVO_SPEED)
+                    })
+                    .unwrap();
+                    let still = worst_moving(stand, played.frames, |_| 10_000_000).unwrap();
+                    if level == 5 {
+                        eprintln!(
+                            "moving L5 {lamp} {:<13} margin {:5.1} mm at frame {:3}, Nm {:.2?}",
+                            clip.name, moving.margin_mm, moving.frame, moving.load_nm
+                        );
+                    }
+                    assert!(
+                        moving.margin_mm > FEET_MM
+                            && still.load_nm.iter().all(|load| *load < RATED_NM),
+                        "{lamp} {} {level}: {moving:?}",
+                        clip.name
+                    );
+                }
+            }
+        }
+    }
 
     /// Servo IDs 1..5 of a pose in a clip's order: head pitch, head roll,
     /// base yaw, shoulder, elbow.
@@ -234,6 +452,7 @@ mod tests {
             assert!(off_axis_mm(by_id(folded)) < CLIP_MM, "{lamp}");
             for clip in clips::ALL
                 .iter()
+                .chain(clips::V1_ONLY.iter())
                 .chain([&&clips::CALLED])
                 .chain(crate::idle::MOVES.iter())
             {
@@ -308,7 +527,7 @@ mod tests {
     fn every_built_in_clip_at_every_level_passes_v1s_rule() {
         let mut failed = Vec::new();
         for (lamp, stand, _) in LAMPS {
-            for clip in clips::ALL {
+            for clip in clips::ALL.into_iter().chain(clips::V1_ONLY) {
                 for level in 2..=5 {
                     let played = crate::energy::livelier(clip, level);
                     let (frame, mm) = worst_frame(stand, played.frames);
@@ -329,10 +548,27 @@ mod tests {
                 }
             }
         }
-        assert!(failed.is_empty(), "{failed:?}");
-        // Every variant a repeat may play (`crate::vary`), the largest too.
+        // The named lean (`body/move`'s `lean`) at every level, as a clip is
+        // played; it is the speaking lean's posture, eased in and out.
         for (lamp, stand, _) in LAMPS {
-            for clip in clips::ALL {
+            for level in 1..=5 {
+                let played = crate::energy::livelier(&clips::LEAN, level);
+                let (frame, mm) = worst_frame(stand, played.frames);
+                let (_, back) = back_frame(stand, played.frames);
+                if mm > L5_MM || back > LOOK_MM {
+                    failed.push(format!(
+                        "{lamp} lean level {level} frame {frame}: {mm} back {back}"
+                    ));
+                }
+            }
+        }
+        assert!(failed.is_empty(), "{failed:?}");
+        // Every variant a repeat may play (`crate::vary`), the largest too,
+        // and the named lean's, as `body/move` varies it as it does these.
+        for (lamp, stand, _) in LAMPS {
+            // `clips::V1_ONLY`'s never vary (`vary::asked` varies `clips::ALL`'s alone:
+            // `v1_only_moves_are_never_varied`), so they have no variants to hold.
+            for clip in clips::ALL.into_iter().chain([&clips::LEAN]) {
                 for level in 1..=5 {
                     for variant in 0..4 {
                         let base = crate::energy::livelier(clip, level);
@@ -349,10 +585,23 @@ mod tests {
                 }
             }
         }
+        // The call's glance in each of its own variants (`vary::CALLS`), the
+        // largest too: played as it is at every level (`energy.rs`), and
+        // never let off the rule (Reviewer 1 on #12366).
+        for (lamp, stand, _) in LAMPS {
+            for variant in 0..4 {
+                let played = crate::vary::made(&clips::CALLED, &crate::vary::CALLS, variant);
+                let (_, mm) = worst_frame(stand, played.frames);
+                let (_, back) = back_frame(stand, played.frames);
+                if mm > L5_MM || back > LOOK_MM {
+                    failed.push(format!("{lamp} called variant {variant}: {mm} back {back}"));
+                }
+            }
+        }
         assert!(failed.is_empty(), "{failed:?}");
         // Each cap is the largest such gain, to 0.01: a hundredth more fails.
         for (name, cap) in crate::energy::CLIP_SIZE_CAP {
-            let clip = clips::named(name).unwrap();
+            let clip = clips::named(name).or_else(|| clips::v1_only(name)).unwrap();
             let more = crate::energy::sized(clip, cap + 0.01, 1.5);
             let fails = LAMPS.iter().any(|(_, stand, _)| {
                 let back = more

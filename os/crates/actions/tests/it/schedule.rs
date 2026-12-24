@@ -235,6 +235,7 @@ impl Schedule {
             run_for: None,
             report_every: pai_schedule::runtime::REPORT_EVERY,
             request_deadline: REAL_WAIT,
+            topics_clock: None,
         };
         let worker = {
             let (clock, stop) = (clock.clone(), stop.clone());
@@ -1570,6 +1571,22 @@ fn each_person_hears_and_changes_only_their_own_and_the_rooms_reminders_through_
     assert_eq!(texts(&list(&bo)), ["Bo's call", "Renew the visa"]);
 }
 
+/// The mind's ask says its id, its cause and its claim (Brain v3's contract):
+/// a timer is set as without them, and any other key is still refused.
+#[test]
+fn a_timer_asked_with_its_id_cause_and_claim_is_set() {
+    let schedule = Schedule::new();
+    let actions = Actions::new(Some(schedule.adapter()));
+    let ask = json!({"op":"call","name":"set_timer","args":{"text":"Stretch","seconds":60},
+        "id":"d-1-a1","cause":"l-70","claim":{"source":"pai-mind","priority":"person",
+        "clock_id":"boot-1","until_us":11_000_000}});
+    let set = actions.raw(ask.clone());
+    assert_eq!(set["result"]["status"], "committed", "{set}");
+    let mut more = ask;
+    more["guard"] = json!({});
+    assert_eq!(actions.raw(more)["code"], "bad_arguments");
+}
+
 /// "Forget everything about me": the voice's own op cancels every reminder
 /// the person set, and nobody else's. A model can't name it: it is no tool.
 #[test]
@@ -1985,3 +2002,6 @@ fn the_0130_plumber_sequence_snoozes_then_cancels() {
 
 #[path = "schedule_fixture.rs"]
 mod fixture;
+
+#[path = "schedule_bus.rs"]
+mod bus;

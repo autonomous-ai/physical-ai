@@ -17,4 +17,5 @@
 {"__REALTIME_TIMESTAMP": "1797760878500000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 17 chat round 1 called set_timer"}
 {"__REALTIME_TIMESTAMP": "1797760878600000", "_SYSTEMD_UNIT": "pai-actions.service", "_PID": "88", "MESSAGE": "pai-actions: set_timer: done in 9 ms"}
 {"__REALTIME_TIMESTAMP": "1797760879000000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 17 first answer audio 1200 ms after the words were heard"}
+{"__REALTIME_TIMESTAMP": "1797760939600000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice second: request 18 first answer audio 300 ms after the words were heard: its fixed line, said now (local reminder)"}
 {"__REALTIME_TIMESTAMP": "1797760940000000", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "77", "MESSAGE": "pai-voice schedule-consumer: reminder id 7 delivery 1: said; its completion is kept, to be acknowledged"}

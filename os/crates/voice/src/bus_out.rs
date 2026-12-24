@@ -30,7 +30,7 @@ use crate::ring_wire::RingPhase;
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     LineBy, LineSource, LinkFault, Room, RoomState, SaidLine, Speech, TurnVerdict, Voice,
-    VoiceDecision, VoiceLink, VoiceRemarked, VoiceState, VoiceTurn,
+    VoiceDecision, VoiceLink, VoiceState, VoiceTurn,
 };
 use std::{
     io,
@@ -276,35 +276,6 @@ fn keeping_hand_over(handed: &mut Option<VoiceDecision>, decision: VoiceDecision
             }
         }
         _ => decision,
-    }
-}
-
-/// A line held as a remark about the lamp (`voice/remarked`, #4175), for
-/// Expression's small glance: its request's number alone.
-pub struct RemarkOut {
-    remarked: Publisher,
-}
-
-impl RemarkOut {
-    pub fn on(root: &Path) -> io::Result<Self> {
-        let bus = Bus::new(root)?;
-        Ok(Self {
-            remarked: bus.publisher_declared(
-                VoiceRemarked::TOPIC,
-                &VoiceRemarked::declaration(),
-                SOURCE,
-            )?,
-        })
-    }
-
-    /// Says that `request` was held as a remark. A send that fails changes
-    /// nothing for the voice.
-    pub fn tell(&mut self, request: u64, now_us: u64) {
-        crate::bus_out::loud(
-            self.remarked
-                .publish_json(now_us, &VoiceRemarked { request }),
-            self.remarked.topic(),
-        );
     }
 }
 
@@ -954,6 +925,10 @@ pub enum Waiting {
     /// An audio device went mid-run (#8269): a session waits up to 10 s
     /// for it to come back (`GONE_AT_START`), the microphone closed.
     DeviceGone,
+    /// The voice's own reading says open, and `gate/senses` doesn't: shut
+    /// for a reason the voice doesn't hold itself, unheard, stale or not
+    /// `pai-gate`'s ([`crate::gate_senses`]). A mute nobody chose.
+    Gate,
 }
 
 /// A switch unread for this long while the voice waits is said to be
@@ -970,7 +945,12 @@ impl Waiting {
     /// case is named, so a new one must be placed here (Fifth on #1565).
     pub fn closed(self) -> bool {
         match self {
-            Self::Switch | Self::Muted | Self::Asleep | Self::Unreadable | Self::DeviceGone => true,
+            Self::Switch
+            | Self::Muted
+            | Self::Asleep
+            | Self::Unreadable
+            | Self::DeviceGone
+            | Self::Gate => true,
             Self::Reading | Self::Opening => false,
         }
     }
@@ -1014,6 +994,7 @@ pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
         Waiting::Unreadable => (Level::Warn, "until the privacy switch can be read"),
         Waiting::Reading => (Level::Ok, "(reading the privacy switch)"),
         Waiting::DeviceGone => (Level::Warn, DEVICE_GONE_WAITING),
+        Waiting::Gate => (Level::Warn, GATE_WAITING),
         Waiting::Opening => {
             let opening = Diagnostic::ok(SOURCE).with("link", "connecting");
             return if owed {
@@ -1031,6 +1012,10 @@ pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
     };
     report.with("link", "closed")
 }
+
+/// What the voice's health says while its own reading is open and
+/// `gate/senses` is not ([`Waiting::Gate`]).
+pub const GATE_WAITING: &str = "(until pai-gate says the senses may open)";
 
 /// What the voice's health says while it waits for a device gone mid-run
 /// (#8269), and once it is not back in time.
@@ -1339,6 +1324,8 @@ pub struct BusOut {
     said: Publisher,
     /// `voice/line` (#4209): each line the lamp says, once.
     line: Publisher,
+    /// `voice/phrase`: when the marked phrases of the lamp's words play.
+    phrase: Publisher,
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
     replying: Option<(u64, String, u64)>,
@@ -1434,6 +1421,11 @@ impl BusOut {
             heard: bus.publisher_declared(heard, &Speech::declaration(), SOURCE)?,
             said: bus.publisher_declared(said, &Speech::declaration(), SOURCE)?,
             line: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), SOURCE)?,
+            phrase: bus.publisher_declared(
+                pai_msgs::VoicePhrase::TOPIC,
+                &pai_msgs::VoicePhrase::declaration(),
+                SOURCE,
+            )?,
             replying: None,
             reply_alone: false,
             reply_verbatim: false,
@@ -1656,9 +1648,8 @@ impl BusOut {
     /// it was heard in: the one whose input began last
     /// ([`Self::input_started`]), if one has. The service does not say which
     /// turn its text of what was heard is of; a piece it writes only after
-    /// the next turn's input began is taken as that next turn's. The
-    /// Policy's decision about the words carries the number, and the lamp's
-    /// actions are paired with it (`crate::policy_holds`).
+    /// the next turn's input began is taken as that next turn's, and its
+    /// readers pair what they decide of the words with it by that number.
     pub fn heard(&mut self, text: &str, finished: bool, now_us: u64) {
         crate::bus_out::loud(
             self.heard
@@ -1729,6 +1720,16 @@ impl BusOut {
         let _ = finished;
     }
 
+    /// When the marked phrases of the lamp's words play (`voice/phrase`).
+    pub fn phrases(&mut self, told: Vec<pai_msgs::VoicePhrase>, now_us: u64) {
+        for phrase in told {
+            crate::bus_out::loud(
+                self.phrase.publish_json(now_us, &phrase),
+                self.phrase.topic(),
+            );
+        }
+    }
+
     /// The reply to `request` has played out: told as its line, `cut` if
     /// it was talked over or stopped before its end (its words are then
     /// what the model wrote, not what was heard).
@@ -1793,13 +1794,16 @@ impl BusOut {
 
     /// A line played without the model: a computer's or a skill's exact
     /// words, a cached phrase, a recording (#4209). `app` is the computer's
-    /// or the skill's name. Told as it begins to play; an empty one is none.
+    /// or the skill's name, and `ask` the Brain v3 ask it says, if any
+    /// (`voice/say`'s call id). Told as it begins to play; an empty one is
+    /// none.
     pub fn line_played(
         &mut self,
         text: &str,
         by: LineBy,
         source: LineSource,
         app: Option<&str>,
+        ask: Option<&str>,
         now_us: u64,
     ) {
         self.flush_reply(true, now_us);
@@ -1815,7 +1819,7 @@ impl BusOut {
             request: None,
             cut: false,
             scope: None,
-            ask: None,
+            ask: ask.map(str::to_owned),
         };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
@@ -2233,6 +2237,7 @@ mod tests {
             Waiting::Muted,
             Waiting::Asleep,
             Waiting::Unreadable,
+            Waiting::Gate,
         ] {
             assert!(closed.closed(), "{closed:?}");
         }
@@ -3174,6 +3179,7 @@ mod tests {
             LineBy::Computer,
             LineSource::Exact,
             Some("desk-wave"),
+            None,
             1,
         );
         out.line_played(
@@ -3181,6 +3187,8 @@ mod tests {
             LineBy::Skill,
             LineSource::Exact,
             Some("stand-up"),
+            // A Brain v3 ask's line names it (#11909, #11928).
+            Some("skills.3.say-2"),
             2,
         );
         out.line_played(
@@ -3188,9 +3196,10 @@ mod tests {
             LineBy::Lamp,
             LineSource::Cached,
             None,
+            None,
             3,
         );
-        out.line_played("", LineBy::Lamp, LineSource::Cached, None, 4);
+        out.line_played("", LineBy::Lamp, LineSource::Cached, None, None, 4);
         let mut got = Vec::new();
         while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
             let line: pai_msgs::SaidLine = message.parse().unwrap();
@@ -3201,6 +3210,7 @@ mod tests {
                 line.app,
                 line.request,
                 line.cut,
+                line.ask,
             ));
         }
         assert_eq!(
@@ -3212,7 +3222,8 @@ mod tests {
                     LineSource::Exact,
                     Some("desk-wave".to_owned()),
                     None,
-                    false
+                    false,
+                    None
                 ),
                 (
                     "Time to stand up.".to_owned(),
@@ -3220,7 +3231,8 @@ mod tests {
                     LineSource::Exact,
                     Some("stand-up".to_owned()),
                     None,
-                    false
+                    false,
+                    Some("skills.3.say-2".to_owned())
                 ),
                 (
                     "Going to sleep now.".to_owned(),
@@ -3228,7 +3240,8 @@ mod tests {
                     LineSource::Cached,
                     None,
                     None,
-                    false
+                    false,
+                    None
                 ),
             ],
             "an empty line is none"

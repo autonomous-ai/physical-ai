@@ -129,6 +129,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     except LampError as error:
         return failure(FAILED, _in_lm_words(str(error)))
     except KeyboardInterrupt:
+        if args.command == "env":
+            action = args.action
+            tip = {"submit": "Run pai env submit again when ready.",
+                   "open": "Run pai env open again from the parent folder.",
+                   "test": "Run pai env test to restart practice."}.get(action, f"Run pai env {action} again when ready.")
+            return _fail(INTERRUPTED, f"Stopped pai env {action}. {tip}", as_json)
+        if args.command in ("login", "logout") and getattr(args, "site", False):
+            return _fail(INTERRUPTED, f"Stopped. Run pai {args.command} --site again when ready.", as_json)
         if _streams(args):  # Ctrl-C is how echo, hz and logs -f end
             return OK
         # Anything else stopped before it finished: never said as done (exit 130, as a shell's).
@@ -243,6 +251,8 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         sub.set_defaults(run=run)
         return sub
 
+    from . import env_cli
+    env_cli.register(commands)
     command("robots", _robots, "list nearby robots with their kind and address")
     use = command("use", _use, "remember a verified robot for future commands")
     choice = use.add_mutually_exclusive_group(required=True)
@@ -283,7 +293,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
                      help="start it and return: it outlives this terminal, until pai sim stop (macOS, Linux, Windows)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a robot's time)")
     sim.add_argument("--brain-demo", action="store_true", dest="brain_demo",
-                     help="play a scripted Brain v3 story on the bus (world/state's self and open, skills/impulses, "
+                     help="play a scripted Brain v3 story on the bus (world/state's self, here and turn, skills/impulses, "
                           "policy/decisions, mind/decision, robot/outcome), for a brain view")
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")
@@ -1219,6 +1229,8 @@ def _sim(args: argparse.Namespace) -> int:
         bridge = testing.lamp_bridge(port=port, record=False, fast=args.fast, trust=trust)
     except OSError as error:
         if args.port is not None:
+            if error.errno == errno.EADDRINUSE or getattr(error, "winerror", None) == 10048:
+                return _fail(FAILED, f"Port {args.port} is in use. Run pai sim without --port to choose a free port.", args.json)
             if not args.json:
                 return terminal.problem(FAILED, "Starting your virtual lamp", f"Port {args.port}: {error}", "pai sim")
             return _fail(FAILED, f"no simulated robot on port {args.port}: {error}; "
@@ -1230,7 +1242,7 @@ def _sim(args: argparse.Namespace) -> int:
         testing.FakeBody(bridge, drop=True, why="dropped: held by a hand", reason="a hand holds it")
     else:
         testing.FakeBody(bridge)
-    testing.FakeRing(bridge)
+    ring = testing.FakeRing(bridge)
     # --fast is for tests and CI: it never spends a key's allowance.
     relay, relay_notes = (None, []) if args.fast else sim_relay.find()
     if args.fast:
@@ -1246,6 +1258,9 @@ def _sim(args: argparse.Namespace) -> int:
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
     sim_services.SimServices(bridge)  # last: every other service in the reference
     player = sim_senses.room(bridge)
+    if args.mirror and player is not None and not trust:
+        from . import env_output
+        env_output.install_actions(bridge, player, ring)
     if args.brain_demo:
         sim_brain.Feed(bridge, player).start()
     browser = sim_browser.install(bridge, relay)
@@ -1285,8 +1300,14 @@ def _sim(args: argparse.Namespace) -> int:
                     threading.Thread(target=sim_voice.talk, name="simulated robot's ears", daemon=True,
                                      args=(bridge, relay, iter(sys.stdin.readline, ""), sys.stderr,
                                            sim_voice.microphone())).start()
+            preview = None
+            if player is not None and not trust and bridge.pages == sim_background.folder().resolve() / "environment-viewer":
+                from .env_preview import Preview
+                preview = Preview(bridge.pages, player)
             # Wake the main thread regularly for Ctrl-C and Windows stop requests.
             while stop is None or not stop.exists():
+                if preview:
+                    preview.tick()
                 time.sleep(0.25)
         return OK
     except KeyboardInterrupt:  # how it ends
@@ -1447,6 +1468,14 @@ def _sim_background(args: argparse.Namespace) -> int:
                 if trouble:
                     print(trouble, file=sys.stderr)
     except sim_background.SimFailed as error:
+        if isinstance(error, sim_background.StartFailed) and args.port is not None:
+            try:
+                detail = (error.reason[5:] if error.reason.startswith("pai: ") else json.loads(error.reason)["error"])
+            except (ValueError, TypeError, KeyError):
+                pass
+            else:
+                if isinstance(detail, str) and detail.startswith(f"Port {args.port} is in use."):
+                    return _fail(FAILED, detail, args.json)
         if not args.json:
             if args.what:
                 action = "Stopping your virtual lamp" if args.what == "stop" else "Checking your virtual lamp"

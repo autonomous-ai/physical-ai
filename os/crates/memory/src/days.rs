@@ -312,7 +312,15 @@ pub struct Wider<'a> {
     /// caller ([`Days::alias_names`]) that also answers them; None: read
     /// here.
     pub aliases: Option<&'a [String]>,
+    /// `told_first`, the mind's on every line: by words, what was told
+    /// comes before what was asked (a line ending in "?"). A question asked
+    /// again finds its own earlier askings best, and six of them took every
+    /// place, so the lamp forgot what it had been told.
+    pub told_first: bool,
 }
+
+/// [`Wider::told_first`]'s order, before the index's own.
+const TOLD_FIRST: &str = "ORDER BY (e.kind='exchange' AND rtrim(e.heard) LIKE '%?'),search.rank";
 
 #[cfg(test)]
 thread_local! {
@@ -1912,9 +1920,13 @@ impl Days {
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
         let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
             let asked = asked();
+            let mut sql = pick(expression.is_some()).to_owned();
+            if wider.told_first {
+                sql = sql.replace("ORDER BY search.rank", TOLD_FIRST);
+            }
             Ok(self
                 .db
-                .prepare(pick(expression.is_some()))?
+                .prepare(&sql)?
                 .query_map(
                     params![
                         expression,
@@ -2059,18 +2071,24 @@ impl Days {
             )? {
                 let (id, text) = line?;
                 eligible.insert(id);
-                let count = search::names_in(&names, &text);
-                if count > 0 {
-                    named.push((id, count));
+                if search::names_in(&names, &text) > 0 {
+                    named.push(id);
                 }
             }
-            named.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+            // #10672: the keyword hits' order, then the other naming lines
+            // newest first. By name count (newest first at a tie), today's
+            // lines naming only the agent ("Hermes") outranked an older
+            // line the keyword search put first.
+            named.sort_by_cached_key(|&id| {
+                ids.iter()
+                    .position(|kept| *kept == id)
+                    .unwrap_or(usize::MAX)
+            });
             let meant: Vec<u64> = meant
                 .iter()
                 .copied()
                 .filter(|id| eligible.contains(id))
                 .collect();
-            let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
             let fused_ids = search::fused(&[&ids, &meant, &named]);
             let keyword = std::mem::replace(&mut ids, fused_ids);
             meant_only = ids

@@ -4,7 +4,8 @@
 //! by the actor itself.
 //!
 //! One teller per process, started once beside the actor's other
-//! publishers ([`start`]). Until it is started, and in a process that never
+//! publishers ([`start`], or [`start_on_bus_clock`] for a process on a
+//! scene's clock). Until it is started, and in a process that never
 //! starts it, [`begin`] and [`Act::end`] do nothing, so code shared with
 //! tests and tools stays as it was. As with the receipts
 //! (`actions_done`), the reply path only tries a bounded queue; one worker
@@ -35,6 +36,8 @@ struct Teller {
     dropped: AtomicU64,
     /// Outcomes the contract's check refused: never sent.
     refused: AtomicU64,
+    /// The monotonic clock an act's times are read on, in µs.
+    clock: Box<dyn Fn() -> u64 + Send + Sync>,
 }
 
 static TELLER: OnceLock<Teller> = OnceLock::new();
@@ -42,31 +45,100 @@ static TELLER: OnceLock<Teller> = OnceLock::new();
 /// Starts this process's teller: `robot/outcome` declared on `bus` as
 /// `source`, said for `who`. Once per process; a second start is refused.
 pub fn start(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
+    begin_telling(bus, who, source, false)
+}
+
+/// [`start`], on `bus`'s own clocks (`docs/brain-v3-contract.md`, "On a
+/// scene's clock"): an act's times are read on the bus's monotonic clock,
+/// and every outcome's header names the bus's boot, so a reader on that
+/// clock judges them by it. For a process whose bus follows a scene's
+/// clock; on a lamp, [`start`].
+pub fn start_on_bus_clock(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
+    begin_telling(bus, who, source, true)
+}
+
+fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io::Result<()> {
     if TELLER.get().is_some() {
         return Err(already());
     }
     let mut publisher =
         bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), source)?;
+    let clock: Box<dyn Fn() -> u64 + Send + Sync> = if on_bus_clock {
+        if !publisher.stamp_monotonic_clock() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "robot/outcome on the bus's clock needs the bus's boot",
+            ));
+        }
+        let bus = bus.clone();
+        Box::new(move || bus.now().monotonic_us)
+    } else {
+        Box::new(monotonic_us)
+    };
     let (send, receive) = mpsc::sync_channel::<RobotOutcome>(QUEUE_CAPACITY);
     // The worker first: a teller is installed only with a worker behind its
     // queue (Core Loop's P3 on #11829). If it is installed by another start
     // meanwhile, this one's sender goes and its worker ends.
     crate::spawn_without_signals("robot-outcome", move || {
+        let mut first = true;
         while let Ok(outcome) = receive.recv() {
-            if let Err(error) = publisher.publish_json(outcome.at_us, &outcome) {
-                eprintln!("robot/outcome: not said: {error}");
+            match publisher.publish_json(outcome.at_us, &outcome) {
+                Ok(_) if first => {
+                    first = false;
+                    eprintln!("{}", first_said_line(&outcome));
+                }
+                Ok(_) => {}
+                Err(error) => eprintln!("robot/outcome: not said: {error}"),
             }
         }
     })?;
+    let stem = stem(who, std::process::id(), wall_ms());
+    // Said once as it starts, so the journal tells a teller with nothing to
+    // tell yet from one that never started: `robot/outcome` is an event, so
+    // `pai-bus info` lists its publisher only for 3 s after one is said
+    // (the PM's 12:00 data flow on build 10, item 4).
+    let started = start_line(who, source, &stem, on_bus_clock);
     let teller = Teller {
         who,
-        stem: stem(who, std::process::id(), wall_ms()),
+        stem,
         send,
         next: AtomicU64::new(0),
         dropped: AtomicU64::new(0),
         refused: AtomicU64::new(0),
+        clock,
     };
-    TELLER.set(teller).map_err(|_| already())
+    TELLER.set(teller).map_err(|_| already())?;
+    eprintln!("{started}");
+    Ok(())
+}
+
+/// The journal's line as a teller starts: the actor, the source its
+/// outcomes are declared as, the stem of the ids it makes, and the clock.
+pub fn start_line(who: Actor, source: &str, stem: &str, on_bus_clock: bool) -> String {
+    format!(
+        "robot/outcome: {} tells its own outcomes as {source}, ids {stem}.N, on {} clock",
+        name_of(who),
+        if on_bus_clock {
+            "the bus's"
+        } else {
+            "the host's"
+        }
+    )
+}
+
+/// The journal's line for the first outcome a teller has said: by then
+/// `robot/outcome` is proven on this process's bus, once.
+pub fn first_said_line(outcome: &RobotOutcome) -> String {
+    let went = serde_json::to_value(outcome.outcome)
+        .ok()
+        .and_then(|went| went.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    format!(
+        "robot/outcome: the first said: {} {} {went}, {} ms",
+        name_of(outcome.who),
+        outcome.what,
+        outcome.took_ms
+    )
 }
 
 fn already() -> io::Error {
@@ -103,6 +175,14 @@ fn base36(mut n: u64) -> String {
     }
     out.reverse();
     String::from_utf8(out).unwrap_or_default()
+}
+
+/// Now on the teller's clock in µs: the host's monotonic clock until it
+/// is started, or when started with [`start`].
+pub fn now_us() -> u64 {
+    TELLER
+        .get()
+        .map_or_else(monotonic_us, |teller| (teller.clock)())
 }
 
 /// Whether this process tells its outcomes.
@@ -160,10 +240,11 @@ pub struct Act {
 /// is not used: a bad name makes the act unknown (`unknown`), a bad id a new
 /// one, a bad cause none.
 pub fn begin(what: &str, ask: Option<&str>, cause: Option<&str>) -> Act {
-    begin_at(what, ask, cause, monotonic_us())
+    begin_at(what, ask, cause, now_us())
 }
 
-/// [`begin`], for an act that began at `began_us` on the monotonic clock:
+/// [`begin`], for an act that began at `began_us` on the teller's clock
+/// ([`now_us`]):
 /// for an actor that knows the act's name only once it has read the ask.
 pub fn begin_at(what: &str, ask: Option<&str>, cause: Option<&str>, began_us: u64) -> Act {
     let ask = ask
@@ -199,7 +280,7 @@ impl Act {
         let Some(teller) = TELLER.get() else {
             return;
         };
-        let at_us = monotonic_us().max(1);
+        let at_us = (teller.clock)().max(1);
         let why = why
             .filter(|why| is_code(why))
             .map(str::to_owned)
@@ -230,6 +311,33 @@ impl Act {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_teller_says_it_started_and_its_first_outcome_once_in_the_journal() {
+        assert_eq!(
+            start_line(Actor::Tasks, "tasks", "tasks.42.m1x", false),
+            "robot/outcome: tasks tells its own outcomes as tasks, ids tasks.42.m1x.N, on the host's clock"
+        );
+        assert_eq!(
+            start_line(Actor::Skills, "skills", "skills.7.a", true),
+            "robot/outcome: skills tells its own outcomes as skills, ids skills.7.a.N, on the bus's clock"
+        );
+        let outcome = RobotOutcome {
+            ask: "actions.9.b.1".into(),
+            cause: None,
+            who: Actor::Actions,
+            what: "set_timer".into(),
+            outcome: Went::Did,
+            why: None,
+            by: None,
+            at_us: 5,
+            took_ms: 46,
+        };
+        assert_eq!(
+            first_said_line(&outcome),
+            "robot/outcome: the first said: actions set_timer did, 46 ms"
+        );
+    }
 
     #[test]
     fn an_act_before_the_teller_starts_says_nothing_and_keeps_its_ids() {

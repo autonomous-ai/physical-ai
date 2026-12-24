@@ -21,6 +21,8 @@ pai-model-standin = { path = "../model-standin" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+# The lamp's local time (`scene-clock DIR --at HH:MM`): the hour of the day as the parts read it, from the system's zone.
+pai-local-time = { path = "../local-time" }
 serde.workspace = true
 getrandom = "0.4"
 serde_json.workspace = true
@@ -54,10 +56,20 @@ objc2-avf-audio = { version = "=0.3.2", default-features = false, features = ["s
 [lints]
 workspace = true
 
+[features]
+# The virtual lamp's caller names (pai-bus's `sim-paths`, #11774), for the
+# tests of pai-sim's side of them; the bundle turns on pai-bus's own.
+sim-paths = ["pai-bus/sim-paths"]
+
 [dev-dependencies]
 pai-tasks = { path = "../tasks" }
+# The tasks stand-in's run, played against Brain v3's mind's own client (`tasks/run/tests.rs`): tested
+# against, never linked into pai-sim.
+pai-mind = { path = "../mind", features = ["test-seam"] }
 # A stand-in mind on a test bus: `mind/hear` is private, and only a test names its caller.
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# body_entrances.rs: who sent a SIGTERM to a test (the origin's pid), which the runner's orphan cleanup cannot say.
+signal-hook = { version = "=0.4.4", default-features = false, features = ["iterator", "extended-siginfo"] }
 # The argv pai-sim gives `pai-voice serve` must be one the voice parses (a test of real_voice.rs), and
 # the voice's own names for a look's paths, held to the stand-in eyes' (eyes.rs), and its real keeper taking a
 # stand-in frame: tested against, never linked into pai-sim. This adds pai-voice to pai-sim's test build

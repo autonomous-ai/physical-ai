@@ -16,6 +16,8 @@
 # (#1837). Two of `lamp-voice`'s hand-controls tests joined the same day
 # too: they count the input pump's real wakes for a second by design (#1806).
 #
+# The body's entrance tests (#11879) join: each is a whole virtual lamp on the real clock.
+#
 # The same filterset appears twice below (the group override and
 # `realtime`'s selection). Keep both identical.
 
@@ -34,6 +36,7 @@ filter = '''
   | (binary_id(pai-health::it) & test(=program::between_two_healths_five_seconds_apart_the_program_is_not_taken_for_gone))
   | (binary_id(pai-skills::it) & (test(=skills::asking_the_policy_on_the_hosts_clock_gives_up_after_its_wait) | test(=skills::a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go) | test(=skills::asking_the_policy_a_hello_made_and_not_noticed_rests) | test(=skills::the_program_keeps_a_skill_off_across_a_restart) | test(=skills::the_program_forgets_a_snooze_at_a_restart)))
   | (binary_id(pai-voice) & (test(=hand_controls::tests::with_the_wait_an_idle_pump_wakes_five_times_a_second_and_stops_at_once) | test(=hand_controls::tests::with_the_wait_an_owner_polling_every_2_ms_does_not_wake_the_pump)))
+  | binary_id(pai-sim::body_entrances)
 '''
 test-group = 'realtime'
 # Started first, so that its one-at-a-time chain runs beside the rest rather
@@ -79,6 +82,11 @@ success-output = "final"
 # included. A filter given on the command line is intersected with this.
 [profile.pr]
 default-filter = 'all()'
+# A run goes on past a failed test, so one red run names every failure. On
+# 2026-12-24 #12789's stopped at a list test with 652 tests not run (all of
+# pai-world's among them), and each hidden failure would have cost another
+# build. The whole test run takes 16 min, so stopping early saves little.
+fail-fast = false
 
 # By hand: only the realtime group, e.g.
 #   cargo nextest run --release --workspace --profile realtime -j 1
@@ -89,4 +97,5 @@ default-filter = '''
   | (binary_id(pai-health::it) & test(=program::between_two_healths_five_seconds_apart_the_program_is_not_taken_for_gone))
   | (binary_id(pai-skills::it) & (test(=skills::asking_the_policy_on_the_hosts_clock_gives_up_after_its_wait) | test(=skills::a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go) | test(=skills::asking_the_policy_a_hello_made_and_not_noticed_rests) | test(=skills::the_program_keeps_a_skill_off_across_a_restart) | test(=skills::the_program_forgets_a_snooze_at_a_restart)))
   | (binary_id(pai-voice) & (test(=hand_controls::tests::with_the_wait_an_idle_pump_wakes_five_times_a_second_and_stops_at_once) | test(=hand_controls::tests::with_the_wait_an_owner_polling_every_2_ms_does_not_wake_the_pump)))
+  | binary_id(pai-sim::body_entrances)
 '''

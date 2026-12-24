@@ -4,6 +4,8 @@ Part of [Brain v3](brain-v3.md), step one. Today about 170 rules sit around the 
 
 **Where the rows come from.** The 171 A and B rows of [the old-rules audit](cleanup-1214/old-rules-audit.md): A rules decide whether speech or a touch starts a turn, and B rules shape the answer. That's the design's 170. The audit's 66 C rows (things the lamp does by itself: greetings, nudges, idle moves) aren't around the model call. They belong to the impulses, the choice and the needs (pieces 4, 5 and 8), and they aren't here. Rows are numbered in the audit's order, A and B together, and named as the audit names them.
 
+**Where each rule is in the code.** [The voice's rule hooks](brain-v3-voice-rules.md) gives each hook around the model call its file and line on the brain branch, with its fate, and this page's row number.
+
 ## The three fates
 
 - **Code.** It stays in a program, out of the mind's reach. Either it is one of the twelve rules that stay in code, numbered R1 to R12 as in [the twelve rules](brain-v3-rules-in-code.md) (#11792), or it is outside the twelve because it is the voice's own hearing and speaking (design section 5, decision 9) or a detector's own job (`pai-name`, `pai-controls`).
@@ -158,7 +160,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 132 | A · personal memory scope | on | A fact put in another person's record. | Code | **R12**. In `pai-memory`. Unchanged. |
 | 133 | A · one-face changes | on | A fleeting face match erased someone's facts. | Code | **R12**. In `pai-memory`. Unchanged. |
 | 134 | A · held setup face | on | A bystander's "yes" attached to a face in setup. | Code | **R12**. In setup, `pai-memory`. Unchanged. |
-| 135 | A · handover confirmation | on | A task started after a correction or a "no". | Code | **R12**. In `pai-tasks`. Unchanged. |
+| 135 | A · handover confirmation | on | A task started after a correction or a "no". | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): a plain no drops the offer, and a new ask replaces it; dropped work lapses in `pai-tasks`. |
 | 136 | A · SOFT_START | on | Soft first words lost. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 137 | A · FIRST_WORDS, REPLY_END_REACH | on | A reply over the lamp's last syllable lost its first words. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 138 | A · --call-wait-ms | on | The lamp spoke over a caller's question. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
@@ -178,17 +180,17 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 152 | B · hand cancellation | on | Speech went on after a hand stop. | Code | **R5**. In `pai-voice`. Unchanged. |
 | 153 | B · care line | on | Someone in distress got no route to help. | Test | Signs of distress get a regional support line, in this answer or the next (#11792 puts it here; the PM may move it into the twelve). |
 | 154 | B · unasked creation | on | A skill installed that nobody asked for. | Code | **R12**. In `pai-skills`. Unchanged. |
-| 155 | B · task read-back | on | Delegated work started unconfirmed. | Code | **R12**. In `pai-tasks`. Unchanged (the mind words the read-back). |
+| 155 | B · task read-back | on | Delegated work started unconfirmed. | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): `start_agent_task` only prepares; the mind words the read-back. |
 | 156 | B · REQUESTED_AUDIO | on | Requested audio talked over or lost. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
 | 157 | B · quoted delivery | on | A reminder's words reworded, or an act added to it. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice` (`voice/say`). An authored line is spoken as written, with no act added. |
 | 158 | B · provider refusal notice | on | Silence when the model refused. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged: the fixed notice when the mind gives no answer. |
 | 159 | B · failure sounds | on | Silence when no answer could come. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
-| 160 | B · UPDATE_NOW | on | A restart with no warning. | Code | Not one of the twelve: the voice's own speaking (§5). The warning is said in `pai-voice` (`coordinator/give_way.rs`). The switch isn't the voice's: it is `PAI_UPDATE_NOW` in `pai-cloud`, with `LAMP_UPDATE_NOW` in `lamp-update`. Unchanged. |
+| 160 | B · UPDATE_NOW | on | A restart with no warning. | Code | Not one of the twelve: the voice's own speaking (§5). The warning is said in `pai-voice` (`coordinator/give_way.rs`). The switch isn't the voice's: it is `PAI_UPDATE_NOW` in `pai-cloud`, with the updater's own switch of the same name in `lamp-update` (`os/crates/update/src/switches.rs`). Unchanged. |
 | 161 | B · CUT_IN_TOLD | on | It repeated what was already heard, or skipped what wasn't. | Test | After a cut-in, the next reply knows what was heard and where it was cut (the voice tells the mind). |
 | 162 | B · speech start and first punctuation | on | Choppy speech starts. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
 | 163 | A · REPORTS stop exception | on | A request to stop sending reports had no effect. | Code | **R12**. In `pai-voice`, `pai-cloud`. Unchanged: "stop the reports" works even when the call was missed. |
 | 164 | B · interrupted service send | on | A send repeated after a cut. | Code | **R12**. In the service send. Unchanged. |
-| 165 | A · task confirmation in code | on | A clear "yes" lost to a slow chat. | Code | **R12**. In `pai-tasks`. Unchanged. |
+| 165 | A · task confirmation in code | on | A clear "yes" lost to a slow chat. | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): `confirm_agent_task` only on a later line within 120 s, with no check of who said it, as the voice. |
 | 166 | B · speech tags | on | Stage directions in brackets read aloud. | Drop | The mind's say ask carries words, and expression goes on its own. Nothing to strip. |
 | 167 | A · name detector | on | Room words taken as the name. | Code | Not one of the twelve: a detector's own job. In `pai-name`. Unchanged. |
 | 168 | A · HEAD_TOUCH | on | A brush counted as a tap. | Code | Not one of the twelve: a detector's own job. In `pai-controls`. Unchanged. |

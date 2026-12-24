@@ -75,7 +75,7 @@ fi
             .env("PAI_REQUESTED_AUDIO", "off")
             .env("PAI_SCHEDULE_TOOLS", "off")
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(fs::File::create(root.path().join("journal")).unwrap())
             .spawn()
             .unwrap(),
     );
@@ -149,4 +149,31 @@ fi
     );
     assert!(unknown.ask.starts_with("actions."), "{}", unknown.ask);
     assert_eq!(unknown.cause, None);
+    // Its journal says the teller started, and its first outcome once (the
+    // PM's 12:00 data flow on build 10, item 4: an event leaves no publisher
+    // in `pai-bus info` between acts).
+    let journal_path = root.path().join("journal");
+    let wanted = "robot/outcome: the first said: actions volume_up did,";
+    let until = Instant::now() + Duration::from_secs(2);
+    let mut journal = fs::read_to_string(&journal_path).unwrap();
+    while !journal.contains(wanted) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+        journal = fs::read_to_string(&journal_path).unwrap();
+    }
+    let started: Vec<&str> = journal
+        .lines()
+        .filter(|line| {
+            line.starts_with(
+                "robot/outcome: actions tells its own outcomes as actions, ids actions.",
+            )
+        })
+        .collect();
+    assert_eq!(started.len(), 1, "{journal}");
+    assert!(started[0].ends_with(".N, on the host's clock"), "{journal}");
+    assert_eq!(
+        journal.matches("robot/outcome: the first said:").count(),
+        1,
+        "{journal}"
+    );
+    assert!(journal.contains(wanted), "{journal}");
 }

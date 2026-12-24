@@ -14,7 +14,9 @@ serves it and who reads or calls it. An orphan is:
 - `unpublished`: a topic read that no program publishes;
 - `uncalled`: a service served that nobody calls (a call from the same
   crate counts, as one binary may run as two units);
-- `unserved`: a service called that no program serves.
+- `unserved`: a service called that no program serves;
+- `never-kept`: a topic declared an event whose last value is looked up
+  (`latest`): the bus keeps none, so the look always finds nothing.
 
 A crate stands for its program (its Cargo package name). A crate whose every
 executable is a development one in os/deploy/package-binaries.json (the
@@ -30,10 +32,26 @@ takes the names its own function names; one whose function names none takes
 its crate's (the weakest reading). The report lists every unresolved call
 and which reading it got. This is a reading of the source, not Rust's.
 
+A topic in sdk-read.tsv is read by the SDK's apps: the kit offers it to
+developers' programs through the bridge, which names no topic in its code.
+Each row must be a topic the kit's catalogs carry
+(sdk/python/src/pai/catalog.json and sdk/js/src/catalog.json), and a row
+that excuses no orphan (a program reads it, or nothing publishes it) fails
+the check, so the list holds only the topics apps alone read. The list read
+is the tree's own (`<--root>/tools/no-orphans/sdk-read.tsv`), so a base read
+by a newer script is checked against its own catalogs.
+
+A topic in by-hand.tsv is read by a person finding a fault (`pai-bus record`,
+`pai-bus tap`), the same way and with the same rule for a row. A built-in
+skill's `[permissions] topics` (skills/*/skill.toml, beside the os folder)
+are read by pai-skills, which subscribes to what its skills name.
+
     orphans.py [--root os] [--json FILE] [--markdown FILE]
     orphans.py --check BASE.json   # fail on an orphan the base's run hasn't
-                                   # and awaited.tsv doesn't promise, or on
-                                   # a promised end that has come
+                                   # and awaited.tsv doesn't promise, on
+                                   # a promised end that has come, or on an
+                                   # sdk-read.tsv or by-hand.tsv row no
+                                   # longer needed
 
 Standard library only.
 """
@@ -44,6 +62,7 @@ import argparse
 import json
 import re
 import sys
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -57,6 +76,9 @@ TOPIC_CALLS = {
     "subscribe_typed": ("read", 0),
     "subscribe_from": ("read", 0),
     "subscribe_from_typed": ("read", 0),
+    "subscribe_from_naming": ("read", 0),
+    "subscribe_passing_callers": ("read", 0),
+    "subscribe_typed_passing_callers": ("read", 0),
     "latest": ("read", 0),
 }
 SERVICE_CALLS = {
@@ -65,13 +87,26 @@ SERVICE_CALLS = {
     "Client::new": ("call", 1),
     "Client::new_private": ("call", 1),
     "Client::new_private_from": ("call", 1),
+    "Client::new_private_from_naming": ("call", 1),
     "Calls::new_private_from": ("call", 1),
+    "Calls::new_private_from_naming": ("call", 1),
+    # pai-ipc's one pinning rule for a private caller, and its one call.
+    "private_call::client": ("call", 1),
+    "private_call::ask": ("call", 1),
 }
 # Calls whose first argument is the bus but whose name is not a bus name
 # (reqwest's Client::new(), say) are dropped by the name check below.
 NAME = re.compile(r"^[a-z0-9_]+(/[a-z0-9_*{}]+)+$")
 
 TEST_PARTS = {"tests", "benches", "examples", "test-support", "sound-fixtures"}
+# Who reads a topic of sdk-read.tsv, and the kit's catalogs that must carry it
+# (from the repository's root).
+SDK_READER = "the SDK's apps"
+# Who reads a topic of by-hand.tsv.
+HAND_READER = "a person finding a fault"
+SDK_CATALOGS = ("sdk/python/src/pai/catalog.json", "sdk/js/src/catalog.json")
+# The list each of them is in.
+LISTS = {SDK_READER: "sdk-read.tsv", HAND_READER: "by-hand.tsv"}
 # The bus itself: its own names (an action's `*/goal`, `*/done`) are the
 # transport's, not a program's.
 NOT_PROGRAMS = {"bus"}
@@ -354,6 +389,7 @@ class Use:
     crate: str
     where: str  # path:line
     via: str = ""  # for a name an unresolved call takes from its function: where it is named
+    looked: bool = False  # read by `latest`: the last value kept, not a subscription
 
 
 @dataclass
@@ -590,6 +626,9 @@ def resolve(expr: str, crate: str, ctx: Context, text: str, at: int, file: str =
     if m:
         return [re.sub(r"\{[^}]*\}", "*", m.group(1))]
     expr = re.sub(r"\.(as_str|as_ref|to_owned|to_string|into)\(\)$", "", expr)
+    if expr.startswith("Self::"):
+        # The type whose `impl` the call is in, in this very file.
+        expr = f"{impl_type(text, at) or 'Self'}::{expr.removeprefix('Self::')}"
     found = consts.find(expr, crate, file)
     if found is not None:
         return found
@@ -651,6 +690,26 @@ def mentions(path: Path, crate: str, text: str, consts: Constants, skip: list[tu
     return found
 
 
+ROW_FIELD = re.compile(r"\w+\.(\w+)")
+
+
+def table_rows(expr: str, body: str, crate: str, ctx: Context, texts: list[tuple[Path, str]]) -> list[str]:
+    """The names a call takes from a table of structs: for `spec.topic` in a
+    function that names `INPUTS`, the `topic:` of each row of the crate's
+    `const INPUTS: [InputSpec; N] = [...]`."""
+    field_of = ROW_FIELD.fullmatch(expr.strip().lstrip("&"))
+    if not field_of:
+        return []
+    out = []
+    for const in sorted(set(re.findall(r"\b[A-Z][A-Z0-9_]+\b", body))):
+        for path, text in texts:
+            for m in re.finditer(rf"\bconst\s+{const}\s*:[^=]*=\s*&?\s*\[", text):
+                table = text[m.end() - 1:matching(text, m.end() - 1, "[]")]
+                for row in re.finditer(rf"\b{field_of.group(1)}:\s*([^,}}]+)", table):
+                    out += resolve(row.group(1), crate, ctx, text, m.start(), str(path)) or []
+    return out
+
+
 def scan(files: dict[Path, tuple[str, str]], consts: Constants, root: Path):
     uses: list[Use] = []
     unresolved: list[Unresolved] = []
@@ -676,6 +735,8 @@ def scan(files: dict[Path, tuple[str, str]], consts: Constants, root: Path):
             line = text.count("\n", 0, m.start()) + 1
             where = f"{path.relative_to(root)}:{line}"
             names = resolve(expr, crate, ctx, text, m.start(), str(path))
+            if names is None and (around := enclosing_fn(text, m.start())):
+                names = table_rows(expr, text[around[2]:around[3]], crate, ctx, by_crate[crate]) or None
             if names is None:
                 if kind in ("serve", "call") and not re.search(r"name|service|topic|op|SERVICE|NAME", expr):
                     continue
@@ -685,7 +746,7 @@ def scan(files: dict[Path, tuple[str, str]], consts: Constants, root: Path):
             read_spans.append((args[index][1], args[index][1] + len(expr) + 8))
             for name in names:
                 if NAME.match(name.replace("*", "x")):
-                    uses.append(Use(kind, name, crate, where))
+                    uses.append(Use(kind, name, crate, where, looked=m.group(1) == "latest"))
         named = mentions(path, crate, text, consts, read_spans, root)
         uses += [u for _, u in named]
         # An unresolved call takes the names its own function names: the
@@ -704,6 +765,45 @@ def scan(files: dict[Path, tuple[str, str]], consts: Constants, root: Path):
     sort = sorts(uses)
     uses = [u for u in uses if not u.via or sort.get(u.name, SORT[u.kind]) == SORT[u.kind]]
     return uses, unresolved
+
+
+DECLARES = re.compile(r"\bfn\s+declaration\s*\([^)]*\)[^{;]*\{")
+KIND = re.compile(r"\bKind::(Event|Latest)\b")
+DECLARED = re.compile(r"\(\s*&?([\w:]+(?:\[\d+\])?)\s*,\s*&?(?:\w+::)*([A-Z]\w*)::declaration\(\)")
+
+
+def events(files: dict[Path, tuple[str, str]], consts: Constants) -> set[str]:
+    """The topics declared events, of which the bus keeps no last value: a
+    type's `TOPIC` or `TOPICS` beside its `declaration`, and each `(topic,
+    Type::declaration())` pair. One declared both ways is left out."""
+    kinds: dict[str, set[str]] = {}
+    of_type: dict[str, set[str]] = {}
+    for path, (crate, text) in files.items():
+        for m in IMPL.finditer(text):
+            body = text[m.start():matching(text, m.end() - 1)]
+            declares = DECLARES.search(body)
+            if not declares:
+                continue
+            said = set(KIND.findall(body[declares.start():matching(body, declares.end() - 1)]))
+            of_type.setdefault(m.group(1), set()).update(said)
+            for name in ("TOPIC", "TOPICS"):
+                for topic in consts.plain.get(name, {}).get((crate, m.group(1), str(path)), []):
+                    kinds.setdefault(topic, set()).update(said)
+    for path, (crate, text) in files.items():
+        for m in DECLARED.finditer(text):
+            for topic in consts.find(m.group(1), crate, str(path)) or []:
+                kinds.setdefault(topic, set()).update(of_type.get(m.group(2), set()))
+    return {topic for topic, said in kinds.items() if said == {"Event"}}
+
+
+def never_kept(uses: list[Use], events: set[str], development: frozenset[str] = frozenset()) -> list[dict]:
+    """The events whose last value is looked up, a row a topic and crate."""
+    rows: dict[tuple[str, str], list[str]] = {}
+    for u in uses:
+        if u.looked and u.name in events and u.crate not in development:
+            rows.setdefault((u.name, u.crate), []).append(u.where)
+    return [{"name": name, "kind": "topic", "orphan": "never-kept", "by": [crate], "where": sorted(where)}
+            for (name, crate), where in sorted(rows.items())]
 
 
 SORT = {"publish": "topic", "read": "topic", "serve": "service", "call": "service", "mention": ""}
@@ -799,14 +899,28 @@ def table(uses: list[Use]) -> dict[str, dict[str, dict[str, list[str]]]]:
     return out
 
 
+def skill_reads(root: Path) -> list[Use]:
+    """What the built-in skills read: pai-skills subscribes to the topics
+    each names in its `[permissions]` (`Skill::listens`), so no code says them."""
+    out = []
+    above = root.absolute().parent
+    for path in sorted((above / "skills").glob("*/skill.toml")):
+        named = tomllib.loads(path.read_text("utf-8")).get("permissions", {}).get("topics", [])
+        out += [Use("read", name, "pai-skills", str(path.relative_to(above))) for name in named if NAME.match(name)]
+    return out
+
+
 def orphans(uses: list[Use], unresolved: list[Unresolved], development: frozenset[str] = frozenset(),
-            ends: dict[str, set[str]] | None = None) -> list[dict]:
+            ends: dict[str, set[str]] | None = None, apart: dict[str, str] | None = None) -> list[dict]:
     """The orphans, by the rules in the module's doc. An unresolved call
     takes the names its own function names (see `scan`); a crate with an
     unresolved call whose function names none (`blind`) takes every name the
     crate names, for that call's kind. Other mentions make `named-only`.
     `ends`, when given, is filled with each name's ends that are there:
-    publisher, reader (another program's), server, caller."""
+    publisher, reader (another program's), server, caller. `apart` gives the
+    reader of each topic no program reads: the SDK's apps (sdk-read.tsv) or a
+    person (by-hand.tsv)."""
+    apart = apart or {}
     sort = sorts(uses)
     uses = [u for u in uses if u.crate not in development]
     by = table(uses)
@@ -829,6 +943,8 @@ def orphans(uses: list[Use], unresolved: list[Unresolved], development: frozense
         """Who reads it (a read call seen), and who only names it in code,
         other than a crate that publishes it."""
         read, named, own = crates(name, "read"), set(), set()
+        if name in apart:
+            read.add(apart[name])
         for other in related(name):
             named |= set(by[other].get("mention", {}))
             own |= set(by[other].get("publish", {}))
@@ -880,7 +996,9 @@ def orphans(uses: list[Use], unresolved: list[Unresolved], development: frozense
 
 ENDS = ("publisher", "reader", "server", "caller")
 # The end an orphan is missing.
-MISSING = {"unread": "reader", "unpublished": "publisher", "uncalled": "caller", "unserved": "server"}
+MISSING = {"unread": "reader", "unpublished": "publisher", "uncalled": "caller", "unserved": "server",
+           # Nothing to wait for: no piece makes the bus keep an event.
+           "never-kept": "last value"}
 
 
 def missing(f: dict) -> str:
@@ -905,6 +1023,38 @@ def read_awaited(path: Path) -> dict[tuple[str, str], str]:
     return rows
 
 
+def read_apart(path: Path, what: str) -> dict[str, str]:
+    """sdk-read.tsv or by-hand.tsv: one row a topic no program reads,
+    `NAME<TAB>WHAT`, WHAT the kit's entries for it or what it shows; `#`
+    starts a comment."""
+    rows: dict[str, str] = {}
+    for number, line in enumerate(path.read_text("utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 2 or not NAME.match(parts[0]) or not parts[1].strip():
+            raise ValueError(f"{path.name} line {number}: NAME, TAB, {what}")
+        if parts[0] in rows:
+            raise ValueError(f"{path.name} line {number}: {parts[0]} twice")
+        rows[parts[0]] = parts[1].strip()
+    return rows
+
+
+def sdk_offered(root: Path, rows: dict[str, str], listing: str) -> None:
+    """Every row is a topic each of the kit's catalogs carries, beside the
+    os folder `root`: an app can read only what the kit offers."""
+    if not rows:
+        return
+    for catalog in SDK_CATALOGS:
+        path = root.absolute().parent / catalog
+        if not path.is_file():
+            raise ValueError(f"{listing}: no {catalog} to check its rows against")
+        topics = json.loads(path.read_text("utf-8")).get("topics", {})
+        for name in rows:
+            if name not in topics:
+                raise ValueError(f"{listing}: {name} is no topic of {catalog}, so no app reads it")
+
+
 def awaited_status(found: list[dict], ends: dict[str, set[str]], rows: dict[tuple[str, str], str]):
     """The orphans the list excuses (each with its piece), and the rows whose
     end has come (to be taken out)."""
@@ -914,8 +1064,9 @@ def awaited_status(found: list[dict], ends: dict[str, set[str]], rows: dict[tupl
 
 
 def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], development: frozenset[str] = frozenset(),
-             excused: dict[str, str] | None = None) -> str:
+             excused: dict[str, str] | None = None, apart: dict[str, str] | None = None) -> str:
     excused = excused or {}
+    apart = apart or {}
     by = {n: k for n, k in table(uses).items() if set(k) - {"mention"}}
     lines = ["# Bus names: who puts each out, who takes it in", "",
              "Made by `os/tools/no-orphans/orphans.py` from the product code under "
@@ -928,13 +1079,15 @@ def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], d
               f"- **Orphans:** {len(found)}: {count('unread')} topics nobody else reads or names, "
               f"{count('uncalled')} services nobody calls or names, {count('named-only')} named elsewhere "
               f"with no read or call seen, {count('unpublished')} topics read that nobody publishes, "
-              f"{count('unserved')} services called that nobody serves.",
+              f"{count('unserved')} services called that nobody serves, {count('never-kept')} events "
+              f"whose last value is looked up.",
               f"- **Unresolved calls:** {len(unresolved)} (a name passed in a variable or a helper: listed at the end).", ""]
     lines += ["## Orphans", "",
               "`unread`: no other program reads it or names it. `uncalled`: nobody calls it or names it. "
               "`named-only`: other programs name it in their code (a table, a list, a helper's argument), "
               "but no read or call of it is seen; each needs a look. `unpublished`/`unserved`: read or "
-              "called, and nobody puts it out.", "",
+              "called, and nobody puts it out. `never-kept`: an event whose last value is looked up "
+              "(`latest`), which the bus never keeps: subscribe to it.", "",
               "| Name | Kind | Orphan | Put out or used by | Named by | Where |", "|---|---|---|---|---|---|"]
     for f in found:
         piece = excused.get(key(f))
@@ -948,6 +1101,8 @@ def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], d
         named = sorted(set(k.get("mention", {})) - set(out) - set(inn))
         if named:
             inn.append("named in " + ", ".join(named))
+        if name in apart:
+            inn.append(f"{apart[name]} ({LISTS[apart[name]]})")
         tag = " (service)" if ("serve" in k or "call" in k) else ""
         lines.append(f"| `{name}`{tag} | {', '.join(out) or '**none**'} | {', '.join(inn) or '**none**'} |")
     lines += ["", "## Unresolved calls", "",
@@ -962,7 +1117,9 @@ def markdown(uses: list[Use], found: list[dict], unresolved: list[Unresolved], d
 
 
 def key(f: dict) -> str:
-    return f"{f['orphan']} {f['name']}"
+    # A look-up is its own program's fault: another's of the same topic is new.
+    by = f" by {f['by'][0]}" if f["orphan"] == "never-kept" else ""
+    return f"{f['orphan']} {f['name']}{by}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -976,14 +1133,41 @@ def main(argv: list[str] | None = None) -> int:
     beside = Path(__file__).resolve().parent / "awaited.tsv"
     ap.add_argument("--awaited", default=str(beside) if beside.is_file() else None,
                     help="promised ends (default: awaited.tsv beside this script)")
+    ap.add_argument("--sdk-read",
+                    help="topics the SDK's apps read (default: tools/no-orphans/sdk-read.tsv under --root, "
+                         "none when it has none)")
+    ap.add_argument("--by-hand",
+                    help="topics a person reads to find a fault (default: tools/no-orphans/by-hand.tsv under "
+                         "--root, none when it has none)")
     args = ap.parse_args(argv)
     root = Path(args.root)
+    if args.sdk_read is None:
+        # The tree's own list, checked against the tree's own catalogs: a base
+        # read by the change's script never meets the change's new rows.
+        own = root / "tools" / "no-orphans" / "sdk-read.tsv"
+        args.sdk_read = str(own) if own.is_file() else ""
+    if args.by_hand is None:
+        # The same for the topics read by hand: each tree by its own list.
+        own = root / "tools" / "no-orphans" / "by-hand.tsv"
+        args.by_hand = str(own) if own.is_file() else ""
     files = load(root)
     consts = collect_constants(files)
     uses, unresolved = scan(files, consts, root)
+    uses += skill_reads(root)
     development = frozenset(development_crates(root))
+    apps = read_apart(Path(args.sdk_read), "the kit's entries for it") if args.sdk_read else {}  # `--sdk-read ""`: none
+    sdk_offered(root, apps, Path(args.sdk_read).name if args.sdk_read else "")
+    people = read_apart(Path(args.by_hand), "what it shows") if args.by_hand else {}  # `--by-hand ""`: none
+    if both := sorted(set(apps) & set(people)):
+        raise ValueError(f"{', '.join(both)}: in sdk-read.tsv and by-hand.tsv; the SDK's apps are reader enough")
+    apart = {name: SDK_READER for name in apps} | {name: HAND_READER for name in people}
+    # A row is needed while the topic, published, has no program reading it.
+    alone = {f["name"] for f in orphans(uses, unresolved, development)
+             if f["kind"] == "topic" and f["orphan"] in ("unread", "named-only")}
+    unneeded = sorted(set(apart) - alone)
     ends: dict[str, set[str]] = {}
-    found = orphans(uses, unresolved, development, ends)
+    found = orphans(uses, unresolved, development, ends, apart)
+    found += never_kept(uses, events(files, consts), development)
     rows = read_awaited(Path(args.awaited)) if args.awaited else {}  # `--awaited ""`: none
     excused, arrived = awaited_status(found, ends, rows)
     if args.json:
@@ -993,7 +1177,7 @@ def main(argv: list[str] | None = None) -> int:
             "unresolved": [u.__dict__ for u in unresolved],
         }, indent=1, sort_keys=True) + "\n", "utf-8")
     if args.markdown:
-        Path(args.markdown).write_text(markdown(uses, found, unresolved, development, excused), "utf-8")
+        Path(args.markdown).write_text(markdown(uses, found, unresolved, development, excused, apart), "utf-8")
     if args.check:
         base = json.loads(Path(args.check).read_text("utf-8"))
         known = {key(f) for f in base["orphans"]}
@@ -1007,16 +1191,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ARRIVED: `{name}` has its {end} now; take its line out of awaited.tsv in this change")
         for f in waiting:
             print(f"awaited: {f['kind']} `{f['name']}` is {f['orphan']}, its {missing(f)} promised by {excused[key(f)]}")
+        for name in unneeded:
+            print(f"NOT NEEDED: `{name}` has a program reading it, or nothing publishes it; "
+                  f"take its line out of {LISTS[apart[name]]} in this change")
         for k in gone:
             print(f"no longer an orphan: {k}")
         print(f"{len(found)} orphans here, {len(known)} on the base: {len(new)} new, {len(waiting)} awaited, "
-              f"{len(arrived)} awaited ends arrived, {len(gone)} gone")
-        return 1 if new or arrived else 0
+              f"{len(arrived)} awaited ends arrived, {len(gone)} gone, {len(apps)} read by the SDK's apps, {len(people)} by hand")
+        return 1 if new or arrived or unneeded else 0
     for f in found:
         piece = excused.get(key(f))
         print(f"{f['orphan']:12} {f['kind']:8} {f['name']}  ({', '.join(f['by'])})" + (f"  awaited: {piece}" if piece else ""))
     for name, end in arrived:
         print(f"arrived: `{name}` has its {end}; its awaited.tsv line can go")
+    for name in unneeded:
+        print(f"not needed: `{name}`'s {LISTS[apart[name]]} line can go")
     used = sum(1 for k in table(uses).values() if set(k) - {"mention"})
     print(f"{used} names, {len(found)} orphans, {len(unresolved)} unresolved calls")
     return 0

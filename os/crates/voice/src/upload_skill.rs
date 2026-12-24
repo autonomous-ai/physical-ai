@@ -44,10 +44,6 @@ use std::path::Path;
 pub const ENVIRONMENT: &str = "PAI_SKILL_UPLOAD";
 /// What an added skill is kept as made from: this, and when it was taken.
 pub const FROM: &str = "upload:";
-/// `pai-skills`' folder, core and installable skills side by side.
-pub const SKILLS_FOLDER: &str = "/var/lib/pai/skills";
-/// Skills pushed from a computer (`pai_skills::PUSHED_DIR`).
-pub const PUSHED_FOLDER: &str = "/var/lib/pai/skills-dev";
 /// The most of a written skill's note: the file's text, the model's
 /// instruction. The say service refuses longer words at every call, so a
 /// longer note would be put on and never work (Thirteen's P2 on #5080).
@@ -236,11 +232,15 @@ pub struct Place {
 }
 
 impl Place {
-    /// The product's folders.
+    /// The product's folders: `pai-skills`' own, core and installable
+    /// skills side by side, as `skills/folder` says it
+    /// ([`crate::skill_words::installed_folder`]), and the skills pushed
+    /// from a computer beside it ([`crate::made_skill::pushed_folder`]).
     pub fn product() -> Self {
+        let skills = crate::skill_words::installed_folder();
         Self {
-            skills: SKILLS_FOLDER.into(),
-            pushed: PUSHED_FOLDER.into(),
+            pushed: crate::made_skill::pushed_folder(&skills),
+            skills,
         }
     }
 }

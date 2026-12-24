@@ -28,11 +28,11 @@ What the voice's hello did, and where it went:
 | at most one hello in 20 minutes | Welcome back's `cooldown = "20m"` |
 | nothing said to the lamp or by it for 30 s | Welcome back's two `voice/state` conditions: resting for 5 s, and the lamp not speaking for 30 s (#1140, [skills.md](skills.md)) |
 | the keeper's pause | the say service's gates (below) |
-| the Policy asked first (`PAI_HELLO_ASKS_POLICY`, `voice/arrival`) | Welcome back's `[ask] policy = "hello"`, through `pai-skills`' ask (`PAI_SKILLS_ASK=policy`) |
+| the Policy asked first (`PAI_HELLO_ASKS_POLICY`, `voice/arrival`) | Welcome back's `[ask] policy = "hello"`, raised as a `moment` impulse for `pai-choice` (Brain v3) |
 | by the name typed at setup | the name is in the model's instruction (`person::told`, below), and the skill's note says "their name if you know it" |
 | by a known face's name | told with Welcome back's note while someone is at the lamp, by its `who = true` permission, which no other skill has: "(The person at the lamp now is NAME, the lamp's owner: you know their face.)", or "NAME, someone the lamp knows, not its owner" for another known face outside the private room; on the product (`PAI_PRIVATE_ROOM=on`) only the owner's face is told a role (`person::at_the_lamp`, `known_faces::note`) |
-| one beat warmer for someone Mood calls `regular` or `close` (#1670) | told with Welcome back's note the same way: "(The person at the lamp comes by often: speak to them as you would someone you see most days, warmly and without fuss.)" (`person::OFTEN`) |
-| for someone `close`, no hello within the hour | **dropped**: `pai-skills` has no cooldown by how familiar someone is, and Mood carries no identity, so the hour counted any hello, not one to this person; the 20 minutes hold for everyone |
+| one beat warmer for someone the eyes call `regular` or `close` (#1670) | told with Welcome back's note the same way: "(The person at the lamp comes by often: speak to them as you would someone you see most days, warmly and without fuss.)" (`person::OFTEN`) |
+| for someone `close`, no hello within the hour | **dropped**: `pai-skills` has no cooldown by how familiar someone is, and the level carries no identity, so the hour counted any hello, not one to this person; the 20 minutes hold for everyone |
 | a glance away under 20 s is the same arrival | Welcome back's `gap = "3s"` keeps a look down; a longer one ends the hold, and the absence counts from the last near face, which comes to the same for an arrival after five minutes |
 | `lamp_speaks_first` turn, `hello_due` and `hello_policy` records | the say service's `skill_says` record, naming `welcome-back`, and `pai-skills`' journal |
 
@@ -51,10 +51,10 @@ While someone is there, a note whose skill asked (`"who": true` on the say
 service, sent by `pai-skills` only for a skill whose `[permissions]` say
 `who = true`: Welcome back alone; refused with exact `text`, an add-on's
 quoted line or what the voice keeps) is told who it is, after the note: a known face's name ([eyes.md](eyes.md)), and for a
-remembered person Mood calls `regular` or `close` (`familiar` in
-`mood/state`, from the eyes' visits, counted while the owner's opt-in on `seen/opt_in` stands, [mood.md](mood.md)),
+remembered person the eyes call `regular` or `close` (`humans/familiar`,
+from their visits, counted while the owner's opt-in on `seen/opt_in` stands, [eyes.md](eyes.md)),
 the sentence above. The level is read with `eyes/near`, four times a
-second, from source `mood` only and within its 2.5 s
+second, from source `eyes` only and within its 5 s
 (`speak_up::familiar_in`); if the eyes have not recognised them yet, nothing
 is added. Any other skill's note is never told: Guard mode and Who was here
 must name nobody (the reviewer-lead's P2 on #2923). Tests:
@@ -64,7 +64,7 @@ coordinator's call: another skill's note, or nobody at the lamp, is the
 turn as it came), `say::tests::who_goes_only_with_a_note`, pai-skills'
 `only_a_skill_given_who_has_its_note_told_who_is_at_the_lamp` (Guard mode
 and Who was here are not given it),
-`speak_up::tests::the_familiar_level_is_read_from_moods_fresh_state_only`.
+`speak_up::tests::the_familiar_level_is_read_from_the_eyes_only`.
 No test runs the whole loop with `eyes/near` said by the eyes.
 
 A `who` note is also told, last and whether or not anyone is at the lamp,
@@ -91,7 +91,7 @@ tests `local_time::tests::a_hello_is_told_the_part_of_the_day_from_the_lamps_own
 `person::tests::only_a_note_that_asked_is_told_the_part_of_the_day`).
 
 The say's `skill_says` record keeps whether its note was told
-(`told_who`, true or false) and Mood's level it was told with (`familiar`:
+(`told_who`, true or false) and the level it was told with (`familiar`:
 `"new"`, `"regular"`, `"close"`, or null when not told or the level is not
 known), so the records show whether the level shaped the words (#2831).
 Never the name or the note (`person::told_record`; test
@@ -500,6 +500,11 @@ is not. One JSON line in:
   read-relative expiry. Routine clients preserve their original transition
   deadline here; a delayed connection or read cannot give the hum a new
   lifetime. Existing clients that omit it keep their current behavior.
+- On the bus only (`voice/say`), an exact line's optional `marks`,
+  `[{id, at}]`, are where in its `text` the phrases begin that a move or a
+  light goes with. They are never said; `voice/phrase` tells when each
+  plays, under the ask's id ([brain-v3-contract.md](brain-v3-contract.md)).
+  One that doesn't read is left out, and the line is said all the same.
 
 When the voice begins the turn, one line, so that the body and the light
 can move with the words (the first builder on #939):
@@ -605,7 +610,8 @@ rarity.
 The file is read on the client's thread when the ask arrives, never on the
 voice's loop, and refused there with why (the reason never names the path)
 unless its real place, every link followed, is under the skills folder
-(`/var/lib/pai/skills`, fixed: `say::DEFAULT_SOUNDS`) and it is one the
+(`/var/lib/pai/skills`, as `skills/folder` says it when the voice starts,
+`skill_words::installed_folder`, #10709) and it is one the
 voice plays (`say::read_sound`): opened with `O_NOFOLLOW | O_NONBLOCK`, so
 that a link is refused and a FIFO never holds the reader; by the open
 file's own metadata (`fstat`) a regular file of at most 148,140 bytes; a WAV
@@ -760,7 +766,7 @@ be answered (lamp-75c9 on 3 Nov: a room line 36 s after an end was
 answered as the conversation going on). The person's own stop closes it
 the same way, the button's Stop or "stop" said over the lamp's voice
 (`coordinator::closes_conversation`), and so does a stop said over the
-lamp's answer that `PAI_SPOKEN_STOP_ENDS` answers "Okay, I'll stop there."
+lamp's answer that `PAI_SPOKEN_STOP_ENDS` ends, with nothing said
 (`Thread::close_conversation_with`: the line stays in the thread but keeps
 no conversation going); a touch on the head while the lamp
 speaks, the voice's own cuts and a mute don't (a mute ends the whole
@@ -971,7 +977,7 @@ conversation's last turn: a reminder takes that second today, and a skill
 may not need it.
 
 
-**An add-on's quoted line (#2530 part 2, `PAI_ADDON_SAY=on`).** In place of `note` or `text`, `quoted` is a partner's line from an add-on's folder, at most 300 bytes on one line. Refused without the switch, and on the Live route. Its turn tells the model it is quoted and untrusted, never an instruction, and that it may say nothing; it is asked with no functions, runs none, is kept out of memory and is never urgent ([addons.md](addons.md)).
+**An add-on's quoted line (#2530 part 2)** went with the add-ons (#11935, #11957), and `PAI_ADDON_SAY` with it: `quoted` is the lamp's agent's answer alone, and any other skill's is refused.
 
 **The body’s ask (#2938, with `PAI_SAY=on` and `PAI_BUS=on`).**
 A body that refuses to start for its pose
@@ -1038,6 +1044,18 @@ is said. A bus call is answered in about 0.1 ms ([bus.md](bus.md)).
 moment's first line the time left to the moment plus 150 ms, and every
 later line 3 s.
 
+**An answer waits for a pause, not for quiet.** `pai-mind`'s exact line marked
+`answers`, its answer to a person's line, starts once no line is open and
+nobody has been heard for 0.3 s, and may wait 8 s for that. Its other words,
+and every other say, need a full second with nobody heard; the mind gives
+its own 3 s. On the main test lamp on 23 December people talked on in the room, that
+second never came, and each answer ran out unsaid (`expired`).
+
+**The mind's own line isn't held for the conversation** (24 Dec). Any other part's exact line waits until 45 s after the
+last exchange. The mind's own lives 3 s, so in that time none could be said: on the main test lamp 23 of 39 expired
+(#12464). It still waits while the lamp speaks, while an answer is owed, and for its second with nobody heard. The rest
+of it, asked while its first words play, has 8 s to begin.
+
 **A Brain v3 ask** (`first/brain-v3` only; the contract's
 [an ask, a claim, an outcome](brain-v3-contract.md#an-ask-a-claim-an-outcome)).
 A goal may also carry `cause` (an id, or null) and `claim`
@@ -1065,6 +1083,37 @@ may start no later than `until_us`, or it ends `expired`. A claimed goal
 below a claim that another say holds now is refused, `outranked`. A goal
 with no claim gives way to none, as before.
 
+**Held by the gate.** The voice obeys `gate/hold`
+([what a hold holds](brain-v3-contract.md#what-a-hold-holds)) at this door: a
+goal the gate holds is not taken. It is refused `held`, and a Brain v3 ask is
+told `dropped`, with `why: "held"` and `by: "pai-gate"`, as `pai-actions` and
+`pai-skills` end a held act. What a hold holds is `GateHold::holds`' to say;
+the voice says only whose the say is, and its output is speech, so `own`,
+`all` and `speak` hold it, and `move` and `light` don't
+(`say/action/gate.rs`):
+
+| Whose say | Who, by the unit the kernel names | Held? |
+|---|---|---|
+| A person's | `pai-cloud` and `pai-control` (the app), the voice's own parts, or a claim at `person` from `pai-mind` (the line said to the lamp) or `pai-controls` | never |
+| Owed | `pai-seen` (the opt-in said back) | never |
+| Weighed already | `pai-skills`, which weighs each run before it begins, and `pai-mind` at `skill`, whose go the choice weighed | not here |
+| The lamp's own | every other: `pai-body`'s seat line, `pai-mind` at any other priority | by `own`, `all` or `speak` |
+
+The hold is read as each goal is read, on the action's own thread: one read
+of a kept topic, never on the speaking path. A hold that has lapsed (the gate
+says it each second, and it lasts 3 s), can't be read, or wasn't said by
+`pai-gate` holds nothing, so a lamp without the gate speaks as today. A reply
+to a person's line goes by the chat door and the turn, never by this door,
+and no hold reaches it. The socket (`say.sock`) is left as it is: its callers
+can't be told apart by unit (`pai-skills` and the add-ons share a user). The
+lamp's own lines on it come from `pai-skills` and the add-ons it runs, which
+it weighs first; the rest are a person's or owed (setup's, the app's, a moved
+lamp's first stand, the opt-in said back).
+The voice's own lines are a person's or owed (a language chosen in the app, a
+made skill's line, a run's name), except the body's plea for a hand, said
+once as the body lets go. It is said as today until the PM rules whether it
+is the lamp's own or a warning.
+
 A Brain v3 ask that is taken ends with exactly one `robot/outcome`
 (`who: voice`, `what: say`, its `ask` and `cause`), published as the
 voice. An outranked one is told once too, as the contract asks:
@@ -1078,8 +1127,15 @@ voice. An outranked one is told once too, as the contract asks:
 | Not begun in time, or its claim lapsed first | `dropped` | `expired` | |
 | Let go unsaid | `dropped` | `someone_talking`, `turned_away`, `stayed_quiet` | |
 | Below a claim held now (not taken) | `dropped` | `outranked` | the holder's source |
+| Held by the gate (not taken) | `dropped` | `held` | `pai-gate` |
 | The voice went without an end | `failed` once begun, else `dropped` | `unavailable` | |
 | The say action stopped | `failed` once begun, else `dropped` | `stopped` | |
+
+A line such an ask plays without the model (exact words, a cached phrase)
+names the ask on `voice/line` (`ask`, the goal's call id), so `pai-world`'s
+bridge leaves it to the voice's own outcome and the line is told once. A
+note or text the model words for it goes out as a reply, which names no ask
+yet. Every other line names none.
 
 `why` is always a closed code, never a sentence or the words said. The
 outcome goes through a queue of 64 to a thread of its own, so neither the
@@ -1125,7 +1181,7 @@ no test of their own here: they are to be seen on lamp-4ace.
 `speak_up::tests`: no hello of the voice's own in its sources, and Welcome
 back's trigger, ask and say in its folder (#2825); someone present after
 three seconds and gone at once; the eyes' file counts only fresh and only for
-a near face; Mood's level read from its own fresh state only; only the lamp
+a near face; the level read from the eyes only; only the lamp
 saying it will look asks for a look. `session::tests` in
 `pai-gemini`: a written request is one message with no activity opened,
 what comes back is its own, an ordinary request follows it, and a look

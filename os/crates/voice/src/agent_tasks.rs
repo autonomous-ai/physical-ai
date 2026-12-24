@@ -5205,7 +5205,12 @@ pub fn pending_note(
             pending.who
         ));
     }
-    Some(if pending.correct {
+    Some(yes_note(&pending))
+}
+
+/// [`pending_note`]'s note for `pending`, waiting for the person's yes.
+fn yes_note(pending: &Pending) -> String {
+    if pending.correct {
         format!(
             "(For you to know, not to answer: you have prepared a task for {} and asked the person whether to start it. If they say yes now, call {CONFIRM}. If they say no and say what they meant instead (\"no, I said …\", \"no, ask Codex …\"), call {START} again with the corrected task, and who if they named one: it replaces the one waiting, which you will not start now. If they only say no, call nothing. Only their yes starts it: if they ask for the same work again, in the same words or others, that is not a yes; call {START} again with it, and read it back, never {CONFIRM}.)",
             pending.who
@@ -5215,7 +5220,19 @@ pub fn pending_note(
             "(For you to know, not to answer: you have prepared a task for {} and asked the person whether to start it. If they say yes now, call {CONFIRM}; do not call {START} again for that work.)",
             pending.who
         )
-    })
+    }
+}
+
+/// [`pending_note`]'s note while a task waits for its yes, read from the
+/// task waiting alone, never from words: for words cut short and answered
+/// in a held line's place (#10738), whose yes or no the model judges and
+/// calls [`CONFIRM`] for itself. None when nothing waits for `request` at
+/// `now`: none prepared, prepared in `request`, or its yes window over
+/// (let go by the next line's [`pending_note`]).
+pub fn yes_waiting_note(request: u64, now: Instant) -> Option<String> {
+    let pending = PENDING.lock().ok()?.clone()?;
+    (request > pending.request && now.saturating_duration_since(pending.at) <= CONFIRM_WITHIN)
+        .then(|| yes_note(&pending))
 }
 
 /// The words of consent a yes may hold beside its plain yes ("Yes, go
@@ -8251,11 +8268,16 @@ pub(crate) fn forget_sessions_if(
     // too): no note and no "lost after a restart" for work forgotten on
     // purpose.
     set_handed(None);
-    match ask(
-        &directory.join("voice.sock"),
-        &json!({"op":"forget_sessions"}),
-        FORGET_SESSIONS_DEADLINE,
-    ) {
+    let line = json!({"op":"forget_sessions"});
+    let answer = match tasks_bus() {
+        Some(root) => forget_sessions_on_bus(&root, &line),
+        None => ask(
+            &directory.join("voice.sock"),
+            &line,
+            FORGET_SESSIONS_DEADLINE,
+        ),
+    };
+    match answer {
         Some(answer) if answer["ok"] == true => {
             if answer["forgotten"] == true {
                 eprintln!(
@@ -8268,6 +8290,59 @@ pub(crate) fn forget_sessions_if(
         ),
     }
     told
+}
+
+/// pai-tasks' unit, run as `pai`: the only one whose answers the voice
+/// takes on the bus.
+const TASKS_SERVER: &[pai_bus::service::Writer] =
+    &[pai_bus::service::Writer::new("pai-tasks.service", "pai")];
+
+/// The bus the voice asks the tasks part's `forget_sessions` on (#10152):
+/// `PAI_BUS_ROOT` when absolute, else the bus's own; a test's own, or none
+/// in a test (its stand-in's socket).
+fn tasks_bus() -> Option<std::path::PathBuf> {
+    #[cfg(test)]
+    {
+        tests::TASKS_BUS_HERE.with(|cell| cell.borrow().clone())
+    }
+    #[cfg(not(test))]
+    {
+        Some(
+            pai_env::var_os(pai_bus::ROOT_VARIABLE)
+                .map(std::path::PathBuf::from)
+                .filter(|root| root.is_absolute())
+                .unwrap_or_else(|| std::path::PathBuf::from(pai_bus::DEFAULT_ROOT)),
+        )
+    }
+}
+
+/// `forget_sessions` on the tasks part's private `tasks/forget_sessions`
+/// at `root`, as `voice`, within [`FORGET_SESSIONS_DEADLINE`]: its answer as
+/// the socket gave it, a refusal as `{"ok":false,"error":CODE}`, or none
+/// when it can't be asked (no service, or no answer in time). A trusted
+/// operation: the bus takes it only from `pai-voice.service` as root, on
+/// the voice's route, as `voice.sock` did.
+fn forget_sessions_on_bus(root: &Path, line: &Value) -> Option<Value> {
+    let bus = pai_bus::Bus::new(root).ok()?;
+    let calls = pai_bus::service::Calls::new_private_from(
+        &bus,
+        "tasks/forget_sessions",
+        "pai_msgs/TasksForgetSessions",
+        "voice",
+        TASKS_SERVER,
+    );
+    forget_sessions_with(&calls, line)
+}
+
+fn forget_sessions_with(calls: &pai_bus::service::Calls, line: &Value) -> Option<Value> {
+    let call = format!("forget-{}-{}", std::process::id(), nonce());
+    match calls.call_attached(&call, line, None, 0, FORGET_SESSIONS_DEADLINE) {
+        Ok((answer, _)) => Some(answer),
+        Err(error) if error.kind() == std::io::ErrorKind::Other => {
+            Some(json!({"ok": false, "error": error.to_string()}))
+        }
+        Err(_) => None,
+    }
 }
 
 pub(crate) fn ask(socket: &Path, line: &Value, deadline: Duration) -> Option<Value> {
@@ -8318,6 +8393,10 @@ pub(crate) fn nonce() -> u128 {
 #[cfg(test)]
 pub(crate) mod tests {
     std::thread_local! {
+        /// The bus the voice asks `forget_sessions` on, for a test on this
+        /// thread only ([`super::tasks_bus`]): none, its stand-in socket.
+        pub(crate) static TASKS_BUS_HERE: std::cell::RefCell<Option<std::path::PathBuf>> =
+            const { std::cell::RefCell::new(None) };
         /// Whether the tasks part has the lamp's own target, for a test on
         /// this thread only ([`super::lamp_there`], #5978).
         pub(crate) static PAI_THERE_HERE: std::cell::Cell<Option<bool>> =
@@ -11456,8 +11535,14 @@ pub(crate) mod tests {
             },
             crate::memory_scope::ScopeSnapshot::room(),
         );
-        let (_, told, answered, news) =
-            crate::provider_worker::answered_scoped(&route, &call, 1, true, &scope.lease());
+        let (_, told, answered, news) = crate::provider_worker::answered_scoped(
+            &crate::tools::Settings::default(),
+            &route,
+            &call,
+            1,
+            true,
+            &scope.lease(),
+        );
         assert!(answered, "{told}");
         assert_eq!(news.as_deref(), Some("s1:2:4"));
         assert!(told.get(NEWS_KEY).is_none(), "{told}");
@@ -20235,5 +20320,76 @@ pub(crate) mod tests {
             run_for(&nowhere, &[], &call, 3, true, Duration::from_millis(50)),
             (crate::tools::unavailable(), false)
         );
+    }
+
+    /// #10152: `forget_sessions` on the tasks part's `tasks/forget_sessions`,
+    /// a stand-in on a test bus with each side named in the kernel's place:
+    /// its answer as the socket gave it, a refusal as the socket's line, and
+    /// none with nobody serving it.
+    #[test]
+    fn forget_sessions_on_the_bus_answers_as_voice_sock_did() {
+        use pai_bus::service::{Caller, Calls, Server, Writer};
+        const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "root")];
+        const TASKS: &[Writer] = &[Writer::new("pai-tasks.service", "root")];
+        fn named(unit: &str) -> Caller {
+            Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(unit.into()),
+            }
+        }
+        let root = std::fs::canonicalize("/tmp")
+            .unwrap()
+            .join(format!("fs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let calls = || {
+            Calls::new_private_from_naming(
+                &bus,
+                "tasks/forget_sessions",
+                "pai_msgs/TasksForgetSessions",
+                "voice",
+                TASKS,
+                std::sync::Arc::new(|| Box::new(|_| Some(named("pai-tasks.service")))),
+            )
+        };
+        let line = serde_json::json!({"op":"forget_sessions"});
+        assert_eq!(super::forget_sessions_with(&calls(), &line), None);
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            "tasks/forget_sessions",
+            "pai_msgs/TasksForgetSessions",
+            "tasks",
+            VOICE,
+            named("pai-voice.service"),
+        )
+        .unwrap();
+        let serving = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for answer in [
+                Ok(serde_json::json!({"ok":true,"forgotten":true})),
+                Err("busy".to_owned()),
+            ] {
+                let request = loop {
+                    if let Some(request) = server.recv(Duration::from_secs(5)).unwrap() {
+                        break request;
+                    }
+                };
+                asked.push(request.body.clone());
+                server.reply(request, answer).unwrap();
+            }
+            asked
+        });
+        assert_eq!(
+            super::forget_sessions_with(&calls(), &line),
+            Some(serde_json::json!({"ok":true,"forgotten":true}))
+        );
+        assert_eq!(
+            super::forget_sessions_with(&calls(), &line),
+            Some(serde_json::json!({"ok":false,"error":"busy"}))
+        );
+        assert_eq!(serving.join().unwrap(), [line.clone(), line]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

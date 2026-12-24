@@ -1,0 +1,384 @@
+//! The step's record, read from the model's text: the ten answers and the actions.
+//!
+//! The seam piece 9 builds on (#11876 c7959509266): [`parse`] alone is called by the stream.
+//! This first body takes the plain form the default opening asks for: ten `name: text` lines,
+//! then `actions:` and one `- kind: what {args}` line for each action. Small slips are taken:
+//! any case, a leading `-`, `*` or number, `action selection`, `action_selection` or `selection`,
+//! and an answer left out (empty). A kind not on the contract's list, or an action the contract
+//! refuses, refuses the whole record, so no act the contract doesn't know reaches an actor.
+//!
+//! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
+//! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
+pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
+use pai_msgs::{MindTalk, ThoughtStep};
+use serde_json::{Map, Value};
+
+/// A step's record.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Record {
+    pub answers: Answers,
+    pub actions: Vec<Action>,
+    /// Body actions left out for naming no move of the body's: the rest of the record stands.
+    pub dropped: usize,
+}
+
+/// Why a record was refused: a short reason for the journal, never the model's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused(pub &'static str);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+/// The most actions one step carries, as the contract has it.
+pub const MOST_ACTIONS: usize = ThoughtStep::ACTIONS_MOST;
+
+/// The kinds by the names the model writes.
+pub fn kind(name: &str) -> Option<Kind> {
+    serde_json::from_value(Value::String(name.to_owned())).ok()
+}
+
+/// `text` trimmed and cut to the contract's bytes for one answer, on a character's edge.
+fn cut(text: &str) -> String {
+    let text = text.trim();
+    let mut end = text.len().min(ThoughtStep::TEXT_MOST);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].trim_end().to_owned()
+}
+
+/// A line's label and the rest, with a leading bullet or number taken off.
+fn labelled(line: &str) -> Option<(String, &str)> {
+    let line = line
+        .trim()
+        .trim_start_matches(|c: char| c == '-' || c == '*' || c == '#' || c.is_ascii_digit())
+        .trim_start_matches(['.', ')'])
+        .trim();
+    let (label, rest) = line.split_once(':')?;
+    let label = label
+        .trim()
+        .trim_matches('*')
+        .to_ascii_lowercase()
+        .replace(['_', '-'], " ");
+    // `**listening:** for me: ...` leaves the bold's end before the value, which then read as not for
+    // the lamp, and `**actions:** none` as no action, the whole record refused (tests-9674 on #12464).
+    // A whole line in bold leaves its end after the value, which the talker would be handed.
+    Some((label, rest.trim().trim_matches('*').trim()))
+}
+
+fn action(line: &str) -> Result<Option<Action>, Refused> {
+    let Some((label, rest)) = labelled(line) else {
+        return Ok(None);
+    };
+    let kind = kind(label.trim()).ok_or(Refused("an action of a kind not on the list"))?;
+    let (what, mut args): (&str, std::collections::BTreeMap<String, Value>) = match rest.find('{') {
+        Some(open) => {
+            let args = serde_json::from_str::<Map<String, Value>>(rest[open..].trim())
+                .map_err(|_| Refused("an action's args are not an object"))?;
+            (&rest[..open], args.into_iter().collect())
+        }
+        None => (rest, Default::default()),
+    };
+    let what = cut(what);
+    // A note about the person themselves goes out typed, so `pai-memory` puts it on their page by
+    // the field, never by matching words (the PM's 02:04 on #11876).
+    let what = match about_them(&what) {
+        Some(fact) if kind == Kind::Note => {
+            args.entry("about".to_owned())
+                .or_insert_with(|| Value::from("owner"));
+            cut(fact)
+        }
+        _ => what,
+    };
+    if what.is_empty() {
+        return Err(Refused("an action with nothing to do"));
+    }
+    // A body action is one of the opening's moves, and where it aims goes in `at`, so the
+    // writer of `thought/step` carries the move's own name (the PM's 08:05 on #12464).
+    let what = match kind {
+        Kind::Body => {
+            let (step, at) = body_move(&what).ok_or(Refused(NOT_A_MOVE))?;
+            if !at.is_empty() {
+                args.entry("at".to_owned())
+                    .or_insert_with(|| Value::from(at));
+            }
+            step.to_owned()
+        }
+        _ => what,
+    };
+    let action = Action {
+        kind,
+        what,
+        args,
+        answers: None,
+    };
+    action.check().map_err(|_| match kind {
+        Kind::Timer => Refused(NOT_A_TIMER),
+        _ => Refused("an action the contract refuses"),
+    })?;
+    Ok(Some(action))
+}
+
+/// The body's moves, as the opening names them (`record.md`): the five it had, then the curious
+/// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`).
+pub const MOVES: [&str; 9] = [
+    "nod",
+    "glance",
+    "lean",
+    "look",
+    "turn away",
+    "peek",
+    "tilt",
+    "perk up",
+    "bob",
+];
+
+/// The looks that name their own side, as the model writes them and as the body plays them.
+const SIDES: [(&str, &str); 4] = [
+    ("look left", "look_left"),
+    ("look right", "look_right"),
+    ("look up", "look_up"),
+    ("look down", "look_down"),
+];
+
+/// Why a body action is left out: it names no move of the body's. Only that action goes; the
+/// record stands, so a step's talk or light isn't lost for one loose move.
+const NOT_A_MOVE: &str = "a body move not one of the opening's";
+
+/// Why a timer is left out: it has no whole `seconds` the contract takes. Only that action goes,
+/// as a loose move does; the record stands.
+const NOT_A_TIMER: &str = "a timer without its seconds";
+
+/// The move `text` names, and where it aims. One of the body's own names exactly
+/// (`pai_msgs::BodyMoveRequest::NAMED`, "look down" written for `look_down`) is taken as it is.
+/// Otherwise one of [`MOVES`] at the start, in any case, and the rest after it: `glance at the
+/// door` gives `("glance", "at the door")`. A look that names its side keeps it, and the rest after
+/// it: `look left at the plant` gives `("look_left", "at the plant")` ([`SIDES`]). `look` alone
+/// turns the head to the face in view, so it takes no aim but "at …": "look away" would turn the
+/// head the opposite way, and is no move (#12524).
+/// `None` when it names no move, or runs one into a word (`nodding`). `turn_away` and `turn-away`
+/// are taken as `turn away`; `perk up`, `perk-up` and `perk_up` are all the body's `perk_up`.
+fn body_move(text: &str) -> Option<(&'static str, &str)> {
+    let trimmed = text
+        .trim()
+        .trim_end_matches(|c: char| c.is_ascii_punctuation());
+    let named = trimmed.to_ascii_lowercase().replace(' ', "_");
+    if let Some(name) = pai_msgs::BodyMoveRequest::NAMED
+        .iter()
+        .find(|name| **name == named)
+    {
+        return Some((*name, ""));
+    }
+    let lower = text.to_ascii_lowercase();
+    let lower = lower
+        .replacen("turn_away", "turn away", 1)
+        .replacen("turn-away", "turn away", 1)
+        .replacen("perk_up", "perk up", 1)
+        .replacen("perk-up", "perk up", 1);
+    let sided = lower.replacen("look_", "look ", 1);
+    if let Some((name, at)) = SIDES.iter().find_map(|(words, name)| {
+        let rest = sided.strip_prefix(words)?;
+        if rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return None;
+        }
+        // From the original text: the side's words keep every byte where it was.
+        let at = text.get(words.len()..)?;
+        Some((
+            *name,
+            at.trim_start_matches([' ', ',', '.', ':', ';']).trim(),
+        ))
+    }) {
+        return Some((name, at));
+    }
+    MOVES.iter().find_map(|&step| {
+        let rest = lower.strip_prefix(step)?;
+        let next = rest.chars().next();
+        if next.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return None;
+        }
+        // The rest from the original text: the same length after the move (the lowering and the
+        // `turn away` spellings keep every byte where it was).
+        let at = text
+            .get(step.len()..)?
+            .trim_start_matches([' ', ',', '.', ':', ';'])
+            .trim();
+        let aimed_at = at
+            .get(..2)
+            .is_some_and(|head| head.eq_ignore_ascii_case("at"))
+            && at.get(2..).is_some_and(|rest| {
+                rest.chars()
+                    .next()
+                    .is_none_or(|c| !c.is_ascii_alphanumeric())
+            });
+        if step == "look" && !at.is_empty() && !aimed_at {
+            return None;
+        }
+        Some((if step == "perk up" { "perk_up" } else { step }, at))
+    })
+}
+
+/// How the opening asks for a note about the person: `- note: about them: <one fact>`.
+pub const ABOUT_THEM: &str = "about them:";
+
+/// The fact after [`ABOUT_THEM`], in any case, or `None` when the text doesn't start with it.
+fn about_them(text: &str) -> Option<&str> {
+    let (head, fact) = text.split_at_checked(ABOUT_THEM.len())?;
+    head.eq_ignore_ascii_case(ABOUT_THEM).then_some(fact.trim())
+}
+
+fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
+    if record.actions.len() == MOST_ACTIONS {
+        return Err(Refused("more actions than a step may carry"));
+    }
+    record.actions.push(action);
+    Ok(())
+}
+
+/// No action: empty, `none` or `nothing`, the word the nine lines use for "nothing to say".
+pub fn empty(text: &str) -> bool {
+    let text = text.trim().trim_end_matches('.');
+    text.is_empty() || text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("nothing")
+}
+
+/// The package a talk hands `pai-talk` (contract 0.97; the PM's 22:46 on #12464, point 2): when
+/// a step speaks, its moves, its light and its feeling go in the talk's own `args` (`moves`,
+/// `light`, `feeling`), and no longer as acts of their own, so nothing plays twice and `pai-talk`
+/// has the last say. What the talker has no mark for, a light's `level` too, stays the step's own
+/// act, so it still plays. A step with no talk keeps its acts, and so does one whose package the
+/// contract would refuse: the talk always goes. `left` is the side a `glance` takes.
+pub fn packaged(record: Record, left: bool) -> Record {
+    let Some(at) = record.actions.iter().position(|act| act.kind == Kind::Talk) else {
+        return record;
+    };
+    let mut packed = record.clone();
+    let mut talk = packed.actions.remove(at);
+    let mut moves = Vec::new();
+    let mut light = None;
+    packed.actions.retain(|act| match act.kind {
+        Kind::Body if moves.len() < MOVES_MOST => match body_name(&act.what, left) {
+            Some(name) => {
+                moves.push(Value::from(name));
+                false
+            }
+            None => true,
+        },
+        Kind::Light
+            if light.is_none()
+                && LIGHTS_MARKED.contains(&act.what.as_str())
+                && !act.args.contains_key("level") =>
+        {
+            light = Some(act.what.clone());
+            false
+        }
+        _ => true,
+    });
+    if crate::rest::named(&packed.answers.mood).is_some() {
+        let feeling = packed.answers.mood.trim().to_ascii_lowercase();
+        talk.args
+            .insert(MindTalk::FEELING.to_owned(), Value::from(feeling));
+    }
+    if !moves.is_empty() {
+        talk.args
+            .insert(MindTalk::MOVES.to_owned(), Value::from(moves));
+    }
+    if let Some(what) = light {
+        talk.args
+            .insert(MindTalk::LIGHT.to_owned(), Value::from(what));
+    }
+    if talk.check().is_err() {
+        return record;
+    }
+    // Back where it stood among what is left, so the acts keep their order.
+    let before = record.actions[..at]
+        .iter()
+        .filter(|act| packed.actions.contains(act))
+        .count();
+    packed.actions.insert(before, talk);
+    packed
+}
+
+/// The most moves one talk's package names.
+pub const MOVES_MOST: usize = 3;
+
+/// The lights the talker can mark in its words (`pai-mind`'s `marks::LIGHTS`).
+const LIGHTS_MARKED: [&str; 4] = ["warm", "dim", "lift", "settle"];
+
+/// The body's own name for one of the opening's moves, as `pai-act` gives it to the body
+/// (`move_of` in `os/crates/act/src/turns.rs`): the talker marks only those names. `None` for a
+/// word the body has no name for.
+fn body_name(what: &str, left: bool) -> Option<&'static str> {
+    let name = match what {
+        "look" => "look_at_face",
+        "glance" if left => "look_left",
+        "glance" => "look_right",
+        "turn away" => "look_down",
+        other => other,
+    };
+    pai_msgs::BodyMoveRequest::NAMED
+        .into_iter()
+        .find(|known| *known == name)
+}
+
+/// Reads a step's record from the model's whole answer.
+pub fn parse(text: &str) -> Result<Record, Refused> {
+    let mut record = Record::default();
+    let mut any = false;
+    let mut in_actions = false;
+    for line in text.lines() {
+        if line.trim().is_empty() || line.trim_start().starts_with("```") {
+            continue;
+        }
+        if in_actions {
+            match action(line) {
+                Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
+                Err(why) => return Err(why),
+                Ok(Some(action)) => push(&mut record, action)?,
+                Ok(None) if empty(line) => {}
+                Ok(None) => return Err(Refused("a line under actions that is no action")),
+            }
+            continue;
+        }
+        let Some((label, rest)) = labelled(line) else {
+            continue;
+        };
+        let answer = match label.as_str() {
+            "seeing" => &mut record.answers.seeing,
+            "listening" => &mut record.answers.listening,
+            "people" | "the people" => &mut record.answers.people,
+            "mood" | "the mood" => &mut record.answers.mood,
+            "awareness" => &mut record.answers.awareness,
+            "thought" => &mut record.answers.thought,
+            "habits" => &mut record.answers.habits,
+            "action selection" | "selection" => &mut record.answers.selection,
+            "learning" => &mut record.answers.learning,
+            "my notes" | "notes" => &mut record.answers.notes,
+            "actions" => {
+                in_actions = true;
+                any = true;
+                // `actions: none` (or `nothing`), or one action, on the same line.
+                if !empty(rest) {
+                    match action(rest) {
+                        Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
+                        Err(why) => return Err(why),
+                        Ok(Some(action)) => push(&mut record, action)?,
+                        Ok(None) => return Err(Refused("a line under actions that is no action")),
+                    }
+                }
+                continue;
+            }
+            _ => continue,
+        };
+        *answer = cut(rest);
+        any = true;
+    }
+    if !any {
+        return Err(Refused("no record in the answer"));
+    }
+    if record.answers.check().is_err() {
+        return Err(Refused("an answer the contract refuses"));
+    }
+    Ok(record)
+}

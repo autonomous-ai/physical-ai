@@ -114,7 +114,7 @@ class Check(unittest.TestCase):
         cls.root = Path(cls.dir.name)
         tree(cls.root)
         cls.out = cls.root / "out.json"
-        cls.none = ["--awaited", ""]
+        cls.none = ["--awaited", "", "--sdk-read", "", "--by-hand", ""]
         orphans.main(["--root", str(cls.root), "--json", str(cls.out), "--markdown", str(cls.root / "out.md")] + cls.none)
         cls.report = json.loads(cls.out.read_text())
         cls.found = {(f["name"], f["orphan"]) for f in cls.report["orphans"]}
@@ -176,7 +176,7 @@ class Check(unittest.TestCase):
     def awaited(self, text):
         path = self.root / "awaited.tsv"
         path.write_text("# a comment\n" + text)
-        return ["--awaited", str(path)]
+        return ["--awaited", str(path), "--sdk-read", "", "--by-hand", ""]
 
     def test_an_awaited_end_lets_its_new_orphan_pass(self):
         base = str(self.without("voice/lonely"))
@@ -202,6 +202,100 @@ class Check(unittest.TestCase):
         for text in ("x/y\tlistener\tp\n", "x/y\treader\n", "x/y\treader\tp\nx/y\treader\tq\n"):
             with self.assertRaises(ValueError):
                 orphans.main(["--root", str(self.root)] + self.awaited(text))
+
+    def apps(self, text, offered=("voice/lonely", "voice/said", "mood/state", "body/never_sent")):
+        """An sdk-read.tsv, and the kit's two catalogs beside the os folder offering `offered`."""
+        os_dir = self.root / "with-sdk" / "os"
+        if not os_dir.exists():
+            os_dir.parent.mkdir()
+            os_dir.symlink_to(self.root, target_is_directory=True)
+        for catalog in orphans.SDK_CATALOGS:
+            path = os_dir.parent / catalog
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"services": {}, "topics": {name: {} for name in offered}}))
+        path = self.root / "sdk-read.tsv"
+        path.write_text("# a comment\n" + text)
+        return str(os_dir), ["--awaited", "", "--by-hand", "", "--sdk-read", str(path)]
+
+    def test_a_topic_the_sdks_apps_read_is_no_orphan(self):
+        root, read = self.apps("voice/lonely\tpai.api.voice_lonely\nvoice/said\tpai.api.voice_said\n")
+        out = self.root / "sdk.json"
+        self.assertEqual(orphans.main(["--root", root, "--json", str(out), "--check", str(self.out)] + read), 0)
+        found = {(f["name"], f["orphan"]) for f in json.loads(out.read_text())["orphans"]}
+        self.assertNotIn(("voice/lonely", "unread"), found)
+        self.assertNotIn(("voice/said", "named-only"), found)
+        # A new orphan the apps read passes: the base never had it.
+        self.assertEqual(orphans.main(["--root", root, "--check", str(self.without("voice/lonely"))] + read), 0)
+
+    def test_an_sdk_row_no_orphan_needs_fails_until_it_is_taken_out(self):
+        # mood/state has a program reading it; body/never_sent has no publisher.
+        for name in ("mood/state", "body/never_sent"):
+            root, read = self.apps(f"{name}\tpai.api\n")
+            self.assertEqual(orphans.main(["--root", root, "--check", str(self.out)] + read), 1, name)
+
+    def test_an_sdk_row_the_kit_does_not_offer_or_a_bad_row_is_refused(self):
+        root, read = self.apps("voice/lonely\tpai.api\n", offered=("voice/said",))
+        with self.assertRaises(ValueError):
+            orphans.main(["--root", root] + read)
+        for text in ("voice/lonely\n", "voice/lonely\ta\tb\n", "voice/lonely\ta\nvoice/lonely\tb\n", "Not a name\ta\n"):
+            root, read = self.apps(text)
+            with self.assertRaises(ValueError):
+                orphans.main(["--root", root] + read)
+        # Rows with no catalog beside the os folder are refused too.
+        with self.assertRaises(ValueError):
+            orphans.main(["--root", str(self.root), "--awaited", "", "--by-hand", "",
+                          "--sdk-read", str(self.root / "sdk-read.tsv")])
+
+    def test_the_lists_own_rows_are_offered_by_the_kit(self):
+        here = Path(__file__).resolve().parent
+        rows = orphans.read_apart(here / "sdk-read.tsv", "the kit's entries for it")
+        orphans.sdk_offered(here.parents[1], rows, "sdk-read.tsv")
+
+
+class TwoRoots(unittest.TestCase):
+    """CI reads the base with the change's script (`--root base/os`). Each
+    tree's own sdk-read.tsv is read, against its own catalogs."""
+
+    @staticmethod
+    def tree(top: Path, topics: list[str], offered: list[str], rows: list[str]) -> Path:
+        root = top / "os"
+        crate = root / "crates" / "voice"
+        (crate / "src").mkdir(parents=True)
+        (crate / "Cargo.toml").write_text('[package]\nname = "pai-voice"\n')
+        (crate / "src" / "main.rs").write_text(
+            "fn run(bus: &Bus) {\n" + "".join(f'    bus.publisher("{t}", "voice");\n' for t in topics) + "}\n")
+        for catalog in orphans.SDK_CATALOGS:
+            path = top / catalog
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({"services": {}, "topics": {name: {} for name in offered}}))
+        listing = root / "tools" / "no-orphans" / "sdk-read.tsv"
+        listing.parent.mkdir(parents=True)
+        listing.write_text("# NAME<TAB>the kit's entries\n" + "".join(f"{name}\tpai.api\n" for name in rows))
+        return root
+
+    def test_a_base_is_read_with_its_own_sdk_list_and_a_new_kit_topic_passes(self):
+        with tempfile.TemporaryDirectory() as name:
+            top = Path(name)
+            # The base: one kit topic listed; the new one is in neither catalog and has no row.
+            base = self.tree(top / "base", ["voice/old_kit"], ["voice/old_kit"], ["voice/old_kit"])
+            # The change: the new topic, its two catalog entries and its row together.
+            head = self.tree(top / "head", ["voice/old_kit", "voice/new_kit"],
+                             ["voice/old_kit", "voice/new_kit"], ["voice/old_kit", "voice/new_kit"])
+            out = top / "base.json"
+            self.assertEqual(orphans.main(["--root", str(base), "--json", str(out), "--awaited", ""]), 0)
+            self.assertEqual(json.loads(out.read_text())["orphans"], [])
+            self.assertEqual(orphans.main(["--root", str(head), "--check", str(out), "--awaited", ""]), 0)
+            # The change's list against the base's catalogs is what used to fail.
+            with self.assertRaises(ValueError):
+                orphans.main(["--root", str(base), "--awaited", "",
+                              "--sdk-read", str(top / "head" / "os" / "tools" / "no-orphans" / "sdk-read.tsv")])
+            # Without its row the new topic is a new orphan.
+            (head / "tools" / "no-orphans" / "sdk-read.tsv").write_text("voice/old_kit\tpai.api\n")
+            self.assertEqual(orphans.main(["--root", str(head), "--check", str(out), "--awaited", ""]), 1)
+            # A tree with no list reads none.
+            (base / "tools" / "no-orphans" / "sdk-read.tsv").unlink()
+            orphans.main(["--root", str(base), "--json", str(out), "--awaited", ""])
+            self.assertEqual([f["name"] for f in json.loads(out.read_text())["orphans"]], ["voice/old_kit"])
 
 
 class Pieces(unittest.TestCase):
@@ -267,7 +361,7 @@ class Callers(unittest.TestCase):
             (root / "deploy" / "package-binaries.json").write_text(
                 json.dumps({"core": ["pai-policy", "pai-mind"], "development": []}))
             out = root / "out.json"
-            orphans.main(["--root", str(root), "--json", str(out), "--awaited", ""])
+            orphans.main(["--root", str(root), "--json", str(out), "--awaited", "", "--sdk-read", "", "--by-hand", ""])
             report = json.loads(out.read_text())
             moment = report["names"]["mind/moment"]
             self.assertEqual(set(moment.get("call", {})), {"pai-policy"})
@@ -285,6 +379,141 @@ class Callers(unittest.TestCase):
         self.assertEqual(orphans.qualifier(text, text.index("new(2)")), "Client")
         self.assertEqual(orphans.qualifier(text, text.index("new(3)")), "Self")
         self.assertIsNone(orphans.qualifier(text, text.index("new(4)")))
+
+
+# A name heard is an event, the room's state is kept; the voice looks both
+# up, one by its type and one by a declared pair, and the ears subscribe.
+KEPT_MSGS = """
+pub struct NameHeard;
+impl NameHeard {
+    pub const TOPIC: &str = "name/heard";
+    pub const NEAR_TOPIC: &str = "name/near";
+    pub fn declaration() -> Declaration { Declaration::new("t", 1, Kind::Event) }
+}
+pub struct Room;
+impl Room {
+    pub const TOPIC: &str = "room/state";
+    pub fn declaration() -> Declaration { Declaration::new("t", 1, Kind::Latest) }
+}
+pub fn topics() -> Vec<(&'static str, Declaration)> {
+    vec![(NameHeard::NEAR_TOPIC, NameHeard::declaration())]
+}
+"""
+KEPT_VOICE = """
+use pai_msgs::{NameHeard, Room};
+fn look(bus: &Bus) {
+    bus.latest(NameHeard::TOPIC);
+    bus.latest(NameHeard::NEAR_TOPIC);
+    bus.latest(Room::TOPIC);
+}
+#[cfg(test)]
+mod tests { fn t(bus: &Bus) { bus.latest("name/heard"); } }
+"""
+KEPT_EARS = """
+use pai_msgs::{NameHeard, Room};
+fn run(bus: &Bus) {
+    bus.publisher(NameHeard::TOPIC, "ears");
+    bus.publisher(NameHeard::NEAR_TOPIC, "ears");
+    bus.publisher(Room::TOPIC, "ears");
+}
+"""
+
+
+class NeverKept(unittest.TestCase):
+    def run_on(self, root: Path, voice: str, *more: str) -> tuple[int, dict]:
+        for crate, package, source in [("msgs", "pai-msgs", KEPT_MSGS), ("voice", "pai-voice", voice),
+                                       ("ears", "pai-ears", KEPT_EARS)]:
+            (root / "crates" / crate / "src").mkdir(parents=True, exist_ok=True)
+            (root / "crates" / crate / "Cargo.toml").write_text(f'[package]\nname = "{package}"\n')
+            (root / "crates" / crate / "src" / ("lib.rs" if crate == "msgs" else "main.rs")).write_text(source)
+        out = root / "out.json"
+        status = orphans.main(["--root", str(root), "--json", str(out), "--awaited", "", "--sdk-read", "",
+                               "--by-hand", "", *more])
+        return status, json.loads(out.read_text())
+
+    def test_an_events_last_value_is_never_kept(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            _, report = self.run_on(root, KEPT_VOICE)
+            self.assertEqual([(f["orphan"], f["name"], f["by"]) for f in report["orphans"]],
+                             [("never-kept", "name/heard", ["pai-voice"]), ("never-kept", "name/near", ["pai-voice"])])
+            # Subscribed to instead, nothing is found; looked up again, the check fails.
+            fixed = KEPT_VOICE.replace("bus.latest(NameHeard::", "bus.subscribe(NameHeard::")
+            _, report = self.run_on(root, fixed)
+            self.assertEqual(report["orphans"], [])
+            base = root / "base.json"
+            base.write_text(json.dumps(report))
+            self.assertEqual(self.run_on(root, fixed, "--check", str(base))[0], 0)
+            self.assertEqual(self.run_on(root, KEPT_VOICE, "--check", str(base))[0], 1)
+
+    def test_a_read_that_sees_its_senders_is_a_read_and_self_is_its_impls_type(self):
+        voice = """
+            struct Asks;
+            impl Other { const TOPIC: &'static str = "name/near"; }
+            impl Asks {
+                const TOPIC: &'static str = "body/request";
+                fn new(bus: &Bus) { let reader = bus.subscribe_passing_callers(Self::TOPIC, "voice"); }
+            }
+        """
+        with tempfile.TemporaryDirectory() as name:
+            _, report = self.run_on(Path(name), voice)
+            self.assertEqual([(f["orphan"], f["name"]) for f in report["orphans"] if f["name"] == "body/request"],
+                             [("unpublished", "body/request")])
+            self.assertEqual(report["unresolved"], [])
+
+    def test_a_typed_read_that_sees_its_senders_is_a_read(self):
+        body = """
+            impl Asks {
+                const TOPIC: &'static str = "body/request";
+                fn new(bus: &Bus) { let reader = bus.subscribe_typed_passing_callers(Self::TOPIC, "body", "t/T"); }
+            }
+        """
+        with tempfile.TemporaryDirectory() as name:
+            _, report = self.run_on(Path(name), body)
+            self.assertEqual([(f["orphan"], f["name"]) for f in report["orphans"] if f["name"] == "body/request"],
+                             [("unpublished", "body/request")])
+            self.assertEqual(report["unresolved"], [])
+
+    def test_a_built_in_skill_and_a_person_are_readers(self):
+        with tempfile.TemporaryDirectory() as name:
+            above = Path(name)
+            root = above / "os"
+            _, report = self.run_on(root, KEPT_VOICE)
+            unread = {f["name"] for f in report["orphans"] if f["orphan"] == "unread"}
+            self.assertEqual(unread, set())
+            alone = "fn quiet() {}"
+            _, report = self.run_on(root, alone)
+            self.assertEqual({f["name"] for f in report["orphans"]}, {"name/heard", "name/near", "room/state"})
+            # A skill's own list of topics: pai-skills reads what it names.
+            (above / "skills" / "glance").mkdir(parents=True)
+            (above / "skills" / "glance" / "skill.toml").write_text('[permissions]\ntopics = ["room/state"]\n')
+            # A person's: a row excuses the orphan, and one no orphan needs fails the check.
+            rows = root / "by-hand.tsv"
+            rows.write_text("name/near\ta name nearly heard\n")
+            base = root / "base.json"
+            base.write_text(json.dumps(report))
+            status, report = self.run_on(root, alone, "--by-hand", str(rows), "--check", str(base))
+            self.assertEqual((status, [f["name"] for f in report["orphans"]]), (0, ["name/heard"]))
+            rows.write_text("room/state\tthe room\n")
+            self.assertEqual(self.run_on(root, alone, "--by-hand", str(rows), "--check", str(base))[0], 1)
+
+    def test_a_table_of_rows_is_read_by_its_field(self):
+        voice = """
+            use pai_msgs::{NameHeard, Room};
+            struct Spec { topic: &'static str, age_ms: u64 }
+            pub const INPUTS: [Spec; 2] = [
+                Spec { topic: Room::TOPIC, age_ms: 3_000 },
+                Spec { topic: "name/heard", age_ms: 1_500 },
+            ];
+            fn run(bus: &Bus) {
+                let inputs = INPUTS.iter().map(|spec| bus.subscribe(spec.topic, "voice"));
+            }
+        """
+        with tempfile.TemporaryDirectory() as name:
+            _, report = self.run_on(Path(name), voice)
+            self.assertEqual([f["name"] for f in report["orphans"]], ["name/near"])
+            self.assertEqual(report["unresolved"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

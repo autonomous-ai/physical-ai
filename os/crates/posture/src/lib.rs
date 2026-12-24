@@ -20,11 +20,22 @@
 //!   grow; from the middle of the turn where the body gives no home.
 //! - **moving** is any joint turning faster than [`MOVING_RAD_S`], and stays
 //!   true until every joint has been slower for [`SETTLE_US`].
+//! - **since_us** is when the stand became what it is, on the reading's
+//!   clock: folded since then, standing since then. A shift while standing
+//!   keeps it. From the first reading it is that reading's time, as nothing
+//!   earlier is known.
+//! - **asked** is the stand a person asked (`body/stand_asked`, kept by the
+//!   bus), which `pai-body` holds in place of its own `--stand-share`: its
+//!   share and when it was said. A lamp standing at 30% says why.
+//! - **by_hand** is whether a hand left it where it is: the last time a
+//!   joint turned, the body said a hand pushed it (`body/hand`, heard within
+//!   [`HAND_FRESH_US`]). The body moving by itself after makes it false. An
+//!   arm let go at rest isn't felt by the body as a hand, so it isn't seen.
 //!
 //! Without both poses for the shoulder or the elbow (a lamp that cannot
 //! stand) or without a fresh reading of the joints, nothing is said: a
 //! posture is never guessed.
-use pai_msgs::{BodyLimits, JointState};
+use pai_msgs::{AskedStand, BodyLimits, JointState, StandAsked};
 use std::f64::consts::TAU;
 
 /// The bus name pai-posture publishes under.
@@ -56,6 +67,9 @@ pub const SETTLE_US: u64 = 400_000;
 /// A reading of the joints older than this says nothing of where the lamp
 /// is now: pai-body's own `LASTS`.
 pub const STALE_US: u64 = 1_000_000;
+/// `body/hand` is said at least every 100 ms: a push heard longer ago than
+/// this is no hand now.
+pub const HAND_FRESH_US: u64 = 1_000_000;
 /// Said again this often when nothing changes.
 pub const HEARTBEAT_US: u64 = 1_000_000;
 /// A change is said at most this often, but for a change of stand, which is
@@ -283,6 +297,14 @@ pub struct Posture {
     state: Option<State>,
     /// When the share last moved, and when a joint last moved.
     share_moved_us: Option<u64>,
+    /// When the stand became what it is.
+    since_us: Option<u64>,
+    /// The stand a person asked, as the bus keeps it.
+    asked: Option<AskedStand>,
+    /// The body's last `body/hand`: pushed, and when it was heard.
+    hand: Option<(bool, u64)>,
+    /// The last joint turn came under a hand.
+    by_hand: bool,
     joint_moved_us: Option<u64>,
     /// The posture as of the newest reading.
     now: Option<BodyPosture>,
@@ -375,10 +397,16 @@ impl Posture {
             None => State::first(share, way),
             Some(state) => state.next(share, way, settled),
         };
+        if self.state.map(State::stand) != Some(state.stand()) || self.since_us.is_none() {
+            self.since_us = Some(at);
+        }
         self.state = Some(state);
         let turning = reading.velocity.iter().any(|v| v.abs() > MOVING_RAD_S);
         if turning {
             self.joint_moved_us = Some(at);
+            self.by_hand = self
+                .hand
+                .is_some_and(|(pushed, heard)| pushed && at.saturating_sub(heard) <= HAND_FRESH_US);
         }
         let moving = self
             .joint_moved_us
@@ -394,7 +422,37 @@ impl Posture {
             },
             moving,
             at_us: at,
+            since_us: self.since_us.unwrap_or(at),
+            asked: self.asked,
+            by_hand: self.by_hand,
         });
+    }
+
+    /// The body's `body/hand`, heard at `at_us` on the clock of the joints'
+    /// readings: whether a hand pushes it now.
+    pub fn hand(&mut self, pushed: bool, at_us: u64) {
+        self.hand = Some((pushed, at_us));
+    }
+
+    /// The stand a person asked, as the bus now keeps it on
+    /// `body/stand_asked`, with the Unix milliseconds it was said; `None`
+    /// when none is kept. A share `pai-body` would not take (0, over 100) is
+    /// no ask, as the body reads it, and 100 is the stand as made (the pose
+    /// skill's "normal"), which lowers nothing, so it is no ask either. Said
+    /// with the next posture.
+    pub fn asked(&mut self, asked: Option<(StandAsked, u64)>) {
+        let asked = asked
+            .filter(|(asked, _)| asked.check().is_ok() && asked.share < StandAsked::MOST)
+            .map(|(asked, at_unix_ms)| AskedStand {
+                share: asked.share,
+                at_unix_ms,
+            });
+        if asked != self.asked {
+            self.asked = asked;
+            if let Some(now) = self.now.as_mut() {
+                now.asked = asked;
+            }
+        }
     }
 
     /// Why nothing would be said at `now_us`, if so.
@@ -441,6 +499,8 @@ fn changed(last: &BodyPosture, now: &BodyPosture) -> bool {
     last.stand != now.stand
         || last.share != now.share
         || last.moving != now.moving
+        || last.asked != now.asked
+        || last.by_hand != now.by_hand
         || (last.aim.yaw_rad - now.aim.yaw_rad).abs() > AIM_STEP
         || (last.aim.pitch_rad - now.aim.pitch_rad).abs() > AIM_STEP
 }

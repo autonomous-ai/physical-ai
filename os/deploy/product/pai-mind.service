@@ -1,0 +1,72 @@
+# lampOS mind (Brain v3, piece 6; docs/brain-v3.md, crates/mind/README.md): a line said to the lamp in,
+# the world view and memory read, one fast-model call, the answer streamed back clause by clause, its
+# decision said on the bus as mind/decision (names only, no words). The voice hands it lines by the
+# bus ask mind/hear (PAI_SECOND_CHAT=agent, PAI_SECOND_AGENT_URL=bus:mind/hear), its only way: the
+# loopback chat door below is no longer the voice's, and stays for the eval and the virtual lamp. A
+# product unit since ruling 1 of 23 Dec 2026 (the updater installs every unit in deploy/product).
+[Unit]
+Description=lampOS mind (pai-mind)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target pai-world.service pai-memory.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# Its own user, not root: the second route's settings and key in /etc/pai/voice (0600 root, the same
+# fast model the voice asks today) reach it as this unit's credentials, systemd's copies that only its
+# user reads, made at its start, as pai-cloud takes the same key.
+User=pai
+Group=pai
+LoadCredential=second:/etc/pai/voice/second.json
+LoadCredential=key:/etc/pai/voice/credential
+# The person's own model, when the app gave a key (docs/own-keys.md): each model service's key, address
+# and model, one credential each, never the folder. Each has a blank fallback first, as pai-cloud.service's
+# have: systemd 252 starts no unit whose credential file is missing. The keys helper restarts this unit after
+# a model key's change.
+SetCredential=openai_compatible.key:\n
+LoadCredential=openai_compatible.key:/etc/pai/voice/own/openai_compatible.key
+SetCredential=openai_compatible.url:\n
+LoadCredential=openai_compatible.url:/etc/pai/voice/own/openai_compatible.url
+SetCredential=openai_compatible.model:\n
+LoadCredential=openai_compatible.model:/etc/pai/voice/own/openai_compatible.model
+SetCredential=openrouter.key:\n
+LoadCredential=openrouter.key:/etc/pai/voice/own/openrouter.key
+SetCredential=openrouter.model:\n
+LoadCredential=openrouter.model:/etc/pai/voice/own/openrouter.model
+SetCredential=gemini.key:\n
+LoadCredential=gemini.key:/etc/pai/voice/own/gemini.key
+SetCredential=gemini.model:\n
+LoadCredential=gemini.model:/etc/pai/voice/own/gemini.model
+SetCredential=anthropic.key:\n
+LoadCredential=anthropic.key:/etc/pai/voice/own/anthropic.key
+SetCredential=anthropic.model:\n
+LoadCredential=anthropic.model:/etc/pai/voice/own/anthropic.model
+SetCredential=deepseek.key:\n
+LoadCredential=deepseek.key:/etc/pai/voice/own/deepseek.key
+SetCredential=deepseek.url:\n
+LoadCredential=deepseek.url:/etc/pai/voice/own/deepseek.url
+Slice=pai-parts.slice
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+# No --login-callers: on the lamp nobody uses the chat door. The voice uses mind/hear, and pai can't see
+# which process holds root's socket, so the door refuses every caller there.
+ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key --own-keys %d
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-mind
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+# Loopback and the model's address alone: no listening address off the lamp.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=pai.target

@@ -82,7 +82,7 @@ def build(first, pin, key, lamp, output, signer):
         require(digest(first / name) == binaries[name]["sha256"], "wrong S1 binary " + name)
         shutil.copyfile(first / name, output / name)
     model = (repo / "models/stop/stop.onnx").read_bytes()
-    require(sha(model) == "5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41",
+    require(sha(model) == "1e21ff488b6a59dee646cad4d1feb26bd7d9206d968e96104b3ea471a8724d51",
             "wrong stop model")
     model = cold_model(model, next_build["sequence"])
     (output / PIN.name).write_bytes(model)

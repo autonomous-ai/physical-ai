@@ -92,6 +92,8 @@ fn heard(id: &str, start_us: u64, open: bool) -> HearingLine {
         },
         who: None,
         start_us,
+        words: None,
+        sound: None,
     }
 }
 

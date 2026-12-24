@@ -188,10 +188,7 @@ fn decision(row: &str, text: &str) -> Result<u32, &'static str> {
     let remains = text.lines().any(|l| l == "RemainAfterExit=yes");
     let may_end = once
         || judge::ENDS_BY_DESIGN.contains(&name)
-        || matches!(
-            name,
-            "pai-addons.service" | "pai-peek.service" | "pai-play.service"
-        );
+        || matches!(name, "pai-peek.service" | "pai-play.service");
     let ended = if remains {
         active && sub == "exited"
     } else {

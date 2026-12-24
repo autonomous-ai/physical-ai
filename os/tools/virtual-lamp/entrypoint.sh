@@ -163,6 +163,9 @@ done
 # function. Without them the voice offers only its own 13 functions and "make the light blue" is answered "I cannot change the light colour".
 # The logs are in the lamp's private folder.
 SKILLSPID=""; ACTIONSPID=""
+# Each part this script starts itself, outside pai-sim, gets its row in pai-sim's table in the bus root (#11774), as pai-sim's own parts do: the unit and user its product
+# unit names, so a part's private bus services take it as that part. Said when it can't be written; the part runs on (its bus calls may then be refused).
+part_started() { /usr/local/bin/pai-sim units started "$dir/bus" "$1" "$2" 2>> "$PRIV/units.log" || echo "lamp-container: $2 has no row in pai-sim's table (see $PRIV/units.log): its private bus calls may be refused" >&2; }
 # Timers and reminders: pai-schedule as pai-schedule.service runs it (its store in the lamp's private folder, the system's zone, the kernel clock), started before
 # pai-actions, which offers the schedule's functions (set_timer, set_reminder ...) when PAI_SCHEDULE_TOOLS is on and the socket answers.
 SCHEDPID=""
@@ -170,16 +173,16 @@ if [ -x /usr/local/bin/pai-schedule ]; then
   mkdir -p -m 700 "$dir/schedule" "$dir/schedule/store" "$dir/schedule-delivery"
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   ( exec /usr/local/bin/pai-schedule serve --enable --dir "$dir/schedule/store" --socket "$dir/schedule/call.sock" --zone system --bus-root "$dir/bus" --kernel-clock >> "$PRIV/schedule.log" 2>&1 ) &
-  SCHEDPID=$!
+  SCHEDPID=$!; part_started "$SCHEDPID" pai-schedule
 fi
 # Expression as pai-expression.service runs it: it plans what the lamp shows while it listens, thinks and speaks, moves a little on its own while idle, sleeps by
 # the system zone's night (all of that only while the voice runs, which needs a relay key), and says expression/state (the clock `pai.light()` asks by). Left out: the unit's PAI_UNPLUG (set on four parts
-# together). With no voice nothing draws its light cues (expression/light): the ring here takes light requests and the person's light only.
+# together). Nothing draws its light cues (it no longer publishes them): the ring here takes light requests and the person's light only.
 EXPRPID=""
 if [ "${PAI_EXPRESSION_BODY-${LAMP_EXPRESSION_BODY-}}" = on ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   ( exec /usr/local/bin/pai-expression serve --enable --bus-root "$dir/bus" --catalogue /etc/pai/expression/expression.json --zone system --kernel-clock --head-touch >> "$PRIV/expression.log" 2>&1 ) &
-  EXPRPID=$!
+  EXPRPID=$!; part_started "$EXPRPID" pai-expression
 fi
 # The lamp's executive (pai-actions, as pai-actions.service runs it): the voice's light functions come from it, offered while the ring's owner says what it
 # shows (--bus-root). No mixer here (the volume is pai-sim's own stand-in), so no volume functions; output caps off (no persistent caps folder).
@@ -189,7 +192,7 @@ if [ -x /usr/local/bin/pai-actions ]; then
   ( PAI_SCHEDULE_TOOLS=on PAI_SCHEDULE_SOCKET="$dir/schedule/call.sock" \
     PAI_REQUESTED_AUDIO=on \
     exec /usr/local/bin/pai-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
-  ACTIONSPID=$!
+  ACTIONSPID=$!; part_started "$ACTIONSPID" pai-actions
 fi
 if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
   mkdir -p -m 700 "$dir/skills" "$dir/skills-state" "$dir/skills-tools"
@@ -208,24 +211,11 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     skills=/var/lib/pai/skills
   fi
   ( [ "$runsteps" != yes ] || export PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev
-    PAI_SKILLS_ASK=skip PAI_SKILL_ROUTINES=on PAI_OUTPUT_CAPS=on PAI_LIGHT_REQUESTS=on PAI_SKILL_READS=on PAI_PRIVATE_ROOM=on PAI_TOLD_WHEN_ASKED=on PAI_REQUESTED_AUDIO=on \
+    PAI_SKILL_ROUTINES=on PAI_OUTPUT_CAPS=on PAI_LIGHT_REQUESTS=on PAI_SKILL_READS=on PAI_PRIVATE_ROOM=on PAI_TOLD_WHEN_ASKED=on PAI_REQUESTED_AUDIO=on \
     exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/pai-skills.log" 2>&1 ) &
-  SKILLSPID=$!
-  # pai-policy beside pai-skills, as the product's unit runs it (pai-policy.service). It answers one thing here, Welcome back's hello, by the hard rules in code
-  # (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours rules): pai-skills runs with PAI_SKILLS_ASK=skip as on a lamp, so every
-  # other skill acts at once and asks nothing. Without it the hello is asked on skills/ask and never answered, so it is not said. The judge model's key is the product's
-  # alone: the file here is a placeholder (never a key, never sent), and the judge's address is a closed port on this machine, so nothing leaves it; its shadow question
-  # fails and is logged. There is no shadow mode here: without --act hello nothing listens to skills/ask.
-  if [ -x /usr/local/bin/pai-policy ]; then
-    POL="$PRIV/policy"; mkdir -p -m 700 "$POL/log"
-    ( umask 077; printf '%s\n' 'placeholder-no-judge-key-in-the-virtual-lamp' > "$POL/judge-key.placeholder" )
-    /usr/local/bin/pai-policy --zone system --hello --act hello --gate --hello-by-rule --rules --key-file "$POL/judge-key.placeholder" --endpoint http://127.0.0.1:9/decisions --log-dir "$POL/log" --bus-root "$dir/bus" >> "$PRIV/pai-policy.log" 2>&1 &
-    KITPIDS+=($!)
-    echo "lamp-container: pai-policy decides Welcome back's hello by its rules, no judge model is asked (log: $PRIV/pai-policy.log)" >&2
-  else
-    echo "lamp-container: this image has no pai-policy: Welcome back's hello is not said" >&2
-  fi
+  SKILLSPID=$!; part_started "$SKILLSPID" pai-skills
+  # The action layer, pai-act, is pai-sim's to start, as on every virtual lamp; pai-policy and pai-choice are gone (#11999, 23 Dec 2026).
 fi
 
 # A program of yours is NOT paired here, behind your back: it pairs the way it pairs with a real lamp, with a code. `pair.mjs` (run by the launcher with
@@ -298,7 +288,7 @@ JS
       PAI_TASKS_OPENCLAW_DIRECT=on HOME=/var/lib/pai-tasks \
       /usr/local/bin/pai-tasks serve --enable --progress --engines-from-machines --targets-from-machines claude --set-up-later --sign-in-by-code --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
       --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/pai-tasks/store --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
-    AGENTPIDS+=($!)
+    AGENTPIDS+=($!); part_started "$!" pai-tasks
   fi
 fi
 if [ "$runsteps" = yes ]; then
@@ -313,12 +303,12 @@ if [ "$runsteps" = yes ]; then
   PAI_TASKS_RUN_FENCE=off PAI_TASKS_RUN_KEY_FILE="$RELAY_FILE" PAI_TASKS_RUN_CGROUP=off PAI_TASKS_SKILL_CALLER=same-user HOME=/var/lib/pai-tasks \
     /usr/local/bin/pai-tasks serve --enable --bus-root "$dir/bus" --socket "$dir/tasks/request.sock" \
     --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/pai-tasks/store --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
-  AGENTPIDS+=($!)
+  AGENTPIDS+=($!); part_started "$!" pai-tasks
   if [ -z "$SKILLSPID" ]; then # no pai-skills above (this image lacks a part): one for the run steps alone
-    PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_ASK=skip PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev \
+    PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev \
       /usr/local/bin/pai-skills --dir /var/lib/pai/skills --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" \
       --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/pai-skills.log" 2>&1 &
-    AGENTPIDS+=($!)
+    AGENTPIDS+=($!); part_started "$!" pai-skills
   fi
   echo "lamp-container: a skill's run steps run here with no fence (this lamp holds no relay key; the container is the boundary)" >&2
   # No key, no chat model and no agent: think fast and think slow answer one fixed line each, on the sockets the kit's bridge asks.
@@ -332,7 +322,7 @@ fi
 if [ -n "${PAI_SIM_MEMORY_SOCKET:-}" ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   PAI_MEMORY_TIERS=shadow PAI_MEMORY_ABOUT_ME_MORE=on PAI_MEMORY_ABOUT_ME_THREADS=on /usr/local/bin/pai-memory --dir "$MEM" --socket "$PAI_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &
-  MEMPID=$!
+  MEMPID=$!; part_started "$MEMPID" pai-memory
 fi
 # The developer kit's door (sdk/bridge: `pai` and `import pai`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer
 # switch; this one is your own computer's, so it is ON, and PAI_KIT=off (the launcher's --no-kit) leaves it out. It asks no pairing, so it listens on this

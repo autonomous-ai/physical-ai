@@ -11,7 +11,6 @@ lamp-name.service pai-name.service
 lamp-expression.service pai-expression.service
 lamp-actions.service pai-actions.service
 lamp-memory.service pai-memory.service
-lamp-policy.service pai-policy.service
 lamp-cloud.service pai-cloud.service
 lamp-health.service pai-health.service
 lamp-controls.service pai-controls.service
@@ -20,9 +19,7 @@ lamp-schedule.service pai-schedule.service
 lamp-air.service pai-air.service
 lamp-air-clock.service pai-air-clock.service
 lamp-tasks.service pai-tasks.service
-lamp-addons.service pai-addons.service
 lamp-services.service pai-services.service
-lamp-mood.service pai-mood.service
 lamp-world.service pai-world.service
 lamp-phonon.service pai-phonon.service
 lamp-seen.service pai-seen.service
@@ -62,3 +59,10 @@ lamp-posture.service pai-posture.service
 lamp-gate.service pai-gate.service
 lamp-attention.service pai-attention.service
 lamp-learn.service pai-learn.service
+lamp-act.service pai-act.service
+lamp-light.service pai-light.service
+lamp-mind.service pai-mind.service
+lamp-thought.service pai-thought.service
+lamp-call.service pai-call.service
+lamp-search.service pai-search.service
+lamp-setup-language.service pai-setup-language.service

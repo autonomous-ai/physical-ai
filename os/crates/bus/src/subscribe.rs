@@ -543,6 +543,15 @@ impl Subscriber {
         self.writers.as_ref().map(crate::writers::Writers::listed)
     }
 
+    /// The uids a service socket of these writers may be owned by, as they
+    /// are now ([`crate::writers::Writers::owners`]): on the virtual lamp,
+    /// read from pai-sim's table at each call, so a server that gets its row
+    /// after this caller opened is still found (#11774).
+    #[cfg(feature = "sim-paths")]
+    pub(crate) fn owners_now(&self) -> Option<Vec<u32>> {
+        self.writers.as_ref().map(crate::writers::Writers::owners)
+    }
+
     /// Messages `recv` passed over because they had outlived the time their
     /// header gives them.
     pub fn expired(&self) -> u64 {

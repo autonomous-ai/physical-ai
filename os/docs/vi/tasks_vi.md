@@ -40,6 +40,31 @@ khoản của bên gọi. Nội dung JSON giống yêu cầu trên socket. Có t
    `tasks/cancel` rút đề xuất. `tasks/stop` cũng dùng được với việc bắt
    đầu qua socket.
 
+Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Brain v3,
+#11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
+cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`
+nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
+không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-mind và pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, chuyển task của một bước thay cho pai-choice) được gọi `tasks/status`, `tasks/prepare` và
+`tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
+Voice và mind tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều
+luồng suy nghĩ muốn làm, mà luồng bước theo mọi thứ nó nghe và thấy), pai-tasks
+tự kiểm: confirm của nó bị từ chối, `dropped` kèm mã, trừ khi task do pai-act
+chuẩn bị ở đây (`not_offered`),
+`cause` của nó nêu một câu nói (`no_yes`) khác câu đã chuẩn bị (`same_line`),
+câu đó được `call/verdict` gọi là nói với đèn và bắt đầu sau lời đề nghị, tính theo `waited_ms` của phán quyết (`not_called`), nên câu nhờ làm việc không bao giờ tự là lời đồng ý của nó. Chỉ một lời gọi bắt đầu mới tính, không bao giờ là lời dừng hay tạm dừng, cũng không phải phán quyết không có câu nói,
+và đến trong `CONFIRM_MS` (`lapsed`). Một lời đồng ý chỉ chạy một lời đề nghị một lần.
+Yêu cầu bị từ chối là `dropped` kèm mã lý do.
+Yêu cầu được nhận là `did`, `cut` hoặc `failed` tùy việc kết thúc ra sao.
+Câu trả lời `uncertain` hoặc `storage` cho bước xác nhận là `failed` kèm
+`uncertain`, vì việc có thể vẫn chạy. Yêu cầu không nhận được sau khi bước
+xác nhận đã ghi cũng vậy.
+Trên socket yêu cầu, `work`, `confirm`, `cancel` và `stop` cũng là việc làm
+(`TASK_ACTS`), mỗi việc kết thúc bằng một `robot/outcome` riêng: `did` khi
+trả lời `ok`, `dropped` khi bị từ chối, `failed` trong các trường hợp khác.
+Một lệnh dừng của người mà không mở được luồng nào để chờ câu trả lời vẫn
+kết thúc, `failed` kèm `uncertain`, vì lệnh dừng đã tới engine
+(`stop_unanswered`).
+
 Khi bật giao việc từ kỹ năng, pai-skills gửi `skill_task`, `skill_run`
 hoặc `skill_write` đã bật tới cùng hành động. Hai đường dùng chung bộ
 chạy, giới hạn số việc và thủ tục thu hồi quyền. Dùng `tasks/answer` với
@@ -55,6 +80,17 @@ chỉ được đọc qua dịch vụ thứ hai. lamp-update hỏi nó trên bus
 hỏi qua socket ứng dụng khi bus không trả lời (không có bus, hoặc pai-tasks
 cũ hơn một bản dựng chỉ phục vụ socket; `openclaw_install::Tasks`). Đăng
 nhập vẫn dùng socket.
+
+## Dọn dẹp ban đêm cho thói quen
+
+Mỗi ngày một lần, `pai-tasks` tìm thói quen của chủ đèn trong các trang ký ức của họ và ghi lại thành mục `## Routines` trên trang của họ, để phần mở đầu của dòng suy nghĩ đọc (`night_routines`; PM lúc 08:37 và 14:03 trên #12464). Thói quen là một sự thật, không bao giờ là luật.
+
+- **Khi nào:** không thấy và không nghe ai trong 15 phút theo `world/state`, hoặc `mood/state` báo đèn vừa ngủ (không bao giờ báo khi giấc ngủ đang tạm gác), và lần dọn trước đã cách ít nhất 20 giờ (`night-routines.last` trong kho, nên khởi động lại không chạy hai lần). Đêm đọc hoặc hỏi mô hình thất bại thì thử lại ở lần sau khi không có ai.
+- **Đọc gì:** trang của chủ đèn và trang của 14 ngày gần nhất, qua phần đọc của `memory/routines` (`{who, days}`), mà `pai-memory` chỉ cho unit này.
+- **Hỏi gì:** mô hình, qua bộ chuyển tiếp của pai-cloud với token của nó, như bộ chấm việc theo dõi (`think`): các thói quen thấy từ 3 ngày trở lên, mỗi cái một dòng `- HH:MM DAYS: what`, tối đa 8, không tên, không sức khỏe, tiền bạc hay người khác.
+- **Nếu có lệnh quên giữa chừng:** câu trả lời của phần đọc mang số lần quên của memory, và lần ghi gửi lại số đó; memory từ chối lần ghi (`forgotten`) nếu người đó hoặc mọi người đã bị quên trong lúc hỏi mô hình, nên không có gì rút ra từ trang đã quên được ghi lại.
+- **Giữ gì:** chỉ những dòng đúng dạng đó (`pai_msgs::routines`). Câu trả lời không có dòng nào và không nói `none` thì không ghi gì, nên một đêm tệ không xóa mục; `none` thì xóa.
+- **Nói gì:** một dòng nhật ký, chỉ có số đếm và mã, không bao giờ một chữ nào của các trang.
 
 ## Kỹ năng tạo bằng giọng nói (#1685): không qua phần tasks
 
@@ -167,7 +203,18 @@ không nhận (nhật ký ghi `a plain yes to its read-back was not started in c
 tiếng có hoặc không đơn thuần không bao giờ bị giữ như một âm thanh ngắn, và
 một câu có lời cuối trả về rỗng nhưng trên đường đi có trọn một tiếng có hoặc
 không đơn thuần được coi như đã nói, như với một lần ghi đang chờ (#6840).
-Tuyến Live chưa có chỗ gắn này. Test:
+Những lời bị cắt ngang và được trả lời thay chỗ một câu bị giữ (một câu không
+có lời, một câu quy tắc giữ lại) không bao giờ được nhận trong code: phép thử
+tiếng có và tiếng không đơn thuần chỉ giữ một chỗ gọi, là lời của chính câu.
+Câu trả lời cho chúng được báo những gì đang chờ, đọc từ chính thứ đang chờ chứ
+không bao giờ từ lời: một việc đang chờ tiếng có (`agent_tasks::yes_waiting_note`,
+cùng ghi chú mà lời của chính một câu nhận khi không phải lời nhờ mới), một lần
+ghi đang chờ gửi và việc vẫn đang làm (`second_provider::waiting_notes`, dùng
+chung với lời của chính câu); mô hình tự phán đoán tiếng có hay không và tự gọi
+`confirm_agent_task`. Trên các leg #10738 (lamp-74ff, 23/12) "Hey Lamp, yes,
+please." bị một câu không có lời cắt ngang đã đến mô hình như một tiếng "yes"
+trơn mà không được báo có gì đang chờ, mô hình không gọi gì, và việc không bao
+giờ bắt đầu. Tuyến Live chưa có chỗ gắn này. Test:
 `a_whole_plain_yes_to_the_read_back_is_taken_in_code_and_nothing_else`,
 `a_plain_yes_taken_in_code_starts_it_once_and_the_models_confirm_is_a_no_op`,
 `a_yes_with_more_words_or_in_the_prepares_request_is_not_taken_in_code`,
@@ -177,7 +224,11 @@ tuyến thứ hai (`second_provider/tests/task_yes_in_code.rs`)
 `a_plain_yes_starts_the_task_though_the_model_calls_nothing`,
 `a_plain_no_drops_the_task_in_code`, `a_yes_with_more_in_it_goes_to_the_model`,
 `a_yes_over_the_lamps_voice_is_not_taken_in_code`,
-`a_typed_yes_is_not_taken_in_code`. Chưa được phát thử trên đèn.
+`a_typed_yes_is_not_taken_in_code`,
+`a_yes_cut_by_a_line_of_no_words_reaches_the_model_told_the_task_waits`,
+`a_yes_cut_by_a_line_of_no_words_starts_its_task_by_the_models_confirm`,
+`a_no_cut_by_a_line_of_no_words_is_not_taken_in_code`. Chưa được phát thử trên
+đèn.
 
 ### Tiếng có nói ra chỉ bắt đầu việc sau khi câu trước đó của đèn được nghe trọn (#11309)
 
@@ -4636,7 +4687,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
 
 - **Lời dừng nói đè lên câu trả lời của đèn, hoặc ngay sau đó.** Khi
   `PAI_SPOKEN_STOP_ENDS=on`, một lời dừng ngắn nói lúc đó ("Stop.", "Stop
-  it.") được đáp "Okay, I'll stop there." mà không hỏi model (not-speech.md).
+  it.") làm đèn ngừng nói, không đáp gì và không hỏi model (not-speech.md).
   Lời dừng có nêu việc của agent thì được đưa tới model, nên "Stop that
   task." nói ngay sau "I'm still getting ready; I'll start in a moment." sẽ
   gọi `stop_agent_task`, không bao giờ báo đã dừng khi việc chưa dừng. Điều
@@ -6275,7 +6326,9 @@ tasks (nó truyền `--tasks-reply-named` cho worker), cùng với
     của sản phẩm, `crates/setup/fixtures/reset-plan-product.json`), chính thư
     mục chứa file. Lệnh "quên hết" của chủ đèn (được guard của route thứ hai
     đánh dấu, bộ nhớ của họ đã được xóa, giống nhật ký được giữ) hỏi pai-tasks
-    trên socket của giọng nói `{"op":"forget_sessions"}`
+    `{"op":"forget_sessions"}` trên dịch vụ riêng `tasks/forget_sessions` của
+    bus (#10152; route của giọng nói, như trên `voice.sock`, chỉ nhận câu trả
+    lời từ `pai-tasks.service`)
     để xóa chỉ mục. Chỉ trong yêu cầu này, Voice dùng các ID của chủ đèn
     đã đọc trước khi xóa tên lúc thiết lập, kể cả khi chủ đèn chưa liên
     kết khuôn mặt. pai-tasks xóa file và
@@ -6518,8 +6571,8 @@ it landed`); và một câu ngắn được kể.
 
 ### Nhịp báo vẫn đang làm trước đây
 
-Đèn không tự báo tiến độ theo thời gian. `PAI_PROGRESS_NEWS=on` chỉ
-cho phép thông báo do chính sách quyết định. Các giá trị `still` và
+Đèn không tự báo tiến độ theo thời gian. `PAI_PROGRESS_NEWS` đã bị bỏ
+cùng Policy cũ. Các giá trị `still` và
 `on,still` đã bị bỏ. Phần dưới mô tả các phép thử trước đây.
 
 - **Khi nào.** Mỗi việc đang `working` được tính từ lúc giao: lúc giọng nói

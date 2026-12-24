@@ -7,7 +7,17 @@
 //!
 //! It answers pai-control's requests as pai-tasks does, on
 //! `DIR/tasks/request.sock` (`status`, `targets`) and `DIR/tasks/app.sock`
-//! (`prepare`, `confirm`), one JSON line each way.
+//! (`prepare`, `confirm`), one JSON line each way; and `status` and
+//! `targets` on the bus's private `tasks/status` and `tasks/targets` too,
+//! as pai-tasks serves them to `pai-control.service` (#11774), pai-sim
+//! named in its parts' table as standing in for `pai-tasks.service`.
+//!
+//! Brain v3's mind is answered as pai-tasks answers it (its `bus_tasks.rs`,
+//! `MIND_OPS`): `tasks/status` and `tasks/prepare` on the bus, and the
+//! `tasks/run` goal, a `confirm` of what was prepared ([`run`]). Each run
+//! ends with one `robot/outcome` of the tasks (`what: run`), whose `ask` is
+//! the goal's call id and whose `cause` is the confirm's: `did` once the
+//! scripted news has ended, `dropped` with the code of a refused confirm.
 use pai_bus::Bus;
 use pai_msgs::{StepKind, TaskSettled, TaskStatus, TaskStep};
 use serde_json::{Value, json};
@@ -17,6 +27,8 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+mod run;
 
 /// What the stand-in says in every answer a team sees.
 pub const STAND_IN: &str = "stand-in brain on the virtual lamp: no real agent ran";
@@ -47,8 +59,16 @@ struct Store {
     prepared: HashMap<u64, (String, String)>,
 }
 
-/// Serves both sockets until pai-sim ends; the tasks' news on `bus`.
-pub fn serve(folder: &Path, bus: &Bus) -> io::Result<()> {
+/// pai-control, the caller of the two reads, as pai-tasks' table names it.
+const CONTROL: pai_bus::Writer = pai_bus::Writer::new("pai-control.service", "pai");
+/// Brain v3's mind, the caller of its three ops, as pai-tasks admits it today
+/// (`bus_tasks.rs`, `writers`: `pai-mind.service` runs as `pai`).
+const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
+
+/// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
+/// mind's runs' `robot/outcome` on `outcomes` (the scene's clock's bus, when
+/// the lamp runs on one, else `bus` again).
+pub fn serve(folder: &Path, bus: &Bus, outcomes: &Bus) -> io::Result<()> {
     std::fs::create_dir_all(folder)?;
     let listen = |name: &str| -> io::Result<UnixListener> {
         let path = folder.join(name);
@@ -58,6 +78,16 @@ pub fn serve(folder: &Path, bus: &Bus) -> io::Result<()> {
         Ok(listener)
     };
     let (public, app) = (listen("request.sock")?, listen("app.sock")?);
+    let mut doors = Doors::bind(
+        outcomes,
+        |name, type_name, callers| {
+            pai_bus::service::Server::bind_private(bus, name, type_name, "tasks", callers)
+        },
+        |callers| pai_bus::action::Server::bind_private(bus, RUN, RUN_TYPE, "tasks", callers),
+    );
+    if !doors.reads.is_empty() || doors.runs.is_some() {
+        crate::units::standing_in("pai-tasks.service", "pai");
+    }
     let store = Arc::new(Mutex::new(Store {
         next: 1,
         ..Store::default()
@@ -74,6 +104,9 @@ pub fn serve(folder: &Path, bus: &Bus) -> io::Result<()> {
     )?));
     loop {
         let mut idle = true;
+        if doors.tick(&store, &steps, &status) {
+            idle = false;
+        }
         for (listener, on_app) in [(&public, false), (&app, true)] {
             if let Ok((stream, _)) = listener.accept() {
                 idle = false;
@@ -86,6 +119,96 @@ pub fn serve(folder: &Path, bus: &Bus) -> io::Result<()> {
         if idle {
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+}
+
+/// The `tasks/run` goal, as pai-tasks binds it.
+const RUN: &str = "tasks/run";
+const RUN_TYPE: &str = "pai_msgs/TasksRun";
+
+/// The stand-in's doors on the bus: each op's server and whether its route is
+/// trusted, and the mind's `tasks/run`.
+struct Doors {
+    reads: Vec<(pai_bus::service::Server, bool)>,
+    runs: Option<run::Door>,
+}
+
+impl Doors {
+    /// The ops on the bus, as pai-tasks binds them (its `bus_tasks.rs`:
+    /// `tasks/<op>`, `pai_msgs/Tasks<Op>`), each taken only from its callers
+    /// as the table names them: pai-control's two reads, and the mind's status
+    /// and prepare, of which only the prepare is on a trusted route; and the
+    /// mind's `tasks/run`. A door that can't be bound is said and left out.
+    fn bind(
+        outcomes: &Bus,
+        service: impl Fn(&str, &str, &[pai_bus::Writer]) -> io::Result<pai_bus::service::Server>,
+        action: impl FnOnce(&[pai_bus::Writer]) -> io::Result<pai_bus::action::Server>,
+    ) -> Self {
+        let mut reads = Vec::new();
+        for (op, callers, trusted) in [
+            ("status", &[CONTROL, MIND][..], false),
+            ("targets", &[CONTROL][..], false),
+            ("prepare", &[MIND][..], true),
+        ] {
+            let type_name = format!("pai_msgs/Tasks{}{}", op[..1].to_ascii_uppercase(), &op[1..]);
+            match service(&format!("tasks/{op}"), &type_name, callers) {
+                Ok(server) => reads.push((server, trusted)),
+                Err(error) => {
+                    eprintln!("pai-sim: --tasks: tasks/{op} is not served on the bus: {error}")
+                }
+            }
+        }
+        let runs = match action(&[MIND]).and_then(|server| run::Door::new(server, outcomes)) {
+            Ok(door) => Some(door),
+            Err(error) => {
+                eprintln!("pai-sim: --tasks: {RUN} is not served on the bus: {error}");
+                None
+            }
+        };
+        Self { reads, runs }
+    }
+
+    /// One look at every door. Whether anything was done.
+    fn tick(
+        &mut self,
+        store: &Mutex<Store>,
+        steps: &Arc<Mutex<pai_bus::Publisher>>,
+        status: &Arc<Mutex<pai_bus::Publisher>>,
+    ) -> bool {
+        let mut busy = false;
+        for (server, trusted) in &mut self.reads {
+            if let Ok(Some(request)) = server.recv(Duration::ZERO) {
+                busy = true;
+                let mut asked = request.body.clone();
+                if let (Some(fields), Some(op)) = (
+                    asked.as_object_mut(),
+                    request.header.topic.rsplit('/').nth(1),
+                ) {
+                    fields.entry("op").or_insert(json!(op));
+                }
+                let answer = reply(&asked, *trusted, store, |_, _| {});
+                let answer = refused_as_code(answer);
+                // Said for every ask that reaches a door: a prepare that never shows here was
+                // refused by the bus before it (no caller named, a build without `sim-paths`).
+                match &answer {
+                    Ok(_) => eprintln!(
+                        "pai-sim: --tasks: {} answered",
+                        request.header.topic.trim_end_matches("/request")
+                    ),
+                    Err(code) => {
+                        eprintln!(
+                            "pai-sim: --tasks: {} refused: {code}",
+                            request.header.topic.trim_end_matches("/request")
+                        )
+                    }
+                }
+                let _ = server.reply(request, answer);
+            }
+        }
+        if let Some(door) = &mut self.runs {
+            busy |= door.tick(store, steps, status);
+        }
+        busy
     }
 }
 
@@ -102,13 +225,14 @@ fn answer(
     BufReader::new(&stream).read_line(&mut line)?;
     let request: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
     let reply = reply(&request, on_app, store, |task, text| {
-        tell(task, text, steps.clone(), status.clone())
+        tell(task, text, steps.clone(), status.clone(), || {})
     });
     writeln!(&stream, "{reply}")
 }
 
 /// One request's answer: pai-tasks' shapes, its route's rule (prepare and
-/// confirm only on the app socket), and `started` called for a confirmed task.
+/// confirm only on a trusted route: the app socket, or the mind's prepare
+/// and run on the bus), and `started` called for a confirmed task.
 fn reply(
     request: &Value,
     on_app: bool,
@@ -162,12 +286,24 @@ fn reply(
     }
 }
 
-/// The task's news, scripted: a call at 1 s, a reply at 2 s, the end at 3 s.
+/// An answer as pai-tasks gives it on the bus: a refusal is its code alone
+/// (its `bus_tasks.rs`, `services`), never its words.
+fn refused_as_code(answer: Value) -> Result<Value, String> {
+    if answer["ok"] == false {
+        Err(answer["error"].as_str().unwrap_or("refused").to_owned())
+    } else {
+        Ok(answer)
+    }
+}
+
+/// The task's news, scripted: a call at 1 s, a reply at 2 s, the end at 3 s,
+/// then `ended` called.
 fn tell(
     task: u64,
     text: String,
     steps: Arc<Mutex<pai_bus::Publisher>>,
     status: Arc<Mutex<pai_bus::Publisher>>,
+    ended: impl FnOnce() + Send + 'static,
 ) {
     std::thread::spawn(move || {
         let now_ms = || {
@@ -228,6 +364,7 @@ fn tell(
                 }],
             },
         );
+        ended();
     });
 }
 

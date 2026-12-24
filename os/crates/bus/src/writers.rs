@@ -127,6 +127,9 @@ pub(crate) struct Writers {
     said: Vec<(Option<String>, Option<u32>)>,
     /// Where a refusal's line goes: standard error, or a test's.
     say: Box<dyn FnMut(String) + Send>,
+    /// The bus root, where pai-sim's table is (#11774; [`Self::on`]).
+    #[cfg(feature = "sim-paths")]
+    root: Option<std::path::PathBuf>,
 }
 
 impl Writers {
@@ -138,6 +141,24 @@ impl Writers {
             refused: 0,
             said: Vec::new(),
             say: Box::new(|line| eprintln!("{line}")),
+            #[cfg(feature = "sim-paths")]
+            root: None,
+        }
+    }
+
+    /// The same, on the bus at `root`: where a `sim-paths` build finds
+    /// pai-sim's table (#11774). Any other build keeps nothing.
+    pub(crate) fn on(self, root: &std::path::Path) -> Self {
+        #[cfg(feature = "sim-paths")]
+        {
+            let mut writers = self;
+            writers.root = Some(root.to_path_buf());
+            writers
+        }
+        #[cfg(not(feature = "sim-paths"))]
+        {
+            let _ = root;
+            self
         }
     }
 
@@ -152,12 +173,52 @@ impl Writers {
         if self.namer.is_some() {
             vec![rustix::process::geteuid().as_raw()]
         } else {
-            self.uids.iter().flatten().copied().collect()
+            #[allow(unused_mut)]
+            let mut owners: Vec<u32> = self.uids.iter().flatten().copied().collect();
+            // The virtual lamp (#11774): a listed writer pai-sim's table
+            // names as running is a part it started, as its own user.
+            #[cfg(feature = "sim-paths")]
+            if let Some(root) = &self.root
+                && self
+                    .listed
+                    .iter()
+                    .any(|writer| crate::sim_units::running(root, writer.unit, writer.user))
+            {
+                owners.push(rustix::process::geteuid().as_raw());
+            }
+            owners
         }
     }
 
     pub(crate) fn refused(&self) -> u64 {
         self.refused
+    }
+
+    /// The virtual lamp (#11774): a sender the kernel names by pid is the
+    /// part pai-sim's table names it, if it names it ([`crate::sim_units`]),
+    /// and that part is listed by unit and user; off Linux, where the kernel
+    /// names no sender, a listed writer the table names as running.
+    #[cfg(feature = "sim-paths")]
+    fn sim_admits(&self, sender: Option<&Caller>) -> bool {
+        let Some(root) = &self.root else {
+            return false;
+        };
+        match sender {
+            Some(sender) => {
+                crate::sim_units::named(root, sender.pid).is_some_and(|(unit, user)| {
+                    self.listed
+                        .iter()
+                        .any(|writer| writer.unit == unit && writer.user == user)
+                })
+            }
+            None => {
+                cfg!(not(target_os = "linux"))
+                    && self
+                        .listed
+                        .iter()
+                        .any(|writer| crate::sim_units::running(root, writer.unit, writer.user))
+            }
+        }
     }
 
     #[cfg(test)]
@@ -182,6 +243,10 @@ impl Writers {
             .zip(&self.uids)
             .any(|(writer, uid)| caller::is_unit_as(sender, *uid, writer.unit))
         {
+            return true;
+        }
+        #[cfg(feature = "sim-paths")]
+        if self.sim_admits(sender) {
             return true;
         }
         self.refused += 1;

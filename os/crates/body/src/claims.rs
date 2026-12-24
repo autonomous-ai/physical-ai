@@ -4,10 +4,12 @@ use crate::{
     body::Glimpse,
     bus_out::ToldNews,
     clips::{self, Clip},
-    moves::{Loaded, MoveTag, Priority, Source},
+    moves::{self, Loaded, MoveTag, Priority, Sent, Source},
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
-use pai_msgs::{Actor, BodyMoveReply, BodyMoveRequest, Claim, GestureState, RobotOutcome, Went};
+use pai_msgs::{
+    Actor, BodyMoveReply, BodyMoveRequest, Claim, DrawnMove, GestureState, RobotOutcome, Went,
+};
 use serde_json::json;
 use std::{
     collections::{HashMap, VecDeque},
@@ -26,6 +28,13 @@ const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
+    // The stream's step actions (contract 0.33), carried out by pai-choice.
+    Writer::new("pai-choice.service", "pai"),
+    // The lamp's own minds' moves (the stream, the reflexes, the talk),
+    // ranked by pai-act and sent by it alone, once pai-choice goes (the
+    // PM's 09:39 and 10:05 on #12464): as pai, as pai-choice, whose code
+    // its core is.
+    Writer::new("pai-act.service", "pai"),
 ];
 
 fn tag(source: Option<Source>) -> Option<MoveTag> {
@@ -130,25 +139,47 @@ pub fn socket_rank(priority: Priority) -> Priority {
     priority.min(Priority::Skill)
 }
 
-/// Keep the existing arbitration untouched between two legacy asks.
+/// Keep the existing arbitration untouched between two legacy asks. Between two claimed asks the
+/// higher rank wins, and at the person's rank a newer ask from the same asker takes over its own
+/// older one (`by_the_person_again`).
 pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
     match (tag(new.1), tag(old.1)) {
         (None, None) => None,
         (None, Some(_)) => Some(socket_rank(new.0) > old.0),
         (Some(_), None) if external => Some(new.0 > socket_rank(old.0)),
-        (Some(_), _) => Some(new.0 > old.0),
+        (Some(_), _) => Some(new.0 > old.0 || by_the_person_again(new, old)),
     }
+}
+
+/// A move the person asked for while another they asked for still plays (piece Q, the PM's 14:59
+/// on #12464: "do a curious move" said again was dropped "busy, person" three times in five): both
+/// at the person's rank, from the same asker (the talker's, `pai-mind`, which asks at that rank
+/// only under the line it answers). The person's newer ask is the one that plays; the older ends
+/// as cut. Any other asker's, and the brain's own moves at a lower rank, still give way.
+fn by_the_person_again(new: Owner, old: Owner) -> bool {
+    new.0 == Priority::Person
+        && old.0 == Priority::Person
+        && new
+            .1
+            .zip(old.1)
+            .is_some_and(|(new, old)| new.as_str() == old.as_str())
 }
 
 pub type Move = (&'static Clip, Priority, Source);
 
+/// Why an ask is refused, as its reply says it.
+const REFUSED: &str = "refused";
+/// A drawn move this body can't play; the journal says what is wrong with it.
+const UNPLAYABLE: &str = "unplayable";
+
 fn admitted(
     ask: &BodyMoveRequest,
     moves: &Loaded,
+    sent: &mut Sent,
     ticket: u64,
     now: u64,
     unit: Option<&str>,
-) -> Option<Move> {
+) -> Result<Move, &'static str> {
     let c = &ask.claim;
     let permitted = match unit {
         Some("pai-mind.service") => {
@@ -156,26 +187,61 @@ fn admitted(
                 || (c.priority == Priority::Person && ask.cause.is_some())
         }
         Some("pai-skills.service") => c.priority <= Priority::Skill,
+        // A step's action always has a cause (its step), so a cause can't
+        // lift it to person as it does the mind's: a person's own ask still
+        // comes by the mind.
+        Some("pai-choice.service" | "pai-act.service") => c.priority <= Priority::Conversation,
         _ => false,
     };
     if !permitted
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
-        || !c.holds_at(pai_bus::kernel_boot_id()?, now)
+        || !pai_bus::kernel_boot_id().is_some_and(|boot| c.holds_at(boot, now))
         || c.until_us - now > Claim::MOST_US
     {
-        return None;
+        return Err(REFUSED);
     }
-    let clip = clips::named(&ask.r#move).or_else(|| moves.named(&ask.r#move))?;
+    let mut source = Source::new(&c.source).ok_or(REFUSED)?;
+    let clip = match &ask.drawn {
+        // A skill's own move. The mind asks by name only.
+        Some(drawn) if unit == Some("pai-skills.service") => played(&ask.r#move, drawn, sent)
+            .map_err(|why| {
+                eprintln!("pai-body: {}: {why}", moves::REFUSED);
+                UNPLAYABLE
+            })?,
+        Some(_) => return Err(REFUSED),
+        None => clips::look(&ask.r#move, ask.level)
+            .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
+            .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
+            .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
+            .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
+            .or_else(|| crate::aim_run::marker(&ask.r#move))
+            .or_else(|| clips::named(&ask.r#move))
+            .or_else(|| moves.named(&ask.r#move))
+            .ok_or(REFUSED)?,
+    };
     if crate::idle::is_move(clip) || clip.name == clips::CALLED.name {
-        return None;
+        return Err(REFUSED);
     }
-    let mut source = Source::new(&c.source)?;
     source.claim = Some(MoveTag {
         ticket,
         until_us: c.until_us,
     });
-    Some((clip, c.priority, source))
+    Ok((clip, c.priority, source))
+}
+
+/// The clip of a move sent whole, held to what the mood socket holds one to
+/// ([`Sent`]), and never under a name `body/move` already plays.
+fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Clip, String> {
+    if BodyMoveRequest::NAMED.contains(&name) {
+        return Err(format!("{name:?} is one of the body's own moves"));
+    }
+    sent.keep(moves::Move {
+        name: name.to_owned(),
+        step_ms: drawn.step_ms,
+        frames: drawn.frames.clone(),
+        hand_over_at_ms: drawn.hand_over_at_ms,
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -194,10 +260,16 @@ struct End {
 }
 
 fn reason(why: &str) -> &'static str {
-    if why == "dropped: waiting for a hand" {
+    if why == crate::body::STOPPED || why == crate::body::STOP_DROPPED {
+        "stop"
+    } else if why == "dropped: no face in view" {
+        "no_face"
+    } else if why == "dropped: waiting for a hand" {
         "waiting"
     } else if why.contains("would tip") {
         "anti_tip"
+    } else if why == crate::aim_run::NOT_CLEAR {
+        "collides"
     } else if why == crate::moves::REPLACED {
         "replaced"
     } else if why.contains("servo reads in a row were missed") {
@@ -243,6 +315,10 @@ fn holder(why: &str, by: Option<Source>) -> Option<&'static str> {
 struct Ledger {
     playing: Option<Motion>,
     hand: bool,
+    /// The body step the playing motion began at, and whether it was
+    /// already said done (`clips::LEAN_IN_STEPS`).
+    began: u64,
+    said: bool,
 }
 impl Ledger {
     fn step(&mut self, glimpse: &Glimpse, news: &[ToldNews], at: u64, mut emit: impl FnMut(End)) {
@@ -302,10 +378,26 @@ impl Ledger {
             .is_some_and(|(a, b)| a.name == b.name && a.ticket == b.ticket);
         if !same && let Some(motion) = old {
             let cut = !glimpse.gesture_finished || glimpse.hand || current.is_some();
+            let (outcome, why) = if cut {
+                (Went::Cut, Some("interrupted"))
+            } else if glimpse.gesture_short {
+                // Held by the body's own bounds, it's the reach; a goal
+                // written and not followed is the servo's.
+                (
+                    Went::Failed,
+                    Some(if glimpse.gesture_held {
+                        "reach"
+                    } else {
+                        "servo"
+                    }),
+                )
+            } else {
+                (Went::Did, None)
+            };
             emit(End {
                 motion,
-                outcome: if cut { Went::Cut } else { Went::Did },
-                why: cut.then_some("interrupted"),
+                outcome,
+                why,
                 by: if glimpse.hand {
                     Source::new("person")
                 } else {
@@ -318,6 +410,29 @@ impl Ledger {
             });
         }
         self.playing = if same { old } else { current };
+        if !same {
+            self.began = glimpse.step;
+            self.said = false;
+        }
+        // A lean asked through `body/move` is done once it is in: said then,
+        // so the step's next move (`pai-choice`) follows over its way back
+        // rather than after it. Its own end is not said again: the ask's slot
+        // takes one end (`Slot::finish`).
+        if let Some(motion) = self.playing
+            && motion.name == clips::LEAN.name
+            && motion.ticket.is_some()
+            && !self.said
+            && glimpse.step.saturating_sub(self.began) >= clips::LEAN_IN_STEPS
+        {
+            self.said = true;
+            emit(End {
+                motion,
+                outcome: Went::Did,
+                why: None,
+                by: None,
+                at,
+            });
+        }
         if glimpse.answered_name {
             emit(End {
                 motion: Motion {
@@ -373,6 +488,28 @@ pub fn simulated_port(unit: &str, device: &std::path::Path) -> bool {
         })
 }
 
+/// A scene's clock is the virtual lamp's: `pai-sim`'s unit, with a device that
+/// is a PTY (`/dev/pts/N` on Linux, `/dev/ttysNNN` on a Mac), in a container
+/// or not. No product unit is `pai-sim`, and a real servo line is no PTY
+/// (`/dev/ttyUSB0`, `/dev/ttyACM0`, `/dev/ttyS0`, a by-id link to one). Only
+/// `--clock-file` asks this: who may call the door stays `simulated_port`'s.
+pub fn scene_port(unit: &str, device: &std::path::Path) -> bool {
+    unit == "pai-sim" && device.canonicalize().is_ok_and(|p| is_pty(&p))
+}
+
+/// A PTY's own name: `/dev/pts/N` (Linux) or `/dev/ttysNNN` (a Mac).
+fn is_pty(path: &std::path::Path) -> bool {
+    let digits = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+    let name = path.file_name().and_then(|n| n.to_str());
+    match path.parent().and_then(|p| p.to_str()) {
+        Some("/dev/pts") => name.is_some_and(digits),
+        Some("/dev") => name
+            .and_then(|n| n.strip_prefix("ttys"))
+            .is_some_and(digits),
+        _ => false,
+    }
+}
+
 // The container has no service manager. The bus checks credentials, and
 // on the worker we compare the kernel's executable to the installed peer.
 // Neither the claimed source nor the process name grants authority.
@@ -382,6 +519,8 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
     [
         ("pai-mind", "pai-mind.service"),
         ("pai-skills", "pai-skills.service"),
+        ("pai-choice", "pai-choice.service"),
+        ("pai-act", "pai-act.service"),
     ]
     .into_iter()
     .find_map(|(name, unit)| {
@@ -391,9 +530,132 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
     })
 }
 
+/// The virtual lamp's scene clock (`pai-sim scene-clock`): a file the scene
+/// player moves, `MONOTONIC_US WALL_MS`, read at each use, and its boot id.
+/// On a scene only the body's `robot/outcome` follows it (the contract's
+/// "On a scene's clock": topics only), so the scene's checks see one clock.
+/// Its door and its claims stay the host's, and so do its pose and joints:
+/// `pai-posture` takes a scene's joints from the scene, not from the real
+/// body (#11936).
+pub struct SceneClock {
+    reading: Arc<SceneReading>,
+    boot: String,
+}
+
+/// The scene clock's file, its last good reading kept: a file gone or half
+/// written mid-run holds the time where it was (as `pai-posture`).
+struct SceneReading {
+    path: std::path::PathBuf,
+    last: std::sync::Mutex<(u64, u64)>,
+}
+
+impl SceneReading {
+    fn read(path: &std::path::Path) -> Option<(u64, u64)> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let mut words = text.split_whitespace();
+        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+    }
+
+    /// `(monotonic_us, wall_ms)` now, or the last good reading.
+    fn now(&self) -> (u64, u64) {
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(read) = Self::read(&self.path) {
+            *last = read;
+        }
+        *last
+    }
+}
+
+impl SceneClock {
+    /// The clock in `path`, under the boot id `boot`; refused unless the file
+    /// holds a clock now.
+    pub fn new(path: &std::path::Path, boot: &str) -> io::Result<Self> {
+        let first = SceneReading::read(path).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+                    path.display()
+                ),
+            )
+        })?;
+        Ok(Self {
+            reading: Arc::new(SceneReading {
+                path: path.to_owned(),
+                last: std::sync::Mutex::new(first),
+            }),
+            boot: boot.to_owned(),
+        })
+    }
+
+    /// The scene's monotonic time now.
+    pub fn now_us(&self) -> u64 {
+        self.reading.now().0
+    }
+
+    /// `bus` on this clock and boot id: what the body publishes on a scene
+    /// (`robot/outcome`), and the clock its topic readers also judge by.
+    pub fn bus(&self, bus: Bus) -> Bus {
+        let (wall, monotonic) = (Arc::clone(&self.reading), Arc::clone(&self.reading));
+        bus.clocks(move || wall.now().1, move || monotonic.now().0)
+            .boot_id(Some(&self.boot))
+    }
+}
+
+/// Where the body's outcomes go: `robot/outcome`, stamped on the host's
+/// clock, or on a scene's ([`SceneClock`]).
+pub struct Outcomes {
+    publisher: pai_bus::Publisher,
+    scene: Option<Arc<SceneReading>>,
+}
+
+impl Outcomes {
+    /// On `bus`'s own clock.
+    pub fn on(bus: &Bus) -> io::Result<Self> {
+        Ok(Self {
+            publisher: bus.publisher_declared(
+                RobotOutcome::TOPIC,
+                &RobotOutcome::declaration(),
+                "body",
+            )?,
+            scene: None,
+        })
+    }
+
+    /// On `scene`'s clock: its time, stamped as its boot's, on `bus`'s root.
+    pub fn on_scene(bus: Bus, scene: &SceneClock) -> io::Result<Self> {
+        let bus = scene.bus(bus);
+        let mut outcomes = Self::on(&bus)?;
+        outcomes.publisher.stamp_monotonic_clock();
+        outcomes.scene = Some(Arc::clone(&scene.reading));
+        Ok(outcomes)
+    }
+
+    /// `value`, of an end at `at` on the host's clock, said then, or at the
+    /// scene's now.
+    fn publish(&mut self, value: &mut RobotOutcome, at: u64) -> io::Result<()> {
+        value.at_us = self.scene.as_ref().map_or(at, |scene| scene.now().0);
+        self.publisher.publish_json(value.at_us, value).map(drop)
+    }
+}
+
 impl Door {
-    pub fn open(moves: &Loaded, simulated: bool) -> io::Result<Self> {
+    /// `sent` keeps the moves sent whole here, with this lamp's reach: its
+    /// own, beside the mood socket's.
+    pub fn open(
+        moves: &Loaded,
+        sent: Sent,
+        simulated: bool,
+        scene: Option<&SceneClock>,
+    ) -> io::Result<Self> {
         let bus = Bus::from_environment()?;
+        let outcomes = match scene {
+            Some(scene) => Outcomes::on_scene(Bus::from_environment()?, scene)?,
+            None => Outcomes::on(&bus)?,
+        };
         let callers = [Writer::same_user()];
         let server = Server::bind(
             &bus,
@@ -402,25 +664,38 @@ impl Door {
             "body",
             if simulated { &callers } else { CALLERS },
         )?;
-        Self::start(
-            &bus,
+        Self::start_with(
             server,
             Loaded {
                 moves: moves.moves.clone(),
                 refused: vec![],
             },
+            sent,
             simulated,
+            outcomes,
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn start(
         bus: &Bus,
-        mut server: Server,
+        server: Server,
         moves: Loaded,
         simulated: bool,
     ) -> io::Result<Self> {
-        let mut publisher =
-            bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "body")?;
+        let sent = Sent::besides(&moves);
+        Self::start_with(server, moves, sent, simulated, Outcomes::on(bus)?)
+    }
+
+    pub(crate) fn start_with(
+        mut server: Server,
+        moves: Loaded,
+        mut sent: Sent,
+        simulated: bool,
+        mut outcomes: Outcomes,
+    ) -> io::Result<Self> {
+        // The whole-arm looks' grid, made off the motor loop (`aim_run::warm`).
+        crate::aim_run::warm();
         let (send, asks) = mpsc::sync_channel(LIMIT);
         let (results, ends) = mpsc::sync_channel::<End>(LIMIT);
         let (legacy, events) = mpsc::sync_channel::<End>(256);
@@ -441,7 +716,7 @@ impl Door {
                         |(a, start)| (a.id, a.cause, start),
                     );
                     let what = format!("move.{}", end.motion.name);
-                    let value = RobotOutcome {
+                    let mut value = RobotOutcome {
                         ask: id,
                         cause,
                         who: Actor::Body,
@@ -457,7 +732,7 @@ impl Door {
                         took_ms: end.at.saturating_sub(since) / 1000,
                     };
                     debug_assert!(value.check().is_ok());
-                    if publisher.publish_json(end.at, &value).is_err() {
+                    if outcomes.publish(&mut value, end.at).is_err() {
                         eprintln!("pai-body: outcome publish failed");
                     }
                 };
@@ -515,9 +790,9 @@ impl Door {
                     };
                     let now = monotonic_us();
                     ticket += 1;
-                    let ok = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
-                        .ok()
-                        .is_some_and(|ask| {
+                    let taken = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
+                        .map_err(|_| REFUSED)
+                        .and_then(|ask| {
                             let unit = if simulated {
                                 std::env::current_exe().ok().and_then(|body| {
                                     peer(
@@ -536,30 +811,41 @@ impl Door {
                                 || accepted.values().any(|a| a.ask.id == ask.id)
                                 || std::time::Instant::now() >= request.deadline
                             {
-                                return false;
+                                return Err(REFUSED);
                             }
-                            let Some(mut motion) = admitted(&ask, &moves, ticket, now, unit) else {
-                                return false;
+                            // Before a drawn move is kept, so that an ask refused
+                            // for these keeps nothing.
+                            let open = match &ask.renews {
+                                Some(first) => accepted.values().any(|a| {
+                                    a.ask.id == *first
+                                        && a.ask.r#move == ask.r#move
+                                        && a.ask.drawn == ask.drawn
+                                }),
+                                None => accepted.len() < LIMIT,
                             };
+                            if !open {
+                                return Err(REFUSED);
+                            }
+                            let mut motion = admitted(&ask, &moves, &mut sent, ticket, now, unit)?;
                             let id = ask.id.clone();
                             if let Some(first) = &ask.renews {
                                 let Some((&key, act)) =
                                     accepted.iter_mut().find(|(_, a)| a.ask.id == *first)
                                 else {
-                                    return false;
+                                    return Err(REFUSED);
                                 };
                                 let cell = &deadlines[slot(key)];
                                 if cell.owner.load(Ordering::Acquire) != key
                                     || !act.renew(&ask, unit, &cell.until)
                                     || cell.owner.load(Ordering::Acquire) != key
                                 {
-                                    return false;
+                                    return Err(REFUSED);
                                 }
                             } else {
                                 let Some(index) =
                                     (0..LIMIT).find(|&i| !accepted.keys().any(|&k| slot(k) == i))
                                 else {
-                                    return false;
+                                    return Err(REFUSED);
                                 };
                                 let key = ticket * LIMIT as u64 + index as u64;
                                 motion.2.claim.as_mut().unwrap().ticket = key;
@@ -569,7 +855,7 @@ impl Door {
                                 deadlines[index].owner.store(key, Ordering::Release);
                                 if send.try_send(motion).is_err() {
                                     deadlines[index].finish(key);
-                                    return false;
+                                    return Err(REFUSED);
                                 }
                                 accepted.insert(
                                     key,
@@ -585,13 +871,13 @@ impl Door {
                             if recent.len() > 128 {
                                 recent.pop_front();
                             }
-                            true
+                            Ok(())
                         });
                     let _ = server.reply(
                         request,
                         Ok(json!(BodyMoveReply {
-                            accepted: ok,
-                            why: (!ok).then(|| "refused".into())
+                            accepted: taken.is_ok(),
+                            why: taken.err().map(Into::into)
                         })),
                     );
                 }
@@ -687,6 +973,87 @@ impl Drop for Door {
 #[cfg(test)]
 mod simulated_tests {
     use super::*;
+    /// On a scene the body's outcome is the scene's: its time, and stamped as
+    /// its boot's, so the scene's checks see one clock (`one-clock`). An end
+    /// the body timed on the host's clock is said at the scene's now.
+    #[test]
+    fn on_a_scene_an_outcome_is_said_at_the_scene_s_time_and_stamped_as_its() {
+        let root = std::env::temp_dir().join(format!("bs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("b")).unwrap();
+        let file = root.join("scene-clock");
+        std::fs::write(&file, "5000000 1000").unwrap();
+        let scene = SceneClock::new(&file, "pai-sim-scene").unwrap();
+        let mut outcomes = Outcomes::on_scene(Bus::new(root.join("b")).unwrap(), &scene).unwrap();
+        let reader = scene.bus(Bus::new(root.join("b")).unwrap());
+        let mut told = reader
+            .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
+            .unwrap();
+        let mut value = RobotOutcome {
+            ask: "body-1-1".into(),
+            cause: None,
+            who: Actor::Body,
+            what: "move.company-lean".into(),
+            outcome: pai_msgs::Went::Did,
+            why: None,
+            by: None,
+            at_us: 0,
+            took_ms: 600,
+        };
+        outcomes.publish(&mut value, 123).unwrap();
+        let message = told.recv(Duration::from_secs(3)).unwrap().unwrap();
+        assert_eq!(
+            (message.header.clock.as_deref(), message.header.at_us),
+            (Some("pai-sim-scene"), 5_000_000)
+        );
+        assert_eq!(message.parse::<RobotOutcome>().unwrap().at_us, 5_000_000);
+        // Not a clock: refused at start.
+        std::fs::write(&file, "soon").unwrap();
+        assert!(SceneClock::new(&file, "pai-sim-scene").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A scene's clock goes with pai-sim's PTY, on Linux (`/dev/pts/N`) and on
+    /// a Mac (`/dev/ttysNNN`), in a container or not; never with a serial line.
+    #[test]
+    fn a_scene_port_is_pai_sim_s_pty_on_linux_and_on_a_mac() {
+        assert!(is_pty(std::path::Path::new("/dev/pts/3")));
+        assert!(is_pty(std::path::Path::new("/dev/ttys003")));
+        for real in [
+            "/dev/ttyS0",
+            "/dev/ttyUSB0",
+            "/dev/ttyACM0",
+            "/dev/pts/ptmx",
+            "/dev/ttys",
+            "/dev/tty.usbserial-10",
+            "/dev/cu.usbmodem1101",
+            "/tmp/pts/3",
+        ] {
+            assert!(!is_pty(std::path::Path::new(real)), "{real}");
+        }
+    }
+
+    #[test]
+    fn pai_sim_s_own_pty_takes_a_scene_s_clock_and_a_product_unit_does_not() {
+        use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+        grantpt(&master).unwrap();
+        unlockpt(&master).unwrap();
+        let name = ptsname(&master, Vec::new()).unwrap();
+        let device = std::path::PathBuf::from(name.to_str().unwrap());
+        // the link pai-sim gives the body, as a lamp's by-id link would be
+        let root = std::env::temp_dir().join(format!("body-pty-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir(&root).unwrap();
+        let link = root.join("servo");
+        std::os::unix::fs::symlink(&device, &link).unwrap();
+        assert!(scene_port("pai-sim", &device), "{}", device.display());
+        assert!(scene_port("pai-sim", &link));
+        assert!(!scene_port("pai-body", &device));
+        assert!(!scene_port("pai-sim", &root));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn only_an_installed_peer_can_speak_for_a_simulated_unit() {
         let root = std::env::temp_dir().join(format!("body-peer-{}", std::process::id()));
@@ -694,13 +1061,65 @@ mod simulated_tests {
         let body = root.join("pai-body");
         let mind = root.join("pai-mind");
         let skills = root.join("pai-skills");
-        for file in [&body, &mind, &skills] {
+        let choice = root.join("pai-choice");
+        let act = root.join("pai-act");
+        for file in [&body, &mind, &skills, &choice, &act] {
             std::fs::write(file, b"fixture").unwrap();
         }
         assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
         assert_eq!(peer(&skills, &body), Some("pai-skills.service"));
+        assert_eq!(peer(&choice, &body), Some("pai-choice.service"));
+        assert_eq!(peer(&act, &body), Some("pai-act.service"));
         assert_eq!(peer(&body, &body), None);
         assert!(!simulated_port("pai-sim", &body));
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod person_tests {
+    use super::*;
+    use crate::moves::MoveTag;
+
+    fn claimed(name: &str, ticket: u64) -> Option<Source> {
+        let mut source = Source::new(name)?;
+        source.claim = Some(MoveTag {
+            ticket,
+            until_us: 1,
+        });
+        Some(source)
+    }
+
+    /// The PM's 14:59: a move the person asked for while another they asked for still plays is
+    /// the one that plays; anyone else's at the person's rank, and every lower rank, still waits.
+    #[test]
+    fn the_persons_newer_ask_takes_over_their_own_and_nothing_else() {
+        let person = Priority::Person;
+        let mind = |ticket| (person, claimed("mind", ticket));
+        assert_eq!(wins(mind(2), mind(1), true), Some(true));
+        // Another asker at the person's rank: as before, the one playing keeps it.
+        assert_eq!(
+            wins(mind(2), (person, claimed("other", 1)), true),
+            Some(false)
+        );
+        // The brain's own, at the conversation's rank, still gives way to the person's.
+        assert_eq!(
+            wins((Priority::Conversation, claimed("mind", 2)), mind(1), true),
+            Some(false)
+        );
+        // And the conversation's own newer ask over its older one is as before.
+        let talk = |ticket| (Priority::Conversation, claimed("mind", ticket));
+        assert_eq!(wins(talk(2), talk(1), true), Some(false));
+        // A legacy socket ask is untouched.
+        assert_eq!(
+            wins((person, Source::new("mind")), mind(1), true),
+            Some(false)
+        );
+    }
+
+    /// A look refused as it would meet the lamp or the desk says so, not `held`.
+    #[test]
+    fn a_look_with_no_clear_way_is_told_as_collides() {
+        assert_eq!(super::reason(crate::aim_run::NOT_CLEAR), "collides");
     }
 }

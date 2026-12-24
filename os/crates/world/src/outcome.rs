@@ -4,10 +4,9 @@
 //! `actions/done`. Each ask seen ends with exactly one outcome. When an actor
 //! comes to write `robot/outcome` itself, its part here is deleted: the body
 //! writes its own since #11816, so `body/gesture` only says what it is
-//! playing now, and `pai-actions` and `pai-skills` write theirs
+//! playing now, and `pai-actions`, `pai-tasks` and `pai-skills` write theirs
 //! (`pai_ipc::robot_outcome`), so their receipts are not turned into one
-//! here. `pai-tasks`' refusals and failures are still told here until it
-//! writes its own (#11888). Only closed names and codes are kept: never a word said.
+//! here. Only closed names and codes are kept: never a word said.
 use crate::contract::{Actor, RobotOutcome, SelfDoing, Went, to_code};
 use pai_msgs::{
     ActionDone, ActionOutcome, ActionReason, ActionServer, BodyGesture, GestureState, LineSource,
@@ -45,10 +44,9 @@ pub const REPLIES_KEPT: usize = 16;
 /// never reaches the body's choice of a gesture) and a failure are told
 /// here.
 const BODY_TOLD_BY_ITSELF: [&str; 2] = ["gesture", "move"];
-/// Operations of `pai-tasks` that are acts; the rest only read. Its refusals
-/// and failures are told here until `pai-tasks` says its own outcomes
-/// (#11888).
-const TASK_ACTS: [&str; 4] = ["work", "cancel", "stop", "confirm"];
+
+/// A gesture whose end was never said is over this long after it began.
+const GESTURE_US: u64 = 20_000_000;
 
 /// The bridge's state: what began and has not ended.
 #[derive(Debug, Default)]
@@ -57,6 +55,8 @@ pub struct Outcomes {
     given: (u64, u32),
     /// The body's gesture playing for an ask: its name and when it began.
     making: Option<(String, u64)>,
+    /// When the last gesture of the lamp's own ended.
+    ended_us: Option<u64>,
     /// The voice's state and since when.
     voice: Option<(Voice, u64)>,
     /// Replies whose words began, by request, with when and their cause.
@@ -175,6 +175,24 @@ impl Outcomes {
         }
     }
 
+    /// Whether a gesture of the lamp's own played at any time from
+    /// `since_us` to `at_us`, its rest moves aside. One that began over
+    /// [`GESTURE_US`] ago is taken as over: its end may have been lost.
+    pub fn gesturing(&self, since_us: u64, at_us: u64) -> bool {
+        self.ended_us.is_some_and(|ended| ended >= since_us)
+            || self
+                .making
+                .as_ref()
+                .is_some_and(|(_, since)| at_us.saturating_sub(*since) <= GESTURE_US)
+    }
+
+    /// The gesture playing, if any, is over at `at_us`.
+    fn made(&mut self, at_us: u64) {
+        if self.making.take().is_some() {
+            self.ended_us = Some(at_us);
+        }
+    }
+
     /// `body/gesture`: what the body plays now, for [`Self::doing`]. How it
     /// went is the body's own `robot/outcome` (#11816).
     pub fn gesture(&mut self, gesture: &BodyGesture, at_us: u64) {
@@ -183,7 +201,7 @@ impl Outcomes {
             GestureState::Began if !rest => {
                 self.making = Some((gesture.name.clone(), at_us));
             }
-            GestureState::Began => self.making = None,
+            GestureState::Began => self.made(at_us),
             // Over, or ended for a higher ask after it began. A drop that
             // never began (a second ask of the same clip, refused while it
             // plays) leaves the one playing.
@@ -199,7 +217,7 @@ impl Outcomes {
                     .as_ref()
                     .is_some_and(|(name, _)| *name == gesture.name)
                 {
-                    self.making = None;
+                    self.made(at_us);
                 }
             }
             GestureState::Over | GestureState::Dropped => {}
@@ -391,9 +409,8 @@ impl Outcomes {
     /// body's for a mood or a gaze, are told here only when they refused or
     /// failed, since their own topics tell how a taken ask went. The body
     /// tells its gestures and moves itself, and a busy refusal of one
-    /// (#11816); `pai-actions` tells every act of its own
-    /// (`pai_ipc::robot_outcome`), so its receipts give none. The tasks'
-    /// door is told when it refused or failed, until #11888.
+    /// (#11816); `pai-actions` and `pai-tasks` tell every act of theirs
+    /// themselves (`pai_ipc::robot_outcome`), so their receipts give none.
     pub fn action(&mut self, done: &ActionDone, at_us: u64) {
         let taken = done.outcome == ActionOutcome::Done;
         let who = match done.server {
@@ -406,9 +423,6 @@ impl Outcomes {
             }
             ActionServer::BodyMood | ActionServer::BodyGaze if !taken => Actor::Body,
             ActionServer::Say if !taken => Actor::Voice,
-            ActionServer::Tasks if !taken && TASK_ACTS.contains(&done.operation.as_str()) => {
-                Actor::Tasks
-            }
             _ => return,
         };
         let outcome = match done.outcome {

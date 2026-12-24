@@ -274,6 +274,169 @@ pub const CALLED: Clip = Clip {
     ],
 };
 
+/// A look at a thing on that side, asked by its name with no level: far
+/// enough for someone in the room to see where the lamp looks (about 18
+/// degrees of the base, 9 of the head down; a glance's five read as nothing
+/// in the PM's film, #12464 24 Dec), and held over a second, so its eyes get
+/// a picture of it. The base's farthest is under `face_look`'s 240, at its
+/// pace. Up has no such look: a standing head has no room above it.
+pub(crate) static LOOKS_AT: [Clip; 3] = [
+    Clip {
+        name: "look_left",
+        step_ms: 100,
+        frames: &look_at(2, -200),
+    },
+    Clip {
+        name: "look_right",
+        step_ms: 100,
+        frames: &look_at(2, 200),
+    },
+    Clip {
+        name: "look_down",
+        step_ms: 100,
+        frames: &look_at(0, 100),
+    },
+];
+
+/// The look `name` asks for: at a thing ([`LOOKS_AT`]), or, at level 1, a
+/// glance that way ([`LOOKS`]).
+pub(crate) fn look(name: &str, level: Option<u8>) -> Option<&'static Clip> {
+    let named = |clip: &&Clip| clip.name == name;
+    let at = LOOKS_AT.iter().find(named).filter(|_| level != Some(1));
+    at.or_else(|| LOOKS.iter().find(named))
+}
+
+/// Claimed looks turn once, linger briefly and return to the current pose.
+/// Keep them out of ALL so socket gestures and idle shifts stay unchanged.
+pub(crate) static LOOKS: [Clip; 4] = [
+    Clip {
+        name: "look_left",
+        step_ms: 100,
+        frames: &glance(2, -60),
+    },
+    Clip {
+        name: "look_right",
+        step_ms: 100,
+        frames: &glance(2, 60),
+    },
+    Clip {
+        name: "look_up",
+        step_ms: 100,
+        frames: &glance(0, -40),
+    },
+    Clip {
+        name: "look_down",
+        step_ms: 100,
+        frames: &glance(0, 40),
+    },
+];
+
+/// A small lean toward the person (`body/move`'s `lean`, contract 0.39): the
+/// shoulder and the elbow go the way the lamp leans while it speaks
+/// (`body::LEAN`, about four and five degrees, the way V1's nod takes them as
+/// the head dips), eased in over 0.8 s, held a second and eased back over one,
+/// with the head left as it is. The arm alone, as a person leans in to hear
+/// or to say something: no head nod and no turn, which are other moves. At
+/// most 120 counts a second, against the pose's 300. Not one of [`ALL`]:
+/// only asked by name.
+pub(crate) static LEAN: Clip = Clip {
+    name: "lean",
+    step_ms: 100,
+    frames: &lean(),
+};
+
+/// The lean's frame from which a newer move may take over
+/// (`blend::hand_over_at`): 60 % in. Counted against its 29 frames, so a
+/// lean played at another pace hands over at the same share of it.
+pub(crate) const LEAN_HANDS_OVER: (u64, u64) = (4, 29);
+/// How many body steps after it begins a lean asked through `body/move` is
+/// said done (`claims`), as it is all the way in (its seventh frame, 0.7 s):
+/// the step's next move then follows it over the lean's way back, not after
+/// it (the head and the arm are other joints). Past the hand-over point at
+/// any pace a lean is played at, so the move that follows is taken.
+pub(crate) const LEAN_IN_STEPS: u64 = 35;
+
+const fn lean() -> [[i16; 5]; 29] {
+    const EASE: [i16; 29] = [
+        0, 6, 20, 40, 60, 78, 92, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 97, 90,
+        80, 68, 55, 42, 30, 19, 10, 4, 0,
+    ];
+    let mut frames = [[0i16; 5]; 29];
+    let mut index = 0;
+    while index < 29 {
+        frames[index][3] = -45 * EASE[index] / 100;
+        frames[index][4] = -60 * EASE[index] / 100;
+        index += 1;
+    }
+    frames
+}
+
+const fn glance(axis: usize, reach: i16) -> [[i16; 5]; 13] {
+    let mut frames = [[0; 5]; 13];
+    let ease = [0, 1, 4, 6, 8, 8, 8];
+    let mut i = 0;
+    while i < ease.len() {
+        frames[i][axis] = reach * ease[i] / 8;
+        frames[12 - i][axis] = frames[i][axis];
+        i += 1;
+    }
+    frames
+}
+
+/// Out over 0.6 s, there for 1.2, back over 0.6.
+const fn look_at(axis: usize, reach: i16) -> [[i16; 5]; 25] {
+    let mut frames = [[0; 5]; 25];
+    let ease = [0, 1, 3, 5, 7, 9, 10, 10, 10, 10, 10, 10, 10];
+    let mut i = 0;
+    while i < ease.len() {
+        frames[i][axis] = reach * ease[i] / 10;
+        frames[24 - i][axis] = frames[i][axis];
+        i += 1;
+    }
+    frames
+}
+
+/// A face claim enters as the centred clip. The servo loop replaces it
+/// with the calibrated turn before arbitration, so reach, tip and speed
+/// checks see the actual frames. No allocation or camera I/O on that path.
+pub(crate) fn face_look([yaw, pitch]: [f32; 2]) -> &'static Clip {
+    // Twenty counts per bin (under one degree of rounding), inside
+    // GESTURE_REACH. Six steps out, four to look, six back.
+    const WIDTH: usize = 25;
+    const COUNT: usize = WIDTH * 21;
+    static FRAMES: [[[i16; 5]; 17]; COUNT] = {
+        let mut all = [[[0; 5]; 17]; COUNT];
+        let ease = [0, 1, 3, 5, 7, 9, 10, 10, 10];
+        let mut i = 0;
+        while i < COUNT {
+            let mut j = 0;
+            while j < ease.len() {
+                all[i][j][0] = ((i / WIDTH) as i16 - 10) * 2 * ease[j];
+                all[i][j][2] = ((i % WIDTH) as i16 - 12) * 2 * ease[j];
+                all[i][16 - j] = all[i][j];
+                j += 1;
+            }
+            i += 1;
+        }
+        all
+    };
+    static CLIPS: [Clip; COUNT] = {
+        let mut clips = [Clip {
+            name: "look_at_face",
+            step_ms: 100,
+            frames: &FRAMES[0],
+        }; COUNT];
+        let mut i = 1;
+        while i < COUNT {
+            clips[i].frames = &FRAMES[i];
+            i += 1;
+        }
+        clips
+    };
+    let bin = |x: f32, limit: f32| ((x / 20.0).round().clamp(-limit, limit) + limit) as usize;
+    &CLIPS[bin(pitch, 10.0) * WIDTH + bin(yaw, 12.0)]
+}
+
 /// Small moves of the head alone for a lamp at rest to shift by now and
 /// then (`crate::idle`): eased out over a second, held a second, eased back.
 /// Inside the reach of a glance at rest (`body::REST_GLANCE_REACH`, about
@@ -353,6 +516,12 @@ pub fn named(name: &str) -> Option<&'static Clip> {
     ALL.into_iter().find(|clip| clip.name == name)
 }
 
+/// v1's clip of this name played only by its v1 name on `body/move` (`V1_ONLY`, `crate::v1_moves`),
+/// never a mood-socket gesture.
+pub fn v1_only(name: &str) -> Option<&'static Clip> {
+    V1_ONLY.into_iter().find(|clip| clip.name == name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,8 +534,8 @@ mod tests {
     #[test]
     fn every_clip_begins_and_ends_at_nothing_and_stays_inside_its_speed_and_size() {
         assert!(ALL.len() >= 4);
-        for clip in ALL {
-            assert_eq!(named(clip.name), Some(clip));
+        for clip in ALL.into_iter().chain(V1_ONLY) {
+            assert_eq!(named(clip.name).or_else(|| v1_only(clip.name)), Some(clip));
             assert!(
                 clip.frames.len() >= 2 && clip.step_ms >= 40,
                 "{}",

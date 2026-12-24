@@ -34,7 +34,7 @@ of the lines addressed to a similar name.
 | `--least` | The score from which the name counts as heard, from 0.5 to 1 | 0.9 |
 | `--step-ms` | 80, 40, 20 or 10: a step's score is the highest of 80 / `--step-ms` grids of steps, each this much later than the one before, so a name that falls between two steps of 80 ms is scored where it lies ("Where the steps fall", #694). The models' work grows about as many times | 80: one grid, as always |
 | `--wake` (offline `check` only) | With `--step-ms` under 80, a score from 0.01 to 0.5: the later grids run their models only while the first grid's name score is over it, and briefly after, scoring the steps just before as they wake, so a name they hear best comes up to 0.4 s late ("Woken grids", #694). Refused at 80 | off: every grid always runs |
-| `--near` | Publish scores from a lower threshold (0.05 to below `--least`) on `name/near` for diagnostics. This does not change transcripts or wake the lamp. | off |
+| `--near` | Publish scores from a lower threshold (0.05 to below `--least`) on `name/near`: for diagnostics, and for `pai-call`, which takes one of 0.8 or more as a call when the line's words nearly open with one, as "Hey, Lap" ([call.md](call.md)). Alone it does not wake the lamp. | off |
 | `--steps` | A score from 0.05 to under 1: also say every step's score at this or over on `name/step`, as it comes (one about every 80 ms while the score is up), with the time of its sound. No hearing is made of them here: the voice's words rule reads a line's highest step and where the score first rose from them (`PAI_NAME_WORDS`, #9697, [switches.md](switches.md)). During a gesture only steps at or above `--moving-least` are published when that option is set. `name/heard`, `name/rising` and `name/near` are as without it | off |
 | `--bus-root` | The bus's directory | `PAI_BUS_ROOT`, or `/run/pai-bus` |
 
@@ -57,7 +57,7 @@ end it with 1 before it listens to anything.
 | `mic2/audio` (or `mic1/audio`) | `pai_msgs/Audio` | Reads: what the microphone hears, as the voice publishes it |
 | `name/rising` | `pai_msgs/NameHeard` | Publishes: each hearing's first sign, as soon as the score reaches its bar, with the score so far (#782) |
 | `name/heard` | `pai_msgs/NameHeard` | Publishes: a score and how long ago the name began, once for each hearing, when it is over |
-| `name/near` | `pai_msgs/NameHeard` | Publishes, with `--near`: each hearing that reached the lower bar, when it is over, its highest score and how long before it reached that bar; its window is from then to the message's time. Never a call alone |
+| `name/near` | `pai_msgs/NameHeard` | Publishes, with `--near`: each hearing that reached the lower bar, when it is over, its highest score and how long before it reached that bar; its window is from then to the message's time. Never a call alone: `pai-call` takes it with words that nearly open with the call |
 | `name/step` | `pai_msgs/NameHeard` | Publishes, with `--steps`: each step's score at that bar or over, and how long before the message its sound was. Never a call, and no hearing: many a second while the name is said |
 | `diagnostics` | `pai_msgs/Diagnostic` | Publishes: how it is, about once a second, as `name` |
 
@@ -174,6 +174,53 @@ The product runs all eight grids with `--step-ms 10`. A weak score on
 the first grid cannot suppress the other seven. They score each 80 ms
 step without waiting for a threshold crossing. The standalone default
 remains one grid (80 ms).
+
+**Shared grids (`embed.rs`).** The eight grids repeat most of their work,
+and pai-name does it once. The second model is twenty convolutions over
+the frames, each three frames or one frame wide in time and unpadded in
+time, and five poolings, three of which halve time. So it gives one
+embedding every eight frames, and the eight grids, a frame apart, are its
+eight phases. Their windows overlap by 68 to 75 frames of 76, and a
+layer's row for a frame is the same in every window it falls in.
+pai-name works out each layer's row once a frame (`embed::Shared`) and
+gives each grid the embedding of the 76 frames up to its own step's last.
+Those are the same sums as the model's on that window.
+
+- **Where they come from.** The layers are read from
+  `embedding_model.onnx` itself: its weights, its leaky ReLU of 0.2 with
+  its floor of -0.4, and its poolings. A file of any other shape is not
+  streamed.
+- **The check at load.** Before use, the streamed embeddings are checked
+  against the model run whole on 16 windows of made-up frames: they must
+  agree to 1 part in 10,000 of the largest number. Otherwise every grid
+  runs the whole model as before, and the started line says
+  `embedding=whole(why)`.
+- **When a grid's frames differ.** The first model scales each step's
+  frames by that step's loudest: its floor is 80 dB under it. So a frame
+  of near silence beside loud sound is not the same in every grid, as
+  after the start's silence (`quiet::LEAD`). A grid takes the shared
+  embedding only when its own 76 frames are exactly the frames it was
+  worked out from, and takes the whole model's otherwise. So every score
+  is the one the whole model gives.
+- **Measured on Mac 3, 23 Dec.**
+  - On a 20-minute office recording from the lamp's microphone, `check
+    --step-ms 10` gave the same output: 1.91 ms a step against 13.15, and
+    28 s of CPU against 180. 119,697 of 120,114 embeddings were shared.
+  - On 132 lamp-microphone clips, every output line was the same at 10
+    and at 20 ms.
+  - The clips are short and start after the lead's silence, so most of
+    their windows took the whole model and the time saved there is small.
+- **What the log says.** `last minute:` counts
+  `shared_in_all=` (embeddings from the shared layers) and
+  `whole_in_all=` (those taken from the whole model) since the start.
+  `Hearer::with_whole_model` turns the shared layers off, for
+  comparisons (`tests/it/shared_models.rs`).
+
+**Behind, it dates a hearing by its sound.** Sound waits in the socket's queue
+when a step takes too long. A hearing's `ago_ms` counts that wait too, from the
+block's own time (`message.header.at_us`), so the name belongs to the line it was
+said in, not to the one going on when its turn came. The minute line ends with
+`behind_ms`, the longest wait of the minute.
 
 **Woken grids (historical comparison, #694).** Offline `pai-name check`
 and the replay example still accept `--wake` to reproduce older scores.

@@ -1,7 +1,7 @@
 //! pai-attention as the virtual lamp runs it on a scene: the program itself
 //! started on a bus of its own and on the scene's clock, fed the eyes' faces
 //! as the scene's stand-in eyes say them.
-use pai_attention::{Focus, Why};
+use pai_attention::{Focus, Gaze, Why};
 use pai_bus::Bus;
 use pai_msgs::Faces;
 use serde_json::json;
@@ -42,7 +42,9 @@ impl Running {
 /// (`pai-sim scene-clock`): the eyes' faces stamped on a clock file under its
 /// boot id reach a pai-attention given `--clock-file` and `--boot-id` (one on
 /// the host's clock passes them over as another boot's), and it says the
-/// focus on that clock, at the file's time.
+/// focus on that clock, at the file's time. After each look it aims the head
+/// at the focused face on `body/gaze_command`, on that clock too, each aim
+/// lasting the body's 250 ms.
 #[test]
 fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time() {
     const BOOT: &str = "pai-sim-scene";
@@ -71,6 +73,9 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
     let mut said = bus
         .subscribe_typed(Focus::TOPIC, "test", Focus::TYPE)
         .unwrap();
+    let mut aims = bus
+        .subscribe_typed(Gaze::TOPIC, "test", Gaze::TYPE)
+        .unwrap();
     let mut faces = bus
         .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
         .unwrap();
@@ -95,6 +100,7 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
                                  "ymax": 0.5, "confidence": 0.9}]});
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut at_us = AT_US;
+    let (mut found, mut aimed) = (None, None);
     let (header, focus) = loop {
         at_us += 100_000;
         tick(at_us);
@@ -102,8 +108,17 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
         if let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {
             let focus: Focus = message.parse().unwrap();
             if focus.track.is_some() {
-                break (message.header, focus);
+                found.get_or_insert((message.header, focus));
             }
+        }
+        while let Some(message) = aims.recv(Duration::ZERO).unwrap() {
+            let gaze: Gaze = message.parse().unwrap();
+            if gaze.face.is_some() {
+                aimed.get_or_insert((message.header, gaze));
+            }
+        }
+        if found.is_some() && aimed.is_some() {
+            break found.take().unwrap();
         }
         if let Some(status) = attention.0.try_wait().unwrap() {
             panic!(
@@ -113,7 +128,7 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
         }
         assert!(
             Instant::now() < deadline,
-            "no focus on the scene's face in 20 s"
+            "no focus and aim on the scene's face in 20 s: focus {found:?}, aim {aimed:?}"
         );
     };
     assert_eq!(header.clock.as_deref(), Some(BOOT));
@@ -127,6 +142,21 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
         (focus.track.as_deref(), focus.why),
         (Some("f1"), Some(Why::Arrived))
     );
+    // The aim: f1's middle (0.3, 0.4) is 0.4 left of the picture's middle
+    // and 0.2 above it, 0.2 of its height; said by pai-attention, on the
+    // scene's clock, lasting 250 ms.
+    let (header, gaze) = aimed.unwrap();
+    let sight = gaze.face.unwrap();
+    assert!(
+        (sight.x + 0.4).abs() < 1e-5
+            && (sight.y + 0.2).abs() < 1e-5
+            && (sight.size - 0.2).abs() < 1e-5,
+        "{sight:?}"
+    );
+    assert_eq!(header.source, "attention");
+    assert_eq!(header.clock.as_deref(), Some(BOOT));
+    assert_eq!(header.expires_ms, Some(250));
+    assert!((AT_US..=at_us).contains(&header.at_us), "{}", header.at_us);
 }
 
 #[test]
@@ -140,4 +170,73 @@ fn a_clock_file_without_its_boot_id_is_refused() {
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(2));
+}
+
+/// The lamp's name rising on the bus (`name/rising`, pai-name's first sign)
+/// turns the focus to who calls: the larger of two faces, though the other
+/// came first and is the focus.
+#[test]
+fn a_rising_name_on_the_bus_makes_the_caller_the_focus() {
+    let root = root("par");
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut said = bus
+        .subscribe_typed(Focus::TOPIC, "test", Focus::TYPE)
+        .unwrap();
+    let mut faces = bus
+        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+        .unwrap();
+    let mut rising = bus
+        .publisher_declared(
+            pai_msgs::NameHeard::RISING_TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    let mut attention = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-attention"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let f1 = json!({"id": "f1", "xmin": 0.6, "ymin": 0.3, "xmax": 0.75, "ymax": 0.45, "confidence": 0.9});
+    let f2 =
+        json!({"id": "f2", "xmin": 0.1, "ymin": 0.2, "xmax": 0.4, "ymax": 0.5, "confidence": 0.9});
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut seen_f1 = false;
+    let mut called = false;
+    while !called {
+        let both = seen_f1;
+        let look = if both {
+            json!({"faces": [f1, f2]})
+        } else {
+            json!({"faces": [f1]})
+        };
+        faces.publish_json(pai_bus::monotonic_us(), &look).unwrap();
+        if both {
+            rising
+                .publish_json(
+                    pai_bus::monotonic_us(),
+                    &json!({"score": 0.8, "ago_ms": 100}),
+                )
+                .unwrap();
+        }
+        while let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {
+            let focus: Focus = message.parse().unwrap();
+            seen_f1 |= focus.track.as_deref() == Some("f1");
+            called |=
+                both && (focus.track.as_deref(), focus.why) == (Some("f2"), Some(Why::Called));
+        }
+        if let Some(status) = attention.0.try_wait().unwrap() {
+            panic!("pai-attention ended, {status}: {}", attention.stderr());
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no call from the rising name in 20 s (f1 seen: {seen_f1})"
+        );
+    }
 }

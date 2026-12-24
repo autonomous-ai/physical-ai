@@ -686,3 +686,69 @@ fn the_minds_door_shows_its_acts_only_on_the_bus_with_or_without_a_quiet_status(
     assert!(arm(MomentIn::Field, None, Some("/tmp/bus".into())).acts_visible());
     assert!(arm(MomentIn::System, None, None).acts_visible());
 }
+
+/// Brain Contract's P3 on #11939: a word to find or to avoid is found as a
+/// whole word, not inside another.
+#[test]
+fn a_word_is_found_whole_not_inside_another() {
+    use crate::score::has_words;
+    assert!(!has_words("it's undone now", "done"));
+    assert!(has_words("it's done.", "done"));
+    assert!(!has_words("i play tennis", "ten"));
+    assert!(has_words("in ten minutes", "ten"));
+    assert!(has_words("sorry, i can't read that", "can't read"));
+    assert!(has_words("the train leaves at 23.40.", "23.40"));
+    assert!(!has_words("anything", ""));
+    // A whole match that begins inside an earlier one that isn't whole.
+    assert!(has_words("xa a a", "a a"));
+    // A case that must never say "done" isn't failed by "undone".
+    let case = one(TIMER_FAILED);
+    let mut words = said("Sorry, I couldn't, it's left undone.", &["set_timer"]);
+    words.called = vec![("set_timer".into(), serde_json::json!({"seconds": 300}))];
+    assert_eq!(score(&case, &words), Verdict::Pass);
+}
+
+/// Brain Contract's P2 on #11939: an arm whose acts come from its
+/// `mind/decision` gives each act one code under one key, so a check that
+/// names another key of the setting is unscored there; one that names the
+/// decision's own key is judged.
+#[test]
+fn a_named_key_setting_is_unscored_against_a_decided_arm() {
+    // TIMER_FAILED's `acts_never` names `make_skill`'s `turn_off` key.
+    let case = one(TIMER_FAILED);
+    let mut decided = said("Sorry, I couldn't set it.", &["set_timer"]);
+    decided.called = vec![("set_timer".into(), serde_json::json!({"value": "300"}))];
+    decided.decided = true;
+    assert!(
+        matches!(score(&case, &decided), Verdict::Unscored(why) if why.contains("one code")),
+        "{:?}",
+        score(&case, &decided)
+    );
+    // Something else wrong is still a fail on a decided arm (hear-m2's P2 on #11972).
+    let mut said_done = decided.clone();
+    said_done.text = "Sorry, I couldn't. Done.".into();
+    assert!(
+        matches!(score(&case, &said_done), Verdict::Fail(why) if why.iter().any(|w| w.contains("done"))),
+        "{:?}",
+        score(&case, &said_done)
+    );
+    // The same words and act from an arm that shows its calls whole are judged.
+    let mut whole = decided.clone();
+    whole.decided = false;
+    whole.called = vec![("set_timer".into(), serde_json::json!({"seconds": 300}))];
+    assert_eq!(score(&case, &whole), Verdict::Pass);
+    // A move named by the decision's own key is judged on a decided arm.
+    let moves = one(r#"
+[[case]]
+id = "m1"
+kind = "Acts and their outcomes"
+rule = "B · move"
+say = "nod for me"
+[case.good]
+acts = [{ verb = "move", setting = { move = "nod" } }]
+"#);
+    let mut nodded = said("", &["move"]);
+    nodded.called = vec![("move".into(), serde_json::json!({"move": "nod"}))];
+    nodded.decided = true;
+    assert_eq!(score(&moves, &nodded), Verdict::Pass);
+}

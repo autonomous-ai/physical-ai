@@ -14,9 +14,9 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "usage: pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME]";
+const USAGE: &str = "usage: pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME] [--clock-file FILE --boot-id ID] [--owner-file ABSOLUTE_FILE]";
 
-const HELP: &str = "Keeps what the lamp remembers under --dir, a directory only its owner can enter (made\nwith mode 0700 if it is not there; refused if its group or everyone can enter it).\nThe default stores a journal file for each local day and a kept file per person.\n--memory-days opts into SQLite, ranked search and linked observations, importing and\nremoving the old files before serving. That directory then requires --memory-days;\nno model is configured or called. See docs/memory-days.md before enabling it.\nAnswers one JSON object per line on --socket (mode 0600), with ready beside the\nsocket while taking requests. --keep-days N (default 30, at least 1): delete journal\ndays more than N days before today. --utc-offset-minutes M (default 0, -720 to 840):\nminutes east of UTC for day boundaries, the same all year. --zone system takes the\nlamp's own time zone (/etc/localtime, written at setup) at each moment, across daylight\nsaving and a zone setup changes while it runs; --zone NAME names one. Not both.\n--bus-root ABSOLUTE_DIR also serves memory/remember and memory/recall privately\nand memory/forget by ID, reports health once a second and publishes full\nforgets on memory/forgot. Without it the sockets work on their own.\n--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME (both or neither) opens a\nsecond socket, mode 0660 and owned by group NAME from /etc/group, that takes only\n{\"op\":\"forget_person\",\"person\":ID}: the app's removal of a person, and\n{\"op\":\"forget_app_facts\",\"source\":\"app:NAME\"}: pai-control's removal of an app.\nSee docs/memory.md.";
+const HELP: &str = "Keeps what the lamp remembers under --dir, a directory only its owner can enter (made\nwith mode 0700 if it is not there; refused if its group or everyone can enter it).\nThe default stores a journal file for each local day and a kept file per person.\n--memory-days opts into SQLite, ranked search and linked observations, importing and\nremoving the old files before serving. That directory then requires --memory-days;\nno model is configured or called. See docs/memory-days.md before enabling it.\nAnswers one JSON object per line on --socket (mode 0600), with ready beside the\nsocket while taking requests. --keep-days N (default 30, at least 1): delete journal\ndays more than N days before today. --utc-offset-minutes M (default 0, -720 to 840):\nminutes east of UTC for day boundaries, the same all year. --zone system takes the\nlamp's own time zone (/etc/localtime, written at setup) at each moment, across daylight\nsaving and a zone setup changes while it runs; --zone NAME names one. Not both.\n--bus-root ABSOLUTE_DIR also serves memory/remember and memory/recall privately\nand memory/forget by ID, reports health once a second and publishes full\nforgets on memory/forgot. Without it the sockets work on their own.\n--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME (both or neither) opens a\nsecond socket, mode 0660 and owned by group NAME from /etc/group, that takes only\n{\"op\":\"forget_person\",\"person\":ID}: the app's removal of a person, and\n{\"op\":\"forget_app_facts\",\"source\":\"app:NAME\"}: pai-control's removal of an app.\n--clock-file FILE --boot-id ID (both or neither, with --bus-root) runs memory/ahead on\nanother clock, as the virtual lamp's scripted desk does (pai-sim scene-clock:\nDIR/scene-clock and pai-sim-scene); all else stays on the lamp's.\n--owner-file ABSOLUTE_FILE (with --bus-root) answers memory/person, the owner's name\nfrom that file read at each ask, to pai-skills alone; without it the answer is no name.\nWith --bus-root it also keeps plain pages under DIR/Pages: each note of the stream's\nthought/step (from pai-thought alone) on today's page, read by pai-thought through the\nprivate memory/page; day pages older than --keep-days go.\nSee docs/memory.md.";
 
 #[derive(Debug, Eq, PartialEq)]
 struct Arguments {
@@ -29,6 +29,11 @@ struct Arguments {
     bus_root: Option<PathBuf>,
     /// The app's narrow socket and the group it is for: both or neither.
     forget: Option<(PathBuf, String)>,
+    /// A scene's clock file and its boot id: both or neither.
+    scene_clock: Option<(PathBuf, String)>,
+    /// The owner's name file for `memory/person` (#10709's A42): memory's
+    /// own systemd credential, an absolute path.
+    owner_file: Option<PathBuf>,
 }
 
 fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, &'static str> {
@@ -37,6 +42,8 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
     let mut memory_days = false;
     let (mut bus_root, mut zone) = (None, None);
     let (mut forget_socket, mut forget_group) = (None::<PathBuf>, None::<String>);
+    let (mut clock_file, mut boot_id) = (None::<PathBuf>, None::<String>);
+    let mut owner_file = None::<PathBuf>;
     while let Some(key) = args.next() {
         if key == "--help" {
             let alone = dir.is_none()
@@ -48,6 +55,9 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
                 && bus_root.is_none()
                 && forget_socket.is_none()
                 && forget_group.is_none()
+                && clock_file.is_none()
+                && boot_id.is_none()
+                && owner_file.is_none()
                 && args.next().is_none();
             return if alone {
                 Ok(None)
@@ -73,6 +83,9 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
                     | "--bus-root"
                     | "--forget-socket"
                     | "--forget-group"
+                    | "--clock-file"
+                    | "--boot-id"
+                    | "--owner-file"
             )
         );
         if !known {
@@ -91,6 +104,20 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
                     !name.is_empty() && !name.contains([':', '\n']) && !name.trim().is_empty()
                 });
                 forget_group = Some(name.ok_or("--forget-group is a group's name")?.to_owned());
+            }
+            Some("--clock-file") if clock_file.is_none() => {
+                clock_file = Some(PathBuf::from(value));
+            }
+            Some("--owner-file") if owner_file.is_none() => {
+                let file = PathBuf::from(value);
+                if !file.is_absolute() {
+                    return Err("--owner-file is an absolute path");
+                }
+                owner_file = Some(file);
+            }
+            Some("--boot-id") if boot_id.is_none() => {
+                let id = value.to_str().filter(|id| !id.is_empty());
+                boot_id = Some(id.ok_or("--boot-id is the clock's boot id")?.to_owned());
             }
             Some("--zone") if zone.is_none() => {
                 let name = value.to_str().filter(|name| !name.is_empty());
@@ -122,6 +149,14 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
         (None, None) => None,
         _ => return Err("--forget-socket and --forget-group are both given or neither"),
     };
+    let scene_clock = match (clock_file, boot_id) {
+        (Some(file), Some(boot)) => Some((file, boot)),
+        (None, None) => None,
+        _ => return Err("--clock-file and --boot-id go together"),
+    };
+    if scene_clock.is_some() && bus_root.is_none() {
+        return Err("--clock-file needs --bus-root");
+    }
     if zone.is_some() && utc_offset_minutes.is_some() {
         return Err("--zone and --utc-offset-minutes are one or the other");
     }
@@ -134,6 +169,8 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
         memory_days,
         bus_root,
         forget,
+        scene_clock,
+        owner_file,
     };
     if !arguments.dir.is_absolute() || !arguments.socket.is_absolute() {
         return Err("--dir and --socket are absolute paths");
@@ -235,6 +272,15 @@ fn days_start_line(arguments: &Arguments) -> String {
 
 /// Claim the bus only after the selected store opens and before readiness.
 fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
+    if let Some(file) = &arguments.owner_file {
+        server = server.owner_file(file.clone());
+    }
+    // A scene's clock that can't be read ends the start, never a silent real
+    // time, and before the bus is touched.
+    let clock = match &arguments.scene_clock {
+        Some((file, boot)) => pai_memory::ahead::Clock::scene(file, boot)?,
+        None => pai_memory::ahead::Clock::Host,
+    };
     // A second live owner must not start. Other bus failures leave the
     // sockets serving, as with the health and forget publishers.
     if let Some(root) = arguments.bus_root.as_ref() {
@@ -250,6 +296,21 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
                 return Err(error);
             }
             log("memory bus services unavailable; serving sockets");
+        }
+        // Brain v3: recall when a person's line opens, kept for the mind.
+        if server.recalling_ahead(root, clock.clone()).is_err() {
+            log("recall ahead of the turn could not start; serving without it");
+        }
+        // The Dec 22 build (piece 13): the plain pages, written from the
+        // stream's notes and read for its opening, in memory's own directory.
+        let pages = local(arguments)
+            .and_then(|local| {
+                pai_memory::pages::Pages::open(&arguments.dir, local, arguments.keep_days)
+                    .map(|pages| pages.owner_file(arguments.owner_file.clone()))
+            })
+            .and_then(|pages| server.keeping_pages(root, &clock, pages, log));
+        if pages.is_err() {
+            log("the pages could not start; serving without them");
         }
     }
     Ok(server)

@@ -1,0 +1,431 @@
+//! What is asked of the light, and what is shown for it: `light/command`,
+//! `light/request` and what the ring drew (`light/reached`) in, `light/show`,
+//! `light/outranked` and each ask's `robot/outcome` out.
+use crate::{
+    SOURCE, SceneClock,
+    requests::{End, Requests, sent_by_its_own},
+};
+use pai_bus::{Bus, Message, Publisher, Subscriber};
+use pai_msgs::{
+    Actor, Light, LightOutranked, LightReached, LightRequest, LightShow, RobotOutcome, is_code,
+};
+use std::{
+    io,
+    os::fd::{AsFd, BorrowedFd},
+    time::Duration,
+};
+
+/// At most this many messages of a topic are taken in one look, so that a
+/// flood of one never holds the other back.
+const MOST_AT_ONCE: usize = 8;
+
+/// The verb of a light's act, as `light.<colour>`, or `light.off`.
+const LIT: &str = "light";
+
+/// What was read and what was not, for `diagnostics`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub commands: u64,
+    pub requests: u64,
+    /// Not a message there is, or not a light there is on this clock.
+    pub unreadable: u64,
+    /// A message that could not be sent.
+    pub unsaid: u64,
+    /// A request that named a paired computer from another of the lamp's
+    /// services than pai-control's ([`sent_by_its_own`]), refused.
+    pub not_theirs: u64,
+}
+
+/// The light as asked for: the person's own, and the requests over it.
+pub struct Asks {
+    commands: Subscriber,
+    asked: Subscriber,
+    /// What the ring drew: whether an ask's light was ever shown.
+    reached: Subscriber,
+    show: Publisher,
+    outranked: Publisher,
+    outcomes: Outcomes,
+    requests: Requests,
+    /// The person's own light and its wall-clock stamp, once asked for.
+    person: Option<(Light, u64)>,
+    /// What was last said on `light/show`, and when.
+    said: Option<(LightShow, u64)>,
+    pub counts: Counts,
+}
+
+impl Asks {
+    /// The asks on `bus`, whose claims are on the monotonic clock `clock_id`
+    /// (the host's boot). The person's light begins as the one last asked
+    /// for, if the bus keeps it.
+    pub fn on(bus: &Bus, clock_id: &str) -> io::Result<Self> {
+        Self::with(bus, clock_id, Outcomes::on(bus)?)
+    }
+
+    /// [`Self::on`], each ask's outcome told at `scene`'s time and as its
+    /// boot's. The claims are still on `clock_id`.
+    pub fn on_scene(bus: &Bus, clock_id: &str, scene: &SceneClock) -> io::Result<Self> {
+        Self::with(bus, clock_id, Outcomes::on_scene(bus, scene)?)
+    }
+
+    fn with(bus: &Bus, clock_id: &str, outcomes: Outcomes) -> io::Result<Self> {
+        let commands = bus.subscribe_typed(Light::TOPICS[0], SOURCE, Light::TYPE)?;
+        // With each sender as the kernel names it, for the one source only
+        // pai-control may name (`requests::SDK`).
+        let asked =
+            bus.subscribe_typed_passing_callers(LightRequest::TOPIC, SOURCE, LightRequest::TYPE)?;
+        let reached = bus.subscribe_typed(LightReached::TOPIC, SOURCE, LightReached::TYPE)?;
+        let mut show =
+            bus.publisher_declared(LightShow::TOPIC, &LightShow::declaration(), SOURCE)?;
+        show.expires_after(Some(Duration::from_millis(LightShow::LASTS_MS)));
+        let outranked = bus.publisher_declared(
+            LightOutranked::TOPIC,
+            &LightOutranked::declaration(),
+            SOURCE,
+        )?;
+        let last = bus.latest(Light::TOPICS[0]).ok().flatten();
+        let person = last.and_then(|message| {
+            let light = message.parse::<Light>().ok()?;
+            light.check().ok()?;
+            Some((light, message.header.at_unix_ms))
+        });
+        Ok(Self {
+            commands,
+            asked,
+            reached,
+            show,
+            outranked,
+            outcomes,
+            requests: Requests::new(clock_id),
+            person,
+            said: None,
+            counts: Counts::default(),
+        })
+    }
+
+    /// The sockets to wait on for the next ask.
+    pub fn sockets(&self) -> [BorrowedFd<'_>; 3] {
+        [
+            self.commands.as_fd(),
+            self.asked.as_fd(),
+            self.reached.as_fd(),
+        ]
+    }
+
+    /// Take what was asked since the last look, at `now_us` on the claims'
+    /// clock, tell each asker that lost and how each ask that is over went,
+    /// and say what is shown: when it changes and once a second.
+    pub fn look(&mut self, now_us: u64) {
+        // First, for what the ring drew it drew before what is asked now.
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some(message)) = self.reached.recv(Duration::ZERO) else {
+                break;
+            };
+            match message.parse::<LightReached>() {
+                Ok(shown) => self.requests.reached(&shown.source, &shown.light),
+                Err(_) => self.counts.unreadable += 1,
+            }
+        }
+        // The newest wall-clock stamp of a person's light read in this look,
+        // if one was: a light read is the person asking, whatever its stamp
+        // says after the clock was set back.
+        let mut person_in_look: Option<u64> = None;
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some(message)) = self.commands.recv(Duration::ZERO) else {
+                break;
+            };
+            let Some(light) = message
+                .parse::<Light>()
+                .ok()
+                .filter(|light| light.check().is_ok())
+            else {
+                self.counts.unreadable += 1;
+                continue;
+            };
+            let at = message.header.at_unix_ms;
+            self.counts.commands += 1;
+            self.person = Some((light, at));
+            person_in_look = Some(person_in_look.map_or(at, |newest| newest.max(at)));
+        }
+        if person_in_look.is_some() {
+            self.requests.person_asked(now_us);
+        }
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some((message, caller))) = self.asked.recv_from(Duration::ZERO) else {
+                break;
+            };
+            let unit = caller.and_then(|caller| caller.unit);
+            self.asked_one(&message, unit.as_deref(), now_us, person_in_look);
+        }
+        let (outcomes, unsaid) = (&mut self.outcomes, &mut self.counts.unsaid);
+        self.requests.ends(now_us, |end| {
+            *unsaid += u64::from(!tell(outcomes, end, now_us))
+        });
+        let outranked = &mut self.outranked;
+        self.requests.outranked(now_us, |source, by| {
+            let told = LightOutranked {
+                source: source.to_owned(),
+                by: by.to_owned(),
+            };
+            *unsaid += u64::from(outranked.publish_json(now_us, &told).is_err());
+        });
+        self.say(now_us);
+    }
+
+    /// One `light/request` read at `now_us`, sent by the system service
+    /// `unit` as the kernel named it, if it named one.
+    fn asked_one(
+        &mut self,
+        message: &Message,
+        unit: Option<&str>,
+        now_us: u64,
+        person_in_look: Option<u64>,
+    ) {
+        let Ok(request) = message.parse::<LightRequest>() else {
+            self.counts.unreadable += 1;
+            return;
+        };
+        if message.expired {
+            return;
+        }
+        if !sent_by_its_own(&request, unit) {
+            self.counts.not_theirs += 1;
+            self.requests.refuse_sender(&request, now_us);
+            return;
+        }
+        if self.requests.knows(&request) {
+            self.counts.requests += 1;
+        } else {
+            self.counts.unreadable += 1;
+        }
+        // Sent at or before a person's light read in this same look: a
+        // tie goes to the person. Wall clocks order only what one look
+        // reads, so a clock set back cannot hold a later request off;
+        // across looks, reading order is.
+        let before_person = person_in_look.is_some_and(|at| message.header.at_unix_ms <= at);
+        self.requests.take(request, now_us, before_person);
+    }
+
+    /// Tell how each ask still held went, as the program stops.
+    pub fn stop(&mut self, now_us: u64) {
+        let (outcomes, unsaid) = (&mut self.outcomes, &mut self.counts.unsaid);
+        self.requests.stopped(now_us, |end| {
+            *unsaid += u64::from(!tell(outcomes, end, now_us))
+        });
+    }
+
+    fn say(&mut self, now_us: u64) {
+        let (request, taken_at_us) = self
+            .requests
+            .shown_taken(now_us)
+            .map(|(request, at)| (request.clone(), at))
+            .unzip();
+        let (person, person_at_ms) = self.person.clone().unzip();
+        let show = LightShow {
+            person,
+            person_at_ms,
+            request,
+            taken_at_us,
+        };
+        if self.said.as_ref().is_some_and(|(said, at)| {
+            *said == show && now_us.saturating_sub(*at) < LightShow::EVERY_MS * 1_000
+        }) {
+            return;
+        }
+        self.counts.unsaid += u64::from(self.show.publish_json(now_us, &show).is_err());
+        self.said = Some((show, now_us));
+    }
+
+    /// How long nothing is due after `now_us` unless something is asked: until
+    /// the next claim lapses, or the light is to be said again.
+    pub fn rest(&self, now_us: u64) -> Duration {
+        let say = self
+            .said
+            .as_ref()
+            .map_or(now_us, |(_, at)| at + LightShow::EVERY_MS * 1_000);
+        let lapse = self.requests.next_lapse(now_us).unwrap_or(u64::MAX);
+        Duration::from_micros(say.min(lapse).saturating_sub(now_us))
+    }
+}
+
+/// Where the asks' outcomes go: `robot/outcome`, stamped on the host's clock,
+/// or on a scene's.
+struct Outcomes {
+    publisher: Publisher,
+    scene: Option<SceneClock>,
+}
+
+impl Outcomes {
+    fn on(bus: &Bus) -> io::Result<Self> {
+        Ok(Self {
+            publisher: bus.publisher_declared(
+                RobotOutcome::TOPIC,
+                &RobotOutcome::declaration(),
+                SOURCE,
+            )?,
+            scene: None,
+        })
+    }
+
+    fn on_scene(bus: &Bus, scene: &SceneClock) -> io::Result<Self> {
+        let mut outcomes = Self::on(&scene.bus(bus.clone()))?;
+        outcomes.publisher.stamp_monotonic_clock();
+        outcomes.scene = Some(scene.clone());
+        Ok(outcomes)
+    }
+}
+
+/// An ask's one `robot/outcome`, and whether it was sent. How long it took is
+/// on the claims' clock, `now_us`'s, in a scene too.
+fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
+    let colour = if end.light.on {
+        &end.light.colour
+    } else {
+        "off"
+    };
+    let at_us = outcomes.scene.as_ref().map_or(now_us, SceneClock::now_us);
+    let outcome = RobotOutcome {
+        ask: end.id,
+        cause: end.cause,
+        who: Actor::Light,
+        // A light refused may name a colour there is not.
+        what: RobotOutcome::act(LIT, Some(colour)).unwrap_or_else(|| LIT.to_owned()),
+        outcome: end.went,
+        why: end.why.map(str::to_owned),
+        by: end.by.filter(|by| is_code(by)),
+        at_us: at_us.max(1),
+        took_ms: now_us.saturating_sub(end.asked_us) / 1_000,
+    };
+    outcome.check().is_ok() && outcomes.publisher.publish_json(at_us, &outcome).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_msgs::{Claim, Priority};
+
+    /// A request for a light there is not, or on another clock, is not
+    /// counted as one taken.
+    #[test]
+    fn a_request_refused_is_counted_unreadable() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-counts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let mut skills = bus
+            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+            .unwrap();
+        for (colour, clock_id) in [("red", "boot"), ("no colour", "boot"), ("red", "another")] {
+            let request = LightRequest {
+                claim: Claim {
+                    source: "skill:glow".into(),
+                    priority: Priority::Skill,
+                    clock_id: clock_id.into(),
+                    until_us: 5_000_000,
+                },
+                light: Light {
+                    on: true,
+                    colour: colour.into(),
+                    level: 3,
+                },
+                pattern: None,
+                fade_ms: None,
+                pixels: None,
+                id: None,
+                cause: None,
+            };
+            skills.publish_json(1, &request).unwrap();
+        }
+        asks.look(1_000);
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!((asks.counts.requests, asks.counts.unreadable), (1, 2));
+    }
+
+    /// A light that names a paired computer is taken only from pai-control's
+    /// service, as the kernel names it: another part's is refused and told
+    /// so, and leaves the computer's own light shown.
+    #[test]
+    fn a_light_naming_a_paired_computer_is_taken_only_from_pai_controls_service() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-sender-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let mut read = bus
+            .subscribe_typed(LightRequest::TOPIC, "test", LightRequest::TYPE)
+            .unwrap();
+        let mut outcomes = bus
+            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
+            .unwrap();
+        let mut sender = bus
+            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "test")
+            .unwrap();
+        let asked = |source: &str, id: &str, colour: &str| LightRequest {
+            claim: Claim {
+                source: source.into(),
+                priority: Priority::Skill,
+                clock_id: "boot".into(),
+                until_us: 5_000_000,
+            },
+            light: Light {
+                on: true,
+                colour: colour.into(),
+                level: 3,
+            },
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+            id: Some(id.into()),
+            cause: None,
+        };
+        for (request, unit) in [
+            (
+                asked("control:c_1", "c-1", "blue"),
+                Some("pai-control.service"),
+            ),
+            (
+                asked("control:c_9", "s-1", "red"),
+                Some("pai-skills.service"),
+            ),
+            (
+                asked("control:c_1", "s-2", "red"),
+                Some("pai-choice.service"),
+            ),
+            (asked("control:c_2", "h-1", "green"), None),
+        ] {
+            sender.publish_json(1, &request).unwrap();
+            let message = read.recv(Duration::from_secs(1)).unwrap().unwrap();
+            asks.asked_one(&message, unit, 1_000, None);
+        }
+        // Off Linux no sender is named, so the look's own reading would take
+        // each as it names itself: these were read above, with theirs.
+        while let Ok(Some(_)) = asks.asked.recv(Duration::ZERO) {}
+        asks.look(1_000);
+        let told: Vec<_> = std::iter::from_fn(|| outcomes.recv(Duration::ZERO).ok().flatten())
+            .map(|message| message.parse::<RobotOutcome>().unwrap())
+            .map(|outcome| (outcome.ask, outcome.outcome, outcome.why))
+            .collect();
+        let shown = asks
+            .requests
+            .shown(1_000)
+            .map(|shown| shown.claim.source.clone());
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!((asks.counts.requests, asks.counts.not_theirs), (2, 2));
+        let refused = |id: &str| {
+            (
+                id.to_owned(),
+                pai_msgs::Went::Dropped,
+                Some("refused".to_owned()),
+            )
+        };
+        assert_eq!(told, [refused("s-1"), refused("s-2")]);
+        // The computer's own blue stands; the one with no service named is
+        // taken as it names itself, the newer of the two.
+        assert_eq!(shown.as_deref(), Some("control:c_2"));
+        assert!(
+            asks.requests
+                .light(1_000)
+                .is_some_and(|light| light.colour == "green")
+        );
+    }
+}

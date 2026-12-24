@@ -1,0 +1,8 @@
+# The Dec 22 design, piece 5: a long run. Someone sits, and every step does a small thing (a light), so nothing folds into quiet
+# moments and the history passes 24,000 characters in about thirty steps. A second call writes the day so far, the session swaps
+# to it at a moment with nothing new, then steps on. Run it with `pai-sim run DIR --brain --thought-script
+# thought-summary.thought.json`, played at five times: 10 minutes of the scene.
+0:05 arrive
+0:08 sit
+5:00 say Hey Lamp, what time is it?
+10:00 end

@@ -33,9 +33,17 @@
 //!   that long for a turn. Once something is due or late, every turn is
 //!   [`POLL`] apart, as before; with no frame read yet, the same.
 //!
+//! - **A first sight** ([`FirstSight`], the Dec 22 design's first second,
+//!   #11876 piece 11): the look that finds a face after nobody is followed
+//!   by [`FIRST_SIGHT_LOOKS`] looks [`FIRST_SIGHT_EVERY`] apart, not
+//!   `LOOK_EVERY`'s 250 ms, so the body's three sights in a row
+//!   (`pai_body::gaze`'s `SIGHTS`) come about 0.25 s after the first, not
+//!   0.5 s, and an arrival turns the head within a second. The empty room's
+//!   `GLANCE_EVERY` stays as it was, for the heat.
+//!
 //! The sleep is the permission's wait (`permit::Permit::wait`): any grant
-//! the voice gives (a yes, a no, a receipt's ask), on `voice/camera_permit`
-//! or the `eyes/permit` service, wakes the loop at once, so the camera still
+//! the voice gives (a yes, a no, a receipt's ask), on
+//! `voice/camera_permit`, wakes the loop at once, so the camera still
 //! closes the moment it is taken back; and it never outlasts the permission
 //! (`main.rs`), so one that runs out closes the camera on time too.
 
@@ -207,6 +215,52 @@ impl Pace {
 
 fn micros(duration: Duration) -> u64 {
     u64::try_from(duration.as_micros()).unwrap_or(u64::MAX)
+}
+
+/// How far apart the looks that follow a first sight come: three of the
+/// product's frames at 25 a second (two at 15, in a dim room), so each takes
+/// a frame the last did not.
+pub const FIRST_SIGHT_EVERY: Duration = Duration::from_millis(120);
+/// How many looks follow a first sight at [`FIRST_SIGHT_EVERY`]: with the
+/// first, the body's three sights in a row.
+pub const FIRST_SIGHT_LOOKS: u8 = 2;
+
+/// The looks that follow a first sight: a face found when none was being
+/// followed. Each found face keeps the quick looks going until
+/// [`FIRST_SIGHT_LOOKS`] are taken; a look that finds none ends them, so a
+/// face seen once (a detector's slip, someone passing) costs at most one
+/// quick look, and the cadence is the usual one again. False turns are as
+/// rare as before: the body still turns only on three sights in a row.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FirstSight {
+    left: u8,
+}
+
+impl FirstSight {
+    /// A look found a `face` or none; `following` says whether a face was
+    /// being followed before it (seen within `FOLLOW_FOR`).
+    pub fn looked(&mut self, face: bool, following: bool) {
+        self.left = match (face, following) {
+            (true, false) => FIRST_SIGHT_LOOKS,
+            (true, true) => self.left.saturating_sub(1),
+            (false, _) => 0,
+        };
+    }
+
+    /// How far apart the looks are now: `every`, or [`FIRST_SIGHT_EVERY`]
+    /// while a first sight's looks are owed.
+    pub fn every(&self, every: Duration) -> Duration {
+        if self.left > 0 {
+            every.min(FIRST_SIGHT_EVERY)
+        } else {
+            every
+        }
+    }
+
+    /// Whether a first sight's looks are owed.
+    pub fn owed(&self) -> bool {
+        self.left > 0
+    }
 }
 
 #[cfg(test)]

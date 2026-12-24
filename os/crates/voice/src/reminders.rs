@@ -377,6 +377,15 @@ pub const TALK_PAUSE_US: u64 = 20_000_000;
 /// moment, as any due reminder is.
 pub const TALK_PAUSE_WAIT_US: u64 = 3 * 60_000_000;
 
+/// A reminder's first ring on time waits for the talk's first pause: no
+/// line said and no speech heard for this long (the PM, #11876, 23 Dec
+/// 04:04: what it owes you is always said, but not over you). A breath
+/// between two lines is not a pause; this is the news's own
+/// ([`crate::task_news::LONG_PAUSE_US`]). It waits no longer than
+/// [`TALK_PAUSE_WAIT_US`] either.
+pub const ON_TIME_PAUSE_US: u64 = crate::task_news::LONG_PAUSE_US;
+const _: () = assert!(ON_TIME_PAUSE_US < TALK_PAUSE_US);
+
 /// A late reminder's wait for a pause in the talk (29e7, 2 Nov: the four
 /// came between the person's own lines, as the microphones opened): it may
 /// begin once nobody has said a line for [`TALK_PAUSE_US`], or once it has
@@ -384,23 +393,36 @@ pub const TALK_PAUSE_WAIT_US: u64 = 3 * 60_000_000;
 /// attempt after some of its audio) waits the same way, on time or not, so
 /// it does not come back into the talk that cut it (Jade, 12 Dec, #9784:
 /// scene D's water timer, cut by the room's talk, came back at the next 1 s
-/// quiet and was cut again). A first ring on time does not wait.
+/// quiet and was cut again). A reminder's first ring on time waits for the
+/// talk's first pause ([`ON_TIME_PAUSE_US`]), the same bound at most. A
+/// timer's first ring on time does not wait: it is a bell the person set
+/// for that moment.
 #[derive(Default)]
 pub(crate) struct TalkPause {
     /// The attempt waiting, and since when.
     since: Option<(PreparedToken, u64)>,
 }
 impl TalkPause {
+    /// `said_at_us` is when someone's line was last said, `heard_at_us`
+    /// when the detector last heard speech (none before any).
     pub(crate) fn may_begin(
         &mut self,
         offer: &Offer,
         said_at_us: Option<u64>,
+        heard_at_us: Option<u64>,
         now_us: u64,
     ) -> bool {
-        if !offer.late_line() && !offer.again {
+        let first_on_time = !offer.late_line() && !offer.again;
+        if first_on_time && offer.timer {
             return true;
         }
-        let talking = said_at_us.is_some_and(|at| now_us.saturating_sub(at) < TALK_PAUSE_US);
+        let talking = if first_on_time {
+            said_at_us
+                .max(heard_at_us)
+                .is_some_and(|at| now_us.saturating_sub(at) < ON_TIME_PAUSE_US)
+        } else {
+            said_at_us.is_some_and(|at| now_us.saturating_sub(at) < TALK_PAUSE_US)
+        };
         if !talking {
             self.since = None;
             return true;
@@ -412,8 +434,10 @@ impl TalkPause {
                     "pai-voice: a {} waits for a pause in the talk, {} s at most",
                     if offer.late_line() {
                         "late reminder"
-                    } else {
+                    } else if offer.again {
                         "reminder's repeat after a line cut it"
+                    } else {
+                        "reminder due now"
                     },
                     TALK_PAUSE_WAIT_US / 1_000_000
                 );

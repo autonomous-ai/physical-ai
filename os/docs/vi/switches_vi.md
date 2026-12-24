@@ -79,8 +79,13 @@ Khi tắt chế độ giữ, đèn bỏ nhận diện ngay nếu không đọc �
 ## Trợ lý cục bộ (#10529)
 
 Chọn `PAI_SECOND_CHAT=agent` và đặt `PAI_SECOND_AGENT_URL` thành
-`http://127.0.0.1:<cổng>/v1` hoặc `http://[::1]:<cổng>/v1`. Cổng phải khác
-0. Tuyến này không dùng khóa trò chuyện cá nhân. Sau khi kiểm tra tiếng gọi,
+`bus:mind/hear`, giá trị duy nhất được nhận, so đúng từng chữ: giọng nói hỏi
+`pai-mind` trên bus của đèn qua lời hỏi riêng `mind/hear`. Dạng cũ
+`http://127.0.0.1:<cổng>/v1` hay `http://[::1]:<cổng>/v1` bị từ chối như mọi
+giá trị khác. Unit sản phẩm đặt sẵn hai dòng này từ quy định 1 ngày 23/12/2026:
+mind trả lời mọi câu. Tuyến này không dùng khóa mô hình cá nhân: nếu người dùng
+có khóa riêng, giọng nói để khóa đó không dùng và ghi một dòng nhật ký, không từ
+chối khởi động. Sau khi kiểm tra tiếng gọi,
 tiếng vọng, quyền riêng tư và lệnh dừng, đèn chỉ chuyển câu cuối cùng của
 người nói. Đèn không gửi câu tạm, ảnh, ghi chú bộ nhớ, danh sách công cụ hay
 khóa dịch vụ. Nếu lỗi, đèn không tự gửi lại câu đó cho mô hình khác.
@@ -389,7 +394,12 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
 - `PAI_CUT_IN_WORDLESS_RESUMES` đã được gỡ. Khi bị ngắt mà không nhận được
   lời cuối, đèn không tự nói tiếp. Nếu chỉ nhận được một phần câu, đèn vẫn
   có thể hỏi lại tùy mức ồn, khuôn mặt và khoảng cách giữa các lần hỏi.
-  Lệnh dừng được ưu tiên.
+  Lệnh dừng được ưu tiên. Một ngoại lệ, không cần công tắc (#11514): một
+  câu không có lời nào (kể cả lời tạm), bắt đầu khi câu trả lời của đèn cho
+  một câu nói đang phát và đã được viết xong, sau khi đã phát được một phần,
+  thì đèn nói nốt phần còn lại một lần, từ đầu đoạn bị cắt (not-speech.md).
+  Câu nối, việc đếm số lần cắt và việc hỏi lại mô hình của công tắc cũ vẫn
+  đã bị gỡ.
 - `PAI_EYES_ASD_MFCC` (đặt `own` trong sản phẩm từ lần bật của #9157):
   pai-eyes luôn tự tạo MFCC cho Light-ASD từ `mic2/audio`, trên luồng của
   bộ dò lời nói riêng của mắt (eyes.md, "The sound made here"). Phía còn lại
@@ -430,8 +440,9 @@ lời nhắc và định nghĩa công cụ (các tham số ngày và khoảng ng
   `PAI_MEMORY_HITS_TOLD`, và chốt chặn người hỏi không xác định của #4196
   giữ nguyên chỉ với công tắc đó.
 - `PAI_MEMORY_LOOKUP_FOCUS`: bỏ các quy tắc theo từ của nó. Lần tìm dòng đã
-  kể không còn bỏ từ gọi, từ nhắc lại hay từ chỉ thời gian khỏi câu nghe
-  được, không cụm thời gian nào («yesterday», «last night», «last week»)
+  kể không còn bỏ từ nhắc lại hay từ chỉ thời gian khỏi câu nghe được (lần
+  tìm fused của chính người hỏi dùng câu của câu hỏi nghĩa, sau lời gọi
+  lamp, #10672), không cụm thời gian nào («yesterday», «last night», «last week»)
   thành khoảng ngày của lần tìm, và câu hỏi về hôm nay không còn tìm thêm
   «tomorrow» hay đọc «tomorrow» nói hôm trước thành tối nay. Những gì sản
   phẩm đã chạy cùng nó vẫn giữ, không cần công tắc: `alias` ở mọi lần recall
@@ -572,7 +583,8 @@ hỏi bắt đầu trong lúc chờ bị giữ (Alex, 10/12: cảnh B trả lờ
 ## Mở lượt nói với `PAI_SIMPLE_CALL` (#10573)
 
 Đèn nhận lời gọi khi bộ nhận diện nghe tên ở đầu câu hoặc khi bản chép
-lời bắt đầu bằng “Hey Lamp” hoặc lời chào theo ngôn ngữ đã chọn kèm tên
+lời bắt đầu bằng “Hey Lamp”, “Hi Lamp” hoặc “Hello Lamp” (ngôn ngữ nào
+cũng vậy), hoặc lời chào theo ngôn ngữ đã chọn kèm tên
 thật của đèn, ví dụ “Ey Lamp” hay “Hej Lamp”. Không bỏ qua từ đệm ở đầu.
 Nhắc tên giữa câu hay nói từ gần giống không tự mở lượt. Đèn giữ nguyên
 từ đầu câu. “Mom” không thuộc danh sách từ thay cho tên đèn. Sau khi
@@ -618,7 +630,7 @@ danh sách lời nhắc) không tính, kể cả khi đã xong: “What's the we
 
 Đèn dùng quy trình hỏi lại khi có xung đột hoặc yêu cầu xóa chưa rõ.
 Cấu hình cũ không bỏ qua bước này. Đèn không tự báo tiến độ theo thời gian.
-Chỉ giá trị `on` của `PAI_PROGRESS_NEWS` cho phép thông báo từ chính sách.
+`PAI_PROGRESS_NEWS` đã bị bỏ cùng Policy cũ.
 
 ## Độ giống giọng của câu tiếp lời chỉ dùng để đo (#10529)
 
@@ -736,7 +748,9 @@ Luôn chạy khi bộ nhớ Days đang dùng. Một lần `search` của chính 
 `"fused":true` (điều mà truy xuất có từ của giọng nói gửi) xếp ba danh sách
 cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết quả tìm
 theo nghĩa (`PAI_MEMORY_SEMANTIC`, dưới đây) và các dòng có một từ viết hoa của
-câu hỏi ("Gull and Lantern"). Mỗi danh sách chỉ giữ những dòng mà tìm theo từ
+câu hỏi ("Gull and Lantern"; #10672: theo thứ tự của kết quả theo từ, rồi các
+dòng như vậy khác, mới nhất trước, không theo số tên một dòng có). Mỗi danh
+sách chỉ giữ những dòng mà tìm theo từ
 có thể trả: cùng người, ngày, loại, và không bao giờ là cuộc trò chuyện đang
 diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
 `PAI_MEMORY_HITS_MEANING` (dưới đây). Tìm theo nghĩa tắt hay lỗi thì không
@@ -744,20 +758,23 @@ thêm gì và lần tìm không bao giờ lỗi.
 
 `PAI_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`; unit pai-voice
 của sản phẩm có đặt cùng the told lines by meaning (#9388), chỉ có tác dụng
-khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD` và
-`PAI_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
-người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
-`"meaning_within_ms":N` (`PAI_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
-ra 250). Lần tìm của căn phòng không bao giờ gửi chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
-thì chỉ trả kết quả theo từ và ghi `pai-memory: hits meaning cut at N ms,
-keywords told`. Đặt `PAI_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
+khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD`; của voice, chỉ truyền cho worker second): lần tìm của chính
+người đã biết trong gợi ý một lượt cũng gửi `"fused":true`. Lần tìm của căn
+phòng không bao giờ gửi nó. Từ #10529 giọng nói không gửi
+`"meaning_within_ms"` (trước đó `PAI_MEMORY_HITS_MEANING_MS`, 250 ms, cắt
+phần tìm theo nghĩa và chỉ trả kết quả theo từ): trí nhớ chờ nhúng câu hỏi trọn
+vẹn, và các lần tìm của lượt kết thúc tại `CUE_AFTER` (1,5 s) trên đồng hồ của
+lượt tính từ lời nói; lần tìm chưa trả lời đến lúc đó bị bỏ và mô hình được báo
+`remember::HITS_SLOW_NOTE` (giới hạn 400 ms của cả lần tìm,
+`PAI_MEMORY_HITS_WITHIN_MS`, cũng đã bỏ; memory.md, "The deadline"). Các số
+dưới đây đo với các giới hạn cũ đó. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
 từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu không tìm thấy như vậy;
 khi gộp gợi ý một lượt (art 1208g/h), 62 trên 726 lần tra trong 17 lượt chạy
 bị cắt ở `PAI_MEMORY_HITS_WITHIN_MS=400` của kit, so với p50 ~240 và p90
 ~390 ms (cùng file, :158). Tắt thì lần
 tìm như trước, từng byte. Cái giá là thời gian trước tiếng đầu tiên của mô
-hình: ở 1208j (`PAI_MEMORY_HITS_WITHIN_MS=400`) lần tìm của chính người đó
+hình: ở 1208j (với giới hạn 400 ms của lượt và mốc cắt 250 ms phần nghĩa khi đó) lần tìm của chính người đó
 mất p50 279-288 / p90 332-387 ms khi bật, so với 30-33 / 41-43 ms ở nhánh
 không tìm theo nghĩa (+289 đến +346 ms ở p90), và 3 trên 107 câu hỏi corpus
 ON (2,8%) bị cắt ở giới hạn nên không kể gì (memory-builder
@@ -768,10 +785,9 @@ pai-voice của sản phẩm có đặt; của voice, chỉ truyền cho worker 
 có tác dụng cùng `PAI_MEMORY_HITS_MEANING`: lần tìm gộp của chính người đó
 trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở đầu, làm
 `"meaning_query"`, và pai-memory hỏi tìm theo nghĩa bằng câu đó thay cho
-`query` (là cả câu nghe được như nó là; với `recall_v2` trí nhớ bỏ các từ
-thông dụng của nó; từ #10529 nhóm 4 không còn chọn từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
-`query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn
-`PAI_MEMORY_HITS_MEANING_MS`; bị cắt thì chỉ có các kết quả theo từ, như trước. Trí nhớ từ chối
+`query`. Từ #10672 `query` của lần tìm gộp đó là cùng câu ấy, không đọc lại từ lần thứ hai: mọi câu trong ngày đều mở bằng «Hey Lamp», và từ của lời gọi cùng «Hey», «Lamp» viết hoa, mà trí nhớ đọc là tên, khớp với tất cả các câu đó và lấp đầy danh sách theo từ và theo tên. Lần tìm của căn phòng, không bao giờ gộp, và lần tìm khi tắt công tắc vẫn hỏi cả câu nghe được như nó là (với `recall_v2` trí nhớ bỏ các từ
+thông dụng của nó; từ #10529 nhóm 4 không còn chọn từ trọng tâm); danh sách theo từ và theo tên đọc
+`query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng lần tìm. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
 căn phòng không bao giờ được gộp, nên không
 bao giờ mang trường này. Lý do (#9633, khi `query` chỉ gồm các từ trọng
@@ -1015,8 +1031,8 @@ Nay vòng lặp ngủ giữa những thời điểm có việc đến hạn (`pa
 Ở 25 khung và bốn lần nhìn mỗi giây, vòng lặp quay 23 đến 29 lần mỗi giây
 (các khung đến trong một lần nhìn dài được đọc cùng nhau sau đó).
 Giấc ngủ là lúc chờ của chính quyền dùng camera (`permit::Permit::wait`): bất
-kỳ quyền nào giọng nói gửi (có, không, hỏi biên nhận), qua `voice/camera_permit`
-hay dịch vụ `eyes/permit`, đều đánh thức ngay khi được nhận, nên
+kỳ quyền nào giọng nói gửi (có, không, hỏi biên nhận), qua `voice/camera_permit`,
+đều đánh thức ngay khi được nhận, nên
 camera vẫn đóng ngay khi giọng nói rút lại; giấc ngủ cũng không kéo dài quá
 thời hạn của quyền, nên khi quyền hết hạn (giọng nói đã dừng) camera vẫn đóng
 đúng lúc. Cái giá: một khung đúng giờ được
@@ -1604,7 +1620,8 @@ về true, và không gì đọc biến đó nữa.
   tạo bằng giọng nói mà `keep_asked` sẽ giữ được xét bằng một lời gọi ngắn
   từ tên và toàn bộ skill.toml, sau khi các bước kiểm tra của chính đèn đã
   qua (#11340; không còn bước đối chiếu từ từ #10680); câu trả lời "không" rõ
-  ràng sẽ từ chối nó và hỏi lại người dùng; hết giờ hay lỗi thì giữ nó và câu
+  ràng, được hỏi lại một lần và vẫn là "không" (#10680), sẽ từ chối nó và hỏi
+  lại người dùng; hết giờ hay lỗi thì giữ nó và câu
   nói lại cho biết nó chạy khi nào và cử động gì (phán quyết (b) của Leo,
   17/12, #10680).
 - **Sổ đếm trong ngày** (trước là `PAI_VOICE_DAY_TALLY`, #7347): giọng nói và
@@ -1790,7 +1807,8 @@ sớm hơn trong tuần: nói vào thứ Năm, "next Wednesday" là 6 ngày sau 
 "next Thursday" 7 ngày (tắt: 14), còn "next Friday" vẫn 8 ngày; nói vào Chủ
 nhật, "next Monday" là ngày hôm sau. Một quy tắc cho mọi nơi đọc nó: ngày ghi vào
 dòng đã kể (`PAI_TOLD_DATES`), vào điều được giữ và ngày
-`on` của sự việc được giữ (`remember::on::names_the_day`, `PAI_MEMORY_EVENTS`); mô tả của `remember`
+ngày được điền cho sự việc được giữ (`remember::on::day_to_fill` qua `names_the_day`,
+`PAI_MEMORY_EVENTS`; `on` của mô hình, đúng dạng và từ hôm nay đến 60 ngày sau, được giữ như mô hình đưa, #9959); mô tả của `remember`
 cũng nói quy tắc này (`remember::on::NEXT_WEEK_DESCRIBED`) để ngày mô hình đưa
 khớp với phần kiểm tra. Với những dòng đó, `on` của sự việc, và các dòng hỏi
 lại và dòng sự việc của nó, sớm lên một tuần. Nhắc việc và hẹn giờ không dùng
@@ -1881,9 +1899,9 @@ Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị
 
 ## Nhịp thở chung (#10529)
 
-Khi chạy, `pai-mood` luôn gửi `mood/state` cho vòng sáng và phần đầu.
-Dịch vụ chỉ đọc loại biểu cảm còn hiệu lực từ `humans/seems`. Khi dữ liệu
-tâm trạng hết hạn, vòng sáng và phần đầu trở về nhịp thở bình thường.
+`pai-thought` luôn gửi `mood/state` cho vòng sáng và phần đầu, nên cả hai
+thở cùng một nhịp. Khi dữ liệu hết hạn, cả hai trở về nhịp thở 5,2 s bình
+thường. `pai-mood` đã bị gỡ ngày 23/12/2026.
 
 ## Mức năng lượng (#10529)
 

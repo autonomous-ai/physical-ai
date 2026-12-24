@@ -122,6 +122,7 @@ impl Lamp {
             timing,
             audio_generation: 1,
             held: false,
+            ring: pai_msgs::RingTurn::default(),
         }));
         let stamp = self.stamp(at);
         self.send(Input::Joints {
@@ -385,4 +386,19 @@ fn held_by_the_gate_a_sound_gets_no_glance_then_or_after_the_hold_ends() {
     // A sound after the hold ends gets its glance, as before.
     lamp.sound(6_000_000, true);
     assert!(lamp.watch(6_000_000, 7_400_000).0);
+}
+
+/// A hold on the lamp's own light alone (`gate/hold` `light`) holds no
+/// move: a glance at a sound is a move, so it begins; one on its own moves
+/// (`move`) holds it (`GateHold::holds`, #11791's whole read, point 1).
+#[test]
+fn a_light_hold_lets_a_glance_begin_and_a_move_hold_does_not() {
+    for (moves, light, glances) in [(false, true, true), (true, false, false)] {
+        let mut lamp = Lamp::new(true, Voice::Resting);
+        lamp.step(1_000_000);
+        lamp.engine.set_own_held_by(moves, light);
+        lamp.sound(1_000_000, true);
+        let (ran, _) = lamp.watch(1_000_000, 2_400_000);
+        assert_eq!(ran, glances, "moves {moves} light {light}");
+    }
 }

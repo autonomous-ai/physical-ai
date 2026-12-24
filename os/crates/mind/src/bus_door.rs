@@ -1,20 +1,26 @@
 //! The mind on the bus: what it reads (`world/state`, `memory/recall`), where its decisions go
-//! (`mind/decision`), and its own ask, `mind/hear`.
+//! (`mind/decision`), and its own asks, `mind/hear` and `mind/words`.
 //!
-//! `mind/hear` is private: the ask carries the person's words and the reply the lamp's answer.
-//! In this first version the reply comes once, when the answer has ended, with its clauses in
-//! order. Streaming them back over the bus waits for the voice to move from its chat door to this
-//! ask; until then the chat door ([`crate::http`]) is the one that streams.
+//! Both are private: the first carries the person's words, the second the lamp's. `mind/hear`
+//! takes a line and is answered at once; the voice then asks `mind/words` for the answer's words,
+//! again after each reply, and has them as the model writes them, as the chat door
+//! ([`crate::http`]) gives them. No topic carries a word of either.
 use crate::{DECISION_TOPIC, Decision, Decisions, HEAR_SERVICE, HEAR_TYPE, Line};
 use crate::{Mind, Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Request, Server, Writer};
 use pai_bus::{Bus, Publisher};
+use pai_local_time::LocalTime;
+use pai_msgs::{
+    AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, WordMark,
+};
+use serde::Serialize;
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use tokio::sync::mpsc;
+use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, oneshot};
 
 /// The name the mind publishes and asks under.
 pub const SOURCE: &str = "mind";
@@ -28,6 +34,32 @@ pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 pub const CALLERS: &[Writer] = &[VOICE];
 #[cfg(not(target_os = "linux"))]
 pub const CALLERS: &[Writer] = &[VOICE, Writer::same_user()];
+/// Memory's word that what it knows of the line's speaker is kept, recalled
+/// when the line opened (`docs/memory.md`, "Recall ahead of the turn").
+pub const AHEAD_TOPIC: &str = "memory/ahead";
+/// Each skill's brief as `pai-skills` answered it, with when.
+type Briefs = std::collections::HashMap<String, (Option<String>, std::time::Instant)>;
+
+/// `pai-skills`, the one server whose briefs are taken.
+pub const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
+/// How long `pai-skills` has to give a brief: off the answer's path only by being kept.
+pub const BRIEF_LIMIT: Duration = Duration::from_millis(300);
+/// A skill's brief is kept this long: a skill's manifest changes rarely, and no topic says so.
+pub const BRIEF_KEPT: Duration = Duration::from_secs(600);
+/// The most bytes of a brief (contract 0.7).
+pub const BRIEF_MOST: usize = 300;
+
+/// A brief as `skills/brief` answered it: one line of at most [`BRIEF_MOST`] bytes, else none.
+pub fn brief_of(reply: &Value) -> Option<String> {
+    reply["brief"]
+        .as_str()
+        .map(str::trim)
+        .filter(|brief| {
+            !brief.is_empty() && brief.len() <= BRIEF_MOST && !brief.contains(['\n', '\r'])
+        })
+        .map(str::to_owned)
+}
+
 /// How long memory has to answer a recall, inside [`crate::RECALL_WITHIN`].
 pub const RECALL_LIMIT: Duration = Duration::from_millis(350);
 /// The most recalled entries the model is told, and their bytes of text.
@@ -36,52 +68,300 @@ pub const RECALL_BYTES: u64 = 1_500;
 
 /// The world view and memory, read on the bus.
 pub struct BusSenses {
+    /// The topics read (the world view, the impulses), on the mind's clock.
     bus: Bus,
+    /// Memory's ask and the skills' brief, on the host's clock, as their servers judge a request's
+    /// time on their own.
+    asks: Bus,
     recall: Mutex<Option<Client>>,
+    /// `memory/page`'s client, for the learned list, apart from the recall's: they are asked at
+    /// once.
+    page: Mutex<Option<Client>>,
+    /// `search/ask`'s client, made at the first search.
+    search: Mutex<Option<Client>>,
     calls: AtomicU64,
+    /// `skills/brief`'s client, and each skill's brief as it answered, with when.
+    briefs: Mutex<(Option<Client>, Briefs)>,
+    /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
+    verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
+    /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
+    /// step began.
+    steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
+    /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
+    /// one for every line heard, far more than reach the mind.
+    judged: Arc<crate::held::Calls>,
+    said: Mutex<SaidLately>,
 }
 
-impl BusSenses {
-    pub fn new(bus: Bus) -> Self {
+/// `call/verdict`, from its one writer (`pai-call.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::CallVerdict;
+    bus.subscribe_from(
+        CallVerdict::TOPIC,
+        "mind_pause",
+        CallVerdict::TYPE,
+        CallVerdict::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-call.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::CallVerdict;
+    bus.subscribe_typed(CallVerdict::TOPIC, "mind_pause", CallVerdict::TYPE)
+}
+
+/// Reads `verdicts` into `calls` for as long as anyone else holds it.
+fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+    const READ_EVERY: Duration = Duration::from_millis(500);
+    let reading = std::thread::Builder::new()
+        .name("mind-calls".into())
+        .spawn(move || {
+            while Arc::strong_count(&calls) > 1 {
+                match verdicts.recv(READ_EVERY) {
+                    Ok(Some(message)) => {
+                        if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>()
+                            && verdict.check().is_ok()
+                        {
+                            calls.keep(verdict);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("pai-mind: call/verdict: {error}");
+                        std::thread::sleep(READ_EVERY);
+                    }
+                }
+            }
+        });
+    if let Err(error) = reading {
+        eprintln!("pai-mind: a pause is not heard: {error}");
+    }
+}
+
+/// `voice/line` and memory's forgets, read as a line is answered, and the lamp's lines of the
+/// last [`crate::OWN_KEEPS`]: when each was told, its words, and whether it was cut.
+struct SaidLately {
+    lines: Option<pai_bus::Subscriber>,
+    forgets: Option<pai_bus::Subscriber>,
+    kept: VecDeque<(u64, String, bool)>,
+    /// When the newest forget came: 0 before any.
+    forgot_us: u64,
+}
+
+impl SaidLately {
+    /// Subscribed from the start: both are events, which keep no value to read later. With no
+    /// forgets to be had, no line is taken either: one that held what was forgotten would stay.
+    fn new(bus: &Bus) -> Self {
+        use pai_msgs::SaidLine;
+        let forgets = subscribe_forgets(bus).ok();
         Self {
-            bus,
-            recall: Mutex::new(None),
-            calls: AtomicU64::new(0),
+            lines: forgets.as_ref().and_then(|_| {
+                bus.subscribe_typed(SaidLine::TOPIC, "mind", SaidLine::TYPE)
+                    .ok()
+            }),
+            forgets,
+            kept: VecDeque::new(),
+            forgot_us: 0,
+        }
+    }
+}
+
+/// `memory/forgot`, from memory alone, checked by the kernel on a lamp.
+#[cfg(target_os = "linux")]
+fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::MemoryForgot;
+    bus.subscribe_from(MemoryForgot::TOPIC, "mind", MemoryForgot::TYPE, &[MEMORY])
+}
+
+/// Off Linux no kernel names a writer: typed only.
+#[cfg(not(target_os = "linux"))]
+fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::MemoryForgot;
+    bus.subscribe_typed(MemoryForgot::TOPIC, "mind", MemoryForgot::TYPE)
+}
+
+/// The stream's newest awareness, with its step's `at_us` (the host's monotonic clock).
+type Aware = (u64, String);
+
+/// Whether a step that began at `at_us` is still current at `now_us`, both on the host's monotonic
+/// clock: younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
+pub fn fresh(at_us: u64, now_us: u64) -> bool {
+    u128::from(now_us.saturating_sub(at_us)) < AWARE_FRESH.as_micros()
+}
+
+/// `thought/step`, from its one writer (`pai-thought.service`), checked by the kernel on a lamp.
+#[cfg(target_os = "linux")]
+fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ThoughtStep;
+    bus.subscribe_from(
+        ThoughtStep::TOPIC,
+        "mind",
+        ThoughtStep::TYPE,
+        ThoughtStep::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer: typed only, as the mind's other topics there.
+#[cfg(not(target_os = "linux"))]
+fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ThoughtStep;
+    bus.subscribe_typed(ThoughtStep::TOPIC, "mind", ThoughtStep::TYPE)
+}
+
+/// How long the stream's newest awareness stays current: steps come every 5 to 15 s while the
+/// lamp is awake, and none while it sleeps, so an older one is no longer the moment.
+pub const AWARE_FRESH: Duration = Duration::from_secs(60);
+
+/// The voice's verdicts kept, newest last.
+const VERDICTS_KEPT: usize = 16;
+
+/// The voice's verdicts read, by request, newest last.
+type Verdicts = VecDeque<(u64, pai_msgs::TurnVerdict)>;
+
+impl BusSenses {
+    /// Topics on `bus`, and asks on the same bus.
+    pub fn new(bus: Bus) -> Self {
+        Self::reading(bus.clone(), bus)
+    }
+
+    /// These senses reading the stream's steps from `steps`: the tests' seam, as a test names a
+    /// step's sender through `Bus::subscribe_from_naming` (no kernel names a test's process).
+    #[cfg(test)]
+    pub(crate) fn with_steps(self, steps: pai_bus::Subscriber) -> Self {
+        Self {
+            steps: Mutex::new((Some(steps), None)),
+            ..self
         }
     }
 
-    fn client(&self) -> io::Result<Client> {
+    /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
+    /// a request stamped on another boot's clock is dropped by its server unseen.
+    pub fn reading(bus: Bus, asks: Bus) -> Self {
+        // An event topic: subscribed from the start, so a verdict said before an answer's acts
+        // wait is still read. None if the bus refuses it: the acts then wait by time alone.
+        let verdicts = bus
+            .subscribe_typed(
+                pai_msgs::VoiceTurn::TOPIC,
+                "mind",
+                pai_msgs::VoiceTurn::TYPE,
+            )
+            .ok();
+        // Subscribed from the start too: a step is an event, which keeps no value to read later.
+        let steps = subscribe_steps(&bus).ok();
+        let judged = Arc::new(crate::held::Calls::default());
+        match subscribe_calls(&bus) {
+            Ok(verdicts) => keep_calls(verdicts, Arc::clone(&judged)),
+            Err(error) => eprintln!("pai-mind: a pause is not heard: {error}"),
+        }
+        let said = SaidLately::new(&bus);
+        Self {
+            said: Mutex::new(said),
+            bus,
+            asks,
+            recall: Mutex::new(None),
+            page: Mutex::new(None),
+            search: Mutex::new(None),
+            calls: AtomicU64::new(0),
+            briefs: Mutex::new((None, std::collections::HashMap::new())),
+            verdicts: Mutex::new((verdicts, VecDeque::new())),
+            steps: Mutex::new((steps, None)),
+            judged,
+        }
+    }
+
+    /// On the host's clock, as `recall`: `pai-skills` judges a request's time on its own.
+    fn brief_client(&self) -> io::Result<Client> {
         #[cfg(target_os = "linux")]
         let client = Client::new_private_from(
-            &self.bus,
-            "memory/recall",
-            "pai_msgs/Recall",
+            &self.asks,
+            "skills/brief",
+            "pai_msgs/SkillsBrief",
             SOURCE,
-            &[MEMORY],
+            &[SKILLS],
         );
+        #[cfg(not(target_os = "linux"))]
+        let client =
+            Client::new_private(&self.asks, "skills/brief", "pai_msgs/SkillsBrief", SOURCE);
+        client
+    }
+
+    /// `search/ask`'s client, on the host's clock as `recall`'s: replies taken only from
+    /// `pai-search`'s unit.
+    fn search_client(&self) -> io::Result<Client> {
+        use crate::search::{SERVER, SERVICE, TYPE};
+        #[cfg(target_os = "linux")]
+        let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, &[SERVER]);
         // Off Linux no reply's sender is named, and a named server's reply is never taken.
         #[cfg(not(target_os = "linux"))]
-        let client = Client::new_private(&self.bus, "memory/recall", "pai_msgs/Recall", SOURCE);
+        let client = {
+            let _ = SERVER;
+            Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
+        };
+        client
+    }
+
+    fn client(&self) -> io::Result<Client> {
+        self.memory("memory/recall", "pai_msgs/Recall")
+    }
+
+    fn memory(&self, service: &str, kind: &str) -> io::Result<Client> {
+        #[cfg(target_os = "linux")]
+        let client = Client::new_private_from(&self.asks, service, kind, SOURCE, &[MEMORY]);
+        // Off Linux no reply's sender is named, and a named server's reply is never taken.
+        #[cfg(not(target_os = "linux"))]
+        let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
     }
 }
 
-/// A recall's entries as lines for the model, oldest first: an exchange's two sides, or a kept
-/// thing.
-pub fn recalled_lines(reply: &Value) -> Vec<String> {
+/// `work` done with the client kept in `slot`, taken out for it and put back after (one kept at
+/// most), or with one `make` gives when none is kept or another call has it out: no call waits
+/// behind another for the lock. None when no client can be made.
+pub fn lent<C, R>(
+    slot: &Mutex<Option<C>>,
+    make: impl FnOnce() -> io::Result<C>,
+    work: impl FnOnce(&mut C) -> R,
+) -> Option<R> {
+    let kept = slot.lock().ok().and_then(|mut held| held.take());
+    let mut client = match kept {
+        Some(client) => client,
+        None => make().ok()?,
+    };
+    let done = work(&mut client);
+    if let Ok(mut held) = slot.lock() {
+        held.get_or_insert(client);
+    }
+    Some(done)
+}
+
+/// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
+/// they were said and the day before it ([`crate::time::said_day`]) when the lamp's zone and
+/// clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
+pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let Some(entries) = reply["entries"].as_array() else {
         return Vec::new();
     };
     entries
         .iter()
         .filter_map(|entry| match entry["kind"].as_str() {
-            Some("kept") => entry["text"].as_str().map(|text| format!("kept: {text}")),
+            Some("kept") => entry["text"]
+                .as_str()
+                .map(|text| format!("kept{}: {text}", whose(entry))),
             Some("exchange") => {
                 let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
                 match (side("heard"), side("said")) {
                     (None, None) => None,
                     (heard, said) => Some(format!(
-                        "earlier, heard: {}; said: {}",
+                        "earlier{}{}, heard: {}; said: {}",
+                        whose(entry),
+                        now.zip(entry["at_unix_ms"].as_u64())
+                            .map(|((zone, now_ms), at)| format!(
+                                ", on {}",
+                                crate::time::said_day(zone, now_ms, at)
+                            ))
+                            .unwrap_or_default(),
                         heard.unwrap_or("-"),
                         said.unwrap_or("-")
                     )),
@@ -92,7 +372,117 @@ pub fn recalled_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The recall by a line's words. As the voice asks it: a question's common words ("what", "my")
+/// find nothing on their own, and a word is found in its other forms ("chew" in "chewed"). What was
+/// told comes before what was asked, so a question asked often doesn't find only itself.
+pub fn recall_ask(words: &str) -> Value {
+    json!({
+        "op": "recall",
+        "query": words,
+        "limit": RECALL_ENTRIES,
+        "max_bytes": RECALL_BYTES,
+        "recall_v2": true,
+        "stem": true,
+        "told_first": true,
+    })
+}
+
+/// The `learned` page's sentences, one a line.
+pub fn learned_lines(reply: &Value) -> Vec<String> {
+    reply["text"]
+        .as_str()
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.strip_prefix("- "))
+        .map(|line| line.trim().to_owned())
+        .filter(|line| !line.is_empty())
+        .collect()
+}
+
+/// Whose a recalled entry is, against the person of this line: told only when memory knows.
+fn whose(entry: &Value) -> &'static str {
+    match entry["speaker"].as_str() {
+        Some("this") => ", from the person here now",
+        Some("other") => ", from somebody else",
+        _ => "",
+    }
+}
+
+/// Whether what memory recalled ahead of the line goes into the model's call. Off until memory
+/// hands it over only for a line its person was seen saying, and asks the eyes again as it does:
+/// until then the mind takes only the recall for the line's own words (`docs/mind.md`).
+pub const AHEAD_IN_THE_CALL: bool = false;
+
+/// The ask for what memory recalled ahead of this line: by the line's own id, never the newest
+/// line's (`{"ahead": true}`), so a recall kept for another line is never this one's.
+pub fn ahead_ask(line: &str) -> Value {
+    json!({"op": "recall", "ahead": line})
+}
+
+/// What memory recalled ahead of the line (its `about_me` for the one
+/// known at the lamp) as lines for the model: who they are, then each kept,
+/// preference or profile line.
+pub fn ahead_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
+    let summary = reply["summary"]["text"]
+        .as_str()
+        .filter(|text| !text.is_empty())
+        .map(|text| format!("about them: {text}"));
+    let facts = reply["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["kind"] == "observation")
+        .filter_map(|entry| entry["text"].as_str().map(|text| format!("known: {text}")));
+    summary
+        .into_iter()
+        .chain(recalled_lines(reply, now))
+        .chain(facts)
+        .collect()
+}
+
+impl BusSenses {
+    /// Whether memory says it holds a recall for the line now ending.
+    pub(crate) fn ahead_ready(&self) -> bool {
+        self.bus
+            .latest(AHEAD_TOPIC)
+            .ok()
+            .flatten()
+            .filter(|message| !message.expired)
+            .and_then(|message| message.json().ok())
+            .is_some_and(|ahead| ahead["state"] == "ready")
+    }
+}
+
 impl Senses for BusSenses {
+    fn time(&self) -> Option<String> {
+        crate::time::told_now()
+    }
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        let message = self.bus.latest(pai_msgs::HearingTurn::TOPIC).ok()??;
+        let turn = message.parse::<pai_msgs::HearingTurn>().ok()?;
+        turn.check().is_ok().then_some((turn, message.expired))
+    }
+    fn judged(&self) -> Option<crate::held::Judged> {
+        self.judged.last()
+    }
+    fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
+        let mut held = self.verdicts.lock().ok()?;
+        let (subscriber, kept) = &mut *held;
+        if let Some(subscriber) = subscriber {
+            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
+                if let Ok(turn) = message.parse::<pai_msgs::VoiceTurn>() {
+                    kept.push_back((turn.request, turn.verdict));
+                    while kept.len() > VERDICTS_KEPT {
+                        kept.pop_front();
+                    }
+                }
+            }
+        }
+        kept.iter()
+            .rev()
+            .find(|(of, _)| *of == request)
+            .map(|(_, verdict)| *verdict)
+    }
     fn world(&self) -> Option<Value> {
         let message = self.bus.latest(WORLD_TOPIC).ok()??;
         if message.expired {
@@ -101,12 +491,103 @@ impl Senses for BusSenses {
         message.json().ok()
     }
 
+    /// Asked anew at every line, so a forget is gone from the very next one.
+    fn learned(&self) -> Vec<String> {
+        use pai_msgs::memory_page::{Page, SERVICE, TYPE};
+        let Ok(mut held) = self.page.lock() else {
+            return Vec::new();
+        };
+        if held.is_none() {
+            *held = self.memory(SERVICE, TYPE).ok();
+        }
+        let Some(client) = held.as_mut() else {
+            return Vec::new();
+        };
+        let id = crate::new_id("learned");
+        client
+            .call(&id, &json!({"page": Page::Learned.name()}), RECALL_LIMIT)
+            .map(|reply| learned_lines(&reply))
+            .unwrap_or_default()
+    }
+
+    fn own_lines(&self) -> Vec<crate::Own> {
+        let Ok(mut said) = self.said.lock() else {
+            return Vec::new();
+        };
+        let SaidLately {
+            lines,
+            forgets,
+            kept,
+            forgot_us,
+        } = &mut *said;
+        if let Some(lines) = lines {
+            while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
+                if let Ok(line) = message.parse::<pai_msgs::SaidLine>()
+                    && !line.text.trim().is_empty()
+                {
+                    kept.push_back((message.header.at_us, line.text.trim().to_owned(), line.cut));
+                }
+            }
+        }
+        // Read after the lines, so a line is never kept past a forget that came after it.
+        if let Some(forgets) = forgets {
+            while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *forgot_us = message.header.at_us.max(*forgot_us);
+                kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
+            }
+        }
+        let now_us = crate::clock::now_us();
+        let keeps = crate::OWN_KEEPS.as_micros() as u64;
+        kept.retain(|(at_us, _, _)| now_us.saturating_sub(*at_us) < keeps);
+        while kept.len() > crate::OWN_MOST {
+            kept.pop_front();
+        }
+        kept.iter()
+            .map(|(at_us, text, cut)| crate::Own {
+                ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+                theirs: false,
+                text: text.clone(),
+                cut: *cut,
+            })
+            .collect()
+    }
+
+    fn forgot_us(&self) -> u64 {
+        self.said.lock().map_or(0, |said| said.forgot_us)
+    }
+
+    fn aware(&self) -> Option<String> {
+        let mut held = self.steps.lock().ok()?;
+        let (subscriber, newest) = &mut *held;
+        if let Some(subscriber) = subscriber {
+            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
+                // Held to the contract's checks, as every step a reader takes.
+                if let Some(step) = message
+                    .parse::<pai_msgs::ThoughtStep>()
+                    .ok()
+                    .filter(|step| step.check().is_ok())
+                    && let Some(aware) = crate::awareness(&step)
+                {
+                    *newest = Some((step.at_us, aware));
+                }
+            }
+        }
+        // Aged by the step's own time, not by when it was read: steps are read only as a line is
+        // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365).
+        newest
+            .as_ref()
+            .filter(|(at_us, _)| fresh(*at_us, pai_bus::monotonic_us()))
+            .map(|(_, aware)| aware.clone())
+    }
+
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
-        // The skills' and the lamp's own (pai-mood's), each a kept set of its writer's, in date.
-        let now = pai_bus::monotonic_us();
-        [pai_msgs::Impulses::TOPIC, "mood/impulses"]
+        // The skills' kept set, in date.
+        let now = crate::clock::now_us();
+        self.bus
+            .latest(pai_msgs::Impulses::TOPIC)
+            .ok()
+            .flatten()
             .into_iter()
-            .filter_map(|topic| self.bus.latest(topic).ok().flatten())
             .filter(|message| !message.expired)
             .filter_map(|message| message.parse::<pai_msgs::Impulses>().ok())
             // Held to the contract's checks: an unchecked fact's free text never reaches the model.
@@ -116,7 +597,63 @@ impl Senses for BusSenses {
             .collect()
     }
 
-    fn recall(&self, words: &str) -> Vec<String> {
+    fn doing(&self) -> Option<(String, f32)> {
+        let message = self.bus.latest(pai_msgs::WorldDoing::TOPIC).ok()??;
+        if message.expired {
+            return None;
+        }
+        let doing = message.parse::<pai_msgs::WorldDoing>().ok()?;
+        (doing.check().is_ok() && doing.kind != pai_msgs::WorldDoing::NONE)
+            .then_some((doing.kind, doing.sure))
+    }
+
+    fn web_search(&self, query: &str) -> Result<Value, &'static str> {
+        use crate::search;
+        // The client is taken out for the call and put back after, so a second search (another
+        // line's, or the same answer's after a late one) never waits behind it: it makes its own
+        // (core-loop-m2's and Reviewer 4's P3 on #12185).
+        let id = crate::new_id("search");
+        lent(
+            &self.search,
+            || self.search_client(),
+            |client| match client.call(&id, &search::ask_of(query), search::WITHIN) {
+                Ok(reply) => Ok(search::told(&reply)),
+                Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(search::why::LATE),
+                Err(_) => Err(search::why::UNAVAILABLE),
+            },
+        )
+        .unwrap_or(Err(search::why::UNAVAILABLE))
+    }
+    fn brief(&self, skill: &str) -> Option<String> {
+        let Ok(mut held) = self.briefs.lock() else {
+            return None;
+        };
+        let (client, kept) = &mut *held;
+        if let Some((brief, at)) = kept.get(skill)
+            && at.elapsed() < BRIEF_KEPT
+        {
+            return brief.clone();
+        }
+        if client.is_none() {
+            *client = self.brief_client().ok();
+        }
+        let asked = client.as_mut()?.call(
+            &crate::new_id("brief"),
+            &json!({"skill": skill}),
+            BRIEF_LIMIT,
+        );
+        match asked {
+            Ok(reply) => {
+                let brief = brief_of(&reply);
+                kept.insert(skill.to_owned(), (brief.clone(), std::time::Instant::now()));
+                brief
+            }
+            // Not served, or late: none this time, and asked again next moment.
+            Err(_) => None,
+        }
+    }
+
+    fn recall(&self, line: &str, words: &str) -> Vec<String> {
         let Ok(mut held) = self.recall.lock() else {
             return Vec::new();
         };
@@ -127,18 +664,29 @@ impl Senses for BusSenses {
             return Vec::new();
         };
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
+        // Each recalled line says the day it was said, in the lamp's zone.
+        let zone_now = crate::time::zone_now();
+        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
+        // What memory recalled when this line opened, taken at once: no search
+        // on the answer's path, asked by the line's own id. Left out of the call
+        // for now ([`AHEAD_IN_THE_CALL`]).
+        let mut lines = Vec::new();
+        if AHEAD_IN_THE_CALL
+            && self.ahead_ready()
+            && let Ok(reply) = client.call(&crate::new_id("ahead"), &ahead_ask(line), RECALL_LIMIT)
+        {
+            lines = ahead_lines(&reply, now);
+        }
         let id = crate::new_id("recall");
-        let ask = json!({
-            "op": "recall",
-            "query": words,
-            "limit": RECALL_ENTRIES,
-            "max_bytes": RECALL_BYTES,
-        });
-        // Refused (memory takes the voice alone today), away or late: answered without it.
-        client
-            .call(&id, &ask, RECALL_LIMIT)
-            .map(|reply| recalled_lines(&reply))
-            .unwrap_or_default()
+        let ask = recall_ask(words);
+        // Refused, away or late: answered without it.
+        lines.extend(
+            client
+                .call(&id, &ask, RECALL_LIMIT)
+                .map(|reply| recalled_lines(&reply, now))
+                .unwrap_or_default(),
+        );
+        lines
     }
 }
 
@@ -189,7 +737,11 @@ pub struct BusDecisions {
 impl BusDecisions {
     pub fn new(bus: &Bus) -> io::Result<Self> {
         let declaration = pai_msgs::MindDecision::declaration();
-        let publisher = bus.publisher_declared(DECISION_TOPIC, &declaration, SOURCE)?;
+        let mut publisher = bus.publisher_declared(DECISION_TOPIC, &declaration, SOURCE)?;
+        if crate::clock::other() {
+            // Its stamps are that clock's, so a reader on it judges them by it.
+            publisher.stamp_monotonic_clock();
+        }
         Ok(Self {
             publisher: Mutex::new(publisher),
         })
@@ -220,7 +772,7 @@ impl Decisions for BusDecisions {
         match checked {
             Ok(said) => {
                 if let Ok(mut publisher) = self.publisher.lock() {
-                    let _ = publisher.publish_json(pai_bus::monotonic_us(), &said);
+                    let _ = publisher.publish_json(crate::clock::now_us(), &said);
                 }
             }
             Err(why) => eprintln!("pai-mind: decision {} not published: {why}", decision.id),
@@ -235,76 +787,332 @@ impl Decisions for BusDecisions {
     }
 }
 
-/// Serves `mind/hear` until `stop` is set or the bus fails: each ask is answered by the same
-/// handler as the chat door, on `runtime`, and replied to when its answer has ended. Blocking:
-/// run it on a thread of its own.
+/// The wait for an ask with no answer open, and with one: its words go out within this of being
+/// written.
+const REST: Duration = Duration::from_millis(20);
+const REST_ANSWERING: Duration = Duration::from_millis(5);
+/// The most bytes of words in one reply, well inside a bus message once written as JSON. One
+/// piece always goes, whatever its size.
+const REPLY_WORDS: usize = 8_000;
+/// How long an ended answer is kept for an ask made again (a reply lost on the way).
+const KEPT: Duration = Duration::from_secs(10);
+
+/// What an answer's task tells the door.
+enum News {
+    Piece(String),
+    /// And, on the model's usage limit, when that ends if it said.
+    Ended(AnswerEnd, Option<Option<i64>>),
+}
+
+/// `mind/words` held until there are words, or until `until`.
+struct Held {
+    request: Request,
+    from: usize,
+    until: Instant,
+}
+
+/// The answer to one line, kept until the voice has it. Dropping it stops the answer: its task
+/// waits on `_stop`'s other end.
+struct Open {
+    /// Which answer, for its task's news: a line id may come again.
+    serial: u64,
+    line: String,
+    pieces: Vec<String>,
+    /// Where its marked phrases begin, each put here before the words it stands before.
+    marks: crate::WordMarks,
+    ended: Option<(AnswerEnd, Instant)>,
+    /// It failed on the model's usage limit, which ends then, if that is known.
+    limit: Option<Option<i64>>,
+    held: Option<Held>,
+    /// When the caller last had a reply about this line: its taking, then each `mind/words`.
+    replied: Instant,
+    _stop: oneshot::Sender<()>,
+}
+
+fn chars(pieces: &[String]) -> u32 {
+    let all: usize = pieces.iter().map(|piece| piece.chars().count()).sum();
+    u32::try_from(all).unwrap_or(u32::MAX)
+}
+
+impl Open {
+    /// What an ask from `from` is told now; none while there is nothing to tell.
+    fn told(&self, from: usize) -> Option<MindWordsReply> {
+        let mut bytes = 0;
+        let words: Vec<String> = self.pieces[from..]
+            .iter()
+            .enumerate()
+            .take_while(|(nth, piece)| {
+                bytes += piece.len();
+                *nth == 0 || bytes <= REPLY_WORDS
+            })
+            .map(|(_, piece)| piece.clone())
+            .collect();
+        let last = from + words.len() == self.pieces.len();
+        let ended = self.ended.filter(|_| last).map(|(end, _)| end);
+        if words.is_empty() && ended.is_none() {
+            return None;
+        }
+        // Those that begin in these words, so an ask made again gives the same ones; with the end,
+        // those after the last word too.
+        let begin = chars(&self.pieces[..from]);
+        let end = begin.saturating_add(chars(&words));
+        let here = |mark: &&WordMark| {
+            mark.at >= begin && (mark.at < end || ended.is_some() && mark.at == end)
+        };
+        let marks = self
+            .marks
+            .lock()
+            .map(|marks| marks.iter().filter(here).cloned().collect())
+            .unwrap_or_default();
+        let limit = self.limit.filter(|_| ended.is_some());
+        Some(MindWordsReply {
+            words,
+            marks,
+            ended,
+            why: limit.map(|_| MindWordsReply::USAGE_LIMIT.to_owned()),
+            back_at: limit.flatten(),
+        })
+    }
+
+    /// The caller has gone: it asks for the words no more, or never did.
+    fn left(&self, now: Instant) -> bool {
+        let gone = Duration::from_millis(MindWordsRequest::GONE_MS.into());
+        self.ended.is_none() && self.held.is_none() && now.duration_since(self.replied) >= gone
+    }
+
+    fn over(&self, now: Instant) -> bool {
+        self.ended
+            .is_some_and(|(_, at)| now.duration_since(at) >= KEPT)
+    }
+}
+
+/// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.
+fn end_of(ended: &str) -> AnswerEnd {
+    match ended {
+        crate::ended::WHOLE
+        | crate::quiet::NO_WORDS
+        | crate::quiet::PAUSED
+        | crate::quiet::STOPPED => AnswerEnd::Whole,
+        crate::quiet::CUT | crate::quiet::SUPERSEDED => AnswerEnd::Cut,
+        _ => AnswerEnd::Failed,
+    }
+}
+
+/// One reply; a caller gone before it is its own loss: the door, and the chat door beside it, go
+/// on. Nothing is kept for a call made again: each has an id of its own, and these are words.
+fn reply(server: &mut Server, name: &str, request: Request, outcome: Result<Value, String>) {
+    if let Err(error) = server.reply(request, outcome) {
+        eprintln!("pai-mind: {name}: a reply not delivered: {}", error.kind());
+    }
+    server.forget_kept();
+}
+
+fn said(reply: &impl Serialize) -> Result<Value, String> {
+    serde_json::to_value(reply).map_err(|_| "not_json".to_owned())
+}
+
+/// The next ask there is, within `wait`.
+fn next(server: &mut Server, name: &str, wait: Duration) -> Option<Request> {
+    server.recv(wait).unwrap_or_else(|error| {
+        eprintln!("pai-mind: {name}: a request not read: {}", error.kind());
+        std::thread::sleep(Duration::from_millis(100));
+        None
+    })
+}
+
+/// Serves `mind/hear` and `mind/words` until `stop` is set: each line is answered by the same
+/// handler as the chat door, on `runtime`. Fails only when a service can't be bound. Blocking: run
+/// it on a thread of its own.
 pub fn serve_hear(
     bus: &Bus,
     mind: Arc<Mind>,
     runtime: tokio::runtime::Handle,
     stop: &AtomicBool,
 ) -> io::Result<()> {
-    let mut server = Server::bind_private(bus, HEAR_SERVICE, HEAR_TYPE, SOURCE, CALLERS)?;
-    let (done_tx, done_rx) = std::sync::mpsc::channel::<(Request, Result<Value, String>)>();
+    let hear = Server::bind_private(bus, HEAR_SERVICE, HEAR_TYPE, SOURCE, CALLERS)?;
+    let words = Server::bind_private(
+        bus,
+        MindWordsRequest::SERVICE,
+        MindWordsRequest::STEM,
+        SOURCE,
+        CALLERS,
+    )?;
+    serve_on(hear, words, mind, runtime, stop);
+    Ok(())
+}
+
+/// [`serve_hear`] on services already bound: the tests' seam, since the kernel names a test's
+/// caller by the runner's own service.
+pub fn serve_on(
+    mut hear: Server,
+    mut words: Server,
+    mind: Arc<Mind>,
+    runtime: tokio::runtime::Handle,
+    stop: &AtomicBool,
+) {
+    let (news_tx, news_rx) = std::sync::mpsc::channel::<(u64, News)>();
+    let mut answers: Vec<Open> = Vec::new();
+    let mut serial = 0;
     while !stop.load(Ordering::SeqCst) {
-        while let Ok((request, outcome)) = done_rx.try_recv() {
-            // A caller gone before its answer is its own loss: the door, and the chat door
-            // beside it, go on.
-            if let Err(error) = server.reply(request, outcome) {
-                eprintln!(
-                    "pai-mind: mind/hear: an answer not delivered: {}",
-                    error.kind()
-                );
+        while let Ok((of, news)) = news_rx.try_recv() {
+            // An answer stopped meanwhile is told to nobody.
+            if let Some(open) = answers.iter_mut().find(|open| open.serial == of) {
+                match news {
+                    News::Piece(piece) => open.pieces.push(piece),
+                    News::Ended(end, limit) => {
+                        open.ended = Some((end, Instant::now()));
+                        open.limit = limit;
+                    }
+                }
             }
         }
-        let request = match server.recv(Duration::from_millis(20)) {
-            Ok(request) => request,
-            Err(error) => {
-                eprintln!("pai-mind: mind/hear: a request not read: {}", error.kind());
-                std::thread::sleep(Duration::from_millis(100));
-                continue;
-            }
-        };
-        let Some(request) = request else {
-            continue;
-        };
-        let asked = serde_json::from_value::<pai_msgs::MindHearRequest>(request.body.clone());
-        let line = match asked {
-            Ok(asked) if asked.check().is_ok() => Line::from(asked),
-            _ => {
-                if let Err(error) = server.reply(request, Err("bad_request".into())) {
-                    eprintln!(
-                        "pai-mind: mind/hear: a refusal not delivered: {}",
-                        error.kind()
-                    );
-                }
-                continue;
-            }
-        };
-        let mind = mind.clone();
-        let done = done_tx.clone();
-        runtime.spawn(async move {
-            let (tx, mut rx) = mpsc::channel::<String>(16);
-            // The handler sends the model's text as it comes; this door replies with clauses.
-            let gather = async move {
-                let mut cutter = crate::clauses::Clauses::default();
-                let mut clauses = Vec::new();
-                while let Some(piece) = rx.recv().await {
-                    clauses.extend(cutter.push(piece.as_str()));
-                }
-                clauses.extend(cutter.finish());
-                clauses
-            };
-            let (heard, clauses) = tokio::join!(mind.hear(line, tx), gather);
-            let reply = json!({
-                "accepted": true,
-                "clauses": clauses,
-                "decision": heard.decision.id,
-                "said": heard.decision.said,
-                "ended": heard.ended,
+        let now = Instant::now();
+        for open in &mut answers {
+            let Some(held) = &open.held else { continue };
+            let told = open.told(held.from).or_else(|| {
+                (now >= held.until).then(|| MindWordsReply {
+                    words: Vec::new(),
+                    marks: Vec::new(),
+                    ended: None,
+                    why: None,
+                    back_at: None,
+                })
             });
-            let _ = done.send((request, Ok(reply)));
-        });
+            if let Some(told) = told
+                && let Some(held) = open.held.take()
+            {
+                let name = MindWordsRequest::SERVICE;
+                reply(&mut words, name, held.request, said(&told));
+                open.replied = now;
+            }
+        }
+        answers.retain(|open| !open.left(now) && !open.over(now));
+
+        let rest = if answers.iter().any(|open| open.ended.is_none()) {
+            REST_ANSWERING
+        } else {
+            REST
+        };
+        let wait = if answers.is_empty() {
+            Duration::ZERO
+        } else {
+            rest
+        };
+        let asked = next(&mut words, MindWordsRequest::SERVICE, wait);
+        // Every line handed over before that ask is taken before it, so a stop close behind its
+        // line finds it. With an answer open the wait was for its words.
+        let mut wait = if answers.is_empty() && asked.is_none() {
+            rest
+        } else {
+            Duration::ZERO
+        };
+        while let Some(request) = next(&mut hear, HEAR_SERVICE, wait) {
+            wait = Duration::ZERO;
+            let Some(line) = take_line(&mut hear, request) else {
+                continue;
+            };
+            // The same line handed over again has more words, or other ones: its last answer stops.
+            answers.retain(|open| open.line != line.line);
+            serial += 1;
+            let (stop_tx, stop_rx) = oneshot::channel();
+            answers.push(Open {
+                serial,
+                line: line.line.clone(),
+                pieces: Vec::new(),
+                marks: crate::WordMarks::default(),
+                ended: None,
+                limit: None,
+                held: None,
+                replied: Instant::now(),
+                _stop: stop_tx,
+            });
+            let news = news_tx.clone();
+            runtime.spawn(answer(mind.clone(), line, serial, news, stop_rx));
+        }
+        if let Some(request) = asked {
+            take_words(&mut words, request, &mut answers);
+        }
     }
-    Ok(())
+}
+
+/// One `mind/hear`: the line, its caller told at once that it is taken, or refused.
+fn take_line(server: &mut Server, request: Request) -> Option<Line> {
+    let asked = serde_json::from_value::<MindHearRequest>(request.body.clone()).ok();
+    let Some(asked) = asked.filter(|asked| asked.check().is_ok()) else {
+        reply(server, HEAR_SERVICE, request, Err("bad_request".into()));
+        return None;
+    };
+    let taken = MindHearReply {
+        accepted: true,
+        why: None,
+    };
+    reply(server, HEAR_SERVICE, request, said(&taken));
+    Some(Line::from(asked))
+}
+
+/// One line's answer, its pieces told as they come. Stopped (its [`Open`] dropped), it closes the
+/// handler's way out, which ends the model's stream and asks no act after that.
+async fn answer(
+    mind: Arc<Mind>,
+    line: Line,
+    serial: u64,
+    news: std::sync::mpsc::Sender<(u64, News)>,
+    mut stop: oneshot::Receiver<()>,
+) {
+    let (tx, mut rx) = mpsc::channel::<String>(16);
+    // No marks for the voice yet, so a marked move goes at once: the voice reads an answer in its
+    // second worker's process and tells `voice/phrase` from the coordinator's, and a mark does not
+    // cross between the two. Told to wait, none of 37 ever went (Quiet 2 on #12464, 24 Dec).
+    let handler = tokio::spawn(async move { mind.hear_marked(line, tx, None).await });
+    loop {
+        let piece = tokio::select! {
+            piece = rx.recv() => piece,
+            _ = &mut stop => return,
+        };
+        let Some(piece) = piece else { break };
+        let _ = news.send((serial, News::Piece(piece)));
+    }
+    let (end, limit) = match handler.await {
+        Ok(heard) => (
+            end_of(heard.ended),
+            (heard.ended == crate::quiet::USAGE_LIMIT).then_some(heard.back_at),
+        ),
+        Err(_) => (AnswerEnd::Failed, None),
+    };
+    let _ = news.send((serial, News::Ended(end, limit)));
+}
+
+/// One `mind/words`: held for the words, a stop, or refused. Held even when there are words: the
+/// next look, at once, tells them.
+fn take_words(server: &mut Server, request: Request, answers: &mut Vec<Open>) {
+    let name = MindWordsRequest::SERVICE;
+    let asked = match serde_json::from_value::<MindWordsRequest>(request.body.clone()) {
+        Ok(asked) if asked.check().is_ok() => asked,
+        _ => return reply(server, name, request, Err("bad_request".into())),
+    };
+    let Some(at) = answers.iter().position(|open| open.line == asked.line) else {
+        return reply(server, name, request, Err(MindWordsRequest::UNKNOWN.into()));
+    };
+    if asked.stop {
+        let stopped = answers.swap_remove(at);
+        let told = MindWordsReply {
+            words: Vec::new(),
+            marks: Vec::new(),
+            ended: Some(stopped.ended.map_or(AnswerEnd::Cut, |(end, _)| end)),
+            why: None,
+            back_at: None,
+        };
+        return reply(server, name, request, said(&told));
+    }
+    let open = &mut answers[at];
+    let from = asked.from as usize;
+    if from > open.pieces.len() {
+        return reply(server, name, request, Err("bad_request".into()));
+    }
+    // An ask still held is one its caller gave up on: dropped, unanswered.
+    open.held = Some(Held {
+        request,
+        from,
+        until: Instant::now() + Duration::from_millis(MindWordsRequest::HOLD_MS.into()),
+    });
 }
