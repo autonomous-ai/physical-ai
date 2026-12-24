@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 from urllib.parse import urlsplit
 
-from . import client, robots, terminal
+from . import client, monitor, robots, terminal
 from ._version import DISTRIBUTION, __version__, install_line
 from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout
 
@@ -183,7 +183,7 @@ def _streams(args: argparse.Namespace) -> bool:
     finish (130; the RC1 developer's run: it exited 0)."""
     if args.command == "echo":
         return not args.once and args.count is None
-    return args.command in ("hz", "mcp") or (args.command == "logs" and (args.follow or args.seconds is not None))
+    return args.command in ("hz", "mcp", "monitor") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
 # A command someone guesses that pai has none of, and the line that does it.
@@ -312,6 +312,11 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     mirror = command("mirror", _mirror, "open Mirror, the robot's own page, in your browser")
     _robot_argument(mirror)
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
+    watch = command("monitor", _monitor, "open Robot Monitor, to see each moment of a robot's thought (from a PhysicalAI checkout)")
+    _robot_argument(watch)
+    watch.add_argument("--no-open", action="store_true", help="print its address only")
+    watch.add_argument("--port", type=_port, default=None, help="its port on this computer (default 8770)")
+    watch.add_argument("--ssh", metavar="COMMAND", help="the whole ssh command to the robot, its last word the host")
     ls = command("ls", _ls, "every topic, with its type, and every service")
     _robot_argument(ls)
     only = ls.add_mutually_exclusive_group()
@@ -1578,6 +1583,15 @@ def _mirror(args: argparse.Namespace) -> int:
                 detail += "\n" + note[1]
             terminal.problem(UNREACHABLE, "Connecting to your robot", detail, "pai doctor " + _hostport(host, port))
     return OK
+
+
+def _monitor(args: argparse.Namespace) -> int:
+    robot = monitor.name(_target(args))
+    script = monitor.server(Path.cwd())
+    if script is None:
+        raise _Usage("Robot Monitor runs from a PhysicalAI checkout, and this folder is in none: "
+                     f"{monitor.CLONE} && cd physical-ai && pai monitor {robot}")
+    return monitor.run(script, robot, args.port, args.ssh, not args.no_open)
 
 
 def _tunnel(host: str, port: int) -> str | None:

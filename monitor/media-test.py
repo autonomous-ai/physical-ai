@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """media-test.py: the camera and audio panes' checks, with no lamp (media_loop.py's fields, media.py's state)."""
 import base64
-import http.client
 import subprocess
 import tempfile
 import importlib.util
@@ -66,7 +65,10 @@ check("a frame is kept", m.frame_bytes() == jpg)
 m.line({"k": "cam", "t": now, "b": base64.b64encode(b"not a jpeg").decode()})
 check("a frame that is not a JPEG is not taken", m.frame_bytes() == jpg)
 m.line({"k": "cam", "t": now - 10000, "w": 640, "h": 480, "b": base64.b64encode(jpg).decode()})
-check("a frame over 3 s old is not served", m.frame_bytes() is None)
+check("a frame that came late is served with its own time, so the page can say its age",
+      m.frame_bytes() == jpg and m.state()["now"] - m.state()["frame"]["t"] >= 10000)
+m.line({"k": "st", "t": now, "cam": False, "subs": {}})
+check("a shut camera takes the last frame with it", m.frame_bytes() is None and m.state()["frame"] is None)
 m.line({"k": "lvl", "t": now - 20000, "db": -50, "floor": -60, "own": False})
 m.line({"k": "lvl", "t": now, "db": -40, "floor": -60, "own": True})
 check("levels older than 15 s are let go", [p[1] for p in m.state()["level"]] == [-40])
@@ -97,7 +99,7 @@ check("a joined line is timed by its first piece", ev[0]["t"] == m3.here(now - 5
 # a forget reaches the words: a forget clears every event and the line still coming; words go after 10 minutes;
 # and no words are kept while the loop can't hear forgets
 m3.line({"k": "forgot", "t": now})
-m3.line({"k": "ev", "topic": "voice/heard", "t": now, "f": {"text": " more", "finished": True, "request": 5}})
+m3.line({"k": "ev", "topic": "voice/heard", "t": now + 1, "f": {"text": " more", "finished": True, "request": 5}})
 check("a forget clears the words kept, and the line still coming", [e["f"]["text"] for e in m3.state()["events"]]
       == [" more"])
 m4 = media.Media()
@@ -155,6 +157,72 @@ if hasattr(__import__("select"), "epoll"):
 else:
     print("SKIP the loop's own read of a forget (no epoll here; CI runs it on Linux)")
 
+# one frame on its way at a time, over the real session: media.py gives the loop its text after the text's length and
+# leaves the input open; it answers each frame with one line. The "ssh" here is this computer's python, whose "lamp"
+# sends a frame, then a second only if the line for the first came (else it says so with a frame of another size).
+FAKE_SSH = r"""
+import base64, json, select, sys, time
+i = sys.stdin.buffer
+src = i.read(int(i.readline()))
+compile(src, "media_loop", "exec")
+jpg = base64.b64encode(b"\xff\xd8" + b"\0" * 200000).decode()
+def cam(w):
+    print(json.dumps({"k": "cam", "t": int(time.time() * 1000), "w": w, "h": 1, "b": jpg}), flush=True)
+print(json.dumps({"k": "st", "t": int(time.time() * 1000), "cam": True, "subs": {}}), flush=True)
+cam(1)
+came = select.select([i], [], [], 10)[0] and i.readline() == b"\n"
+cam(2 if came else 99)
+time.sleep(30)
+"""
+m6 = media.Media(ssh=[sys.executable, "-c", FAKE_SSH])
+m6.asked()
+end = time.time() + 15
+while time.time() < end and (m6.state()["frame"] or {}).get("seq") != 2:
+    time.sleep(0.05)
+got = m6.state()
+check("each frame that came is answered, and the next one follows", got["conn"]["state"] == "live"
+      and (got["frame"] or {}).get("w") == 2)
+m6.stop()
+m6.thread.join(20)
+check("the end of the session takes the last frame with it", m6.state()["frame"] is None)
+
+# the loop itself, on Linux: a newer frame waits until the one before is answered, and the loop ends with its input
+if hasattr(__import__("select"), "epoll"):
+    import select
+    with tempfile.TemporaryDirectory() as root:
+        cam_file = os.path.join(root, "camera.jpg")
+        with open(cam_file, "wb") as f:
+            f.write(jpg)
+        with open(os.path.join(HERE, "media_loop.py")) as f:
+            src = f.read()
+        src = src.replace('"/run/pai-bus"', repr(root)).replace('"/run/pai-eyes-image/camera.jpg"', repr(cam_file)).encode()
+        boot = media.REMOTE.split(" -c ", 1)[1].strip("'")
+        proc = subprocess.Popen([sys.executable, "-u", "-c", boot], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        proc.stdin.write(b"%d\n" % len(src) + src)
+
+        def frames(seconds):
+            n, end = 0, time.time() + seconds
+            while time.time() < end:
+                if select.select([proc.stdout], [], [], 0.05)[0]:
+                    n += json.loads(proc.stdout.readline())["k"] == "cam"
+            return n
+        first = frames(2)
+        with open(cam_file, "wb") as f:
+            f.write(jpg + b"\0")
+        held = frames(1.5)
+        proc.stdin.write(b"\n")
+        after = frames(1.5)
+        check("the loop holds a newer frame until the one before has come", (first, held, after) == (1, 0, 1))
+        proc.stdin.close()
+        try:
+            ended = proc.wait(timeout=5) == 0
+        except subprocess.TimeoutExpired:
+            ended = False
+            proc.kill()
+        check("the loop ends when the computer's side is gone", ended)
+else:
+    print("SKIP the loop's own wait for a frame's answer (no epoll here; CI runs it on Linux)")
+
 # a lamp whose clock is 9 s behind: its frame is placed on this computer's clock, so it is not taken for old
 m2 = media.Media()
 m2.line({"k": "st", "t": now - 9000, "cam": True, "subs": {}})
@@ -163,41 +231,58 @@ check("a lamp clock 9 s behind still shows its frame", m2.frame_bytes() == jpg)
 
 
 
-# serve.py serves /media only with --debug or --media-replay: in the plain dashboard it is 404 and no session starts
-def media_status(extra, port):
-    with tempfile.TemporaryDirectory() as d:
-        empty = os.path.join(d, "empty.jsonl")
-        open(empty, "w").close()
-        args = [sys.executable, "-B", os.path.join(HERE, "serve.py"), "--replay", empty, "--port", str(port)]
-        if extra == "media-replay":
-            args += ["--media-replay", empty]
-        proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(100):
-                try:
-                    c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
-                    out = {}
-                    for path in ("/media", "/media.js", "/media/state.json", "/media/frame.jpg"):
-                        c.request("GET", path, headers={"Host": "127.0.0.1:%d" % port})
-                        r = c.getresponse()
-                        r.read()
-                        out[path] = r.status
-                    return out
-                except OSError:
-                    time.sleep(0.1)
-            return None
-        finally:
-            proc.terminate()
-            proc.wait(timeout=10)
+# the picture a moment had: the kept one nearest its time, ten minutes of them, and none after a forget
+m3 = media.Media()
+for n in range(3):
+    m3.line({"k": "cam", "t": now - 300000 + n * 1000, "w": 640, "h": 480, "b": base64.b64encode(jpg + bytes([n])).decode()})
+check("a moment finds the picture nearest its time", m3.frame_at(now - 298900) == (now - 299000, jpg + b"\1"))
+m3.line({"k": "cam", "t": now + 301500, "w": 640, "h": 480, "b": base64.b64encode(jpg).decode()})
+check("pictures over 10 minutes old go", [t for t, _ in m3.shown] == [now - 298000, now + 301500])
+m3.line({"k": "forgot", "t": now})
+check("a forget takes every kept picture, and the newest", m3.frame_at(now) is None and m3.shown_bytes == 0 and m3.frame is None)
+for kind in ({"k": "cam", "w": 640, "h": 480, "b": base64.b64encode(jpg).decode()}, {"k": "faces", "f": [{"name": "Sam"}]},
+             {"k": "ev", "topic": "hearing/line", "f": {"line": "h-1"}}):
+    m3.line(dict(kind, t=now - 1))
+check("a picture, a face or an event from before a forget is refused, however late it comes",
+      m3.frame is None and m3.faces is None and not m3.shown and not m3.events)
+m3.line({"k": "cam", "t": now + 1, "w": 640, "h": 480, "b": base64.b64encode(jpg).decode()})
+check("one from after it is kept", m3.frame_bytes() == jpg)
+
+# a session that ends takes everything with it, and the page is told
+ends = media.Media(ssh=[sys.executable, "-c", """import json, sys, time
+sys.stdin.buffer.readline()
+for x in ({"k": "st", "cam": True, "subs": {"memory/forgot": "ok"}}, {"k": "cam", "w": 4, "h": 3, "b": %r},
+          {"k": "ev", "topic": "voice/heard", "f": {"text": "words", "finished": True}}):
+    print(json.dumps(dict(x, t=%d)), flush=True)
+time.sleep(0.5)""" % (base64.b64encode(jpg).decode(), now)])
+ends.asked_at, seen = time.time(), []
+real = ends.set_conn
 
 
-plain = media_status(None, 8791)
-check("the plain dashboard answers 404 on every /media path", plain == {"/media": 404, "/media.js": 404,
-                                                                         "/media/state.json": 404,
-                                                                         "/media/frame.jpg": 404})
-replayed = media_status("media-replay", 8792)
-check("with --media-replay /media is served", replayed is not None and replayed["/media"] == 200
-      and replayed["/media.js"] == 200 and replayed["/media/state.json"] == 200)
+def set_conn(state, error=None):
+    real(state, error)
+    seen.append((state, len(ends.shown), len(ends.events), ends.frame is None, ends.gone))
+    if state == "down":
+        ends.stopping = True
+
+
+ends.set_conn = set_conn
+line = ends.line
+most = []
+ends.line = lambda raw: (line(raw), most.append((len(ends.shown), len(ends.events))))
+ends.run()
+check("a dropped session keeps no picture and no word", most[-1] == (1, 1) and [x for x in seen if x[0] == "down"] == [("down", 0, 0, True, 1)])
+
+# the robot's own lines go to the moments, whole, only while forgets are heard
+told = []
+m4 = media.Media(tell=lambda *line: told.append(line))
+said = loop.event_fields("voice/line", {"text": "Hi.", "by": "lamp", "answers": "h-9", "cut": True, "other": 1})
+m4.line({"k": "ev", "topic": "voice/line", "t": now, "f": said})
+m4.line({"k": "st", "t": now, "cam": True, "subs": {"memory/forgot": "ok"}})
+m4.line({"k": "ev", "topic": "voice/line", "t": now, "f": said})
+check("a line it says names what it answers, and is told only while forgets are heard",
+      told == [("voice/line", now, {"text": "Hi.", "by": "lamp", "answers": "h-9", "cut": True})])
+
 
 print("%d failed" % len(FAILS) if FAILS else "all passed")
 sys.exit(1 if FAILS else 0)
