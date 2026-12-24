@@ -300,3 +300,50 @@ fn strangers_cannot_stop_or_count_and_invitations_are_bounded() {
         .sum::<usize>();
     assert_eq!(told, MOST_OPEN);
 }
+
+fn late_yes(code: &str) -> Value {
+    json!({"act": "yes", "code": code, "late": 0.01})
+}
+
+#[test]
+fn a_yes_after_the_start_tells_both_and_counts_nobody() {
+    let mut l = pair();
+    invite(&mut l, 0, "i", "c1", "b");
+    let joined = l[1].inv.join("j", "c1", at(2.0)).unwrap();
+    // The yes is under way until after the start.
+    let closed = l[0].inv.tick(at(11.0));
+    deliver(&mut l, 0, closed, at(11.0));
+    assert_eq!(
+        l[0].ended("i"),
+        Some((false, Some("nobody_answered".into())))
+    );
+    deliver(&mut l, 1, joined, at(12.5));
+    let late = Out::Late {
+        code: "c1".into(),
+        from: "b".into(),
+    };
+    assert!(l[0].out.contains(&late));
+    assert_eq!(l[1].ended("j"), Some((false, Some("a stopped".into()))));
+    assert!(l.iter().all(|x| x.plan().is_none()));
+}
+
+#[test]
+fn a_late_yes_leaves_the_plan_of_those_in_time() {
+    let mut l = [lamp("a"), lamp("b"), lamp("c")];
+    invite(&mut l, 0, "i", "c1", "");
+    join(&mut l, 1, "j", "c1");
+    l[0].inv.tick(at(11.0));
+    let out = l[0]
+        .inv
+        .hear("c", true, Some(0.01), &late_yes("c1"), at(12.5), &V1);
+    assert!(matches!(&out[..], [Out::Send { to, .. }, Out::Late { .. }] if to == "c"));
+    // Said again by one already counted, and to a code never made here.
+    for (who, code) in [("b", "c1"), ("c", "c9")] {
+        let out = l[0]
+            .inv
+            .hear(who, true, Some(0.01), &late_yes(code), at(12.5), &V1);
+        assert!(out.is_empty(), "{who} {code}");
+    }
+    let over = l[0].inv.played("c1", true, "");
+    assert!(matches!(&over[..], [Out::Plan(p)] if p.of == 2 && p.state == State::Over));
+}
