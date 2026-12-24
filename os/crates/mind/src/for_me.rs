@@ -16,9 +16,10 @@ pub const QUESTION: &str = include_str!("for_me.md");
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Who {
     Lamp,
-    /// A voice told apart from the others, by a passing id: never shown, only told as "voice A".
+    /// Somebody told apart from the others by a passing id, such as the face the eyes saw saying it
+    /// (`hearing/line`'s `face`): never told, only as "voice A".
     Voice(String),
-    /// A voice nobody could tell apart.
+    /// Nobody was seen saying it.
     Somebody,
 }
 
