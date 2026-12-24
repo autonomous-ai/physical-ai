@@ -224,14 +224,25 @@ impl Active {
     }
 }
 
-/// Whether `source`'s move was asked before the person's stop at `stopped_at_us`: it was on its way
-/// as the stop came, so it isn't played after it. One that doesn't say when it was asked is as it was.
-pub fn asked_before(source: Source, stopped_at_us: Option<u64>) -> bool {
-    source
-        .claim
-        .and_then(|tag| tag.asked_at_us)
-        .zip(stopped_at_us)
-        .is_some_and(|(asked, stopped)| asked < stopped)
+/// Whether `source`'s move was on its way as the person's `stop` came, so it isn't played after it.
+/// By when the person asked for it, if it says so (contract 0.122); else by when its ask was made
+/// (`body/move`'s `asked_at_us`), against when the gate took the stop: a move of the lamp's own, made
+/// between the words and the stop found in them, goes too. One that says neither is as it was.
+pub fn asked_before(source: Source, stop: Option<crate::stop_in::When>) -> bool {
+    let Some(stop) = stop else { return false };
+    match (source.said_us, source.claim.and_then(|tag| tag.asked_at_us)) {
+        (Some(said), _) => said < stop.said_us,
+        (None, Some(asked)) => asked < stop.at_us,
+        (None, None) => false,
+    }
+}
+
+/// Whether a person's stop asked at `stopped_us` ends a move of this priority and source: any but
+/// safety's, and one a person asked for no earlier than it (contract 0.122). One that doesn't say
+/// when a person asked for it ends.
+pub fn ended_by_stop(priority: Priority, source: Option<Source>, stopped_us: u64) -> bool {
+    let said = source.and_then(|source| source.said_us);
+    priority != Priority::Safety && said.is_none_or(|said| said < stopped_us)
 }
 
 type Owner = (Priority, Option<Source>);
@@ -328,6 +339,7 @@ fn admitted(
     if crate::idle::is_move(clip) || clip.name == clips::CALLED.name {
         return Err(REFUSED);
     }
+    source.said_us = ask.said_us;
     source.claim = Some(MoveTag {
         ticket,
         until_us: c.until_us,
@@ -1429,6 +1441,7 @@ mod person_tests {
             r#move: "nod".into(),
             drawn: None,
             asked_at_us: None,
+            said_us: None,
             instead: None,
             level: None,
         };

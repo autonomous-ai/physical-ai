@@ -55,7 +55,7 @@ It changes the lamp's settings when asked: volume, light and timers. It takes on
 - **On a lamp:** `os/deploy/product/pai-actions.service`
 - **Tests:** beside the code and in `os/crates/actions/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-actions`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `seam-asked-stop`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

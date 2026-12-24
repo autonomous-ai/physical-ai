@@ -4,9 +4,9 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
-    MoodState, PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
-    WorldEventKind, WorldState,
+    ActRequest, CallVerdict, Called, CalledWhy, GateAskStopRequest, HearingLine, LineBy,
+    LineSource, MemoryForgot, MemoryForgotOne, MemoryPages, MoodState, PageCounts, SaidLine,
+    StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -826,4 +826,260 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
     stop.store(true, Ordering::Relaxed);
     saying.join().unwrap();
     serving.join().unwrap();
+}
+
+/// A person's stop in a line nobody settled as called (contract 0.122): the running program asks
+/// `pai-gate` once, with the line and when it was asked, and sends the step's other act only once
+/// the gate has answered.
+#[test]
+fn a_stop_in_a_line_is_asked_of_the_gate_before_the_steps_other_acts() {
+    use pai_bus::service::{Caller, Server};
+    let root = root("tst");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let stop = RECORD
+        .replace("listening: nothing", "listening: for me: he wants quiet")
+        .replace("- body:", "- stop: the dance\n- body:");
+    let script = serde_json::json!({"turns": [
+        {"first_ms": 10, "every_ms": 1, "say": RECORD},
+        {"again": true, "first_ms": 10, "every_ms": 1, "say": stop},
+    ]});
+    let script = pai_model_standin::Script::parse(&script.to_string()).unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let (key, settings) = (files.path().join("key"), files.path().join("second.json"));
+    private(&key, standin.token());
+    private(
+        &settings,
+        &serde_json::json!({"llm_base_url": standin.base_url(), "llm_model": "the-voices-own",
+            "llm_credential_file": key})
+        .to_string(),
+    );
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut acts = bus
+        .subscribe_typed(ActRequest::TOPIC, "test", ActRequest::TYPE)
+        .unwrap();
+    // The gate, as the kernel would name the stream (off a lamp, a test names it).
+    let mut gate = Server::bind_private_for_test(
+        &bus,
+        GateAskStopRequest::SERVICE,
+        GateAskStopRequest::STEM,
+        "gate",
+        GateAskStopRequest::CALLERS,
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-thought.service".into()),
+        },
+    )
+    .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let picture = serde_json::json!({
+        "people_in_view": 1, "muted": false, "quiet_hours": false, "privacy": "open"
+    });
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut said_line = None;
+    let by = Instant::now() + Duration::from_secs(20);
+    let (ask, answered_us) = loop {
+        if Instant::now() >= by {
+            let _ = program.0.kill();
+            panic!("no stop asked in 20 s: {}", program.stderr());
+        }
+        world.publish_json(monotonic_us(), &picture).unwrap();
+        // The line, once it thinks: so it is told in a step, not before the first.
+        if said_line.is_none() && steps.recv(Duration::ZERO).unwrap().is_some() {
+            let start_us = monotonic_us() - 1_000_000;
+            let line = HearingLine {
+                line: "line-7".into(),
+                r#final: true,
+                called: Called {
+                    open: false,
+                    why: None,
+                },
+                who: None,
+                start_us,
+                words: Some("that's enough".into()),
+                sound: None,
+                opened: None,
+                care: false,
+            };
+            lines.publish_json(monotonic_us(), &line).unwrap();
+            said_line = Some(start_us);
+        }
+        if let Some(request) = gate.recv(Duration::from_millis(50)).unwrap() {
+            let ask: GateAskStopRequest = serde_json::from_value(request.body.clone()).unwrap();
+            // A gate that takes its time: the step's other acts wait for it.
+            thread::sleep(Duration::from_millis(100));
+            let answered_us = monotonic_us();
+            gate.reply(request, Ok(serde_json::json!({"said": true})))
+                .unwrap();
+            break (ask, answered_us);
+        }
+    };
+    assert_eq!(ask.check(), Ok(()));
+    assert_eq!(ask.line, "line-7");
+    // Nobody said when it ended here, so it is as old as its start.
+    assert_eq!(Some(ask.said_us), said_line);
+    // The step that asked for the stop sends its glance once the gate has answered, so the stop
+    // doesn't end it, and never the stop itself.
+    let stopping = loop {
+        let step = next_step(&mut steps, &mut program);
+        let stops = |act: &pai_msgs::StepAction| act.kind == pai_msgs::ActionKind::Stop;
+        if step.actions.iter().any(stops) {
+            break step.id;
+        }
+    };
+    let glance = loop {
+        let message = acts.recv(Duration::from_secs(5)).unwrap().expect("an act");
+        let act: ActRequest = message.parse().unwrap();
+        assert_ne!(act.action.kind, pai_msgs::ActionKind::Stop);
+        if act.cause.as_deref() == Some(stopping.as_str()) {
+            break act;
+        }
+    };
+    assert_eq!(glance.action.what, "glance");
+    assert!(
+        glance.at_us >= answered_us,
+        "{} < {answered_us}",
+        glance.at_us
+    );
+}
+
+/// Not a check: writes the request the running `pai-thought` sends its model for the step that is
+/// told each case of `os/tools/stop-count/cases.json` to `$STOP_ASKS`, one line of JSON each, for
+/// `count.py` to send to a real model. Each case has a program of its own.
+#[test]
+#[ignore = "writes the requests os/tools/stop-count sends"]
+fn the_requests_for_the_stop_count() {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../tools/stop-count/cases.json")).unwrap();
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(std::env::var("STOP_ASKS").expect("STOP_ASKS, the file to add to"))
+        .unwrap();
+    // A few at a time: each waits on its own program.
+    for some in cases.chunks(6) {
+        let rows = thread::scope(|scope| {
+            let running: Vec<_> = some
+                .iter()
+                .map(|case| scope.spawn(|| request_for(case)))
+                .collect();
+            let ended = running.into_iter().map(|row| row.join().unwrap());
+            ended.collect::<Vec<_>>()
+        });
+        for row in rows {
+            writeln!(out, "{row}").unwrap();
+        }
+    }
+}
+
+/// The body of the step that was told `case`'s line, settled as not called: the stream's to judge.
+fn request_for(case: &serde_json::Value) -> serde_json::Value {
+    let root = root("tsc");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let script = serde_json::json!({"turns": [
+        {"again": true, "first_ms": 300, "every_ms": 1, "say": RECORD},
+    ]});
+    let script = pai_model_standin::Script::parse(&script.to_string()).unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let (key, settings) = (files.path().join("key"), files.path().join("second.json"));
+    private(&key, standin.token());
+    let reached = serde_json::json!({"llm_base_url": standin.base_url(),
+        "llm_model": "the-voices-own", "llm_credential_file": key});
+    private(&settings, &reached.to_string());
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut verdicts = bus
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    let picture = serde_json::json!({
+        "people_in_view": 1, "muted": false, "quiet_hours": false, "privacy": "open"
+    });
+    let _program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let mut said = false;
+    let deadline = Instant::now() + Duration::from_secs(40);
+    loop {
+        assert!(Instant::now() < deadline, "no request for {case}");
+        world.publish_json(monotonic_us(), &picture).unwrap();
+        if !said && steps.recv(Duration::from_millis(20)).unwrap().is_some() {
+            said = true;
+            let now = monotonic_us();
+            let not_called = serde_json::json!({"open": false});
+            let verdict = serde_json::json!({"line": "line-7", "called": not_called,
+                "score": null, "waited_ms": 0, "at_us": now, "kind": null, "settled": true,
+                "over": case["over"], "stop_sound": case["stop_sound"], "ended_us": now});
+            let line = serde_json::json!({"line": "line-7", "final": true, "called": not_called,
+                "who": null, "start_us": now - 1_500_000, "words": case["words"]});
+            // Its verdict first, so that the step is told both.
+            verdicts.publish_json(now, &verdict).unwrap();
+            thread::sleep(Duration::from_millis(150));
+            lines.publish_json(monotonic_us(), &line).unwrap();
+        }
+        let told = standin.asked().into_iter().find(|asked| {
+            let last = asked.body["messages"].as_array().and_then(|all| all.last());
+            last.is_some_and(|last| last["content"].to_string().contains("line-7"))
+        });
+        if let Some(asked) = told {
+            return serde_json::json!({"by": "stream", "case": case, "body": asked.body});
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }

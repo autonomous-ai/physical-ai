@@ -725,16 +725,25 @@ fn a_skills_drawn_move_passed_on_by_pai_act_is_taken_under_the_same_checks() {
 fn a_move_asked_before_a_stop_is_told_from_one_asked_after_it() {
     let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
     let mut f = Fixture::new("pai-act.service");
+    // The words at 700, and the gate's stop at 1,000.
+    let stop = |at_us| crate::stop_in::When {
+        at_us,
+        said_us: 700,
+    };
     let mut late = |id: &str, more: Value, stopped: Option<u64>| {
         assert!(f.draw(id, "wave", &still, more).accepted);
         let source = f.door.borrow().take().unwrap().2;
-        crate::claims::asked_before(source, stopped)
+        crate::claims::asked_before(source, stopped.map(stop))
     };
     assert!(late("before", json!({"asked_at_us": 999}), Some(1_000)));
     assert!(!late("as", json!({"asked_at_us": 1_000}), Some(1_000)));
     assert!(!late("after", json!({"asked_at_us": 1_001}), Some(1_000)));
     assert!(!late("no-stop", json!({"asked_at_us": 999}), None));
     assert!(!late("unsaid", json!({}), Some(1_000)));
+    // A person asked for it: by when they did, not by when the ask was made (contract 0.122).
+    let said = |said_us: u64| json!({"asked_at_us": 900, "said_us": said_us});
+    assert!(late("said-before", said(699), Some(1_000)));
+    assert!(!late("said-after", said(700), Some(1_000)));
 }
 
 #[test]
@@ -2428,7 +2437,7 @@ fn a_stand_that_cannot_be_fails_and_is_not_kept_for_later() {
         assert_eq!((was.when(20), was.when(39)), (0.0, 0.0), "{went}");
     }
     let stop = |now: u64, asked| Asked {
-        stopped: now == 6,
+        stopped: (now == 6).then_some(u64::MAX),
         ..asked
     };
     let was = stood(40, &[(5, "stand", None)], resting, stop);

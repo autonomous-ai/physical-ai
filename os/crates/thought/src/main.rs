@@ -184,6 +184,28 @@ fn with_skills(opening: &str, skills: Option<&str>) -> String {
     }
 }
 
+/// How long the gate has to answer one try of [`stop_asked`]: it answers in a few ms while it runs.
+const STOP_ANSWER_WAIT: Duration = Duration::from_secs(1);
+
+/// Asks `pai-gate` for the stop a person asked for (contract 0.122), under one id, so an ask whose
+/// answer was lost is asked again and says no second stop.
+fn stop_asked(bus: &Bus, id: &str, stop: &pai_msgs::GateAskStopRequest) -> Result<(), String> {
+    stop.check().map_err(|why| why.to_string())?;
+    let body = serde_json::to_value(stop).map_err(|why| why.to_string())?;
+    let ask = || {
+        pai_bus::service::Client::new_private(
+            bus,
+            pai_msgs::GateAskStopRequest::SERVICE,
+            pai_msgs::GateAskStopRequest::STEM,
+            SOURCE,
+        )
+        .and_then(|mut client| client.call(id, &body, STOP_ANSWER_WAIT))
+        .map(drop)
+        .map_err(|why| why.to_string())
+    };
+    ask().or_else(|_| ask())
+}
+
 /// The skills on the lamp, for the opening: asked of `pai-skills` (`skills/brief` with `all`,
 /// contract 0.33) on the host's clock, until it answers or `wait` passes (one ask for none).
 /// `Ok(None)`: it answered with no skill. `Err`: it gave no answer, and the opening goes without
@@ -341,6 +363,7 @@ struct Told {
     heard: Option<stream::Heard>,
     /// Its words are of self-harm (contract 0.121).
     care: bool,
+    start_us: u64,
 }
 
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
@@ -373,6 +396,7 @@ fn line_told(message: &Message, now_us: u64) -> Option<Told> {
         told: told.to_string(),
         heard,
         care: line.care,
+        start_us: line.start_us,
     })
 }
 
@@ -756,6 +780,7 @@ fn run(args: Args) -> Result<(), String> {
                 told,
                 heard,
                 care,
+                start_us,
             } in take(&mut lines)
                 .iter()
                 .filter_map(|line| line_told(line, now))
@@ -767,6 +792,7 @@ fn run(args: Args) -> Result<(), String> {
                 fresh.heard.extend(heard);
                 fresh.lines.push(told);
                 fresh.care |= care;
+                fresh.asked_us.push((id.clone(), start_us));
                 fresh.line_ids.push(id);
             }
             for message in take(&mut verdicts) {
@@ -1058,6 +1084,25 @@ fn run(args: Args) -> Result<(), String> {
                         );
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
+                        }
+                        // A person's stop first, and its other acts once it is said, so that it
+                        // ends none of them.
+                        let mut now = now;
+                        if let Some(stop) = stream.stop_asked(&step) {
+                            let (on, id) = (asks.clone(), format!("{}-stop", step.id));
+                            let asked =
+                                tokio::task::spawn_blocking(move || stop_asked(&on, &id, &stop));
+                            match asked.await.map_err(|why| why.to_string()).and_then(|a| a) {
+                                Ok(()) => eprintln!("pai-thought: step {}: stop asked", step.id),
+                                Err(why) => {
+                                    eprintln!(
+                                        "pai-thought: step {}: stop not said: {why}",
+                                        step.id
+                                    );
+                                    stream.stop_unanswered(&step, now);
+                                }
+                            }
+                            now = pai_mind::clock::now_us();
                         }
                         // After the record, in its order: a rest asks nothing.
                         for act in stream::act_requests(&step, now) {

@@ -2848,3 +2848,40 @@ fn only_a_move_or_a_light_goes_with_a_phrase() {
     assert!(plain.check().is_ok());
     assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
 }
+
+/// Contract 0.122: a stop says when it was asked, never later than the gate took it, and one kept
+/// from a gate before it is read by when it was taken. Only a settled verdict says what a line was
+/// over.
+#[test]
+fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
+    declared(
+        "gate/ask_stop/request",
+        pai_msgs::GateAskStopRequest::declaration(),
+    );
+    declared(
+        "gate/ask_stop/reply",
+        pai_msgs::GateAskStopReply::declaration(),
+    );
+    let stop = |said: serde_json::Value| -> GateStop {
+        let mut stop = json!({"id": "line-1", "by": "said", "at_us": 9});
+        if !said.is_null() {
+            stop["said_us"] = said;
+        }
+        serde_json::from_value(stop).unwrap()
+    };
+    assert_eq!(
+        (stop(json!(null)).check(), stop(json!(null)).said()),
+        (Ok(()), 9)
+    );
+    assert_eq!((stop(json!(4)).check(), stop(json!(4)).said()), (Ok(()), 4));
+    assert!(stop(json!(10)).check().is_err() && stop(json!(0)).check().is_err());
+    let verdict = |settled: bool, over: serde_json::Value| -> CallVerdict {
+        serde_json::from_value(json!({"line": "line-1", "called": {"open": false},
+            "waited_ms": 1, "at_us": 9, "settled": settled, "over": over}))
+        .unwrap()
+    };
+    assert_eq!(verdict(true, json!(["words", "move"])).check(), Ok(()));
+    assert_eq!(verdict(false, json!([])).check(), Ok(()));
+    assert!(verdict(false, json!(["move"])).check().is_err());
+    assert!(verdict(true, json!(["move", "move"])).check().is_err());
+}

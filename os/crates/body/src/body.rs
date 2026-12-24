@@ -1204,7 +1204,9 @@ pub struct Asked {
     /// asks too, and one still waiting goes, said [`STOP_DROPPED`]. Only
     /// safety's play on. The head eases back to its pose, where the lamp
     /// stays alive: it breathes, and its eyes still follow.
-    pub stopped: bool,
+    /// One asked after it plays on (contract 0.122,
+    /// `crate::claims::ended_by_stop`). When the person asked it.
+    pub stopped: Option<u64>,
     /// The gate holds the motors for now (`gate/hold`'s `move` or `all`,
     /// `crate::gate_hold_in`): the lamp heard what may be a stop, and is
     /// still until the words say. A move of its own ([`its_own`]) that
@@ -1292,7 +1294,7 @@ impl Asked {
         someone: None,
         quiet: false,
         heard: false,
-        stopped: false,
+        stopped: None,
         held_still: false,
         program: false,
     };
@@ -1334,7 +1336,7 @@ impl Asked {
         someone: None,
         quiet: false,
         heard: false,
-        stopped: false,
+        stopped: None,
         held_still: false,
         program: false,
     };
@@ -6192,7 +6194,7 @@ pub(crate) fn run_looking(
         someone: None,
         quiet: false,
         heard: false,
-        stopped: false,
+        stopped: None,
         held_still: false,
         program: false,
     };
@@ -8869,7 +8871,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A person's stop (`gate/stop`): everything but safety's ends. Looked
         // at before a hand: a hand leaves the conversation's and a person's
         // to play on, and a stop said while the head is held must not be lost.
-        let stopped = asked_now.stopped;
+        let stops = |(priority, source): (Priority, Option<Source>)| {
+            asked_now
+                .stopped
+                .is_some_and(|said| crate::claims::ended_by_stop(priority, source, said))
+        };
+        let stopped =
+            playing.is_some() && stops(playing_by) || pending.is_some() && stops(pending_by);
         let ends = if stopped {
             Some(STOPPED)
         } else if in_hand_now {
@@ -8962,9 +8970,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // One this does not end stays paused if it is: its clock would
             // otherwise jump over the time it stood still.
             if let Some((old, _)) = playing.filter(|(old, _)| {
-                unprompted(old, playing_by.0)
-                    || (why == QUIET_HELD && stilled(old))
-                    || (why == STOPPED && playing_by.0 != Priority::Safety)
+                if stopped {
+                    stops(playing_by)
+                } else {
+                    unprompted(old, playing_by.0) || (why == QUIET_HELD && stilled(old))
+                }
             }) {
                 paused = None;
                 resumed = None;
@@ -8982,7 +8992,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // One still waiting goes too, so it never begins after the ease
             // out only to end a step later under the same hand.
             if let Some((old, _)) = pending.filter(|(old, _)| {
-                unprompted(old, pending_by.0) || (stopped && pending_by.0 != Priority::Safety)
+                if stopped {
+                    stops(pending_by)
+                } else {
+                    unprompted(old, pending_by.0)
+                }
             }) {
                 let why = if stopped && !in_hand_now {
                     STOP_DROPPED
@@ -9049,7 +9063,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if let Some((clip, source)) = turning {
             let over = if slumped || leaving.is_some() {
                 Some(crate::moves::CANT_STAND)
-            } else if asked_now.stopped {
+            } else if stops((Priority::Skill, source)) {
                 Some(STOPPED)
             } else if deadlines.expired(source) {
                 Some("ended: claim expired")
@@ -9842,8 +9856,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     },
                     None,
                 ))
-            } else if asked_now.stopped && asked_by != Priority::Safety {
-                // Asked in the very step a person said stop.
+            } else if stops((asked_by, asked_source)) {
+                // On its way as the person said stop.
                 Some((STOP_DROPPED, None))
             } else if asked_now.held_still && its_own(asked_by, asked_now.program) {
                 Some((HELD_STILL, None))
