@@ -1230,6 +1230,13 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     let list = json!({"op":"learned","from":from,"list":["Plans a recheck party."]});
     let late = remember.call("l1", &list, WAIT).unwrap_err();
     assert!(late.to_string().contains("forgotten"), "{late}");
+    // One thing asked over the socket, as the voice does, is told the same way; a refused one isn't.
+    let theirs = |person| json!({"op":"exchanges_forget","person":person,"about":[["recheck"]]});
+    assert_ne!(socket(&path, theirs(Value::Null))["ok"], true);
+    assert_eq!(socket(&path, theirs(json!(PERSON)))["ok"], true);
+    assert!(one.recv(WAIT).unwrap().is_some());
+    assert!(one.recv(Duration::from_millis(200)).unwrap().is_none());
+    assert!(all.recv(Duration::ZERO).unwrap().is_none());
     stop.stop();
     worker.join().unwrap();
 }

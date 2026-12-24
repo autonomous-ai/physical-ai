@@ -3344,6 +3344,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         sent_chars: 0,
         marks_out: None,
         forgot: false,
+        telling: crate::record::Telling::default(),
     };
     let ended = mind
         .answer(0, "d-1", &line("l-41", "dance"), &mut answer)

@@ -136,6 +136,12 @@ pub(crate) fn forgets(op: &str) -> bool {
     op.starts_with("forget") || op.ends_with("_forget")
 }
 
+/// [`forgets`], of a whole request line.
+fn asks_to_forget(line: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(line)
+        .is_ok_and(|request| request["op"].as_str().is_some_and(forgets))
+}
+
 /// Ends a running server from another thread.
 #[derive(Clone)]
 pub struct Stopper {
@@ -531,6 +537,7 @@ impl Server {
                 .as_ref()
                 .filter(|_| narrow)
                 .map(|calls| (calls, pai_ipc::monotonic_us()));
+            let forgets = matches!(&request, Line::Whole(line) if asks_to_forget(line));
             let answer = match request {
                 // The narrow socket's line is checked and re-encoded before
                 // the store sees it; a refusal never reaches the store.
@@ -558,7 +565,15 @@ impl Server {
             }
             // Done either way, so told either way: after the answer, so the
             // asker never waits for the bus.
+            let one = forgets
+                && forgot.is_none()
+                && serde_json::from_slice::<serde_json::Value>(&line)
+                    .is_ok_and(|answer| answer["ok"] == true);
             self.tell(forgot, log);
+            // As over the bus (`memory/forget`): what a part holds of its own goes too.
+            if one {
+                self.tell_one(log);
+            }
             // The sockets also carry selective erases and corrections. Drop
             // cached reads across a socket transaction, never write receipts.
             self.clear_recalls();
@@ -623,8 +638,7 @@ impl Server {
         clock: &mut dyn FnMut() -> u64,
         health: Option<&crate::health::State>,
     ) -> protocol::Answer {
-        let forgets = serde_json::from_slice::<serde_json::Value>(line)
-            .is_ok_and(|request| request["op"].as_str().is_some_and(forgets));
+        let forgets = asks_to_forget(line);
         // Recall ahead (`crate::ahead`): a forget may remove what was
         // recalled, so what was kept goes.
         if forgets
@@ -818,7 +832,7 @@ mod tests {
     #[test]
     fn each_forget_empties_the_days_record() {
         use crate::day_record::{DIR, DayRecord};
-        let root = PathBuf::from(format!("/tmp/lmf{}", std::process::id()));
+        let root = PathBuf::from(format!("/tmp/lmw{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir(&root).unwrap();
         let dir = root.join("store");
