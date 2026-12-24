@@ -6,17 +6,22 @@
 //! poolings, three of which halve time. So it gives one embedding every
 //! eight frames, of the 76 frames up to it, and the eight grids of
 //! `--step-ms 10`, a frame apart, are its eight phases: their windows
-//! overlap by 68 to 75 frames of 76, and every layer's row for a frame is
-//! the same whichever window it is part of. [`Shared`] works out each
-//! layer's row once a frame, and each grid reads the embedding of the
-//! frames up to its own step's last: the same sums as the model's for that
-//! window, at about a twenty-sixth of the eight grids' work.
+//! overlap by 68 to 75 frames of 76, and a layer's row is the same in
+//! every window whose frames under it are. So each grid has a [`Net`], the
+//! model streamed: a frame in, and only the rows that are new worked out.
+//! And all of them have one [`Shared`], which keeps each row with the very
+//! rows it was worked out from: a grid that comes with the same ones takes
+//! that row, and one that comes with others works out its own.
+//!
+//! The grids' frames do differ at times: the first model scales a step's
+//! frames by that step's loudest (its floor is 80 dB under it), so a frame
+//! of quiet beside loud sound isn't the same in every grid. Then only the
+//! rows over such a frame are worked out again, not the whole window.
 //!
 //! The layers are read from the model file itself (its weights, its
 //! activation and its poolings), and checked against the model run whole
 //! on a test of frames before they are used ([`Layers::check`]): a file
 //! of another shape is not streamed.
-use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use tract_onnx::prelude::*;
@@ -25,21 +30,24 @@ use tract_onnx::tract_core::ops::cnn::{Conv, KernelFormat, MaxPool, PaddingSpec}
 use tract_onnx::tract_core::ops::element_wise::ElementWiseOp;
 use tract_onnx::tract_core::ops::nn::LeakyRelu;
 
-/// Embeddings kept, of the newest frames: a grid takes its own as soon as
-/// its frames are whole, so a few steps' worth is plenty.
-const OUTPUTS_KEPT: usize = 256;
+/// Embeddings a grid keeps: it takes each as soon as its frames are whole,
+/// so a few are plenty.
+const OUTPUTS_KEPT: usize = 64;
+
+/// Frames whose rows are kept for the other grids, which come with the
+/// same frame within two steps of eight.
+const FRAMES_KEPT: usize = 32;
 
 /// Bins of a convolution's row worked out together ([`Layer::row`]).
 const BLOCK: usize = 4;
-
-/// Frames kept to check a grid's window against ([`Shared::embedding`]):
-/// a window, and as many steps more as a grid may keep embeddings for.
-const FRAMES_KEPT: usize = 256;
 
 /// The most a streamed embedding may differ from the model's own at the
 /// check, against the largest number either gives: float sums in another
 /// order differ in their last places only.
 const CHECK_TOLERANCE: f32 = 1e-4;
+
+/// A layer's row for a frame, `[bin][channel]`, shared by the grids.
+type Row = Arc<[f32]>;
 
 #[derive(Debug, Clone)]
 enum Kind {
@@ -70,19 +78,19 @@ struct Layer {
 }
 
 impl Layer {
-    /// Rows of its input it needs for one of its own.
-    fn rows(&self) -> usize {
+    /// Rows of its input it takes for one of its own, each [`Layer::lag`]
+    /// frames after the one before.
+    fn takes(&self) -> usize {
         match &self.kind {
-            Kind::Conv { kt, .. } => (kt - 1) * self.lag + 1,
-            Kind::Pool { time: true } => self.lag + 1,
+            Kind::Conv { kt, .. } => *kt,
+            Kind::Pool { time: true } => 2,
             Kind::Pool { time: false } => 1,
         }
     }
 
-    /// Its row for the newest of `history` (oldest first, [`Layer::rows`] long).
-    fn row(&self, history: &VecDeque<Vec<f32>>, out: &mut Vec<f32>) {
-        let newest = history.len() - 1;
-        out.clear();
+    /// Its row from the [`Layer::takes`] rows in `taken`, oldest first.
+    fn row(&self, taken: &[Row]) -> Row {
+        let mut out: Vec<f32> = Vec::new();
         match &self.kind {
             Kind::Conv {
                 kt,
@@ -109,7 +117,7 @@ impl Layer {
                         *slot = o;
                     }
                     for dt in 0..*kt {
-                        let row = &history[newest - (kt - 1 - dt) * self.lag];
+                        let row = &taken[dt];
                         for df in 0..*kf {
                             let w = &weights[(dt * kf + df) * cin * cout..][..cin * cout];
                             let bin = |j: usize| {
@@ -159,16 +167,11 @@ impl Layer {
                     }
                 }
             }
-            Kind::Pool { time } => {
+            Kind::Pool { .. } => {
                 let c = self.channels_in;
-                let rows: Vec<&Vec<f32>> = if *time {
-                    vec![&history[newest - self.lag], &history[newest]]
-                } else {
-                    vec![&history[newest]]
-                };
                 out.resize(self.bins_out * c, f32::NEG_INFINITY);
                 for (fo, o) in out.chunks_exact_mut(c).enumerate() {
-                    for row in &rows {
+                    for row in taken {
                         for fi in [2 * fo, 2 * fo + 1] {
                             for (ov, v) in o.iter_mut().zip(&row[fi * c..(fi + 1) * c]) {
                                 *ov = ov.max(*v);
@@ -178,6 +181,7 @@ impl Layer {
                 }
             }
         }
+        out.into()
     }
 }
 
@@ -186,8 +190,10 @@ impl Layer {
 pub struct Layers {
     layers: Vec<Layer>,
     bins: usize,
-    /// Frames of one window, and numbers in an embedding.
+    /// Frames of one window, frames between two, and numbers in an
+    /// embedding.
     pub frames: usize,
+    pub step: usize,
     pub embedding: usize,
 }
 
@@ -380,7 +386,11 @@ impl Layers {
         if act_seen == 1 {
             return Err("a leaky ReLU without its floor".into());
         }
-        let window = layers.iter().map(|layer| layer.rows() - 1).sum::<usize>() + 1;
+        let window = layers
+            .iter()
+            .map(|layer| (layer.takes() - 1) * layer.lag)
+            .sum::<usize>()
+            + 1;
         if bins_now != 1 || window != frames || layers.is_empty() {
             return Err(format!(
                 "the layers take {window} frames to {bins_now} bins, not {frames} to one"
@@ -390,6 +400,7 @@ impl Layers {
             layers,
             bins,
             frames,
+            step: lag,
             embedding: channels,
         })
     }
@@ -410,9 +421,13 @@ impl Layers {
                     .collect()
             })
             .collect();
+        // A grid for each window's place, as `--step-ms 10` has them.
         let mut shared = Shared::new(self.clone());
+        let mut nets: Vec<Net> = (0..count).map(Net::new).collect();
         for (t, frame) in frames.iter().enumerate() {
-            shared.frame(t, frame);
+            for net in nets.iter_mut().filter(|net| t >= net.first) {
+                shared.frame(net, frame);
+            }
         }
         let (mut most, mut scale) = (0f32, 0f32);
         for last in self.frames - 1..frames.len() {
@@ -428,9 +443,8 @@ impl Layers {
                 .iter()
                 .copied()
                 .collect();
-            let window = &frames[last + 1 - self.frames..=last];
-            let streamed = shared
-                .embedding(last + 1 - self.frames, window.iter().map(Vec::as_slice))
+            let streamed = nets[last + 1 - self.frames]
+                .embedding(0)
                 .ok_or("the embedding's check: no streamed embedding")?;
             if streamed.len() != whole.len() {
                 return Err("the embedding's check: another length".into());
@@ -450,147 +464,158 @@ impl Layers {
     }
 }
 
-/// The layers' rows of the newest frames: one row a frame for each, and
-/// the embeddings of the newest frames.
+/// One grid's own run of the model: the rows each layer takes next, and the
+/// newest embeddings. A layer's rows are only those this grid's windows
+/// have: every frame's before the first pooling in time, every second after
+/// it, and so on.
+#[derive(Clone, Debug)]
+pub struct Net {
+    /// The number of its first frame among the first grid's.
+    first: usize,
+    /// Frames it has had.
+    had: usize,
+    /// Each layer's newest input rows, the newest last, under
+    /// [`Layer::takes`] of them.
+    taken: Vec<Vec<Row>>,
+    /// Its embeddings by their number, from 0.
+    outputs: VecDeque<(usize, Row)>,
+}
+
+impl Net {
+    pub fn new(first: usize) -> Self {
+        Self {
+            first,
+            had: 0,
+            taken: Vec::new(),
+            outputs: VecDeque::new(),
+        }
+    }
+
+    /// Embedding `number` of this grid, once its frames have come.
+    pub fn embedding(&self, number: usize) -> Option<&[f32]> {
+        self.outputs
+            .iter()
+            .rev()
+            .find(|(at, _)| *at == number)
+            .map(|(_, row)| &**row)
+    }
+}
+
+/// A row, and the rows it was worked out from. Those are held as long as
+/// it is, so another row never has the place of one of them in memory.
+#[derive(Clone, Debug)]
+struct Made {
+    from: Vec<Row>,
+    row: Row,
+}
+
+/// The newest frames and every layer's rows for them, for the other grids.
 #[derive(Clone)]
 pub struct Shared {
     layers: Arc<Layers>,
-    /// Each layer's input rows, the newest last, as many as it takes.
-    history: Vec<VecDeque<Vec<f32>>>,
-    /// The next frame to be worked out, and frames come early (another
-    /// grid's, ahead of the ones before them), by their number from it.
-    next: usize,
-    early: VecDeque<Option<Vec<f32>>>,
-    /// Embeddings by the number of their window's last frame.
-    outputs: VecDeque<(usize, Vec<f32>)>,
-    /// The frames worked out, the newest last: [`FRAMES_KEPT`] of them.
-    inputs: VecDeque<Vec<f32>>,
-    /// Embeddings given, and asked for with other frames (counted for the
-    /// minute line and `check`).
-    given: Cell<u64>,
-    differed: Cell<u64>,
+    /// By the frame's number modulo [`FRAMES_KEPT`]: that number, the frame
+    /// as each grid gave it, and each layer's rows.
+    kept: Vec<(usize, Vec<Row>, Vec<Vec<Made>>)>,
+    worked: u64,
+    reused: u64,
 }
 
 impl Shared {
     pub fn new(layers: Arc<Layers>) -> Self {
-        let history = layers
-            .layers
-            .iter()
-            .map(|layer| VecDeque::with_capacity(layer.rows() + 1))
-            .collect();
+        let none = (
+            usize::MAX,
+            Vec::new(),
+            vec![Vec::new(); layers.layers.len()],
+        );
         Self {
             layers,
-            history,
-            next: 0,
-            early: VecDeque::new(),
-            outputs: VecDeque::with_capacity(OUTPUTS_KEPT),
-            inputs: VecDeque::with_capacity(FRAMES_KEPT),
-            given: Cell::new(0),
-            differed: Cell::new(0),
+            kept: vec![none; FRAMES_KEPT],
+            worked: 0,
+            reused: 0,
         }
     }
 
     /// Start again, as if no frame had come; the counts go on.
     pub fn forget(&mut self) {
-        let (given, differed) = (self.given.get(), self.differed.get());
+        let (worked, reused) = (self.worked, self.reused);
         *self = Self::new(self.layers.clone());
-        self.given.set(given);
-        self.differed.set(differed);
+        self.keep_counts((worked, reused));
     }
 
-    /// Embeddings given since the start, and those asked for with frames
-    /// other than the ones worked out ([`Shared::embedding`]).
+    /// Rows worked out since the program started, and rows a grid took
+    /// that another had worked out.
     pub fn counts(&self) -> (u64, u64) {
-        (self.given.get(), self.differed.get())
+        (self.worked, self.reused)
     }
 
-    /// Frame number `at` (from 0 at the last start): worked out at once
-    /// when it is the next, kept until those before it come when it is
-    /// early, and passed over when it came already (from another grid,
-    /// the same numbers).
-    pub fn frame(&mut self, at: usize, frame: &[f32]) {
-        if at < self.next {
-            return;
-        }
-        let ahead = at - self.next;
-        if self.early.len() <= ahead {
-            self.early.resize(ahead + 1, None);
-        }
-        if self.early[ahead].is_none() {
-            self.early[ahead] = Some(frame.to_vec());
-        }
-        while let Some(Some(_)) = self.early.front() {
-            let Some(Some(frame)) = self.early.pop_front() else {
-                break;
-            };
-            self.work_out(frame);
-        }
+    /// The counts of before, for a copy put back in its place.
+    pub fn keep_counts(&mut self, (worked, reused): (u64, u64)) {
+        (self.worked, self.reused) = (worked, reused);
     }
 
-    fn work_out(&mut self, frame: Vec<f32>) {
-        let at = self.next;
-        self.next += 1;
-        if self.inputs.len() == FRAMES_KEPT {
-            self.inputs.pop_front();
+    /// The next frame of `net`'s grid: every row that is new with it.
+    pub fn frame(&mut self, net: &mut Net, frame: &[f32]) {
+        let layers = self.layers.clone();
+        net.taken.resize(layers.layers.len(), Vec::new());
+        let (at, own) = (net.first + net.had, net.had);
+        net.had += 1;
+        let (kept_at, frames, made) = &mut self.kept[at % FRAMES_KEPT];
+        if *kept_at != at {
+            *kept_at = at;
+            frames.clear();
+            made.iter_mut().for_each(Vec::clear);
         }
-        self.inputs.push_back(frame.clone());
-        let mut row = frame;
-        for (layer, history) in self.layers.layers.iter().zip(self.history.iter_mut()) {
-            history.push_back(row);
-            if history.len() > layer.rows() {
-                history.pop_front();
+        let mut row: Row = match frames.iter().find(|kept| kept[..] == *frame) {
+            Some(kept) => kept.clone(),
+            None => {
+                frames.push(frame.into());
+                frames[frames.len() - 1].clone()
             }
-            if history.len() < layer.rows() {
+        };
+        // Its windows end on this frame's place in the last layer's step.
+        let last = layers.frames - 1;
+        for (number, layer) in layers.layers.iter().enumerate() {
+            let taken = &mut net.taken[number];
+            taken.push(row);
+            // Frames between two rows of its own: the next layer's lag.
+            let step = layers
+                .layers
+                .get(number + 1)
+                .map_or(layers.step, |next| next.lag);
+            if taken.len() < layer.takes() {
                 return;
             }
-            let mut out = Vec::new();
-            layer.row(history, &mut out);
-            row = out;
+            if own % step != last % step {
+                taken.remove(0);
+                return;
+            }
+            let same = |made: &&Made| {
+                made.from
+                    .iter()
+                    .zip(&*taken)
+                    .all(|(a, b)| Arc::ptr_eq(a, b))
+            };
+            row = match made[number].iter().find(same) {
+                Some(made) => {
+                    self.reused += 1;
+                    made.row.clone()
+                }
+                None => {
+                    self.worked += 1;
+                    let row = layer.row(taken);
+                    made[number].push(Made {
+                        from: taken.clone(),
+                        row: row.clone(),
+                    });
+                    row
+                }
+            };
+            taken.remove(0);
         }
-        if self.outputs.len() == OUTPUTS_KEPT {
-            self.outputs.pop_front();
+        if net.outputs.len() == OUTPUTS_KEPT {
+            net.outputs.pop_front();
         }
-        self.outputs.push_back((at, row));
-    }
-
-    /// The embedding of the window of `frames` from number `first`, once
-    /// they have come, and only when they are the very frames it was
-    /// worked out from: the first model scales each step's frames by that
-    /// step's loudest (its floor is 80 dB under it), so a frame of quiet
-    /// beside loud sound is not the same in every grid, and a grid whose
-    /// frames are not the ones worked out takes the whole model's instead.
-    pub fn embedding<'a>(
-        &self,
-        first: usize,
-        frames: impl ExactSizeIterator<Item = &'a [f32]>,
-    ) -> Option<&[f32]> {
-        let count = frames.len();
-        let last = (first + count).checked_sub(1)?;
-        let embedding = self.output(last)?;
-        let oldest = self.next.checked_sub(self.inputs.len())?;
-        let from = first.checked_sub(oldest)?;
-        if count != self.layers.frames || from + count > self.inputs.len() {
-            return None;
-        }
-        let same = frames
-            .zip(self.inputs.range(from..from + count))
-            .all(|(theirs, ours)| theirs == ours.as_slice());
-        if same {
-            self.given.set(self.given.get() + 1);
-            Some(embedding)
-        } else {
-            self.differed.set(self.differed.get() + 1);
-            None
-        }
-    }
-
-    /// The embedding of the window whose last frame is number `last`.
-    fn output(&self, last: usize) -> Option<&[f32]> {
-        let newest = self.outputs.back()?.0;
-        let back = newest.checked_sub(last)?;
-        let index = self.outputs.len().checked_sub(back + 1)?;
-        let (at, embedding) = &self.outputs[index];
-        (*at == last).then_some(embedding.as_slice())
+        net.outputs.push_back(((own - last) / layers.step, row));
     }
 }
 
@@ -654,6 +679,7 @@ mod tests {
             ],
             bins: 4,
             frames: 12,
+            step: 2,
             embedding: 3,
         })
     }
@@ -661,149 +687,99 @@ mod tests {
     /// The model run on one window whole, as the file's model is: rows one
     /// after another, a pooling in time taking rows two by two.
     fn whole(layers: &Layers, window: &[Vec<f32>]) -> Vec<f32> {
-        let mut rows: Vec<Vec<f32>> = window.to_vec();
+        let mut rows: Vec<Row> = window.iter().map(|row| row[..].into()).collect();
         for layer in &layers.layers {
-            let mut history = VecDeque::new();
             rows = match &layer.kind {
-                Kind::Conv { kt, .. } => (0..=rows.len() - kt)
-                    .map(|t| {
-                        // A layer of lag 1 on rows next to each other.
-                        let one = Layer {
-                            lag: 1,
-                            ..layer.clone()
-                        };
-                        history.clear();
-                        history.extend(rows[t..t + kt].iter().cloned());
-                        let mut out = Vec::new();
-                        one.row(&history, &mut out);
-                        out
-                    })
-                    .collect(),
-                Kind::Pool { time: true } => (0..rows.len() / 2)
-                    .map(|t| {
-                        let one = Layer {
-                            lag: 1,
-                            ..layer.clone()
-                        };
-                        history.clear();
-                        history.extend(rows[2 * t..2 * t + 2].iter().cloned());
-                        let mut out = Vec::new();
-                        one.row(&history, &mut out);
-                        out
-                    })
-                    .collect(),
-                Kind::Pool { time: false } => rows
-                    .iter()
-                    .map(|row| {
-                        history.clear();
-                        history.push_back(row.clone());
-                        let mut out = Vec::new();
-                        layer.row(&history, &mut out);
-                        out
-                    })
-                    .collect(),
+                Kind::Conv { kt, .. } => rows.windows(*kt).map(|taken| layer.row(taken)).collect(),
+                Kind::Pool { time: true } => {
+                    rows.chunks_exact(2).map(|taken| layer.row(taken)).collect()
+                }
+                Kind::Pool { time: false } => {
+                    rows.chunks_exact(1).map(|taken| layer.row(taken)).collect()
+                }
             };
         }
         assert_eq!(rows.len(), 1);
-        rows.remove(0)
+        rows[0].to_vec()
     }
 
     fn frames(count: usize) -> Vec<Vec<f32>> {
         (0..count).map(|t| numbers(4, 100 + t as u64)).collect()
     }
 
-    /// Every window's embedding, worked out a frame at a time, is the
-    /// model's on that window whole, at every place it can fall, both
-    /// phases of the pooling in time.
-    #[test]
-    fn a_frame_at_a_time_is_the_whole_model_on_every_window() {
-        let layers = small();
-        let frames = frames(40);
-        let mut shared = Shared::new(layers.clone());
-        for (at, frame) in frames.iter().enumerate() {
-            shared.frame(at, frame);
-        }
-        for last in 11..40 {
-            let window = &frames[last - 11..=last];
-            let streamed = shared
-                .embedding(last - 11, window.iter().map(Vec::as_slice))
-                .unwrap_or_else(|| panic!("no embedding for {last}"))
-                .to_vec();
-            let made = whole(&layers, window);
-            for (a, b) in streamed.iter().zip(&made) {
-                assert!((a - b).abs() < 1e-5, "{last}: {streamed:?} {made:?}");
+    /// Two grids a frame apart, each given its frames eight at a time as
+    /// [`crate::hear`] does, the second's changed by `other`.
+    fn two_grids(frames: &[Vec<f32>], other: &[Vec<f32>]) -> (Shared, [Net; 2]) {
+        let mut shared = Shared::new(small());
+        let mut nets = [Net::new(0), Net::new(1)];
+        for step in (0..frames.len()).step_by(8) {
+            for (net, mine) in nets.iter_mut().zip([frames, other]) {
+                for frame in mine.iter().skip(net.first + step).take(8) {
+                    shared.frame(net, frame);
+                }
             }
         }
-        assert_eq!(shared.counts(), (29, 0));
+        (shared, nets)
     }
 
-    /// Frames given out of order, from grids that start later, are worked
-    /// out in order once those before them come; one that came already is
-    /// passed over.
-    #[test]
-    fn frames_out_of_order_are_worked_out_in_order() {
+    fn are_the_whole_models(net: &Net, frames: &[Vec<f32>], count: usize) {
         let layers = small();
-        let frames = frames(30);
-        let mut in_order = Shared::new(layers.clone());
-        for (at, frame) in frames.iter().enumerate() {
-            in_order.frame(at, frame);
+        for number in 0..count {
+            let from = net.first + 2 * number;
+            let made = whole(&layers, &frames[from..from + 12]);
+            let streamed = net.embedding(number).expect("an embedding");
+            assert_eq!(streamed, made, "{number} of the grid from {}", net.first);
         }
-        let mut out_of_order = Shared::new(layers);
-        // A later grid's first eight, then the first grid's, then both again.
-        for at in (3..11).chain(0..8).chain(8..30).chain(0..30) {
-            out_of_order.frame(at, &frames[at]);
-        }
-        for last in 11..30 {
-            let window = || frames[last - 11..=last].iter().map(Vec::as_slice);
-            assert_eq!(
-                in_order.embedding(last - 11, window()),
-                out_of_order.embedding(last - 11, window())
-            );
-        }
+        assert!(net.embedding(count).is_none());
     }
 
-    /// A window of frames other than those worked out, as the first model
-    /// gives a quiet frame beside a loud one in another grid, gets none:
-    /// that grid takes the whole model's. Nor does one not yet come, or
-    /// one of another length. Forgetting keeps the counts.
+    /// Each grid's embeddings are the model's on its windows whole, and of
+    /// two grids with the same frames the second works out only the rows
+    /// that are its own.
     #[test]
-    fn another_grids_frames_get_no_embedding() {
-        let layers = small();
-        let frames = frames(20);
-        let mut shared = Shared::new(layers);
-        for (at, frame) in frames.iter().enumerate() {
-            shared.frame(at, frame);
-        }
-        let mut other = frames[4..16].to_vec();
-        other[3][2] += 0.5;
-        assert!(
-            shared
-                .embedding(4, other.iter().map(Vec::as_slice))
-                .is_none()
-        );
-        assert!(
-            shared
-                .embedding(4, frames[4..16].iter().map(Vec::as_slice))
-                .is_some()
-        );
-        // Not yet come; and eleven frames, not twelve.
-        assert!(
-            shared
-                .embedding(9, frames[8..20].iter().map(Vec::as_slice))
-                .is_none()
-        );
-        assert!(
-            shared
-                .embedding(5, frames[5..16].iter().map(Vec::as_slice))
-                .is_none()
-        );
-        assert_eq!(shared.counts(), (1, 1));
+    fn each_grids_embeddings_are_the_whole_models() {
+        let frames = frames(41);
+        let (shared, [first, second]) = two_grids(&frames, &frames);
+        are_the_whole_models(&first, &frames, 15);
+        are_the_whole_models(&second, &frames, 15);
+        // Two grids of one phase each: only the rows before the pooling in
+        // time are both's, a row a frame of one layer.
+        assert_eq!(shared.counts().1, 38);
+        let (alone, both) = (two_grids(&frames, &[]).0.counts().0, shared.counts().0);
+        assert!(both < 2 * alone, "{both} rows for two, {alone} for one");
+    }
+
+    /// A frame that is another in one grid, as the first model gives quiet
+    /// beside loud sound: both grids' embeddings are still the whole
+    /// model's on their own frames, and only the rows over that frame are
+    /// worked out twice.
+    #[test]
+    fn a_grid_with_another_frame_works_out_only_the_rows_over_it() {
+        let frames = frames(41);
+        let mut other = frames.clone();
+        other[20][2] += 0.5;
+        let (same, _) = two_grids(&frames, &frames);
+        let (shared, [first, second]) = two_grids(&frames, &other);
+        are_the_whole_models(&first, &frames, 15);
+        are_the_whole_models(&second, &other, 15);
+        // The one shared layer takes three frames: three rows are over it.
+        assert_eq!(shared.counts().1, same.counts().1 - 3);
+        assert_eq!(shared.counts().0, same.counts().0 + 3);
+    }
+
+    /// After a start again nothing of before is taken, and the counts go on.
+    #[test]
+    fn nothing_of_before_a_start_is_taken() {
+        let frames = frames(24);
+        let (mut shared, _) = two_grids(&frames, &frames);
+        let before = shared.counts();
         shared.forget();
-        assert!(
-            shared
-                .embedding(4, frames[4..16].iter().map(Vec::as_slice))
-                .is_none()
-        );
-        assert_eq!(shared.counts(), (1, 1));
+        let mut net = Net::new(0);
+        for frame in &frames {
+            shared.frame(&mut net, frame);
+        }
+        assert_eq!(shared.counts().1, before.1);
+        assert!(shared.counts().0 > before.0);
+        are_the_whole_models(&net, &frames, 7);
     }
 }
