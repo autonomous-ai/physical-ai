@@ -133,7 +133,7 @@ impl Line {
 
 /// The lines said to the lamp before `line` and not answered yet, as the model is told them: who
 /// said each, beside who said `line`, and how long ago. Nothing when there is none.
-fn earlier_note(line: &Line, now_us: u64) -> String {
+fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
     if line.earlier.is_empty() {
         return String::new();
     }
@@ -142,10 +142,10 @@ fn earlier_note(line: &Line, now_us: u64) -> String {
          them. Your answer is to these too. Oldest first:",
     );
     for earlier in &line.earlier {
-        // Two ids can be one person's: the eyes give a face lost for a while a new one.
-        let who = match (&earlier.face, &line.face) {
-            (Some(theirs), Some(face)) if theirs == face => "the same person",
-            _ => "someone",
+        let who = match one_person(earlier.face.as_deref(), line.face.as_deref(), world) {
+            Some(true) => "the same person",
+            Some(false) => "another person, not the one speaking to you now",
+            None => "someone",
         };
         let ago = Duration::from_micros(now_us.saturating_sub(earlier.start_us)).as_secs();
         text.push_str(&format!(
@@ -159,6 +159,25 @@ fn earlier_note(line: &Line, now_us: u64) -> String {
         ));
     }
     text
+}
+
+/// Whether two faces' ids are one person's; none when nobody can tell. The eyes give a face they
+/// lost for a while a new id, so two ids are two people's only when the world has each under a
+/// person of its own, both in view (`people[].ids`, contract 0.139).
+fn one_person(theirs: Option<&str>, now: Option<&str>, world: Option<&Value>) -> Option<bool> {
+    let (theirs, now) = (theirs?, now?);
+    if theirs == now {
+        return Some(true);
+    }
+    let people = world?["people"].as_array()?;
+    let of = |face: &str| {
+        people.iter().position(|person| {
+            person["ids"]
+                .as_array()
+                .is_some_and(|ids| ids.iter().any(|id| id == face))
+        })
+    };
+    Some(of(theirs)? == of(now)?)
 }
 
 /// What the model is told of a line whose words are early ones (contract 0.133); nothing for any
@@ -1185,7 +1204,7 @@ impl Mind {
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
-        system.push_str(&earlier_note(line, clock::now_us()));
+        system.push_str(&earlier_note(line, world.as_ref(), clock::now_us()));
         system.push_str(early_note(line));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.

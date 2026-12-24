@@ -7999,33 +7999,41 @@ async fn a_line_with_an_earlier_one_answers_both() {
     assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));
 }
 
-/// Who said an earlier line is told by the face, never by the place in the room: the same face is
-/// the same person wherever they stand by now, another in the same place isn't, and of a face
-/// unknown nothing is said.
+/// Who said an earlier line is told by the face, never by the place in the room: one id, or two the
+/// world has under one person, is the same person wherever they stand by now; two it has under two
+/// people in view are two; and of anything else nothing is said.
 #[tokio::test]
 async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
+    let another = "ago, another person, not the one speaking to you now: ";
     for (theirs, now, told) in [
-        (
-            (Some(0), Some("f1")),
-            (Some(1), Some("f1")),
-            "ago, the same person: ",
-        ),
-        (
-            (Some(0), Some("f1")),
-            (Some(0), Some("f2")),
-            "ago, someone: ",
-        ),
-        ((Some(0), None), (Some(0), None), "ago, someone: "),
-        ((None, None), (None, None), "ago, someone: "),
+        (Some("f1"), Some("f1"), "ago, the same person: "),
+        (Some("f1"), Some("f4"), "ago, the same person: "),
+        (Some("f1"), Some("f2"), another),
+        // Out of view by now, or their id let go: it may be the same one, come back.
+        (Some("f1"), Some("f9"), "ago, someone: "),
+        (None, Some("f1"), "ago, someone: "),
+        (None, None, "ago, someone: "),
     ] {
-        let (mind, model, _) = lamp(vec![Turn::says(&["Eight degrees."])]);
+        let mut world = standing();
+        world["people"] =
+            json!([{"track": "f1", "ids": ["f1", "f4"]}, {"track": "f2", "ids": ["f2"]}]);
+        let model = Scripted::new(vec![Turn::says(&["Eight degrees."])]);
+        let senses = Given {
+            world: Some(world),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), Arc::new(senses), kept, Stage::none());
         let line = Line {
-            face: now.1.map(str::to_owned),
+            // The same place all along.
+            who: Some(0),
+            face: now.map(str::to_owned),
             earlier: vec![pai_msgs::EarlierLine {
                 line: "l-1".into(),
                 words: "what's the weather?".into(),
-                who: theirs.0,
-                face: theirs.1.map(str::to_owned),
+                who: Some(0),
+                face: theirs.map(str::to_owned),
                 called: pai_msgs::Called {
                     open: true,
                     why: Some(pai_msgs::CalledWhy::Name),
@@ -8033,10 +8041,11 @@ async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
                 start_us: clock::now_us(),
                 early: false,
             }],
-            ..said_by("l-2", "and tomorrow?", now.0)
+            ..line("l-2", "and tomorrow?")
         };
         hear(&mind, line).await;
         let asked = model.asked();
-        assert!(asked[0].system.contains(told), "{}", asked[0].system);
+        let system = &asked[0].system;
+        assert!(system.contains(told), "{theirs:?} {now:?}: {system}");
     }
 }
