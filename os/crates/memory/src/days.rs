@@ -67,6 +67,16 @@ pub const RICH_FACTS: usize = 20;
 /// most this many of their habits, adding at most [`HABITS_BYTES`] to it.
 pub const HABITS_MOST: usize = 3;
 pub const HABITS_BYTES: usize = 300;
+/// With `rich`, a known person's own note also holds, in `"learned"`, at
+/// most this many of their newest nightly facts (#10740), adding at most
+/// [`LEARNED_BYTES`]; never the room's or another scope's.
+/// ponytail: a newest-first band of 32 lines, so a fact older than the 32
+/// newer ones is left to recall; rank by more than age if that cuts asks.
+/// The miss in #10740 needed the 12th, 13th and 19th newest; a nightly line
+/// is at most 200 bytes, about 80 told, so 32 fit 4 KiB with room, and a
+/// 3.2 KB note stays under half its 16 KB cap.
+pub const LEARNED_MOST: usize = 32;
+pub const LEARNED_BYTES: usize = 4_096;
 /// A habit whose last day seen (the newest of its `days`) is more than
 /// this many days before today is no longer told (#9425): it fades from
 /// the note before its 90-day delete (`nightly::FADE_DAYS`), and is told
@@ -3025,7 +3035,8 @@ impl Days {
         let render_with = |facts: &Vec<serde_json::Value>,
                            about: &Option<String>,
                            summary: &Option<String>,
-                           habits: &[serde_json::Value]| {
+                           habits: &[serde_json::Value],
+                           learned: &[serde_json::Value]| {
             let mut note = serde_json::json!({"scope":scope,"untrusted":true,"facts":facts});
             // "about" is the note's first key: its keys are sorted.
             if let Some(about) = about {
@@ -3037,36 +3048,57 @@ impl Days {
             if !habits.is_empty() {
                 note["habits"] = serde_json::json!(habits);
             }
+            if !learned.is_empty() {
+                note["learned"] = serde_json::json!(learned);
+            }
             note.to_string()
         };
         // A summary its escaping took past the cap is left out, the
         // chapter's or talk note's before the nightly one.
-        if render_with(&facts, &about, &summary, &[]).len() > cap {
+        if render_with(&facts, &about, &summary, &[], &[]).len() > cap {
             summary = None;
         }
-        if render_with(&facts, &about, &summary, &[]).len() > cap {
+        if render_with(&facts, &about, &summary, &[], &[]).len() > cap {
             about = None;
         }
         // Habits (#9425): before the facts, each while it fits.
         let mut told: Vec<serde_json::Value> = vec![];
         if habits && pai_msgs::known::is_person_id(person.as_str()) {
-            let without = render_with(&facts, &about, &summary, &[]).len();
+            let without = render_with(&facts, &about, &summary, &[], &[]).len();
             for habit in self.note_habits(person)? {
                 if told.len() == HABITS_MOST {
                     break;
                 }
                 told.push(habit);
-                let with = render_with(&facts, &about, &summary, &told).len();
+                let with = render_with(&facts, &about, &summary, &told, &[]).len();
                 if with > cap || with - without > HABITS_BYTES {
                     told.pop();
                 }
             }
         }
-        // What the summaries and habits add, which the profile band does
-        // not count.
-        let summary_bytes = render_with(&facts, &about, &summary, &told).len()
-            - render_with(&facts, &None, &None, &[]).len();
-        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &about, &summary, &told);
+        // Their newest nightly facts (#10740): after the habits, before the
+        // kept facts, newest first until one does not fit.
+        let mut learned: Vec<serde_json::Value> = vec![];
+        if own {
+            let without = render_with(&facts, &about, &summary, &told, &[]).len();
+            for fact in self.note_learned(person)? {
+                if learned.len() == LEARNED_MOST {
+                    break;
+                }
+                learned.push(fact);
+                let with = render_with(&facts, &about, &summary, &told, &learned).len();
+                if with > cap || with - without > LEARNED_BYTES {
+                    learned.pop();
+                    break;
+                }
+            }
+        }
+        // What the summaries, habits and learned facts add, which the
+        // profile band does not count.
+        let summary_bytes = render_with(&facts, &about, &summary, &told, &learned).len()
+            - render_with(&facts, &None, &None, &[], &[]).len();
+        let render =
+            |facts: &Vec<serde_json::Value>| render_with(facts, &about, &summary, &told, &learned);
         let mut text = render(&facts);
         if text.len() > cap {
             text.clear();
@@ -3207,6 +3239,28 @@ impl Days {
             .into_iter()
             .filter(|(_, text)| {
                 !crate::nightly::private(text) && !crate::sensitive::sensitive_text(text)
+            })
+            .map(|(id, text)| serde_json::json!({"id":id,"text":text}))
+            .collect())
+    }
+
+    /// A known person's nightly facts for a `rich` note (#10740), newest
+    /// first: only their own, only ones they said with no end day
+    /// ([`crate::summaries::SAID_FACT`], [`crate::strength::Strength::of`], as `about_me`
+    /// reads them), never an app's and never a private kind
+    /// ([`crate::nightly::private`], as the habits are). Read only: not
+    /// facts of the note, not in `source_ids`, never marked used.
+    fn note_learned(&self, person: &Person) -> Result<Vec<serde_json::Value>> {
+        let rows: Vec<(u64, String)> = self
+            .db
+            .prepare(&format!("SELECT id,text FROM entries WHERE person=?1 AND active=1 AND kind='observation' AND category='fact' AND {} AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT 256", crate::summaries::SAID_FACT))?
+            .query_map([person.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, text)| {
+                crate::strength::Strength::of(text) == crate::strength::Strength::Said
+                    && !crate::nightly::private(text)
             })
             .map(|(id, text)| serde_json::json!({"id":id,"text":text}))
             .collect())

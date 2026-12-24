@@ -922,8 +922,15 @@ pub(crate) mod tests {
         assert_eq!(open(&mut s, "rich", true)["invalidated"], true);
         let fresh = open(&mut s, "fresh", true);
         assert!(quoted(&fresh).get("summary").is_none(), "{fresh}");
+        // The forgotten line's fact and the chapter go; the fact the
+        // forget left is told as learned (#10740), never as the summary.
         assert!(
-            !fresh["note"].as_str().unwrap().contains("library"),
+            !fresh["note"].as_str().unwrap().contains("pottery"),
+            "{fresh}"
+        );
+        assert_eq!(
+            quoted(&fresh)["learned"][0]["text"],
+            "Works at the city library.",
             "{fresh}"
         );
     }

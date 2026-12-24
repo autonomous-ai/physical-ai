@@ -83,6 +83,10 @@ pub const ABOUT_ME_FACT_LINES: usize = 24;
 /// `score-v2/aboutme14/sim3b.py`. Off unless
 /// [`Days::enable_about_me_threads`].
 pub const ABOUT_ME_THREADS_SWITCH: &str = "PAI_MEMORY_ABOUT_ME_THREADS";
+/// An entry that is a nightly fact the person said, with no end day: never
+/// a `plan` (it ends in 14 days), a `maybe` or one valid until a day. Read
+/// by `about_me` and a rich note's `"learned"` (`Days::note_learned`).
+pub(crate) const SAID_FACT: &str = "rid IN (SELECT rid FROM nightly_items WHERE kind='fact' AND expires IS NULL AND json_extract(detail,'$.strength')='said')";
 /// A summary's input at most: items, and encoded bytes with the previous
 /// summary.
 pub const SUMMARY_ITEMS: usize = 64;
@@ -373,13 +377,9 @@ impl Days {
             // nor one whose own words read as a plan or a maybe
             // (`Strength::of`, as every read path labels a line), dropped
             // before the cap.
+            let said = format!(" AND {SAID_FACT}");
             for (kind, category, only, most) in [
-                (
-                    "'fact'",
-                    "fact",
-                    " AND rid IN (SELECT rid FROM nightly_items WHERE kind='fact' AND expires IS NULL AND json_extract(detail,'$.strength')='said')",
-                    ABOUT_ME_FACT_LINES,
-                ),
+                ("'fact'", "fact", said.as_str(), ABOUT_ME_FACT_LINES),
                 ("kind", "thread", "", ABOUT_ME_THREAD_LINES),
             ] {
                 let mut statement = self.db.prepare(&format!("SELECT id,at_unix_ms,{kind},text FROM entries WHERE person=?1 AND active=1 AND kind='observation' AND category=?2{only} AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC"))?;
@@ -1632,5 +1632,76 @@ mod tests {
             on[1 + ABOUT_ME_FACT_LINES],
             ("Mai thread.".to_owned(), "observation".to_owned())
         );
+    }
+
+    /// A known person's rich note holds their newest nightly facts in
+    /// `"learned"` (#10740): at most [`crate::days::LEARNED_MOST`], newest
+    /// first, said with no end day (as `about_me` reads them), never
+    /// another person's, an inactive one, an app's or a private kind; not
+    /// in `source_ids`. Not in a note without `rich`, nor in the room's.
+    #[test]
+    fn a_rich_note_holds_the_persons_newest_said_facts_in_learned() {
+        let mut s = Scratch::new("note-learned");
+        for (person, text, at) in [
+            (MAI, "Mai kept thing.".to_owned(), NOW + 1),
+            (LAN, "Lan fact.".to_owned(), NOW + 2),
+            (MAI, "Mai gone fact.".to_owned(), NOW + 3),
+            (MAI, "Mai app fact.".to_owned(), NOW + 4),
+            (MAI, "Mai maybe fact.".to_owned(), NOW + 5),
+            (MAI, "Mai plan fact.".to_owned(), NOW + 6),
+            (MAI, "Mai might move fact.".to_owned(), NOW + 7),
+            (MAI, "Mai pays $40 a week fact.".to_owned(), NOW + 8),
+        ]
+        .into_iter()
+        .chain((0..40).map(|n| (MAI, format!("Mai fact {n}."), NOW + 10 + n)))
+        {
+            let kept = s.ask(
+                json!({"op":"remember","person":person,"at_unix_ms":at,"text":text}),
+                NOW + 50,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        }
+        for sql in [
+            "UPDATE entries SET kind='observation',category='fact' WHERE text LIKE '% fact%'",
+            "INSERT INTO nightly_items(rid,person,kind,night,expires,detail) SELECT rid,person,'fact','2026-10-13',CASE WHEN text LIKE '%plan%' THEN '2026-10-27' END,CASE WHEN text LIKE '%maybe%' THEN '{\"strength\":\"maybe\"}' WHEN text LIKE '%plan%' THEN '{\"strength\":\"plan\"}' ELSE '{\"strength\":\"said\"}' END FROM entries WHERE category='fact'",
+            "UPDATE entries SET active=0 WHERE text='Mai gone fact.'",
+            "INSERT INTO app_facts(rid,source,kept_day) SELECT rid,'app','2026-10-13' FROM entries WHERE text='Mai app fact.'",
+        ] {
+            s.1.db.execute(sql, []).unwrap();
+        }
+        let open = |s: &mut Scratch, person: Option<&str>, session: &str, rich: bool| {
+            let mut request = json!({"op":"session_open","session":session,"rich":rich});
+            if let Some(person) = person {
+                request["person"] = json!(person);
+            }
+            let opened = s.ask(request, NOW + 60);
+            assert_eq!(opened["ok"], true, "{opened}");
+            let note: Value =
+                serde_json::from_str(opened["snapshot"]["note"].as_str().unwrap()).unwrap();
+            (note, opened["snapshot"]["source_ids"].clone())
+        };
+        let texts = |note: &Value| -> Vec<String> {
+            note["learned"]
+                .as_array()
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .map(|fact| fact["text"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let (note, ids) = open(&mut s, Some(MAI), "mai", true);
+        let learned = texts(&note);
+        let newest: Vec<String> = (8..40).rev().map(|n| format!("Mai fact {n}.")).collect();
+        assert_eq!(learned, newest, "{note}");
+        assert_eq!(learned.len(), crate::days::LEARNED_MOST);
+        for fact in note["learned"].as_array().unwrap() {
+            assert!(!ids.as_array().unwrap().contains(&fact["id"]), "{ids}");
+        }
+        assert_eq!(note["facts"][0]["text"], "Mai kept thing.", "{note}");
+        let (lan, _) = open(&mut s, Some(LAN), "lan", true);
+        assert_eq!(texts(&lan), ["Lan fact."], "{lan}");
+        let (plain, _) = open(&mut s, Some(MAI), "plain", false);
+        assert!(plain.get("learned").is_none(), "{plain}");
+        let (room, _) = open(&mut s, None, "room", true);
+        assert!(room.get("learned").is_none(), "{room}");
     }
 }
