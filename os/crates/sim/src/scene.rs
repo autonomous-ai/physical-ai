@@ -1992,7 +1992,7 @@ mod tests {
             .unwrap();
         let mut said = Vec::new();
         let options = Options {
-            camera: Some(Bus::new(&dir.join("bus")).unwrap()),
+            camera: Some(Bus::new(dir.join("bus")).unwrap()),
             ..Options::default()
         };
         play_with(&events, &clock, &bus, &options, |at| {
