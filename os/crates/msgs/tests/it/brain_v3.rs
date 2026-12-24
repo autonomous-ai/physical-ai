@@ -1680,6 +1680,22 @@ fn a_move_may_be_sent_whole() {
     }
 }
 
+/// Stage 1, seam 1: the end of one move is told from an ask by its own shape, never by a guess.
+#[test]
+fn a_moves_end_names_one_ask_and_is_never_taken_for_a_move() {
+    let end: BodyMoveEnd = contract(json!({"id": "end-1", "end": "move-1"}), &["id", "end"]);
+    assert_eq!(end.check(), Ok(()));
+    let bad = BodyMoveEnd {
+        end: "not an id".into(),
+        ..end
+    };
+    assert!(bad.check().is_err());
+    let ask = json!({"id": "move-1", "claim": claim(), "move": "nod"});
+    assert!(serde_json::from_value::<BodyMoveEnd>(ask).is_err());
+    let end = json!({"id": "end-1", "end": "move-1"});
+    assert!(serde_json::from_value::<BodyMoveRequest>(end).is_err());
+}
+
 /// Contract 0.5: memory says whether it holds a recall for the open line,
 /// with no words and no person's id, as `pai-memory` declares it.
 #[test]

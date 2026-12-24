@@ -172,7 +172,7 @@ Stage 1, seam 1 of the product owner's order of 24 December 2026 (#12464). Today
   - `instead: ask id | null`: the move this one takes the place of. Null means nothing should be playing. The body checks it against what plays, and refuses `playing` with that ask's id if they differ. It also takes an `instead` that names an ask it has already ended, whose outcome `pai-act` hadn't read yet. So it needs no rank of its own.
   - An `instead` that names a move already on its way home blends into it, so a long dance doesn't stop and start between its parts. Any other eases out first.
   - `asked_at_us`: when its ask was made, on the lamp's one clock. The body refuses one made before the last stop, so a move already on its way can't play after it.
-  - `{end: ask id}`: ends that move and nothing else. There is no way to do that today.
+  - `{id, end: ask id}`: ends that move and nothing else, for whoever asked it. Its outcome is `cut`, or `dropped` if it was still waiting, why `withdrawn`. Refused `over` when that move has already ended.
 - **`body/now`** (new; kept, on change; `pai-body` writes): `{ask: id | null, reflex: "called" | null, since_us}`, what really plays. When `reflex` goes back to null, `pai-act` sends again what the body refused as `held`.
 - **`robot/outcome`:** `by` stays who cut an act. `by_ask: ask id | absent` is new: the ask that took its place, when one did, so the model can be told what replaced its move.
 
