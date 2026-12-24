@@ -3601,6 +3601,23 @@ trước ghi chú, kèm các mục bộ nhớ (`PAI_SECOND_MEMORY_HITS`) cho câ
 phạm vi người hỏi; người được giữ nhờ khoảng trống không nhận mục nào. Model tự
 phán đoán ý nghĩa, không có danh sách từ.
 
+## Những gì được nhớ, báo trên bus
+
+Khi có `--bus-root`, pai-memory báo những gì nó giữ để tâm trí của đèn có sẵn
+trước mắt (contract [0.150](../contract/0.150.md), `src/told.rs`), mỗi chủ đề khi
+nó thay đổi: `memory/today` (trang của hôm nay và điều căn phòng dặn đèn),
+`memory/week` (các trang của bảy ngày trước) và `memory/people/<person>`
+(`about` của một người, tuần mới nhất của họ do ban đêm viết, và điều họ dặn).
+
+- `about` tối đa 60 dòng và 2 KiB: nếp thường ngày của họ, họ là ai, rồi các ghi
+  chú; khi quá dài thì phần cuối của tóm tắt và các ghi chú cũ nhất bị bỏ.
+- Được dựng lại từ các trang và kho sau mỗi yêu cầu có thể làm chúng thay đổi, và
+  chỉ báo khi khác lần báo trước. Gợi lại, tìm kiếm và ghi thêm một dòng không
+  thuộc loại đó, nên lượt nói không phải chờ. Mỗi phút vòng lặp cũng xem lại một
+  lần, vì sang nửa đêm trang của hôm nay là trang khác.
+- Một lần quên làm trống chúng trước khi báo `memory/forgot`.
+- Chỉ ở trên đèn, và không skill nào được đọc.
+
 ## Dịch vụ bộ nhớ
 
 Khi có `--bus-root`, pai-memory nhận cuộc gọi trên bus song song với các

@@ -380,10 +380,8 @@ which the loader follows (#5362). A lamp moved from V1 gets no install, and its
 package carries no notices, so `pai-keeper prepare` places the same six
 files, by install's own fetch and check, in `/var/lib/pai/voice/notices`
 (#2943, [keeper.md](keeper.md)): only a missing one, and a failed fetch is
-said, never a refusal. The generic voice unit (`deploy/units`) names that
-folder, in the product unit's language, held to both by `lamp-update`'s
-unit test. Not the product's folder: the package's packager takes every
-`/opt/pai` path in a unit for one it carries. The manifest lists every kind, so it goes only
+said, never a refusal. (That package is no longer made; its voice unit named
+that folder.) The manifest lists every kind, so it goes only
 onto a voice that knows them all: `wifi_lost` is known from `a441fea06`,
 build 4142 on, and `wifi_recovering` and the 15 s limit from stable 8389 on.
 A moved lamp that already holds the `notices-2026-10-20` manifest and

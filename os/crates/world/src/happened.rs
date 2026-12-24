@@ -183,7 +183,10 @@ impl List {
             ..entry(
                 WorldEventKind::Outcome,
                 outcome.at_us,
-                outcome.at_us,
+                // When it began, so that a reader can tell a line that came over it.
+                outcome
+                    .at_us
+                    .saturating_sub(outcome.took_ms.saturating_mul(1_000)),
                 Some(outcome.ask.clone()),
             )
         });

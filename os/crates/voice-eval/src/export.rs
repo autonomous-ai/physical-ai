@@ -852,6 +852,8 @@ const BUS_TOPICS: &[&str] = &[
     "light/state",
     "light/test",
     "memory/pages",
+    "memory/today",
+    "memory/week",
     pai_msgs::PEOPLE_TOPICS,
     "memory/rules",
     "memory/forgot",

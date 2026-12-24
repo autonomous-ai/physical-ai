@@ -28,7 +28,7 @@ VALUE = re.compile(r"_(?:PORT|PATH|DIR|FILE|URL|SOCKET|SIZE|BYTES|MS|THREADS|MIN
 def sources(ref):
     """Read matching tracked blobs in one batch, including in shallow CI clones."""
     root = workspace(ref)
-    roots = [f"{root}/{part}" for part in ("crates", "deploy/product", "deploy/units")]
+    roots = [f"{root}/{part}" for part in ("crates", "deploy/product")]
     result = subprocess.run(
         ["git", "grep", "-lIzE", GIT_KEY, ref, "--", *roots], stdout=subprocess.PIPE,
     )

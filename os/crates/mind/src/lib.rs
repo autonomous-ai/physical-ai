@@ -777,7 +777,8 @@ const FULL_SHARE: u64 = 95;
 const NOT_TOLD: [&str; 4] = ["/signals", "/happened", "/memory", "/self/motors"];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
-/// face has had (0.139), which is for the programs that match a line to its person.
+/// face has had (0.139) and memory's id for them (0.159), which are for the programs that match a
+/// line to its person.
 fn told_world(world: &Value) -> Value {
     let mut told = world.clone();
     for path in NOT_TOLD {
@@ -790,6 +791,7 @@ fn told_world(world: &Value) -> Value {
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             person.remove("ids");
+            person.remove("person");
         }
     }
     told

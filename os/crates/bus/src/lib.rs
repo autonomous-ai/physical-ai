@@ -104,7 +104,7 @@ pub use live::{Drops, Source};
 pub use name::MOST_TOPIC_BYTES;
 pub use publish::{MOST_SUBSCRIBERS, Published, Publisher, SubscriberTotals, Totals};
 pub use subscribe::{Notice, Statistics, Subscriber};
-pub use wait::wait;
+pub use wait::{wait, wait_or};
 pub use wire::{EXPIRY_GRACE_MS, Header, JSON, Kind, MOST_BYTES, Message, NONE, Now, StampClock};
 pub use writers::{Namer, REFUSED_SAID, Writer, refused_line};
 
