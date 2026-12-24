@@ -195,9 +195,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// for the lamp's own thought. `thought/listening` and `call/verdict` are the
 /// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
 /// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
-/// asks of `pai-act`, a talk's or a note's words among them. `world/happened` is the twenty-fifth
-/// (contract 0.145): what was said in the room and by the lamp, for its two minds.
-pub const NEVER_READ: [&str; 25] = [
+/// asks of `pai-act`, a talk's or a note's words among them.
+pub const NEVER_READ: [&str; 24] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -215,7 +214,6 @@ pub const NEVER_READ: [&str; 25] = [
     "humans/seems",
     "humans/doing_now",
     pai_msgs::WorldDoing::TOPIC,
-    pai_msgs::WorldHappened::TOPIC,
     pai_msgs::RobotOutcome::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
@@ -14002,7 +14000,15 @@ mod tests {
     #[test]
     fn a_path_that_holds_what_stays_reads_it() {
         let reads = |topic: &str, path: &str| reads_what_stays(topic, std::iter::once(path));
-        for path in ["self", "self.mood", "self.mood.felt", "self.mood.felt.kind"] {
+        for path in [
+            "self",
+            "self.mood",
+            "self.mood.felt",
+            "self.mood.felt.kind",
+            "signals.stop",
+            "happened",
+            "memory",
+        ] {
             assert!(reads("world/state", path), "{path}");
         }
         for path in ["felt", "felt.kind"] {

@@ -8510,15 +8510,15 @@ các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approv
 `brain/config` (cấu hình của bộ não theo các file của nó), `humans/seems` (khuôn mặt gần trông thế nào, chỉ đọc trên đèn
 cho Mood, #1671), `humans/doing_now` (người ở bàn đang làm gì, do mắt của
 chính đèn đọc, ở lại trên đèn, #10529), `world/doing` (cùng loại đó, do thế giới
-của Brain v3 chuyển riêng cho mind, contract 0.5), `world/happened` (những gì
-được nói trong phòng và do đèn nói, chỉ dành cho hai bộ não của đèn, contract 0.145), `voice/level` (người đang
+của Brain v3 chuyển riêng cho mind, contract 0.5), `voice/level` (người đang
 nói to đến đâu, lấy từ micro của họ, chỉ dành cho vòng đèn, contract 0.23) và
 `robot/outcome` (mỗi việc
 diễn ra thế nào; lần chạy nào cũng kết thúc bằng một cái, nên kỹ năng bị nó kích
 sẽ bị chính lượt chạy của mình kích) nằm trong `NEVER_READ`
 (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
-(`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
+(`[permissions] topics: <topic> is never a skill's to read`). Với `world/state`,
+kỹ năng không bao giờ nhận `signals`, `happened` hay `memory` (`WorldView::for_skills`, contract 0.149). Từ #9211 không
 chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao
 đổi chỉ đi tới socket riêng của pai-peek ở chế độ monitor
 ([peek.md](../peek.md)).

@@ -94,7 +94,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.139 | `ids` on `world/state`'s `people[]`: the passing ids their face has had, so a line's `face` (0.137) finds its person | stage 1, seam 2 (#12831) | World | built | no |
 | 0.141 | `faced` on `hearing/line`: someone was turned to the lamp as it was said. The voice says it, `pai-world` takes `faced_line` from it, and `pai-thought` tells it with the line | stage 1, seam 2 | Hearing, World | built; for group 22 | no |
 | 0.144 | `body/motors`, once a second: each motor's temperature and load, and the reading at which the body sits down by itself; `world/state`'s `self.motors` carries it. No model is told of it yet | the living lamp (#12872) | Quiet | #12880, for group 22 | no |
-| 0.145 | `world/happened`: one kept list of what happened, each once and in order, with the words | the repeat's design, 24 Dec (#12831) | World; the reading is Brain Loop's and Core Loop's | the world's half built | no |
+| 0.149 | `world/state` in three parts: now, with `signals`, what the senses said for the programs that act by it; `happened`, each thing once and in order, with the words; `memory` (Mood's, to come) | the brain's new shape, 24 Dec (#12831) | World; the reading is each reader's own | the world's half built | no |
 
 The next free number is 0.146 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.140, 0.142 and 0.143 are given and not in yet; 0.138 was withdrawn and stays unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

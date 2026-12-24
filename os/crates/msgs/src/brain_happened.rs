@@ -1,18 +1,15 @@
-//! `world/happened` (contract 0.145, #12831): what happened around the lamp and what it did itself,
-//! in order, each once, with the words. The one list `pai-thought` and `pai-talk` read of the
-//! moment. `pai-world` puts it together from what the senses and the actors say, and judges none
-//! of it.
+//! `world/state`'s `happened` (#12831): what happened around the lamp and what it did itself, in
+//! order, each once, with the words. `pai-world` puts it together from what the senses and the
+//! actors say, and judges none of it.
 use crate::brain_v3::{check_code, check_id};
 use crate::{
     Actor, Called, HeardSound, HearingLine, Invalid, LineBy, OpenedBy, OwnLine, PersonSlot,
     RobotOutcome, Undone, Went, WorldEventKind, invalid,
 };
-use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 
-/// The kept list (`world/happened`), oldest first. It holds what people said, so it stays on the
-/// lamp ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it.
+/// The kept list, oldest first. It holds what people said, so it stays on the lamp
+/// ([`crate::FIELDS_STAY_ON_THE_LAMP`]) and no skill is given it ([`crate::WorldView::for_skills`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHappened {
     /// The newest picture the eyes looked at. The picture itself comes from `camera/glimpse`.
@@ -141,25 +138,10 @@ impl From<&RobotOutcome> for HappenedAct {
 }
 
 impl WorldHappened {
-    pub const TYPE: &str = "pai_msgs/WorldHappened";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "world/happened";
-    /// `pai-world`, run as `pai`: the only one a reader takes it from.
-    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-world.service", "pai")];
     /// The most entries kept: a reader that starts again catches up from them.
     pub const ENTRIES_MOST: usize = 64;
     /// The most bytes of words kept, the newest entry's always.
     pub const WORDS_MOST: usize = 32 * 1024;
-    /// Said at once on a change, and this often between.
-    pub const EVERY: Duration = Duration::from_secs(1);
-    /// Three periods: a world that is gone tells nothing of now.
-    pub const LASTS: Duration = Duration::from_secs(3);
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(Self::EVERY)
-            .lasting(Self::LASTS)
-    }
 
     pub fn check(&self) -> Result<(), Invalid> {
         if self.entries.len() > Self::ENTRIES_MOST {

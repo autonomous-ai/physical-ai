@@ -648,11 +648,10 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `act/request` | event | none | `pai-thought`, `pai-attention` for turning to someone (0.72), and `pai-mind` for the moves and lights it marks in its words (contract 0.52 and 0.96; checked by the kernel, `ActRequest::WRITERS`) | `pai-act` alone: the acts the lamp's minds ask, one turn per device by rank. Carries words: it stays on the lamp and no skill reads it |
 | `thought/listening` | event | none | `pai-thought` alone (contract 0.53; checked by the kernel, `ThoughtListening::WRITERS`) | `pai-call`: a line nothing faster called is called on a yes. Every line the stream is given gets one answer, yes or no. No words |
 | `thought/now` | latest | 1 s / 3 s | `pai-thought` alone (contract 0.119; checked by the kernel, `ThoughtNow::WRITERS`) | `pai-act`: while the stream can't think, a standing lamp is asked down once nobody is there. No words |
-| `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
+| `world/state` (grown) | latest | at once on a change, and 1 s | `pai-world` (merged on the branch) | every program. Its `signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out before a skill sees it (contract 0.149) |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-learn`, `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
 | `world/doing` | latest | 1 s, good for 3 s; cleared at once on a lapse | `pai-world` (merged on the branch) | `pai-mind` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
-| `world/happened` | latest | on change and 1 s, good for 3 s | `pai-world` (contract 0.145) | `pai-thought` and `pai-mind` (to come). Carries what people and the lamp said. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `voice/level` | latest | 20 ms while a face shows, good for 250 ms | `pai-voice` (not yet: with `pai-light`, contract 0.23) | `pai-light` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `memory/ahead` | latest | 1 s | `pai-memory` (draft #11841) | `pai-mind` |
 | `learn/notes` | event | none | `pai-learn` (merged on the branch) | `pai-thought` (told in each moment for ten minutes, by the act it followed) |

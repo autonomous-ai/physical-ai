@@ -2,10 +2,7 @@ msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what beca
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
-msgs/brain_happened.rs WorldHappened::EVERY	plumbing	how often the topic is said, beside on a change
-msgs/brain_happened.rs WorldHappened::LASTS	plumbing	three periods: a world that is gone tells nothing of now
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
-msgs/brain_happened.rs WorldHappened::WRITERS	plumbing	who the topic may come from
 msgs/brain_thought.rs ThoughtNow::EVERY	plumbing	how often the topic is said
 msgs/brain_thought.rs ThoughtNow::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_thought.rs ThoughtNow::WHYS	plumbing	the contract's codes for what keeps the stream from thinking

@@ -1,4 +1,4 @@
-//! `world/happened` (contract 0.145, #12831): what happened, each once and in order, with the words.
+//! `world/state`'s `happened` (#12831): what happened, each once and in order, with the words.
 //! It is put together here and judged nowhere. The entries are in memory alone; a forget takes out
 //! what was said before it.
 use pai_msgs::{
@@ -265,25 +265,5 @@ impl List {
             n: self.n,
             entries: self.entries.iter().cloned().collect(),
         }
-    }
-}
-
-/// When `world/happened` is said: at once when an entry comes or goes, and every
-/// [`WorldHappened::EVERY`]. The picture's time alone waits for the next.
-#[derive(Debug, Default)]
-pub struct HappenedCadence {
-    said: Option<(u64, Vec<u64>)>,
-}
-
-impl HappenedCadence {
-    /// `list`, when it is to be said now.
-    pub fn take(&mut self, list: WorldHappened, now_us: u64) -> Option<WorldHappened> {
-        let numbers: Vec<u64> = list.entries.iter().map(|told| told.n).collect();
-        let every = WorldHappened::EVERY.as_micros();
-        let due = self.said.as_ref().is_none_or(|(at, said)| {
-            *said != numbers || u128::from(now_us.saturating_sub(*at)) >= every
-        });
-        due.then(|| self.said = Some((now_us, numbers)))
-            .map(|()| list)
     }
 }

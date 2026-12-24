@@ -1,0 +1,196 @@
+//! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
+//! its writer would no longer say is left out, by the time the writer itself gives it.
+use pai_msgs::{
+    Bodies, CallKind, CallVerdict, CameraPermit, ControlGesture, ControlIntent, ControlsState,
+    FacesAged, HandHeld, HearingTurn, Light, MoodState, NameHeard, NameSaid, SaidAt, ScheduleDue,
+    SlideSaid, StopAsked, StopBy, StopHeard, SuddenSound, TouchEvent, TouchState, TurnState,
+    VoiceMute, WorldSignals,
+};
+
+/// The newest of each, and when those that run out were said.
+#[derive(Debug, Default)]
+pub struct Signals {
+    now: WorldSignals,
+    turn_at: u64,
+    slide_at: u64,
+    held_at: u64,
+    mood_at: u64,
+    camera_at: u64,
+}
+
+fn us(time: std::time::Duration) -> u64 {
+    u64::try_from(time.as_micros()).unwrap_or(u64::MAX)
+}
+
+/// How long what is on a topic holds, as its declaration says.
+fn lasts(declaration: &pai_bus::Declaration) -> u64 {
+    declaration
+        .lifespan_ms
+        .map_or(u64::MAX, |lasts| lasts.saturating_mul(1_000))
+}
+
+impl Signals {
+    pub fn faces(&mut self, look: &FacesAged, at_us: u64) {
+        self.now.faces = Some(SaidAt {
+            at_us,
+            it: look.clone(),
+        });
+    }
+
+    pub fn bodies(&mut self, bodies: &Bodies, at_us: u64) {
+        let surest = bodies
+            .bodies
+            .iter()
+            .max_by(|a, b| a.score.total_cmp(&b.score));
+        self.now.body = surest.map(|body| SaidAt {
+            at_us,
+            it: body.clone(),
+        });
+    }
+
+    pub fn turn(&mut self, turn: &HearingTurn, at_us: u64) {
+        self.now.turn = Some(turn.clone());
+        self.turn_at = at_us;
+    }
+
+    pub fn name(&mut self, heard: &NameHeard, sure: bool, at_us: u64) {
+        self.now.name = Some(NameSaid {
+            began_us: at_us.saturating_sub(u64::from(heard.ago_ms) * 1_000),
+            at_us,
+            sure,
+        });
+    }
+
+    pub fn verdict(&mut self, verdict: &CallVerdict) {
+        if verdict.kind == Some(CallKind::Stop) {
+            let id = if verdict.line.is_empty() {
+                format!("said-{}", verdict.at_us)
+            } else {
+                verdict.line.clone()
+            };
+            let waited_us = u64::from(verdict.waited_ms) * 1_000;
+            let began_us = verdict.at_us.saturating_sub(waited_us);
+            self.stop(id, StopBy::Said, began_us, verdict.at_us);
+        }
+        self.now.verdict = Some(verdict.clone());
+    }
+
+    /// One stop is told once: a line's later verdicts say it again.
+    fn stop(&mut self, id: String, by: StopBy, began_us: u64, at_us: u64) {
+        if pai_msgs::is_id(&id) && self.now.stop.as_ref().is_none_or(|was| was.id != id) {
+            self.now.stop = Some(StopAsked {
+                id,
+                by,
+                began_us,
+                at_us,
+            });
+        }
+    }
+
+    pub fn stop_heard(&mut self, heard: &StopHeard, at_us: u64) {
+        self.now.stop_heard = Some(SaidAt { at_us, it: *heard });
+    }
+
+    pub fn controls(&mut self, state: &ControlsState, at_us: u64) {
+        self.slide_at = at_us;
+        self.now.slide = match &state.privacy {
+            _ if state.no_privacy_slide => Some(SlideSaid::NotWired),
+            None => None,
+            Some(switch) => Some(match switch.muted {
+                Some(true) => SlideSaid::Closed,
+                Some(false) => SlideSaid::Open,
+                None => SlideSaid::Fault,
+            }),
+        };
+        let press = state.latest_stop.as_ref();
+        if let Some(press) = press
+            .filter(|press| state.enabled && press.enabled && press.intent == ControlIntent::Stop)
+        {
+            let at_us = press.stamp.at_us;
+            let began_us = press.released_us.saturating_sub(press.duration_us);
+            self.stop(format!("touch-{at_us}"), StopBy::Touch, began_us, at_us);
+        }
+    }
+
+    pub fn touch(&mut self, touch: &TouchEvent) {
+        self.now.touch = Some(touch.clone());
+    }
+
+    pub fn press(&mut self, press: &ControlGesture) {
+        self.now.press = Some(press.clone());
+    }
+
+    pub fn held(&mut self, state: &TouchState, at_us: u64) {
+        self.held_at = at_us;
+        let held = state.sources.iter();
+        let held = held.filter(|source| state.enabled && source.active == Some(true));
+        self.now.held = held
+            .map(|source| HandHeld {
+                source: source.source,
+                name: source.name.clone(),
+                contact_id: source.contact_id,
+                began_us: source.began_us,
+            })
+            .collect();
+    }
+
+    pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) {
+        self.now.sudden = Some(SaidAt { at_us, it: *sound });
+    }
+
+    pub fn due(&mut self, due: &ScheduleDue) {
+        let oldest = due.oldest.as_ref();
+        // How late it is by now is the reader's to work out: it is no change.
+        self.now.due =
+            oldest
+                .filter(|_| due.enabled && due.ready)
+                .map(|notice| pai_msgs::ScheduleNotice {
+                    late_by_ms: None,
+                    ..notice.clone()
+                });
+    }
+
+    pub fn mood(&mut self, mood: &MoodState, at_us: u64) {
+        self.mood_at = at_us;
+        self.now.asleep = Some(mood.asleep);
+        self.now.felt = mood.felt;
+    }
+
+    pub fn mute(&mut self, mute: &VoiceMute) {
+        self.now.mute = Some(*mute);
+    }
+
+    pub fn camera(&mut self, permit: &CameraPermit, at_us: u64) {
+        self.now.camera = permit.allowed;
+        self.camera_at = at_us;
+    }
+
+    pub fn camera_gone(&mut self) {
+        self.now.camera = false;
+    }
+
+    pub fn own_light(&mut self, light: &Light) {
+        self.now.own_light = Some(light.clone());
+    }
+
+    /// The signals that hold at `now_us`.
+    pub fn at(&self, now_us: u64) -> WorldSignals {
+        let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
+        let mut now = self.now.clone();
+        now.faces = now.faces.filter(|look| holds(look.at_us, crate::SEEN_US));
+        now.body = now.body.filter(|body| holds(body.at_us, us(Bodies::LASTS)));
+        now.turn = now.turn.filter(|turn| {
+            turn.state == TurnState::Ended || holds(self.turn_at, us(HearingTurn::LASTS))
+        });
+        let controls = holds(self.slide_at, lasts(&ControlsState::declaration()));
+        now.slide = now.slide.filter(|_| controls);
+        if !holds(self.held_at, lasts(&TouchState::declaration())) {
+            now.held.clear();
+        }
+        let mood = holds(self.mood_at, pai_msgs::MOOD_STATE_TTL_US);
+        now.asleep = now.asleep.filter(|_| mood);
+        now.felt = now.felt.filter(|felt| mood && now_us < felt.until_us);
+        now.camera &= holds(self.camera_at, us(CameraPermit::LIFESPAN));
+        now
+    }
+}

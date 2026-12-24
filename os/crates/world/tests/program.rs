@@ -512,15 +512,15 @@ fn on_the_desks_clock_pai_world_sees_the_desks_person() {
     assert_ne!(people_seen_on_the_desks_clock("wsc2", false), Some(1));
 }
 
-/// The program says `world/happened` with a line's words, and one begun again gives higher
+/// The program says what happened on `world/state`, with a line's words, and one begun again gives higher
 /// numbers than the last one did, with none of its entries.
 #[test]
 fn what_happened_is_said_and_its_numbers_outlast_a_restart() {
-    use pai_msgs::{HearingLine, WorldEventKind, WorldHappened};
+    use pai_msgs::{HearingLine, WorldEventKind, WorldView};
     let root = root("whp");
     let bus = Bus::new(root.path()).unwrap();
     let mut lists = bus
-        .subscribe_typed(WorldHappened::TOPIC, "test", WorldHappened::TYPE)
+        .subscribe_typed(WorldView::TOPIC, "test", WorldView::TYPE)
         .unwrap();
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
@@ -545,8 +545,9 @@ fn what_happened_is_said_and_its_numbers_outlast_a_restart() {
             let Some(message) = lists.recv(Duration::from_millis(100)).unwrap() else {
                 continue;
             };
-            let list: WorldHappened = message.parse().unwrap();
-            list.check().unwrap();
+            let view: WorldView = message.parse().unwrap();
+            view.check().unwrap();
+            let list = view.happened.unwrap();
             let lines = list.entries.iter();
             let line = lines
                 .clone()

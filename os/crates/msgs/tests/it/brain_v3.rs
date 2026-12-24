@@ -2913,7 +2913,7 @@ fn only_a_move_or_a_light_goes_with_a_phrase() {
     assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
 }
 
-/// `world/happened`: an entry carries what its kind says and nothing else, its numbers grow, and
+/// `world/state`'s `happened`: an entry carries what its kind says and nothing else, its numbers grow, and
 /// how a line was spoken is never in it. Its own three kinds are never on `world/events`.
 #[test]
 fn what_happened_carries_what_its_kind_says() {
@@ -2958,5 +2958,4 @@ fn what_happened_carries_what_its_kind_says() {
             serde_json::from_value(serde_json::json!({"kind": kind, "at_us": 1})).unwrap();
         assert!(event.check().is_err(), "{kind}");
     }
-    declared("world/happened", WorldHappened::declaration());
 }

@@ -2,7 +2,7 @@
 //! (`docs/brain-v3-contract.md`), as `pai_msgs` defines them, and the few
 //! things pai-world adds: how it makes a short code, and what it reads of
 //! `mood/state`. Counts, states and closed
-//! names only: no word a person said, and no name. `world/happened` alone has the words
+//! names only: no word a person said, and no name. `happened` alone has the words
 //! (`happened.rs`).
 pub use pai_msgs::{
     Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,

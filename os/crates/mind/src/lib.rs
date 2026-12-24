@@ -695,6 +695,12 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
                     person.remove("ids");
                 }
             }
+            // The signals are for the programs that move the lamp, and the words are in the talk.
+            if let Some(told) = told.as_object_mut() {
+                for field in ["signals", "happened", "memory"] {
+                    told.remove(field);
+                }
+            }
             let mut json = told.to_string();
             if json.len() > MOST_WORLD_BYTES {
                 let mut end = MOST_WORLD_BYTES;

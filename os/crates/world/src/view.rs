@@ -16,7 +16,8 @@ use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
     HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
-    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldLight, WorldState, consent,
+    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
+    WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -38,8 +39,6 @@ const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 pub const HAND_US: u64 = 1_000_000;
 /// The air is said every 5 s: three periods old, it is not known.
 pub const AIR_US: u64 = 15_000_000;
-/// `world/state` is said at most 10 times a second.
-pub const MOST_OFTEN_US: u64 = 100_000;
 /// At most this many events wait to be said.
 const EVENTS_KEPT: usize = 64;
 /// A change is in `news` this long after it.
@@ -902,7 +901,7 @@ impl World {
         }
     }
 
-    /// The same line for `world/happened`, with its words, once it is over.
+    /// The same line for `happened`, with its words, once it is over.
     pub fn line_over(&mut self, line: &pai_msgs::HearingLine, at_us: u64) {
         if line.r#final {
             self.grown.happened.heard(line, at_us);
@@ -912,6 +911,7 @@ impl World {
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict) {
         self.grown.happened.judged(verdict);
+        self.signals.verdict(verdict);
     }
 
     /// Memory forgot at `at_us`: what was said before it goes.
@@ -924,15 +924,16 @@ impl World {
         self.grown.happened.picture(at_us);
     }
 
-    /// The numbers of `world/happened` go on from `n`.
-    pub fn happened_after(&mut self, n: u64) {
-        self.grown.happened.after(n);
-    }
-
-    /// `world/happened` now, all that was read since the last call told in order of its time.
-    pub fn happened(&mut self) -> pai_msgs::WorldHappened {
+    /// `happened` alone, as [`World::view`] gives it.
+    #[cfg(test)]
+    pub fn happened(&mut self) -> WorldHappened {
         self.grown.settle();
         self.grown.happened.told()
+    }
+
+    /// The numbers of `happened` go on from `n`.
+    pub fn happened_after(&mut self, n: u64) {
+        self.grown.happened.after(n);
     }
 
     /// `body/gesture`, through the bridge.
@@ -1170,6 +1171,8 @@ impl World {
             seen,
             news: None,
             watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
+            signals: Some(self.signals.at(now_us)),
+            happened: None,
         };
         let called = self
             .called_at
@@ -1178,8 +1181,9 @@ impl World {
         for (kind, about, since) in self.grown.changes.take(&view, person_in, now_us) {
             self.grown.event_since(kind, now_us, about, since);
         }
-        // Last: a change seen in this look is news in it.
+        // Last: a change seen in this look is news in it, and has happened.
         view.news = self.grown.news(now_us);
+        view.happened = Some(self.grown.happened.told());
         view
     }
 
@@ -1287,6 +1291,29 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
         && heard_same(a.heard.as_ref(), b.heard.as_ref())
         && seen_same(a.seen.as_ref(), b.seen.as_ref())
+        && a.signals == b.signals
+        && happened_same(a.happened.as_ref(), b.happened.as_ref())
+}
+
+/// `view` as it is sent, whole or without the oldest of what happened: a message over the bus's
+/// most is refused, and every reader would be left with the view before it.
+pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
+    loop {
+        let bytes = serde_json::to_vec(&view)?;
+        let entries = view.happened.as_mut().map(|list| &mut list.entries);
+        match entries.filter(|entries| !entries.is_empty()) {
+            Some(entries) if bytes.len() > pai_bus::MOST_BYTES => drop(entries.remove(0)),
+            _ => return Ok(bytes),
+        }
+    }
+}
+
+/// The same entries: each has its own number, and none changes once told.
+fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
+    let numbers = |list: Option<&WorldHappened>| {
+        list.map(|list| list.entries.iter().map(|told| told.n).collect::<Vec<_>>())
+    };
+    numbers(a) == numbers(b)
 }
 
 /// The same was heard: everything but how long ago, or for how long, and in
@@ -1344,10 +1371,8 @@ fn people_same(a: &[WorldPerson], b: &[WorldPerson]) -> bool {
         })
 }
 
-/// When a view is said: at once when the moment changes, but at most
-/// once each [`MOST_OFTEN_US`], once a second when it doesn't, and with each
-/// event. Each
-/// one said is numbered from 1.
+/// When a view is said: at once when the moment changes, once a second when
+/// it doesn't, and with each event. Each one said is numbered from 1.
 #[derive(Debug, Default)]
 pub struct ViewCadence {
     last: Option<(WorldView, u64)>,
@@ -1355,15 +1380,14 @@ pub struct ViewCadence {
 }
 
 impl ViewCadence {
-    /// `view`, numbered, if it is to be said at `now_us`; else nothing. A
-    /// change held back for the limit is said at the next look after it. With
+    /// `view`, numbered, if it is to be said at `now_us`; else nothing. With
     /// `news` (an event is about to be said) it is said now, so a reader the
     /// event wakes finds it in the state.
     pub fn take(&mut self, mut view: WorldView, now_us: u64, news: bool) -> Option<WorldView> {
         let due = news
             || self.last.as_ref().is_none_or(|(last, at)| {
                 let since = now_us.saturating_sub(*at);
-                since >= crate::HEARTBEAT_US || (since >= MOST_OFTEN_US && !same_view(last, &view))
+                since >= crate::HEARTBEAT_US || !same_view(last, &view)
             });
         if !due {
             return None;

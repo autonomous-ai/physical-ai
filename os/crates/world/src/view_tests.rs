@@ -310,7 +310,7 @@ fn a_reply_ends_as_its_line_says_played_or_cut_and_no_word_of_it_is_kept() {
         ("voice-8", Went::Cut)
     );
     let said = serde_json::to_string(&outcomes).unwrap()
-        + &serde_json::to_string(&run.world.view(T0 + 12 * S, false)).unwrap();
+        + &beside_the_list(run.world.view(T0 + 12 * S, false));
     assert!(!said.contains("Secret") && !said.contains("More"), "{said}");
 }
 
@@ -1211,7 +1211,7 @@ fn a_reader_of_todays_world_state_reads_the_grown_one_as_before() {
 }
 
 #[test]
-fn a_view_is_said_on_change_at_most_ten_times_a_second_and_each_second() {
+fn a_view_is_said_at_once_on_a_change_and_each_second() {
     let mut run = Replay::new();
     let mut cadence = ViewCadence::default();
     run.feed(
@@ -1228,7 +1228,6 @@ fn a_view_is_said_on_change_at_most_ten_times_a_second_and_each_second() {
             .take(run.world.view(T0 + 300 * MS, false), T0 + 300 * MS, false)
             .is_none()
     );
-    // A change 50 ms after the last one said waits for the limit.
     run.gesture(
         T0 + 330 * MS,
         json!({ "name": "nod", "state": "began", "source": "skill:x" }),
@@ -1236,19 +1235,12 @@ fn a_view_is_said_on_change_at_most_ten_times_a_second_and_each_second() {
     assert!(
         cadence
             .take(run.world.view(T0 + 350 * MS, false), T0 + 350 * MS, false)
-            .is_some(),
-        "300 ms since the last"
+            .is_some()
     );
-    run.gesture(T0 + 360 * MS, json!({ "name": "nod", "state": "over" }));
-    assert!(
-        cadence
-            .take(run.world.view(T0 + 400 * MS, false), T0 + 400 * MS, false)
-            .is_none(),
-        "50 ms since the last"
-    );
+    run.gesture(T0 + 351 * MS, json!({ "name": "nod", "state": "over" }));
     let held = cadence
-        .take(run.world.view(T0 + 450 * MS, false), T0 + 450 * MS, false)
-        .unwrap();
+        .take(run.world.view(T0 + 352 * MS, false), T0 + 352 * MS, false)
+        .expect("no change waits, however soon after the last");
     assert_eq!(held.state.seq, 3);
     assert!(held.lamp.clone().unwrap().doing.is_empty());
     assert!(
@@ -2705,7 +2697,7 @@ fn the_longest_news_fits() {
     view.check().unwrap();
 }
 
-/// The messages `world/happened` is made of, as the lamp's parts say them.
+/// The messages `happened` is made of, as the lamp's parts say them.
 fn over(line: &str, words: Option<&str>, at: u64) -> Value {
     let mut over = json!({"line": line, "final": true, "called": {"open": false},
         "start_us": at - S});
@@ -2729,6 +2721,15 @@ fn spoke(text: &str, answers: Option<&str>, ask: &str, cut: bool) -> Value {
 fn act(ask: &str, what: &str, outcome: &str, at: u64) -> Value {
     json!({"ask": ask, "cause": null, "who": "body", "what": what, "outcome": outcome,
         "why": (outcome != "did").then_some("user_interrupted"), "at_us": at, "took_ms": 5})
+}
+
+/// The view without what happened, as it is sent.
+fn beside_the_list(view: WorldView) -> String {
+    serde_json::to_string(&WorldView {
+        happened: None,
+        ..view
+    })
+    .unwrap()
 }
 
 /// The list as a line each: its number, its kind and what it names.
@@ -2804,8 +2805,8 @@ fn a_talk_is_told_once_in_order_with_its_words() {
         ("Okay.", Some("l-1"))
     );
     assert_eq!(list.entries[2].went.as_ref().unwrap().what, "move.nod");
-    // Nothing of it is on `world/events` or in the picture.
-    let view = serde_json::to_string(&run.world.view(T0 + 5 * S, false)).unwrap();
+    // Nothing of it is on `world/events` or anywhere else in the view.
+    let view = beside_the_list(run.world.view(T0 + 5 * S, false));
     assert!(!view.contains("focus") && !view.contains("Okay"), "{view}");
     assert!(!format!("{:?}", run.world.take_events()).contains("focus"));
     // Told again with nothing new: the same numbers.
@@ -3070,38 +3071,168 @@ fn the_room_is_in_the_list_and_the_list_is_bounded() {
     list.check().unwrap();
 }
 
-/// The newest picture is told by when it was taken, and by nothing else. Its time alone waits for
-/// the next second; an entry is said at once.
+/// The view carries the list. An entry has it said at once, and so has each look of the eyes, one
+/// with nobody in it too; the same message again waits for the next second.
 #[test]
-fn the_picture_is_told_by_its_time_and_an_entry_at_once() {
+fn the_view_carries_what_happened_and_says_an_entry_at_once() {
     let mut run = Replay::new();
-    let mut cadence = crate::HappenedCadence::default();
-    assert!(run.world.happened().picture.is_none());
-    assert!(
-        cadence.take(run.world.happened(), T0).is_some(),
-        "the first"
-    );
-    run.feed(
-        Input::Faces,
-        "eyes",
-        T0,
-        json!({"faces": [], "age_ms": 180}),
-    );
-    let list = run.world.happened();
-    assert_eq!(list.picture.unwrap().at_us, T0 - 180 * MS);
-    assert!(cadence.take(list.clone(), T0 + 50 * MS).is_none());
-    assert!(cadence.take(list, T0 + S).is_some(), "each second");
+    let mut cadence = ViewCadence::default();
+    let look = json!({"faces": [], "age_ms": 180});
+    run.feed(Input::Faces, "eyes", T0, look.clone());
+    let view = cadence.take(run.world.view(T0, false), T0, false).unwrap();
+    assert_eq!(view.happened.unwrap().picture.unwrap().at_us, T0 - 180 * MS);
+    let view = run.world.view(T0 + 40 * MS, false);
+    assert!(cadence.take(view, T0 + 40 * MS, false).is_none());
+    run.feed(Input::Faces, "eyes", T0 + 50 * MS, look);
+    let view = run.world.view(T0 + 50 * MS, false);
+    assert!(cadence.take(view, T0 + 50 * MS, false).is_some());
     run.feed(
         Input::HearingLine,
         "voice",
-        T0 + S,
-        over("l-1", Some("Hi."), T0 + S),
+        T0 + 60 * MS,
+        over("l-1", Some("Hi."), T0 + 60 * MS),
     );
+    let view = run.world.view(T0 + 60 * MS, false);
+    view.check().unwrap();
+    let view = cadence.take(view, T0 + 60 * MS, false).unwrap();
+    let entries = view.happened.unwrap().entries;
+    let line = entries.last().unwrap().heard.as_ref().unwrap();
+    assert_eq!(line.words.as_deref(), Some("Hi."));
+}
+
+/// What the senses and the mind said, for the programs that act by it: as it was said, and gone
+/// once its writer would no longer say it. No skill is given it, nor the words.
+#[test]
+fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
+    use pai_msgs::{StopBy, WorldState};
+    let mut run = Replay::new();
+    let face = json!({"id": "f2", "xmin": 0.25, "ymin": 0.25, "xmax": 0.5, "ymax": 0.75,
+        "confidence": 0.5, "follows": "f1"});
+    let points = vec![json!({"x": 0.5, "y": 0.25, "score": 0.5}); 17];
+    let body = |score: f32| json!({"score": score, "keypoints": points});
+    let name = |ago: u64| json!({"score": 0.5, "ago_ms": ago});
+    let faces = json!({"faces": [face], "age_ms": 100});
+    let bodies = json!({"stamp": 1.0, "model": "m", "bodies": [body(0.25), body(0.5)]});
+    let stop = json!({"line": "l-1", "called": {"open": true, "why": "window"}, "waited_ms": 20,
+        "at_us": T0, "settled": false, "kind": "stop"});
+    run.feed(Input::Faces, "eyes", T0, faces)
+        .feed(Input::Bodies, "eyes", T0, bodies)
+        .feed(Input::NameRising, "name", T0, name(40))
+        .feed(Input::Verdict, "call", T0, stop)
+        .feed(
+            Input::StopHeard,
+            "stop",
+            T0,
+            json!({"score": 0.5, "ago_ms": 80}),
+        )
+        .feed(Input::Camera, "voice", T0, json!({"allowed": true}))
+        .feed(
+            Input::OwnLight,
+            "actions",
+            T0,
+            json!({"on": true, "colour": "blue", "level": 3}),
+        );
+    assert_eq!(run.counts.unreadable, 0);
+    let view = run.world.view(T0, false);
+    view.check().unwrap();
+    let wire = super::wire(view.clone()).unwrap();
+    let signals = view.signals.unwrap();
+    let look = signals.faces.unwrap();
+    assert_eq!((look.at_us, look.it.age_ms), (T0, Some(100)));
+    assert_eq!(look.it.faces.faces[0].follows.as_deref(), Some("f1"));
+    assert_eq!(signals.body.unwrap().it.score, 0.5, "the surest");
+    let rising = signals.name.unwrap();
+    assert!(!rising.sure && rising.began_us == T0 - 40 * MS);
+    let stop = signals.stop.unwrap();
+    assert_eq!((stop.id.as_str(), stop.by), ("l-1", StopBy::Said));
+    assert_eq!((stop.began_us, stop.at_us), (T0 - 20 * MS, T0));
+    assert!(signals.verdict.is_some() && signals.stop_heard.is_some());
+    assert!(signals.camera && signals.own_light.unwrap().on);
+
+    let given = |payload: &[u8]| serde_json::from_slice::<Value>(payload).unwrap();
+    assert!(given(&wire).get("signals").is_some() && given(&wire).get("happened").is_some());
+    for left in [
+        given(&WorldView::for_skills(WorldState::TOPIC, &wire)),
+        given(&pai_msgs::leaving_the_lamp(WorldState::TOPIC, &wire)),
+    ] {
+        assert!(left.get("signals").is_none() && left.get("happened").is_none());
+        assert_eq!(left["people"][0]["track"], "f2");
+    }
+
+    run.feed(Input::NameHeard, "name", T0 + 90 * MS, name(130));
+    let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
+    assert!(later.name.unwrap().sure);
+    assert!(!later.camera, "a yes runs out");
+    assert!(later.body.is_none(), "so do a body's points");
+}
+
+/// A press that says stop is told with when it began, and only from controls that act on it. The
+/// slide is told as the controls have it.
+#[test]
+fn a_press_that_says_stop_is_told_with_when_it_began() {
+    let mut run = Replay::new();
+    let stamp = |at: u64| json!({"clock_id": "c", "at_us": at, "sequence": 3});
+    let state = |enabled: bool, at: u64| {
+        json!({"stamp": stamp(at + S), "session_id": "s", "enabled": enabled, "ready": true,
+            "buttons": [], "head_active": false, "base_ready": true, "base_tier": "none",
+            "latest_stop": {"stamp": stamp(at), "session_id": "s", "source": "base", "name": "base",
+                "gesture": "tap", "intent": "stop", "duration_us": 9, "released_us": at - 1,
+                "enabled": enabled},
+            "event_sequence": 3, "rejected_inputs": 0, "no_privacy_slide": true})
+    };
+    let mut said = |enabled: bool| {
+        run.feed(Input::Controls, "controls", T0 + S, state(enabled, T0));
+        run.world.view(T0 + S, false).signals.unwrap()
+    };
+    let shadow = said(false);
+    assert_eq!(shadow.slide, Some(pai_msgs::SlideSaid::NotWired));
+    assert!(shadow.stop.is_none(), "a shadow's");
+    let stop = said(true).stop.unwrap();
+    assert_eq!(stop.id, format!("touch-{T0}"));
+    assert_eq!((stop.began_us, stop.at_us), (T0 - 10, T0));
     assert!(
-        cadence
-            .take(run.world.happened(), T0 + S + 50 * MS)
-            .is_some()
+        run.world
+            .view(T0 + 2 * S, false)
+            .signals
+            .unwrap()
+            .slide
+            .is_none()
     );
+}
+
+/// With everything at its most, the message still fits the bus: the oldest entries go, never the
+/// newest.
+#[test]
+fn a_view_with_everything_in_it_fits_the_bus() {
+    let mut run = Replay::new();
+    let words = "\"\\\n".repeat(200);
+    let faces: Vec<Value> = (0..40)
+        .map(|n| {
+            json!({"id": format!("face-{n}"), "xmin": 0.123_456_7, "ymin": 0.123_456_7,
+                "xmax": 0.765_432_1, "ymax": 0.765_432_1, "confidence": 0.987_654_3})
+        })
+        .collect();
+    run.feed(Input::Faces, "eyes", T0, json!({ "faces": faces }));
+    for n in 0..64 {
+        let line = format!("l-{n}");
+        let at = T0 + n * MS;
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            at,
+            over(&line, Some(&words), at),
+        );
+    }
+    let view = run.world.view(T0 + S, false);
+    let whole = serde_json::to_vec(&view).unwrap().len();
+    assert!(whole > pai_bus::MOST_BYTES, "{whole} is no test");
+    let bytes = super::wire(view.clone()).unwrap();
+    assert!(bytes.len() <= pai_bus::MOST_BYTES);
+    let sent: WorldView = serde_json::from_slice(&bytes).unwrap();
+    let (had, sent) = (view.happened.unwrap(), sent.happened.unwrap());
+    assert_eq!(sent.entries.last(), had.entries.last());
+    assert!(!sent.entries.is_empty() && sent.entries.len() < had.entries.len());
+    assert_eq!(sent.n, had.n);
 }
 
 /// A message with an id that is none is left out by itself, and the rest of the list is said.

@@ -2050,6 +2050,11 @@ def main():
     r = line_scene()
     r.add(1.1, "hearing/line", {**said, "final": True, "words": "Hey Lamp, what time is it?"})
     expect("line: a final hearing/line carries its words", r.run("line"), 0, "PASS no-words")
+    for field, passes in (("happened", True), ("news", False)):
+        r = line_scene()
+        r.add(1.1, "world/state", {field: {"words": "Hey Lamp, what time is it?"}})
+        expect(f"line: words in world/state's {field}", r.run("line"), 0 if passes else 1,
+               "PASS no-words" if passes else "FAIL no-words")
     r = line_scene()
     r.add(1.1, "hearing/line", {**said, "final": False, "words": "Hey Lamp, what time is it?"})
     expect("line: words on a line not final fail", r.run("line"), 1, "FAIL no-words")
