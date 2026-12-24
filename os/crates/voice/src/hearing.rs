@@ -516,6 +516,7 @@ impl Hearing {
             words: (most > 0).then(|| words[..most].to_owned()),
             sound,
             opened: Some(opened),
+            care: crate::care_line::said_harm(words),
         });
     }
 
@@ -574,6 +575,7 @@ impl Hearing {
             words: Some(words.to_owned()),
             sound: None,
             opened: Some(OpenedBy::Typed),
+            care: crate::care_line::said_harm(words),
         });
         Some(line)
     }
@@ -595,6 +597,7 @@ impl Hearing {
             words: None,
             sound: None,
             opened: None,
+            care: false,
         });
     }
 
