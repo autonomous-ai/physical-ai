@@ -1111,6 +1111,7 @@ impl World {
                 Some(WorldFocus {
                     track: to_code(focus.track.as_deref()?)?,
                     why: focus.why?,
+                    line: focus.line.clone(),
                 })
             });
         let ago = |at: u64| now_us.saturating_sub(at) / 1_000;

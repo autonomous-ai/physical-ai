@@ -177,19 +177,23 @@ What the lamp feels (`mood/state`, [thought.md](thought.md#awake-asleep-and-the-
 shows in both at once, from one planner (Brain v3's amygdala,
 [brain-v3.md](brain-v3.md); `feeling.rs` for the head, `glow.rs` for the ring).
 
-| Felt | The head | The ring, over a white or warm light |
+Both read the feeling's dials ([mood.md](mood.md)) and never its name, as the
+body's breath does, so they rise and brighten, or sink and dim, together (the
+living lamp, #12872).
+
+| Dial | The head | The ring |
 |---|---|---|
-| Curious | Its own height | Cyan, their level, a 5 s breath |
-| Excited | Tallest | Yellow, two levels up, a deep 4 s breath |
-| Happy | Taller | Warm, one level up, a 6 s breath |
-| Amused | Taller | Yellow, one level up, a 5 s breath |
-| Playful | Taller | Orange, one level up, a deep 4.5 s breath |
-| Surprised | Tallest, at once | White, two levels up, still |
-| Scared | Low, at once | White, one level down, a 4 s breath |
-| Shy | Lower | Pink, one level down, still |
-| Sad | Lower, sinking slowly | Blue, one level down, a 10 s breath |
-| Sleepy | Lowest, slower still | Orange, one level down, a 12 s breath |
-| Confused | Its own height | Purple, their level, a 7 s breath |
+| Height: the energy, but low for a feeling that pulls away | Up or down | Up to two levels brighter or dimmer |
+| Energy | How fast it comes in, 0.6 to 4.5 s | One breath in 4 to 12 s |
+| Warmth | | Warm over a white light, or white over a warm one |
+
+**Their work light is theirs.** Over a light above level 2 (`glow::LOW`) a
+feeling asks once, for 2 s, eased in over 1 s: one level up, or white to warm. It
+never dims it or breathes in it, and a feeling that follows another straight away
+doesn't lift it again. Over a low light a breath goes down to the person's own
+level, or one level where the ring is dimmed. What the table says is for
+a light at level 1 or 2, which the lamp may breathe in for as long as it feels
+so. At level 1 there is no room to breathe or dim.
 
 Calm is the lamp with nothing added. The sizes are in
 [expression.md](expression.md#the-feeling-in-the-head-brain-v3) and `glow::over`.
@@ -201,11 +205,11 @@ Calm is the lamp with nothing added. The sizes are in
   that begins midway, the ring is asked no more and what it was asked runs out
   within 2 s, the time the head takes to go back.
 - **Nothing over a light they put out.** A colour they chose, any but white and
-  warm, stays: there the brightness and the breath say it.
+  warm, stays: there the brightness and, over a low light, the breath say it.
 - **Theirs comes first.** It asks on `light/request` at `idle`, under every
   other asker. A person who changes their light has it back
   until the lamp feels something anew.
-- **As long as it is felt,** at any hour: the lamp's own feeling decides, with
+- **Over a low light, as long as it is felt,** at any hour: the lamp's own feeling decides, with
   no quiet hours and no limits of the ring's (the PM's rulings 2 and 5 on
   #12464, 23 Dec). After a nod or a thought it comes back with the head.
 
@@ -241,6 +245,18 @@ the light answers first (`crates/expression/src/notice.rs`).
   work every half minute is answered about five times in ten minutes, not
   twenty. A look that comes sooner is passed over, never answered later. A
   glance away and back is no look.
+- **A line heard,** "I heard you" (the living lamp, #12872): the moment someone
+  begins to speak to the lamp, `world/state`'s `focus` names their `line`,
+  before the head moves, and the ring lifts in the next tick. It stays
+  lifted for as long as the line is named, renewed under one `id`, and is back
+  within a second of its end: once the line is over, or it is settled that it
+  was not for the lamp, or it had no words. It has no time of its own and no rest. While the lamp speaks no line
+  is named, so nothing lifts. Nor does it for people who talk to each other: while the last
+  line judged (`happened`) was not for the lamp and no conversation is open, a
+  line lifts the ring only once it is called. Over a light someone works by, levels 3 to 5
+  (`glow::LOW`), the ring stays as it is and the head alone answers: a line may be
+  meant for somebody else. It lifts the whole ring; the side they are on isn't shown
+  yet.
 - **Small, and theirs first:** one level up; at the brightest, white goes one
   step warm and a colour they chose has none. Before anyone set a light (a
   lamp untouched since it started, and the virtual lamp, which never says

@@ -121,7 +121,8 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let examples = openings_examples();
     assert_eq!(examples.len(), 3, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
-    assert_eq!(example.answers.mood, "excited");
+    assert_eq!(example.answers.mood, "excited, medium");
+    assert!(crate::rest::named(&example.answers.mood).is_some());
     assert_eq!(
         example.answers.notes,
         "(what is new here, what you still want to know, how he seems)"
@@ -148,7 +149,8 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // Bad news is met by coming close and a dimmer light (the PM's 03:16, 24 Dec); the word is the
     // talker's.
     let sad = record::parse(examples[1]).unwrap();
-    assert_eq!(sad.answers.mood, "sad");
+    assert_eq!(sad.answers.mood, "sad, medium");
+    assert!(crate::rest::named(&sad.answers.mood).is_some());
     let acts: Vec<(Kind, &str)> = sad
         .actions
         .iter()

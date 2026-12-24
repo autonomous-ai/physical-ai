@@ -101,7 +101,10 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.149 | `world/state` in three parts: now, with `signals`, what the senses said for the programs that act by it; `happened`, each thing once and in order, with the words; `memory` (Mood's, to come) | the brain's new shape, 24 Dec (#12831) | World; the reading is each reader's own | the world's half built | no |
 | 0.152 | `mind/state` and `world/state`'s `signals.mind`: what the mind says back to the world, whether it can think and what it attends to | one mind, step 1 (#12831) | Quiet 2, Quiet, World | built, not yet tested | no |
 | 0.155 | `mind/turn`: the mind's one message for each thing it takes up, in place of `call/verdict`, `thought/listening`, `thought/step` and `mind/decision` | one mind, step 3 (#12831) | Core Loop (140c), Brain Loop, Builder #3 | the type built | no |
+| 0.156 | `dials`, `strength`, `since_us` and `step` on `mood/state`'s `felt`: what a feeling is made of, how strong it is, when it began and the step that named it | the living lamp (#12872) | Builder #2 | built, on `b2/medium-moves` | no |
+| 0.157 | `mood/feel`, a private service: a test asks the lamp to feel something, so that how it shows can be filmed | the living lamp (#12872) | Builder #2 | built, on `b2/medium-moves` | no |
 | 0.159 | `person` on `world/state`'s `people[]`: memory's id for the person whose face it is, asked of the eyes, never a name; absent is not known | who somebody is (#12831) | World | built, not yet tested on a lamp | no |
+| 0.164 | `recoil`, `shrink`, `hide`, `droop` and `startle` by name on `body/move`: what a surprise, a fright, shyness, a deep sadness and a great surprise each do by themselves | the living lamp (#12872) | Builder #2 | built, on `b2/bright-medium` | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
@@ -112,6 +115,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 | Kind | Names | Number | State |
 |---|---|---|---|
 | Move, the body's own | `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`; the curious four `peek`, `tilt`, `perk_up`, `bob`; `shift`, another way of sitting | the four: 0.64; `shift`: 0.148 | on the branch |
+| Move, a feeling's own (no model is offered them) | `recoil`, `shrink`, `hide`, `droop`, `startle` | 0.164 | on `b2/bright-medium` |
 | Move, the whole arm | `aim_desk`, `aim_user`, `aim_wall`, `aim_left`, `aim_right` | 0.71 | #12656 |
 | Move, v1's 29: fifteen | `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching` | 0.65 | on the branch |
 | Move, v1's 29: two the body already had | `nod`, `headshake`, as in the first row | | on the branch |

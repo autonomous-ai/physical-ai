@@ -2478,22 +2478,27 @@ def felt_changes(messages):
     return out
 
 
+def feeling_of(step):
+    """The feeling a step's `mood` answer names, without how strong it is ("happy, big")."""
+    return answer_of(step, "mood").split(",")[0].strip()
+
+
 def scene_thought_mood(messages, report, args, requests):
     """The feeling held (#12537, #12770): a step naming `happy` puts it on `mood/state` within 1 s, and the steps that say
     `calm` after it end it once it has shown for 20 s, not sooner. `mood/state` says it each second."""
-    named = [m for m in steps(messages) if answer_of(m, "mood") in FEELINGS]
+    named = [m for m in steps(messages) if feeling_of(m) in FEELINGS]
     if not need(report, named, "named", "a step whose `mood` answer names a feeling"):
         return
     held = lambda m: (m.payload.get("felt") or {}).get("kind")
     moods = on(messages, "mood/state")
     first = named[0]
-    felt = next((m for m in moods if m.at_us >= first.at_us - ROUNDING_US and held(m) == answer_of(first, "mood")), None)
+    felt = next((m for m in moods if m.at_us >= first.at_us - ROUNDING_US and held(m) == feeling_of(first)), None)
     report.check(felt is not None and felt.at_us - first.at_us <= 1_000_000 * args.speed, "felt-within-1s",
                  f"`mood/state` {held(felt)} {(felt.at_us - first.at_us) / 1000:.0f} ms after the step" if felt
-                 else f"no `mood/state` {answer_of(first, 'mood')} after the step at n={first.n}")
+                 else f"no `mood/state` {feeling_of(first)} after the step at n={first.n}")
     if felt is None:
         return
-    last = max(m.at_us for m in named if answer_of(m, "mood") == answer_of(first, "mood"))
+    last = max(m.at_us for m in named if feeling_of(m) == feeling_of(first))
     gone = next((m for m in moods if m.at_us > felt.at_us and held(m) is None), None)
     want = last + CALM_WAITS_US * args.speed
     report.check(gone is not None and abs(gone.at_us - want) <= FELT_SLACK_US * args.speed, "calm-ends-it-after-20s",

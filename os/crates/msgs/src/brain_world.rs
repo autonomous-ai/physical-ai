@@ -358,6 +358,10 @@ pub enum FocusWhy {
 pub struct WorldFocus {
     pub track: String,
     pub why: FocusWhy,
+    /// The line they say now, when the lamp hears one of theirs, as
+    /// `hearing/turn` names it. It stays on the lamp ([`WorldView::FOCUS_LINE`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
 }
 
 /// Whether someone is at the lamp, as `room/presence` says it, held a minute
@@ -516,14 +520,22 @@ impl WorldView {
     pub const HAPPENED: &str = "happened";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
+    /// Which line the one attended to says ([`WorldFocus::line`]).
+    pub const FOCUS_LINE: &str = "focus.line";
     pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
 
-    /// A message on `topic` as skills may see it: `world/state` without those three parts, whoever
+    /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
     pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
-        let private = [Self::HAPPENED, Self::MEMORY, Self::SIGNALS, Self::PERSON];
+        let private = [
+            Self::HAPPENED,
+            Self::MEMORY,
+            Self::SIGNALS,
+            Self::PERSON,
+            Self::FOCUS_LINE,
+        ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
             .flatten()
@@ -608,6 +620,9 @@ impl WorldView {
         }
         if let Some(focus) = &self.focus {
             check_id("focus.track", &focus.track)?;
+            if let Some(line) = &focus.line {
+                check_id("focus.line", line)?;
+            }
         }
         if let Some(signals) = &self.signals {
             signals.check()?;

@@ -1292,7 +1292,7 @@ def first_minute_test():
     def mood_scene(felt_after_ms=300, drop_after_s=21, named="happy"):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
-                                     "answers": {"mood": named, "seeing": "someone came in"}})
+                                     "answers": {"mood": named and named + ", big", "seeing": "someone came in"}})
         r.add(7.0, "thought/step", {"id": "s2", "at_us": int(7.0 * S), "cause": "again", "actions": [],
                                      "answers": {"mood": "calm", "seeing": "someone at the desk"}})
         from_s, to_s = 5.4 + felt_after_ms / 1000, 5.4 + drop_after_s if drop_after_s else 1e9

@@ -846,10 +846,9 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
             since(at_us)
         )
     });
-    let mood = step
-        .answers
-        .mood
-        .trim_matches(|c: char| !c.is_alphanumeric());
+    // The feeling alone: how strong it is ("happy, big") is for the body and the light.
+    let mood = step.answers.mood.split(',').next().unwrap_or_default();
+    let mood = mood.trim_matches(|c: char| !c.is_alphanumeric());
     let feels = match &step.felt {
         Some(felt) => Some(feeling(felt, now_us)),
         None => (!mood.is_empty()).then(|| format!("You feel {}.", mood.to_lowercase())),

@@ -648,6 +648,8 @@ impl ActRequest {
         pai_bus::Writer::new("pai-mind.service", "pai"),
         // Turning to someone who called, came or speaks.
         pai_bus::Writer::new("pai-attention.service", "pai"),
+        // A big feeling's gesture.
+        pai_bus::Writer::new("pai-expression.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {

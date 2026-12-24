@@ -40,7 +40,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` (not yet) | event | `pai-act` |
+| `act/request` | event | `pai-act` |
 | `expression/body` | – | `pai-body`, `pai-peek`, `pai-selftest` |
 | `expression/rest_state` | – | `pai-skills` |
 | `expression/state` | – | `pai-seen`, `pai-skills`, `pai-voice` |
@@ -54,6 +54,12 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 - **Tests:** beside the code and in `os/crates/expression/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-expression`
 - **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-joke`, `first-two-talking`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-feelings`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-welcome`
+
+## Judgments in the register
+
+| Rule | Why it is one |
+|---|---|
+| `expression/glow.rs LOW` | #12872's section 7 lets a feeling breathe in a light that is low and never in a work light; 1 and 2 of 5 are low, for a person who set 3 or more is using the light: ruled c8031042512 |
 
 <!-- /facts -->
 

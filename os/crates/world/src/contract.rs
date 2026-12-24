@@ -48,11 +48,13 @@ pub fn wire_name<T: Serialize>(value: &T) -> Option<String> {
 }
 
 /// What pai-world reads of the focus (`attention/focus`, kept, from
-/// `pai-attention`): the face and why. Its aim and times are passed over.
+/// `pai-attention`): the face, why, and the line they say. Its aim and times are passed over.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FocusSeen {
     pub track: Option<String>,
     pub why: Option<FocusWhy>,
+    #[serde(default)]
+    pub line: Option<String>,
 }
 
 impl FocusSeen {
