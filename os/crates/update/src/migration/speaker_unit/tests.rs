@@ -50,10 +50,7 @@ fn level(root: &Path, asked: &str) -> Option<String> {
         };
         for entry in folder {
             let entry = entry.unwrap();
-            drop_ins.insert(
-                entry.file_name(),
-                fs::read_to_string(entry.path()).unwrap(),
-            );
+            drop_ins.insert(entry.file_name(), fs::read_to_string(entry.path()).unwrap());
         }
     }
     texts.extend(drop_ins.into_values());

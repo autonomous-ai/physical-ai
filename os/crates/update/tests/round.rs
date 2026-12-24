@@ -479,6 +479,10 @@ impl Systemd for FakeSystemd {
         if matches!(unit, apply::UNIT | PRODUCT_APPLY) {
             return self.applier.as_mut().map_or(Ok(()), |applier| applier());
         }
+        // The image's one-shot: it runs amixer, no program of a release's.
+        if unit == pai_update::migration::speaker_unit::UNIT {
+            return Ok(());
+        }
         if let Some(at) = self.refused_restarts.iter().position(|name| name == unit) {
             self.refused_restarts.remove(at);
             // A failed systemd job is visible independently of its message.
