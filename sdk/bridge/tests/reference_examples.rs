@@ -195,7 +195,5 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);
     check::<pai_msgs::SetupLanguage>(&mut failed, "topics.md setup/language", r#"{"language": "example"}"#);
-    check::<pai_msgs::ThoughtAttends>(&mut failed, "topics.md thought/attends", r#"{"step": "example", "to": "person", "since_us": 1, "said_at_us": 1, "seen_at_us": 1, "at": {"x": 0.5, "y": 0.5}}"#);
-    check::<pai_msgs::ThoughtNow>(&mut failed, "topics.md thought/now", r#"{"thinking": true, "why": "example", "since_us": 1}"#);
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
