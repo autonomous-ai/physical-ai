@@ -58,6 +58,8 @@ jobs:
         run: python3 -B -I os/tools/program-pages/pages-test.py
       - name: the living lamp's score, on a made-up camera and judge
         run: python3 -B -I os/tools/living-score/score-test.py
+      - name: the living lamp's idle counts, on made-up recordings
+        run: python3 -B -I os/tools/living-score/idle-test.py
       - name: the why tool
         run: python3 -B -I os/tools/brain-v3-why/why-test.py
       - name: the B arm's switch script

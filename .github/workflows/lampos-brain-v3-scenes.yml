@@ -364,6 +364,18 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-looks-line --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "ten quiet minutes: what the body does by itself, counted"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-sitting --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "ten quiet minutes with one feeling: another way of standing after it, and it keeps it"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-feeling --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "ten quiet minutes, and the stream asks to sit another way: another stance after it, and it keeps it"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-shift --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "forget: after 'forget about X' neither model nor the day's record has X"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-forget --root "$HOME/.lampsim" --no-build

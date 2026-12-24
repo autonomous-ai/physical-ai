@@ -91,7 +91,7 @@ From the hardware: the camera.
 - **On a lamp:** `os/deploy/product/pai-eyes.service`
 - **Tests:** beside the code and in `os/crates/eyes/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-eyes`
-- **Scenes that check a topic it writes:** `first-arrival-awake`, `seam-nobody-told`
+- **Scenes that check a topic it writes:** `first-arrival-awake`, `mind-arrives`, `seam-nobody-told`
 
 <!-- /facts -->
 

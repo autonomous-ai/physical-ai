@@ -21,6 +21,7 @@ import base64
 import bisect
 import datetime
 import glob
+import importlib.util
 import json
 import math
 from collections import Counter
@@ -41,7 +42,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
-           "seam-need-focus", "seam-looks-line", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
+           "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3218,8 +3219,10 @@ def scene_mind_quiet_talk(messages, report, args, requests):
     report.check(bool(during) and len(knows) == len(during), "knows-the-talk", f"{len(knows)} of the {len(during)} requests have his line")
     after = said_beside(messages, report, answer)
     report.check(not after, "says-only-that", f"the lamp said {len(after)} more thing(s) after its answer")
-    away = [m for m in on(messages, "attention/focus") if began <= m.at_us <= answer.at_us and m.payload.get("track") != "scene0"]
-    report.check(not away, "eyes-on-him", "its attention stayed on him" if not away else f"its attention left him at n={ns(away)}")
+    focus = [m for m in on(messages, "attention/focus") if began <= m.at_us <= answer.at_us]
+    away = [m for m in focus if m.payload.get("track") != "scene0"]
+    report.check(bool(focus) and not away, "eyes-on-him", "nothing says where its attention was while it answered" if not focus
+                 else f"its attention left him at n={ns(away)}" if away else f"its attention stayed on him, {len(focus)} time(s) said")
 
 
 AGE = re.compile(r"(\d+)\s*(s|sec|secs|seconds?|min|mins|minutes?)\s+ago\b")
@@ -3374,7 +3377,11 @@ def scene_seam_need_focus(messages, report, args, requests):
         report.check(not lost, name, f"{len(lost)} of {len(after)} steps aren't told {what} with their age, the first "
                      f"{(lost[0]['scene_us'] - at_us) / 1e6:.0f} s after" if lost else f"all {len(after)} steps after it are told {what} and how long ago")
     begun, sizes = entries_begun(after)
-    report.say("INFO", "history", f"{begun} entries begun over {len(after)} steps that asked the same again (from {sizes[0]} to {sizes[-1]} messages sent)")
+    # The question said again is the repeat itself, so it's no news: with the fold it goes on in the entry it has.
+    asks = {m.payload.get("text") for m in said}
+    things = sum(1 for m in happened(messages, line.at_us, request_us(after[-1])) if m.topic != "voice/line" or m.payload.get("text") not in asks)
+    report.check(begun <= things + 1, "a-repeat-folds", f"{begun} entries begun over {len(after)} steps that asked the same again, and {things} thing(s) "
+                 f"happened (from {sizes[0]} to {sizes[-1]} messages sent)")
     again = [m for m in said if m.at_us > answers[0].at_us]
     if again:
         report.say("WARN", "asked-again", f"the question was said {len(again)} more time(s), "
@@ -3538,6 +3545,82 @@ def scene_seam_looks_line(messages, report, args, requests):
     back = turned_back(path, SWING_COUNTS)
     report.check(not back, "no-swing", f"the base swung back {len(back)} time(s), the most {max(c for _, c in back):.0f} counts, "
                  f"first at {back[0][0]:.1f} s" if back else f"the base never went {SWING_COUNTS} counts back the way it came")
+
+
+# The lamp has risen and turned to him by then.
+IDLE_FROM_S = 40
+
+
+def idle_rows(args):
+    """`living-score/idle.py`, and the recording's rows that it counts."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "living-score", "idle.py")
+    spec = importlib.util.spec_from_file_location("idle", path)
+    idle = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(idle)
+    with open(args.recording) as rows:
+        return idle, [row for row in rows if any(f'"{topic}"' in row for topic in ("body/joint_states", "body/now", "body/gesture"))]
+
+
+def scene_idle_sitting(messages, report, args, requests):
+    """He sits there and nobody asks for anything: what the body does by itself, counted as the test lamp's idle half hour is
+    (`living-score/idle.py`). Told, not judged: two builds are compared by their tables."""
+    idle, lines = idle_rows(args)
+    began = min((m.recv_us for m in messages), default=0) + IDLE_FROM_S * 1_000_000
+    counted = idle.count([row for row in lines if json.loads(row).get("recv_us", 0) >= began])
+    if not report.check(counted is not None and counted["minutes"] >= 5, "case-counted",
+                        f"{counted['minutes'] if counted else 0} minutes of the body's place after its first {IDLE_FROM_S} s"):
+        return
+    for line in idle.table(counted).splitlines()[2:]:
+        report.say("INFO", "idle", line.strip("| "))
+
+
+STANCE_WINDOW_S = 10   # some breaths long: its middle place is the stance, not the breath
+SETTLED_S = 30         # a feeling and the way into the next stance are over by then
+
+
+def scene_idle_feeling(messages, report, args, requests):
+    """A feeling takes the lamp out of its way of standing, and it settles into another and keeps it (Quiet 2 on #12872). The
+    stance is the arm's: the shoulder and the elbow, `idle.py`'s `POSE_COUNTS` apart or less."""
+    felt = [m for m in on(messages, "thought/step") if answer_of(m, "mood") == "curious"]
+    if need(report, felt, "felt", "a step that felt curious"):
+        another_stance(messages, report, args, felt[0])
+
+
+def scene_idle_shift(messages, report, args, requests):
+    """The stream asks for another way of sitting (`shift`, contract 0.148): the body does it, settles into another and keeps it."""
+    asked = [m for m in on(messages, "act/request") if (m.payload.get("action") or {}).get("what") == "shift"]
+    if not need(report, asked, "asked", "the stream's ask for a shift"):
+        return
+    ends = [m.payload.get("outcome") for m in on(messages, "robot/outcome") if m.payload.get("ask") == asked[0].payload.get("id")]
+    report.check("did" in ends, "shift-done", f"the shift ended as {', '.join(map(str, ends)) or 'nothing: no `robot/outcome`'}")
+    another_stance(messages, report, args, asked[0])
+
+
+def another_stance(messages, report, args, cause):
+    """One stance until `cause`, and another after it that it keeps."""
+    idle, lines = idle_rows(args)
+    began = min(m.recv_us for m in messages) / 1e6 + IDLE_FROM_S
+    cause_s = cause.recv_us / 1e6
+    arm = [idle.JOINTS.index("shoulder"), idle.JOINTS.index("elbow")]
+    size = STANCE_WINDOW_S * idle.HZ
+    places = []
+    for start, path in idle.even(idle.read(lines)[0]):
+        for i in range(0, len(path) - size + 1, size):
+            places.append((start + i / idle.HZ, [sorted(p[j] for p in path[i:i + size])[size // 2] for j in arm]))
+    before = [p for at, p in places if began <= at and at + STANCE_WINDOW_S <= cause_s]
+    after = [p for at, p in places if at >= cause_s + SETTLED_S]
+    if not report.check(len(before) >= 12 and len(after) >= 12, "case-counted", f"{len(before)} and {len(after)} stretches of "
+                        f"{STANCE_WINDOW_S} s before and after what brings it"):
+        return
+    apart = lambda a, b: max(abs(x - y) for x, y in zip(a, b))
+    middle = lambda kept: [sorted(p[j] for p in kept)[len(kept) // 2] for j in (0, 1)]
+    for name, kept in (("one-stance-before", before), ("one-stance-after", after)):
+        off = sum(apart(p, middle(kept)) > idle.POSE_COUNTS for p in kept)
+        report.check(off == 0, name, f"it kept one stance through {len(kept)} stretches" if off == 0
+                     else f"in {off} of {len(kept)} stretches it stood another way")
+    far = apart(middle(before), middle(after))
+    report.check(far > idle.POSE_COUNTS, "another-stance", f"the arm stands {far:.0f} counts from where it stood before"
+                 + ("" if far > idle.POSE_COUNTS else ", which is the same stance"))
 
 
 def scene_seam_forget(messages, report, args, requests):

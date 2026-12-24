@@ -1788,11 +1788,13 @@ def stop_waits_test():
 
 def mind_talk_test():
     faces = lambda n: {"faces": {"faces": [{"id": i} for i in ("scene0", "another0")[:n]]}, "age_ms": 0}
-    def run(scene, end="did", told=22.0, hello=36.0, every=2.0, away=False, line=True):
+    def run(scene, end="did", told=22.0, hello=36.0, every=2.0, away=False, line=True, focus=True):
         r = Recording().world(4.0)
         rows = [(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps."}, None), (17.0, "voice/state", {"state": "speaking"}, None),
                 (19.0, "attention/focus", {"track": "another0" if away else "scene0", "why": "speaking"}, "attention"),
                 (33.0, "voice/state", {"state": "resting"}, None)]
+        if not focus:
+            rows = [row for row in rows if row[1] != "attention/focus"]
         if scene == "mind-arrives":
             rows.append((21.0, "humans/faces/tracked", {"faces": [{"id": "scene0"}, {"id": "another0"}], "age_ms": 0}, "eyes"))
         for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
@@ -1815,6 +1817,7 @@ def mind_talk_test():
     expect("mind-quiet-talk: one answer and nothing beside it, passes", run("mind-quiet-talk", hello=None), 0, "PASS eyes-on-him")
     expect("mind-quiet-talk: something said besides fails", run("mind-quiet-talk"), 1, "FAIL says-only-that")
     expect("mind-quiet-talk: his line not told fails", run("mind-quiet-talk", hello=None, line=False), 1, "FAIL knows-the-talk")
+    expect("mind-quiet-talk: nothing saying where its eyes are fails", run("mind-quiet-talk", hello=None, focus=False), 1, "FAIL eyes-on-him")
     expect("mind-quiet-talk: its eyes leaving him fails", run("mind-quiet-talk", hello=None, away=True), 1, "FAIL eyes-on-him")
 
 
@@ -1908,8 +1911,8 @@ def need_focus_test():
             rows.append(row)
         r.files = {"thought.jsonl": stream_asked(rows)}
         return r.world(88.0).run("seam-need-focus", "--thought-asked", "{dir}/thought.jsonl")
-    expect("seam-need-focus: the same ask again as one entry is told as a count", run_minute(0), 0, "INFO history: 0 entries begun over 50 steps")
-    expect("seam-need-focus: an entry for each time it repeats itself is told as a count", run_minute(1), 0, "INFO history: 16 entries begun over 50 steps")
+    expect("seam-need-focus: the same ask again as one entry passes", run_minute(0), 0, "PASS a-repeat-folds: 0 entries begun over 50 steps")
+    expect("seam-need-focus: an entry for each time it repeats itself fails", run_minute(1), 1, "FAIL a-repeat-folds: 16 entries begun over 50 steps")
     expect("seam-need-focus: his words lost fails", run(told='{b} s ago, you said: "okay, i\'ll let you work."'), 1, "FAIL told-his-words")
     expect("seam-need-focus: told by the time, not by an age, passes", run(told='at 10:00, they said to you: "i need to focus"\nat 10:00, you said: "okay, i\'ll let you work."'),
            0, "PASS told-his-words")
@@ -2022,6 +2025,46 @@ def looks_line_test():
     expect("seam-looks-line: a base that never turned to him is no case", run(newest, yaw=lambda s: 5), 1, "FAIL case-turned")
     expect("seam-looks-line: too few asked is no case", run([(0, 14.1)], asks=2), 1, "FAIL case-asked")
     expect("seam-looks-line: none played is no case", run([]), 1, "FAIL case-played")
+
+
+def idle_sitting_test():
+    def run(minutes, swings):
+        r = Recording().world(1.0)
+        for k in range(int(minutes * 60 * 10)):
+            at = 2.0 + k / 10
+            yaw = 80 * math.sin(at * 2) if swings and at > 100 else 0
+            r.add(at, "body/joint_states", {"name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
+                                            "position": [yaw * 2 * math.pi / 4096, 0, 0, 0, 0]})
+        return r.world(minutes * 60 + 3).run("idle-sitting")
+    expect("idle-sitting: a body that rests is counted", run(7, False), 0, "Moves | 0, 0% of the time")
+    expect("idle-sitting: one that swings by itself is told", run(7, True), 0, "a minute (base_yaw)")
+    expect("idle-sitting: too short is no case", run(3, False), 1, "FAIL case-counted")
+
+
+def idle_feeling_test():
+    def run(shoulder, felt=300.0, scene="idle-feeling", end="did"):
+        r = Recording().world(1.0)
+        rows = [(2.0 + k / 5, None) for k in range(598 * 5)] + ([(felt, "felt")] if felt else [])
+        for at, what in sorted(rows, key=lambda row: row[0]):
+            if what and scene == "idle-shift":
+                r.add(at, "act/request", {"id": "s9-0", "from": "thought", "cause": "s9", "action": {"kind": "body", "what": "shift"}}, source="thought")
+                r.outcome(at + 1, "s9-0", "s9", who="body", what="move.shift", outcome=end)
+            elif what:
+                r.add(at, "thought/step", {"id": "s9", "answers": {"mood": "curious"}}, source="thought")
+            else:
+                place = shoulder(at) + 30 * math.sin(at * 1.2)
+                r.add(at, "body/joint_states", {"name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
+                                                "position": [0, place * 2 * math.pi / 4096, 0, 0, 0]})
+        return r.world(601.0).run(scene)
+    expect("idle-feeling: another stance, and it keeps it, passes", run(lambda s: 0 if s < 305 else 200), 0, "PASS another-stance")
+    expect("idle-feeling: back to the stance it left fails", run(lambda s: 100 if 300 < s < 310 else 0), 1, "FAIL another-stance")
+    expect("idle-feeling: changing by the clock after it fails", run(lambda s: 0 if s < 305 else 200 * (1 + int(s / 90) % 2)), 1, "FAIL one-stance-after")
+    moves = lambda s: 0 if s < 305 else 200
+    expect("idle-shift: another stance, and it keeps it, passes", run(moves, scene="idle-shift"), 0, "PASS another-stance")
+    expect("idle-shift: dropped fails", run(lambda s: 0, scene="idle-shift", end="dropped"), 1, "FAIL shift-done")
+    expect("idle-shift: done, but it stands as before fails", run(lambda s: 0, scene="idle-shift"), 1, "FAIL another-stance")
+    expect("idle-shift: never asked is no case", run(moves, felt=None, scene="idle-shift"), 1, "FAIL asked")
+    expect("idle-feeling: no feeling is no case", run(lambda s: 0, felt=None), 1, "FAIL felt")
 
 
 def forget_test():
@@ -2243,6 +2286,8 @@ def main():
     repeat_test()
     happened_test()
     looks_line_test()
+    idle_sitting_test()
+    idle_feeling_test()
     learned_test()
     note_test()
     first_minute_test()
