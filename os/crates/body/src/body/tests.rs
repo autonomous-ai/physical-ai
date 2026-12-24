@@ -5291,7 +5291,7 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
     // The base's yaw at each step, and the person's place, 137 counts round.
     let yaws: Rc<std::cell::RefCell<Vec<(Duration, u16)>>> = Rc::default();
-    let taken_from = yaws.clone();
+    let (taken_from, went) = (yaws.clone(), yaws.clone());
     let mut last = Duration::ZERO;
     let mut steps: Vec<(Duration, u16, f32)> = Vec::new();
     let report = run_alive(
@@ -5326,6 +5326,9 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
             Asked {
                 seen,
                 seen_age: seen.map(|_| age),
+                // Expression's small sway, as at any rest: a glance is
+                // under way when they come.
+                expression: Some([(now.as_secs_f32() * 1.2).sin() * 4.0, 0.0, 0.0]),
                 someone: Some(there),
                 breath: breathes(None),
                 ..Asked::default()
@@ -5346,6 +5349,15 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     assert!((0.2..=0.6).contains(&turned), "{turned}");
     let farthest = steps.iter().map(|step| step.2).fold(0.0, f32::max);
     assert!((68.0..=150.0).contains(&farthest), "{farthest}");
+    // The base itself goes there, not only the look worked out for it.
+    let base = went
+        .borrow()
+        .iter()
+        .filter(|(at, _)| (15.0..19.0).contains(&at.as_secs_f32()))
+        .map(|(_, yaw)| *yaw)
+        .max()
+        .unwrap();
+    assert!((2_083..=2_165).contains(&base), "{base}");
     // It breathes through the turn: no half second of it keeps the arm still.
     let still = steps
         .iter()

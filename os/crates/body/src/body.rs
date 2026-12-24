@@ -8763,6 +8763,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             0
         };
+        let someone_came = gaze.as_ref().is_some_and(|gaze| {
+            gaze.arrived_within(
+                now.as_micros().try_into().unwrap_or(u64::MAX),
+                GLANCE_AFTER_TALK.as_micros() as u64,
+            )
+        });
         // Under `--rest-glance`, what Expression asks of a lamp at rest
         // takes its head out of rest for as long as it is asked.
         // Not while kept still for someone (#7689).
@@ -8777,12 +8783,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && stirred_at.is_none_or(|at| now.saturating_sub(at) >= GLANCE_AFTER_TALK)
             // Nor as someone arrives: the gaze turns to them (`gaze::ARRIVAL_US`), and a glance over that turn would
             // take it as where the head rests.
-            && !gaze.as_ref().is_some_and(|gaze| {
-                gaze.arrived_within(
-                    now.as_micros().try_into().unwrap_or(u64::MAX),
-                    GLANCE_AFTER_TALK.as_micros() as u64,
-                )
-            })
+            && !someone_came
             // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
             // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
             && !(asked_now.held && asked_now.aim.is_some())
@@ -8806,9 +8807,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A held look takes the head from a glance already under way too: `glance_from` would keep the pitch's goal at
         // the glance's and the look would be answered `there` unmoved (#8720). So does a fold waiting for a far head
         // (`far_fold_since`): a glance begun as the sleep dropped the holder kept the head down there until the wait ran
-        // out (lamp-75c9, 8 Dec).
+        // out (lamp-75c9, 8 Dec). So does someone arriving: the base is not turned under a glance, and the turn to them kept
+        // the head from the second of rest that ends one, so a breathing lamp worked its turn out and never made it.
         if mood != Mood::Resting
             || leaving.is_some()
+            || someone_came
             || (asked_now.held && asked_now.aim.is_some())
             || far_fold_since.is_some()
         {
