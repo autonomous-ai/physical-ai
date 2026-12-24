@@ -1834,6 +1834,31 @@ def mind_talk_test():
     expect("mind-quiet-talk: its eyes leaving him fails", run("mind-quiet-talk", hello=None, away=True), 1, "FAIL eyes-on-him")
 
 
+def both_know_test():
+    said, answer = "Goodness, what was that bang?", "Something banged, and I had a peek."
+    def run(noticed=True, spoke=True, did=True, line=True, answered=True, peek=True):
+        r = Recording().world(4.0).add(20.0, "world/events", {"kind": "sudden_sound"})
+        r.add(24.0, "voice/line", {"ask": "s1-1", "text": said, "by": "lamp", "source": "say"}, source="voice")
+        if peek:
+            r.outcome(25.0, "s1-0", "s1", who="body", what="move.peek")
+        r.add(36.0, "voice/heard", {"text": "Hey Lamp, what was that noise?"})
+        r.add(36.0, "voice/line", {"text": "Hey Lamp, what was that noise?", "by": "person"}, source="voice")
+        r.add(39.0, "voice/line", {"ask": "r1", "text": answer, "by": "lamp", "source": "reply"}, source="voice")
+        moment = " ".join(["there was a sudden sound 16 s ago"] * noticed + [f'you said: "{said}"'] * spoke + ['{"act":"move.peek"}'] * did)
+        def sent(at, told, last):
+            return {"scene_us": int(at * S), "body": {"messages": [{"role": "system", "content": told}, {"role": "user", "content": last}]}}
+        told = " ".join(['he said: "hey lamp, what was that noise?"'] * line + [f'you said: "{answer}"'] * answered)
+        r.files = {"mind.jsonl": stream_asked([sent(37.0, moment, "what was that noise?")]), "thought.jsonl": stream_asked([sent(42.0, told, "nothing new")])}
+        return r.world(55.0).run("mind-both-know", "--asked", "{dir}/mind.jsonl", "--thought-asked", "{dir}/thought.jsonl")
+    expect("mind-both-know: each half knows, passes", run(), 0, "PASS think-knows-the-answer")
+    expect("mind-both-know: the bang not told fails", run(noticed=False), 1, "FAIL talk-knows-noticed")
+    expect("mind-both-know: its own remark not told fails", run(spoke=False), 1, "FAIL talk-knows-said")
+    expect("mind-both-know: its own peek not told fails", run(did=False), 1, "FAIL talk-knows-did")
+    expect("mind-both-know: his line not told fails", run(line=False), 1, "FAIL think-knows-his-line")
+    expect("mind-both-know: its answer not told fails", run(answered=False), 1, "FAIL think-knows-the-answer")
+    expect("mind-both-know: no peek is no case", run(peek=False), 1, "FAIL case-said-and-did")
+
+
 def age_scene(sight="30 s ago you saw: a red mug", said='11 s ago he said: "hey lamp, what was i holding?"', picture=True):
     r = Recording().world(4.0)
     r.add(9.0, "voice/camera_permit", {"allowed": True}).add(20.0, "voice/camera_permit", {"allowed": False})
@@ -2373,6 +2398,7 @@ def main():
     waits_test()
     stop_waits_test()
     mind_talk_test()
+    both_know_test()
     age_test()
     nobody_test()
     stand_test()

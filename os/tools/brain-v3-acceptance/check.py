@@ -42,7 +42,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
-           "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
+           "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3369,6 +3369,47 @@ def scene_mind_bang(messages, report, args, requests):
         know = sum(has(r, False) for r in after)
         report.check(know == len(after), "still-knows", f"{know} of the first {len(after)} requests after the answer still have the bang")
     then_says_so(messages, report, answer, bang[0], "remark")
+
+
+def scene_mind_both_know(messages, report, args, requests):
+    """Two programs, the same facts: he asks about a bang that the thinking half noticed, looked for and spoke of, and the talking half is
+    told all three; then the thinking half is told what he said and what he was answered."""
+    bang = events(messages, "sudden_sound")
+    lines = [m for m in heard_lines(messages) if "what was that noise" in m.payload["text"].lower()]
+    if not need(report, bang, "banged", "`world/events` sudden_sound") or not need(report, lines, "the-line", "his question"):
+        return
+    line = lines[0]
+    before = [m for m in on(messages, "robot/outcome") if bang[0].at_us <= m.at_us < line.at_us and m.payload.get("outcome") == "did"]
+    spoken = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and (m.payload.get("text") or "").strip()]
+    remark = [m for m in spoken if bang[0].at_us <= m.at_us < line.at_us]
+    peek = [m for m in before if m.payload.get("what") == "move.peek"]
+    if not report.check(bool(remark) and bool(peek), "case-said-and-did", "the thinking half had the lamp peek and speak before he asked" if remark and peek
+                        else f"before he asked, the lamp spoke {len(remark)} time(s) and peeked {len(peek)}: nothing to know of"):
+        return
+    asks = [r for r in requests or [] if any("what was that noise" in t for t in texts(r, newest=True))]
+    if not need_asks(report, asks, "talk-asked", "the talking half's model was asked on his question"):
+        return
+    told = " ".join(texts(asks[0]))
+    said = remark[-1].payload["text"].strip().lower()
+    for name, what, known in (("talk-knows-noticed", "the bang", "sudden sound" in told or "sudden_sound" in told),
+                              ("talk-knows-said", "what the lamp had said of it", said in told),
+                              ("talk-knows-did", "that the lamp had peeked", "move.peek" in told or "you peeked" in told)):
+        report.check(known, name, f"the talking half {'is' if known else 'is not'} told {what}")
+    answers = [m for m in spoken if m.at_us > line.at_us]
+    if not need(report, answers, "answered", "the lamp's answer"):
+        return
+    after = [r for r in args.thought_requests or [] if request_us(r) > answers[0].at_us + 1_000_000]
+    if need_asks(report, after, "thinks-after", "the thinking half's model was asked after the answer"):
+        told = " ".join(texts(after[0]))
+        words = answers[0].payload["text"].strip().lower()
+        report.check("what was that noise" in told, "think-knows-his-line", "the thinking half has what he said" if "what was that noise" in told
+                     else "the thinking half isn't told what he said")
+        report.check(words in told, "think-knows-the-answer", "the thinking half has what he was answered" if words in told
+                     else "the thinking half isn't told what he was answered")
+
+
+def need_asks(report, asks, name, what):
+    return report.check(bool(asks), name, f"{what} {len(asks)} time(s)")
 
 
 def scene_mind_quiet_talk(messages, report, args, requests):

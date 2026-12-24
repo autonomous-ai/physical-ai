@@ -96,6 +96,8 @@ THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.jso
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
 MIND_ARRIVES_THOUGHT = os.path.join(SCENE_FILES, "mind-arrives.thought.json")
+MIND_BOTH = os.path.join(SCENE_FILES, "mind-both-know.model.json")
+MIND_BOTH_THOUGHT = os.path.join(SCENE_FILES, "mind-both-know.thought.json")
 MIND_BANG = os.path.join(SCENE_FILES, "mind-bang.model.json")
 MIND_BANG_THOUGHT = os.path.join(SCENE_FILES, "mind-bang.thought.json")
 MIND_QUIET_THOUGHT = os.path.join(SCENE_FILES, "mind-quiet-talk.thought.json")
@@ -175,6 +177,8 @@ SCENES = {
                          run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_ARRIVES_THOUGHT)),
     "mind-bang": dict(file="mind-bang.scene", at="10:00", speed=1,
                       run=("--brain", "--mind-script", MIND_BANG, "--thought-script", MIND_BANG_THOUGHT)),
+    "mind-both-know": dict(file="mind-both-know.scene", at="10:00", speed=1,
+                           run=LOOP + ("--mind-script", MIND_BOTH, "--thought-script", MIND_BOTH_THOUGHT)),
     "mind-quiet-talk": dict(file="mind-quiet-talk.scene", at="10:00", speed=1,
                             run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_QUIET_THOUGHT)),
     "idle-sitting": dict(file="idle-sitting.scene", at="10:00", speed=1,
