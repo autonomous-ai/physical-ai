@@ -97,8 +97,32 @@ mod tests {
 
     const S: u64 = 1_000_000;
 
+    /// `world/state` as `pai-world` says it, by its own type: were the mind's place in it to move,
+    /// this wouldn't compile, or the fold wouldn't be asked.
     fn said(why: Option<&str>) -> Value {
-        json!({"signals": {"mind": {"at_us": 2, "thinking": why.is_none(), "why": why, "since_us": 1}}})
+        let state: pai_msgs::WorldState = serde_json::from_value(json!({
+            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1,
+        }))
+        .unwrap();
+        let mind = MindState {
+            at_us: 2,
+            thinking: why.is_none(),
+            why: why.map(str::to_owned),
+            since_us: 1,
+            attends: None,
+        };
+        let view = pai_msgs::WorldView {
+            signals: Some(pai_msgs::WorldSignals {
+                mind: Some(mind),
+                ..Default::default()
+            }),
+            ..pai_msgs::WorldView::from_state(state)
+        };
+        view.check().unwrap();
+        serde_json::to_value(view).unwrap()
     }
 
     /// The internet is cut with someone there: the lamp stays up, and is asked down once they
