@@ -161,6 +161,12 @@ They start with `--bus-root`.
   description, the owner's name as "the person"). `--keep-days` never reaches
   them. At 512 MiB one more is refused, and none kept is dropped. The page
   `moments` tells them a line each, never a picture.
+- **When someone came and left,** in `stays/YYYY-MM-DD.md` (`crate::stays`): a line
+  `- HH:MM someone came` or `- HH:MM nobody there` for each `arrived` and `left` on
+  `world/events`, a leaving as of the last sign of anyone. Never who. Only the night's tidy
+  reads them, after that day's notes; the opening never shows them. Kept as long as the
+  days' pages, and removed by a forget of a person or of everything, since they can't be
+  told apart by person. Nothing from before the last forget is kept.
 - **A person's routines** through the private ask `memory/routines` (contract
   0.62), from `pai-tasks.service` as `pai` alone, for the night's tidy: at most 8
   lines in one form, `- HH:MM DAYS: what` (`pai_msgs::routines`), written whole as
@@ -178,7 +184,7 @@ They start with `--bus-root`.
   `self`, `learned`, `moments`, or `person` with memory's id for them. The answer is the page as
   written, or its newest whole lines within 8 KiB. No page is an empty text.
 - **Forgotten with the store.** A forget of everything removes every page.
-  A forget of one person removes their own page, every day's page, the
+  A forget of one person removes their own page, every day's page and its comings and goings, the
   `learned` list and every moment, since none can yet be told apart by person.
   A forget about one thing (0.105) removes its lines, and a moment about it
   whole. A forget of one thing that removed something takes the `learned` list

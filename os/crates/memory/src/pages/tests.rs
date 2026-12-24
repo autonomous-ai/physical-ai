@@ -693,6 +693,58 @@ fn the_tidy_reads_the_persons_page_and_their_last_days() {
     assert!(pages.tidy_read("../x", 14, now).is_err());
 }
 
+/// The tidy reads when someone came and left after the day's notes, in the lamp's local time, also
+/// on a day without notes. The opening's pages never show it, a forget takes it and what is from
+/// before it, and it goes with the old days.
+#[test]
+fn the_tidy_reads_when_someone_came_and_left() {
+    let scratch = Scratch::new("stays");
+    let pages = scratch.pages();
+    let (minute, day) = (60_000, 86_400_000);
+    // 10:00 local, two days ago and one.
+    let now = now_unix_ms();
+    let today = now - (now + 7 * 60 * minute) % day + 10 * 60 * minute;
+    let first = today - 2 * day;
+    assert!(pages.note(first, "coffee").unwrap());
+    assert!(pages.stay(first, true).unwrap());
+    assert!(pages.stay(first + 90 * minute, false).unwrap());
+    assert!(pages.stay(first + day, true).unwrap());
+    let texts = |pages: &Pages| -> Vec<String> {
+        let read = pages.tidy_read("owner", 14, today).unwrap();
+        read.days.into_iter().map(|day| day.text).collect()
+    };
+    let read = texts(&pages);
+    assert_eq!(read.len(), 2, "{read:?}");
+    let stays = |lines: &str| format!("\n{}\n{lines}", routines::STAYS_HEADING);
+    assert!(
+        read[0].ends_with(&format!(
+            "- 10:00 coffee\n{}",
+            stays("- 10:00 someone came\n- 11:30 nobody there\n")
+        )),
+        "{}",
+        read[0]
+    );
+    assert_eq!(read[1], stays("- 10:00 someone came\n"));
+    let opening = pages.answer(&Page::Yesterday, first + day).unwrap();
+    assert!(opening.text.contains("coffee") && !opening.text.contains("someone"));
+    // Older than the days kept.
+    assert!(!pages.stay(1, true).unwrap(), "no clock yet");
+    fs::write(pages.stays_file("2025-01-02"), "- 10:00 someone came\n").unwrap();
+    pages.pruned.store(i64::MIN, Ordering::Relaxed);
+    pages.prune(today).unwrap();
+    assert!(!pages.stays_file("2025-01-02").exists());
+    assert_eq!(texts(&pages).len(), 2);
+    for forget in [
+        Pages::forget_person as fn(&Pages, &str) -> io::Result<()>,
+        |pages: &Pages, _: &str| pages.forget_all(),
+    ] {
+        pages.stay(now_unix_ms() + minute, true).unwrap();
+        forget(&pages, "owner").unwrap();
+        assert_eq!(fs::read_dir(pages.root.join(STAYS)).unwrap().count(), 0);
+        assert!(!pages.stay(first, false).unwrap(), "from before the forget");
+    }
+}
+
 /// A forget of the person or of everyone between the tidy's read and its write refuses the
 /// write, and the forgotten page is not made again; with no forget the write goes (Reviewer 1
 /// on #12638).

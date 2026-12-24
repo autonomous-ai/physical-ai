@@ -25,6 +25,7 @@ mod sensitive;
 pub mod server;
 pub mod service_contacts;
 pub mod service_records;
+pub mod stays;
 pub mod store;
 pub mod strength;
 pub mod summaries;

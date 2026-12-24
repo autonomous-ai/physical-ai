@@ -10,6 +10,8 @@
 //! - **What it reads:** the owner's page and the pages of their last [`routines::MOST_DAYS`]
 //!   days, through `memory/routines`' read (`{who, days}`), which `pai-memory` gives this unit
 //!   alone.
+//!   A day's page ends with when someone came to the lamp and when nobody was there, as the
+//!   world said it, so what a person does each day is found also when nobody spoke of it.
 //! - **What it asks:** the model, through pai-cloud's forwarder, as the watch judge does
 //!   ([`crate::think`]): the routines seen on 3 or more days, each a line in the one form.
 //! - **What it keeps:** only lines in that form ([`routines::Routine::parse`]), at most
@@ -46,7 +48,9 @@ const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 pub const ASK: &str = "You look through a person's notes from the last two weeks and find their \
 routines: things they do at about the same time on at least 3 different days. Write each one on its \
 own line in exactly this form: `- HH:MM DAYS: what`, with a 24-hour time, DAYS as daily, mon-fri, \
-sat-sun, or days like mon,wed,fri, and what in a few plain words with no names. At most 8 lines, \
+sat-sun, or days like mon,wed,fri, and what in a few plain words with no names. A day's notes may \
+be followed by when someone came to the lamp's place and when nobody was there: it isn't known who \
+that was, so write a routine found only there as someone coming or leaving. At most 8 lines, \
 and only lines in that form. Leave out health, money and anything about other people. If there are \
 none, write: none";
 

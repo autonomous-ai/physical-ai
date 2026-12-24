@@ -6,6 +6,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 - **The store:** the talk the lamp took part in, and what people asked it to keep, for each person apart. What nobody known said belongs to the room (`everyone`).
 - **The pages:** plain text for each day, each person, the place and the lamp itself, written from the notes in `thought/step`, and the `learned` list from `pai-learn`.
+- **Comings and goings:** when someone came to the lamp and when nobody was there, by the day, as `pai-world` said it and never who. The night looks for routines in them.
 - **Forgetting:** it removes what a person asks it to, then tells the others on `memory/forgot`.
 - **Recall ahead of the turn:** when a known person begins a line, it looks up what it knows of them at once. `memory/ahead` says only that it is ready, never the words.
 - **Who may ask what:** each of its services takes named programs only.
@@ -25,6 +26,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 |---|---|---|
 | `hearing/line` | event | `pai-voice` |
 | `mind/thread` (not yet) | kept | not yet: `pai-mind` |
+| `world/events` | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes

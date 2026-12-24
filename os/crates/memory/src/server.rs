@@ -318,6 +318,21 @@ impl Server {
         self.record = Some(record);
     }
 
+    /// Keep each coming and going the world says for the night's tidy ([`crate::stays`]), on the
+    /// bus at `root`, on `clock`. It ends with the server.
+    pub fn keeping_stays(
+        &self,
+        root: &Path,
+        clock: crate::ahead::Clock,
+        log: fn(&str),
+    ) -> io::Result<()> {
+        if let Some(pages) = &self.pages {
+            let stop = Arc::clone(&self.stop);
+            crate::stays::watch(root, Arc::clone(pages), stop, clock, log)?;
+        }
+        Ok(())
+    }
+
     /// Say on `memory/pages` how often each of the pages was written ([`crate::pages::tell`]), on
     /// the bus at `root`, on the host's clock as every ask of a page is. It ends with the server.
     pub fn telling_pages(&self, root: &Path, log: fn(&str)) -> io::Result<()> {

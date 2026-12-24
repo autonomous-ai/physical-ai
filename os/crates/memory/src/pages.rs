@@ -55,6 +55,10 @@ pub const MOST_LEARNED_ENTRIES: usize = 40;
 pub const MOST_LEARNED_ENTRY_CHARS: usize = 200;
 /// The name memory says its counts under on the bus.
 const NAME: &str = "memory";
+/// When someone came to the lamp and was gone ([`Pages::stay`]), a page for each day, in a
+/// directory of their own: the night's tidy reads them after the day's notes, and the opening
+/// never does.
+const STAYS: &str = "stays";
 /// The moments kept for good (contract 0.103), in a directory of their own:
 /// each a picture, `<unix ms>.jpg`, and its page, `<unix ms>.md`.
 pub const MOMENTS: &str = "moments";
@@ -108,6 +112,7 @@ impl Pages {
             root.clone(),
             root.join("days"),
             root.join("people"),
+            root.join(STAYS),
             root.join(MOMENTS),
         ] {
             match fs::DirBuilder::new().mode(0o700).create(&dir) {
@@ -261,6 +266,10 @@ impl Pages {
         self.root.join("days").join(format!("{day}.md"))
     }
 
+    fn stays_file(&self, day: &str) -> PathBuf {
+        self.root.join(STAYS).join(format!("{day}.md"))
+    }
+
     /// Add `text` to today's page as one line, `- HH:MM text`, at
     /// `at_unix_ms` where the lamp stands. The page starts with its day as a
     /// heading. Empty text adds nothing. True if a line was added.
@@ -303,6 +312,36 @@ impl Pages {
         out.write_all(line.as_bytes())?;
         out.sync_data()?;
         self.changed(|n| n.today += 1);
+        Ok(true)
+    }
+
+    /// Someone came to the lamp at `at_unix_ms`, or was gone from then (`crate::stays`): one line
+    /// on that day's page of them, `- HH:MM someone came` or `- HH:MM nobody there`. It never says
+    /// who. Nothing is kept before the clock is set, nor from before the last forget. True if a
+    /// line was added.
+    pub fn stay(&self, at_unix_ms: u64, came: bool) -> io::Result<bool> {
+        if at_unix_ms < CLOCK_SET_UNIX_MS {
+            return Ok(false);
+        }
+        // Held to the end, so no forget comes between the check and the line.
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if at_unix_ms <= self.forgot_ms.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        self.prune(now_unix_ms())?;
+        let minute = self.local.minute_of_day(at_unix_ms);
+        let what = if came { "someone came" } else { "nobody there" };
+        let mut out = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(self.stays_file(&self.day_name(at_unix_ms)))?;
+        out.write_all(format!("- {:02}:{:02} {what}\n", minute / 60, minute % 60).as_bytes())?;
+        out.sync_data()?;
         Ok(true)
     }
 
@@ -500,7 +539,8 @@ impl Pages {
 
     /// The night's tidy's read ([`routines::Read`]): `who`'s page and the pages of the last
     /// `days` days up to the day of `now_unix_ms` that have one, oldest first, each its newest
-    /// whole lines within the read's bounds.
+    /// whole lines within the read's bounds. A day's comings and goings ([`Self::stay`]) stand
+    /// after its notes, under [`routines::STAYS_HEADING`], and make a page of a day without notes.
     pub fn tidy_read(&self, who: &str, days: u8, now_unix_ms: u64) -> io::Result<routines::Pages> {
         if !memory_page::person_id(who) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
@@ -517,7 +557,11 @@ impl Pages {
         let mut pages = Vec::new();
         for back in (0..i64::from(days)).rev() {
             let day = day_name(today - back);
-            let text = read_page(&self.day_file(&day))?;
+            let mut text = read_page(&self.day_file(&day))?;
+            let stays = read_page(&self.stays_file(&day))?;
+            if !stays.is_empty() {
+                text.push_str(&format!("\n{}\n{stays}", routines::STAYS_HEADING));
+            }
             if !text.trim().is_empty() {
                 pages.push(routines::DayPage {
                     day,
@@ -559,7 +603,7 @@ impl Pages {
         Ok(newest)
     }
 
-    /// Remove each day's page older than [`Self::keep_days`] before the day
+    /// Remove each day's pages older than [`Self::keep_days`] before the day
     /// of `now_unix_ms`, once a day. True if it pruned today.
     pub fn prune(&self, now_unix_ms: u64) -> io::Result<bool> {
         let today = self.local.day(now_unix_ms);
@@ -569,22 +613,24 @@ impl Pages {
         let oldest = day_name(today - i64::from(self.keep_days) + 1);
         // Yesterday's page is the newest before today, so an old one may have been it.
         self.changed(|n| n.yesterday += 1);
-        for entry in fs::read_dir(self.root.join("days"))? {
-            let entry = entry?;
-            let old = entry
-                .file_name()
-                .to_str()
-                .and_then(|name| name.strip_suffix(".md"))
-                .is_some_and(|day| is_day_name(day) && day < oldest.as_str());
-            if old && entry.file_type()?.is_file() {
-                fs::remove_file(entry.path())?;
+        for dir in ["days", STAYS] {
+            for entry in fs::read_dir(self.root.join(dir))? {
+                let entry = entry?;
+                let old = entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| name.strip_suffix(".md"))
+                    .is_some_and(|day| is_day_name(day) && day < oldest.as_str());
+                if old && entry.file_type()?.is_file() {
+                    fs::remove_file(entry.path())?;
+                }
             }
         }
         Ok(true)
     }
 
     /// A forget of everything kept under one person: their page, every
-    /// day's page, the `learned` list and every moment kept, since none of
+    /// day's page and its comings and goings, the `learned` list and every moment kept, since none of
     /// these can yet be told apart by person (no tidy strips one person's
     /// lines, and a picture may show them).
     pub fn forget_person(&self, who: &str) -> io::Result<()> {
@@ -611,6 +657,7 @@ impl Pages {
         }
         remove_files(&self.root.join(MOMENTS))?;
         self.forget_list_now()?;
+        remove_files(&self.root.join(STAYS))?;
         remove_files(&self.root.join("days"))
     }
 
@@ -868,6 +915,7 @@ impl Pages {
         self.forget_list_now()?;
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;
+        remove_files(&self.root.join(STAYS))?;
         remove_files(&self.root.join(MOMENTS))?;
         for file in ["place.md", "self.md"] {
             match fs::remove_file(self.root.join(file)) {

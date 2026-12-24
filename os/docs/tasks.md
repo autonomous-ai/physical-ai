@@ -111,7 +111,9 @@ routine is a fact, never a rule.
   is around.
 - **What it reads:** the owner's page and their last 14 days' pages, through
   `memory/routines`' read (`{who, days}`), which `pai-memory` gives this unit
-  alone.
+  alone. Each day's page ends with when someone came to the lamp and when nobody
+  was there, as `pai-world` said it, so what a person does each day is found also
+  when nobody spoke of it. It isn't known who that was, and the model is told so.
 - **What it asks:** the model, through pai-cloud's forwarder with its token, as
   the watch judge does (`think`): the routines seen on 3 or more days, each a
   line `- HH:MM DAYS: what`, at most 8, without names, health, money or other

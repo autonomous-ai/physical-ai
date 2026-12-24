@@ -91,7 +91,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 |---|---|---|
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `world/doing` | kept | `pai-mind` |
-| `world/events` | event | `pai-thought`; not yet: `pai-skills` |
+| `world/events` | event | `pai-memory`, `pai-thought`; not yet: `pai-skills` |
 | `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-voice` |
 
 ## Its code and tests

@@ -140,6 +140,15 @@ impl Clock {
         }
     }
 
+    /// The wall time, in unix ms, of `at_us` on this clock.
+    pub fn wall_ms_of(&self, at_us: u64) -> u64 {
+        let (now_us, wall_ms) = match self {
+            Clock::Host => (pai_ipc::monotonic_us(), crate::pages::now_unix_ms()),
+            Clock::Scene(scene) => scene.now(),
+        };
+        wall_ms.saturating_sub(now_us.saturating_sub(at_us) / 1_000)
+    }
+
     /// The bus at `root` on this clock: a scene's messages are this boot's.
     pub fn bus(&self, root: &Path) -> io::Result<Bus> {
         let bus = Bus::new(root)?;
