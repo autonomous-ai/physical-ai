@@ -51,6 +51,10 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
+| `lamps/heard` | event | `pai-lamps` |
+| `lamps/invited` | event | `pai-lamps` |
+| `lamps/plan` | kept | `pai-lamps` |
+| `lamps/sent` | event | `pai-lamps` |
 | `light/command` | kept | `pai-actions`, `pai-cloud` |
 | `light/drawn` | – | – |
 | `light/show` | kept | `pai-light` |
@@ -65,7 +69,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `name/heard` | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-lamps`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice` |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/state` | – | `pai-voice` |
@@ -89,7 +93,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought` |
+| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-lamps`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-thought`; not yet: `pai-skills` |
 | `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-expression`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-voice` |

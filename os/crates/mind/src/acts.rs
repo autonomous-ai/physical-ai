@@ -578,6 +578,14 @@ pub fn act(
             }
             (None, result)
         }
+        name if crate::lamps::is(name) => match crate::lamps::called(call) {
+            Ok(asked) => {
+                let verb = asked.args["do"].as_str().unwrap_or(name).to_owned();
+                let told = by_act(asked.kind, &asked.what, asked.args.into_iter().collect());
+                (Some(Act::new("lamps", &verb, None)), told)
+            }
+            Err(why) => refused(why),
+        },
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();
             let act = Act::new("actions", name, closed(&call.args));

@@ -37,7 +37,12 @@ pub(crate) struct List {
     picture: Option<WorldPicture>,
 }
 
-fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<String>) -> Happened {
+pub(crate) fn entry(
+    kind: WorldEventKind,
+    at_us: u64,
+    since_us: u64,
+    reference: Option<String>,
+) -> Happened {
     Happened {
         n: 0,
         kind,
@@ -89,6 +94,11 @@ impl List {
         since_us: u64,
     ) {
         self.new.push(entry(kind, at_us, since_us, reference));
+    }
+
+    /// An entry made whole elsewhere (`lamps.rs`).
+    pub(crate) fn add(&mut self, told: Happened) {
+        self.new.push(told);
     }
 
     /// A line that is over, and who said it when that is known. The voice says one again when
@@ -210,6 +220,9 @@ impl List {
 
     /// Said before the last forget, or about a line that was.
     fn is_forgotten(&self, told: &Happened) -> bool {
+        if told.lamp.is_some() {
+            return told.at_us <= self.forgot_us;
+        }
         let line = match (&told.said, told.kind) {
             (Some(said), _) => said.answers.as_ref(),
             (None, WorldEventKind::Heard | WorldEventKind::Judged) => told.r#ref.as_ref(),

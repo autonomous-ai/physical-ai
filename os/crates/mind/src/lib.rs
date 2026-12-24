@@ -21,6 +21,7 @@ pub mod clock;
 pub mod for_me;
 pub mod held;
 pub mod http;
+pub mod lamps;
 pub mod marks;
 pub mod model;
 pub mod moment;
@@ -1335,6 +1336,7 @@ impl Mind {
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
+        system.push_str(&lamps::note(world.as_ref(), clock::now_us()));
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(&earlier_note(line, world.as_ref(), clock::now_us()));
         system.push_str(&over_note(line));
@@ -1366,6 +1368,7 @@ impl Mind {
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
+        tools.extend(lamps::tools());
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
             let taken: Vec<Value> = tools.iter().cloned().chain(tasks::tools(true)).collect();

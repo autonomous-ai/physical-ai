@@ -3,7 +3,7 @@ use crate::link::{Link, Outgoing};
 use std::time::Instant;
 
 fn office() -> OnLink {
-    // lamp-75c9's office network, 172.168.20.0/23, on wlan0; a tailnet's on tailscale0.
+    // lamp-3c4d's office network, 172.168.20.0/23, on wlan0; a tailnet's on tailscale0.
     let table = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n\
                  wlan0\t0014A8AC\t00000000\t0001\t0\t0\t0\t00FEFFFF\n\
                  tailscale0\t00004064\t00000000\t0001\t0\t0\t0\t0000C0FF\n";

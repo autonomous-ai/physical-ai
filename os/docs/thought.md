@@ -302,6 +302,13 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 - **An entry says the time, not how long ago,** so it reads the same at the next step. A verdict on a line
   or what a person did after an act is told in it as it stands now.
 
+**Other lamps** ([lamps.md](lamps.md); `pai-thought`'s `lamps.rs`, the words `pai-mind`'s) come from
+`world/state`'s `happened`, each entry once. Words to this lamp, an invitation and a change of a plan are news
+and start a step. A lamp is told as "another lamp, not a person", with how many messages in a row have gone
+between lamps with no person speaking: a fact, and no limit. While an invitation is open, or a plan hasn't
+begun, each moment says in how many seconds it begins. A step answers with `- lamps: join k7f2`, in plain
+words; [the opening's page](../deploy/robots/lamp/thought/README.md) has the forms.
+
 **Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
 the next step starts as soon as the last one ends, about one a second, each carrying everything
 new since. There is one way of stepping and no flag for another. A failed step waits 5 s before
