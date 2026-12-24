@@ -258,7 +258,6 @@ fn a_said_lines_marked_phrases_are_told_as_they_play() {
     TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, Arc::default())));
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         silent: true,
         say_at_frame: Some((200, line)),
