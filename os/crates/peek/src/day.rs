@@ -210,13 +210,22 @@ fn told(row: &Row) -> String {
             fact("turn"),
             why(fact("why"))
         ),
-        "did" => format!(
-            "{} {}: {}{}",
-            fact("who"),
-            fact("what"),
-            fact("outcome"),
-            why(fact("why"))
-        ),
+        "did" => {
+            // Who cut it, and what a move came from that nobody asked by an id.
+            let note = |name: &str, says: &str| match fact(name).as_str() {
+                "" => String::new(),
+                told => format!(", {says} {told}"),
+            };
+            format!(
+                "{} {}: {}{}{}{}",
+                fact("who"),
+                fact("what"),
+                fact("outcome"),
+                why(fact("why")),
+                note("by", "by"),
+                note("from", "from")
+            )
+        }
         "stop" => format!("stopped by {}", fact("by")),
         _ => format!("{what}: {}", plain(&Value::Object(facts.clone()))),
     };
@@ -322,7 +331,7 @@ mod tests {
                     "facts": {"round": 1, "ended": "whole", "took_ms": 490},
                     "words": {"text": "Sure.", "calls": [{"name": "nod", "args": {"times": 2}}]}},
                 {"id": "d-1-a1", "what": "did", "by": "act", "at_ms": 2000, "at_us": 1_005_000,
-                    "facts": {"who": "lamp", "what": "nod", "outcome": "done", "why": null}, "words": {}},
+                    "facts": {"who": "body", "what": "move.nod", "outcome": "cut", "why": null, "by": "person", "from": "other"}, "words": {}},
             ]],
             "parts": {"ab": "You are a lamp."},
             "more": true
@@ -339,7 +348,7 @@ mod tests {
             "said to the lamp (name), name heard 0.9",
             "asked m, round 1, because of line line-7",
             "answered: Sure. → nod {&quot;times&quot;:2} (whole, 490 ms)",
-            "lamp nod: done",
+            "body move.nod: cut, by person, from other",
             "+1000 ms",
             "href=\"/day?of=line-7\"",
             "href=\"/day?before=2000\"",
