@@ -5447,18 +5447,17 @@ fn a_look_at_a_face_goes_there_once_and_stays_however_often_it_is_asked() {
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert!(looks >= 3, "only {looks} looks played");
-    let went = went.borrow();
-    let between = |from: f32, to: f32| {
-        let yaws = went
-            .iter()
-            .filter(|(at, _)| (from..to).contains(&at.as_secs_f32()))
-            .map(|(_, yaw)| i32::from(*yaw) - i32::from(HOME[2]));
-        (yaws.clone().min().unwrap(), yaws.max().unwrap())
-    };
-    let (_, farthest) = between(15.0, 27.0);
-    assert!((110..=155).contains(&farthest), "went {farthest} of 137");
-    let (low, high) = between(18.0, 27.0);
-    assert!(high - low <= 12, "it swings on: {low} to {high}");
+    // How far round it is, and the most it ever turned back from there.
+    let (mut farthest, mut back, mut last) = (0, 0, 0);
+    for (at, yaw) in went.borrow().iter() {
+        if (15.0..27.0).contains(&at.as_secs_f32()) {
+            last = i32::from(*yaw) - i32::from(HOME[2]);
+            farthest = farthest.max(last);
+            back = back.max(farthest - last);
+        }
+    }
+    assert!((125..=150).contains(&farthest), "went {farthest} of 137");
+    assert!(back <= 12, "it swung back {back}, to {last} of {farthest}");
 }
 
 /// While an app holds the body the lamp stands at the height asked for and
