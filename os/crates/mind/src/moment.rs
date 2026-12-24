@@ -498,9 +498,9 @@ impl Mind {
             self.learned()
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
-        let telling = self.telling(&id, cause, false);
+        let mut telling = self.telling(&id, cause, false);
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
-        telling.facts(world.as_ref(), &none);
+        self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own));
@@ -624,9 +624,9 @@ impl Mind {
             }
         };
         let cause = json!({"cause": cause, "cause_id": cause_id});
-        let telling = self.telling(&id, cause, false);
+        let mut telling = self.telling(&id, cause, false);
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
-        telling.facts(world.as_ref(), &none);
+        self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own));

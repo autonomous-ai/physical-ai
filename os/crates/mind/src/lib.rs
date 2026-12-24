@@ -33,6 +33,7 @@ pub mod time;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
+use pai_msgs::memory_record::Withheld;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -362,6 +363,10 @@ pub trait Senses: Send + Sync + 'static {
     fn forgot_us(&self) -> u64 {
         0
     }
+    /// As [`Senses::forgot_us`], a forget of one thing too, after which the talk goes on.
+    fn any_forgot_us(&self) -> u64 {
+        self.forgot_us()
+    }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
     fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
@@ -478,10 +483,9 @@ pub struct Mind {
     line_ended: tokio::sync::Notify,
     /// The day's record (`record`), once it is kept.
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
-    /// When words of self-harm were last said here, or words told from them, on the mind's clock:
-    /// while the talker is told what was said since ([`OWN_KEEPS`]), the record has no words of its
-    /// answers either.
-    care_us: std::sync::Mutex<Option<u64>>,
+    /// When words the record may not have were last said here, or words told from them, on the
+    /// mind's clock, and why it may not ([`Self::withheld`]).
+    withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
 }
 
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
@@ -741,7 +745,7 @@ impl Mind {
             saying: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
-            care_us: std::sync::Mutex::default(),
+            withheld_us: std::sync::Mutex::default(),
         })
     }
 
@@ -752,30 +756,53 @@ impl Mind {
 
     /// The record's rows for the decision `id`, which begins now. `care`: a care turn's own.
     fn telling(&self, id: &str, cause: Value, care: bool) -> record::Telling {
+        let mut telling = record::Telling::new(self.record.get(), id, cause);
         if care {
-            self.care_told();
+            self.withhold(Withheld::Care);
         }
-        let since = self.care_us.lock().ok().and_then(|at| *at);
-        let told = since.is_some_and(|at| {
-            Duration::from_micros(clock::now_us().saturating_sub(at)) < OWN_KEEPS
-        });
-        record::Telling::new(self.record.get(), id, cause, told)
+        if let Some(why) = self.withheld() {
+            telling.withhold(why);
+        }
+        telling
     }
 
-    /// Words of self-harm were heard now, or an answer that was told of them has just been said.
-    fn care_told(&self) {
-        if let Ok(mut care_us) = self.care_us.lock() {
-            *care_us = Some(clock::now_us());
+    /// What an answer is told before it asks the model: the world view, and which of its first
+    /// reads gave nothing. A forget read with them counts for it.
+    fn told_from(&self, telling: &mut record::Telling, world: Option<&Value>, none: &[bool]) {
+        if let Some(why) = self.withheld() {
+            telling.withhold(why);
         }
+        telling.facts(world, none);
     }
 
-    /// The last row of `telling`. What it said may say such words again, and the next answer is
-    /// told of it.
+    /// The last row of `telling`. What it said may say again the words kept out of it, and the next
+    /// answer is told of it.
     fn told(&self, telling: &record::Telling, decision: &Decision, ended: &str, sent: &str) {
-        if decision.said && telling.care() {
-            self.care_told();
+        if decision.said
+            && let Some(why) = telling.withheld().or_else(|| self.withheld())
+        {
+            self.withhold(why);
         }
         telling.ended(decision, ended, sent);
+    }
+
+    /// Words the record may not have were heard or said now.
+    fn withhold(&self, why: Withheld) {
+        if let Ok(mut told) = self.withheld_us.lock() {
+            *told = Some((clock::now_us(), why));
+        }
+    }
+
+    /// Whether an answer now is told of words the record may not have: a care turn's, or some from
+    /// before a forget, as the talker is told what was said for [`OWN_KEEPS`].
+    fn withheld(&self) -> Option<Withheld> {
+        let now_us = clock::now_us();
+        let told = |at_us: u64| Duration::from_micros(now_us.saturating_sub(at_us)) < OWN_KEEPS;
+        let ours = self.withheld_us.lock().ok().and_then(|told| *told);
+        let forgot_us = self.senses.any_forgot_us();
+        ours.filter(|(at_us, _)| told(*at_us))
+            .map(|(_, why)| why)
+            .or_else(|| (forgot_us > 0 && told(forgot_us)).then_some(Withheld::Forgot))
     }
 
     /// A decision handed to the decisions' thread, not waited for.
@@ -1002,7 +1029,7 @@ impl Mind {
             .any(|setting| setting["name"] == "list_reminders");
         let time = time.map(|time| crate::time::for_a_line(time, reminders));
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
-        answer.telling.facts(world.as_ref(), &none);
+        self.told_from(&mut answer.telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
         system.push_str(&own_lines_note(&own.0));
@@ -1128,7 +1155,7 @@ impl Mind {
             return quiet::NO_WORDS;
         };
         let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
-        answer.telling.facts(world.as_ref(), &[world.is_none()]);
+        self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(world.as_ref(), None, &[]);
         system.push_str(&own_lines_note(&own));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.

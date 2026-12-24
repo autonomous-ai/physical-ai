@@ -4,6 +4,7 @@
 use crate::model::{Ask, Call, Model, Piece};
 use crate::{Decision, PERSONA, clock};
 use pai_ipc::day_record::{About, DayRecord, part};
+use pai_msgs::memory_record::{Part, Withheld};
 use serde_json::{Map, Value, json};
 use std::time::Instant;
 use tokio::sync::mpsc;
@@ -12,7 +13,7 @@ use tokio::sync::mpsc;
 #[derive(Clone, Default)]
 pub(crate) struct Telling {
     about: Option<About>,
-    care: bool,
+    withheld: Option<Withheld>,
     cause: Value,
     /// The model's asks so far, and how many of their messages are written.
     rounds: u32,
@@ -21,35 +22,29 @@ pub(crate) struct Telling {
 
 impl Telling {
     /// The rows of the decision `id`, which begins now, made of `cause` (`cause`, `cause_id`,
-    /// `also`). `care`: its words are of self-harm, or may say such words again.
-    pub fn new(record: Option<&DayRecord>, id: &str, cause: Value, care: bool) -> Self {
-        let about = record.map(|record| {
-            let mut about = record.about(id);
-            if care {
-                about.care();
-            }
-            about
-        });
+    /// `also`).
+    pub fn new(record: Option<&DayRecord>, id: &str, cause: Value) -> Self {
         Self {
-            about,
-            care,
+            about: record.map(|record| record.about(id)),
             cause,
             ..Self::default()
         }
     }
 
-    /// Whether its words are kept out.
-    pub fn care(&self) -> bool {
-        self.care
+    /// No words of it are kept from here on.
+    pub fn withhold(&mut self, why: Withheld) {
+        self.withheld = Some(why);
+        if let Some(about) = &mut self.about {
+            about.withhold(why);
+        }
     }
 
-    fn row(
-        &self,
-        what: &str,
-        facts: Value,
-        words: Value,
-        parts: Vec<pai_msgs::memory_record::Part>,
-    ) {
+    /// Why its words are kept out, when they are.
+    pub fn withheld(&self) -> Option<Withheld> {
+        self.withheld
+    }
+
+    fn row(&self, what: &str, facts: Value, words: Value, parts: Vec<Part>) {
         let Some(about) = &self.about else { return };
         let mut all = fields(self.cause.clone());
         all.extend(fields(facts));

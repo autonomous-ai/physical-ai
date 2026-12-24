@@ -276,7 +276,7 @@ them into the parts' names. That is translation, not meaning:
 
 For the lamp's own record (contract 0.124, `act/src/record.rs`): `turn`, what became of each ask;
 `did`, every `robot/outcome`, whoever asked; `said`, each line of `voice/line`, with its words only
-when no model's answer has them; `light`, each change of `light/show`. It reads those two topics
+when no model's answer has them; `light`, each change of `light/show`; `verdict` and `stop`, each `call/verdict` and `gate/stop`. It reads those two topics
 for this alone, and `pai-memory` keeps the rows for a day. It acts as well without them.
 
 ## `policy/decisions`, until 10 January 2027

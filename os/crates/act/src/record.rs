@@ -1,10 +1,14 @@
 //! `pai-act`'s side of the day's record (contract 0.124): what became of each ask, how each act
-//! ended whoever asked it, and what the lamp was heard to say and seen to light, a row at a time,
+//! ended whoever asked it, which line was for the lamp, each stop, and what the lamp was heard to say and seen to light, a row at a time,
 //! to `pai-memory` ([`pai_ipc::day_record`]). It is read off the topics that say so, and it
 //! decides nothing. Words another's row has are not in it.
 use pai_ipc::day_record::DayRecord;
-use pai_msgs::{ActRequest, ActionKind, RobotOutcome};
+use pai_msgs::{ActRequest, ActionKind, CallVerdict, GateStop, RobotOutcome};
 use serde_json::{Value, json};
+
+/// What the ring shows, as `pai-light` alone says it.
+pub(crate) const LIGHT_SHOW_WRITERS: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-light.service", "pai")];
 
 /// The rows of one start. With no record kept, each of its calls does nothing.
 #[derive(Default)]
@@ -48,6 +52,19 @@ impl Record {
     /// How an act ended, whoever asked it.
     pub fn did(&self, outcome: &RobotOutcome, now_us: u64) {
         self.row(&outcome.ask, "did", now_us, json!(outcome), Value::Null);
+    }
+
+    /// A stop, as `pai-gate` took it: why what was under way was cut.
+    pub fn stop(&self, stop: &GateStop, now_us: u64) {
+        self.row(&stop.id, "stop", now_us, json!(stop), Value::Null);
+    }
+
+    /// Whether a line was for the lamp, as `pai-call` judged it and each time it does: why one was
+    /// answered or not.
+    pub fn verdict(&self, verdict: &CallVerdict, now_us: u64) {
+        let id = Some(verdict.line.as_str()).filter(|line| !line.is_empty());
+        let id = id.unwrap_or("stop");
+        self.row(id, "verdict", now_us, json!(verdict), Value::Null);
     }
 
     /// A line the lamp says (`voice/line`). Its words are here only when no answer of a model's
@@ -169,6 +186,31 @@ mod tests {
             assert_eq!(row.words.get("text").and_then(Value::as_str), text);
             assert!(row.facts.get("text").is_none());
         }
+    }
+
+    /// A stop and a verdict are there whole, under the line's id: neither holds a word.
+    #[test]
+    fn a_stop_and_a_verdict_are_rows_of_their_line() {
+        let (hand, rows) = DayRecord::for_test();
+        let mut record = Record::default();
+        record.keep(hand);
+        let verdict: CallVerdict = serde_json::from_value(json!({
+            "line": "line-7", "called": {"open": false, "why": null}, "score": 0.5,
+            "waited_ms": 40, "at_us": 6, "settled": true,
+        }))
+        .unwrap();
+        record.verdict(&verdict, 7);
+        let stop: GateStop =
+            serde_json::from_value(json!({"id": "line-7", "by": "said", "at_us": 7})).unwrap();
+        record.stop(&stop, 8);
+        let told: Vec<_> = rows.try_iter().collect();
+        assert_eq!(told.len(), 2);
+        for (row, what) in told.iter().zip(["verdict", "stop"]) {
+            assert_eq!((row.id.as_str(), row.what.as_str()), ("line-7", what));
+            assert_eq!(row.check(), Ok(()));
+        }
+        assert_eq!(told[0].facts["score"], 0.5);
+        assert_eq!(told[1].facts["by"], "said");
     }
 
     /// The ring's light is a row when it changes, not at each saying of it.

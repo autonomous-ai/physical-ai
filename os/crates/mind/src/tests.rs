@@ -455,8 +455,45 @@ async fn an_answer_is_in_the_days_record_from_the_ask_to_the_words() {
     let told: Vec<_> = rows.try_iter().collect();
     assert_eq!(told.len(), 8);
     for row in told {
-        assert!(row.care && row.words.is_empty() && row.parts.is_empty());
+        assert_eq!(row.withheld, Some(pai_msgs::memory_record::Withheld::Care));
+        assert!(row.words.is_empty() && row.parts.is_empty());
         assert_eq!(row.check(), Ok(()));
+    }
+}
+
+/// Once one thing is forgotten the talk goes on, so the talker still knows the lamp's own lines from
+/// before, which may name it. Its answers keep their ids in the record and none of their words.
+#[tokio::test]
+async fn an_answer_told_of_what_was_said_before_a_forget_leaves_no_words() {
+    let model = Scripted::new(vec![
+        Turn::says(&["The recheck party is at six."]),
+        Turn::says(&["Which party?"]),
+    ]);
+    let senses = Arc::new(AskedWhatKind(0.into()));
+    let mind = Mind::new(
+        model,
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    hear(&mind, line("l-1", "When is the party?")).await;
+    let told: Vec<_> = rows.try_iter().collect();
+    assert_eq!(told.len(), 4);
+    assert!(told.iter().all(|row| row.withheld.is_none()));
+
+    senses.0.store(clock::now_us(), Ordering::SeqCst);
+    hear(&mind, line("l-2", "What did you say?")).await;
+    let told: Vec<_> = rows.try_iter().collect();
+    assert_eq!(told.len(), 4);
+    for row in told {
+        assert_eq!(
+            row.withheld,
+            Some(pai_msgs::memory_record::Withheld::Forgot)
+        );
+        assert!(row.words.is_empty() && row.parts.is_empty());
+        assert_eq!(row.facts["cause_id"], "l-2");
     }
 }
 

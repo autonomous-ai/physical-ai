@@ -304,7 +304,8 @@ What each answer was asked with and all the model wrote goes to the lamp's own r
 `facts`, then for each round `asked` and `answered`, a `result` for each act, and `ended`.
 A moment's and a talk's words too. `pai-memory` keeps it for a day; the mind answers as well
 without it. Of a care turn, and of any answer in the 10 minutes it is told of one, only ids
-and times go. What the stream tells the mind it is thinking of has no such mark: words of a
+and times go; so too for 10 minutes after a forget, since the lamp's own lines from before are
+still told. What the stream tells the mind it is thinking of has no such mark: words of a
 care turn can still come by that, until the stream marks it.
 
 ## Not yet

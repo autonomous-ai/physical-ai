@@ -9,7 +9,7 @@
 //! **A forget takes them all, before the store forgets** ([`DayRecord::forget`]): nothing can tell
 //! which text held it, and a stop in between leaves nothing behind. Words of an answer begun before a
 //! forget aren't kept after it, only its ids and times.
-use pai_msgs::memory_record::{Part, Row};
+use pai_msgs::memory_record::{Part, Row, Withheld};
 use serde_json::{Map, Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -25,6 +25,9 @@ use std::time::{Duration, Instant};
 pub const DIR: &str = "Record";
 /// The most bytes it takes on the disk: past it the oldest hour goes.
 pub const MOST_BYTES: u64 = 256 * 1024 * 1024;
+/// There while a forget is under way, so one a stop or a power loss broke off is finished at the
+/// next start.
+const FORGETS: &str = "forgets";
 const HOUR_MS: u64 = 60 * 60 * 1000;
 /// How many hours' files are kept, the one being written included: never more than a day.
 const HOURS: u64 = 24;
@@ -122,6 +125,11 @@ impl Day {
             owes: false,
         };
         day.list()?;
+        // Not done yet, it is owed as ever: no row is written before it.
+        day.owes = day.dir.join(FORGETS).try_exists().unwrap_or(true);
+        if day.owes {
+            let _ = day.take_all();
+        }
         Ok(day)
     }
 
@@ -160,8 +168,11 @@ impl Day {
         }
         // Whether a forget came as an answer under way when memory began isn't known here, so its
         // words aren't kept either.
-        let withheld = if row.care {
-            Some("care")
+        let withheld = if let Some(why) = row.withheld {
+            Some(match why {
+                Withheld::Care => "care",
+                Withheld::Forgot => "forgot",
+            })
         } else if row.began_us <= self.forgot_us {
             Some("forgot")
         } else {
@@ -266,7 +277,21 @@ impl Day {
     fn forget(&mut self, at_us: u64) -> io::Result<()> {
         self.forgot_us = at_us;
         self.owes = true;
-        self.take_all()
+        // Without it the files still go now; only a stop just here would leave them.
+        let marked = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(self.dir.join(FORGETS))
+            .and_then(|_| self.settle());
+        self.take_all()?;
+        marked
+    }
+
+    /// What was made or removed in the directory is on the disk.
+    fn settle(&self) -> io::Result<()> {
+        File::open(&self.dir)?.sync_all()
     }
 
     fn take_all(&mut self) -> io::Result<()> {
@@ -275,6 +300,8 @@ impl Day {
             gone(&self.file(hour))?;
             self.old.pop_front();
         }
+        self.settle()?;
+        gone(&self.dir.join(FORGETS))?;
         self.owes = false;
         Ok(())
     }
@@ -370,7 +397,7 @@ mod tests {
             at_ms,
             at_us: 7,
             began_us,
-            care: false,
+            withheld: None,
             facts: object(json!({"cause_id": "line-7"})),
             words: object(json!({"messages": ["what time is it"]})),
             parts: parts.iter().map(|&part| part.clone()).collect(),
@@ -435,7 +462,7 @@ mod tests {
             .unwrap();
         day.add("talker", &row("d-2", NOON, 21, &[])).unwrap();
         let mut care = row("d-3", NOON, 21, &[]);
-        care.care = true;
+        care.withheld = Some(Withheld::Care);
         care.words.clear();
         day.add("talker", &care).unwrap();
         let rows = folder.rows();
@@ -462,11 +489,15 @@ mod tests {
         fs::create_dir(&stuck).unwrap();
         assert!(day.forget(10).is_err());
         assert!(day.add("talker", &row("d-2", NOON, 11, &[])).is_err());
+        // Also when memory starts again before it could.
+        let mut day = Day::open(&folder.0, u64::MAX, 1).unwrap();
+        assert!(day.add("talker", &row("d-2", NOON, 11, &[])).is_err());
         fs::remove_dir(&stuck).unwrap();
         day.tidy(NOON).unwrap();
         assert!(folder.rows().is_empty());
         day.add("talker", &row("d-3", NOON, 11, &[])).unwrap();
         assert_eq!(folder.ids(), ["d-3"]);
+        assert!(!folder.0.join(FORGETS).exists());
     }
 
     /// An hour's file goes whole at a day, and the oldest when there is no more room. One hour

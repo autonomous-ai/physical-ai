@@ -80,8 +80,6 @@ const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// holds the lamp for safety and privacy counts only from `pai-gate`.
 pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-gate.service", "pai")];
-/// What the ring shows, as `pai-light` alone says it.
-const LIGHT_SHOW_WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
 /// `voice/phrase`'s one writer, `pai-voice`: each marked phrase as it begins
 /// to sound, and each speech as it ends.
 pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
@@ -396,7 +394,7 @@ impl Act {
                 bus,
                 pai_msgs::LightShow::TOPIC,
                 pai_msgs::LightShow::TYPE,
-                LIGHT_SHOW_WRITERS,
+                record::LIGHT_SHOW_WRITERS,
             )?,
         })
     }
@@ -944,6 +942,7 @@ impl Act {
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+                self.record.verdict(&verdict, now_us);
                 if let Some(why) = verdict.called.why {
                     self.called = Some((why, verdict.at_us));
                 }
@@ -1018,6 +1017,7 @@ impl Act {
     /// just after a stop.
     fn stop(&mut self, stop: &pai_msgs::GateStop, now_us: u64) {
         self.stopped = Some(stop.id.clone());
+        self.record.stop(stop, now_us);
         let mut dropped = self.turns.stop(stop.at_us);
         dropped.extend(self.phrases.clear());
         (self.note)(format!(
