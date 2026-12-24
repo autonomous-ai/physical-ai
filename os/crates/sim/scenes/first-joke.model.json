@@ -1,0 +1,17 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "trust atoms",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "[laugh] Ha! That got me! I walked right into that one, and I never even saw it coming. [nod] Okay, tell me one more."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Always!"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+# Seam 1 (24 Dec, #12464): `pai-act` queues, so an answer to a person waits out the lamp's own remark. hear-m2 counted it lost 4
+# times out of 4 on the lamp: he asks with no name, the lamp starts a remark of its own, and by the time the stream says the line
+# was for the lamp the voice is taken: the answer was passed over (`busy`) and nobody asked again. Here a laugh brings the remark,
+# 2.2 s in the wording (`pai-act` gives a talk 3 s to begin); he asks meanwhile, and the stream's yes comes as the remark plays. The answer must be spoken all the same.
+# Run it with `pai-sim run DIR --brain --thought-script seam-answer-waits.thought.json --mind-script seam-answer-waits.model.json`.
+0:05 arrive
+0:08 sit
+0:12 laugh 0:13
+0:13 talk 0:16
+0:14 say what time is my next meeting
+0:50 end

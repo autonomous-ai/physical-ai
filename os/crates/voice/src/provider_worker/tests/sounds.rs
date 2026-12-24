@@ -16,7 +16,6 @@ fn checked(on: bool) -> Options {
         attention: Some(quiet),
         sounds_checked: on,
         name_in_passing_ignored: false,
-        cut_in_told: false,
         scoped_session: false,
         wait_for_room: false,
         staff_note: false,

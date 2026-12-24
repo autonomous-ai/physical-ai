@@ -63,7 +63,8 @@ fn service_declaration(type_name: &str) -> Declaration {
 pub struct MindHearRequest {
     /// The line's id, as `hearing/line` carries it.
     pub line: String,
-    /// What the person said.
+    /// What the person said. Empty only with `cut`: a sound cut that answer and no words came of
+    /// it, and the mind says what is said now, if anything (contract 0.110).
     pub words: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
@@ -74,6 +75,38 @@ pub struct MindHearRequest {
     /// before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<CutHeard>,
+    /// The lines called before this one and never asked, as this one began over them, oldest
+    /// first: each a line of its own (contract 0.117).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier: Vec<EarlierLine>,
+}
+
+/// A line asked beside a newer one ([`MindHearRequest::earlier`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EarlierLine {
+    pub line: String,
+    pub words: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<PersonSlot>,
+    pub called: Called,
+    pub start_us: u64,
+}
+
+impl EarlierLine {
+    fn check(&self) -> Result<(), Invalid> {
+        check_id("earlier.line", &self.line)?;
+        if self.words.trim().is_empty() || self.words.len() > MindHearRequest::WORDS_MOST {
+            return invalid(format!(
+                "earlier.words: 1 to {} bytes",
+                MindHearRequest::WORDS_MOST
+            ));
+        }
+        self.called.check()?;
+        if self.start_us == 0 {
+            return invalid("earlier.start_us is 0".into());
+        }
+        Ok(())
+    }
 }
 
 /// How much of a cut answer was heard ([`MindHearRequest::cut`]).
@@ -104,7 +137,9 @@ impl MindHearRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
-        if self.words.trim().is_empty() || self.words.len() > Self::WORDS_MOST {
+        if (self.words.trim().is_empty() && self.cut.is_none())
+            || self.words.len() > Self::WORDS_MOST
+        {
             return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
         }
         self.called.check()?;
@@ -113,6 +148,12 @@ impl MindHearRequest {
         }
         if let Some(cut) = &self.cut {
             check_id("cut.line", &cut.line)?;
+        }
+        for earlier in &self.earlier {
+            earlier.check()?;
+            if earlier.line == self.line {
+                return invalid("an earlier line is not this one".into());
+            }
         }
         Ok(())
     }
@@ -263,6 +304,10 @@ pub struct MindTalk {
     /// [`Self::FEELING`], [`Self::MOVES`], [`Self::LIGHT`]. The talker keeps, changes or drops it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub args: BTreeMap<String, serde_json::Value>,
+    /// Work for the lamp's agent the talk offers (contract 0.109), a step's `task`: the mind has
+    /// it prepared, asks the person whether to start it, and keeps the offer for their yes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
 }
 
 impl MindTalk {
@@ -276,6 +321,12 @@ impl MindTalk {
     pub const MOVES: &str = "moves";
     /// The light that would, as a light action's `what`.
     pub const LIGHT: &str = "light";
+    /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
+    /// as [`Self::task`], and never in `args`.
+    pub const TASK: &str = "task";
+    /// The `what` of a talk that is nothing but the offer of its `task` (contract 0.109): with no
+    /// work to offer it isn't said, unless it answers a person's line.
+    pub const OFFER_TASK: &str = "offer to hand this to your agent";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.id)?;
@@ -287,6 +338,11 @@ impl MindTalk {
         }
         if self.what.trim().is_empty() || self.what.len() > Self::WHAT_MOST {
             return invalid(format!("talk: what is 1 to {} bytes", Self::WHAT_MOST));
+        }
+        if let Some(task) = &self.task
+            && (task.trim().is_empty() || task.len() > Self::WHAT_MOST)
+        {
+            return invalid(format!("talk: task is 1 to {} bytes", Self::WHAT_MOST));
         }
         if let Some(line) = &self.answers {
             check_id("answers", line)?;

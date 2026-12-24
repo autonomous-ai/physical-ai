@@ -568,7 +568,6 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::Called { request, .. }
         | ProviderInput::Voiced { request, .. }
         | ProviderInput::Paused { request, .. }
-        | ProviderInput::PauseJoin { request, .. }
         | ProviderInput::StopWords { request, .. }
         | ProviderInput::CountOnly { request, .. }
         | ProviderInput::StepCall { request, .. }
@@ -3077,6 +3076,7 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
                     at_us,
                     kind: Some(pai_msgs::CallKind::Pause),
                     unsure: false,
+                    settled: false,
                 };
                 call.publish_json(at_us, &verdict).unwrap();
             })

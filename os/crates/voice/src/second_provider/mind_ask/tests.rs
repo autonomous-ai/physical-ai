@@ -153,6 +153,7 @@ fn line(request: u64, words: &str) -> AgentLine {
         words: words.into(),
         why: CalledWhy::Name,
         cut: None,
+        earlier: Vec::new(),
     }
 }
 
@@ -210,6 +211,32 @@ fn a_cut_answer_is_named_by_its_line() {
         })
     );
     assert_eq!(asked(5, "world-line-5", Some((2, 7))), None);
+}
+
+/// A sound that cut the mind's answer and brought no words reaches its model,
+/// with what was heard of that answer; one that cut no answer is no ask.
+#[tokio::test]
+async fn a_sound_that_cut_the_minds_answer_is_asked_of_its_model() {
+    let lamp = Lamp::new(vec![
+        Turn::says(&["One came. ", "Two came."]),
+        Turn::says(&["Two came."]),
+    ]);
+    let ask = MindAsk::on(&lamp.root).unwrap();
+    lamp.hearing("world-line-3", 3);
+    let events: Vec<_> = ask.send(line(3, "tell me a story")).collect().await;
+    assert!(matches!(events.last(), Some(Ok(ChatEvent::Done))));
+    lamp.hearing("world-line-4", 4);
+    let sound = AgentLine {
+        cut: Some((3, "Onecame.".len() as u32)),
+        ..line(4, "")
+    };
+    let events: Vec<_> = ask.send(sound).collect().await;
+    assert!(
+        matches!(&events[..], [Ok(ChatEvent::Text(text)), Ok(ChatEvent::Done)] if text == "Two came.")
+    );
+    let asked = lamp.model.asked();
+    assert!(asked[1].words.contains("They heard: \"One came.\""));
+    assert!(ask.request(&lamp.bus, &line(5, "")).is_err());
 }
 
 /// A line typed at a computer, or one the person has already followed with
@@ -284,4 +311,31 @@ async fn a_failed_answer_and_an_absent_mind_are_failures_at_once() {
     let nowhere = MindAsk::default().send(line(1, "hello")).next().await;
     assert!(matches!(nowhere, Some(Err(net::Error::Transport(_)))));
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The lines called before it and never asked go beside it, each as itself.
+#[test]
+fn an_overtaken_line_goes_beside_the_newer_one() {
+    let lamp = Lamp::new(vec![]);
+    let ask = MindAsk::on(&lamp.root).unwrap();
+    crate::hearing::line_is(9_401, Some("world-line-9401"));
+    crate::hearing::line_is(9_402, Some("world-line-9402"));
+    let newer = AgentLine {
+        earlier: vec![Overtook {
+            request: 9_401,
+            words: "tell me a story".to_owned(),
+            why: CalledWhy::Name,
+            harm: false,
+        }],
+        ..line(9_402, "a long one")
+    };
+    let asked = ask.request(&lamp.bus, &newer).unwrap();
+    assert_eq!(asked.line, "world-line-9402");
+    assert_eq!(asked.words, "a long one");
+    let [earlier] = &asked.earlier[..] else {
+        panic!("{:?}", asked.earlier);
+    };
+    assert_eq!(earlier.line, "world-line-9401");
+    assert_eq!(earlier.words, "tell me a story");
+    assert_eq!(earlier.called.why, Some(CalledWhy::Name));
 }

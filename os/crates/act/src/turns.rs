@@ -37,8 +37,8 @@ pub const HOLDS_US: u64 = 10_000_000;
 pub const MOVE_HOLDS_US: u64 = 20_000_000;
 /// How long a talk answering a line waits for `pai-call`'s verdict on it:
 /// the stream's own judgement of a line reaches `pai-call` with the same
-/// step, so the verdict comes just after the request, and never later than
-/// this (`pai-call`'s own window).
+/// step, so the verdict comes just after the request. `pai-call` waits longer
+/// (`STREAM_WITHIN_US`), but that is for the stream to judge the line at all.
 pub const VERDICT_WITHIN_US: u64 = 8_000_000;
 /// The level a light takes when the request names only its colour.
 pub const LEVEL: u8 = 3;
@@ -65,12 +65,11 @@ pub enum Device {
     Skills,
     Tasks,
     Memory,
-    Timers,
 }
 
 /// The device a kind takes: none for the light, which takes every request,
-/// nor for an intention, which stays in the stream. A kind added later (a
-/// timer) takes the timers'.
+/// nor for a timer (two set in one step are both set), nor for an intention,
+/// which stays in the stream.
 pub fn device_of(kind: ActionKind) -> Option<Device> {
     match kind {
         ActionKind::Body => Some(Device::Head),
@@ -78,9 +77,7 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         ActionKind::Skill => Some(Device::Skills),
         ActionKind::Task => Some(Device::Tasks),
         ActionKind::Note => Some(Device::Memory),
-        ActionKind::Light | ActionKind::Intention => None,
-        #[allow(unreachable_patterns)]
-        _ => Some(Device::Timers),
+        ActionKind::Light | ActionKind::Timer | ActionKind::Intention => None,
     }
 }
 
@@ -150,8 +147,16 @@ pub enum Ask {
         args: Value,
         priority: Priority,
     },
-    /// Not carried yet: a task, a note, a timer. Let go by the bus side
-    /// until its part's ask is agreed.
+    /// A timer (contract 0.51): its short label, and whole seconds from now.
+    Timer {
+        id: String,
+        cause: Option<String>,
+        label: String,
+        seconds: u64,
+        priority: Priority,
+    },
+    /// Not carried yet: a task, a note. Let go by the bus side until its
+    /// part's ask is agreed.
     Other { id: String, kind: ActionKind },
 }
 
@@ -162,6 +167,7 @@ impl Ask {
             | Self::Light { id, .. }
             | Self::Talk { id, .. }
             | Self::Skill { id, .. }
+            | Self::Timer { id, .. }
             | Self::Other { id, .. } => id,
         }
     }
@@ -222,6 +228,8 @@ pub struct Turns {
 #[derive(Debug, Clone)]
 struct Shown {
     id: String,
+    /// False for the lamp's own `off`.
+    on: bool,
     colour: String,
     level: u8,
     until_us: u64,
@@ -329,6 +337,15 @@ impl Turns {
                 return Taken::Follows;
             }
             if rank(request.from) >= turn.rank {
+                // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
+                // waits it out, where it was lost. One only, as a second would land on other words.
+                if request.when.is_some()
+                    && turn.rank == rank(ActFrom::Attention)
+                    && self.following.is_empty()
+                {
+                    self.following.push_back(request.clone());
+                    return Taken::Follows;
+                }
                 return Taken::Passed("busy");
             }
             // A higher rank: what waited behind the turn it cuts goes too.
@@ -499,6 +516,16 @@ impl Turns {
         dropped
     }
 
+    /// The speech `of` was cut: a move marked in it that still waits goes no further, or the lamp would laugh after it was
+    /// interrupted.
+    pub fn speech_cut(&mut self, of: &str) {
+        let marked = |request: &ActRequest| request.when.as_ref().is_some_and(|when| when.of == of);
+        let (cut, kept): (Vec<_>, Vec<_>) = self.following.drain(..).partition(marked);
+        self.following = kept.into();
+        self.passed_over
+            .extend(cut.into_iter().map(|request| (request, "speech_over")));
+    }
+
     /// How many requests wait behind the head's turn.
     pub fn waiting(&self) -> usize {
         self.following.len()
@@ -590,7 +617,14 @@ impl Turns {
                 priority,
             }),
             ActionKind::Talk | ActionKind::Skill | ActionKind::Intention => None,
-            // A task, a note, and a kind added later (a timer).
+            ActionKind::Timer if !what.is_empty() => Some(Ask::Timer {
+                id,
+                cause,
+                label: what.to_owned(),
+                seconds: action.args.get("seconds").and_then(Value::as_u64)?,
+                priority,
+            }),
+            // A task, a note.
             _ if !what.is_empty() => Some(Ask::Other {
                 id,
                 kind: action.kind,
@@ -640,7 +674,7 @@ impl Turns {
         let again = ours.is_some_and(|shown| shown.id == request.id);
         let person = self.person.as_ref();
         let (lit, colour, level) = match (ours, person) {
-            (Some(ours), _) => (true, ours.colour.clone(), ours.level),
+            (Some(ours), _) => (ours.on, ours.colour.clone(), ours.level),
             (None, Some(own)) => (own.on, own.colour.clone(), own.level),
             (None, None) => (true, "warm".to_owned(), LEVEL),
         };
@@ -649,7 +683,9 @@ impl Turns {
             "off" => (false, colour, level, false),
             "settle" => (true, colour, level, true),
             "dim" | "lift" if again => (true, colour, level, false),
-            "dim" => (lit, colour, level.saturating_sub(DIM_BY).max(1), false),
+            // Nothing is lit to dim. An `off` asked here would stand over the person's light, put on while it held.
+            "dim" if !lit => return None,
+            "dim" => (true, colour, level.saturating_sub(DIM_BY).max(1), false),
             "lift" => (true, colour, (level + 1).min(brightest), false),
             named if pai_msgs::Light::COLOURS.contains(&named) => {
                 let level = match action.args.get("level") {
@@ -665,8 +701,9 @@ impl Turns {
             }
             _ => return None,
         };
-        self.shown = (on && !back).then(|| Shown {
+        self.shown = (!back).then(|| Shown {
             id: request.id.clone(),
+            on,
             colour: colour.clone(),
             level,
             until_us: now_us.saturating_add(lasts_us(request)),
@@ -813,6 +850,24 @@ mod tests {
         serde_json::from_value(json!({"id": id, "at_us": 1, "cause": cause, "from": from,
             "action": {"kind": kind, "what": what}}))
         .unwrap()
+    }
+
+    /// Two timers of one step are both asked, each its label and seconds: a
+    /// timer takes no turn.
+    #[test]
+    fn a_steps_two_timers_are_both_asked() {
+        let mut turns = Turns::new();
+        for (id, label, length) in [("s1-0", "tea", 300), ("s1-1", "eggs", 480)] {
+            let mut timer = req(id, "s1", "thought", "timer", label);
+            timer.action.args.insert("seconds".into(), json!(length));
+            assert_eq!(timer.check(), Ok(()));
+            let taken = turns.request(&timer, &open(), &|_| None, 0);
+            assert!(
+                matches!(given(&taken), Ask::Timer { label: said, seconds, .. }
+                    if said == label && *seconds == length),
+                "{taken:?}"
+            );
+        }
     }
 
     /// A request with attention's reason to turn to someone, `called`: a
@@ -1347,6 +1402,62 @@ mod tests {
         assert_eq!(turns.waiting(), 0);
     }
 
+    /// A move marked on the lamp's first words waits out its turn to who spoke, 2 s at most, and then plays: a laugh at
+    /// a joke, a shy look at a kind word. A second one is `busy`, and a stop drops it.
+    #[test]
+    fn the_first_marked_move_waits_out_the_turn_to_who_spoke() {
+        let no = &unjudged;
+        let marked = |id: &str, what: &str| {
+            let mut request = req(id, "l-7", "talk", "body", what);
+            request.when = Some(pai_msgs::ActWhen {
+                of: "l-7".into(),
+                mark: id.into(),
+            });
+            request
+        };
+        let turned = || {
+            let mut turns = Turns::new();
+            let look = turn_to("t1-0", Some("called"));
+            assert!(matches!(
+                turns.request(&look, &open(), no, 0),
+                Taken::Given(_)
+            ));
+            let laugh = marked("m1", "laugh");
+            assert_eq!(turns.request(&laugh, &open(), no, 10), Taken::Follows);
+            turns
+        };
+        let laughs = |ask: &Ask| matches!(ask, Ask::Move { name, .. } if name == "laugh");
+        // The turn is done.
+        let mut turns = turned();
+        let second = marked("m2", "nod");
+        assert_eq!(
+            turns.request(&second, &open(), no, 20),
+            Taken::Passed("busy")
+        );
+        let next = turns.outcome("t1-0", &Went::Did, &open(), 1_000_000);
+        assert!(next.as_ref().is_some_and(laughs), "{next:?}");
+        // Or its 2 s are over with no word of how it went.
+        let mut turns = turned();
+        assert!(turns.poll(&open(), no, 1_999_999).is_empty());
+        let done = turns.poll(&open(), no, 2_000_000);
+        assert!(
+            matches!(&done[..], [(None, Taken::Given(ask))] if laughs(ask)),
+            "{done:?}"
+        );
+        let mut turns = turned();
+        assert_eq!(turns.stop(20).len(), 1);
+        assert_eq!(turns.waiting(), 0);
+        // The person cuts the answer: no laugh after it. Another speech's end leaves it.
+        let mut turns = turned();
+        turns.speech_cut("l-6");
+        assert_eq!(turns.waiting(), 1);
+        turns.speech_cut("l-7");
+        assert_eq!(turns.waiting(), 0);
+        let told = turns.passed_over();
+        assert!(matches!(&told[..], [(laugh, "speech_over")] if laugh.id == "m1"));
+        assert_eq!(turns.outcome("t1-0", &Went::Did, &open(), 30), None);
+    }
+
     /// The same id again renews its turn and claim: a light is asked again
     /// under that id; a look keeps the head past its first claim. Once its
     /// turn is over, the same id is taken once.
@@ -1660,10 +1771,17 @@ mod tests {
         assert_eq!(ask(&mut turns, "a1", "warm", 0), (true, 5));
         turns.person_light(own(true, 1));
         assert_eq!(ask(&mut turns, "a2", "warm", 1), (true, 3));
-        // A light the person put off stays off.
+        // A light that is off, by the person or by the lamp itself, stays off, and nothing is asked over it.
+        let dim = req("a2", "l", "talk", "light", "dim");
         let mut turns = Turns::new();
         turns.person_light(own(false, 4));
-        assert!(!ask(&mut turns, "a1", "dim", 0).0);
+        let taken = turns.request(&dim, &open(), &unjudged, 0);
+        assert_eq!(taken, Taken::Passed("empty"));
+        let mut turns = Turns::new();
+        turns.person_light(own(true, 4));
+        assert!(!ask(&mut turns, "a1", "off", 0).0);
+        let taken = turns.request(&dim, &open(), &unjudged, 1);
+        assert_eq!(taken, Taken::Passed("empty"));
     }
 
     /// A light marked in the lamp's words is still there when they end: the speaking face covers it until then.

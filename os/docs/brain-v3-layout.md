@@ -36,7 +36,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.72 | turning to someone: `pai-attention` writes `act/request` (`what: look`, `args.why` `called`, `arrived` or `speaking`, `args.lasts_ms`) | the 23 Dec build | Builder 4 | #12671 | yes, #12798 |
 | 0.73 | `camera/glimpse`, a private call from `pai-thought.service` alone: `pai-eyes` answers with its newest frame as a sealed JPEG | the 23 Dec build | core-loop-m2 | #12667, in #12773 | yes, #12798 |
 | 0.74 | falling asleep and waking: the fold and the deep, slow light, then the light and a stretch | C | Mood (Dec 22) | #12665 | no |
-| 0.75 | `hearing/line`'s `called.why` may be `typed`, a line typed on the lamp's own page | the 23 Dec build | Builder 2b | #12673 | no |
+| 0.75 | `hearing/line`'s `called.why` may be `typed`, a line typed on the lamp's own page | the 23 Dec build | Builder 2b | #12673, in #12806 | yes |
 | 0.76 | `act/turns` gains the codes `before_ended` and `not_a_turn` (the turn's other half; 0.72 is attention's ask) | the 23 Dec build | Quiet 2 | #12651 | yes, #12789 |
 | 0.77 | `light/show` gains a reader, `pai-thought`: each moment says what the light shows now | the 23 Dec build | Core Loop-140c | #12687 | yes, `2a18252679` |
 | 0.78 | `hearing/turn`'s `ended` says whether the line had words, a yes or no, never the words | the 23 Dec build | World (Dec 22) | #12693 | yes, #12801 |
@@ -64,12 +64,22 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.100 | `pai-learn`'s second job, beside `learn/notes`: it reads the new talk and notes with the list it keeps, and writes the list back, short and corrected | I, M | Brain Loop | #12797, in #12799 | yes, #12803 |
 | 0.101 | a raised hand: `world/state`'s `seen {raised_hand_ms_ago}` for 60 s, and `hand_raised` on `world/events` once each time a hand goes up, from the eyes' `humans/gestures`. Not where, how sure, or who | the 23 Dec build | Scholes | #12782 | yes, #12796 |
 | 0.102 | music is playing, in `world/state`, from `ears/classes` (the PM's 23:49, point 6) | the 23 Dec build | World | #12787 | yes |
-| 0.103 | a strong moment kept for good: `pai-thought` hands `pai-memory` its picture and the full description (the PM's 23:49, point 5) | the 23 Dec build | Core Loop-140c, Brain Loop | | no |
-| 0.104 | nobody reads a mood from the face any more: `pai-eyes`' `humans/seems` goes, and with it the planned `pai-eyes-seems` as a reader of `camera/decoded` and `humans/faces/marks` and a caller of `camera/ring` (the PM's 00:00, item 3) | the 24 Dec build | Scholes | | no |
-| 0.105 | `memory/forget`: a person asks the lamp to forget something ("forget about the party"), and `pai-mind` asks `pai-memory` to drop it | I | Brain Loop | | no |
-| 0.106 | a short sudden sound: `sudden_sound` on `world/events`, from `ears/sudden`, so the stream steps on it | the 24 Dec build | Quiet 2 | | no |
+| 0.103 | a strong moment kept for good: `pai-thought` hands `pai-memory` its picture and the full description (the PM's 23:49, point 5) | the 23 Dec build | Core Loop-140c, Brain Loop | #12812 | yes |
+| 0.104 | `camera/glimpse`'s answer gains `changed_pct`, how much of the picture changed since the last one, so the stream's model gets five pictures when something moves and one when nothing does (the PM's 23:49, point 5) | the 24 Dec build | Mood | #12803 | yes |
+| 0.105 | `memory/forget`: a person asks the lamp to forget something ("forget about the party"), and `pai-mind` asks `pai-memory` to drop it | I | Brain Loop | #12812 | yes |
+| 0.106 | a short sudden sound: `sudden_sound` on `world/events`, from `ears/sudden`, so the stream steps on it | the 24 Dec build | Quiet 2 | #12806 | yes |
+| 0.107 | the v1 lamp's eight dances, each asked for by its name | the 24 Dec build | Builder #2 | #12806 | yes |
+| 0.108 | `memory/forgot_one`: `pai-memory` tells the programs that keep a person's words of their own that one thing was forgotten, so they drop it too | I | Builder 2b | #12812 | yes |
+| 0.109 | the stream offers a task or a timer, and it starts only on a person's yes | I | World, Quiet 2 | #12812 | yes |
+| 0.110 | a cut that no words came of: the voice asks the talker, which goes on, asks or stays quiet | the 24 Dec build | Quiet 2, Hearing | the PM's yes, 24 Dec; being read | no |
+| 0.111 | nobody reads a mood from the face any more: `pai-eyes`' `humans/seems` goes, and with it the planned `pai-eyes-seems` as a reader of `camera/decoded` and `humans/faces/marks` and a caller of `camera/ring` (the PM's 00:00, item 3) | the 24 Dec build | Scholes | its first number, 0.104, had landed with another change | no |
+| 0.112 | `mind/hear` may carry `goes_on`, the id of the line that comes first in its words, so a sentence with a pause in it is answered once | I | Hearing | being read | no |
+| 0.113 | `pai-act` is the only one that gives turns, and it queues | stage 1, seam 1 | Core Loop, Quiet 2 | being written | no |
+| 0.114 | `pai-call` alone judges "for me" and "stop"; a line's words go out before any verdict | stage 1, seam 2 | Hearing, Stop, first-hey | being written | no |
+| 0.115 | the missing events and results: a page or the skills' list changed, whose light it is, how a talk or a skill went | stage 1, seam 3 | World, Brain Loop | being written | no |
+| 0.116 | facts reach the model with their age | stage 1, seam 4 | core-loop-m2, Mood | being written | no |
 
-The next free number is 0.107: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
+The next free number is 0.117: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
 
 ## The action list
 

@@ -88,7 +88,7 @@ impl Endpoint {
                 Writer::new("pai-seen.service", "pai"),
                 Writer::new("pai-voice.service", "root"),
                 // Brain v3: the mind says its moments (the hello, the lamp's own line) here (#11867).
-                Writer::new("pai-mind.service", "root"),
+                Writer::new("pai-mind.service", "pai"),
             ],
         )?;
         Self::serve(&bus, server, lines)

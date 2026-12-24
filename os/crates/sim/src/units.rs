@@ -20,6 +20,12 @@ const PARTS: &[(&str, &str)] = &[
         "pai-actions",
         include_str!("../../../deploy/product/pai-actions.service"),
     ),
+    // The developer kit's door (`--kit`, the container): a program's asks reach the other parts from this unit,
+    // and the body lets a program's move play on through a hold by it, as on a lamp.
+    (
+        "pai-bridge",
+        include_str!("../../../deploy/product/pai-bridge.service"),
+    ),
     (
         "pai-body",
         include_str!("../../../deploy/product/pai-body.service"),
@@ -208,6 +214,13 @@ pub fn standing_in(unit: &str, user: &str) {
     }
 }
 
+/// This process, already named as one part or none, says one more part's
+/// topics (a scene's stop sound, for pai-stop): a row beside its own in the
+/// table in the bus root `bus_root`.
+pub fn standing_in_too(bus_root: &Path, unit: &str, user: &str) -> io::Result<()> {
+    Table::at(bus_root.join(TABLE_FILE))?.standing_in_too(std::process::id(), unit, user)
+}
+
 /// The part `pid` ended: its row goes.
 pub fn ended(pid: u32) {
     if let Some(table) = TABLE
@@ -254,8 +267,9 @@ mod tests {
         let users: Vec<_> = PARTS.iter().map(|(p, u)| (*p, user_of(u))).collect();
         assert!(users.contains(&("pai-voice", "root")), "{users:?}");
         assert!(users.contains(&("pai-control", "pai")), "{users:?}");
+        assert!(users.contains(&("pai-bridge", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
-        assert!(users.contains(&("pai-mind", "root")), "{users:?}");
+        assert!(users.contains(&("pai-mind", "pai")), "{users:?}");
         assert!(users.contains(&("pai-thought", "root")), "{users:?}");
         // The stream's row is what the bus names as `thought/step`'s writer.
         assert_eq!(

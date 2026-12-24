@@ -7,7 +7,8 @@ the person does in the ten seconds after it, and says one note for the act on
 "that went wrong" (the anterior cingulate row in [brain-v3.md](brain-v3.md)),
 and the [contract](brain-v3-contract.md) fixes the shapes.
 
-It reads `robot/outcome`, `hearing/line` and `world/events`. For the notes,
+It reads `robot/outcome`, `hearing/line`, `call/verdict` (which lines were
+said to the lamp) and `world/events`. For the notes,
 `pai-learn` reads only the lines said to the lamp, and never the words
 `hearing/line` carries. Its second job, the list of what it has learned about
 the people (below, "The list"), reads the talk from `pai-memory`.
@@ -46,11 +47,14 @@ The virtual lamp (`pai-sim run`) starts it the same way when `pai-learn` is
 beside `pai-sim`, as it starts `pai-world`, `pai-posture`, `pai-gate` and
 `pai-attention`, so a `pai-bus record-all` of a scene holds its notes beside
 what they came from.
+The scene `thought-learned` checks a call that cuts a move (`cut_in`), a move he
+stays after (`went_on`), and that the stream is told both.
 
 **On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual lamp's
 `DIR/scene-clock` and `pai-sim-scene`), its notes and reports carry the scene's
 time and boot id, and the ten seconds are the scene's. An outcome from a part
-still on the host's clock is dated when it is read, with its own `took_ms`. A
+still on the host's clock is dated when it is read, with its own `took_ms`.
+`pai-sim run` passes both on a scene. A
 line or a world event not stamped as the scene's is passed over, and counted as
 `other_clock` in the report: its time can't be set against the scene's. A clock
 file that can't be read ends the start. These are the rig's flags, and the
@@ -98,6 +102,9 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   its answer or an entry that isn't text) leaves the list as it was and tries
   again 5 minutes later, said once in the journal until it changes. **An empty
   list never replaces one:** one bad answer must not empty it.
+- **A conversation the model never answers** is passed over after two rounds
+  that got no further, but only once a later one is answered (at most three in a
+  round), so while the model is out of reach nothing is lost.
 - **A forget** that removed any talk (one thing, one person or everything)
   removes the list in `pai-memory` itself, since it can't be told which entry
   came from what was forgotten, and moves the list's mark on. `pai-learn` takes

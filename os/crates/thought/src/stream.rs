@@ -376,6 +376,11 @@ pub struct Fresh {
     /// the next step, never a change.
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
+    /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
+    /// goes out before anyone has judged it (contract 0.114).
+    pub called: Vec<(String, pai_msgs::Called)>,
+    /// Whether any of those lines had words: a sound that brought none answers nobody.
+    pub worded: bool,
     /// Pictures from the camera, about three a second: the newest few are shown to the model in
     /// the next moment, and none is kept in the history (the product owner: feed the image to
     /// Qwen, a VLM; the PM's 15:15 on #12464).
@@ -476,9 +481,8 @@ pub fn lights(bus: &pai_bus::Bus, name: &str) -> std::io::Result<pai_bus::Subscr
     bus.subscribe_typed(pai_msgs::LightShow::TOPIC, name, pai_msgs::LightShow::TYPE)
 }
 
-/// The parts that ask the light for the stream: its steps' lights come through `pai-choice`, and
-/// through `pai-act` once it lands.
-const OWN_LIGHT_ASKERS: [&str; 2] = ["pai-choice", "pai-act"];
+/// The part that asks the light for the stream's steps.
+const OWN_LIGHT_ASKER: &str = "pai-act";
 
 /// What `light/show` says, in words for the moment: the request shown over the person's light
 /// if there is one, else the person's own; none when it says neither.
@@ -504,7 +508,7 @@ pub fn lit_of(show: &pai_msgs::LightShow, at_us: u64) -> Option<Lit> {
                 shows.push_str(&format!(", {kind}"));
             }
             let source = request.claim.source.as_str();
-            let whose = if OWN_LIGHT_ASKERS.contains(&source) {
+            let whose = if source == OWN_LIGHT_ASKER {
                 "the light you asked for"
             } else if source.starts_with("expression") {
                 "your mood's glow"
@@ -642,7 +646,7 @@ pub struct Conversation {
 
 /// A user message's content with pictures: its words, then each as an `image_url` part
 /// (OpenAI's shape, which the relay passes on).
-fn with_pictures(words: &str, urls: &[&str]) -> Value {
+pub(crate) fn with_pictures(words: &str, urls: &[&str]) -> Value {
     let mut parts = vec![json!({"type": "text", "text": words})];
     parts.extend(
         urls.iter()
@@ -773,13 +777,13 @@ impl Conversation {
 }
 
 /// A call in flight: its answer comes on `answer`; aborting `task` drops the request.
-struct Call {
+pub(crate) struct Call {
     task: JoinHandle<()>,
     answer: oneshot::Receiver<Result<String, String>>,
 }
 
 impl Call {
-    fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
+    pub(crate) fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
         let (tx, answer) = oneshot::channel();
         let model = Arc::clone(model);
         let task = tokio::spawn(async move {
@@ -793,7 +797,7 @@ impl Call {
     }
 
     /// The answer once it has come.
-    fn taken(&mut self) -> Option<Result<String, String>> {
+    pub(crate) fn taken(&mut self) -> Option<Result<String, String>> {
         match self.answer.try_recv() {
             Ok(said) => Some(said),
             Err(oneshot::error::TryRecvError::Empty) => None,
@@ -886,6 +890,8 @@ pub struct Stream {
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
+    /// When a line with words was last heard, so the stream knows whether it spoke last.
+    heard_us: Option<u64>,
     /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
     acts: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
@@ -899,6 +905,9 @@ pub struct Stream {
     events: Vec<String>,
     lines: Vec<String>,
     line_ids: Vec<String>,
+    /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
+    /// itself, or while the line waits for its step.
+    called: Vec<(String, pai_msgs::Called)>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
     /// next moment may show.
     recent: std::collections::VecDeque<Frame>,
@@ -961,6 +970,7 @@ impl Stream {
             running_notes: None,
             recent: std::collections::VecDeque::new(),
             words_us: None,
+            heard_us: None,
             acts: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
@@ -968,6 +978,7 @@ impl Stream {
             events: Vec::new(),
             lines: Vec::new(),
             line_ids: Vec::new(),
+            called: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
             images_refused: 0,
@@ -975,6 +986,29 @@ impl Stream {
             let_go: 0,
             cause_id: None,
         }
+    }
+
+    /// The lines waiting, each with whether it called the lamp as `pai-call` last said it. One it
+    /// has said nothing of is told as `hearing/line` had it.
+    fn lines_told(&self) -> Vec<String> {
+        self.lines
+            .iter()
+            .enumerate()
+            .map(|(n, line)| {
+                let called = self
+                    .line_ids
+                    .get(n)
+                    .and_then(|id| self.called.iter().find(|(of, _)| of == id))
+                    .and_then(|(_, called)| serde_json::to_value(called).ok());
+                match (serde_json::from_str::<Value>(line), called) {
+                    (Ok(Value::Object(mut fields)), Some(called)) => {
+                        fields.insert("called".to_owned(), called);
+                        Value::Object(fields).to_string()
+                    }
+                    _ => line.clone(),
+                }
+            })
+            .collect()
     }
 
     /// Lets go of everything waiting for the next moment.
@@ -1104,7 +1138,7 @@ impl Stream {
         }
         if !self.lines.is_empty() {
             text.push_str("Heard since the last moment:\n");
-            text.push_str(&told(&self.lines));
+            text.push_str(&told(&self.lines_told()));
         }
         if let Some(newest) = self.recent.back().filter(|_| shown > 0) {
             // The pictures go with this moment, after its words (`Conversation::ask_seeing`), and
@@ -1162,6 +1196,17 @@ impl Stream {
             text.push_str(&format!(
                 "Nothing has been said for {}.\n",
                 for_how_long(now_us.saturating_sub(words))
+            ));
+        }
+        // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
+        // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
+        // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
+        if let Some(said) = self.said.iter().map(|said| said.at_us).max()
+            && self.heard_us.is_none_or(|heard| heard < said)
+        {
+            text.push_str(&format!(
+                "You spoke last, {}, and nobody has answered yet.\n",
+                ago(now_us.saturating_sub(said))
             ));
         }
         if let Some((lit, since_us)) = &self.lit {
@@ -1260,7 +1305,7 @@ impl Stream {
             parts.push(format!("events: {}", self.events.join("; ")));
         }
         if !self.lines.is_empty() {
-            parts.push(format!("heard: {}", self.lines.join("; ")));
+            parts.push(format!("heard: {}", self.lines_told().join("; ")));
         }
         if shown > 0 {
             parts.push("a picture".into());
@@ -1323,6 +1368,11 @@ impl Stream {
         // after their 10 minutes.
         let mut fresh = fresh;
         self.said.extend(std::mem::take(&mut fresh.said));
+        for (line, called) in std::mem::take(&mut fresh.called) {
+            self.called.retain(|(of, _)| *of != line);
+            self.called.push((line, called));
+        }
+        keep_newest(&mut self.called, MOST_KEPT);
         let keep_from = now_us.saturating_sub(SAID_KEEPS.as_micros() as u64);
         while self.said.front().is_some_and(|said| said.at_us < keep_from) {
             self.said.pop_front();
@@ -1424,7 +1474,11 @@ impl Stream {
         if !fresh.lines.is_empty() {
             self.words_us = Some(now_us);
         }
-        if let Some(said) = fresh.said.iter().map(|said| said.at_us).max() {
+        if fresh.worded {
+            self.heard_us = Some(now_us);
+        }
+        // Its own words count too; they went to `self.said` above.
+        if let Some(said) = self.said.iter().map(|said| said.at_us).max() {
             self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
         }
         self.words_us.get_or_insert(now_us);
@@ -1668,7 +1722,7 @@ pub fn refused(why: &str) -> bool {
     code.len() == 3 && code.starts_with('4') && code != "408" && code != "429"
 }
 
-/// A talk names the line it answers (contract 0.33, `StepAction::answers`), so `pai-choice`
+/// A talk names the line it answers (contract 0.33, `StepAction::answers`), so `pai-act`
 /// says it only once `pai-call` took that line as for the lamp. The model may name it in the
 /// talk's args (`{"answers": "line-9"}`), and it must be a line this moment told. With none
 /// named, a talk answers the line that started its step, or else the newest line this moment
@@ -1758,6 +1812,8 @@ pub fn picture(world: &Value) -> String {
         "seen",
         // What changed lately, in one line of `pai-world`'s.
         "news",
+        // For how long it has watched: an age that isn't there hasn't happened in that time.
+        "watching_s",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()

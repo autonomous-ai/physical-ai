@@ -208,6 +208,8 @@ class topics:
     """One completed request on the restricted forget socket."""
     memory_forgot = Topic("memory/forgot")
     """Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md)."""
+    memory_forgot_one = Topic("memory/forgot_one")
+    """Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about."""
     memory_rules = Topic("memory/rules")
     """What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n…"""
     messages_out = Topic("messages/out")
@@ -219,7 +221,7 @@ class topics:
     mic2_sleep_audio = Topic("mic2/sleep_audio")
     """Legacy audio topic."""
     mind_decision = Topic("mind/decision")
-    """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says ``…"""
+    """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`,…"""
     mind_moment_reply = Topic("mind/moment/reply")
     """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken)"""
     mind_moment_request = Topic("mind/moment/request")

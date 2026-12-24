@@ -20,7 +20,7 @@ User=root
 Slice=pai-parts.slice
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/thought/current/pai-thought --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json
+ExecStart=/opt/pai/thought/current/pai-thought --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json --seen-dir /var/lib/pai-thought
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
@@ -30,6 +30,9 @@ SyslogIdentifier=pai-thought
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/run/pai-bus
+# The day's descriptions of what it saw, kept for one day (docs/thought.md): root's alone.
+StateDirectory=pai-thought
+StateDirectoryMode=0700
 ReadOnlyPaths=/etc/pai/voice
 ProtectHome=yes
 PrivateTmp=yes

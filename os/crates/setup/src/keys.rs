@@ -82,6 +82,10 @@ pub const GEMINI_VOICE_API: &str = pai_msgs::own_voice::GEMINI_API;
 pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The unit the helper restarts at a quiet moment, so the voice takes it.
 pub const VOICE_UNIT: &str = "pai-voice.service";
+/// The unit that answers a person's lines on their own model: restarted with
+/// the voice after a model key's change, which its `LoadCredential=` copies
+/// only at its start.
+pub const MIND_UNIT: &str = "pai-mind.service";
 /// Phonon's unit (#8754): restarted with the voice, so it starts on the
 /// person's choice (its `ConditionPathExists=` on [`pai_msgs::phonon::CHOSEN_FILE`])
 /// and stops when it is removed. A lamp without the unit says so in the
@@ -1524,6 +1528,9 @@ pub struct Done {
     /// the voice's restart when `restart_voice` is set too, else alone (the
     /// agents' model, #10758).
     pub restart_cloud: bool,
+    /// The mind must take it: the fast brain's model key changed, which its
+    /// unit loads as `pai-cloud`'s does. Before the voice's restart.
+    pub restart_mind: bool,
     /// `pai-phonon` must start or stop (#8754): Phonon was chosen or
     /// removed, which it reads only as it starts.
     pub restart_phonon: bool,
@@ -1576,6 +1583,7 @@ pub fn restart_after(
                 "the lamp was not quiet with no update at work within {} min ({why}); {} at its next start",
                 change::QUIET_MOST.as_secs() / 60,
                 match (owed.voice, owed.cloud) {
+                    (true, true) if owed.mind => "the mind, the voice and pai-cloud take them",
                     (true, true) => "the voice and pai-cloud take them",
                     (false, true) => "pai-cloud takes them",
                     _ => "the voice takes them",
@@ -1596,22 +1604,26 @@ pub fn restart_after(
 
 /// One unit a key or voice change may owe a restart, in the order they
 /// restart: Phonon first, so the voice after it says what Phonon can't until
-/// it is ready; `pai-cloud` last, [`CLOUD_AFTER_REPLY`] after the voice.
+/// it is ready; the mind before the voice too, so the first line after it is
+/// answered on what is kept; `pai-cloud` last, [`CLOUD_AFTER_REPLY`] after
+/// the voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unit {
     Phonon,
+    Mind,
     Voice,
     Cloud,
 }
 
 impl Unit {
     /// Every unit, in restart order.
-    pub const ALL: [Self; 3] = [Self::Phonon, Self::Voice, Self::Cloud];
+    pub const ALL: [Self; 4] = [Self::Phonon, Self::Mind, Self::Voice, Self::Cloud];
 
     /// Its word in [`OWED_FILE`].
     pub fn word(self) -> &'static str {
         match self {
             Self::Phonon => "phonon",
+            Self::Mind => "mind",
             Self::Voice => "voice",
             Self::Cloud => "cloud",
         }
@@ -1625,19 +1637,21 @@ impl Unit {
     pub fn unit(self) -> &'static str {
         match self {
             Self::Phonon => PHONON_UNIT,
+            Self::Mind => MIND_UNIT,
             Self::Voice => VOICE_UNIT,
             Self::Cloud => ASKER_UNIT,
         }
     }
 
     /// Phonon's `restart` starts it on a choice and leaves it stopped
-    /// without one (its `ConditionPathExists=`); the voice's and
+    /// without one (its `ConditionPathExists=`); the mind's, the voice's and
     /// pai-cloud's `try-restart` leaves a stopped one stopped, to take the
-    /// change when it starts.
+    /// change when it starts. One that failed until systemd gave up on it
+    /// is started ([`restart`]): nothing else would.
     fn verb(self) -> &'static str {
         match self {
             Self::Phonon => "restart",
-            Self::Voice | Self::Cloud => "try-restart",
+            Self::Mind | Self::Voice | Self::Cloud => "try-restart",
         }
     }
 
@@ -1645,11 +1659,17 @@ impl Unit {
     pub fn said(self, how: &Restart) -> String {
         match (self, how) {
             (Self::Phonon, Restart::Done) => "Phonon restarted to take the person's choice".to_owned(),
+            (Self::Mind, Restart::Done) => {
+                "the mind restarted to load the person's model key".to_owned()
+            }
             (Self::Voice, Restart::Done) => {
                 "the voice restarted to take them, at a quiet moment".to_owned()
             }
             (Self::Cloud, Restart::Done) => "pai-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742)".to_owned(),
             (Self::Phonon, Restart::Failed(why)) => format!("Phonon could not be restarted: {why}"),
+            (Self::Mind, Restart::Failed(why)) => {
+                format!("the mind could not be restarted to load the person's model key: {why}")
+            }
             (Self::Voice, Restart::Failed(why)) => {
                 format!("the voice could not be restarted: {why}")
             }
@@ -1690,8 +1710,20 @@ impl Restart {
 /// this lamp at all ([`crate::change::Systemd::here`]): a lamp without the
 /// Phonon unit has nothing to restart, which is not a failure; any other
 /// failure, or an answer that can't be read, is.
+///
+/// A unit systemd gave up on (a mind with no key fails until its start limit)
+/// is told that what it lacked may have come: its failure is forgotten and it
+/// is started, since `try-restart` would leave it down for good.
 pub fn restart(unit: Unit, systemd: &mut impl crate::change::Systemd) -> Restart {
-    match systemd.systemctl(&[unit.verb(), unit.unit()]) {
+    let verb = if systemd.gave_up(unit.unit()) {
+        // Without this the start limit refuses the start too. Should it fail,
+        // the start says so.
+        let _ = systemd.systemctl(&["reset-failed", unit.unit()]);
+        "restart"
+    } else {
+        unit.verb()
+    };
+    match systemd.systemctl(&[verb, unit.unit()]) {
         Ok(()) => Restart::Done,
         Err(why) => match systemd.here(unit.unit()) {
             Ok(false) => Restart::NotHere,
@@ -1715,13 +1747,14 @@ pub const RETRY_FIRST: Duration = Duration::from_secs(5);
 /// The longest wait between two tries.
 pub const RETRY_LONGEST: Duration = Duration::from_secs(5 * 60);
 
-/// Which units a change owes a restart: the voice, the Phonon unit,
+/// Which units a change owes a restart: the mind, the voice, the Phonon unit,
 /// `pai-cloud`. The voice and Phonon read a person's choice only as they
 /// start, so a change counts as made only once they have restarted; until
 /// then it is owed, and kept in [`OWED_FILE`] so a later request, or the
 /// same helper's next try, pays it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Owed {
+    pub mind: bool,
     pub voice: bool,
     pub cloud: bool,
     pub phonon: bool,
@@ -1731,6 +1764,7 @@ impl Owed {
     /// What `done` owes.
     pub fn of(done: &Done) -> Self {
         Self {
+            mind: done.restart_mind,
             voice: done.restart_voice,
             cloud: done.restart_cloud,
             phonon: done.restart_phonon,
@@ -1745,6 +1779,7 @@ impl Owed {
     pub fn has(self, unit: Unit) -> bool {
         match unit {
             Unit::Phonon => self.phonon,
+            Unit::Mind => self.mind,
             Unit::Voice => self.voice,
             Unit::Cloud => self.cloud,
         }
@@ -1753,6 +1788,7 @@ impl Owed {
     fn clear(&mut self, unit: Unit) {
         match unit {
             Unit::Phonon => self.phonon = false,
+            Unit::Mind => self.mind = false,
             Unit::Voice => self.voice = false,
             Unit::Cloud => self.cloud = false,
         }
@@ -1778,6 +1814,7 @@ impl Owed {
 pub struct Debt {
     pub generation: u64,
     pub phonon: Option<u64>,
+    pub mind: Option<u64>,
     pub voice: Option<u64>,
     pub cloud: Option<u64>,
 }
@@ -1787,6 +1824,7 @@ impl Debt {
     pub fn of(self, unit: Unit) -> Option<u64> {
         match unit {
             Unit::Phonon => self.phonon,
+            Unit::Mind => self.mind,
             Unit::Voice => self.voice,
             Unit::Cloud => self.cloud,
         }
@@ -1795,6 +1833,7 @@ impl Debt {
     fn slot(&mut self, unit: Unit) -> &mut Option<u64> {
         match unit {
             Unit::Phonon => &mut self.phonon,
+            Unit::Mind => &mut self.mind,
             Unit::Voice => &mut self.voice,
             Unit::Cloud => &mut self.cloud,
         }
@@ -1803,6 +1842,7 @@ impl Debt {
     /// The units owed.
     pub fn owed(self) -> Owed {
         Owed {
+            mind: self.mind.is_some(),
             voice: self.voice.is_some(),
             cloud: self.cloud.is_some(),
             phonon: self.phonon.is_some(),
@@ -2332,6 +2372,7 @@ pub fn answer_speaking(
                 Some(Done {
                     restart_voice: true,
                     restart_cloud: false,
+                    restart_mind: false,
                     restart_phonon: true,
                     said: format!("Phonon on the lamp was chosen, voice {}", voice.name),
                 }),
@@ -2350,6 +2391,7 @@ pub fn answer_speaking(
                 Some(Done {
                     restart_voice: true,
                     restart_cloud: false,
+                    restart_mind: false,
                     restart_phonon: true,
                     said: "Phonon on the lamp was removed".to_owned(),
                 }),
@@ -2368,6 +2410,7 @@ pub fn answer_speaking(
                 Some(Done {
                     restart_voice: true,
                     restart_cloud: Service::MODELS.contains(&service),
+                    restart_mind: Service::MODELS.contains(&service),
                     restart_phonon: false,
                     said: format!("the person's {} key was removed", service.said_name()),
                 }),
@@ -2445,6 +2488,7 @@ fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Do
     let done = Some(Done {
         restart_voice: changed,
         restart_cloud: changed && Service::MODELS.contains(&service),
+        restart_mind: changed && Service::MODELS.contains(&service),
         restart_phonon,
         said,
     });
@@ -2687,6 +2731,7 @@ fn answer_agents(
         Some(Done {
             restart_voice: false,
             restart_cloud: true,
+            restart_mind: false,
             restart_phonon: false,
             said,
         })

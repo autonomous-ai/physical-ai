@@ -201,6 +201,8 @@ export declare const topics: {
   readonly memory_forget_calls: Topic<"memory/forget_calls", ServiceCall>;
   /** Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). */
   readonly memory_forgot: Topic<"memory/forgot", MemoryForgot>;
+  /** Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. */
+  readonly memory_forgot_one: Topic<"memory/forgot_one", MemoryForgotOne>;
   /** What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… */
   readonly memory_rules: Topic<"memory/rules", Rules>;
   /** A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). */
@@ -211,7 +213,7 @@ export declare const topics: {
   readonly mic2_audio: Topic<"mic2/audio", { audio: Audio; pcm_b64: string }>;
   /** Legacy audio topic. */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
-  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says ``… */
+  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`,… */
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
   /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
@@ -933,6 +935,9 @@ export type MemoryAhead = { line?: string | null; known: boolean; state: AheadSt
 /** Memory has forgotten everything it kept under a person, asked by the app or by voice (`memory/forgot`), so every other part lets its own go too. */
 export type MemoryForgot = { person?: string | null };
 
+/** Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps what it saw lets that… */
+export type MemoryForgotOne = {};
+
 /** A short text the lamp sends unasked, for the person's phone (`messages/out`): a skill's news while they are away, as guard mode's "Someone was at your desk at 14:31, for about 2 minutes." (`docs/gu`… */
 export type MessageOut = { from: string; text: string; unnamed?: string | null; named?: Array<string> };
 
@@ -946,7 +951,7 @@ export type MindAct = { actor: Actor; verb: string; setting?: string | null };
 export type MindCause = "line" | "moment" | "repair";
 
 /** What the mind decided (`mind/decision`): names and closed settings, no words. */
-export type MindDecision = { id: string; cause: MindCause; cause_id: string; acts?: Array<MindAct>; said: boolean; quiet?: string | null };
+export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; quiet?: string | null };
 
 /** What the mind took of a moment, and whether it said anything. */
 export type MindMomentReply = { taken: Array<string>; said: boolean };
@@ -955,7 +960,7 @@ export type MindMomentReply = { taken: Array<string>; said: boolean };
 export type MindMomentRequest = { impulses: Array<string>; opening: Opening; deadline_ms: number; talk?: MindTalk | null };
 
 /** A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`, which asks it only while speech is open, one at a time. */
-export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown> };
+export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null };
 
 /** A brain's model call or web search through pai-cloud's forwarder (`cloud/model_calls`, #10724 step 5), said once answered. */
 export type ModelCall = { route: string; status: number; bytes_in: number; ms: number; at_unix_ms: number };
@@ -1359,7 +1364,7 @@ export type VoiceTurnTime = { after_ms: number };
 export type Went = "did" | "dropped" | "failed" | "cut";
 
 /** Something that happened, or a change in the picture (`world/events`). */
-export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null };
+export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
 export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound";

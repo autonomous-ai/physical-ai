@@ -91,7 +91,14 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
                 .or_insert_with(|| Value::from("owner"));
             cut(fact)
         }
-        _ => what,
+        _ => match after(TO_KEEP, &what) {
+            // A moment kept for good goes out typed too: its picture goes to memory by the field.
+            Some(moment) if kind == Kind::Note => {
+                args.insert("keep".to_owned(), Value::from(true));
+                cut(moment)
+            }
+            _ => what,
+        },
     };
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
@@ -225,8 +232,17 @@ pub const ABOUT_THEM: &str = "about them:";
 
 /// The fact after [`ABOUT_THEM`], in any case, or `None` when the text doesn't start with it.
 fn about_them(text: &str) -> Option<&str> {
-    let (head, fact) = text.split_at_checked(ABOUT_THEM.len())?;
-    head.eq_ignore_ascii_case(ABOUT_THEM).then_some(fact.trim())
+    after(ABOUT_THEM, text)
+}
+
+/// How the opening asks for a moment to be kept for good with its picture (`moment.rs`):
+/// `- note: to keep: <what happened>`.
+pub const TO_KEEP: &str = "to keep:";
+
+/// What follows `head` at the start of `text`, in any case.
+fn after<'a>(head: &str, text: &'a str) -> Option<&'a str> {
+    let (start, rest) = text.split_at_checked(head.len())?;
+    start.eq_ignore_ascii_case(head).then_some(rest.trim())
 }
 
 fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
@@ -249,14 +265,26 @@ pub fn empty(text: &str) -> bool {
 /// has the last say. What the talker has no mark for, a light's `level` too, stays the step's own
 /// act, so it still plays. A step with no talk keeps its acts, and so does one whose package the
 /// contract would refuse: the talk always goes. `left` is the side a `glance` takes.
+///
+/// Its task goes there too (`task`, contract 0.109): the talker asks before any work starts, and
+/// the person's yes comes to the talker. A step with a task and no talk asks it with one.
 pub fn packaged(record: Record, left: bool) -> Record {
-    let Some(at) = record.actions.iter().position(|act| act.kind == Kind::Talk) else {
+    let place = |kind| record.actions.iter().position(|act| act.kind == kind);
+    let (talks, task) = (place(Kind::Talk), place(Kind::Task));
+    let Some(at) = talks.or(task) else {
         return record;
     };
     let mut packed = record.clone();
+    let work = task.map(|task| packed.actions[task].what.clone());
+    if talks.is_none() {
+        packed.actions[at].kind = Kind::Talk;
+        packed.actions[at].what = pai_msgs::MindTalk::OFFER_TASK.to_owned();
+    }
     let mut talk = packed.actions.remove(at);
     let mut moves = Vec::new();
     let mut light = None;
+    // One already made the talk above is not among the acts any more.
+    let mut offered = talks.is_none();
     packed.actions.retain(|act| match act.kind {
         Kind::Body if moves.len() < MOVES_MOST => match body_name(&act.what, left) {
             Some(name) => {
@@ -265,6 +293,10 @@ pub fn packaged(record: Record, left: bool) -> Record {
             }
             None => true,
         },
+        Kind::Task if !offered => {
+            offered = true;
+            false
+        }
         Kind::Light
             if light.is_none()
                 && LIGHTS_MARKED.contains(&act.what.as_str())
@@ -287,6 +319,10 @@ pub fn packaged(record: Record, left: bool) -> Record {
     if let Some(what) = light {
         talk.args
             .insert(MindTalk::LIGHT.to_owned(), Value::from(what));
+    }
+    if let Some(work) = work {
+        talk.args
+            .insert(MindTalk::TASK.to_owned(), Value::from(work));
     }
     if talk.check().is_err() {
         return record;

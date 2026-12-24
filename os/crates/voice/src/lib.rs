@@ -69,7 +69,6 @@ pub mod watches;
 // A developer's computer reads the microphone off the bus (`--microphone-device bus:mic1`).
 #[cfg(unix)]
 pub mod bus_capture;
-pub mod call_in;
 pub mod call_name;
 pub mod called;
 pub mod camera_config;
@@ -156,7 +155,6 @@ pub mod owner_link;
 pub mod owner_place;
 pub mod owner_voice;
 pub mod pause_in;
-pub mod pause_join;
 pub mod person;
 pub mod photo_faces;
 pub mod remember_speaker;
@@ -244,6 +242,7 @@ pub mod services_told;
 pub mod session_fact;
 pub mod session_person;
 pub mod session_tools;
+pub mod settled;
 pub mod short_turns;
 pub mod sight;
 pub mod sim_state;

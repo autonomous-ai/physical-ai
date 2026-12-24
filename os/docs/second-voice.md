@@ -2023,7 +2023,10 @@ order is kept. A written turn is the same from the chat on.
     whether its newer owner's authority or that line's start comes first)
     and says nothing itself; its words go to the line once back, within
     2.5 s of its end, and are judged as above. Words later than that carry
-    nothing. A name by its words alone, with no `Called`, is known only
+    nothing. What counts is when the line began and when the words came,
+    however long the line itself then runs: until 24 Dec it was judged once
+    the line was over, so "Hey Lamp", a breath, "are you there?" lost its
+    name and was held back or answered twice. A name by its words alone, with no `Called`, is known only
     once they are back, so the kept sound's own carry is left as it was
     for it.
   - **Never carried** across sessions or privacy generations, after a
@@ -2416,7 +2419,12 @@ order is kept. A written turn is the same from the chat on.
 - **A cut-in, a line that may follow on, and a bare call are told as on
   the Live route** (#1712, item 4 of the first builder's 20:15), each as a
   system message just before the person's words, after the stop's:
-  - **A cut-in** (`PAI_CUT_IN_TOLD=on`, the worker's `--cut-in-told`): a
+  - **A cut-in (removed in Brain v3):** no line is told it cut in now, and
+    no cut answer is marked in the history. `PAI_CUT_IN_TOLD` was read
+    through the simple call, which held it off; the switch, the worker's
+    `--cut-in-told`, `Marks::cut_in` and the notes' place last in the list
+    are gone, and `cut_in_told` keeps only the words for
+    `pai-voice probe-cut-in`. As it was: a
     line begun over the lamp's audible answer (`over_the_lamps_voice`),
     and not the first after a stop, which is told the stop instead, is
     told `cut_in_told::NOTE`, last among the notes, right before the
@@ -2476,7 +2484,8 @@ order is kept. A written turn is the same from the chat on.
     Before the wordless question, a line with no words that cut the answer
     after some of it played has the rest of the answer said instead, once,
     from the start of the piece it was cut in (#11514, not-speech.md, "A stop
-    always gets one line"; `Marks::rest_of_cut`, `say_rest_of_cut`).
+    always gets one line"; `Marks::rest_of_cut`, `say_rest_of_cut`); the
+    mind's answer is the mind's to go on with (`kept_round::cut_in_part`).
     With `PAI_SAID_TO_ME` the
     question is asked only when a face was seen speaking through the cut;
     otherwise the lamp stays quiet and the cut is not counted against its
@@ -4007,8 +4016,8 @@ after a take-over, but now for every turn:
   part again?", said over the lamp's story, got `not_for_me` and silence.
   Two other people's talk over the lamp is left to `DECLINE_NOTE`'s
   "plainly people talking to each other". The busy-room holds are unchanged.
-  With `PAI_CUT_IN_TOLD=on` such a line is told `cut_in_told::NOTE` with
-  no note saying the opposite beside it. The journal adds `, only as the
+  With `PAI_CUT_IN_TOLD=on` (removed in Brain v3) such a line was told
+  `cut_in_told::NOTE` with no note saying the opposite beside it. The journal adds `, only as the
   conversation going on: the model is told so` to `its answer is played`,
   or `, only as the conversation going on, begun over the lamp's answer:
   the model is not told it may be people's talk`. Gemini Live hears who is talking to whom; this
@@ -5915,11 +5924,10 @@ after a take-over, but now for every turn:
     product's switches too), `with_hey_only_a_call_whose_greeting_speech_to_text_lost_is_kept`
     (lamp-74ff's switches), `with_hey_only_words_call_the_lamp_only_after_a_greeting`.
   - **One simple rule, with `PAI_SIMPLE_CALL=on`** (on in the product).
-    - **While `pai-call` runs, it says which lines are answered**
-      (`call_in.rs`; [call.md](call.md)): the window and the call's carry
-      below are then the voice's own copy, used only while `pai-call` is
-      silent for 3 s or can't tell of the line. "Hey Lamp" in the words calls
-      either way. The journal says when the two differ.
+    - **`pai-call` says which lines are answered** (`settled.rs`;
+      [call.md](call.md)): the turn waits for its line's settled verdict. One
+      that comes after a newer line began is asked in that line's turn. The
+      rule below is the voice's own copy, used only where there is no bus.
     - A detector wake at the start and an explicit “Hey Lamp” at the start of
       the transcript independently count as calls. A later mention, “Mom”,
       or a similar word cannot start a turn by text. A tap also opens an

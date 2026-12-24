@@ -1811,6 +1811,9 @@ impl BusOut {
         if text.is_empty() {
             return;
         }
+        if let Some(told) = say_told(app, ask) {
+            eprintln!("{told}");
+        }
         let line = SaidLine {
             text: text.to_owned(),
             by,
@@ -1823,6 +1826,19 @@ impl BusOut {
         };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
+}
+
+/// The journal's line for an asked line as it begins to play, never its
+/// words: no request plays it, so nothing else there says it was said
+/// (24 Dec, #12464). None for a line no ask named.
+fn say_told(app: Option<&str>, ask: Option<&str>) -> Option<String> {
+    ask.map(|ask| {
+        format!(
+            "pai-voice: says ask {} from {}",
+            ask.escape_debug(),
+            app.unwrap_or("-").escape_debug()
+        )
+    })
 }
 
 fn speech(request: Option<u64>, text: &str, finished: bool) -> Speech {
@@ -1838,6 +1854,21 @@ fn speech(request: Option<u64>, text: &str, finished: bool) -> Speech {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// An asked line says in the journal that it plays, with its ask on one
+    /// line whatever an app named it; a line nobody asked for says nothing.
+    #[test]
+    fn an_asked_line_is_told_as_it_plays() {
+        assert_eq!(
+            say_told(Some("mind"), Some("d-1-216-s1")).as_deref(),
+            Some("pai-voice: says ask d-1-216-s1 from mind")
+        );
+        assert_eq!(
+            say_told(None, Some("a\nb")).as_deref(),
+            Some("pai-voice: says ask a\\nb from -")
+        );
+        assert_eq!(say_told(Some("timer"), None), None);
+    }
 
     /// #7267, Seventh's read on #7288: a turn that handed work over ends
     /// as that hand-over (its tools and time added), so the latest decision

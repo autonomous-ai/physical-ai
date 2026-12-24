@@ -123,6 +123,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::MemoryAhead>(&mut failed, "topics.md memory/ahead", r#"{"line": "example", "known": true, "state": "recalling", "entries": 1, "took_ms": 1, "at_us": 1}"#);
     check::<pai_msgs::ServiceCall>(&mut failed, "topics.md memory/forget_calls", r#"{"started_us": 1, "duration_us": 1, "result": 0}"#);
     check::<pai_msgs::MemoryForgot>(&mut failed, "topics.md memory/forgot", r#"{"person": "example"}"#);
+    check::<pai_msgs::MemoryForgotOne>(&mut failed, "topics.md memory/forgot_one", "{}");
     check::<pai_msgs::Rules>(&mut failed, "topics.md memory/rules", r#"{"person": "example", "quiet": true, "quiet_mornings": true, "rules": 1, "hello": {"never": true, "not_before_minute": 1, "not_from_minute": 1, "not_while_talking": true}, "news": {"never": true, "not_before_minute": 1, "not_from_minute": 1, "not_while_talking": true}, "keep_light_on": true}"#);
     check::<pai_msgs::MessageOut>(&mut failed, "topics.md messages/out", r#"{"from": "example", "text": "example", "unnamed": "example", "named": ["example"]}"#);
     check::<pai_msgs::OnboardingPending>(&mut failed, "topics.md onboarding/pending", r#"{"invitations": [{"invitation": 1, "generation": 1, "attempt": 1, "step": "privacy", "ready": true}], "walk": true, "done_at_unix_ms": 1, "walk_id": 1, "steps_ended": [{"step": "example", "outcome": "example", "at": 1, "tries": {"ok": 1, "need": 1}}], "walk_steps": ["example"], "asking": {"step": "example", "at": 1, "tries": {"ok": 1, "need": 1}}}"#);
@@ -145,7 +146,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::TaskEngines>(&mut failed, "topics.md tasks/engines", r#"{"default": "example", "engines": [{"engine": "example", "ready": true, "why": "not_ready", "since_unix_ms": 1}]}"#);
     check::<pai_msgs::TaskStatus>(&mut failed, "topics.md tasks/status", r#"{"store_id": "example", "run": 1, "tasks": [{"task": 1, "engine": "example", "state": "working", "working_s": 1, "last_active_unix_ms": 1, "read_unix_ms": 1, "changes": 1, "changed": true, "new_share": 0.5, "signs": ["tests_pass"], "signs_seen": ["tests_pass"]}], "unread": [1], "settled": [{"task": 1, "engine": "example", "state": "working", "settled": true, "at_unix_ms": 1}]}"#);
     check::<pai_msgs::TaskStep>(&mut failed, "topics.md tasks/step", r#"{"task": 1, "engine": "example", "n": 1, "at_unix_ms": 1, "kind": "call", "tool": "example", "args": "example", "result": "example", "ok": true, "store_id": "example"}"#);
-    check::<pai_msgs::WorldEvent>(&mut failed, "topics.md world/events", r#"{"kind": "arrived", "at_us": 1, "ref": "example"}"#);
+    check::<pai_msgs::WorldEvent>(&mut failed, "topics.md world/events", r#"{"kind": "arrived", "at_us": 1, "ref": "example", "since_us": 1}"#);
     check::<pai_msgs::WorldState>(&mut failed, "topics.md world/state", r#"{"people_in_view": 1, "known_in_view": 1, "facing_lamp": 1, "someone_talking": true, "talking_to": "lamp", "voices_recent": 1, "lamp_last_spoke_ms_ago": 1, "lamp_last_spoke_kind": "answer", "conversation_open": true, "window_left_ms": 1, "tasks_running": 1, "privacy": "open", "muted": true, "quiet_hours": true, "room": "unknown", "at_ms": 1, "seq": 1}"#);
     check::<pai_msgs::AccountState>(&mut failed, "topics.md account/state", r#"{"signed_out": true, "for_s": 1}"#);
     check::<pai_msgs::BoardHeat>(&mut failed, "topics.md board/heat (as a lamp sent it)", r#"{"c": 57.66, "level": "ok", "trip_c": 90.0, "zone": "<redacted>"}"#);
@@ -176,11 +177,11 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::GateStop>(&mut failed, "topics.md gate/stop", r#"{"id": "example", "by": "said", "at_us": 1}"#);
     check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1, "words": true}"#);
     check::<pai_msgs::LearnNote>(&mut failed, "topics.md learn/notes", r#"{"after": "example", "what": "repeated", "within_ms": 1}"#);
-    check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "quiet": "example"}"#);
+    check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "also": ["example"], "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "quiet": "example"}"#);
     check::<pai_msgs::MindHearReply>(&mut failed, "topics.md mind/hear/reply", r#"{"accepted": true, "why": "example"}"#);
-    check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "who": 1, "called": {"open": true, "why": "name"}, "start_us": 1, "cut": {"line": "example", "heard": 1}}"#);
+    check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "who": 1, "called": {"open": true, "why": "name"}, "start_us": 1, "cut": {"line": "example", "heard": 1}, "earlier": [{"line": "example", "words": "example", "who": 1, "called": {"open": true, "why": "name"}, "start_us": 1}]}"#);
     check::<pai_msgs::MindMomentReply>(&mut failed, "topics.md mind/moment/reply", r#"{"taken": ["example"], "said": true}"#);
-    check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}}}"#);
+    check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}, "task": "example"}}"#);
     check::<pai_msgs::MindWordsReply>(&mut failed, "topics.md mind/words/reply", r#"{"words": ["example"], "marks": [{"id": "example", "at": 1}], "ended": "whole", "why": "example", "back_at": 1}"#);
     check::<pai_msgs::MindWordsRequest>(&mut failed, "topics.md mind/words/request", r#"{"line": "example", "from": 1, "stop": true}"#);
     check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);

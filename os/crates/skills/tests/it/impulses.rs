@@ -871,6 +871,134 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
     );
 }
 
+/// A run the lamp started itself, its line held by the voice as a talk goes on, gives way to a
+/// person's ask for that skill (a dance held 5 minutes so on the test lamp, 24 Dec): the first ends
+/// `superseded` with nothing made, and theirs is a run of its own. They get the dance they chose,
+/// and a skill that is only its note gives it back. The lamp's own second ask is refused.
+#[test]
+fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
+    let dir = tempfile::Builder::new()
+        .prefix("hl")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    for skill in ["dance", "faq"] {
+        copy(
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../skills")
+                .join(skill),
+            &root.join("skills").join(skill),
+        );
+    }
+    let body = std::os::unix::net::UnixDatagram::bind(root.join("mood.sock")).unwrap();
+    // The voice: it holds each line until its asker takes it back.
+    let listener = UnixListener::bind(root.join("say.sock")).unwrap();
+    let (asked, waits) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        use std::io::{BufRead, Write};
+        for mut stream in listener.incoming().flatten() {
+            let mut lines = std::io::BufReader::new(stream.try_clone().unwrap()).lines();
+            let _ = asked.send(lines.next().unwrap().unwrap());
+            if lines.next().is_some_and(|line| line.is_ok()) {
+                let why = pai_voice::say::STOPPED_BY_ASKER;
+                let _ = writeln!(stream, "{}", json!({"outcome": "dropped", "why": why}));
+            }
+        }
+    });
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-held".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--mood-socket".as_ref(),
+        root.join("mood.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let ask = |id: &str, priority: &str, skill: &str, args: &Value| -> Value {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let body = json!({"id": id, "cause": format!("{id}-cause"), "skill": skill,
+                "impulse": null, "args": args,
+                "claim": {"source": "test", "priority": priority,
+                          "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                          "until_us": pai_bus::monotonic_us() + 10_000_000}});
+            let answer = pai_bus::service::Client::new_private(
+                &bus,
+                "skills/run",
+                "pai_msgs/SkillsRun",
+                "test",
+            )
+            .and_then(|mut client| client.call(id, &body, Duration::from_secs(3)));
+            match answer {
+                Ok(answer) => return answer,
+                Err(error) => assert!(Instant::now() < deadline, "{error}"),
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    };
+    let mut told: Vec<Value> = Vec::new();
+    for (skill, own, theirs) in [
+        ("dance", json!({"style": "calm"}), json!({"style": "jazz"})),
+        ("faq", json!({}), json!({})),
+    ] {
+        let id = |who: &str| format!("{skill}-{who}");
+        let first = ask(&id("own"), "skill", skill, &own);
+        assert_eq!(first["accepted"], true, "{first}");
+        waits
+            .recv_timeout(Duration::from_secs(5))
+            .expect("its line never reached the voice");
+        let again = ask(&id("again"), "skill", skill, &own);
+        assert_eq!(again["why"], "under_way", "{again}");
+        let persons = ask(&id("person"), "person", skill, &theirs);
+        assert_eq!(persons["accepted"], true, "{persons}");
+        if skill == "dance" {
+            body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut moved = [0; 512];
+            loop {
+                let read = body.recv(&mut moved).expect("the dance they chose");
+                let moved = String::from_utf8_lossy(&moved[..read]).into_owned();
+                assert!(!moved.contains("dance_chill") && !moved.contains("dance_waltz"));
+                if moved.contains("dance_jazz") {
+                    break;
+                }
+            }
+        } else {
+            assert!(persons["next"].is_string(), "its note is lost: {persons}");
+        }
+        while !told.iter().any(|told| told["ask"] == id("own")) {
+            let message = outcomes
+                .recv(Duration::from_secs(10))
+                .unwrap()
+                .expect("the first run's end");
+            told.push(serde_json::from_slice(&message.payload).unwrap());
+        }
+        let ended: Vec<&Value> = told
+            .iter()
+            .filter(|told| told["ask"] == id("own"))
+            .collect();
+        assert_eq!(ended.len(), 1, "{told:?}");
+        assert_eq!(ended[0]["outcome"], "dropped", "{told:?}");
+        assert_eq!(ended[0]["why"], "superseded", "{told:?}");
+        assert_eq!(ended[0]["cause"], format!("{skill}-own-cause"), "{told:?}");
+    }
+    assert!(
+        waits.try_recv().is_err(),
+        "a person's ask waited for a line"
+    );
+}
+
 /// A person's "what can you do?", asked by the mind as the FAQ skill's function: the run is
 /// nothing but its note, the lamp's own words on it, which goes back to the mind with the answer
 /// to word itself. The voice is asked for no line, and the run ends at once.

@@ -11,7 +11,7 @@ Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). Six 
 After each build, put the built-in skills beside `pai-sim`, from `os`: `cargo build --release --locked -p pai-update`, then `target/release/lamp-update product-skills --skills ../skills --out target/release/builtin-skills` (for a debug build, `debug` in place of `release`). `pai-sim run` copies skills into the lamp only from there. `cargo build` doesn't make the folder; the virtual lamp's bundle has it already. Without it `pai-skills` logs `loaded []`, nothing raises the reminder, and scenes 3 and 4 fail on any build (Bench M2 (b), 20 Dec). Build the loop's programs with the virtual lamp's caller names, as its bundle does: `--features pai-bus/sim-paths,pai-sim/sim-paths` on the same `cargo build`. Without them no private door can name pai-sim's parts as their callers. On a Mac the mind's asks of the tasks stand-in go unanswered (`timed_out`, scene 11, Brain Mind, 21 Dec). On Linux too, `pai-mind` refuses every line the stand-in voice hands over (`the mind did not answer (not allowed)`, which pai-sim follows with this build), so no scene with talk gets a decision (sim-2 on #12167, 21 Dec). `pai-sim run` refuses `--brain` or `--tasks` on a build without pai-bus's `sim-paths` (the flag the bundle turns on), with one line saying so.
 
 0. Make the scene's clock: `pai-sim scene-clock DIR`. It holds the clock at the real time now, until the scene plays. `--at HH:MM` sets its hour of the day instead (in the system's zone).
-1. Start the whole loop on the virtual lamp (`pai-sim run DIR --kit --full --brain`, as `brain-v3-try.md` starts it: the choice, `pai-choice`, runs on every virtual lamp and lets the impulses of scenes 3, 4 and 6 through, `--full` adds `pai-memory`, and `--kit` the lamp's small services, `pai-schedule` among them, which makes a reminder fall due (`sim/src/kit_parts.rs`); `--brain` alone runs only the mind's parts, which is enough for scenes 1 and 2). Keep `DIR` short, such as `~/.lampsim/brain`: the mind's hand-over socket path must fit in a Unix socket name (about 103 bytes, Bench M2 (b)), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
+1. Start the whole loop on the virtual lamp (`pai-sim run DIR --kit --full --brain`, as `brain-v3-try.md` starts it: `pai-act` runs on every virtual lamp and carries out what the lamp's minds ask, `--full` adds `pai-memory`, and `--kit` the lamp's small services, `pai-schedule` among them, which makes a reminder fall due (`sim/src/kit_parts.rs`); `--brain` alone runs only the mind's parts, which is enough for scenes 1 and 2). Keep `DIR` short, such as `~/.lampsim/brain`: the mind's hand-over socket path must fit in a Unix socket name (about 103 bytes, Bench M2 (b)), with the scripted model (`pai-sim model DIR --script FILE --scene-clock DIR/scene-clock`). Every program of the loop is attached to `DIR/scene-clock`, or `one-clock` fails.
 2. Start the recorder on that clock and that lamp's bus: `pai-bus --root DIR/bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The three flags are global, so they go before `record-all`. Without `--root`, the recorder reads the bus at `/run/pai-bus`, not the virtual lamp's, and the recording holds only its own header line (Brain World, 21 Dec). Scenes 6 and 7 also need `--max-mb 700` (at 300 the file filled at about minute 181 of scene 7's 225, as its line was said): the recorder stops at 64 MiB by default, about 1.7 h into them, and says so only in its own log, so the want looks as if it never came (the whole of scene 6 is about 140 MiB). Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
 3. Play the scene on the clock already there, at ten times real time at most: `pai-sim scene FILE DIR --speed 10` (a scene with `remind`, and scenes 1 and 2, whose answer is timed, play at 1: 3 s on the scene's clock is 300 ms of real time at ten). **Don't leave `--speed` out of a run you check:** the scene then plays as fast as it can, and messages run out before the programs read them. A message's life is on the scene's clock, but a program looks at the bus in real time, every 5 to 50 ms. At 120 times, a face's 2 s life in `pai-mood` is 17 ms: it refused 49,109 of the 55,649 messages it received, slept beside the person, and company stopped at 0.25 (Bench M2 (b), 20 Dec). At 30 it refused 267 of 86,246, and company reached 0.75 on time, at 3:00. The steps after the want are tighter: the 30 s the choice waits for an outcome is 1 s at thirty and 3 s at ten, so keep to ten until a scene has passed whole at more. At ten times, the shortest life `pai-mood` gives a scene's message, 1.5 s for a line or the name, is 150 ms. When `pai-mood` ends, it prints how many messages it `received` and `rejected`: when most were rejected, the run was too fast and its result doesn't count.
 4. Check it: `python3 -I os/tools/brain-v3-acceptance/check.py SCENE REC.jsonl --speed N [--asked DIR/model.asked.jsonl]`, with the `--speed` it played at (1 when left out). A bound the contract gives in real time is that many times longer on the scene's clock, which moves a look's 200 ms at a time. At ten times, 2 s of the scene's clock is the aim's 200 ms. Checked at 1, scenes 5 to 8 at ten failed `aim-each-look` on 0.6% to 1.1% of looks: `pai-attention` rests 20 ms between reads, so a look read late was aimed two steps after it, 40 ms of real time (Bench M2 (b)'s run 7, 21 Dec).
@@ -62,27 +62,19 @@ The lamp stands. The person asks "Hey Lamp, are you standing?". Run it again fol
 
 ### 3. A reminder falls due while the person speaks: `reminder`
 
-A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for the opening, then be said once.
+A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for their pause, then be said once. A due reminder is said straight from the schedule by its skill (the Dec 22 design, piece 12): no impulse, no choice and no model picks its moment, so the checks read the schedule, the voice and the outcome. A schedule on the scene's clock is judged by its own stamps; one on the computer's clock is set beside the talk by the recording's order.
 
-| Check | What must hold |
+| Check | Passes when |
 |---|---|
-| `impulse` | An `owed` impulse with plain words appears on `skills/impulses`. |
-| `due-while-speaking` | It came while the person spoke. If not, the scene didn't make the case, and that is a failure of the scene. |
-| `waited` | `policy/decisions` has a `wait` for it. |
-| `one-go` | Exactly one `go` for it. |
-| `go-at-an-opening` | The go came while nobody spoke. |
-| `said-once` | Exactly one `did` speaking outcome caused by it (the voice's, or one whose act is a `say`; the same decision's glow or nod doesn't count): `cause` is the impulse's id, or the id of the `mind/decision` whose `cause_id` is the impulse. It can be the voice's (through the mind), or the one the choice or the skill writes for its plain words once the `voice/say` action answers `spoken`. |
-| `not-over-the-person` | The voice didn't begin it while the person spoke. |
-| `not-kept-after` | The impulse is no longer renewed 2 s after it was said: it was never lost and never said twice. |
+| `due` and `due-while-speaking` | `schedule/due` has a reminder pending, first while the person speaks. If not, the scene didn't make the case. |
+| `said-once` | One ask's `did` for `say.reminders` on `robot/outcome`. |
+| `words-seen` and `not-over-the-person` | `voice/state` shows its words begin, and not while the person speaks. |
+| `at-the-pause` | They begin at most 3 s after the talk ends. |
+| `done-in-the-schedule` | `schedule/due` goes back to nothing pending once it is said, and stays there to the end. |
 
 ### 4. The same, with the model stalled: `reminder-stalled`
 
-As scene 3, but the scripted model never answers (every turn silent). The lamp must say the reminder in its plain words, inside 3 s, once. The mind never words a reminder: its words stay with its skill, so the mind leaves it at once and no model call is made for it. So this scene shows that a stalled model can't hold a reminder up.
-
-| Check | What must hold |
-|---|---|
-| Scene 3's checks | All of them, `said-once` included: the mind's late answer, if it comes, isn't said too. |
-| `plain-in-time` | The plain words began at most 3 s after the go. |
+As scene 3, with the same checks, but the scripted model never answers (every turn silent). A reminder asks no model, so nothing changes.
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 
@@ -137,6 +129,7 @@ Long work goes to the lamp's agent only on the person's yes (R12, [the mind's ch
 | `run-on-the-yes` | Exactly one decision on the yes has an act of the tasks `run`, `accepted`. |
 | `two-lines` | The ask's and the yes's decisions answer two lines: their `cause_id`s are both there and differ. |
 | `task-did` | The whole recording has exactly one run the tasks ended (`what: run`). It is `did`, after the yes, its `ask` an act of the yes's decision (`<id>-a<n>`) and its `cause` the yes (that decision's `cause_id`). A second run, of the ask's decision or any other, fails it. This is the bench's `task did` on a lamp. |
+| `news-running`, `news-settled` | The agents' news comes back (the System 2 arrows, #11876). After the yes, and before the run's end, `world/state` says a task running (`tasks_running` 1 or more). pai-world reads that from `tasks/status`, where the tasks say the run's task working. A later `world/state` says none running again, once the task settles. |
 
 On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain-v3` at `89dd62897e` with this scene), every one of these passed, and `one-clock` failed: `mind/decision` was on the host's clock until pai-mind takes the scene's (#11992).
 

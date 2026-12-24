@@ -46,6 +46,14 @@ pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
 pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
 pub const SKILLS_RUN_SERVICE: &str = "skills/run";
 pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
+pub const ACTIONS_CALL_SERVICE: &str = "actions/call";
+pub const ACTIONS_CALL_TYPE: &str = "pai_msgs/ActionsCall";
+/// A line called for the talker is what the stream's next steps are about
+/// for this long: a step takes a few seconds, and one may wait behind another.
+const TALKERS_LINE_US: u64 = 15_000_000;
+/// A timer waits this long before it is judged: `pai-call` takes a line as the stream's (`for_me`) only
+/// from the same step that asks the timer, so its verdict comes just after the ask.
+const TIMER_WAITS_US: u64 = 1_000_000;
 /// A kept topic not renewed in this long is taken as gone.
 const STALE_US: u64 = 3_000_000;
 /// The newest verdicts kept, by line, for a talk that answers a line.
@@ -110,6 +118,9 @@ pub struct Act {
     lit: Vec<Lit>,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
     lines: VecDeque<(String, bool)>,
+    /// The newest line called for the lamp: why, and when.
+    called: Option<(pai_msgs::CalledWhy, u64)>,
+    timers: Timers,
 }
 
 impl Act {
@@ -194,6 +205,8 @@ impl Act {
             stopped: None,
             lit: Vec::new(),
             lines: VecDeque::new(),
+            called: None,
+            timers: Timers::default(),
         })
     }
 
@@ -234,6 +247,13 @@ impl Act {
                 self.taken(&request, taken, now_us);
                 continue;
             }
+            if request.action.kind == pai_msgs::ActionKind::Timer
+                && request.from == pai_msgs::ActFrom::Thought
+            {
+                self.timers.waiting.push_back((request.clone(), now_us));
+                self.taken(&request, turns::Taken::Waits, now_us);
+                continue;
+            }
             let lines = &self.lines;
             let verdict = |line: &str| {
                 lines
@@ -242,6 +262,16 @@ impl Act {
                     .map(|(_, open)| *open)
             };
             let taken = self.turns.request(&request, &gate, &verdict, now_us);
+            self.taken(&request, taken, now_us);
+        }
+        for (request, passed) in self.timers.due(self.called, now_us) {
+            let taken = match passed {
+                Some(why) => turns::Taken::Passed(why),
+                None => self.turns.request(&request, &gate, &|_| None, now_us),
+            };
+            if matches!(taken, turns::Taken::Given(_)) {
+                self.timers.set(&request);
+            }
             self.taken(&request, taken, now_us);
         }
         // The moves whose phrase begins now take their turn like any other's.
@@ -483,12 +513,22 @@ impl Act {
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+                if let Some(why) = verdict.called.why {
+                    self.called = Some((why, verdict.at_us));
+                }
                 judged(&mut self.lines, verdict);
             }
         }
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
             match message.parse::<Value>() {
-                Ok(said) => phrase(&mut self.phrases, &said),
+                Ok(said) => {
+                    phrase(&mut self.phrases, &said);
+                    if said["ended"] == "cut"
+                        && let Some(of) = said["of"].as_str()
+                    {
+                        self.turns.speech_cut(of);
+                    }
+                }
                 Err(error) => (self.note)(format!("voice/phrase not read: {error}")),
             }
         }
@@ -504,6 +544,7 @@ impl Act {
         }
         while let Ok(answer) = self.answers.try_recv() {
             if !answer.accepted {
+                self.timers.running.retain(|timer| timer.id != answer.id);
                 (self.note)(format!(
                     "act/request {}: refused ({})",
                     answer.id, answer.why
@@ -777,12 +818,14 @@ fn parts(bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
             let mut body = None::<Client>;
             let mut skills = None::<Client>;
             let mut mind = None::<Client>;
+            let mut actions = None::<Client>;
             for ask in asks {
                 let id = ask.id().to_owned();
                 let clients = Clients {
                     body: &mut body,
                     skills: &mut skills,
                     mind: &mut mind,
+                    actions: &mut actions,
                 };
                 let (accepted, why) = act(&bus, clients, ask);
                 if answers.send(Answer { id, accepted, why }).is_err() {
@@ -799,6 +842,7 @@ struct Clients<'a> {
     body: &'a mut Option<Client>,
     skills: &'a mut Option<Client>,
     mind: &'a mut Option<Client>,
+    actions: &'a mut Option<Client>,
 }
 
 /// What a part's reply says: taken, or refused with its short code. A
@@ -859,10 +903,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
         } => {
             // The talker words it (`mind/moment`'s `talk`): its reply takes
             // the talk's id, and says whether it spoke.
-            let mut talk = json!({"id": id, "what": what, "answers": answers});
-            if !args.is_empty() {
-                talk["args"] = Value::Object(args);
-            }
+            let talk = talk_of(&id, &what, answers.as_deref(), args);
             let asked = json!({"impulses": [], "opening": "settled",
                 "deadline_ms": TALK_WITHIN_MS, "talk": talk});
             let limit = Duration::from_millis(TALK_WITHIN_MS + TALK_ANSWER_GRACE_MS);
@@ -879,9 +920,40 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
                 }
             }
         }
+        Ask::Timer {
+            id,
+            cause,
+            label,
+            seconds,
+            priority,
+        } => {
+            let asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
+            let reply = held(clients.actions, || actions_client(bus))
+                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.actions)
+        }
         // The light is sent at once, and the rest isn't carried yet.
         Ask::Light { .. } | Ask::Other { .. } => (false, "not_here".into()),
     }
+}
+
+/// A talk as `mind/moment` takes it. The work its step had for the agent (`args.task`) goes as the
+/// talk's own `task` (contract 0.109): the talker offers it, and starts nothing without a yes.
+fn talk_of(
+    id: &str,
+    what: &str,
+    answers: Option<&str>,
+    mut args: serde_json::Map<String, Value>,
+) -> Value {
+    let work = args.remove(pai_msgs::MindTalk::TASK);
+    let mut talk = json!({"id": id, "what": what, "answers": answers});
+    if !args.is_empty() {
+        talk["args"] = Value::Object(args);
+    }
+    if let Some(work) = work {
+        talk["task"] = work;
+    }
+    talk
 }
 
 /// The ids a talker's answer says it took.
@@ -906,9 +978,9 @@ fn held(
 }
 
 /// `mind/moment` is private: on a lamp only pai-mind's answer is taken, as
-/// the kernel names it (it runs as root).
+/// the kernel names it (it runs as `pai`).
 fn mind_client(bus: &Bus) -> io::Result<Client> {
-    const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "root")];
+    const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
     pai_ipc::private_call::client(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, BUS_NAME, MIND)
 }
 
@@ -918,12 +990,108 @@ fn skills_client(bus: &Bus) -> io::Result<Client> {
     pai_ipc::private_call::client(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, BUS_NAME, SKILLS)
 }
 
-/// `pai-call`'s newest verdict on a line. A pause it is still unsure of (`unsure`: "Hey Lamp" itself
-/// can sound like a stop) decides nothing: a talk answering the line waits for the next verdict, up to
+/// `actions/call` is private: on a lamp only pai-actions' answer is taken.
+fn actions_client(bus: &Bus) -> io::Result<Client> {
+    const ACTIONS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "pai")];
+    pai_ipc::private_call::client(
+        bus,
+        ACTIONS_CALL_SERVICE,
+        ACTIONS_CALL_TYPE,
+        BUS_NAME,
+        ACTIONS,
+    )
+}
+
+/// A timer as `pai-actions`' `set_timer` takes it, as the talker asks one.
+fn timer_call(
+    id: &str,
+    cause: Option<&str>,
+    label: &str,
+    seconds: u64,
+    priority: Priority,
+) -> Value {
+    json!({"op": "call", "name": "set_timer", "args": {"text": label, "seconds": seconds},
+        "id": id, "cause": cause, "claim": claim(priority)})
+}
+
+/// Whether the stream's timer is the talker's to set: a line called by the name, the window, a touch
+/// or typing goes to the talker, which sets what it asks by itself, and the stream hears the same
+/// line and may ask it too. A line the stream alone called (`for_me`) has no talker's tools behind it.
+fn talker_has_it(request: &ActRequest, called: Option<(pai_msgs::CalledWhy, u64)>) -> bool {
+    use pai_msgs::CalledWhy;
+    called.is_some_and(|(why, at_us)| {
+        !matches!(why, CalledWhy::ForMe | CalledWhy::Computer)
+            && request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US
+    })
+}
+
+/// The stream's timers: those just asked, and those set and still running.
+#[derive(Default)]
+struct Timers {
+    /// Each since when: judged [`TIMER_WAITS_US`] later.
+    waiting: VecDeque<(ActRequest, u64)>,
+    running: Vec<Running>,
+}
+
+struct Running {
+    id: String,
+    label: String,
+    until_us: u64,
+}
+
+impl Timers {
+    /// The timers judged now, each with why it isn't set, if it isn't. The stream thinks on after it
+    /// set one, and may ask it again: one with the label of a timer still running is that one.
+    fn due(
+        &mut self,
+        called: Option<(pai_msgs::CalledWhy, u64)>,
+        now_us: u64,
+    ) -> Vec<(ActRequest, Option<&'static str>)> {
+        self.running.retain(|timer| timer.until_us > now_us);
+        let mut due = Vec::new();
+        while let Some((_, since)) = self.waiting.front()
+            && now_us.saturating_sub(*since) >= TIMER_WAITS_US
+            && let Some((request, _)) = self.waiting.pop_front()
+        {
+            let label = label_of(&request);
+            let again = self.running.iter().any(|timer| timer.label == label)
+                || due.iter().any(|(other, passed): &(ActRequest, Option<_>)| {
+                    passed.is_none() && label_of(other) == label
+                });
+            let passed = if talker_has_it(&request, called) {
+                Some("not_ours")
+            } else {
+                again.then_some("seen")
+            };
+            due.push((request, passed));
+        }
+        due
+    }
+
+    /// `request` was sent to be set.
+    fn set(&mut self, request: &ActRequest) {
+        let seconds = request.action.args.get("seconds").and_then(Value::as_u64);
+        self.running.push(Running {
+            id: request.id.clone(),
+            label: label_of(request),
+            until_us: request
+                .at_us
+                .saturating_add(seconds.unwrap_or(0).saturating_mul(1_000_000)),
+        });
+    }
+}
+
+fn label_of(request: &ActRequest) -> String {
+    request.action.what.trim().to_lowercase()
+}
+
+/// `pai-call`'s newest verdict on a line. A no is one only once it is settled (contract 0.114): before
+/// that the stream may still call the line, and a pause it is still unsure of ("Hey Lamp" itself can
+/// sound like a stop) decides nothing. A talk answering the line waits for the next verdict, up to
 /// [`turns::VERDICT_WITHIN_US`], and isn't passed over for good.
 fn judged(lines: &mut VecDeque<(String, bool)>, verdict: pai_msgs::CallVerdict) {
     lines.retain(|(id, _)| *id != verdict.line);
-    if verdict.unsure && !verdict.called.open {
+    if !verdict.settled && !verdict.called.open {
         return;
     }
     lines.push_back((verdict.line, verdict.called.open));
@@ -1014,31 +1182,124 @@ mod tests {
         assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
     }
 
+    /// A step's work for the agent reaches the talker as the talk's own `task`, beside the package.
+    #[test]
+    fn a_talk_takes_its_steps_work_to_the_talker() {
+        let args = json!({"light": "warm", "task": "find a pancake recipe"});
+        let Value::Object(args) = args else {
+            unreachable!()
+        };
+        let talk = talk_of("s1-0", "tell him you can", Some("l-1"), args);
+        assert_eq!(
+            talk,
+            json!({"id": "s1-0", "what": "tell him you can", "answers": "l-1",
+                   "args": {"light": "warm"}, "task": "find a pancake recipe"})
+        );
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        talk.check().unwrap();
+        let plain = talk_of("s1-0", "greet him", None, Default::default());
+        assert_eq!(
+            plain,
+            json!({"id": "s1-0", "what": "greet him", "answers": null})
+        );
+    }
+
+    /// The stream's timer is set by `pai-actions`, but not when the talker had
+    /// the line: it sets that one itself.
+    #[test]
+    fn a_timer_is_asked_once_by_the_stream_or_by_the_talker() {
+        use pai_msgs::CalledWhy;
+        let asked = |id: &str, what: &str| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": 20_000_000, "cause": "s1",
+                "from": "thought",
+                "action": {"kind": "timer", "what": what, "args": {"seconds": 600}}}))
+            .unwrap()
+        };
+        let timer = asked("s1-1", "tea");
+        assert_eq!(timer.check(), Ok(()));
+        for (called, talkers) in [
+            (None, false),
+            (Some((CalledWhy::ForMe, 17_000_000)), false),
+            (Some((CalledWhy::Name, 17_000_000)), true),
+            (Some((CalledWhy::Window, 17_000_000)), true),
+            (Some((CalledWhy::Name, 4_000_000)), false),
+            // A program's note, which asks no timer.
+            (Some((CalledWhy::Computer, 17_000_000)), false),
+        ] {
+            assert_eq!(talker_has_it(&timer, called), talkers, "{called:?}");
+        }
+        // The stream's own yes comes just after its timer, so that waits a moment for it: a line called
+        // by the name shortly before isn't what it is about.
+        const S: u64 = 1_000_000;
+        let mut timers = Timers::default();
+        timers.waiting.push_back((timer.clone(), 20 * S));
+        assert!(
+            timers
+                .due(Some((CalledWhy::Name, 12 * S)), 20 * S)
+                .is_empty()
+        );
+        let for_me = Some((CalledWhy::ForMe, 20 * S + 1));
+        assert_eq!(timers.due(for_me, 21 * S), [(timer.clone(), None)]);
+        timers.set(&timer);
+        // Asked again by its next steps while it runs, it is the same timer; another label is not.
+        for (id, what) in [("s2-0", "Tea"), ("s2-1", "eggs"), ("s2-2", "eggs")] {
+            timers.waiting.push_back((asked(id, what), 25 * S));
+        }
+        let why: Vec<_> = timers
+            .due(for_me, 26 * S)
+            .into_iter()
+            .map(|due| due.1)
+            .collect();
+        assert_eq!(why, [Some("seen"), None, Some("seen")]);
+        // Once it rang, tea may be timed again.
+        timers.waiting.push_back((asked("s9-0", "tea"), 620 * S));
+        let why: Vec<_> = timers
+            .due(for_me, 621 * S)
+            .into_iter()
+            .map(|due| due.1)
+            .collect();
+        assert_eq!(why, [None]);
+        let call = timer_call("s1-1", Some("s1"), "tea", 600, Priority::Conversation);
+        assert_eq!(
+            (&call["op"], &call["name"], &call["args"]),
+            (
+                &json!("call"),
+                &json!("set_timer"),
+                &json!({"text": "tea", "seconds": 600})
+            )
+        );
+    }
+
     /// A talk is not lost to a pause that turns out to be the lamp's name
     /// (24 Dec, three calls on the test lamp).
     #[test]
     fn a_pause_that_may_be_no_stop_leaves_its_line_undecided() {
-        let verdict = |open: bool, unsure: bool| -> pai_msgs::CallVerdict {
+        let verdict = |open: bool, unsure: bool, settled: bool| -> pai_msgs::CallVerdict {
             serde_json::from_value(json!({
                 "line": "l-1",
                 "called": if open { json!({"open": true, "why": "name"}) } else { json!({"open": false}) },
                 "waited_ms": 250, "at_us": 1,
                 "kind": if unsure { json!("pause") } else { json!(null) },
                 "unsure": unsure,
+                "settled": settled,
             }))
             .unwrap()
         };
         let said = |lines: &VecDeque<(String, bool)>| lines.back().map(|(_, open)| *open);
         let mut lines = VecDeque::new();
-        judged(&mut lines, verdict(false, true));
+        judged(&mut lines, verdict(false, true, false));
         assert_eq!(said(&lines), None, "in doubt");
-        judged(&mut lines, verdict(true, false));
+        judged(&mut lines, verdict(true, false, false));
         assert_eq!(said(&lines), Some(true), "it was the name");
         // In doubt again after it was called: its answer waits, and isn't lost.
-        judged(&mut lines, verdict(false, true));
+        judged(&mut lines, verdict(false, true, false));
         assert_eq!(said(&lines), None);
-        judged(&mut lines, verdict(false, false));
-        assert_eq!(said(&lines), Some(false), "it was a stop");
+        judged(&mut lines, verdict(false, false, false));
+        assert_eq!(said(&lines), None, "the stream may still take it");
+        judged(&mut lines, verdict(false, false, true));
+        assert_eq!(said(&lines), Some(false), "settled: not for the lamp");
+        judged(&mut lines, verdict(true, false, true));
+        assert_eq!(said(&lines), Some(true), "a settled call is a call");
     }
 
     /// `voice/phrase` as the voice says it: a phrase as it begins, then the

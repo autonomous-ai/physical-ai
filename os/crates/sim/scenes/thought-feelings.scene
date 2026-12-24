@@ -1,7 +1,6 @@
-# Each feeling looks different (Mood's #12630, the PM's 13:35: excited looked as calm does): someone sits and works; the
-# stream names no feeling for about 40 s (calm), then lively for about 40 s, then low. The lamp rests all along, its steps
-# asking nothing, so only the feeling moves the head. `expression/body`'s head offsets differ: lively holds the head up
-# and breathes deeper, low holds it low with a small breath, calm between. Run it with `pai-sim run DIR --brain
+# A feeling shows in how tall the lamp holds itself (Mood's #12770, the PM's 23:07): someone sits and works; the stream names
+# no feeling for about 40 s (calm), then happy for about 40 s, then sad. The lamp rests all along, its steps asking nothing, so
+# only the feeling moves the head: sad holds it lower than calm, happy as high or higher. Run it with `pai-sim run DIR --brain
 # --thought-script thought-feelings.thought.json`.
 0:05 arrive
 0:08 sit

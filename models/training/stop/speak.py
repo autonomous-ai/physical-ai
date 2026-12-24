@@ -8,7 +8,7 @@ whose data is licensed for research only.
 Speakers whose number is 7 more than a multiple of 8 (113 of 904) are kept
 for testing and never trained on.
 
-    python speak.py asking|near|listening|talk --split train|test --count N --part I/K
+    python speak.py asking|near|listening|talk|calling|calling-to-stop --split train|test --count N --part I/K
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
 
-from phrases import ASKING, LISTENING, NEAR
+from phrases import ASKING, CALLING, CALLING_FOR, CALLING_TO_STOP, LISTENING, NEAR
 
 HERE = Path(__file__).resolve().parent
 CACHE = HERE.parents[2] / ".cache" / "stop"
@@ -43,6 +43,13 @@ def lines(kind: str, rng: random.Random) -> tuple[str, str]:
     if kind == "near":
         group = rng.choice(list(NEAR))
         return rng.choice(NEAR[group]), group
+    if kind == "calling":
+        if rng.random() < 0.6:
+            return rng.choice(CALLING), "calling"
+        return f"Hey Lamp, {rng.choice(CALLING_FOR)}", "calling"
+    if kind == "calling-to-stop":
+        target = rng.choice(["stop", "stop", "wait", "hold on"])
+        return rng.choice(CALLING_TO_STOP[target]), target
     if kind == "listening":
         return rng.choice(LISTENING), "listening"
     raise ValueError(kind)
@@ -65,7 +72,7 @@ def talk_lines(split: str) -> list[str]:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("kind", choices=["asking", "near", "listening", "talk"])
+    p.add_argument("kind", choices=["asking", "near", "listening", "talk", "calling", "calling-to-stop"])
     p.add_argument("--split", choices=["train", "test"], required=True)
     p.add_argument("--count", type=int, required=True)
     p.add_argument("--part", default="0/1")
@@ -84,7 +91,7 @@ def main() -> None:
     options.intra_op_num_threads = args.threads
     options.inter_op_num_threads = 1
     voice.session = onnxruntime.InferenceSession(str(VOICE), sess_options=options, providers=["CPUExecutionProvider"])
-    if args.kind == "asking":
+    if args.kind in ("asking", "calling-to-stop"):
         from align import Aligner, target_ends
 
         aligner = Aligner(threads=args.threads)
@@ -121,7 +128,7 @@ def main() -> None:
         audio = np.concatenate([c.audio_int16_array for c in voice.synthesize(text, syn_config=config)])
         audio = resample_poly(audio.astype(np.float32) / 32768.0, 320, 441).astype(np.float32)
         row = {"path": f"{n:06d}.wav", "text": text, "what": what, "speaker": f"piper-{speaker}", "split": args.split}
-        if args.kind == "asking":
+        if args.kind in ("asking", "calling-to-stop"):
             words = aligner.words(audio, text)
             if words is None:
                 continue

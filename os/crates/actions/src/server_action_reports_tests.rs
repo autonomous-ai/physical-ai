@@ -309,12 +309,22 @@ fn private_calls_take_the_mind_and_refuse_a_stranger() {
         })
     };
 
+    // The mind runs as pai; a development host has no pai account, so its asks come as root here,
+    // with the rest of the list as it is.
+    assert!(CALLERS.contains(&pai_bus::Writer::new("pai-mind.service", "pai")));
+    let callers: Vec<pai_bus::Writer> = CALLERS
+        .iter()
+        .map(|writer| match writer.unit {
+            "pai-mind.service" => pai_bus::Writer::new(writer.unit, "root"),
+            _ => *writer,
+        })
+        .collect();
     let mut server = Server::bind_private_for_test(
         &bus,
         SERVICE,
         TYPE,
         "actions",
-        CALLERS,
+        &callers,
         as_unit("pai-mind.service"),
     )
     .unwrap();

@@ -387,10 +387,7 @@ mod tests {
                 asked("control:c_9", "s-1", "red"),
                 Some("pai-skills.service"),
             ),
-            (
-                asked("control:c_1", "s-2", "red"),
-                Some("pai-choice.service"),
-            ),
+            (asked("control:c_1", "s-2", "red"), Some("pai-act.service")),
             (asked("control:c_2", "h-1", "green"), None),
         ] {
             sender.publish_json(1, &request).unwrap();

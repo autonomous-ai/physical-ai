@@ -6,7 +6,7 @@
 //! again at the next forget.
 use crate::protocol::Forgot;
 use pai_bus::{Bus, Publisher};
-use pai_msgs::MemoryForgot;
+use pai_msgs::{MemoryForgot, MemoryForgotOne};
 use std::{io, path::Path};
 
 /// Memory's source on the bus.
@@ -15,6 +15,7 @@ const SOURCE: &str = "memory";
 pub struct ForgotOut {
     bus: Bus,
     publisher: Option<Publisher>,
+    one: Option<Publisher>,
 }
 
 impl ForgotOut {
@@ -22,6 +23,7 @@ impl ForgotOut {
         Ok(Self {
             bus: Bus::new(root)?,
             publisher: None,
+            one: None,
         })
     }
 
@@ -33,6 +35,27 @@ impl ForgotOut {
                 Forgot::Every => None,
             },
         }
+    }
+
+    /// Tells that one thing was forgotten (`memory/forgot_one`, contract 0.108): never what.
+    pub fn tell_one(&mut self) -> io::Result<()> {
+        if self.one.is_none() {
+            self.one = Some(self.bus.publisher_declared(
+                MemoryForgotOne::TOPIC,
+                &MemoryForgotOne::declaration(),
+                SOURCE,
+            )?);
+        }
+        let result = self
+            .one
+            .as_mut()
+            .expect("just made")
+            .publish_json(pai_ipc::monotonic_us(), &MemoryForgotOne {})
+            .map(|_| ());
+        if result.is_err() {
+            self.one = None;
+        }
+        result
     }
 
     /// Tells `forgot`, unless its person is no id of memory's own (a slug
