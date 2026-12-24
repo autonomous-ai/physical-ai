@@ -318,6 +318,7 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
 #[test]
 fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() {
     use pai_msgs::memory_asked::{Keep, TakeBack};
+    let _turn = one_store_at_a_time();
     let dir = PathBuf::from(format!("/tmp/lma{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let scratch = Scratch(dir.clone());
