@@ -193,7 +193,8 @@ impl Signals {
     }
 
     pub fn desk(&mut self, seen: &RoomActivity, at_us: u64) {
-        let was = self.at(at_us).desk;
+        let still = at_us.saturating_sub(self.desk_at) <= us(RoomActivity::LASTS);
+        let was = self.now.desk.filter(|_| still);
         self.desk_at = at_us;
         // The eyes count in whole seconds: the first count stands, so that one state is no change.
         self.now.desk = was.filter(|was| was.state == seen.state).or(Some(AtDesk {
