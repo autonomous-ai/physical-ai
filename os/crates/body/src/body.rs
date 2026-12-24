@@ -1080,6 +1080,8 @@ pub struct Asked {
     /// attends to something else (`body/gaze_command`'s `let_go`). It still keeps
     /// the lamp up, answers a call and is there for a look.
     pub let_go: bool,
+    /// The thing the stream attends to, to look at (contract 0.134).
+    pub thing: Option<crate::targets::Thing>,
     pub gesture: Option<&'static Clip>,
     /// What the part that plans what the lamp shows asks now
     /// (`crate::expression_in`, `docs/expression.md`): encoder counts to
@@ -1268,6 +1270,7 @@ impl Asked {
         seen: Some(Seen { face: None }),
         seen_age: None,
         let_go: false,
+        thing: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -1311,6 +1314,7 @@ impl Asked {
         seen: Some(Seen { face: None }),
         seen_age: None,
         let_go: false,
+        thing: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -6170,6 +6174,7 @@ pub(crate) fn run_looking(
         seen: eyes(),
         seen_age: None,
         let_go: false,
+        thing: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -7928,6 +7933,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut face_target = crate::gaze::FaceTarget::default();
     // A look at the face was asked, and has not begun to play.
     let mut face_look_waits = false;
+    // The look at a thing the head was last sent on.
+    let mut thing_looked: Option<u32> = None;
     let mut look = [0.0f32; 2];
     // The gaze's look on the last step: a change wakes the head.
     let mut gaze_look_was = [0.0f32; 2];
@@ -8372,14 +8379,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // a sway or a wander apart, when the picture's age says which pose it
         // was taken from.
         let mut placed = false;
+        let goal = [
+            wanted_of[2] - passing[2],
+            f32::from(arm_written[0]),
+            f32::from(arm_written[1]),
+            wanted_of[1] - passing[1],
+            wanted_of[0] - passing[0],
+        ];
         if let (Some(seen), Some(age), Some(lens)) = (asked_now.seen, asked_now.seen_age, looking) {
-            let goal = [
-                wanted_of[2] - passing[2],
-                f32::from(arm_written[0]),
-                f32::from(arm_written[1]),
-                wanted_of[1] - passing[1],
-                wanted_of[0] - passing[0],
-            ];
             if let Some(seen) = poses.place(seen, age, now, goal, lens) {
                 asked_now.seen = Some(seen);
                 placed = true;
@@ -11393,6 +11400,40 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         gaze.look_to(turn);
                     }
                 }
+                let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);
+                if !awake_now {
+                    thing_looked = None;
+                } else if asked_now.seen.is_some() {
+                    gaze.still_at_thing(asked_now.thing.is_some(), now_us);
+                    if asked_now.thing.is_none() {
+                        thing_looked = None;
+                    }
+                }
+                // A thing the stream attends to: turned to once, from where the
+                // head pointed as its picture was taken, however often it is
+                // said. One in a picture older than the poses kept isn't.
+                if awake_now
+                    && let (Some(thing), Some(lens)) = (asked_now.thing, looking)
+                    && thing_looked != Some(thing.look)
+                    && let Some(there) = poses.place(
+                        Seen {
+                            face: Some(crate::gaze::Sight {
+                                x: thing.x,
+                                y: thing.y,
+                                size: 0.0,
+                                turned: 0.0,
+                            }),
+                        },
+                        thing.age,
+                        now,
+                        goal,
+                        lens,
+                    )
+                    && let Some(there) = there.face
+                {
+                    thing_looked = Some(thing.look);
+                    gaze.look_at_thing([there.x * lens.turn[0], there.y * lens.turn[1]], now_us);
+                }
                 look = gaze.step_placed(
                     seen,
                     mood,
@@ -13745,6 +13786,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // replay the old gesture's offsets on the lamp just taken up.
             (easing_out, yielding, gesture_moved) = (None, false, [0.0; 5]);
             (face_target, face_look_waits) = (crate::gaze::FaceTarget::default(), false);
+            thing_looked = None;
             (gaze, look, faces_running) = (looking.map(Gaze::new), [0.0; 2], 0);
             (heard, awake_until) = (None, None);
             started = bus.runtime.now();

@@ -463,7 +463,7 @@ impl ThoughtNow {
 /// `pai-thought` alone: kept until a step names another, said on a change and once a second. Not
 /// said before a step names one, nor while the stream can't think. No words: what the thing is stays
 /// on `thought/step`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThoughtAttends {
     /// The step that named it (`thought/step`'s `id`).
     pub step: String,
@@ -474,6 +474,18 @@ pub struct ThoughtAttends {
     /// shown none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_at_us: Option<u64>,
+    /// Where the thing is in that picture (contract 0.134): the head looks there. Absent when the
+    /// step didn't say, and for a person or nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Place>,
+}
+
+/// A place in a picture: from its left and from its top, each 0 to 1 of it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
 }
 
 impl ThoughtAttends {
@@ -496,6 +508,14 @@ impl ThoughtAttends {
         check_id("step", &self.step)?;
         if self.since_us == 0 || self.seen_at_us == Some(0) {
             return invalid("since_us or seen_at_us is 0".into());
+        }
+        if let Some(at) = self.at {
+            if self.to != AttendsTo::Thing || self.seen_at_us.is_none() {
+                return invalid("a place is of a thing, in a picture".into());
+            }
+            if ![at.x, at.y].iter().all(|part| (0.0..=1.0).contains(part)) {
+                return invalid("a place is 0 to 1 of the picture".into());
+            }
         }
         Ok(())
     }

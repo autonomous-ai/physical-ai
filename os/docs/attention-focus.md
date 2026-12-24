@@ -121,6 +121,11 @@ aim was:
   just that). This is the product owner's case at the desk (23 Dec): leaning
   close, the picture cut at the chin, and the head stayed put with no face to
   follow. The focus is unchanged, since it is faces only.
+- **With `"thing":{"x","y","age_ms","look"}`** while the stream attends to a thing and
+  said where it is (`thought/attends`' `at`, 0.134): as a face's place, from the
+  picture's middle, with that picture's own age. `look` counts them: the same
+  number is the same look said again. The head goes there and stays
+  for as long as this is said. It ends as `let_go` does.
 - **With `"let_go":true`** beside the face, while the stream attends to a thing
   or to nothing (0.143): they are there, and the head isn't to follow them.
   The body still stays up for them, answers their call and turns to them for

@@ -23,8 +23,10 @@ pub type Pose = [f32; 5];
 const YAW: usize = 0;
 const PITCH: usize = 4;
 
-/// How far back the joints are kept. A picture older than this has no pose.
-const KEPT: Duration = Duration::from_secs(2);
+/// How far back the joints are kept. A picture older than this has no pose. The
+/// stream says where a thing is a thought after it was shown the picture: the
+/// picture may be 3 s old then, and a thought takes a second or two.
+const KEPT: Duration = Duration::from_secs(8);
 
 /// The joints as they were read, the oldest first.
 #[derive(Debug, Default)]

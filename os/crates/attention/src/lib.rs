@@ -57,7 +57,7 @@
 //! stream's and the reflexes' moves, and cuts one under way.
 use pai_bus::{Declaration, Kind};
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, AttendsTo, Bodies, Body, Face, Faces, FacesAged,
+    ActFrom, ActRequest, ActionKind, AttendsTo, Bodies, Body, Face, Faces, FacesAged, Place,
     SpeakingState, StepAction, ThoughtAttends,
 };
 use serde::{Deserialize, Serialize};
@@ -225,6 +225,23 @@ pub struct Gaze {
     /// attends to something else (contract 0.143). Absent when it is.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub let_go: bool,
+    /// The thing the stream attends to instead, where its picture has it
+    /// (contract 0.134): the head goes there and stays while this is said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thing: Option<Thing>,
+}
+
+/// A thing in the picture, as a face is ([`Sight`]): from the middle, -1 to 1
+/// across and down.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Thing {
+    pub x: f32,
+    pub y: f32,
+    /// How old its picture was when this was said, in milliseconds.
+    pub age_ms: u32,
+    /// Which look it is: the same number is the same look said again.
+    pub look: u32,
 }
 
 impl Gaze {
@@ -336,6 +353,8 @@ pub struct Attention {
     person: Option<(Sight, u64)>,
     /// What the stream attends to ([`Self::attends`]).
     attends: Option<Attends>,
+    /// How many looks at a thing there have been.
+    things: u32,
 }
 
 /// What the stream attends to, on this part's own clock: its own stamps may
@@ -348,6 +367,9 @@ struct Attends {
     /// When that was first read, and when it was last.
     first_us: u64,
     last_us: u64,
+    /// Where the thing is, when the picture that shows it was taken, and which
+    /// look at a thing it is.
+    at: Option<(Place, u64, u32)>,
 }
 
 impl Attention {
@@ -486,17 +508,41 @@ impl Attention {
     /// again each second, it is the same turn of its attention for as long as
     /// the step that named it is the same.
     pub fn attends(&mut self, said: &ThoughtAttends, now_us: u64) {
-        let first_us = self
+        self.attends_aged(said, None, now_us);
+    }
+
+    /// As [`Self::attends`], with how old its picture was as it was said: a
+    /// place in a picture is of use only with the moment it was taken. The
+    /// first word of a turn's place counts, so it stays the same place.
+    pub fn attends_aged(&mut self, said: &ThoughtAttends, age_us: Option<u64>, now_us: u64) {
+        let was = self
             .attends
             .as_ref()
-            .filter(|was| was.step == said.step && was.to == said.to && was.held(now_us))
-            .map_or(now_us, |was| was.first_us);
+            .filter(|was| was.step == said.step && was.to == said.to && was.held(now_us));
         self.attends = Some(Attends {
             to: said.to,
             step: said.step.clone(),
-            first_us,
+            first_us: was.map_or(now_us, |was| was.first_us),
             last_us: now_us,
+            at: was.and_then(|was| was.at).or_else(|| {
+                said.at.zip(age_us).map(|(at, age)| {
+                    self.things = self.things.wrapping_add(1);
+                    (at, now_us.saturating_sub(age), self.things)
+                })
+            }),
         });
+    }
+
+    /// The thing the head is to look at, while the stream attends to it and
+    /// nothing calls the head back ([`Self::elsewhere`]).
+    fn thing(&self, now_us: u64) -> Option<Thing> {
+        let (at, taken_us, look) = self.attends.as_ref()?.at?;
+        self.elsewhere(now_us).then(|| Thing {
+            x: at.x * 2.0 - 1.0,
+            y: at.y * 2.0 - 1.0,
+            age_ms: u32::try_from(now_us.saturating_sub(taken_us) / 1_000).unwrap_or(u32::MAX),
+            look,
+        })
     }
 
     /// Whether the stream's attention is on a thing or on nothing, and nothing
@@ -766,6 +812,7 @@ impl Attention {
             face,
             age_ms,
             let_go: face.is_some() && self.elsewhere(now_us),
+            thing: self.thing(now_us),
         }
     }
 
