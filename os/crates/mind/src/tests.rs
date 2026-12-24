@@ -491,7 +491,7 @@ async fn after_a_forget_nothing_said_before_it_is_told_and_the_record_has_words_
     assert!(told.iter().all(|row| row.withheld.is_none()));
     let asked = json!(told[1].words).to_string();
     assert!(asked.contains("What did you say?"), "{asked}");
-    assert!(!asked.contains("party"), "{asked}");
+    assert!(!asked.contains("at six"), "{asked}");
 }
 
 /// A program's note (an app's `voice/say` to be worded, a hello, a task's news) is answered but

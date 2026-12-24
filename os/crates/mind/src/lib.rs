@@ -403,8 +403,9 @@ pub trait Senses: Send + Sync + 'static {
     fn heard_words(&self, _line: &str) -> Option<String> {
         None
     }
-    /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said to the lamp before it
-    /// is let go too. Read after [`Senses::own_lines`], which takes the forgets in.
+    /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
+    /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
+    /// forgets in.
     fn forgot_us(&self) -> u64 {
         0
     }
