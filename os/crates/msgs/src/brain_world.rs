@@ -27,6 +27,12 @@ pub struct WorldPerson {
     /// The eyes' track id for the face, or the hearing's for a voice not
     /// seen.
     pub track: String,
+    /// The passing ids their face has had, newest last (contract 0.139): a
+    /// face the eyes lost and found again has another. So a reader that has
+    /// an id, as `hearing/line`'s `face`, finds whose it was, wherever they
+    /// stand by then. An id in no list is a face no longer held.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ids: Vec<String>,
     /// The eyes recognise them.
     pub known: bool,
     /// How familiar, while known and counted (`humans/familiar`).
@@ -516,6 +522,12 @@ impl WorldView {
                 .any(|before| before.track == person.track)
             {
                 return invalid(format!("track {} twice", person.track));
+            }
+            for id in &person.ids {
+                check_id("people.ids", id)?;
+                if self.people[..at].iter().any(|p| p.ids.contains(id)) {
+                    return invalid(format!("face {id} is two people's"));
+                }
             }
             if person.familiar.is_some() && !person.known {
                 return invalid(format!("track {}: familiar but not known", person.track));
