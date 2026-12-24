@@ -1621,15 +1621,15 @@ async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
     assert_eq!(step.cause, Cause::Clock);
     let words = model.asked()[0].words.clone();
     assert!(
-        words.contains("What you said in the last 10 minutes, oldest first:"),
+        words.contains("What was said in the last 10 minutes, oldest first:"),
         "{words}"
     );
     assert!(
-        words.contains("  - 2 min ago: \"Oh, you're back!\"\n"),
+        words.contains("  - 2 min ago, you said: \"Oh, you're back!\"\n"),
         "{words}"
     );
     assert!(
-        words.contains("  - 1 min ago: \"What 'is' that?\" (cut short)\n"),
+        words.contains("  - 1 min ago, you said: \"What 'is' that?\" (cut short)\n"),
         "{words}"
     );
     // The next step began at 640 s: past ten minutes the first went, the second stays.
@@ -1654,14 +1654,18 @@ async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
         words.contains("\"line 14\"") && !words.contains("\"line 2\""),
         "{words}"
     );
-    assert_eq!(words.matches(" ago: \"").count(), SAID_MOST, "{words}");
+    assert_eq!(
+        words.matches(", you said: \"").count(),
+        SAID_MOST,
+        "{words}"
+    );
     // A wake's fresh conversation keeps them: it still knows what it said.
     stream.afresh("opening".into());
     stream.poll(643_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 643_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(
-        words.contains("What you said") && words.contains("\"line 14\""),
+        words.contains("What was said") && words.contains("\"line 14\""),
         "{words}"
     );
     // A forget lets every one go.
@@ -1670,7 +1674,83 @@ async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
     stream.poll(644_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 644_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
-    assert!(!words.contains("What you said"), "{words}");
+    assert!(!words.contains("What was said"), "{words}");
+}
+
+/// What people said is told in every moment too, beside the lamp's own lines and by the clock, so
+/// a talk reads as a talk and never stands only beside the stream's own old answers (seam 4). A
+/// line a moment tells for the first time isn't told twice in it. A forget lets it go, and so
+/// does sleep.
+#[tokio::test]
+async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
+    use crate::stream::{Heard, Said};
+    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let line = |at_us: u64, id: &str, words: &str, to_lamp: bool| Fresh {
+        lines: vec![format!("\"{words}\"")],
+        line_ids: vec![id.into()],
+        worded: true,
+        heard: vec![Heard {
+            at_us,
+            line: id.into(),
+            text: words.into(),
+            to_lamp,
+        }],
+        ..Fresh::default()
+    };
+    // Each moment is told as its step starts, the last one's answer in.
+    let mut told = async |now_us: u64, view: &View, fresh: Fresh| {
+        stream.poll(now_us, view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        model.asked().last().unwrap().words.clone()
+    };
+    let words = told(
+        1_000_000,
+        &awake(),
+        line(1_000_000, "l-1", "a long \"day\"", true),
+    )
+    .await;
+    assert!(
+        words.contains("Heard since the last moment:\n  - 0 s ago: \"a long"),
+        "{words}"
+    );
+    assert!(!words.contains("What was said"), "{words}");
+    let said = Fresh {
+        said: vec![Said {
+            at_us: 4_000_000,
+            text: "Is it nearly done?".into(),
+            cut: false,
+        }],
+        ..Fresh::default()
+    };
+    told(5_000_000, &awake(), said).await;
+    told(
+        9_000_000,
+        &awake(),
+        line(9_000_000, "l-2", "pass the salt", false),
+    )
+    .await;
+    let words = told(12_000_000, &awake(), Fresh::default()).await;
+    assert!(
+        words.contains(
+            "What was said in the last 10 minutes, oldest first:\n  \
+             - 11 s ago, they said to you: \"a long 'day'\"\n  \
+             - 8 s ago, you said: \"Is it nearly done?\"\n  \
+             - 3 s ago, heard in the room: \"pass the salt\"\n"
+        ),
+        "{words}"
+    );
+    // Asleep and awake again: what people said is gone, the lamp's own line stays.
+    let asleep = View {
+        awake: false,
+        ..awake()
+    };
+    told(13_000_000, &asleep, Fresh::default()).await;
+    let words = told(14_000_000, &awake(), Fresh::default()).await;
+    assert!(
+        words.contains("you said: \"Is it") && !words.contains("a long 'day'"),
+        "{words}"
+    );
 }
 
 /// What the body and the light did in the last minute is told in every moment, with how long
@@ -2522,7 +2602,7 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
         "{words}"
     );
     assert!(
-        words.contains("What you saw before: \"a man at the desk, typing\"\n"),
+        words.contains("What you saw before, 3 s ago: \"a man at the desk, typing\"\n"),
         "{words}"
     );
     assert!(words.contains("only the picture is new."), "{words}");
@@ -2781,14 +2861,21 @@ async fn its_running_notes_come_back_in_the_next_moment() {
         let words = &asked[at].words;
         words
             .lines()
-            .find_map(|line| line.strip_prefix("Your own notes, from your last step: "))
+            .find_map(|line| line.strip_prefix("Your own notes, from your step "))
             .map(str::to_owned)
     };
     assert_eq!(told(0), None);
-    assert_eq!(told(1).as_deref(), Some("\"what is in the 'red box'?\""));
-    assert_eq!(told(2), told(1), "a step that wrote none leaves them");
+    assert_eq!(
+        told(1).as_deref(),
+        Some("1 s ago: \"what is in the 'red box'?\"")
+    );
+    assert_eq!(
+        told(2).as_deref(),
+        Some("2 s ago: \"what is in the 'red box'?\""),
+        "a step that wrote none leaves them"
+    );
     assert_eq!(told(3), None, "nothing clears them");
-    assert_eq!(told(4).as_deref(), Some("\"he hums\""));
+    assert_eq!(told(4).as_deref(), Some("1 s ago: \"he hums\""));
     assert_eq!(told(5), None, "a forget drops them");
 }
 

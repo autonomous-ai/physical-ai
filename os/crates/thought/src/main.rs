@@ -307,8 +307,8 @@ fn event_told(event: &WorldEvent) -> String {
 
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, the call's
 /// verdict, who, and the words and how they sounded once piece 4 adds them), its times left out.
-/// With its id, and whether any words were heard in it.
-fn line_told(message: &Message) -> Option<(String, String, bool)> {
+/// With its id, and its words as the moments after it tell them, if it had any.
+fn line_told(message: &Message, now_us: u64) -> Option<(String, String, Option<stream::Heard>)> {
     let line: HearingLine = message.parse().ok()?;
     if line.check().is_err() || !line.r#final {
         return None;
@@ -318,7 +318,13 @@ fn line_told(message: &Message) -> Option<(String, String, bool)> {
     for timing in ["start_us", "end_us", "at_us", "final"] {
         fields.remove(timing);
     }
-    Some((line.line, told.to_string(), line.words.is_some()))
+    let heard = line.words.map(|text| stream::Heard {
+        at_us: now_us,
+        line: line.line.clone(),
+        text,
+        to_lamp: line.called.open,
+    });
+    Some((line.line, told.to_string(), heard))
 }
 
 /// The newest kept value on `topic`, while it hasn't run out.
@@ -632,8 +638,12 @@ fn run(args: Args) -> Result<(), String> {
             // A line heard is told in the next step and starts none itself (#12464
             // c7972389981). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
-            for (id, told, worded) in take(&mut lines).iter().filter_map(line_told) {
-                fresh.worded |= worded;
+            for (id, told, heard) in take(&mut lines)
+                .iter()
+                .filter_map(|line| line_told(line, now))
+            {
+                fresh.worded |= heard.is_some();
+                fresh.heard.extend(heard);
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
             }

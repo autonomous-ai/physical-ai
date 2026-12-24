@@ -378,6 +378,9 @@ pub struct Fresh {
     pub line_ids: Vec<String>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
+    /// The words of those that had any, each with when it was heard: told in every moment for
+    /// [`SAID_KEEPS`], beside the lamp's own.
+    pub heard: Vec<Heard>,
     /// Pictures from the camera, about three a second: the newest few are shown to the model in
     /// the next moment, and none is kept in the history (the product owner: feed the image to
     /// Qwen, a VLM; the PM's 15:15 on #12464).
@@ -396,6 +399,17 @@ pub struct Fresh {
     pub light: Option<Lit>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
+}
+
+/// One line with words that a person said, as `hearing/line` gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heard {
+    pub at_us: u64,
+    /// Its `hearing/line` id.
+    pub line: String,
+    pub text: String,
+    /// Said to the lamp, by the call's verdict; else only heard in the room.
+    pub to_lamp: bool,
 }
 
 /// One line the lamp said, as `voice/line` gives it.
@@ -867,6 +881,8 @@ pub struct Stream {
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
     /// The lamp's own lines of the last [`SAID_KEEPS`], oldest first.
     said: std::collections::VecDeque<Said>,
+    /// What people said in the last [`SAID_KEEPS`], oldest first.
+    heard: std::collections::VecDeque<Heard>,
     /// What the body and the light did in the last [`DID_KEEPS`], oldest first.
     did: std::collections::VecDeque<Did>,
     /// What the light shows now, and since when it has shown it (the PM's 16:51 on #12464: the
@@ -879,11 +895,13 @@ pub struct Stream {
     /// When the last whole step ended: a moment with nothing new says how long ago.
     last_whole_us: Option<u64>,
     /// What the last whole step said it saw (its `seeing` answer): told beside a new picture,
-    /// so the stream can tell what in it is new (the PM's 21:18 on #12464, item 1).
-    last_seeing: Option<String>,
+    /// so the stream can tell what in it is new (the PM's 21:18 on #12464, item 1). With when
+    /// that step began.
+    last_seeing: Option<(u64, String)>,
     /// Its own running notes, as the last step that wrote any left them (contract 0.91): told
-    /// in the next moment, so a curiosity, a boredom or something to bring up carries over.
-    running_notes: Option<String>,
+    /// in the next moment, so a curiosity, a boredom or something to bring up carries over. With
+    /// when that step began.
+    running_notes: Option<(u64, String)>,
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
@@ -898,9 +916,9 @@ pub struct Stream {
     before_waking_cause: Option<(u64, String)>,
     /// The history's length when a summary last failed: tried again only once it grows.
     summary_failed_at: Option<usize>,
-    /// Since the last whole step.
-    events: Vec<String>,
-    lines: Vec<String>,
+    /// Since the last whole step, each with when it came.
+    events: Vec<(u64, String)>,
+    lines: Vec<(u64, String)>,
     line_ids: Vec<String>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
     /// next moment may show.
@@ -927,18 +945,26 @@ fn keep_newest<T>(items: &mut Vec<T>, most: usize) -> usize {
     over
 }
 
-fn told(items: &[String]) -> String {
+/// What came, one a line, each with how long ago.
+fn told(items: &[(u64, String)], now_us: u64) -> String {
     let from = items.len().saturating_sub(MOST_PER_MOMENT);
     let mut text = String::new();
     if from > 0 {
         text.push_str(&format!("  ({from} earlier, not told)\n"));
     }
-    for item in &items[from..] {
-        text.push_str("  - ");
-        text.push_str(item);
-        text.push('\n');
+    for (at_us, item) in &items[from..] {
+        text.push_str(&format!(
+            "  - {}: {item}\n",
+            ago(now_us.saturating_sub(*at_us))
+        ));
     }
     text
+}
+
+/// What came, in one line for the history.
+fn joined(items: &[(u64, String)]) -> String {
+    let items: Vec<&str> = items.iter().map(|(_, item)| item.as_str()).collect();
+    items.join("; ")
 }
 
 impl Stream {
@@ -955,6 +981,7 @@ impl Stream {
             pending: false,
             failures: 0,
             said: std::collections::VecDeque::new(),
+            heard: std::collections::VecDeque::new(),
             did: std::collections::VecDeque::new(),
             lit: None,
             learned: std::collections::VecDeque::new(),
@@ -983,6 +1010,7 @@ impl Stream {
 
     /// Lets go of everything waiting for the next moment.
     fn forget(&mut self) {
+        self.heard.clear();
         self.events.clear();
         self.lines.clear();
         self.line_ids.clear();
@@ -1038,6 +1066,8 @@ impl Stream {
     /// it again (the PM's 12:23 on #12464).
     pub fn forget_said(&mut self) {
         self.said.clear();
+        // What people said most of all.
+        self.heard.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
     }
@@ -1091,6 +1121,45 @@ impl Stream {
         self.running.is_some()
     }
 
+    /// What was said in the last ten minutes, both sides, oldest first, each with how long ago:
+    /// a talk reads as a talk. What people said stood only beside the stream's own old answers
+    /// once its step was over. A line this moment tells for the first time, with all its fields,
+    /// isn't told twice.
+    fn both_sides(&self, now_us: u64) -> String {
+        let theirs = self
+            .heard
+            .iter()
+            .filter(|heard| !self.line_ids.contains(&heard.line))
+            .map(|heard| {
+                let who = if heard.to_lamp {
+                    "they said to you"
+                } else {
+                    "heard in the room"
+                };
+                (heard.at_us, who, &heard.text, false)
+            });
+        let own = self
+            .said
+            .iter()
+            .map(|said| (said.at_us, "you said", &said.text, said.cut));
+        let mut both: Vec<_> = theirs.chain(own).collect();
+        if both.is_empty() {
+            return String::new();
+        }
+        both.sort_by_key(|(at_us, ..)| *at_us);
+        let mut text = String::from("What was said in the last 10 minutes, oldest first:\n");
+        for (at_us, who, words, cut) in both {
+            let words: String = words.chars().take(SAID_CHARS).collect();
+            text.push_str(&format!(
+                "  - {}, {who}: \"{}\"{}\n",
+                ago(now_us.saturating_sub(at_us)),
+                words.replace('"', "'").replace(['\n', '\r'], " "),
+                if cut { " (cut short)" } else { "" }
+            ));
+        }
+        text
+    }
+
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64, shown: usize) -> String {
         let mut text = format!("A new moment ({}).\n", cause_name(cause));
@@ -1104,11 +1173,11 @@ impl Stream {
         text.push_str(&view.now.words(now_us));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
-            text.push_str(&told(&self.events));
+            text.push_str(&told(&self.events, now_us));
         }
         if !self.lines.is_empty() {
             text.push_str("Heard since the last moment:\n");
-            text.push_str(&told(&self.lines));
+            text.push_str(&told(&self.lines, now_us));
         }
         if let Some(newest) = self.recent.back().filter(|_| shown > 0) {
             // The pictures go with this moment, after its words (`Conversation::ask_seeing`), and
@@ -1124,10 +1193,11 @@ impl Stream {
                      third of a second apart; the last is the newest ({newest_ago}).\n"
                 )
             });
-            if let Some(seeing) = &self.last_seeing {
+            if let Some((at_us, seeing)) = &self.last_seeing {
                 let words: String = seeing.chars().take(SAID_CHARS).collect();
                 text.push_str(&format!(
-                    "What you saw before: \"{}\"\n",
+                    "What you saw before, {}: \"{}\"\n",
+                    ago(now_us.saturating_sub(*at_us)),
                     words.replace('"', "'").replace(['\n', '\r'], " ")
                 ));
             }
@@ -1216,9 +1286,10 @@ impl Stream {
                 ));
             }
         }
-        if let Some(notes) = &self.running_notes {
+        if let Some((at_us, notes)) = &self.running_notes {
             text.push_str(&format!(
-                "Your own notes, from your last step: \"{}\"\n",
+                "Your own notes, from your step {}: \"{}\"\n",
+                ago(now_us.saturating_sub(*at_us)),
                 notes.replace('"', "'").replace(['\n', '\r'], " ")
             ));
         }
@@ -1233,18 +1304,7 @@ impl Stream {
                 ));
             }
         }
-        if !self.said.is_empty() {
-            text.push_str("What you said in the last 10 minutes, oldest first:\n");
-            for said in &self.said {
-                let words: String = said.text.chars().take(SAID_CHARS).collect();
-                text.push_str(&format!(
-                    "  - {}: \"{}\"{}\n",
-                    ago(now_us.saturating_sub(said.at_us)),
-                    words.replace('"', "'").replace(['\n', '\r'], " "),
-                    if said.cut { " (cut short)" } else { "" }
-                ));
-            }
-        }
+        text.push_str(&self.both_sides(now_us));
         text
     }
 
@@ -1272,10 +1332,10 @@ impl Stream {
     fn line(&self, cause: Cause, shown: usize) -> String {
         let mut parts = vec![format!("A moment ({})", cause_name(cause))];
         if !self.events.is_empty() {
-            parts.push(format!("events: {}", self.events.join("; ")));
+            parts.push(format!("events: {}", joined(&self.events)));
         }
         if !self.lines.is_empty() {
-            parts.push(format!("heard: {}", self.lines.join("; ")));
+            parts.push(format!("heard: {}", joined(&self.lines)));
         }
         if shown > 0 {
             parts.push("a picture".into());
@@ -1415,27 +1475,31 @@ impl Stream {
         }
         // Awake: what the world said in the moment before is told now, and starts the step.
         let keep_from = now_us.saturating_sub(WAKE_KEEPS.as_micros() as u64);
-        let mut before: Vec<String> = std::mem::take(&mut self.before_waking)
+        let mut before: Vec<(u64, String)> = std::mem::take(&mut self.before_waking)
             .into_iter()
             .filter(|(at, _)| *at >= keep_from)
-            .map(|(_, event)| event)
             .collect();
-        if !before.is_empty() {
-            before.append(&mut fresh.events);
-            fresh.events = before;
-        }
         if let Some((at, cause)) = self.before_waking_cause.take()
             && at >= keep_from
             && fresh.cause_id.is_none()
         {
             fresh.cause_id = Some(cause);
         }
-        let changed = fresh.changed();
+        let changed = fresh.changed() || !before.is_empty();
         if changed && fresh.cause_id.is_some() {
             self.cause_id = fresh.cause_id;
         }
-        self.events.extend(fresh.events);
-        self.events.extend(fresh.own);
+        self.events.append(&mut before);
+        self.events
+            .extend(fresh.events.into_iter().map(|event| (now_us, event)));
+        self.events
+            .extend(fresh.own.into_iter().map(|event| (now_us, event)));
+        self.heard.extend(fresh.heard);
+        let heard_from = now_us.saturating_sub(SAID_KEEPS.as_micros() as u64);
+        self.heard.retain(|heard| heard.at_us >= heard_from);
+        while self.heard.len() > SAID_MOST {
+            self.heard.pop_front();
+        }
         if !fresh.lines.is_empty() {
             self.words_us = Some(now_us);
         }
@@ -1447,7 +1511,8 @@ impl Stream {
             self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
         }
         self.words_us.get_or_insert(now_us);
-        self.lines.extend(fresh.lines);
+        self.lines
+            .extend(fresh.lines.into_iter().map(|line| (now_us, line)));
         self.line_ids.extend(fresh.line_ids);
         // The newest few wait for the next moment, whichever of them it shows.
         self.recent.extend(
@@ -1502,14 +1567,17 @@ impl Stream {
                             let rest = step.actions.is_empty();
                             self.last_whole_us = Some(now_us);
                             if !step.answers.seeing.trim().is_empty() {
-                                self.last_seeing = Some(step.answers.seeing.trim().to_owned());
+                                self.last_seeing =
+                                    Some((step.at_us, step.answers.seeing.trim().to_owned()));
                             }
                             // Its running notes are what this step left; "nothing" clears them,
                             // and a step that wrote no such line leaves them as they were.
                             match step.answers.notes.trim() {
                                 "" => {}
                                 notes if record::empty(notes) => self.running_notes = None,
-                                notes => self.running_notes = Some(notes.to_owned()),
+                                notes => {
+                                    self.running_notes = Some((step.at_us, notes.to_owned()));
+                                }
                             }
                             if step.check().is_ok() {
                                 for action in &step.actions {

@@ -261,7 +261,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .as_str()
             .unwrap()
             .to_owned();
-        moment.contains("Heard since the last moment:\n  - {")
+        moment.contains("Heard since the last moment:\n  - ")
             && moment.contains("\"line\":\"line-7\"")
             // The line's own words are in the moment (contract 0.42).
             && moment.contains("\"words\":\"what time is it\"")
