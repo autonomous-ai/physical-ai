@@ -1070,7 +1070,7 @@ fn a_line_among_people_starts_no_step_and_its_name_does_each_time() {
 
 /// A line said by someone turned to the lamp, as the line itself says it, is one event, its id the
 /// ref, which the stream steps on at once; one still open, or said with nobody turned to it, is
-/// none, whatever faces are in view (#12464 c7973968596, contract 0.142).
+/// none, whatever faces are in view (#12464 c7973968596, contract 0.141).
 #[test]
 fn a_line_said_turned_to_the_lamp_is_told_once_and_any_other_is_not() {
     let mut run = Replay::new();

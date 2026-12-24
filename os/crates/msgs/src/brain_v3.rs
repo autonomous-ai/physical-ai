@@ -769,7 +769,7 @@ pub struct HearingLine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
     /// Someone was turned to the lamp as it was said ([`crate::FacedLooks`]), said with the final
-    /// line: a fact of the room, whoever it was and whoever the line was for (contract 0.142).
+    /// line: a fact of the room, whoever it was and whoever the line was for (contract 0.141).
     /// Not typed: nobody was heard.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub faced: bool,

@@ -69,7 +69,7 @@ pub struct MindHearRequest {
     pub words: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
-    /// The eyes' own id of the face `who` is, as `hearing/line`'s `face` (contract 0.141).
+    /// The eyes' own id of the face `who` is, as `hearing/line`'s `face` (contract 0.140).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
     pub called: Called,

@@ -855,7 +855,7 @@ impl World {
     }
 
     /// `hearing/line`, once it is over: news when someone was turned to the
-    /// lamp as it was said, as the line itself says (`faced`, contract 0.142).
+    /// lamp as it was said, as the line itself says (`faced`, contract 0.141).
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
         if line.worded {
             self.grown.spoke(at_us);

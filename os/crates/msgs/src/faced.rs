@@ -1,5 +1,5 @@
 //! Whether someone was turned to the lamp as a line was said (`hearing/line`'s `faced`, contract
-//! 0.142), from the eyes' looks: for whoever says the line, the voice and the virtual lamp's.
+//! 0.141), from the eyes' looks: for whoever says the line, the voice and the virtual lamp's.
 use crate::{Faces, SpeakingState};
 use std::collections::VecDeque;
 
