@@ -2082,6 +2082,8 @@ def happened_test():
     expect("happened: looks at the program that says the world", (int(check.WORLD != says), says), 0, says)
     _, printed = Recording().add(5.0, "world/state", {"people": []}, source="lamp_world").run("thought-step")
     expect("happened: a world that says no list fails", (int("FAIL happened-" in printed), printed), 1, "no list of what happened")
+    _, printed = Recording().add(5.0, "world/state", {"people": []}, source="someone").run("thought-step")
+    expect("a check that found nothing to look at says so", (0, printed), 0, "INFO nothing-to-check: no message these look at: happened-once, signals-as-said, talks-heard, turns-whole")
     expect("happened: a line told twice fails", run([line, said, nod], [line, said, nod, dict(line, n=14)]), 1, "FAIL happened-once: a line heard is there 2")
     expect("happened: a line never told fails", run([said, nod], [nod]), 1, "FAIL happened-once: a line heard is there 0")
     expect("happened: a say told by its words and by its end fails",

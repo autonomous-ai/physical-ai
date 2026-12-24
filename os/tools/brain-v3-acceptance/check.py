@@ -148,10 +148,12 @@ def read(path):
 class Report:
     def __init__(self):
         self.failed = False
+        self.said = 0   # lines printed
 
     def say(self, verdict, name, detail):
         if verdict == "FAIL":
             self.failed = True
+        self.said += 1
         print(f"{verdict} {name}: {detail}")
 
     def check(self, ok, name, detail):
@@ -624,10 +626,15 @@ def common(messages, report, speed=1.0):
         asked = asks_ended(messages, speed)
         if any(not ends for _, ends, _ in asked):
             report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
-    happened_once(messages, report)
-    signals_as_said(messages, report)
-    talks_heard(messages, report)
-    turns_whole(messages, report)
+    # A check that finds nothing to look at says so: `happened-once` once looked for the wrong program and passed in silence.
+    idle = []
+    for name, check_it in (("happened-once", happened_once), ("signals-as-said", signals_as_said), ("talks-heard", talks_heard), ("turns-whole", turns_whole)):
+        before = report.said
+        check_it(messages, report)
+        if report.said == before:
+            idle.append(name)
+    if idle:
+        report.say("INFO", "nothing-to-check", f"no message these look at: {', '.join(idle)}")
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
