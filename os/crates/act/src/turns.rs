@@ -1160,6 +1160,7 @@ mod tests {
             }),
             world_holds: vec![],
             head_leased: false,
+            head_reflex: false,
         }
     }
 
