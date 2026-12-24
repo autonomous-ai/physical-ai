@@ -6,6 +6,9 @@ msgs/brain_thought.rs ThoughtNow::LASTS	plumbing	how long a message is good for 
 msgs/brain_thought.rs ThoughtNow::WHYS	plumbing	the contract's codes for what keeps the stream from thinking
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/brain_world.rs WorldAsked::ASKS_MOST	plumbing	a bound on the message's size: past 8 asks that still hold the oldest goes
+msgs/brain_world.rs WorldAsked::EVERY	plumbing	how often the topic is said, beside on a change
+msgs/brain_world.rs WorldAsked::LASTS	plumbing	three periods: a world that is gone knows of no ask
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
