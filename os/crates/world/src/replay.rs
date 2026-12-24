@@ -271,6 +271,7 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
         let _ = world.view(recv_us, quiet);
         let _ = world.take_outcomes();
         let _ = world.take_events();
+        let _ = world.happened();
     }
     notices.apply(&mut world);
     Ok(done)

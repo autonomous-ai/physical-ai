@@ -676,7 +676,14 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
     text.push_str(&marks::note());
     match world {
         Some(world) => {
-            let mut json = world.to_string();
+            let mut told = world.clone();
+            // Which passing ids a face has had is for the programs that match a line to its person.
+            if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
+                for person in people.iter_mut().filter_map(Value::as_object_mut) {
+                    person.remove("ids");
+                }
+            }
+            let mut json = told.to_string();
             if json.len() > MOST_WORLD_BYTES {
                 let mut end = MOST_WORLD_BYTES;
                 while !json.is_char_boundary(end) {

@@ -8,10 +8,11 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, Faces, Hand, Health, HearingLine,
-    HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MicrophonePrivacy, MoodState,
-    NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, SuddenSound,
-    TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    ActionDone, AirState, BodyGesture, BodyMotors, CallVerdict, ConsentState, Faces, FacesAged,
+    Hand, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow,
+    MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MoodState, NameHeard, RoomPresence,
+    RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, SuddenSound, TaskStatus, TouchEvent,
+    VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -59,8 +60,13 @@ pub enum Input {
     Air,
     /// Brain v3: `hearing/turn`.
     HearingTurn,
-    /// Brain v3: `hearing/line`, a line over: never what was said.
+    /// Brain v3: `hearing/line`, a line over: what was said goes to `world/happened` alone.
     HearingLine,
+    /// Brain v3: `call/verdict`, whether a line was for the lamp.
+    Verdict,
+    /// `memory/forgot` and `memory/forgot_one`: what was said before goes.
+    Forgot,
+    ForgotOne,
     /// Brain v3: an actor's own `robot/outcome`.
     Outcome,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
@@ -100,7 +106,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 39] = [
+    pub const ALL: [Input; 42] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -124,6 +130,9 @@ impl Input {
         Input::Air,
         Input::HearingTurn,
         Input::HearingLine,
+        Input::Verdict,
+        Input::Forgot,
+        Input::ForgotOne,
         Input::Outcome,
         Input::Decision,
         Input::Mood,
@@ -169,6 +178,9 @@ impl Input {
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
+            Input::Verdict => (CallVerdict::TOPIC, CallVerdict::TYPE),
+            Input::Forgot => (MemoryForgot::TOPIC, MemoryForgot::TYPE),
+            Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
             Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
@@ -277,9 +289,12 @@ pub fn feed(
     }
     let read = match input {
         Input::Privacy => return slide(world, message, clock, counts),
-        Input::Faces => message.parse::<Faces>().map(|v| {
+        Input::Faces => message.parse::<FacesAged>().map(|v| {
             world.eyes_boot(&message.header.boot);
-            world.faces(&v, at);
+            world.faces(&v.faces, at);
+            if let Some(age_ms) = v.age_ms {
+                world.picture(at.saturating_sub(u64::from(age_ms) * 1_000));
+            }
         }),
         Input::Familiar => message
             .parse::<HumanFamiliar>()
@@ -341,7 +356,25 @@ pub fn feed(
             .map(|v| world.hearing_turn(&v, at)),
         Input::HearingLine => message
             .parse::<LineSeen>()
-            .map(|v| world.hearing_line(&v, at)),
+            .map(|v| world.hearing_line(&v, at))
+            .and_then(|()| message.parse::<HearingLine>())
+            .map(|v| {
+                if v.check().is_ok() {
+                    world.line_over(&v, at);
+                }
+            }),
+        Input::Verdict => message.parse::<CallVerdict>().map(|v| {
+            if v.check().is_ok() {
+                world.verdict(&v);
+            }
+        }),
+        // By the clock here, whatever memory's own is: what was read by now is from before it.
+        Input::Forgot => message
+            .parse::<MemoryForgot>()
+            .map(|_| world.forget(clock.now_us)),
+        Input::ForgotOne => message
+            .parse::<MemoryForgotOne>()
+            .map(|_| world.forget(clock.now_us)),
         Input::Mood => message.parse::<MoodSeen>().map(|v| world.mood(&v, at)),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
