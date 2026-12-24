@@ -108,17 +108,28 @@ moment, made of:
 - the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
   told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
-  every line in a busy room brings;
+  every line in a busy room brings. Each, and each line heard, says how long ago it came:
+  `  - 1 s ago: arrived (track-1)`;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
   who, and the words and how they sounded once piece 4 adds them to the message, with whether it
   called the lamp and why as `pai-call` last said it (`call/verdict`, contract 0.114). The line goes
   out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
   one that comes after its step began is not.
 
-**What the lamp itself said** is told in every moment for ten minutes, oldest first, each with
-how long ago and whether it was cut short: `What you said in the last 10 minutes, oldest first:`,
-then `  - 2 min ago: "Oh, you're back!"` (`stream::Said`, `SAID_KEEPS`, at most `SAID_MOST` = 12,
-300 characters each). They come from `voice/line`, the voice's one message for each line it plays,
+**What was said, on both sides,** is told in every moment, oldest first, each line with how long ago:
+`What was said, oldest first:`, then
+`  - 2 min ago, they said to you: "Hey Lamp, I'm home."` and `  - 2 min ago, you said: "Oh, you're
+back!"` (`Stream::both_sides`, 300 characters each). None is hidden for its age (contract 0.116): only room lets
+the oldest go, whoever said it (`SAID_ROOM` = 6,000 characters for both sides, a quarter of the
+history's own). A line the call's verdict didn't take as said to the lamp is `heard in the room`. **What
+people said** (`stream::Heard`, from `hearing/line`, only lines with words) was told once before, and
+then stood only beside the stream's own old answers, with no age (seam 4 of the product owner's
+order of 24 December). A line told for the first time in a moment comes with all its fields, and not
+in this list too. A forget lets people's lines go, and so does sleep: nothing said before it is told
+once the lamp wakes.
+
+**The lamp's own lines** (`stream::Said`) say whether they were cut short. They come from
+`voice/line`, the voice's one message for each line it plays,
 the lamp's own words and never a person's, so the stream knows what it already said and doesn't
 say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
@@ -178,19 +189,19 @@ room). A forget lets the notes go with its own lines; a wake keeps them.
 every few seconds... like human vision"; the PM's 15:15 and 15:17 on #12464). A `Frame` is a small
 JPEG (`Fresh::frames`; an empty one, or one over `FRAME_MOST_BYTES`, never). **A moment shows only
 pictures of now** (the PM's 23:49 on #12464, point 5): the stream asks for one every third of a
-second while awake and keeps the newest five. **When something moves in them, someone spoke, or
-a change began the step (a touch, someone arriving), the moment shows all five** (`PICTURES_SHOWN`, or `--pictures N`, 1 to 10), oldest first, so the model
+second while awake and keeps the newest ten. **When something moves in them, someone spoke, or
+a change began the step (a touch, someone arriving), the moment shows all ten** (`PICTURES_SHOWN`, by the PM's daytime test of 24 December, or `--pictures N`, 1 to 10), oldest first, so the model
 sees the movement; **when nothing changes, the newest alone** (`Stream::to_show`). Something moves
 when at least `MOVING_PCT` = 2% of a picture changed since the one before it, as `pai-eyes`
 measured it (`changed_pct`); the lamp's own turning head counts too. That number is a first one,
 not measured on a lamp yet. The moment's words say `Your camera's newest picture is attached (0 s
-ago).` or `Your camera's last 5 pictures are attached, oldest first, about a third of a second
+ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
 apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message
 as `image_url` parts (`data:image/jpeg;base64,…`, `Conversation::ask_seeing`). The history holds no
-picture, only `a picture` on the line. One older than `PICTURE_KEEPS` = 3 s is not shown (a mute
-closed the eyes, the camera stopped), and a forget starts with none. **Pictures come with what the
+picture, only `a picture` on the line. None is shown once the newest is older than `PICTURE_KEEPS` = 3 s (a mute
+closed the eyes, the camera stopped), nor one more than that before the newest, and a forget starts with none. **Pictures come with what the
 stream saw before:** beside them, the moment gives the last whole step's own `seeing` answer
-(`What you saw before: "…"`), so what is new in front of it is
+(`What you saw before, 3 s ago: "…"`, by when that step began), so what is new in front of it is
 what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
 happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
@@ -355,7 +366,7 @@ the names `record::parse` takes.
 
 **`my notes` are the stream's own running notes** (`StepAnswers::notes`, contract 0.91): what it is
 curious about, how the person seems, something to bring up. The next moment gives
-them back (`Your own notes, from your last step: "…"`). A step that writes no such line leaves them
+them back (`Your own notes, from your step 2 s ago: "…"`). A step that writes no such line leaves them
 as they were, `nothing` clears them, and a forget drops them. They are not `note` actions, which
 `pai-memory` keeps.
 

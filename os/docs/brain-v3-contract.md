@@ -95,6 +95,57 @@ The vision owner's rule (#10529, 20 Dec), kept exactly:
 - **The kind itself travels on `world/doing`,** kept, written by `pai-world`, read by `pai-mind` alone, with the same two guards as the eyes' topic, and cleared on a lapse.
 - **It stays out of the model's prompt.** `pai-mind` may use it on the lamp only, for example to hold an impulse while the person is busy, until the product owner rules whether it may go to the model's provider.
 
+## Facts reach the model with their age (0.116, proposed, not built)
+
+Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A model can weigh an old fact, if it's told how old it is. Where it isn't told, code decides for it: a fixed time after which the fact is hidden, or a feeling is over. Those times stand in for a missing age.
+
+**What is missing today, as read in the code:**
+
+| Who is told | The fact | What's wrong | The rule standing in for its age |
+|---|---|---|---|
+| The talker | What the stream saw and is aware of | Told as "What you see **now**, and all you see", however old it is, up to a minute | Past 60 s it is dropped whole (`AWARE_FRESH`), and the talker is told it sees nothing |
+| The talker | The feeling, "You feel happy." | No word of since when | As above |
+| The talker | `here`, `turn`, `doing`, `posture` | Their times are a clock's count (`since_us`), which means nothing to a model. Only `here` and the posture are put in words, and `here` only while someone is there | — |
+| The talker | A line memory brings back | Told by its day. One from seven minutes ago is "on Thursday 24 December", like one from this morning | — |
+| The talker | What its acts did | Only inside the world view's JSON (`self.last`): the last acts of any part, as codes, with why. **No time at all**, and not who cut one | The last 8 |
+| The stream | What people said | Told once. After that it stands only beside the stream's own old answers, with the age it had then | Cut to 300 characters there |
+| The stream | What happened (`world/events`) | Told by its kind, with no time, though the event has one | — |
+| The stream | What it saw before, and its notes from its last step | No age | — |
+| The stream | Its own feeling | Not told what it holds, or since when | A feeling ends 90 s after it was last named, can't change for 5 s, and `calm` can't end it for 20 s (`FELT_HOLD_US`, `FELT_STAYS_US`, `CALM_WAITS_US`) |
+| The stream | What its acts did | Only the body's and the light's, without why | Dropped after 60 s (`DID_KEEPS`) |
+| The stream | That nobody has spoken for a while | — | Told only from 10 s on, and only with someone in view (`QUIET_TOLD_AFTER`) |
+
+**The lines:**
+
+**1. Every fact a model is given says how long ago it was so, or for how long it has been.** In words, from the fact's own time: "4 s ago", "for 12 min". A clock's count never goes to a model. A fact whose time isn't known says so.
+
+**2. Its reader hides none for its age.** What limits a list is room: the newest that fit in the bytes it may take. That is plumbing, and one number for the whole prompt, not a time for each kind of fact. A person's "forget" still removes at once.
+
+**3. The writer says the time; the reader never guesses it.** What the contract lacks for that:
+
+| Message | Gains | Meaning |
+|---|---|---|
+| `thought/step` | `seen_at_us` \| absent | When the newest picture the step was shown was taken. Absent: it was shown none, so its `seeing` is from no picture |
+| `thought/step` | `felt: {kind, since_us}` \| absent | The feeling it holds after this step, and since when. Mood's half |
+| `mood/state` | `felt.since_us` | The same time, for the head and the light |
+| `memory/recall`, each entry | nothing: `at_unix_ms` is there | The reader words it as how long ago when it is from today, else by its day as now |
+| `memory/page` for `learned` | the day each sentence was last told | So "has the dentist on Tuesday" can be seen to be a month old |
+
+**4. The talker and the stream are told the same facts, by the same words.** Today each has its own copy (`pai-mind`'s `now_note` and `own_lines_note`, `pai-thought`'s `Now::words` and the moment's lists), and they differ. One place words them, and both use it:
+
+- what was said, **both sides**, oldest first, each with how long ago: the stream gets what the talker has;
+- what happened, each with how long ago;
+- what it saw, each with how long ago, the newest first named as such;
+- what its own acts did, with `why` and `by` as seam 3 brings them, whoever asked them;
+- what it feels, and for how long;
+- who is here, for how long, or since when nobody has been seen. What `pai-world` says there is seam 3's, and World's page ("who says that someone is here?").
+
+**What can then go, in code:** `AWARE_FRESH`; `DID_KEEPS`, `SAID_KEEPS`, `NOTES_KEEPS`, `LEARNED_KEEPS` and `OWN_KEEPS`, with the twelve of each; `QUIET_TOLD_AFTER`; the feeling's three times, once the stream is told what it holds and for how long, and ends or changes it itself. Each one goes in its own commit, after the fact that takes its place is told.
+
+**What stays:** the bytes a prompt may take; the head's easing between two feelings, which is motion; a kept topic's own time to live, which says that its writer has gone.
+
+**Adds none.** It changes what a model is told, so each line is counted off the lamp, before and after, before it is built on.
+
 ## When a line is called
 
 `pai-call` says one verdict for each line a person begins, on `call/verdict`, before the line's words are known. Its rules are the voice's own under the product's simple call. It reads `hearing/turn` (a line's start and end), `name/heard` (the lamp's name, from `pai-name`), `controls/touch` (taps), `voice/state` (whether the lamp speaks) and `robot/outcome` (where the lamp's words ended: any act of the voice's, an answer, a fixed line or an asked line). A line is called:

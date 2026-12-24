@@ -262,7 +262,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .as_str()
             .unwrap()
             .to_owned();
-        moment.contains("Heard since the last moment:\n  - {")
+        moment.contains("Heard since the last moment:\n  - ")
             && moment.contains("\"line\":\"line-7\"")
             // The line's own words are in the moment (contract 0.42).
             && moment.contains("\"words\":\"what time is it\"")
@@ -525,7 +525,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: \\\"Oh, you're back!\\\"")
+            .contains("ago, you said: \\\"Oh, you're back!\\\"")
     }) {
         assert!(Instant::now() < deadline, "the lamp's own line never told");
         thread::sleep(Duration::from_millis(50));

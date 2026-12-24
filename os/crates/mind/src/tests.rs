@@ -1259,6 +1259,15 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
         .unwrap();
     let senses = bus_door::BusSenses::new(bus.clone()).with_steps(steps);
     assert_eq!(senses.aware(), None, "before the stream has stepped");
+    // Without the seconds, which the test's own pace sets.
+    let told = || {
+        let aware = senses.aware().unwrap();
+        let (before, after) = aware.split_once(" s ago: ").expect(&aware);
+        format!(
+            "{}ago: {after}",
+            before.trim_end_matches(|c: char| c.is_ascii_digit())
+        )
+    };
     let step = pai_msgs::ThoughtStep::declaration();
     let mut out = bus
         .publisher_declared(THOUGHT_TOPIC, &step, "thought")
@@ -1268,8 +1277,8 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
             .unwrap();
     }
     assert_eq!(
-        senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
+        told(),
+        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
@@ -1279,8 +1288,8 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     refused["at_us"] = json!(0);
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(
-        senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
+        told(),
+        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     // A step another unit writes is never read.
     as_thought.store(false, Ordering::Release);
@@ -1290,8 +1299,8 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     )
     .unwrap();
     assert_eq!(
-        senses.aware().as_deref(),
-        Some("You feel calm.\nSam is back at the desk.\nWhat you see now: nothing clearly yet.")
+        told(),
+        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
     );
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
@@ -2419,28 +2428,32 @@ fn step_at(aware: &str, at_us: u64) -> Value {
 #[test]
 fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     let step = |aware: &str| -> pai_msgs::ThoughtStep {
-        serde_json::from_value(step_aware(aware)).unwrap()
+        serde_json::from_value(step_at(aware, 10_000_000)).unwrap()
     };
+    let told = |step: &pai_msgs::ThoughtStep, now_us: u64| awareness(step, now_us);
     assert_eq!(
-        awareness(&step("  Sam is back.  ")).as_deref(),
-        Some("You feel calm.\nSam is back.\nWhat you see now: nothing clearly yet.")
+        told(&step("  Sam is back.  "), 14_000_000).as_deref(),
+        Some("You feel calm.\n4 s ago: Sam is back.\nWhat you see now: nothing clearly yet.")
     );
-    assert_eq!(awareness(&step("  ")), None);
-    // What it saw goes with it, or alone: the talker's only eyes.
+    assert_eq!(told(&step("  "), 14_000_000), None);
+    // What it saw goes with it, or alone, by when its picture was taken: the talker's only eyes.
     let mut saw = step("Sam is back.");
+    saw.seen_at_us = Some(9_000_000);
     saw.answers.seeing = " A vase of flowers on the desk. ".into();
     assert_eq!(
-        awareness(&saw).as_deref(),
+        told(&saw, 49_000_000).as_deref(),
         Some(
-            "You feel calm.\nSam is back.\nWhat you see now, and all you see (the rest you haven't \
-seen yet): A vase of flowers on the desk."
+            "You feel calm.\n39 s ago: Sam is back.\nWhat you saw 40 s ago, and all you saw (the \
+rest you haven't seen yet): A vase of flowers on the desk."
         )
     );
+    // A step shown no picture says what it last saw, with no age it can't know.
     saw.answers.awareness.clear();
+    saw.seen_at_us = None;
     assert_eq!(
-        awareness(&saw).as_deref(),
+        told(&saw, 49_000_000).as_deref(),
         Some(
-            "You feel calm.\nWhat you see now, and all you see (the rest you haven't seen yet): A \
+            "You feel calm.\nWhat you last saw, and all you saw (the rest you haven't seen yet): A \
 vase of flowers on the desk."
         )
     );

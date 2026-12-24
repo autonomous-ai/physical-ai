@@ -308,8 +308,8 @@ fn event_told(event: &WorldEvent) -> String {
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
 /// words and how they sounded once piece 4 adds them), its times left out. Whether it called the
 /// lamp is `pai-call`'s word, which the stream puts in as it tells the line.
-/// With its id, and whether any words were heard in it.
-fn line_told(message: &Message) -> Option<(String, String, bool)> {
+/// With its id, and its words as the moments after it tell them, if it had any.
+fn line_told(message: &Message, now_us: u64) -> Option<(String, String, Option<stream::Heard>)> {
     let line: HearingLine = message.parse().ok()?;
     if line.check().is_err() || !line.r#final {
         return None;
@@ -319,7 +319,14 @@ fn line_told(message: &Message) -> Option<(String, String, bool)> {
     for timing in ["start_us", "end_us", "at_us", "final"] {
         fields.remove(timing);
     }
-    Some((line.line, told.to_string(), line.words.is_some()))
+    let heard = line.words.map(|text| stream::Heard {
+        at_us: now_us,
+        line: line.line.clone(),
+        text,
+        // Its own `called` says only a name, a touch or typed: the rest is `pai-call`'s to say.
+        to_lamp: line.called.open.then_some(true),
+    });
+    Some((line.line, told.to_string(), heard))
 }
 
 /// The most line ids kept to know one said again.
@@ -654,11 +661,15 @@ fn run(args: Args) -> Result<(), String> {
             // A line heard is told in the next step and starts none itself (#12464
             // c7972389981). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
-            for (id, told, worded) in take(&mut lines).iter().filter_map(line_told) {
+            for (id, told, heard) in take(&mut lines)
+                .iter()
+                .filter_map(|line| line_told(line, now))
+            {
                 if !first_told(&mut lines_known, &id) {
                     continue;
                 }
-                fresh.worded |= worded;
+                fresh.worded |= heard.is_some();
+                fresh.heard.extend(heard);
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
             }
@@ -1044,7 +1055,7 @@ mod tests {
         );
         assert!(given(&[]).unwrap_err().contains("--bus-root"));
         let pictures = |n: &str| given(&["--bus-root", "/b", "--pictures", n]).map(|a| a.pictures);
-        assert_eq!(given(&["--bus-root", "/b"]).unwrap().pictures, 5);
+        assert_eq!(given(&["--bus-root", "/b"]).unwrap().pictures, 10);
         assert_eq!(pictures("3"), Ok(3));
         for bad in ["0", "11", "many"] {
             assert!(pictures(bad).unwrap_err().contains("1 to 10"), "{bad}");

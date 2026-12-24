@@ -756,7 +756,7 @@ def first_minute_test():
         r.world(45.0)
         moment = "a moment. someone at the desk."
         if block:
-            moment += "\nWhat you said in the last 10 minutes, oldest first:\n  - " + ("1 min ago: " if ago else "") + '"Oh, you\'re back! Nice to see you."'
+            moment += "\nWhat was said, oldest first:\n  - " + ("1 min ago, " if ago else "") + 'you said: "Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
     def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0):
