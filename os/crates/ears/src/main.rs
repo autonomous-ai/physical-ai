@@ -146,7 +146,7 @@ fn check(rise_db: f32, files: &[String]) -> io::Result<()> {
 
 #[cfg(target_os = "linux")]
 mod serve {
-    use super::{Arguments, NAME, log};
+    use super::{Arguments, NAME, log, sudden_line};
     use alsa::{
         Direction, ValueOr,
         pcm::{Access, Format, HwParams, PCM},
