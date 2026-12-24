@@ -208,6 +208,13 @@ pub fn standing_in(unit: &str, user: &str) {
     }
 }
 
+/// This process, already named as one part or none, says one more part's
+/// topics (a scene's stop sound, for pai-stop): a row beside its own in the
+/// table in the bus root `bus_root`.
+pub fn standing_in_too(bus_root: &Path, unit: &str, user: &str) -> io::Result<()> {
+    Table::at(bus_root.join(TABLE_FILE))?.standing_in_too(std::process::id(), unit, user)
+}
+
 /// The part `pid` ended: its row goes.
 pub fn ended(pid: u32) {
     if let Some(table) = TABLE
