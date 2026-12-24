@@ -2550,7 +2550,7 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
 }
 
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
-/// the machine's clock: a gesture, a hand and the air count from when they come.
+/// the machine's clock: a gesture, a hand, the motors and the air count from when they come.
 #[test]
 fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let mut run = Replay::new();
@@ -2587,8 +2587,13 @@ fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
                         "temperature": 24.0, "co2_ppm": 1_300, "feel": "stuffy" });
     came(&mut run, Input::Air, "air", at, air);
+    let motors = json!({"folds_at_c": 69, "motors": [
+        {"name": "elbow", "temperature_c": 48, "load": 0.3}]});
+    came(&mut run, Input::Motors, "body", at, motors);
     let view = run.world.view(at + 100 * MS, false);
-    assert_eq!(view.lamp.unwrap().hand.map(|hand| hand.since_us), Some(at));
+    let lamp = view.lamp.unwrap();
+    assert_eq!(lamp.hand.map(|hand| hand.since_us), Some(at));
+    assert!(lamp.motors.is_some());
     assert!(view.air.is_some());
 }
 

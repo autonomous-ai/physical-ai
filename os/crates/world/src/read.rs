@@ -267,7 +267,7 @@ pub fn feed(
     // (`docs/bus.md`: a stamp is its writer's own clock), which says nothing
     // beside the others' times and `now_us`: theirs are taken as they come.
     let at = match input {
-        Input::Gesture | Input::Hand | Input::Air => clock.now_us,
+        Input::Gesture | Input::Hand | Input::Motors | Input::Air => clock.now_us,
         _ => message.header.at_us,
     };
     // The first state of a voice begun again: the one before it is gone,
