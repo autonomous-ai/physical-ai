@@ -1254,6 +1254,7 @@ mod tests {
             kept_where_put: [0, 0, 0],
             stalls: [0; 5],
             stands: true,
+            stand_moves: false,
             stand: 1.0,
             // Shoulder, elbow.
             arm_goals: [2_657, 2_602],
