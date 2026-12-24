@@ -31,7 +31,6 @@ const MOST_TTL: u64 = 3600;
 /// the service's own address.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Routes {
-    pub chat: Option<String>,
     pub speech: Option<String>,
     pub listening: Option<String>,
     pub gemini: Option<String>,
@@ -42,8 +41,7 @@ impl Routes {
     pub fn told(&self) -> String {
         let near = |route: &Option<String>| if route.is_some() { "near" } else { "normal" };
         format!(
-            "routes: chat {}, speech {}, listening {}, gemini {}",
-            near(&self.chat),
+            "routes: speech {}, listening {}, gemini {}",
             near(&self.speech),
             near(&self.listening),
             near(&self.gemini)
@@ -95,7 +93,6 @@ pub fn read(answer: Result<Value>) -> Read {
         }
     };
     let routes = Routes {
-        chat: route("chat"),
         speech: route("speech"),
         listening: route("listening"),
         gemini: route("gemini"),

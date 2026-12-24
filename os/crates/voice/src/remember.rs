@@ -36,6 +36,9 @@
 //!   their memory and told to each of their sessions after its note.
 //!
 //! No word of what was said, kept or asked for is ever logged.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use crate::thread::FinishedExchange;
 use pai_gemini::{Tool, ToolCall};
 use pai_local_time::LocalTime;
@@ -63,7 +66,6 @@ pub mod named;
 pub mod needs_face;
 pub mod never_kept;
 pub mod noted;
-pub mod observe_past;
 pub mod on;
 /// The memory benchmark's probe: a test clock, a bounded drain, and a
 /// checkpoint and restore. Only in a test build or one made with

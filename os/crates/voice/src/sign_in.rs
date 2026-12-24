@@ -24,6 +24,9 @@
 //! No session exists before the person's yes, so a stranger who heard the
 //! code gains nothing. Only a request the lamp heard may start a sign-in or
 //! answer it, never one it wrote, a reminder or a text.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{

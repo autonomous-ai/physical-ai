@@ -13733,15 +13733,6 @@ const NOT_MADE_TOLD: &str = "Tell the person this, in the language of the conver
                              remove, or turn a skill off or on calls make_skill again. Add \
                              nothing else: ";
 
-/// Whether `note` is the lamp's note of a skill made: it opens on
-/// [`ALREADY_DONE`] and isn't [`not_made_in_their_language`]'s note of
-/// one not made. `PAI_ACTION_CLAIM_CHECKED` counts only these as the
-/// turn's make (#7128).
-pub fn tells_made(note: &str) -> bool {
-    note.strip_prefix(ALREADY_DONE)
-        .is_some_and(|told| !told.starts_with(NOT_MADE_TOLD))
-}
-
 /// What the lamp says when a kept skill couldn't be put on: why, in the
 /// plain words [`put_on`] gives.
 pub fn not_on_line(why: &str) -> String {

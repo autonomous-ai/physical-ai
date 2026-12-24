@@ -542,19 +542,6 @@ impl RoomTold {
         self.last_sound_us = now_us;
     }
 
-    /// The lamp answered `request` by doing something, a light or a timer,
-    /// whether or not it said a word: a call that is run, not a lookup
-    /// such as the time or a memory, and not one the Policy held. With [`Self::count_only_talk`] that is an answer
-    /// as speaking is: not talk past the lamp, and the count since it last
-    /// spoke begins afresh (the sixth on #1029: "lights off", then
-    /// "brighter", each done without a word, ended the conversation).
-    /// Without it, nothing changes.
-    pub fn answered_by_a_call(&mut self, request: u64, now_us: u64) {
-        if self.talk_only {
-            self.spoke(request, now_us);
-        }
-    }
-
     /// Whether people have gone on talking to each other since the lamp
     /// last spoke, with [`Self::count_only_talk`] (#829):
     /// [`TALK_ENDS_CONVERSATION`] things said since then and left

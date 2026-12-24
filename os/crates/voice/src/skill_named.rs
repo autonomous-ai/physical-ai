@@ -318,16 +318,6 @@ fn holds(words: &[String], phrase: &[&str]) -> bool {
             .any(|window| window.iter().zip(phrase).all(|(said, word)| said == word))
 }
 
-/// Whether the heard line holds `ask`, one of a skill's `asks` never
-/// refused ([`ask_refused`]), as words in a row ([`holds`]), wherever in
-/// the line: what `crate::requested_audio::asks_to_play_or_skill_ask`
-/// lets a called skill's recording play for (#5749).
-pub fn line_holds_ask(heard: &str, ask: &str) -> bool {
-    let phrase = lower_words(ask);
-    let phrase: Vec<&str> = phrase.iter().map(String::as_str).collect();
-    ask_refused(ask).is_none() && holds(&lower_words(heard), &phrase)
-}
-
 /// Why [`ask_refused`] refuses an ask, each as it says it (#8451: a made
 /// skill whose asks are the person's own words is told each plainly,
 /// `crate::made_skill`'s `their_ask_refused`): a no or a question.
@@ -583,19 +573,6 @@ pub fn said_whole(ask: &str, line: &str) -> Option<Vec<String>> {
         .cloned()
 }
 
-/// How many words `heard`'s own ([`own_words`]) and `name`'s differ by,
-/// either way: 0 when they are the same words. For the journal alone.
-pub fn words_off(heard: &str, name: &str) -> usize {
-    let heard = lower_words(heard);
-    let heard = own_words(&heard);
-    let name = lower_words(name);
-    heard
-        .iter()
-        .filter(|word| !name.iter().any(|n| n == *word))
-        .count()
-        + name.iter().filter(|n| !heard.contains(&n.as_str())).count()
-}
-
 /// Whether two ask phrases are matched as the same ([`loose_ask`]): "Take
 /// a photo" and "take a photo".
 pub fn same_ask(one: &str, other: &str) -> bool {
@@ -678,26 +655,6 @@ fn made_name(function: &str) -> Option<String> {
         && !loose.is_empty()
         && !plain_word(&loose))
     .then_some(said)
-}
-
-/// Whether `lamp_said`, the lamp's own words, name one of the made skills
-/// `made` (their functions, [`MADE`] and a name) by a name that alone
-/// would run it ([`made_name`]), as words in a row: the lamp was talking
-/// of its made skills ("Which one do you want me to delete, tech news or
-/// the weather?", "You have tech news and daily brief."), so a made
-/// skill's name said next answers it and is the model's to read
-/// (`second_provider`'s `lamp_awaits_answer_for`, Heron's and Twelve's
-/// HOLD on #7916). Spelling only, by the skills the lamp has: no word of
-/// the question is judged by what it means.
-pub fn names_made(lamp_said: &str, made: &[&str]) -> bool {
-    let said = lower_words(lamp_said);
-    made.iter()
-        .filter_map(|function| made_name(function))
-        .any(|name| {
-            let name = lower_words(&name);
-            let name: Vec<&str> = name.iter().map(String::as_str).collect();
-            holds(&said, &name)
-        })
 }
 
 /// Each of `functions`' asks [`wanted`] may match, loosely, by the function
@@ -789,49 +746,6 @@ fn shared_call(heard: &str, shared: &[Shared]) -> Option<(String, Value)> {
         SHARED.to_owned(),
         json!({ "words": words, "skills": skills }),
     ))
-}
-
-/// The note the turn is asked with when the heard words are a phrase two
-/// skills give ([`SHARED`]'s `args`): neither is run, and the model says
-/// so, naming each skill, so the person knows which to make again with
-/// other words (the first builder's answer 2 on #7249).
-pub fn shared_note(args: &Value) -> String {
-    let words = args["words"].as_str().unwrap_or_default();
-    let skills: Vec<&str> = args["skills"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
-    let named = match skills.as_slice() {
-        [] => String::new(),
-        [one] => (*one).to_owned(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    };
-    format!(
-        "(For you to know: they said “{words}”, the words that start more than one of your skills, \
-         {named}, so none of them is run. Say so in a few words, naming each of them, so they know \
-         which to make again with other words. Call nothing for it.)"
-    )
-}
-
-/// The function among `functions` (skills' functions as their tools file
-/// names them: `photo_booth`) that `heard` plainly asks for by its name,
-/// if one ([`self`]): the name said as words in a row, the same name again
-/// at most, requests only before it, and no word but those `AROUND` it or
-/// [`RUNS`].
-pub fn named<'a>(heard: &str, functions: &[&'a str]) -> Option<&'a str> {
-    asked(heard, functions, &BTreeMap::new())
-}
-
-/// [`named`], by a function's name or by one of its `asks` (each its
-/// phrases, by the function's name: [`crate::tools::skill_asks`]).
-pub fn asked<'a>(
-    heard: &str,
-    functions: &[&'a str],
-    asks: &BTreeMap<String, Vec<String>>,
-) -> Option<&'a str> {
-    named_among(heard, &wanted(functions.iter().copied(), asks, &[]))
 }
 
 /// [`named`] among functions already made [`wanted`].
@@ -933,14 +847,6 @@ pub fn function_of<'a>(name: &'a str, args: &'a Value) -> &'a str {
     }
 }
 
-/// Whether a model's call (`name`, `args`) runs the skill the heard words
-/// ran already (`ran`, a call as [`call`] makes it), however its name is
-/// written.
-pub fn same_skill_again(name: &str, args: &Value, ran: &(String, Value)) -> bool {
-    let asked = loose(function_of(&ran.0, &ran.1));
-    !asked.is_empty() && loose(function_of(name, args)) == asked
-}
-
 /// The call a heard line asks for by a skill's name ([`named`]), among the
 /// skills `settings` offers the voice now that take no choice and no
 /// yes-or-no, never a core skill's: what the second route makes its first
@@ -957,25 +863,6 @@ pub fn heard(settings: &crate::tools::Settings, heard: &str) -> Option<(String, 
 fn short(heard: &str) -> bool {
     let count = lower_words(heard).len();
     count > 0 && count <= MOST_WORDS
-}
-
-/// Whether the lamp's last words `lamp_said` name the skill `function`
-/// that `heard` started ([`function_of`]): its name, or the line's own
-/// words past those said around an ask, as words in a row. A line after
-/// such a question ("Which one, daily brief or tech news?") answers it and
-/// is the model's to read; after one that names it not ("Want me to remind
-/// you tomorrow?"), a made skill's words still run it in code
-/// (`second_provider`'s `lamp_awaits_answer`, the lead's live test, 19
-/// Nov). Spelling only: no word is judged by what it means.
-pub fn asked_about(lamp_said: &str, heard: &str, function: &str) -> bool {
-    let said = lower_words(lamp_said);
-    let name = function.strip_prefix(MADE).unwrap_or(function);
-    let name = lower_words(&spoken(name));
-    let heard = lower_words(heard);
-    let own = own_words(&heard);
-    [name.iter().map(String::as_str).collect::<Vec<&str>>(), own]
-        .iter()
-        .any(|words| holds(&said, words))
 }
 
 /// What [`heard`] matches a line against, read from the files.
@@ -1125,34 +1012,6 @@ impl Heard {
         kept.as_ref()?.1.call(self.settings.use_skill, heard)
     }
 
-    /// [`names_made`] over the skills made on the lamp that [`Self::heard`]
-    /// may run (`PAI_MADE_SKILL_ASKS`, the tools file's `made_asks`), read
-    /// from the files: asked only after the lamp's question, for a line
-    /// that named a made skill (`second_provider`'s
-    /// `lamp_awaits_answer_for`), so never on the way of any other line.
-    pub fn names_made(&self, lamp_said: &str) -> bool {
-        if !crate::made_skill::asks_on() {
-            return false;
-        }
-        let made: Vec<String> = crate::tools::made_skill_asks(&self.settings)
-            .into_keys()
-            .map(|made| format!("{MADE}{made}"))
-            .collect();
-        let made: Vec<&str> = made.iter().map(String::as_str).collect();
-        names_made(lamp_said, &made)
-    }
-
-    /// Whether the made skill `made` (its name, no [`MADE`]) is among the
-    /// made skills [`Self::heard`] reads (the tools file's `made_asks`),
-    /// for the made-skill miss line's count (`second_provider`, #8022):
-    /// listed is read, a one-word name too. Not [`Self::names_made`], which
-    /// counts only a name that alone would run it: on lamp-52e6 at 12:11 a
-    /// kept "applefile" read as 0, as if never loaded.
-    pub fn reads_made(&self, made: &str) -> bool {
-        crate::made_skill::asks_on()
-            && crate::tools::made_skill_asks(&self.settings).contains_key(made)
-    }
-
     /// What the functions are read from: each skills folder's tools file
     /// and call socket (whose presence says which folder is read,
     /// `tools::skills_folders`), and the executive's tools file, whose
@@ -1174,44 +1033,6 @@ impl Heard {
             })
             .collect()
     }
-}
-
-/// The note the turn is asked with when the heard words named the skill
-/// `spoken` (its function's name as words): round 1 calls it, and the
-/// round after words its answer, whatever it is (the Reviewer-lead's P3 1
-/// on #6782: a run that failed is not said as running).
-pub fn ran_note(spoken: &str) -> String {
-    format!(
-        "(For you to know: they asked for {spoken} by its name, one of your skills, so it is called \
-         for them in this turn. Then say what its answer tells you, in a few words, as yourself; if \
-         it was not done or failed, say so plainly. Never say you don't have what it uses: the lamp \
-         has a camera, a light and a body. Do not call it again.)"
-    )
-}
-
-/// The note the turn is asked with when the heard words read as an ask
-/// for the skill `spoken` but the lamp's last words asked something
-/// (`second_provider`'s `lamp_awaits_answer`): nothing is called in code,
-/// and whether the line answers the lamp or asks for the skill is the
-/// model's to judge (the owner's ruling on #6842). Untold, a new ask after
-/// a question was only talked about (#5749's on5, lamp-52e6, 14 Nov:
-/// "Lamp, can you play some relaxing music?" got `calls=none`).
-pub fn awaited_note(spoken: &str) -> String {
-    format!(
-        "(For you to know: what they said also reads as an ask for {spoken}, one of your skills, \
-         but your last words asked them something, so nothing is called for them. If it answers \
-         what you asked, go on with that; if it is a new ask for {spoken}, call it now.)"
-    )
-}
-
-/// What a model's call of the skill the heard words ran already is told
-/// ([`same_skill_again`]): not run twice, and the first run's result.
-pub fn ran_already(told: &Value) -> Value {
-    json!({
-        "error": "Not run again: they asked for this skill by its name, and it was run for them already.",
-        "ran": told,
-        "next": "Say only what its result above tells you to say. Call nothing."
-    })
 }
 
 /// A function's name as it is said: `photo_booth` as "photo booth".

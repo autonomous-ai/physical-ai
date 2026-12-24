@@ -9,55 +9,6 @@
 //! "it's too bright outside" or "is the light on?" is no ask. A question
 //! is never one.
 
-/// The hour said with its lead, "It's seven", by the hour on a 12-hour
-/// clock (0 for twelve).
-const HOURS: [&str; 12] = [
-    "It's twelve",
-    "It's one",
-    "It's two",
-    "It's three",
-    "It's four",
-    "It's five",
-    "It's six",
-    "It's seven",
-    "It's eight",
-    "It's nine",
-    "It's ten",
-    "It's eleven",
-];
-/// A minute's last digit, 1 to 9.
-const UNITS: [&str; 9] = [
-    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
-];
-/// Minutes 10 to 19.
-const TEENS: [&str; 10] = [
-    "ten",
-    "eleven",
-    "twelve",
-    "thirteen",
-    "fourteen",
-    "fifteen",
-    "sixteen",
-    "seventeen",
-    "eighteen",
-    "nineteen",
-];
-/// Minutes 20, 30, 40 and 50.
-const TENS: [&str; 4] = ["twenty", "thirty", "forty", "fifty"];
-
-/// Every piece the time is said from ([`time_said`]), each rendered at
-/// the worker's start as a fixed line is, while the voice still answers:
-/// at the limit the relay renders no new speech (#7412).
-pub(crate) fn time_pieces() -> impl Iterator<Item = &'static str> {
-    HOURS
-        .into_iter()
-        .chain(["oh"])
-        .chain(UNITS)
-        .chain(TEENS)
-        .chain(TENS)
-        .chain(["a.m.", "p.m."])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

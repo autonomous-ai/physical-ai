@@ -211,19 +211,6 @@ pub fn failed_by(
     );
 }
 
-/// A call made for `request` waited `waited` for a first sound or answer and
-/// did not get one.
-pub fn timed_out(request: u64, kind: CallKind, waited: std::time::Duration) {
-    failed(
-        request,
-        kind,
-        CaseOutcome::Timeout,
-        None,
-        Some(Fault::ResponseTimeout),
-        waited.as_millis() as u64,
-    );
-}
-
 /// A call made for `request` that has a proof did, or did not, do what it was
 /// for (the skill ran, the memory saved).
 pub fn proved(request: u64, kind: CallKind, proved: bool) {

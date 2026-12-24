@@ -52,17 +52,6 @@ impl Message {
     pub fn user(text: impl Into<String>) -> Self {
         Self::new("user", Some(text.into()))
     }
-    /// What the person asked, with the picture the lamp's eye took for it,
-    /// as an OpenAI image part (a JPEG `data:` URL).
-    pub fn user_seeing(text: impl Into<String>, jpeg: &[u8]) -> Self {
-        use base64::{Engine, engine::general_purpose::STANDARD};
-        let mut message = Self::new("user", None);
-        message.content = Some(json!([
-            {"type": "text", "text": text.into()},
-            {"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{}", STANDARD.encode(jpeg))}},
-        ]));
-        message
-    }
     pub fn assistant(text: impl Into<String>) -> Self {
         Self::new("assistant", Some(text.into()))
     }
@@ -408,14 +397,6 @@ impl Chat {
         Ok(chat)
     }
 
-    /// [`Self::gemini`] for the person's own key (#8420): a 400 for the key
-    /// itself is [`Error::KeyInvalid`], which falls back to the lamp's own.
-    pub fn gemini_own(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
-        let mut chat = Self::gemini(base_url, model, key, declare)?;
-        chat.key_400 = true;
-        Ok(chat)
-    }
-
     /// Anthropic's OpenAI-compatible chat for the person's own key (#8420):
     /// `<base>/chat/completions` with the key as a bearer, plain OpenAI chat
     /// with [`ANTHROPIC_MAX_TOKENS`], which every Claude model takes.
@@ -424,26 +405,6 @@ impl Chat {
         chat.extra
             .insert("max_tokens".into(), json!(ANTHROPIC_MAX_TOKENS));
         chat.anthropic = true;
-        Ok(chat)
-    }
-
-    /// OpenRouter's OpenAI-compatible chat, for the person's own key (#8420):
-    /// `model` a slug of its public list, its providers tried fastest first
-    /// (`provider.sort: "latency"`), thinking at `effort`
-    /// (`reasoning.effort`). Read from OpenRouter's docs on 19 Oct. The
-    /// lamp's tools and a look's picture go as for the relay.
-    pub(crate) fn openrouter_at(
-        base_url: &str,
-        model: &str,
-        effort: &str,
-        key: &str,
-        declare: Declare,
-    ) -> Result<Self> {
-        let mut chat = Self::with(base_url, model, key, declare)?;
-        chat.extra
-            .insert("provider".into(), json!({"sort": "latency"}));
-        chat.extra
-            .insert("reasoning".into(), json!({"effort": effort}));
         Ok(chat)
     }
 
@@ -459,25 +420,6 @@ impl Chat {
             declare,
             thinking,
         )
-    }
-
-    /// The temperature a reply to a person is asked at ([`Self::replying`]).
-    pub(crate) const REPLY_TEMPERATURE: f64 = 0.3;
-
-    /// A chat that answers a person: asked at [`Self::REPLY_TEMPERATURE`]
-    /// rather than DeepSeek's default 1.0 (#9695 temp03, 12 Dec: on 68 v9
-    /// questions whose replies had flipped between good and not, three
-    /// samples each, 37 were good in all three at 0.3 against 30 at the
-    /// default, paired 12 to 5; no kind did worse by more than one sample).
-    /// Only the reply chats call it (`services.rs`), including replies with
-    /// a person's own DeepSeek key. Memory's observer, summary and nightly
-    /// passes, a person's own model (#8362) and the probes send no temperature.
-    /// The three reply callers use thinking=false; temp03 measured that path.
-    /// Results: https://github.com/autonomous-ai/lampOS/issues/9695#issuecomment-7641622170
-    pub(crate) fn replying(mut self) -> Self {
-        self.extra
-            .insert("temperature".into(), json!(Self::REPLY_TEMPERATURE));
-        self
     }
 
     pub(crate) fn deepseek_at(
@@ -498,29 +440,6 @@ impl Chat {
         chat.extra
             .insert("stream_options".into(), json!({"include_usage": true}));
         Ok(chat)
-    }
-
-    /// The person's own OpenAI-compatible model (#8362): asked plainly, as
-    /// another service may refuse a field it does not know, unless it is
-    /// DeepSeek's (the model named `deepseek...`, at `api.deepseek.com`, or
-    /// at the `relay`'s DeepSeek address): then as [`Self::deepseek_at`],
-    /// thinking off, as DeepSeek thinks by default and refuses a forced
-    /// `tool_choice` while thinking (400, kit-8420 on 24 Nov).
-    pub(crate) fn own_compatible(
-        base_url: &str,
-        model: &str,
-        key: &str,
-        declare: Declare,
-        relay: Option<&str>,
-    ) -> Result<Self> {
-        let deepseek = model.to_ascii_lowercase().starts_with("deepseek")
-            || crate::second_config::host(base_url) == "api.deepseek.com"
-            || relay == Some(base_url);
-        if deepseek {
-            Self::deepseek_at(base_url, model, key, declare, false)
-        } else {
-            Self::with(base_url, model, key, declare)
-        }
     }
 
     /// Whether the model is sent a look's picture.
@@ -562,13 +481,6 @@ impl Chat {
         }
     }
 
-    /// Its requests are given only the tools `narrow` keeps of those
-    /// declared, for their messages. Set once: a second call changes
-    /// nothing.
-    pub fn narrowing(&self, narrow: Narrow) {
-        let _ = self.narrow.set(narrow);
-    }
-
     /// A request whose messages `force` names a function for, when that
     /// function is among those it is given, must call it (`tool_choice`,
     /// the OpenAI form, which DeepSeek takes), with the one value it names for a parameter, if it names
@@ -576,13 +488,6 @@ impl Chat {
     /// changes nothing.
     pub fn forcing(&self, force: Force) {
         let _ = self.force.set(force);
-    }
-
-    /// Only company relay requests use gzip. A successful plain retry
-    /// after a refusal disables compression for the rest of this client’s life.
-    pub fn on_the_relay(mut self, on: bool) -> Self {
-        self.gzip = on.then(|| Arc::new(std::sync::atomic::AtomicBool::new(false)));
-        self
     }
 
     pub(crate) fn with(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
@@ -619,12 +524,6 @@ impl Chat {
     #[cfg(test)]
     pub(crate) fn body(&self, messages: &[Message]) -> Value {
         self.body_only(messages, None)
-    }
-
-    /// [`Self::body`], with only the tools named in `only` when given, and
-    /// then never narrowed: a held line's round is told those alone.
-    fn body_only(&self, messages: &[Message], only: Option<&[&str]>) -> Value {
-        self.body_without(messages, only, &[])
     }
 
     /// [`Self::body_only`], never declaring the tools named in `without`.
@@ -716,13 +615,6 @@ impl Chat {
         let body = self.body_without(messages, only, without);
         let tools = body["tools"].as_array().map_or(0, Vec::len);
         (body.to_string().len(), tools)
-    }
-
-    /// The request as [`Self::send`] makes it, for a probe that makes it
-    /// by hand (`probe-cascade --wire`): its URL, its authorization and
-    /// its body.
-    pub(crate) fn wire(&self, messages: &[Message]) -> (&str, &str, Value) {
-        (&self.url, &self.auth, self.body_only(messages, None))
     }
 
     pub async fn send(&self, messages: &[Message]) -> Result<ChatStream> {

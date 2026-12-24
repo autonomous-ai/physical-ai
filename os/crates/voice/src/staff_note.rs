@@ -30,23 +30,6 @@
 /// The provider worker's flag for it, after `--policy-holds-actions`.
 pub const FLAG: &str = "--staff-note";
 
-/// What the model is given beside what it hears, for the staff named
-/// (`who`, as the person calls them, in the order named; never empty).
-pub fn note(who: &[&str]) -> String {
-    match who {
-        [one] => format!(
-            "(For you to know, not to answer: the person named {one}, one of the staff. If this \
-             is work for {one}, hand it over with start_agent_task; never do it yourself.)"
-        ),
-        [all @ .., last] => format!(
-            "(For you to know, not to answer: the person named {} and {last}, of the staff. If \
-             this is work for them, hand it over with start_agent_task; never do it yourself.)",
-            all.join(", ")
-        ),
-        [] => String::new(),
-    }
-}
-
 /// The provider worker's arguments for the note: always its [`FLAG`]. The
 /// name stays for the coordinator's and the probe's callers.
 pub fn arguments_from_environment() -> Vec<String> {

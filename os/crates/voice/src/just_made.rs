@@ -61,9 +61,6 @@ pub const IN_THIS_CONVERSATION: &str = "in_this_conversation";
 /// The most of a conversation's makes and turns kept for a person.
 const KEPT_MOST: usize = 8;
 
-/// The most skills a note names.
-const SAID_MOST: usize = 3;
-
 /// Whose conversations are kept at once.
 const PEOPLE: usize = 4;
 
@@ -241,16 +238,6 @@ fn ago(at: Instant, now: Instant) -> String {
     }
 }
 
-/// What was done with `event`'s skill, as said: "made water reminder".
-fn what(event: &Event) -> String {
-    let spoken = made_skill::spoken_name(&event.name);
-    match event.done {
-        Done::Made => format!("made {spoken}"),
-        Done::Off => format!("turned {spoken} off"),
-        Done::On => format!("turned {spoken} back on"),
-    }
-}
-
 /// Each skill once, by the last done with it, newest first.
 fn newest(events: &[Event]) -> Vec<&Event> {
     let mut newest: Vec<&Event> = Vec::new();
@@ -274,52 +261,6 @@ pub const ASK_WHICH: &str = "If more than one fits and their line doesn't say wh
 /// line: no such skill, said plainly, never a question (the same ruling).
 pub const NONE_FITS: &str = "If none fits, say plainly, in a few words, that they have no skill \
      like that, and ask nothing: never which one they mean.";
-
-/// What the model is told by the note when none of the skills it names fits
-/// the line: the note lists only this conversation's, so the line may mean
-/// another of theirs, which `make_skill` finds among all of them (and says
-/// so when none is like it); never "no skill like that" from the note
-/// (Thirteen's P2 on #7715).
-pub const NOTE_NONE_FITS: &str = "If none of these fits, the line is about another of theirs or \
-     something else: call make_skill with what they said, as for any skill, and never say from \
-     this note that they have no skill like that.";
-
-/// The note a heard line of the person's is told at `now` of what the lamp
-/// made and turned in their conversation (`events`, oldest first): none
-/// when nothing was. Which of these a line means is the model's to judge:
-/// one that fits is acted on, more than one asked once ([`ASK_WHICH`],
-/// only when it names more than one), none left to `make_skill` ([`NOTE_NONE_FITS`]).
-pub fn note(events: &[Event], now: Instant) -> Option<String> {
-    let newest = newest(events);
-    if newest.is_empty() {
-        return None;
-    }
-    let done: Vec<String> = newest
-        .iter()
-        .take(SAID_MOST)
-        .map(|event| format!("{} ({})", what(event), ago(event.at, now)))
-        .collect();
-    let which = if newest.len() > 1 {
-        format!(" {ASK_WHICH}")
-    } else {
-        String::new()
-    };
-    Some(format!(
-        "(For you to know, not to answer: in this conversation with them, newest first, the \
-         lamp {}. When their line means a skill of theirs without saying its name, judge which \
-         of these fits what they ask. If only one fits, it means that one, as if they had said \
-         its name: act on it and never ask. To turn it off, turn it on or remove it, call \
-         make_skill with turn_off, turn_on or remove and that name; to use or run it, call it as \
-         for any skill, by its own function, by use_skill with that name, or by make_skill with \
-         run and that name, never a second make of it. A line that is a skill's own start \
-         words, even short ones that sound said to you (\"calm down\") or a heard word close to them, \
-         asks to run it: run it, never answer them in words alone. Never list their skills \
-         for it.{which} \
-         {NOTE_NONE_FITS} A line about anything else, the light, music or a timer, is answered as it \
-         is: no question about skills, and no skill turned on for it.)",
-        done.join("; ")
-    ))
-}
 
 /// A turn's answer `told` with its candidates (`made_turn::CANDIDATES`),
 /// those made or turned in the conversation (`events`, oldest first)
@@ -483,70 +424,6 @@ std::thread_local! {
     /// [`made_directory`] as a test of this thread sets it.
     static MADE_HERE: std::cell::RefCell<Option<std::path::PathBuf>> =
         const { std::cell::RefCell::new(None) };
-}
-
-/// `events` with those of a skill no longer in the made skills' index in
-/// `directory` left out: one removed since, or all of them once a factory
-/// reset emptied the folder (no index, none kept).
-fn still_kept(mut events: Vec<Event>, directory: &std::path::Path) -> Vec<Event> {
-    let names: Vec<String> = made_skill::entries(directory)
-        .iter()
-        .filter_map(|entry| entry["name"].as_str().map(str::to_owned))
-        .collect();
-    events.retain(|event| names.contains(&event.name));
-    events
-}
-
-/// The [`note`] the owner's heard line `request` (its memory scope
-/// `lease`) is told at `now`: none with the switch off, for anyone else's
-/// line, or with nothing made or turned within [`KEPT_FOR`]. A skill no
-/// longer in the made skills' index is left out ([`still_kept`]).
-pub fn note_here(
-    request: u64,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-    now: Instant,
-) -> Option<String> {
-    if !made_skill::off_said_on() {
-        return None;
-    }
-    let person = crate::services::owner_of(lease)?;
-    let mut events = with(|kept| kept.of(&person, now));
-    if events.is_empty() {
-        return None;
-    }
-    if let Some(directory) = made_directory() {
-        events = still_kept(events, &directory);
-    }
-    let note = note(&events, now)?;
-    eprintln!(
-        "pai-voice: request {request}: told what was made or turned in this conversation ({} skills)",
-        newest(&events).len()
-    );
-    Some(note)
-}
-
-/// The skills made in the owner's conversation, the line's memory scope
-/// `lease`, within [`KEPT_FOR`] of `now` and still kept, as [`note_here`]
-/// reads them, by name: one turned off or on since is not. None with the
-/// switch off or for anyone else's line. A line that names one by its own
-/// words is the person's trigger for it, run in code past the lamp's
-/// question (`second_provider`'s `lamp_awaits_answer_for`, #8022).
-pub fn made_here(lease: Option<&crate::memory_scope::ScopeLease>, now: Instant) -> Vec<String> {
-    if !made_skill::off_said_on() {
-        return Vec::new();
-    }
-    let Some(person) = crate::services::owner_of(lease) else {
-        return Vec::new();
-    };
-    let mut events = with(|kept| kept.of(&person, now));
-    if let Some(directory) = made_directory() {
-        events = still_kept(events, &directory);
-    }
-    newest(&events)
-        .into_iter()
-        .filter(|event| event.done == Done::Made)
-        .map(|event| event.name.clone())
-        .collect()
 }
 
 /// The owner's "forget everything about me", marked by the second route's

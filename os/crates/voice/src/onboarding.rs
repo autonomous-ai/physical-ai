@@ -7904,15 +7904,6 @@ pub fn face_save_held(file: &Path) {
     }
 }
 
-/// The setup face save held for the read-back's yes ([`face_save_held`])
-/// let go before its yes (a correction, another name, the hold run out):
-/// "who you are" is no longer kept open for it.
-pub fn face_save_let_go(file: &Path) {
-    if let Err(error) = post(file, &json!({"face_save_held": false})) {
-        eprintln!("pai-voice: onboarding: a held face save let go, not noted: {error}");
-    }
-}
-
 /// The onboarding file the voice's own settings name, when the walk is
 /// switched on (as `tools` passes it to its runner).
 pub(crate) fn file_from_environment() -> Option<PathBuf> {

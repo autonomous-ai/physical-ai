@@ -54,9 +54,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// From a make's waiting line to [`RUN_ON_LINE`] (the first builder: "At
-/// 60 s, not 90").
-pub const RUN_ON_AFTER: Duration = Duration::from_secs(60);
 /// Said once, at [`RUN_ON_AFTER`]; the voice turn ends after it.
 pub const RUN_ON_LINE: &str = "This one's taking a while. I'll tell you when it's ready.";
 /// The longest a make that may run on goes on, its repairs included

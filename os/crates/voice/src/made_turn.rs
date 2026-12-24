@@ -105,9 +105,6 @@ pub const FUNCTION_OFF: &str = "That skill is turned off, so it did nothing. Say
 /// [`FUNCTION_OFF`] after a `turn_on` turned that skill on in the same turn.
 pub const JUST_ON: &str = "it was turned on just now and runs from their next ask";
 
-/// How the note of a forced round after a turn's candidates opens.
-pub const UNCHOSEN_OPENS: &str = "(Not said: you answered with no call";
-
 /// The answer's key for the person's own skills offered when none is near
 /// the name asked ([`offered`]).
 pub const CANDIDATES: &str = "candidates";
@@ -431,87 +428,6 @@ pub fn turned_by_helper(socket: &Path, name: &str, off: bool) -> Result<(), Stri
     }
 }
 
-/// What the model is told in a heard turn while any skill the person made
-/// or added is turned off, with the switch on: how many, and
-/// [`BACK_ON_BY_CALL`]. None when none is off, or the `off` file in `state`
-/// can't be read. A structural guard, no words matched: on lamp-9adf, 18
-/// Nov 03:2x, "turn my bitcoin price skill back on" made no call and was
-/// answered "back on" while btc price stayed off; whether a line asks to
-/// turn one back on stays the model's to judge.
-///
-/// With `named` (the private room, where every line is the owner's), each
-/// off one too, by its said name, marked off, at most [`OFFERED_MOST`],
-/// and never said missing (#7562's rows on lamp-9adf, 18 Nov: "Lamp, run
-/// space facts" while it was off was answered "There's no space facts
-/// skill on the lamp" with no call: told how many alone, the model knew
-/// none by name, and a skill started by its words has no function of its
-/// own). Without, how many, never which: a name can carry a person's, and
-/// the line may not be the owner's.
-pub fn off_note(keeping: &Keeping, state: &Path, named: bool) -> Option<String> {
-    let turned_off = crate::skill_about::turned_off(state).ok()?;
-    let mut theirs = made_skill::kept_on_names(&keeping.directory);
-    theirs.sort();
-    theirs.dedup();
-    theirs.retain(|name| turned_off.contains(name));
-    let (count, are) = match theirs.len() {
-        0 => return None,
-        1 => ("One skill".to_owned(), "is"),
-        count => (format!("{count} skills"), "are"),
-    };
-    let which = if named {
-        let lines: Vec<String> = theirs
-            .iter()
-            .take(OFFERED_MOST)
-            .map(|name| format!("{}: off", made_skill::spoken_name(name)))
-            .collect();
-        format!(
-            ": {}. Each is still theirs on the lamp, only turned off: never say there is no \
-             such skill",
-            lines.join("; ")
-        )
-    } else {
-        String::new()
-    };
-    Some(format!(
-        "(For you to know, not to answer: {count} they made or added {are} turned off \
-         now{which}. A line that asks to use or run one: call it as for any skill, by its \
-         function, by use_skill with its name, or by make_skill with run and its name, never \
-         turn_on alone; the lamp turns it on for the owner's ask and runs it, and its answer \
-         says what to say. {BACK_ON_BY_CALL})"
-    ))
-}
-
-/// [`off_note`] on the lamp, in the voice's request `request` (`heard`:
-/// someone spoke it): with the switch on and a heard line only; each off
-/// one named in the private room alone (`person::private_room`, read with
-/// no wait: the owner's voice is never waited for here, before round 1).
-pub fn off_note_here(request: u64, heard: bool) -> Option<String> {
-    if !heard || !made_skill::off_said_on() {
-        return None;
-    }
-    let keeping = Keeping::when(true)?;
-    let named = crate::person::private_room();
-    let note = off_note(&keeping, Path::new(crate::skill_about::STATE_DIR), named)?;
-    eprintln!(
-        "pai-voice: request {request}: told that a skill they made or added is turned off{}",
-        if named { ", each by its name" } else { "" }
-    );
-    Some(note)
-}
-
-/// Whether a call's answer `told` is a turned-off skill's function that
-/// ran nothing ([`FUNCTION_OFF`]).
-pub fn ran_turned_off(told: &Value) -> bool {
-    told["error"] == FUNCTION_OFF
-}
-
-/// Whether the call `name`'s answer `told` says the skill is still off: its
-/// function's [`FUNCTION_OFF`], or `make_skill`'s run now refused by
-/// pai-skills as off or snoozed (`made_run::STOPPED`).
-pub fn still_off(name: &str, told: &Value) -> bool {
-    ran_turned_off(told) || name == made_skill::MAKE && crate::made_run::stopped(told)
-}
-
 /// What the model is told of a skill's function that still answered
 /// [`FUNCTION_OFF`] after a `turn_on` turned it on in the same turn
 /// ("turn on btc price and run it": pai-skills reads its `off` file again
@@ -534,37 +450,12 @@ pub const RERUN_AFTER: Duration = if cfg!(test) {
     Duration::from_millis(1_200)
 };
 
-/// The id of the `turn_on` the lamp calls itself for an ask to use a skill
-/// turned off ([`on_for_ask`]): an id only, in no chat's thread.
-pub const ON_FOR_ASK_ID: &str = "turned_off_on_for_ask";
-
-/// The skill's name as said, of its function's call `name` with `args`
-/// ("btc price" for `btc_price`).
-pub fn spoken_of(name: &str, args: &Value) -> String {
-    crate::skill_named::spoken(crate::skill_named::function_of(name, args))
-}
-
 /// `spoken` with its first letter upper case, as a line opens.
 fn opening(spoken: &str) -> String {
     let mut said = spoken.chars();
     said.next()
         .map(|first| first.to_uppercase().chain(said).collect())
         .unwrap_or_default()
-}
-
-/// The `make_skill` call the lamp makes itself when a heard line asked to
-/// use a skill turned off, its function's call `name` with `args`
-/// answering [`FUNCTION_OFF`] (the first builder, 18:41 on 18 Nov, from the
-/// product owner: nothing is asked of the person, an offer becomes the
-/// action and one line with an undo). Its `turn_on` goes through
-/// `make_skill` as the model's own would ([`asked`]): heard, the owner's
-/// alone, the name matched to theirs; a guest's is refused there. No words
-/// of the line are read: the model's call of the skill is the ask.
-pub fn on_for_ask(name: &str, args: &Value) -> (String, Value) {
-    (
-        made_skill::MAKE.to_owned(),
-        json!({ TURN_ON: spoken_of(name, args) }),
-    )
 }
 
 /// What the model is told of its call of a skill turned off that the lamp
@@ -623,67 +514,6 @@ pub fn not_run_left_on(spoken: &str, why: &str) -> Value {
     })
 }
 
-/// The `make_skill` call the lamp makes itself to turn the skill `spoken`
-/// off again when its run after a turn on for the ask failed
-/// ([`not_run_still_off`]): as the person's own `turn_off` would, so it goes
-/// through the same checks.
-pub fn off_again(spoken: &str) -> (String, Value) {
-    (made_skill::MAKE.to_owned(), json!({ TURN_OFF: spoken }))
-}
-
-/// The id of the lamp's own [`off_again`] call: an id only, in no chat's
-/// thread.
-pub const OFF_AGAIN_ID: &str = "turned_on_for_ask_off_again";
-
-/// Of the call `name` answered `told`, a failed run of a skill turned on in
-/// this turn for the ask: a `make_skill` run now that names the made skill
-/// `on` the model's own `turn_on` turned on (`made_run::NOT_RAN`), or, with
-/// `function` (the lamp's own turn on for a skill's function), any refusal
-/// of that function. Its why; none for a run, for one still answering off
-/// just after (`JUST_ON`), or for any other call.
-pub fn failed_after_turn_on(
-    on: Option<&str>,
-    function: bool,
-    name: &str,
-    told: &Value,
-) -> Option<String> {
-    let why = told["error"].as_str()?;
-    if why == JUST_ON || ran_turned_off(told) {
-        return None;
-    }
-    let ran_on =
-        on.is_some_and(|on| name == made_skill::MAKE && told[crate::made_run::NOT_RAN] == on);
-    (ran_on || function && !crate::made_run::stopped(told)).then(|| why.to_owned())
-}
-
-/// What the model is told of its call of a skill turned off that the lamp
-/// did not turn on for the ask: the `turn_on`'s answer `on` refused it (a
-/// guest's line, [`NOT_OWNER`], or another why) or found no such skill of
-/// theirs. Said plainly, never that it is on.
-pub fn not_turned_on(on: &Value) -> Value {
-    let why = on["error"].as_str().unwrap_or("it couldn't be turned on");
-    json!({
-        "error": "that skill is turned off, so it did nothing",
-        "not_turned_on": why,
-        "next": format!(
-            "Say only, plainly, in a few words, in the conversation's language, that it is \
-             turned off, so it didn't run, and why it wasn't turned on: {why}. Name no skill. \
-             Never say it is on. Call nothing."
-        )
-    })
-}
-
-/// What the model is told of its call of the skill the lamp turned on and
-/// ran for the ask already (`ran`, what it was told of that run): never
-/// run again.
-pub fn ran_already(ran: &Value) -> Value {
-    json!({
-        "error": "Not run again: it was turned on and run for their ask already.",
-        "ran": ran,
-        "next": "Say only what its result above tells you to say. Call nothing."
-    })
-}
-
 /// Whether the answer `told` to the call `name` with `args` turned a skill
 /// off or back on: a `make_skill` turn that found and turned it.
 pub fn turned(name: &str, args: &Value, told: &Value) -> bool {
@@ -691,50 +521,6 @@ pub fn turned(name: &str, args: &Value, told: &Value) -> bool {
         && (args[TURN_OFF].is_string() || args[TURN_ON].is_string())
         && told["off"].is_boolean()
         && (told[TURN_OFF].is_string() || told[TURN_ON].is_string())
-}
-
-/// The note of a round asked once more when the model answered with no call
-/// after a `make_skill` turn (`name`, `args`) found no skill by the name and
-/// offered theirs ([`CANDIDATES`] in its answer `told`); none for any other
-/// answer. #7562's row on lamp-9adf, 18 Nov 10:57: "turn off my bitcoin
-/// price skill" offered btc price (on), and the model, with no second call,
-/// said "Bitcoin price is already off" while it was on. A skill is said off
-/// (or back on) only after the turn that turned it; which of the offered,
-/// if any, they meant stays the model's to judge, the candidates named
-/// again.
-pub fn unchosen_note(name: &str, args: &Value, told: &Value) -> Option<String> {
-    if name != made_skill::MAKE {
-        return None;
-    }
-    let off = args[TURN_OFF].is_string();
-    if !off && !args[TURN_ON].is_string() {
-        return None;
-    }
-    let offered: Vec<&str> = told
-        .get(CANDIDATES)?
-        .as_array()?
-        .iter()
-        .filter_map(|offered| offered["name"].as_str())
-        .collect();
-    if offered.is_empty() {
-        return None;
-    }
-    let (call, way, still) = if off {
-        (TURN_OFF, "off", "on")
-    } else {
-        (TURN_ON, "on", "off")
-    };
-    let back = if off { "" } else { " or back on" };
-    Some(format!(
-        "{UNCHOSEN_OPENS} after make_skill's {call} found no skill by that name and offered \
-         theirs in candidates. Nothing was turned {way}: each in candidates is {still} now, \
-         whatever was said before, so never say one is {way}{back} or already {way}. If one of \
-         them is the skill they mean, by its name or what it does, call make_skill now with \
-         {call} and that name alone, saying nothing first. Only if none is, say plainly, in a \
-         few words, that you found no skill they made or added like that, and call nothing. \
-         Candidates: {}.)",
-        offered.join(", ")
-    ))
 }
 
 /// [`asked`] on the lamp, by `make_skill`'s call: the made skills' own

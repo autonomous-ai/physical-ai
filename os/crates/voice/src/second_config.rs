@@ -99,15 +99,6 @@ pub const DEEPSEEK_BASE_URL: &str = pai_msgs::own_model::DEEPSEEK_API;
 /// DeepSeek through it too, with no `deepseek_base_url` ([`relay_deepseek`]).
 pub(crate) const COMPANY_RELAY_HOST: &str = "campaign-api.autonomous.ai";
 
-/// Whether `url` is the company relay's (`https` on [`COMPANY_RELAY_HOST`]):
-/// only such a chat may go compressed (#9658), never
-/// a developer's own key set as `llm_base_url` (pai-sim's own-keys mode).
-pub(crate) fn on_company_relay(url: &str) -> bool {
-    url.strip_prefix("https://")
-        .and_then(|rest| rest.split('/').next())
-        .is_some_and(|host| host == COMPANY_RELAY_HOST)
-}
-
 /// DeepSeek through the relay `llm_base_url` names, when it is the
 /// company's: `…/api/v1/ai` gives `…/api/v1/ai/v1/deepseek`, as `/v1` is
 /// added to its other services (`net::openai_base`). Lamps carry no provider
@@ -303,6 +294,26 @@ pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
 pub(crate) enum AgentUrl {
     /// [`MIND_ON_THE_BUS`].
     Mind,
+}
+
+/// Why the voice does not start with no mind configured: it hears and
+/// speaks, and `pai-mind` alone answers.
+pub(crate) fn no_mind() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!(
+            "{AGENT_URL_ENV} must be {MIND_ON_THE_BUS}: pai-mind alone answers, and the voice does not start without it"
+        ),
+    )
+}
+
+/// Whether [`AGENT_URL_ENV`]'s `value` names the mind; refused unset, empty
+/// ([`no_mind`]) or with anything else.
+pub(crate) fn mind_configured(value: Option<&std::ffi::OsStr>) -> io::Result<()> {
+    match value.filter(|value| !value.is_empty()) {
+        Some(value) if value == MIND_ON_THE_BUS => Ok(()),
+        _ => Err(no_mind()),
+    }
 }
 
 impl AgentUrl {
@@ -713,9 +724,6 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
 
 /// Where systemd gives a unit its credentials (`LoadCredential=`).
 pub const CREDENTIALS_ENV: &str = "CREDENTIALS_DIRECTORY";
-/// The voice unit's credential for DeepSeek's own API
-/// (`LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key`).
-pub const DEEPSEEK_CREDENTIAL: &str = "deepseek.key";
 /// The voice unit's credential for Google's Gemini API, for
 /// `PAI_SECOND_CHAT=gemini` and `PAI_SECOND_SPEECH=gemini`
 /// (`LoadCredential=gemini.key:/etc/pai/voice/gemini.key`).
@@ -778,29 +786,7 @@ pub const ANTHROPIC_BASE_URL: &str = pai_msgs::own_model::ANTHROPIC_API;
 /// A model's name as it goes in a request's body (`pai_msgs::own_model`).
 use pai_msgs::own_model::fits_model;
 
-impl SecondConfig {
-    /// The route as it is without the person's own OpenAI-compatible model:
-    /// the lamp's own chat, for the search and the memory's passes, which
-    /// only DeepSeek's own API and the relay serve (#8362). The voice stays
-    /// as it is.
-    pub fn lamps_own(&self) -> std::borrow::Cow<'_, Self> {
-        match &self.hosted.lamps_own {
-            Some(hosted) => {
-                let mut config = self.clone();
-                config.hosted = Hosted {
-                    lamps_voice: self.hosted.lamps_voice.clone(),
-                    own_gemini_voice: self.hosted.own_gemini_voice.clone(),
-                    own_pcm_voice: self.hosted.own_pcm_voice.clone(),
-                    lamps_own: None,
-                    own_chat: None,
-                    ..(**hosted).clone()
-                };
-                std::borrow::Cow::Owned(config)
-            }
-            None => std::borrow::Cow::Borrowed(self),
-        }
-    }
-}
+impl SecondConfig {}
 /// The person's ElevenLabs key and voice ID (#8367), beside the others.
 pub const OWN_ELEVENLABS_KEY: &str = "own_elevenlabs.key";
 pub const OWN_ELEVENLABS_VOICE: &str = "own_elevenlabs.voice";

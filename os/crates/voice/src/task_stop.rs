@@ -35,6 +35,9 @@
 //! exchange of its own, and at most [`MOST_IN_FLIGHT`] stops wait at once.
 //! The `stop` goes on the tasks part's trusted `voice.sock`: no other
 //! client may stop a task.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use crate::agent_tasks::{Place, ask, guard, label_of, nonce};
 use crate::skill_words::{
     STOP_BUSY_LINE, STOP_CANNOT_STOP_LINE, STOP_COULD_NOT_LINE, STOP_NOT_KNOWN_LINE,

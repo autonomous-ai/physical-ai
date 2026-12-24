@@ -30,9 +30,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub const ENVIRONMENT: &str = "PAI_ATTACHMENTS";
 /// How long after the conversation's last line an attachment is let go.
 pub const KEPT_AFTER: Duration = Duration::from_secs(30 * 60);
-/// What the model is told beside the person's words when their line
-/// carries the photo.
-pub const NOTE: &str = "\n\n(With these words the person sent this photo from the app on their phone: it is not what your camera sees. Speak of it only if what they say is about it; never bring it up yourself.)";
 /// How often the listener looks at the bus.
 const TICK: Duration = Duration::from_secs(1);
 /// The subscriber's name.

@@ -194,19 +194,6 @@ pub fn wait_for_yes_noted(asks: Asks, request: u64, now: Instant) -> String {
     wait_for_yes_with(asks, request, now, true)
 }
 
-/// Clear only the interrupted make's unheard approval. A later turn
-/// may already have replaced the wait by the time the work finishes.
-pub(crate) fn drop_unheard_make(request: u64) {
-    kept::waiting(|waiting| {
-        if waiting
-            .as_ref()
-            .is_some_and(|w| w.request == request && !w.asks.remove)
-        {
-            *waiting = None;
-        }
-    });
-}
-
 /// A queued make has no model call to answer. Its read-back goes through
 /// the say service, so a subsequent yes must answer that recorded wait.
 ///
@@ -304,143 +291,6 @@ fn rand_u32(skill: &str, request: u64, now: Instant) -> u32 {
     hasher.write_u64(request);
     hasher.write_u128(now.elapsed().as_nanos());
     hasher.finish() as u32
-}
-
-/// The note a later heard line `request` is told at `now` of the wait:
-/// the skill said back waits for the person's yes, and how to take it
-/// ([`then_wait`]'s words). Every wait, as the second route's history keeps
-/// no call's answer, so the id a make or a read-back told is gone by the
-/// next line (#6223's row 4 on 9adf, 12 Nov: "a made skill's yes found
-/// nothing waiting" three times). None in the wait's own request, none
-/// waiting, or past [`YES_WITHIN`]; the yes keeps every guard of
-/// [`approve`]. With nothing waiting, a skill's task or code just agreed
-/// to is noted instead ([`agreed_note`], #6749 A).
-pub fn waiting_note(request: u64, now: Instant) -> Option<String> {
-    waiting_now(request, now).or_else(|| agreed_note(request, now))
-}
-
-/// The note a later heard line `request` is told at `now` of a skill's task
-/// or a made skill's code just agreed to (#6749 A): the yes ran nothing,
-/// and an ask for it now is a new run, so the model calls the skill. On
-/// lamp-52e6 (13 Nov) the model, told the task "will now" run, said on the
-/// next "desk check" that it was "already approved and is running" and
-/// called nothing. Within [`YES_WITHIN`] of the yes, never in its own
-/// request.
-fn agreed_note(request: u64, now: Instant) -> Option<String> {
-    kept::agreed(|agreed| {
-        let agreed = agreed.as_ref().filter(|agreed| {
-            request > agreed.request && now.saturating_duration_since(agreed.at) <= YES_WITHIN
-        })?;
-        Some(format!(
-            "(For you to know, not to answer: the person just agreed to the skill {}. Their yes \
-             ran nothing; it runs at its next trigger. If they ask for it now, call that skill, \
-             as for any skill: each ask runs it again, and it isn't already running.)",
-            crate::made_skill::spoken_name(&agreed.skill)
-        ))
-    })
-}
-
-fn waiting_now(request: u64, now: Instant) -> Option<String> {
-    kept::waiting(|waiting| {
-        let waiting = waiting.as_ref().filter(|waiting| {
-            request > waiting.request && now.saturating_duration_since(waiting.at) <= YES_WITHIN
-        })?;
-        // Only the lamp's name ([`line_heard`]): no answer to it, so no
-        // approve_id either, and the wait goes on for the next line.
-        if name_only_line(waiting, request) {
-            return Some(format!(
-                "(For you to know, not to answer: the lamp still waits for their answer to what \
-                 it just said back about the skill {}. This line was only your name, which \
-                 answers nothing: answer the call as you would, and don't call make_skill now.)",
-                crate::made_skill::spoken_name(&waiting.asks.skill)
-            ));
-        }
-        // A remove (#6960): the lamp asked its one question, and the
-        // person's answer is the call's, whatever it is.
-        if waiting.asks.remove {
-            return Some(format!(
-                "(For you to know, not to answer: the lamp just asked them \"{}\" and waits for \
-                 their answer, approve_id \"{}\". Call make_skill with only that approve_id, \
-                 answer: \"yes\" only if they agree, \"no\" if they decline or wait, \"unclear\" \
-                 if you can't tell, \"new_ask\" if their line answers nothing asked but asks \
-                 something new (another skill named, another thing asked), and named \"{spoken}\" \
-                 if their line names this skill, another skill's name if it names another, or \
-                 \"none\". A line naming {spoken} answers this question, never new_ask. Nothing \
-                 is removed but on their yes to this very question, for this very skill.)",
-                waiting.asks.say_back,
-                waiting.id,
-                spoken = crate::made_skill::spoken_name(&waiting.asks.skill)
-            ));
-        }
-        // Cut, and not heard whole since (#6715, the first builder's
-        // choice 1): no yes is taken yet, so the note neither says it
-        // waits for one nor gives the approve_id, which steered the model
-        // to send it on a repeated ask and lose a refused round; it hands
-        // the say-back to say again whole first. A no keeps it off and
-        // doesn't bring the say-back back (Thirteen's P3 on #7038).
-        if cut_unsaid(waiting, request) {
-            return Some(format!(
-                "(For you to know, not to answer: the say-back of the skill {} was cut, so it \
-                 was not heard whole, and no yes to it is taken yet. If they agree to it or ask for \
-                 it, say it again, word for word, before any yes, and call nothing for it now. If \
-                 they decline or wait, say only that it stays off, never how to start it, and call \
-                 nothing for it. {} End as it ends, asking nothing. {})",
-                crate::made_skill::spoken_name(&waiting.asks.skill),
-                say_whole(&waiting.asks.say_back),
-                crate::make_skill_local::NEW_ASK_OWN_CALL
-            ));
-        }
-        let before = if waiting.asks.code {
-            "before it runs any code"
-        } else if waiting.asks.grants.is_some() {
-            "before its task runs"
-        } else {
-            "before it sends anything"
-        };
-        // A voice make's own code, not on until the yes (lamp-9adf, 17 Nov:
-        // "No, don't turn it on." was answered with a question, "Maybe
-        // later." with how to start it): a no or a wait drops it, judged by
-        // the model and told by its answer, never a word list.
-        let declined = if waiting.asks.code && !answer_forced(waiting) {
-            " If they decline or put it off, call make_skill with that approve_id and answer \
-             \"no\": it is dropped. If they change this skill or add to it (a number, its name, \
-             another step), call make_skill with that approve_id, answer \"change\" and \
-             request: the ask as it is now, whole, their change in it, never the change \
-             alone; it is made again with it, their latest word winning. A change \
-             is never a no: only a line that means stop declines it. Until their yes, never say \
-             it is on or how to start it."
-        } else {
-            " If they decline, wait or change it, don't call it: it stays off."
-        };
-        Some(format!(
-            "(For you to know, not to answer: the skill {} that the lamp just said back waits \
-             for their yes {before}, approve_id \"{}\". If they agree, in any words, call \
-             make_skill with only that approve_id.{declined}{answer}{new_ask})",
-            crate::made_skill::spoken_name(&waiting.asks.skill),
-            waiting.id,
-            // A forced answer has its own new_ask; else a new ask is told to
-            // be made by its own call (lamp-9adf, 18 Nov).
-            new_ask = if answer_forced(waiting) {
-                String::new()
-            } else {
-                format!(" {}", crate::make_skill_local::NEW_ASK_OWN_CALL)
-            },
-            answer = if answer_forced(waiting) {
-                format!(
-                    " For this one, always give answer with that approve_id: \"yes\" only if \
-                     they agree, \"no\" if they decline or wait, \"unclear\" if you can't tell, \
-                     \"new_ask\" if their line answers nothing asked but asks something new; \
-                     left out, it is read as unclear. Give named too: \"{spoken}\" if their line \
-                     names this skill, another skill's name if it names another, or \"none\"; a \
-                     line naming {spoken} answers it, never new_ask, and a yes counts only for \
-                     this skill.",
-                    spoken = crate::made_skill::spoken_name(&waiting.asks.skill)
-                )
-            } else {
-                String::new()
-            }
-        ))
-    })
 }
 
 /// Nothing waits on this test's thread.
@@ -601,46 +451,6 @@ pub fn code_yes_awaited(sha256: &str, now: Instant) -> bool {
     })
 }
 
-/// The made skill with code of its own that is not on and whose yes was
-/// asked before `request` (#7270, `crate::made_not_on`): its name, and
-/// whether its yes is past [`YES_WITHIN`] at `now`, so no yes takes it any
-/// more. Only within `within` of its wait's start; never a remove's, a
-/// skill's task's or a write's wait (a skill that writes is on already),
-/// and none once the wait is answered, dropped or taken by its yes.
-pub fn code_not_on(request: u64, now: Instant, within: Duration) -> Option<(String, bool)> {
-    kept::waiting(|waiting| {
-        let waiting = waiting.as_ref().filter(|waiting| {
-            waiting.asks.code
-                && !waiting.asks.remove
-                && request > waiting.request
-                && now.saturating_duration_since(waiting.at) <= within
-        })?;
-        Some((
-            waiting.asks.skill.clone(),
-            now.saturating_duration_since(waiting.at) > YES_WITHIN,
-        ))
-    })
-}
-
-/// The made skill with code of its own that [`code_not_on`] names, past
-/// its [`YES_WITHIN`], for the heard turn `request` at `now`: its name, for
-/// the first `most` such turns only, each counted once (#7270,
-/// `crate::made_not_on::Guard`). None within its wait, or past `most`.
-pub fn late_guarded(request: u64, now: Instant, within: Duration, most: u8) -> Option<String> {
-    kept::waiting(|waiting| {
-        let waiting = waiting.as_mut().filter(|waiting| {
-            waiting.asks.code
-                && !waiting.asks.remove
-                && request > waiting.request
-                && now.saturating_duration_since(waiting.at) > YES_WITHIN
-                && now.saturating_duration_since(waiting.at) <= within
-                && waiting.late_guarded < most
-        })?;
-        waiting.late_guarded += 1;
-        Some(waiting.asks.skill.clone())
-    })
-}
-
 /// Whether a made skill's writes wait for the yes at `now`: the echo hold
 /// is on ([`crate::second_provider`]).
 pub fn awaited(now: Instant) -> bool {
@@ -754,46 +564,6 @@ pub const NAMED: &str = "named";
 /// [`NAMED`] when the person's line names no skill ("Yes.").
 pub const NAMED_NONE: &str = "none";
 
-/// The force the second route's chat is given with a skill's tasks on and
-/// `make_skill` declared (`second_provider::net::Chat::forcing`, #6835
-/// gap 2, the first builder's option (b) on #6811): the round 1 of the
-/// person's line right after a skill's task said back is made to call
-/// `make_skill`, the call that takes its `approve_id` and the person's
-/// [`ANSWER`]. Only while a task's wait, a made skill's remove (#6960), or
-/// an app's make with code (never a voice make's writes or code,
-/// [`answer_forced`]) holds, within [`YES_WITHIN`], and the lamp's newest
-/// answer kept toward it ([`stands_between`]) held the whole say-back uncut: so one round only (the round's own answer
-/// is newer, and is no say-back), never after a cut or partial read-back,
-/// never with nothing waiting, and never in the say-back's own written turn
-/// (no answer kept yet). On lamp-52e6 (13 Nov, row-photo2) the model,
-/// after a `use_skill` it started itself and the read-back said unasked,
-/// answered "Yes." with "Want me to go ahead with that?" and called
-/// nothing, so no yes was kept.
-pub fn approve_force() -> crate::second_provider::net::Force {
-    std::sync::Arc::new(|messages: &[crate::second_provider::net::Message]| {
-        messages.last().filter(|message| message.role == "user")?;
-        if !approve_forced_now(Instant::now()) {
-            return None;
-        }
-        eprintln!(
-            "pai-voice second: the line after a skill's task said back whole: its first round must call {}",
-            crate::made_skill::MAKE
-        );
-        Some(crate::second_provider::net::Forced {
-            name: crate::made_skill::MAKE,
-            only: None,
-            fields: Some(&APPROVE_FIELDS),
-        })
-    })
-}
-
-/// The only `make_skill` fields the forced approval round is told, all
-/// required ([`approve_force`], #6921): the wait's id, the person's
-/// answer and the skill their line names ([`NAMED`], #7545), so the
-/// forced call, a task's yes or a remove's, can carry no make or edit
-/// beside them, and its yes is bound to the skill asked about.
-pub const APPROVE_FIELDS: [&str; 3] = [APPROVE_ID, ANSWER, NAMED];
-
 /// Whether `waiting` is a skill's task's wait, a made skill's remove
 /// (#6960), or an app's make with code of its own (`noted`, #6307): the
 /// ones [`approve_force`] forces, whose call always says what the person
@@ -835,56 +605,6 @@ fn stands_between(waiting: &Waiting, kept: &(u64, String, bool)) -> bool {
 /// all, as the model was asked it ([`line_heard`]).
 fn name_only_line(waiting: &Waiting, request: u64) -> bool {
     waiting.name_only.contains(&request)
-}
-
-/// The second route asks the model the line of `request`; `name_only`:
-/// as asked, it is only the lamp's name, or no words at all
-/// (`second_provider`, the same line told it was a call). While a yes is
-/// awaited, such a line answers nothing (lamp-9adf, 17 Nov 13:58: an app's
-/// make with code said back, then a lone "Hello?" heard as the name was
-/// asked as a call, its round forced to answer, and the model's yes put
-/// the Gmail-reading code on): no answer to the wait is taken in it, yes,
-/// no or unclear ([`approve`], [`answered`]), its round is not forced
-/// ([`approve_forced_now`]), the note gives no approve_id
-/// ([`waiting_note`]), and the wait goes on for the next line. State, not
-/// words: the route already judged the line a call.
-///
-/// `line`: the line as the model was asked it, kept in memory only and
-/// never journalled. A remove's (#6960) first line that is more than the
-/// name is its answer line ([`Waiting::answer_line`]), read by
-/// [`plain_answer`] when the model answers yes; a later one drops the
-/// remove, nothing removed: only the very next line can confirm it
-/// (lamp-9adf, 18 Nov, stock 14083: a make two lines after "Remove daily
-/// stretch reminder?" was taken as its yes).
-pub fn line_heard(request: u64, name_only: bool, line: &str) {
-    kept::waiting(|kept| {
-        let Some(waiting) = kept.as_mut().filter(|waiting| request > waiting.request) else {
-            return;
-        };
-        waiting.newest_line = waiting.newest_line.max(request);
-        if name_only {
-            if !waiting.name_only.contains(&request) {
-                if waiting.name_only.len() == SAID_KEPT {
-                    waiting.name_only.remove(0);
-                }
-                waiting.name_only.push(request);
-            }
-            return;
-        }
-        if !waiting.asks.remove {
-            return;
-        }
-        match &waiting.answer_line {
-            None => waiting.answer_line = Some((request, line.to_owned())),
-            Some((answer, _)) if request > *answer => {
-                eprintln!(
-                    "pai-voice: request {request}: a remove's question was not confirmed on the line right after it: dropped, nothing removed (#6960)"
-                );
-                *kept = None;
-            }
-            Some(_) => {}
-        }
-    });
 }
 
 // A fixed set of words, by ruling: a remove (#6960) or a clash's replace
@@ -1012,40 +732,6 @@ pub fn plain_answer(line: &str, answers: &[&[&str]], also: &[&[&str]], names: &[
 /// fact" (#7561's row) is still its yes, the skill's name read beside it.
 const REMOVE_ALSO: &[&[&str]] = &[&["remove"], &["delete"], &["xoá"], &["xóa"]];
 
-/// A round of `request` calls `calls` (each its function's name and
-/// arguments), before any runs. While a made skill's remove waits (#6960),
-/// a round that calls anything but a wait's answer (`make_skill` with an
-/// [`APPROVE_ID`] alone of its asks) marks the request: no remove is
-/// confirmed in it ([`not_a_plain_yes`]), whatever the model answered.
-/// The line carried another ask, by the call it made. A clash waiting is
-/// told the same (`made_clash::round_called`).
-pub fn round_called<'a>(
-    request: u64,
-    calls: impl IntoIterator<Item = (&'a str, &'a Value)> + Clone,
-) {
-    crate::made_clash::round_called(request, calls.clone());
-    let other = calls
-        .into_iter()
-        .any(|(name, args)| name != crate::made_skill::MAKE || !args[APPROVE_ID].is_string());
-    if !other {
-        return;
-    }
-    kept::waiting(|waiting| {
-        let Some(waiting) = waiting
-            .as_mut()
-            .filter(|waiting| waiting.asks.remove && request > waiting.request)
-        else {
-            return;
-        };
-        if !waiting.other_calls.contains(&request) {
-            if waiting.other_calls.len() == SAID_KEPT {
-                waiting.other_calls.remove(0);
-            }
-            waiting.other_calls.push(request);
-        }
-    });
-}
-
 /// Why the yes in `request` to the remove `waiting` (#6960) is no plain
 /// yes to its question, in code: not on its answer line (the first line
 /// after the question, [`line_heard`]), a line that is not only a plain
@@ -1072,27 +758,6 @@ fn not_a_plain_yes(waiting: &Waiting, request: u64) -> Option<&'static str> {
         }
         _ => Some("not the line right after the question"),
     }
-}
-
-/// Whether [`approve_force`] forces a request at `now`.
-pub fn approve_forced_now(now: Instant) -> bool {
-    kept::waiting(|waiting| {
-        waiting.as_ref().is_some_and(|waiting| {
-            answer_forced(waiting)
-                && !name_only_line(waiting, waiting.newest_line)
-                && now.saturating_duration_since(waiting.at) <= YES_WITHIN
-                && waiting
-                    .said
-                    .iter()
-                    .filter(|kept| stands_between(waiting, kept))
-                    .max_by_key(|(id, ..)| *id)
-                    .is_some_and(|(id, said, cut)| {
-                        *id >= waiting.request
-                            && !cut
-                            && crate::services::read_back_said(&waiting.asks.say_back, said)
-                    })
-        })
-    })
 }
 
 /// What the model is told of an answer to a wait in a line that was only
@@ -1389,24 +1054,6 @@ fn said_whole_before(waiting: &Waiting, request: u64) -> bool {
     waiting.said.iter().any(|(id, said, cut)| {
         *id < request && !cut && crate::services::read_back_said(&waiting.asks.say_back, said)
     })
-}
-
-/// Whether one of the lamp's answers toward `waiting` before `request` was
-/// cut and none before it held the whole say-back uncut (#6715): a cut
-/// say-back still to be said again. A later line with no answer kept in
-/// the wait's own request counts as cut too: the say-back was cut off
-/// before its first word was kept (#7072, c0a4 14 Nov: a task's unasked
-/// say-back, request 4, dropped as the "yes" of request 5 began 0.7 s
-/// later, "kept: none"), so the yes over it found no cut and the note gave
-/// the approve_id.
-fn cut_unsaid(waiting: &Waiting, request: u64) -> bool {
-    !said_whole_before(waiting, request)
-        && (waiting
-            .said
-            .iter()
-            .any(|(id, _, cut)| *id < request && *cut)
-            || (request > waiting.request
-                && !waiting.said.iter().any(|(id, ..)| *id == waiting.request)))
 }
 
 /// Where `said` first falls short of `say_back`, as

@@ -92,25 +92,6 @@ static RAN_NOW: std::sync::Mutex<Vec<(String, std::time::Instant)>> =
 /// called `btc_price`, not a run now): `{"task_run": NAME}` (#7363).
 pub const TASK_RUN: &str = "task_run";
 
-/// The skill a call's answer `told` says was run by voice, if any: a made
-/// skill run now ([`asked`]'s `{"run": NAME, "ran": true}`) or a skill's
-/// own tool whose run has a task (`{"task_run": NAME}`, [`TASK_RUN`]). The
-/// worker tells the coordinator (`ProviderOutput::MadeRunNow`), which keeps
-/// it ([`ran_now`]) where the say service reads it. Never kept in the
-/// worker's own process, which the say service never reads (El's P1 on
-/// #7363). An error is no run.
-pub fn ran_of(told: &Value) -> Option<String> {
-    if told.get("error").is_some() {
-        return None;
-    }
-    (told["ran"] == true)
-        .then(|| told[RUN].as_str())
-        .flatten()
-        .or_else(|| told[TASK_RUN].as_str())
-        .filter(|skill| !skill.is_empty())
-        .map(str::to_owned)
-}
-
 /// `skill` run now by the owner's voice at `at`: the coordinator's alone,
 /// told by the worker ([`ran_of`]).
 pub(crate) fn ran_now(skill: &str, at: std::time::Instant) {
@@ -512,12 +493,6 @@ const NAMED_MOST: usize = 3;
 /// (`pai_skills::Engine::run_now`), word for word.
 pub const STOPPED: &str = "it is turned off or snoozed";
 
-/// Whether a run's answer `told` is pai-skills' refusal of a skill turned
-/// off or snoozed ([`STOPPED`]).
-pub fn stopped(told: &Value) -> bool {
-    told["error"] == STOPPED
-}
-
 /// A made skill the owner turned off, asked to run now, with
 /// `PAI_MADE_SKILL_OFF_SAID` on (#7562's row on lamp-9adf, 18 Nov: "Lamp,
 /// use my space facts skill." with space facts turned off was the model's
@@ -570,18 +545,6 @@ pub fn told_turned_on(told: &Value) -> Value {
 /// ([`told_turned_on`]).
 pub const TURNED_ON: &str = "turned_on";
 
-/// The answer to the call `name`, `make_skill`'s run now that ran the made
-/// skill `on` the model's own `turn_on` turned on in the turn (`told`),
-/// said with the undo line ([`told_turned_on`]); none for any other.
-pub fn ran_after_turn_on(on: Option<&str>, name: &str, told: &Value) -> Option<Value> {
-    let on = on?;
-    (name == made_skill::MAKE
-        && told["ran"] == true
-        && told[RUN] == on
-        && told.get(TURNED_ON).is_none())
-    .then(|| told_turned_on(told))
-}
-
 /// A run asked by the model's `make_skill` call: the name as heard, in the
 /// voice's request `request` (`heard`: someone spoke it).
 #[derive(Clone, Copy, Debug)]
@@ -606,34 +569,6 @@ fn not_run(spoken: &str, why: &str) -> Value {
              run now, and why: {why}. Never say it is running. Call nothing."
         )
     })
-}
-
-/// A run asked in `ask`, of the skills in `keeping`: only heard, and only
-/// the owner's (`owner_hears`, asked first). The person's own made skill
-/// [`made_remove::found`] by the name, on, its writes approved
-/// (`writes_approved`, `services::skill_writes_approved`: `(on, approved)`)
-/// and its task's yes given (`task_agreed`: none for a skill with no task,
-/// else whether pai-control keeps its yes), is run by `run`
-/// (pai-skills' [`OP`]: whether it speaks its own words, or why not, in
-/// its words). What the model is told. With `turns` (the switch on), one
-/// turned off is turned on for the ask first ([`TurnsOn`]).
-pub fn asked(
-    ask: Ask<'_>,
-    keeping: &Keeping,
-    owner_hears: impl FnOnce() -> bool,
-    task_agreed: impl FnOnce(&str) -> Result<Option<bool>, String>,
-    writes_approved: impl FnOnce(&Asks) -> Option<(bool, bool)>,
-    mut run: impl FnMut(&str) -> Result<bool, String>,
-) -> Value {
-    asked_turning(
-        ask,
-        keeping,
-        owner_hears,
-        task_agreed,
-        writes_approved,
-        |skill, _| run(skill),
-        None,
-    )
 }
 
 /// [`asked`], with `turns`: a skill turned off is turned on for the ask

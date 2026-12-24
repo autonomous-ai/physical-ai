@@ -193,11 +193,6 @@ pub const RULE_TOLD: &str = " A rule is how you answer when they speak to you, e
      event, when a web value passes a mark, or a lamp act or a fetch each time they say a \
      phrase (\"when I say movie time, dim the light\").";
 
-/// What `web_search`'s description adds with [`STANDING_ENVIRONMENT`] on.
-pub const SEARCH_TOLD: &str = " An ask to be told when or if a value passes a mark, on a repeat, or each time they say a \
-     phrase with an action is make_skill's: call it, never this alone. A value asked as it is \
-     now (\"is Bitcoin above sixty thousand right now?\") stays a search.";
-
 /// Each of `tools` named `name` told `told` after its own words, once, when
 /// the two still fit `most`, the route's bound for a description; one that
 /// would not is left as it was.

@@ -407,53 +407,6 @@ pub const TURNED_AWAY: &str = "the person turned away";
 /// [`STAY_QUIET`] and no words of its answer went out.
 pub const STAYED_QUIET: &str = "the brain chose to stay quiet";
 
-/// The function a moment's model turn may call to say nothing (#10683):
-/// the model's own choice, read as a call, never from its words.
-pub const STAY_QUIET: &str = "stay_quiet";
-
-/// The written turn for a skill's own note marked `moment` (#10683), as
-/// the second route frames it, where [`STAY_QUIET`] is offered: the model
-/// decides whether it fits now, and may call it instead of speaking.
-pub fn moment_turn(note: &str) -> String {
-    format!(
-        "A moment the lamp noticed itself: nobody asked for it. Decide from the conversation, the room and the time whether it fits now. \
-         If it does, do what the note below asks. If it does not (people are talking to each \
-         other, nobody is at the desk, or it would interrupt), call {STAY_QUIET} and say nothing \
-         at all. A warning about the person's safety always fits.\n\n{note}"
-    )
-}
-
-/// The turn for a due reminder (#10683), as the second route frames it,
-/// where [`STAY_QUIET`] is offered: the model picks its moment from the
-/// conversation and what it knows of the room now (`world_told`'s line in
-/// the same request). Never a timer's: a timer is said when due. Left
-/// unsaid, the reminder is passed over and offered again once the talk
-/// pauses, someone comes or the person leaves, or at its last chance
-/// (`reminders::ChosenQuiet`); Schedule still drops one never said two
-/// hours past due or on a later day, and the turn says so.
-pub fn reminder_moment_turn(note: &str) -> String {
-    format!(
-        "A reminder the person asked for is due. Decide from the conversation and what you know \
-         of the room now whether this is the moment to say it. If it is, say it as the note below \
-         asks. If it is not (people are talking to each other, or nobody is here to hear it), \
-         call {STAY_QUIET} and say nothing at all: you are asked again once the talk pauses or \
-         someone comes or goes. A reminder still unsaid two hours after its time, or once its \
-         day is over, is dropped and never said.\n\n{note}"
-    )
-}
-
-/// [`STAY_QUIET`]'s declaration, offered only on a moment's turn.
-pub fn stay_quiet_tool() -> pai_gemini::Tool {
-    pai_gemini::Tool {
-        name: STAY_QUIET.into(),
-        description: "Say nothing for this moment the lamp noticed itself: it does not fit now. \
-                      Call it alone, or with a gesture, and write no words."
-            .into(),
-        parameters: None,
-        silent: false,
-    }
-}
-
 /// Whether the moment for a note that may end unsaid, asked at
 /// `asked_us`, has passed, and why: someone heard since (`last_speech_us`,
 /// the voice's last frame of speech), or the face at the lamp gone from
@@ -739,18 +692,6 @@ const MADE_TURN_OPENS: &str = "A skill the person made on this lamp asks you to 
 pub fn made_turn(text: &str) -> String {
     let text: String = text.chars().filter(|c| !matches!(c, '«' | '»')).collect();
     format!("{MADE_TURN_OPENS}«{}»", text.trim())
-}
-
-/// The words of a made skill's turn ([`made_turn`]), or `None` for any
-/// other turn. The second route says them as they are, with no chat asked
-/// (#7937: asked of the model beside the conversation, "Here is your daily
-/// brief." was answered as the chat's next line). Its words hold no
-/// guillemet, so only `made_turn` builds a turn these are read from.
-pub fn made_words(turn: &str) -> Option<&str> {
-    turn.strip_prefix(MADE_TURN_OPENS)?
-        .strip_prefix('«')?
-        .strip_suffix('»')
-        .filter(|words| !words.is_empty() && !words.contains(['«', '»']))
 }
 
 /// Recover only the payload of a canonical quoted say. Matching the whole

@@ -10,7 +10,6 @@ pub(super) struct RecentTurn {
     pub request: u64,
     pub at: Instant,
     pub whose: Option<String>,
-    pub words: String,
 }
 
 impl RecentTurn {
@@ -44,7 +43,6 @@ impl RecentTurn {
             request,
             at,
             whose: None,
-            words,
         }
     }
 }

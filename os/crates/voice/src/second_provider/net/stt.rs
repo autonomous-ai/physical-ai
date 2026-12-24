@@ -1104,12 +1104,6 @@ impl SttStream {
         self.listened.take()
     }
 
-    /// The words the line has before they are final ([`Early`]), for one
-    /// taker.
-    pub fn take_early(&mut self) -> Option<mpsc::UnboundedReceiver<Early>> {
-        self.early.take()
-    }
-
     /// What the service has sent back on this stream so far, by kind.
     pub fn replies(&self) -> Arc<Replies> {
         Arc::clone(&self.replies)

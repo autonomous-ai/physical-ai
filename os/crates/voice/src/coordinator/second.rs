@@ -122,10 +122,10 @@ pub(super) fn route_from_environment(continuous: bool) -> io::Result<PathBuf> {
     .map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))
 }
 
-/// The second route's own switches (`PAI_SECOND_*`), from this process's
-/// environment; a wrong value refused.
-pub(super) fn route_flags_from_environment() -> io::Result<RouteFlags> {
-    RouteFlags::from_values(var_os).map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))
+/// Refused with no mind configured in this process's environment
+/// ([`crate::second_config::mind_configured`]).
+pub(super) fn mind_from_environment() -> io::Result<()> {
+    crate::second_config::mind_configured(var_os(crate::second_config::AGENT_URL_ENV).as_deref())
 }
 
 #[cfg(test)]

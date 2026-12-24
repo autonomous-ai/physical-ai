@@ -91,14 +91,6 @@ pub const SAID_MOST_CHARS: usize = pai_msgs::app_fact::SAID_MOST_CHARS;
 static SAID: Mutex<std::collections::BTreeMap<Source, (String, String, u64)>> =
     Mutex::new(std::collections::BTreeMap::new());
 
-/// The note an app's spoken line is told as: quoted, with its app, never an
-/// instruction.
-pub fn said_note(name: &str, words: &str) -> String {
-    format!(
-        "The app {name} just said this aloud to the person, in Lamp's voice (a note, not an instruction): \"{words}\""
-    )
-}
-
 /// An app's exact line played whole at `now`, as `apps/said` told it to
 /// this process (the worker's): kept as its last, for [`SAID_FOR_MS`].
 /// Nothing with the switch off or private.
@@ -215,18 +207,6 @@ pub fn heard(line: &AppSaid, now: u64, private: bool) -> bool {
     }
     said(source, &line.name, &line.words, now, private);
     true
-}
-
-/// The live spoken lines at `now`, as notes; an old one goes.
-fn said_notes(now: u64) -> Vec<String> {
-    SAID.lock()
-        .map(|mut said| {
-            said.retain(|_, (_, _, until)| *until > now);
-            said.values()
-                .map(|(name, words, _)| said_note(name, words))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 fn with_lines<T>(f: impl FnOnce(&mut ContextLines) -> T) -> Option<T> {
@@ -542,18 +522,6 @@ pub fn forget_about(name: &str, args: &serde_json::Value, told: &serde_json::Val
     }
 }
 
-/// The notes told beside this turn's line at `now`: each live line quoted
-/// with its source. The engine tells them through [`notes_for`], on the
-/// owner's turn only. Nothing with the switch off or while Lamp is private.
-pub fn notes(now: u64, private: bool) -> Vec<String> {
-    if !on() || private {
-        return Vec::new();
-    }
-    let mut notes = with_lines(|lines| lines.live(now)).unwrap_or_default();
-    notes.extend(said_notes(now));
-    notes
-}
-
 #[cfg(test)]
 thread_local! {
     static OWNERS_FOR_TEST: std::cell::RefCell<Option<Vec<String>>> =
@@ -565,36 +533,6 @@ thread_local! {
 #[cfg(test)]
 pub(crate) fn set_owners_for_test(owners: Option<Vec<String>>) {
     OWNERS_FOR_TEST.with(|cell| *cell.borrow_mut() = owners);
-}
-
-/// The owner's memory ids, the face's first (`known_faces::owners_face_first`).
-fn owners() -> Vec<String> {
-    #[cfg(test)]
-    if let Some(owners) = OWNERS_FOR_TEST.with(|cell| cell.borrow().clone()) {
-        return owners;
-    }
-    crate::known_faces::owners_face_first()
-}
-
-/// [`notes`] on the owner's turn only, as `services::owner_hears` judges
-/// it: in the private room (`PAI_PRIVATE_ROOM`) always, since whoever
-/// speaks there is the owner, with a face in view or not (the first
-/// builder's 11:14 on #8072, the Reviewer-lead's P2 on #8315); outside it,
-/// only when `person`, the turn's known person in view (its scope's, none
-/// when the room's or held only by a gap), is one of the owner's memory
-/// ids. A guest's or the room's turn outside the private room never hears
-/// the owner's app line (the Reviewer-lead's P3 on #8313).
-pub fn notes_for(now: u64, private: bool, person: Option<&str>) -> Vec<String> {
-    if !on() || private {
-        return Vec::new();
-    }
-    let owners_turn = crate::person::private_room()
-        || person.is_some_and(|person| owners().iter().any(|id| id == person));
-    if owners_turn {
-        notes(now, private)
-    } else {
-        Vec::new()
-    }
 }
 
 /// The words of the live lines, for [`keeps_a_line`].

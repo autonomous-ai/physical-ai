@@ -158,8 +158,6 @@ struct Slot {
 pub struct Queue {
     running: Option<Slot>,
     waiting: VecDeque<Entry>,
-    /// The last id given.
-    next: u32,
     /// The waiting labels changed since they were last kept ([`QUEUE_FILE`]).
     changed: bool,
 }
@@ -168,7 +166,6 @@ impl Queue {
     const EMPTY: Self = Self {
         running: None,
         waiting: VecDeque::new(),
-        next: 0,
         changed: false,
     };
 }
@@ -196,117 +193,6 @@ mod kept {
     pub fn queue<R>(f: impl FnOnce(&mut Queue) -> R) -> R {
         QUEUE.with(|cell| f(&mut cell.borrow_mut()))
     }
-}
-
-/// Whether a `make_skill` call's `args` is a new make: a `request` with
-/// words, and none of the function's other uses (a yes, a clash's choice,
-/// a remove, a turn-off or -on, a list, a run, a read-back, a cancel).
-/// Only a new make waits its turn; every other use runs as today.
-pub fn is_new_make(args: &Value) -> bool {
-    let other = [
-        crate::skill_write_yes::APPROVE_ID,
-        crate::made_clash::CLASH_ID,
-        crate::made_clash::CHOICE,
-        crate::made_remove::REMOVE,
-        crate::made_turn::TURN_OFF,
-        crate::made_turn::TURN_ON,
-        crate::made_list::LIST,
-        crate::made_run::RUN,
-        crate::make_skill_local::READ_BACK,
-        CANCEL,
-    ];
-    args["request"]
-        .as_str()
-        .is_some_and(|request| !request.trim().is_empty())
-        && other
-            .iter()
-            .all(|key| args.get(key).is_none_or(Value::is_null))
-}
-
-/// Whether a `make_skill` call's `args` drops a waiting make: its id.
-pub fn cancel_of(args: &Value) -> Option<&str> {
-    args[CANCEL].as_str().map(str::trim)
-}
-
-/// The label kept for a make: the model's own words (`label`), else the
-/// request's first four words; one line, no quotes, at most [`LABEL_MOST`]
-/// characters.
-pub fn label_of(args: &Value) -> String {
-    let words = |text: &str, most: usize| -> String {
-        text.split_whitespace()
-            .take(most)
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let label = args[LABEL]
-        .as_str()
-        .map(|label| words(label, 8))
-        .filter(|label| !label.is_empty())
-        .unwrap_or_else(|| words(args["request"].as_str().unwrap_or_default(), 4));
-    label
-        .chars()
-        .filter(|c| !c.is_control() && !matches!(c, '"' | '“' | '”' | '\\'))
-        .take(LABEL_MOST)
-        .collect::<String>()
-        .trim()
-        .to_owned()
-}
-
-/// What became of a new make at [`admit`].
-pub enum Admitted {
-    /// Nothing under way and none waiting: it runs now, in its own turn,
-    /// and holds the slot until [`said`] and its yes.
-    Run,
-    /// Another is under way: it waits, at `place` (1 is next), by `id`.
-    Queued { place: usize, id: String },
-    /// [`MOST_WAITING`] already wait: refused, with [`full_told`].
-    Full,
-}
-
-/// A new make of `request`, asked by `asker` at `now`: run now, queued
-/// with its `work` for later, or refused as full. One lock and a push; no
-/// I/O, so the person hears at once that it waits.
-pub(crate) fn admit(
-    request: u64,
-    asker: Asker,
-    label: String,
-    now: Instant,
-    work: Work,
-) -> Admitted {
-    kept::queue(|queue| {
-        if queue.running.is_none() && queue.waiting.is_empty() {
-            queue.running = Some(Slot {
-                request,
-                said: false,
-                at: now,
-            });
-            return Admitted::Run;
-        }
-        if queue.waiting.len() >= MOST_WAITING {
-            return Admitted::Full;
-        }
-        queue.next += 1;
-        let id = format!("q{}", queue.next);
-        queue.waiting.push_back(Entry {
-            id: id.clone(),
-            request,
-            asker,
-            label,
-            at: now,
-            work,
-        });
-        queue.changed = true;
-        Admitted::Queued {
-            place: queue.waiting.len(),
-            id,
-        }
-    })
-}
-
-/// Whether a make is under way or waits: a new one would wait, so who asked
-/// is read for it ([`Asker`]). One lock; an idle make reads nothing more.
-pub fn busy() -> bool {
-    kept::queue(|queue| queue.running.is_some() || !queue.waiting.is_empty())
 }
 
 /// The make of `request` under way gave its line to its turn, said it, or
@@ -345,116 +231,6 @@ pub fn retake(request: u64, held: u64, now: Instant) -> bool {
         });
         true
     })
-}
-
-/// What the model is told of a make queued at `place` as `label`: not made
-/// yet, and one short line to say, in the conversation's language.
-pub fn queued_told(place: usize, id: &str, label: &str) -> Value {
-    let when = if place == 1 {
-        "next"
-    } else {
-        "right after the one waiting before it"
-    };
-    json!({
-        "ok": true,
-        "queued": true,
-        "place": place,
-        "id": id,
-        "note": format!(
-            "Not made yet: another skill is being made now, so this one waits its turn \
-             (place {place}). It is made and said back on its own once the one before it is \
-             done, with no call of yours. Say only one short line, in the conversation's \
-             language, that you'll make {label} {when}. Ask nothing, never say it is made, and \
-             call nothing else for it."
-        )
-    })
-}
-
-/// What the model is told of a make past [`MOST_WAITING`]: not made, and
-/// [`QUEUE_FULL_LINE`] in the owner's language to say.
-pub fn full_told() -> Value {
-    json!({
-        "ok": false,
-        "error": "queue_full",
-        "next": crate::made_skill::not_made_in_their_language(crate::language::fixed_in(
-            crate::language::at_start(),
-            QUEUE_FULL_LINE
-        ))
-    })
-}
-
-/// The note each later line is given while makes wait: their labels and
-/// ids, in turn, and how to drop one. None while none wait (always, with
-/// the switch off).
-pub fn note() -> Option<String> {
-    kept::queue(|queue| {
-        if queue.waiting.is_empty() {
-            return None;
-        }
-        let waiting = queue
-            .waiting
-            .iter()
-            .map(|entry| format!("\"{}\" ({CANCEL} \"{}\")", entry.label, entry.id))
-            .collect::<Vec<_>>()
-            .join(", ");
-        Some(format!(
-            "(For you to know, not to answer: waiting to be made after the skill being made now, \
-             in turn: {waiting}. Each is made and said back on its own, with no call of yours, so \
-             never ask for one of them again. If the person drops one (\"never mind the gold \
-             one\"), call make_skill with only {CANCEL} set to its id.)"
-        ))
-    })
-}
-
-/// A line by `speaker` (the lamp's owner or not, `owner`) dropping the
-/// waiting make `id`: dropped only for whoever asked for it or the owner;
-/// what the model is told.
-pub fn cancel(id: &str, speaker: Option<&str>, owner: bool) -> Value {
-    let found = kept::queue(|queue| {
-        let at = queue.waiting.iter().position(|entry| entry.id == id)?;
-        let entry = &queue.waiting[at];
-        let theirs = speaker.is_some_and(|speaker| entry.asker.speaker.as_deref() == Some(speaker));
-        if !(theirs || owner) {
-            return Some(Err(entry.label.clone()));
-        }
-        let entry = queue.waiting.remove(at)?;
-        queue.changed = true;
-        Some(Ok((entry.request, entry.label)))
-    });
-    match found {
-        Some(Ok((request, label))) => {
-            eprintln!(
-                "pai-voice: request {request}: a waiting make was dropped by the person's line: never made"
-            );
-            json!({
-                "ok": true,
-                "cancelled": label,
-                "next": format!(
-                    "Say only, in the conversation's language, that you won't make {label} then. \
-                     Call nothing else for it."
-                )
-            })
-        }
-        Some(Err(label)) => {
-            eprintln!(
-                "pai-voice: a waiting make wasn't dropped: the line isn't its asker's or the owner's"
-            );
-            json!({
-                "ok": false,
-                "error": "not_theirs",
-                "next": format!(
-                    "Say in a few words, in the conversation's language, that only whoever asked \
-                     for {label} can drop it, so it still waits its turn. Call nothing else."
-                )
-            })
-        }
-        None => json!({
-            "ok": false,
-            "error": "not_waiting",
-            "next": "Say in a few words, in the conversation's language, that it isn't waiting \
-                     any more: it is being made now or already done. Call nothing else."
-        }),
-    }
 }
 
 /// A person's "forget everything about me", marked by the second route's

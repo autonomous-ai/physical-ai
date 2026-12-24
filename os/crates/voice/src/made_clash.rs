@@ -429,38 +429,9 @@ mod kept {
     }
 }
 
-/// How long after a clash ended (chosen, cancelled, let go) a reply that
-/// asks a clash's choice with no `make_skill` call is held and judged
-/// ([`lately_ended`]): the history still carries its question then, and
-/// the model may copy it (lamp-9adf, 18 Nov, #7554's ROW at 2e864a0:
-/// request 94, 56 s after a cancel, asked one for a skill never made).
-/// Past it, no reply waits for it (App Only's P2 on #7554: held on every
-/// later turn, each reply's first audio waited two sentences).
-pub const COPIED_WITHIN: Duration = Duration::from_secs(120);
-
 /// A clash ended at `now`: chosen, cancelled or let go.
 fn ended_at(now: Instant) {
     kept::ended(|ended| *ended = Some(now));
-}
-
-/// Whether a clash waits for the person's choice at `now`, read only: one
-/// past [`CLASH_WITHIN`] does not ([`awaited`] lets it go).
-pub fn waits(now: Instant) -> bool {
-    kept::waiting(|waiting| {
-        waiting
-            .as_ref()
-            .is_some_and(|waiting| now.saturating_duration_since(waiting.at) <= CLASH_WITHIN)
-    })
-}
-
-/// Whether no clash waits at `now` and one ended within [`COPIED_WITHIN`]
-/// before it: a reply asking a clash's choice then, with no `make_skill`
-/// call, copied it (`make_skill_agent::clash_claimed`).
-pub fn lately_ended(now: Instant) -> bool {
-    !waits(now)
-        && kept::ended(|ended| {
-            ended.is_some_and(|at| now.saturating_duration_since(at) <= COPIED_WITHIN)
-        })
 }
 
 /// Tests: a clash ended at `at`, or none.
@@ -619,35 +590,6 @@ fn dropped_first(dropped: &str) -> String {
     )
 }
 
-/// The note a later heard line `request` is told at `now` of the clash
-/// waiting: its id and its fixed question, and how to answer it
-/// ([`then_choose`]'s call). The second route's history keeps past
-/// exchanges' words, not their calls, so the `clash_id` told only in the
-/// make's own answer is gone by the person's next line (the
-/// Reviewer-lead's P1 on #6614: "keep both" found no clash_id and was told
-/// NO_REQUEST, and the made skill was dropped after [`CLASH_WITHIN`]), as
-/// `crate::skill_write_yes::waiting_note` tells a yes's id. None in the
-/// make's own request, none waiting, or past [`CLASH_WITHIN`]; the choice
-/// keeps every guard of [`chosen`].
-pub fn waiting_note(request: u64, now: Instant) -> Option<String> {
-    kept::waiting(|waiting| {
-        let waiting = waiting.as_ref().filter(|waiting| {
-            request > waiting.request && now.saturating_duration_since(waiting.at) <= CLASH_WITHIN
-        })?;
-        Some(format!(
-            "(For you to know, not to answer: the skill {} that the lamp just made is not on: it \
-             clashes with {}, and the lamp asked them: \"{}\" It waits for their choice, \
-             {CLASH_ID} \"{}\". If they choose, in any words, call make_skill with only that \
-             {CLASH_ID} and {CHOICE} \"replace\", \"keep\" or \"cancel\", never a request. If \
-             they say anything else, don't call it: nothing is put on.)",
-            made_skill::spoken_name(&waiting.name),
-            spoken_list(&waiting.others),
-            waiting.question,
-            waiting.id
-        ))
-    })
-}
-
 /// The made one of a clash cancelled or never chosen: dropped from the
 /// index with its package, so it is never told as made and off (Heron's
 /// P3 on #6614).
@@ -689,50 +631,6 @@ pub fn echo_held(request: u64) {
             && !waiting.echoes.contains(&request)
         {
             waiting.echoes.push(request);
-        }
-    });
-}
-
-/// The second route asks the model the person's line `line` of `request`
-/// (`name_only`: only the lamp's name, or no words). While a clash waits,
-/// its first later line that is more than the name is kept, in memory only
-/// and never journalled: the only line that may choose a replace
-/// ([`not_a_plain_replace`]). Later lines change nothing here; a keep or
-/// a cancel may still come.
-pub fn line_heard(request: u64, name_only: bool, line: &str) {
-    if name_only {
-        return;
-    }
-    kept::waiting(|waiting| {
-        if let Some(waiting) = waiting
-            .as_mut()
-            .filter(|waiting| request > waiting.request && waiting.answer_line.is_none())
-        {
-            waiting.answer_line = Some((request, line.to_owned()));
-        }
-    });
-}
-
-/// A round of `request` calls `calls`, before any runs
-/// (`skill_write_yes::round_called`): while a clash waits, one that calls
-/// anything but its answer (`make_skill` with a [`CLASH_ID`]) marks the
-/// request, so no replace is chosen in it: the line carried another ask.
-pub fn round_called<'a>(request: u64, calls: impl IntoIterator<Item = (&'a str, &'a Value)>) {
-    let other = calls
-        .into_iter()
-        .any(|(name, args)| name != made_skill::MAKE || !args[CLASH_ID].is_string());
-    if !other {
-        return;
-    }
-    kept::waiting(|waiting| {
-        let Some(waiting) = waiting.as_mut().filter(|waiting| request > waiting.request) else {
-            return;
-        };
-        if !waiting.other_calls.contains(&request) {
-            if waiting.other_calls.len() == SAID_KEPT {
-                waiting.other_calls.remove(0);
-            }
-            waiting.other_calls.push(request);
         }
     });
 }

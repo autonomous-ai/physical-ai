@@ -13,21 +13,10 @@
 //! goes on does any of it: with no search, a push changes nothing here.
 
 use serde_json::Value;
-use std::{
-    path::Path,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
-};
 
 /// What the next request the person asks is told beside its words, once,
 /// in the form of the lamp's other notes (`STOPPED_NOTE`).
 pub const NOTE: &str = "(For you to know, not to answer: the person stopped the search with a hand, pushing the lamp as it looked. The search is over: do not look again unless they ask you to in words, and say nothing about the push.)";
-
-/// What a look call held after a push is answered.
-pub const HELD: &str = "Not done: the person stopped the search with a hand. Do not look again unless they ask you to in words, and say nothing about the push.";
 
 /// Why a look is dropped after a push, in the journal and the trace.
 pub const WHY: &str = "the body was pushed";
@@ -230,53 +219,6 @@ fn new_push(hand: pai_msgs::Hand, age_ms: u64, taken: &mut Option<u64>) -> bool 
     }
     *taken = Some(hand.since_us);
     true
-}
-
-/// The second route's reader of `body/hand` on the bus at `root`, telling
-/// `pushed` of each push on its own thread; it stops when dropped.
-pub struct Reader {
-    stop: Arc<AtomicBool>,
-    thread: Option<std::thread::JoinHandle<()>>,
-}
-
-impl Drop for Reader {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
-
-/// [`Reader`]; `None` when the bus cannot be opened.
-pub fn read_from(pushed: Arc<Mutex<SearchPushed>>, root: &Path) -> Option<Reader> {
-    let mut hand = HandIn::on(pai_bus::Bus::new(root).ok()?);
-    let stop = Arc::new(AtomicBool::new(false));
-    let stopped = stop.clone();
-    let thread = std::thread::Builder::new()
-        .name("second-hand".into())
-        .spawn(move || {
-            while !stopped.load(Ordering::Acquire) {
-                std::thread::sleep(Duration::from_micros(LOOK_EVERY_US));
-                let now = pai_ipc::monotonic_us();
-                if hand.pushed(now)
-                    && pushed
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .hand(now)
-                {
-                    eprintln!(
-                        "pai-voice second: {WHY}: the search ended; no look for {} s unless the person asks again, and the next request is told",
-                        QUIET_US / 1_000_000
-                    );
-                }
-            }
-        })
-        .ok()?;
-    Some(Reader {
-        stop,
-        thread: Some(thread),
-    })
 }
 
 #[cfg(test)]

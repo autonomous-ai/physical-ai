@@ -21,7 +21,6 @@
 //!
 //! Off unless the service's environment says `on`; the product's unit
 //! says it (`deploy/product/pai-voice.service`, `PAI_AIR_FACTS=on`).
-use pai_msgs::Health;
 use std::time::Duration;
 
 /// Where the coordinator reads whether the air is told. `on` only.
@@ -43,19 +42,6 @@ pub fn on() -> bool {
 const STUFFY_FOR: Duration = Duration::from_secs(600);
 /// And not again for this long once said.
 const AGAIN_AFTER: Duration = Duration::from_secs(3 * 3600);
-/// A reading older than this says nothing of now.
-pub const FRESH_FOR: Duration = Duration::from_secs(30);
-
-/// A reading older than this is not the air now ([`AirTold::now_line`]):
-/// `air/state` comes every 5 s, and pai-cloud's `environment.status`
-/// judges it by the same 15 s.
-pub const NOW_FRESH_FOR: Duration = Duration::from_secs(15);
-/// V1's conversational bands (`room-comfort.md`): over, never at, the line.
-const STUFFY_OVER_PPM: u16 = 1_000;
-const DUSTY_OVER: f32 = 35.0;
-/// What `pai-air` says in `robot/health` on a lamp with no air sensor
-/// (`pai_air::watch::NOT_FITTED`, at `ok`), as pai-cloud reads it.
-const NOT_FITTED: &str = "not fitted";
 
 /// What the provider worker knows of the air, from `air/state`.
 #[derive(Debug, Default)]
@@ -63,11 +49,6 @@ pub struct AirTold {
     stuffy_since_us: Option<u64>,
     ppm: Option<u16>,
     told_at_us: Option<u64>,
-    /// The newest `air/state` and when it was taken (ms since 1970), for
-    /// [`Self::now_line`].
-    now: Option<(pai_msgs::AirState, u64)>,
-    /// `robot/health` says this lamp has no air sensor.
-    not_fitted: bool,
 }
 
 impl AirTold {
@@ -104,65 +85,6 @@ impl AirTold {
     pub fn told(&mut self, now_us: u64) {
         self.told_at_us = Some(now_us);
     }
-
-    /// The newest `air/state` with when it was taken, and the lamp's
-    /// health (#9608), as [`read_now`] reads them.
-    pub fn now_read(&mut self, (now, health): (Option<(pai_msgs::AirState, u64)>, Option<Health>)) {
-        self.now = now;
-        self.not_fitted = health.is_some_and(|health| {
-            health
-                .items
-                .iter()
-                .any(|item| item.name == "air" && item.message.starts_with(NOT_FITTED))
-        });
-    }
-
-    /// What the model is told of the air now, beside every request
-    /// (#9608), at `now_ms` by the wall clock.
-    pub fn now_line(&self, now_ms: u64) -> String {
-        let fresh = self
-            .now
-            .filter(|(_, at)| now_ms.saturating_sub(*at) <= NOW_FRESH_FOR.as_millis() as u64)
-            .map(|(air, _)| air);
-        let stuffy = fresh
-            .and_then(|air| air.co2_ppm)
-            .map(|ppm| ppm > STUFFY_OVER_PPM);
-        let dusty = fresh.and_then(|air| air.pm2_5).map(|pm| pm > DUSTY_OVER);
-        let air = match (stuffy, dusty) {
-            (Some(true), Some(true)) => "a bit stuffy and dusty",
-            (Some(true), _) => "a bit stuffy",
-            (_, Some(true)) => "a bit dusty",
-            (Some(false), Some(false)) => "fine: nothing stands out",
-            // Partial and nothing over the line: no finding to give.
-            _ if self.not_fitted => return NO_SENSOR_LINE.to_owned(),
-            _ => return CANT_FEEL_LINE.to_owned(),
-        };
-        format!(
-            "(For you to know, not to answer: the air at this desk is {air} now. If asked how the air is, say so in one short, casual sentence, with no numbers, units or sensor names.)"
-        )
-    }
-}
-
-/// [`AirTold::now_line`] with no fresh reading from a fitted sensor: V1's
-/// unavailable reply (`room-comfort.md`).
-const CANT_FEEL_LINE: &str = "(For you to know, not to answer: the lamp can't feel the air right now. If asked how the air is, say only that you're not sure and can't feel the air right now.)";
-/// [`AirTold::now_line`] on a lamp with no air sensor (the lead on #9608,
-/// 15:37): it says so rather than guess.
-const NO_SENSOR_LINE: &str = "(For you to know, not to answer: this lamp has no air sensor. If asked how the air is, say you have no air sensor, and never guess.)";
-
-/// The newest `air/state` the bus keeps, with when it was taken, and the
-/// lamp's health if fresh (#9608): one read of each kept value, which never
-/// waits for a publisher.
-pub fn read_now(bus: &pai_bus::Bus) -> (Option<(pai_msgs::AirState, u64)>, Option<Health>) {
-    let air = bus
-        .latest(pai_msgs::AirState::TOPIC)
-        .ok()
-        .flatten()
-        .and_then(|message| {
-            let at = message.header.at_unix_ms;
-            Some((message.parse::<pai_msgs::AirState>().ok()?, at))
-        });
-    (air, crate::health_told::read(bus))
 }
 
 /// What the model is told.

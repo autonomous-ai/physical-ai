@@ -14,22 +14,6 @@
 /// The tags the voice may be given, as the chat is told them.
 pub const LISTED: [&str; 4] = ["[laughs]", "[sighs]", "[whispers]", "[excited]"];
 
-/// Told after the character in spoken turns, with the switch on.
-pub const NOTE: &str = " Your voice can read a few tags: [laughs], [sighs], [whispers] and [excited]. Use one rarely, only where a person would make that sound, never more than one in a reply, and no other words in square brackets.";
-
-/// The ElevenLabs models that read the tags as how a line sounds: any
-/// other says them as words (`eleven_flash_v2_5`, the route's default).
-pub const READING_MODELS: [&str; 1] = ["eleven_v4_turbo"];
-
-/// Whether ElevenLabs speaks each piece of a reply with a model that reads
-/// tags: the voice's model (`tts_model`, or the provider's default) and,
-/// with the speech socket on, the socket's own model too, which says every
-/// piece of an answer whose socket opened.
-pub fn read_by(model: &str, socket_model: Option<&str>) -> bool {
-    READING_MODELS.contains(&model)
-        && socket_model.is_none_or(|socket| READING_MODELS.contains(&socket))
-}
-
 /// The longest unclosed `[...]` held for its `]` in the next piece; a longer
 /// one is no tag, and its `[` is dropped.
 pub(crate) const HELD_MOST: usize = 24;

@@ -18,10 +18,6 @@
 //! carries words cut short before it answers those instead. Asked at most
 //! once in [`AGAIN_AFTER`]. The second route only.
 
-/// The least time between two of its questions: a second knock that cuts
-/// the question itself, or the next minute's, leaves the lamp quiet, never
-/// asking again and again.
-pub const AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 /// Where the second route's worker reads the switch.
 pub const ENVIRONMENT: &str = "PAI_CUT_IN_WORDLESS_ASKS";
 /// What the lamp says when a cut-in ended its answer with no words: a

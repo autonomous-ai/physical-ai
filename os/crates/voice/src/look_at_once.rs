@@ -34,13 +34,6 @@ pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// Whether the route says the phrase at once: the switch `on`, with the
-/// look's force (`forced`, `PAI_LOOK_ASKED_FORCED`) and the look by call
-/// (`by_call`), without which nothing is forced to look.
-pub fn wanted(on: bool, forced: bool, by_call: bool) -> bool {
-    on && forced && by_call
-}
-
 /// The most of an answer's opening held while it may still be the lamp's
 /// words for a look, as the coordinator reads them (`record_look_intent`).
 const OPENING_MOST: usize = 64;

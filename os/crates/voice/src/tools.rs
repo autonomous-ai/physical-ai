@@ -30,6 +30,9 @@
 //! Every call is answered, whatever becomes of it: the service generates
 //! nothing more for a request until its calls are.
 
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
+
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
@@ -129,6 +132,16 @@ pub const ASK_DEADLINE: Duration = Duration::from_millis(1_500);
 /// [`ASK_DEADLINE`] and told to the model as memory not answering. A bound
 /// passed is let go at the next change.
 static RECALL_WAITS: std::sync::Mutex<Vec<(u64, Instant)>> = std::sync::Mutex::new(Vec::new());
+
+/// The recall of `request` waits until `until` ([`RECALL_WAITS`]); `None`:
+/// it waits no longer than [`ASK_DEADLINE`].
+pub(crate) fn recall_waits_until(request: u64, until: Option<Instant>) {
+    if let Ok(mut waits) = RECALL_WAITS.lock() {
+        let now = Instant::now();
+        waits.retain(|(asked, by)| *asked != request && *by > now);
+        waits.extend(until.map(|until| (request, until)));
+    }
+}
 
 /// The instant `request`'s turn waits for its memory until
 /// ([`recall_waits_until`]), if one is set and not yet passed: on the
@@ -1798,11 +1811,20 @@ pub fn answer_keeping_news(
 /// A local recording offer is private transport data, never model context.
 pub(crate) struct ToolAnswer {
     pub told: Value,
+    pub requested_audio: Option<pai_msgs::RequestedAudioOffer>,
+    /// The person asked the lamp to sleep, and the model was told the line
+    /// to say first ([`crate::sleep_asked`]): the route tells the
+    /// coordinator, which asks the sleep once that line has played.
+    pub sleep: bool,
 }
 
 impl ToolAnswer {
     pub(crate) fn plain(told: Value) -> Self {
-        Self { told }
+        Self {
+            told,
+            requested_audio: None,
+            sleep: false,
+        }
     }
 }
 
@@ -1887,6 +1909,7 @@ fn answer_inner(
         Route::Sleep => {
             let onboarding = crate::sleep_asked::during_onboarding(request);
             ToolAnswer {
+                sleep: !onboarding,
                 ..ToolAnswer::plain(crate::sleep_asked::told(onboarding))
             }
         }
@@ -3405,9 +3428,17 @@ fn ask_with_context(
     match told {
         // What the link would refuse to send is never offered to it: an
         // answer that is not sent leaves the service waiting on the call.
-        Some(told) => {
+        Some(mut told) => {
+            let requested_audio = take_requested_audio(&mut told, context);
             if sendable(&told) {
-                (ToolAnswer { told }, true)
+                (
+                    ToolAnswer {
+                        told,
+                        requested_audio,
+                        sleep: false,
+                    },
+                    true,
+                )
             } else {
                 (ToolAnswer::plain(unavailable()), false)
             }

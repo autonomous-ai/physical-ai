@@ -16,21 +16,11 @@ pub struct Files {
     pub look_full: bool,
     /// The conversation's thread (`--thread-file`).
     pub thread: Option<std::path::PathBuf>,
-    /// Whether a new session is told how things stand (`--session-fact`).
-    pub session_fact: bool,
-    /// Whether the session is told how busy the room is (`--room-facts`).
-    pub room_facts: bool,
     /// Whether a line said over the lamp's reply and left unanswered is
     /// kept out of the busy room's count (`--cut-ins-not-talk`).
     pub cut_ins_not_talk: bool,
     /// Where the room is kept across a restart (`--room-file`, #1465).
     pub room_file: Option<std::path::PathBuf>,
-    /// Whether a stuffy room is told beside what a person says
-    /// (`--air-facts`, `crate::air_told`).
-    pub air_facts: bool,
-    /// Whether an unwell part is told beside what a person says
-    /// (`--health-facts`, `crate::health_told`).
-    pub health_facts: bool,
     /// What the model may do other than speak (`--tools`, `--actions-dir`).
     pub tools: crate::tools::Settings,
     /// Whether the lamp's own rule for whom it answers is applied
@@ -84,10 +74,6 @@ pub struct Files {
     /// published, and let out in a busy room (`--addressed`,
     /// `crate::addressed`).
     pub addressed: bool,
-    /// Always false: the name signal (`--name-signal`, `PAI_NAME_SIGNAL`)
-    /// was removed as measured worse (attention.md). Kept only for the
-    /// second route's worker, which still reads it.
-    pub name_signal: bool,
     /// Whether the model is told beside what it hears that the lamp's
     /// name was heard (`--name-note`).
     pub name_note: bool,
@@ -109,10 +95,6 @@ pub struct Files {
     /// something shows it was said to the lamp (`--sounds-checked`,
     /// `crate::not_speech::CHECKED`). Only with `attention`.
     pub sounds_checked: bool,
-    /// Whether the model is told, while a request is heard, that its words
-    /// name one of the staff (`--staff-note`, `crate::staff_note`). Only
-    /// with the tasks part.
-    pub staff_note: bool,
     /// Whether a holding-only answer is reported for one continuation.
     pub holding_answer: bool,
     /// Whether, on both routes, a face turned to the lamp lets no line out
@@ -130,12 +112,12 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (look, flags) = crate::sight::take_look(flags)?;
     let (look_full, flags) = crate::sight::take_look_full(flags);
     let (thread, flags) = crate::thread::take_file(flags)?;
-    let (session_fact, flags) = crate::session_fact::take(flags);
-    let (room_facts, flags) = crate::room_told::take(flags);
+    let (_, flags) = crate::session_fact::take(flags);
+    let (_, flags) = crate::room_told::take(flags);
     let (cut_ins_not_talk, flags) = crate::room_told::take_cut_ins(flags);
     let (room_file, flags) = crate::room_told::take_file(flags)?;
-    let (air_facts, flags) = crate::air_told::take(flags);
-    let (health_facts, flags) = crate::health_told::take(flags);
+    let (_, flags) = crate::air_told::take(flags);
+    let (_, flags) = crate::health_told::take(flags);
     let (mut tools, flags) = crate::tools::take(flags)?;
     let (attention, flags) = crate::attention::take(flags);
     let (attention_busy, flags) = crate::attention::take_busy(flags);
@@ -174,12 +156,8 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         look,
         look_full,
         thread,
-        session_fact,
-        room_facts,
         cut_ins_not_talk,
         room_file,
-        air_facts,
-        health_facts,
         tools,
         attention,
         attention_busy,
@@ -190,7 +168,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         same_voice,
         same_voice_for_services,
         addressed,
-        name_signal: false,
         name_note,
         name_note_busy_face,
         name_note_heard_as,
@@ -198,7 +175,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         bus_root,
         first_output,
         sounds_checked,
-        staff_note,
         spoken_stop_ends,
         holding_answer,
         messages,

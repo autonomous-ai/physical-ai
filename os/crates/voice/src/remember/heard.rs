@@ -26,6 +26,9 @@
 //! and a heard line kept instead keeps the model's `replaces`: it is the
 //! line the offer was about. With no such offer, a yes alone keeps nothing
 //! ([`yes_alone`]).
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::ToolCall;
 use serde_json::{Value, json};
 use std::{sync::OnceLock, time::Instant};
@@ -475,6 +478,89 @@ fn yes_alone_told(done: Option<super::MemoryDone>, forget: bool) -> Value {
     }
 }
 
+/// What the model is told before round 1 of heard line `request`, with the
+/// switch on, when the line is only a yes, no offer of the lamp's waits,
+/// the lamp's answer before it asked nothing, and the scope's last memory
+/// write was done within the held window ([`super::done_last_in`]): that it
+/// is done already, by what was done, and what was done. On lamp-06c1 at
+/// build 10538 (6 Nov, S13 req 339) "Yes. Please forget it." after a done
+/// forget was answered with a `recall`, not a `forget`, so [`yes_alone`]
+/// never saw it, and the lamp asked again what to forget. The note is
+/// `None` for a line that only acknowledges or hesitates ([`affirms`]:
+/// "Okay.", "Um."), while the done write is still given: it backs that
+/// turn's "Pip is kept." all the same (Thirteen's P2 on #5701). `None`
+/// else.
+pub(crate) fn done_already(
+    request: u64,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+) -> Option<(Option<String>, super::MemoryDone)> {
+    #[cfg(test)]
+    if let Some(done) = DONE_ALREADY_FOR_TEST.with(std::cell::Cell::get) {
+        return Some((
+            Some(format!("{DONE_ALREADY_TOLD} {})", done_note(done))),
+            done,
+        ));
+    }
+    if !on() || released(lease).is_some() {
+        return None;
+    }
+    // Read before the thread is locked, as [`yes_alone`] does.
+    // A one-face line's yes, the scope its keep went to (#5607 on 06c1).
+    let done = super::done_for_yes_in(lease)?;
+    let thread = crate::thread::THREAD.lock().ok()?;
+    done_already_in(
+        &thread,
+        (request, writes_for(lease), Instant::now()),
+        Some(done),
+    )
+}
+
+/// [`done_already`] for heard line `request` on `thread`, in scope `whose`,
+/// at `now`, with `done` the scope's last memory write done.
+pub(super) fn done_already_in(
+    thread: &crate::thread::Thread,
+    (request, whose, now): (u64, Option<&str>, Instant),
+    done: Option<super::DoneWrite>,
+) -> Option<(Option<String>, super::MemoryDone)> {
+    let done = done_last_turn(thread, request, done)?;
+    // A lamp's answer that asked nothing offers nothing to keep
+    // ([`crate::thread::Thread::offered_line`] needs a question), so the
+    // yes is a yes alone ([`Held::YesAlone`]); after "Anything else?" or
+    // "Want me to keep that?" it answers that question instead.
+    let said = thread.heard_for(request, now);
+    let said = said.filter(|line| yes_to_done(line, done))?;
+    if thread.lamp_asked_by_its_end(request)
+        || thread
+            .offered_line(request, whose, now, offers_to_keep, only_a_yes)
+            .is_some()
+    {
+        return None;
+    }
+    // Only a real yes, or an ask to keep or forget, is told to confirm; a
+    // bare "Okay." still has the done write back its turn (Thirteen's P2
+    // on #5701: else "Great, Pip is kept." was held as a claim, and the
+    // lamp said it didn't keep what it had).
+    if !affirms(&said) {
+        return Some((None, done));
+    }
+    eprintln!("{DONE_ALREADY_TOLD_LINE}");
+    Some((
+        Some(format!("{DONE_ALREADY_TOLD} {})", done_note(done))),
+        done,
+    ))
+}
+
+/// The done write's own note for [`done_already`]: [`DONE_ALREADY_KEPT`],
+/// [`DONE_ALREADY_CHANGED`] or [`DONE_ALREADY_FORGOTTEN`].
+fn done_note(done: super::MemoryDone) -> &'static str {
+    use super::MemoryDone;
+    match done {
+        MemoryDone::Kept => DONE_ALREADY_KEPT,
+        MemoryDone::Changed => DONE_ALREADY_CHANGED,
+        MemoryDone::Forgotten => DONE_ALREADY_FORGOTTEN,
+    }
+}
+
 /// Whether the person's `line` is only a yes to `done`, the scope's last
 /// memory write done ([`done_already_in`]): [`only_a_yes`], or after a done
 /// forget "Yes. Please forget it." too (S13 req 339), only a yes once its
@@ -487,6 +573,94 @@ fn yes_to_done(line: &str, done: super::MemoryDone) -> bool {
                 let rest: Vec<String> = words(line).filter(|word| !asks_to_forget(word)).collect();
                 only_a_yes(&rest.join(" "))
             })
+}
+
+/// Whether a done forget backs what heard line's turn says, with
+/// [`DONE_YES_AGAIN_ENVIRONMENT`]: [`done_already`]'s answer was a forget,
+/// its note told. Then "Forgotten." on that yes's turn is true, and is no
+/// forget claimed with no call (lamp-06c1, 25 Nov, req 467: told it is done,
+/// it said so, and was asked again). A keep is never backed by it
+/// ([`done_backs_a_keep`]).
+pub(crate) fn done_backs_a_forget(done: Option<&(Option<String>, super::MemoryDone)>) -> bool {
+    done_yes_again_on()
+        && done.is_some_and(|(note, done)| note.is_some() && *done == super::MemoryDone::Forgotten)
+}
+
+/// What heard line `request`, only a yes, answers: the line the lamp's
+/// offer before it was about ([`crate::thread::Thread::offered_line`]),
+/// else the person's line of the exchange just before it, when that says
+/// more than yes, its lead-in ([`LEAD_INS`]: "Keep in mind …") left out. A
+/// said-back keep after a found `recall` must name what this line holds
+/// (`remember::said_kept_found`, Thirteen's P2 and P3 on #5701).
+pub(crate) fn yes_answers(
+    request: u64,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+) -> Option<String> {
+    let thread = crate::thread::THREAD.lock().ok()?;
+    thread
+        .offered_line(
+            request,
+            writes_for(lease),
+            Instant::now(),
+            offers_to_keep,
+            only_a_yes,
+        )
+        .or_else(|| {
+            thread
+                .said_last_but(request, &[])
+                .map(|(person, _)| person)
+                .filter(|person| !only_a_yes(person))
+        })
+        .map(|line| yes_line(&line).to_owned())
+}
+
+/// [`yes_answers`]'s line without its lead-in ([`without_lead_in`]),
+/// unless a negation comes before the lead-in ([`super::negates`]): "I
+/// never said remember that my bike is red." stays whole, so its "never"
+/// is kept (Thirteen's P3 at aed324db5d on #5701).
+fn yes_line(line: &str) -> &str {
+    let rest = without_lead_in(line);
+    let before = &line[..line.len() - rest.len()];
+    if super::negates(before) { line } else { rest }
+}
+
+/// Whether [`done_already`]'s answer backs this turn's keep claim
+/// (`second_provider`'s `kept_now`): a done keep or change does, with its
+/// note or without ("Okay." after a done keep, Thirteen's P2 on #5701); a
+/// done forget does not.
+pub(crate) fn done_backs_a_keep(done: Option<&(Option<String>, super::MemoryDone)>) -> bool {
+    done.is_some_and(|(_, done)| *done != super::MemoryDone::Forgotten)
+}
+
+/// The words of a line that is only a yes that make it a real yes, or an
+/// ask to keep or forget, without accents ([`affirms`]): "Yes.", "Yeah.",
+/// "Please.", "Keep that.", "Go ahead.", "Vâng.", "Có.", "Ừ.".
+const AFFIRMS: &[&str] = &[
+    "yes",
+    "yeah",
+    "yep",
+    "yup",
+    "please",
+    "keep",
+    "go",
+    "do",
+    "absolutely",
+    "definitely",
+    "vang",
+    "co",
+    "da",
+    "u",
+    "giup",
+];
+
+/// Whether `line` says a real yes, or asks to keep or forget ([`AFFIRMS`]),
+/// for [`done_already_in`]: the first builder's P3 on #5607, after a done
+/// keep "Okay.", "Okay, thanks.", "Um.", "Right." and "Sure." only
+/// acknowledge or hesitate, and a person would not answer them that it is
+/// kept. [`only_a_yes`] stays as it is for [`yes_alone`], where the model
+/// has already called.
+fn affirms(line: &str) -> bool {
+    words(line).any(|word| AFFIRMS.contains(&bare(&word).as_str()) || asks_to_forget(&word))
 }
 
 /// What of `done`, the scope's last memory write done and the request it

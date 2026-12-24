@@ -38,6 +38,9 @@
 //!
 //! A call may wait [`DEADLINE`], longer than the executive's: a mail box or a
 //! web service takes seconds to answer.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use crate::service_records::Status;
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};

@@ -25,8 +25,6 @@
 pub const ENVIRONMENT: &str = "PAI_SESSION_FACT";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--session-fact";
-/// What is told.
-pub const FACT: &str = "(For you to know, not to answer: you have been at your desk for a while, and nobody is talking to you at the moment.)";
 
 /// The provider worker's argument for the switch in the environment.
 pub fn arguments_from_environment() -> Vec<String> {

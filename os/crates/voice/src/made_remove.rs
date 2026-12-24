@@ -208,25 +208,6 @@ mod kept {
     }
 }
 
-/// The second route asks the model the person's line `line` of `request`
-/// (more than the lamp's name): kept, in memory only and never journalled,
-/// until the next, so a remove on the line right after one that found
-/// nothing is asked only when that line names the skill found
-/// ([`after_none_found`]). A second line after that remove ends it.
-pub fn line_heard(request: u64, line: &str) {
-    kept::line(|kept| *kept = Some((request, line.to_owned())));
-    kept::none_found(|none| {
-        let Some(found) = none.as_mut().filter(|found| request > found.request) else {
-            return;
-        };
-        match found.next_line {
-            None => found.next_line = Some(request),
-            Some(next) if request > next => *none = None,
-            Some(_) => {}
-        }
-    });
-}
-
 /// Whether the person's own line of `request` ([`line_heard`]) names the
 /// skill `name`, by spelling, as a remove's name is found ([`apart`],
 /// [`near`]): "remove btc price then" does, "Yes, remove it." doesn't.

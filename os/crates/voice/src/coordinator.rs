@@ -2638,7 +2638,7 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     // Which route is the voice: refused here, before anything starts (the
     // signal handler, the hand controls, the session folder, any worker),
     // when `PAI_VOICE_ROUTE` is wrong or `second` lacks its configuration,
-    // and so is a wrong `PAI_SECOND_*` switch. Each run reads them again as
+    // and so is a voice with no mind configured (`PAI_SECOND_AGENT_URL`). Each run reads them again as
     // it starts its workers (`spawn_rig`), after the session folder: this
     // early refusal is held by `run_serve_refuses_a_wrong_route_before_anything_starts`.
     // An update round brings this binary and the second route's unit but
@@ -2662,7 +2662,7 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     }
     second::route_from_environment(true)?;
     eprintln!("{}", second::SECOND_ONLY_LINE);
-    second::route_flags_from_environment()?;
+    second::mind_from_environment()?;
     let termination = Termination::install()?;
     // The lamp's yeses on `consent/state` for every reader of one, for as
     // long as the service runs (`consent_out`): the voice is the consent
@@ -4491,7 +4491,7 @@ fn spawn_rig(
         ProviderSource::Service(_) => second::workers(
             &arguments,
             &second::route_from_environment(lifetime.continuous())?,
-            second::route_flags_from_environment()?,
+            crate::second_provider::worker::RouteFlags::of_the_service(),
         )?,
         ProviderSource::Fixture { .. } => second::Workers {
             role: "provider",
@@ -6049,11 +6049,8 @@ fn conversation_with_gate_inner(
     // The answer whose words are arriving, and whether any of them has been
     // a word yet.
     let mut answer_words: Option<(u64, bool)> = None;
-    // The chat setting belongs only to the second worker, never a cached
-    // fixture's.
-    let agent_chat = second::route_flags_from_environment()?.chat
-        == Some(crate::second_provider::worker::ChatRoute::Agent);
-    let agent_route = |role: &str| agent_chat && role == "second";
+    // The mind answers on the second worker, never on a cached fixture's.
+    let agent_route = |role: &str| role == "second";
     let mut early_agent_turn = None;
     // The turn whose first answer audio is recorded (`answer_first_audio`),
     // and on the second route the turn whose words have begun: its answer's

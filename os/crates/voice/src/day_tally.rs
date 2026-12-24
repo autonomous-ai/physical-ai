@@ -225,20 +225,6 @@ impl Pending {
             self.recent.push_back((request, ms));
         }
     }
-
-    /// `request`'s turn was declined: counted, with the sound of its own
-    /// lines if they are still remembered.
-    fn declined(&mut self, request: u64) {
-        self.counts.declined = self.counts.declined.saturating_add(1);
-        let mut ms = 0u64;
-        self.recent.retain(|(of, line_ms)| {
-            if *of == request {
-                ms = ms.saturating_add(*line_ms);
-            }
-            *of != request
-        });
-        self.counts.heard_declined_ms = self.counts.heard_declined_ms.saturating_add(ms);
-    }
 }
 
 static PENDING: OnceLock<Mutex<Pending>> = OnceLock::new();
@@ -346,15 +332,6 @@ fn one_answer(model: &str, usage: Option<&Value>) -> Day {
     let mut day = Day::default();
     day.models.insert(name_of(model), one);
     day
-}
-
-/// `request`'s turn was declined by the model as not said to the lamp:
-/// counted, with the sound of its lines. Nothing unless counting has begun.
-pub fn declined(request: u64) {
-    let mut pending = pending();
-    if pending.directory.is_some() {
-        pending.declined(request);
-    }
 }
 
 /// A line has ended with its words asked for: `samples` of 16 kHz sound

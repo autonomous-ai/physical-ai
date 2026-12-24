@@ -36,6 +36,9 @@
 //!   was done are unchanged.
 //!
 //! No role name is ever logged.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::Tool;
 use serde_json::{Value, json};
 #[cfg(not(test))]

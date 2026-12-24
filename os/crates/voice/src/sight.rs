@@ -361,26 +361,6 @@ pub fn take_look(flags: &[String]) -> io::Result<(Option<PathBuf>, &[String])> {
     }
 }
 
-/// A look's picture at `path` and its age: a file written in the last
-/// `within`, of at most `most` bytes ([`read_jpeg`]). A full look's still
-/// may be one asked at a side of its own, up to
-/// `pai_gemini::MAX_LOOK_IMAGE_BYTES` (#941).
-pub fn fresh_up_to(
-    path: &Path,
-    now: SystemTime,
-    within: Duration,
-    most: usize,
-) -> Result<(Vec<u8>, Duration), &'static str> {
-    let (jpeg, modified) = read_jpeg(path, most)?;
-    let age = modified
-        .and_then(|at| now.duration_since(at).ok())
-        .unwrap_or_default();
-    if age > within {
-        return Err("the eyes' picture is old");
-    }
-    Ok((jpeg, age))
-}
-
 /// The eyes' file read as one regular JPEG file of at most `most` bytes, and
 /// when it was written. The folder is another user's, so it is opened once,
 /// never following a link and never waiting on a FIFO

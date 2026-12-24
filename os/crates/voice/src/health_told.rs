@@ -34,9 +34,6 @@ pub const FLAG: &str = "--health-facts";
 const ERROR_FOR: Duration = Duration::from_secs(30);
 /// A part quiet for this long counts (the skill's `quiet_ms` trigger).
 const QUIET_FOR: Duration = Duration::from_secs(300);
-/// A health older than this says nothing of now (`Health::declaration`'s
-/// `lasting`).
-pub const FRESH_FOR: Duration = Duration::from_secs(15);
 /// At most this many parts are named, so the line stays short.
 const MOST_NAMED: usize = 4;
 /// The self-test's item, whose message names the parts it found failed.
@@ -156,60 +153,6 @@ fn failed_in(message: &str) -> Vec<String> {
         }
     }
     names
-}
-
-/// The lamp's health as the bus keeps it, if it is fresh: one read of the
-/// kept value, which never waits for a publisher. An old value, none, or
-/// one that can't be read is `None`.
-pub fn read(bus: &pai_bus::Bus) -> Option<Health> {
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64);
-    read_at(bus, now_ms)
-}
-
-/// [`read`] at `now_ms` by the wall clock.
-fn read_at(bus: &pai_bus::Bus, now_ms: u64) -> Option<Health> {
-    bus.latest(Health::TOPIC)
-        .ok()
-        .flatten()
-        .filter(|message| {
-            !message.expired
-                && now_ms.saturating_sub(message.header.at_unix_ms) < FRESH_FOR.as_millis() as u64
-        })
-        .and_then(|message| message.parse::<Health>().ok())
-}
-
-/// How often [`watch`] reads the bus.
-pub const READ_EVERY: Duration = Duration::from_secs(5);
-
-/// For the second route, whose turns each start with nothing (#1681):
-/// what is known of the lamp's health, kept up by a thread of its own that
-/// reads the bus every `every`. A turn takes the line from it
-/// ([`HealthTold::now`]) and never reads the bus itself. If the thread
-/// can't be started, nothing is ever told.
-pub fn watch(bus: pai_bus::Bus, every: Duration) -> std::sync::Arc<std::sync::Mutex<HealthTold>> {
-    let told = std::sync::Arc::new(std::sync::Mutex::new(HealthTold::default()));
-    let kept = std::sync::Arc::downgrade(&told);
-    let started = std::time::Instant::now();
-    let _ = std::thread::Builder::new()
-        .name("health-told".into())
-        .spawn(move || {
-            loop {
-                let health = read(&bus);
-                let now_us = started.elapsed().as_micros() as u64;
-                // Gone with the worker that kept it.
-                let Some(kept) = kept.upgrade() else {
-                    return;
-                };
-                if let Ok(mut told) = kept.lock() {
-                    told.seen(health.as_ref(), now_us);
-                }
-                drop(kept);
-                std::thread::sleep(every);
-            }
-        });
-    told
 }
 
 /// The provider worker's argument for the switch in the environment.

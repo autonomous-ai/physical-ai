@@ -84,13 +84,11 @@ pub(super) async fn answer(
         answered: &AtomicBool::new(false),
         words_out: &AtomicUsize::new(0),
         first_reply_ms: &Mutex::new(None),
-        carrying: None,
     };
     let monitor = shared.exchanges.is_some() && pai_ipc::monitor::on();
     let tools = Mutex::new(TurnTools {
         words: monitor,
         sent: monitor.then(|| pai_msgs::ExchangeWords::of(&said)),
-        remember_offered: Some(false),
         ..TurnTools::default()
     });
     let (tx, rx) = mpsc::channel(SENTENCES_AHEAD);

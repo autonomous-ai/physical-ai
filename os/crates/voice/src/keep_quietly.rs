@@ -121,15 +121,6 @@ pub(crate) fn set_one_face_for_test(on: bool) {
     ONE_FACE_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// Told beside the person's words, in a known person's own scope, when the
-/// switch is on.
-pub const QUIET_NOTE: &str = "When the person you know at the lamp plainly tells you something lasting about their own life (a plan or a date, where they keep something), keep it quietly: call remember for it beside your answer, in their own words, without asking first, and do not say you kept it. Never keep health, money, or other people's private matters unless they clearly ask you to remember them. Never offer to keep something and never ask whether you should; if one word of it is really unclear, ask about that word once, and never again about the same thing.";
-
-/// [`QUIET_NOTE`] when an unsure line is not kept
-/// (`remember::doubted::UNSURE_ENVIRONMENT`, #7739): a word really unclear
-/// keeps nothing and is never asked about.
-pub const QUIET_NOTE_UNSURE: &str = "When the person you know at the lamp plainly tells you something lasting about their own life (a plan or a date, where they keep something), keep it quietly: call remember for it beside your answer, in their own words, without asking first, and do not say you kept it. Never keep health, money, or other people's private matters unless they clearly ask you to remember them. Never offer to keep something and never ask whether you should; if one word of it is really unclear, keep nothing of it and ask nothing about it.";
-
 /// Said when every sentence of a reply was an offer left out and nothing
 /// of it is left to say: never silence (Thirteen's P2 on #5053).
 pub const GOT_IT: &str = "Got it.";
@@ -215,42 +206,6 @@ pub fn seen_saying(request: u64, person: &str) -> bool {
             .iter()
             .any(|(of, whose)| *of == request && whose == person)
     })
-}
-
-/// [`own_for`], only for a line its person was seen saying
-/// ([`seen_saying`]): `None` keeps request `request` ask-first.
-pub fn own_seen(lease: Option<&crate::memory_scope::ScopeLease>, request: u64) -> Option<&str> {
-    own_seen_in(
-        lease.and_then(crate::memory_scope::ScopeLease::scope),
-        request,
-    )
-}
-
-/// [`own_seen`] for a scope: [`own`], only for a line its person was seen
-/// saying ([`seen_saying`]).
-pub fn own_seen_in(
-    scope: Option<&crate::memory_scope::ScopeSnapshot>,
-    request: u64,
-) -> Option<&str> {
-    own(scope).filter(|person| seen_saying(request, person))
-}
-
-/// [`QUIET_NOTE`] for request `request`'s spoken turn in `lease`, with the
-/// switch on, the scope a known person's own and the line seen said by them
-/// ([`own_seen`]); `None` otherwise.
-pub fn note_for(lease: Option<&crate::memory_scope::ScopeLease>, request: u64) -> Option<String> {
-    (on() && own_seen(lease, request).is_some())
-        .then(|| quiet_note(crate::remember::doubted::unsure_not_kept_on()).to_owned())
-}
-
-/// [`QUIET_NOTE`], or with an unsure line not kept
-/// (`remember::doubted::UNSURE_ENVIRONMENT`, #7739) [`QUIET_NOTE_UNSURE`].
-pub fn quiet_note(unsure_not_kept: bool) -> &'static str {
-    if unsure_not_kept {
-        QUIET_NOTE_UNSURE
-    } else {
-        QUIET_NOTE
-    }
 }
 
 /// What the model is told for a quiet keep whose sentence had words the
@@ -957,18 +912,6 @@ impl Quiet {
             small_talk: small_talk(line),
             ..Self::default()
         }
-    }
-
-    /// The limit for `person`'s own scope: an offer said is counted for them.
-    pub fn for_person(mut self, person: &str) -> Self {
-        self.person = Some(person.to_owned());
-        self
-    }
-
-    /// A keep of this answer is held for the person's yes (#4508): the
-    /// offer it asks for is said.
-    pub fn held_keep(&mut self) {
-        self.held = true;
     }
 
     /// Whether `sentence` is said: all but an offer to keep left out
