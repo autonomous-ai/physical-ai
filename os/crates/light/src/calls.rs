@@ -14,7 +14,6 @@ use pai_bus::{
 };
 use pai_ipc::settled::Outcome;
 use pai_msgs::{Actor, Light, RobotOutcome, Went, is_code, is_id};
-use serde_json::Value;
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
