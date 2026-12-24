@@ -25,18 +25,8 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `body/joint_states` | – | `pai-body` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
-| `controls/gesture` | – | `pai-controls` |
-| `controls/touch` | – | `pai-controls` |
-| `controls/touch_state` | – | `pai-controls` |
-| `ears/sudden` | – | `pai-ears` |
 | `expression/rest_request` | – | `pai-skills` |
-| `hearing/turn` | kept | `pai-voice` |
-| `humans/faces/tracked` | – | `pai-eyes` |
-| `light/command` | kept | `pai-actions`, `pai-cloud`, `pai-voice` |
 | `mood/state` | kept | `pai-thought` |
-| `name/heard` | – | `pai-name` |
-| `schedule/due` | – | `pai-schedule` |
-| `voice/mute` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/progress` | kept | `pai-voice` |

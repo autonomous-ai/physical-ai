@@ -3,8 +3,8 @@ use crate::catalogue::{add, blend, clamp, ease};
 use crate::{Catalogue, Error, LEASE_US, Trigger};
 use pai_msgs::{
     BodyOffsets, ClockStamp, ControlGesture, ExpressionBody, ExpressionFace, ExpressionGaze,
-    ExpressionLease, ExpressionLight, ExpressionState, Faces, JointState, Light, NameHeard,
-    PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, SuddenSound, TouchEvent,
+    ExpressionLease, ExpressionLight, ExpressionState, Faces, HandHeld, JointState, Light,
+    NameHeard, PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, SuddenSound, TouchEvent,
     TouchState, Voice, VoiceEvent, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
     VoiceTiming, WorldView,
 };
@@ -59,8 +59,9 @@ pub enum Input {
         value: RoomState,
     },
     /// Brain v3's one picture (`world/state`, `docs/brain-v3.md`'s
-    /// `pai-expression` row): kept beside the senses this part still reads
-    /// itself, until each sense it reads comes from here.
+    /// `pai-expression` row), where every sense comes from (`world_in.rs`):
+    /// the inputs below named by a sense's topic are out of it, or out of a
+    /// recording of that topic.
     World {
         stamp: ClockStamp,
         value: Box<WorldView>,
@@ -101,6 +102,12 @@ pub enum Input {
         stamp: ClockStamp,
         value: TouchState,
     },
+    /// The hands on the lamp now, as its one picture has them
+    /// (`WorldSignals::held`).
+    Held {
+        stamp: ClockStamp,
+        value: Vec<HandHeld>,
+    },
     /// The voice's mute and why (`voice/mute`, #711): while it says the lamp
     /// was put to sleep, it sleeps, and it wakes when the voice opens again.
     /// Only with `serve --head-touch`.
@@ -138,6 +145,7 @@ impl Input {
             | Self::Due { stamp, .. }
             | Self::HeadTouch { stamp, .. }
             | Self::HeadHand { stamp, .. }
+            | Self::Held { stamp, .. }
             | Self::VoiceMute { stamp, .. }
             | Self::Turn { stamp, .. } => stamp,
         }
@@ -155,7 +163,7 @@ impl Input {
             Self::Joints { .. } => JointState::TOPIC,
             Self::Faces { .. } => Faces::TOPIC,
             Self::Room { .. } => RoomState::TOPIC,
-            Self::World { .. } => WorldView::TOPIC,
+            Self::World { .. } | Self::Held { .. } => WorldView::TOPIC,
             Self::Light { .. } => Light::TOPICS[0],
             Self::Name { .. } => NameHeard::TOPIC,
             Self::Sudden { .. } => SuddenSound::TOPIC,
@@ -186,7 +194,7 @@ impl Input {
             Self::Touch { .. } => 15,
             Self::Due { .. } => 16,
             Self::HeadTouch { .. } => 18,
-            Self::HeadHand { .. } => 19,
+            Self::HeadHand { .. } | Self::Held { .. } => 19,
             Self::VoiceMute { .. } => 20,
             Self::Turn { .. } => 21,
             Self::World { .. } => 22,
@@ -254,7 +262,7 @@ impl Input {
             Self::HeadHand { value, .. } => value.check()?,
             Self::VoiceMute { value, .. } => value.check()?,
             Self::Due { value, .. } => value.check()?,
-            Self::VoiceState { .. } | Self::Room { .. } => {}
+            Self::VoiceState { .. } | Self::Room { .. } | Self::Held { .. } => {}
         }
         Ok(())
     }
@@ -847,7 +855,7 @@ impl Engine {
         }
     }
 
-    /// Whether the one sleep rule says the lamp sleeps (`mood/state`'s
+    /// Whether the one sleep rule says the lamp sleeps (`world/state`'s
     /// `asleep`), or `None` with none: the head sleeps and wakes by it.
     pub fn set_rule_asleep(&mut self, asleep: Option<bool>) {
         if let Some(life) = &mut self.life {
@@ -855,7 +863,7 @@ impl Engine {
         }
     }
 
-    /// What the stream says the lamp feels (`mood/state`): shown in the head while it holds (`feeling.rs`).
+    /// What the stream says the lamp feels (`world/state`): shown in the head while it holds (`feeling.rs`).
     pub fn set_felt(&mut self, felt: Option<pai_msgs::Felt>) {
         self.feeling.set(felt);
     }
@@ -1065,7 +1073,13 @@ impl Engine {
                 self.faces = Some((stamp, value));
             }
             Input::Room { stamp, value } => self.room = Some((stamp.at_us, value.state)),
-            Input::World { stamp, value } => self.world = Some((stamp.at_us, *value)),
+            Input::World { stamp, value } => {
+                let due = value.signals.as_ref().and_then(|now| now.due.as_ref());
+                if let (Some(life), Some(due)) = (&mut self.life, due) {
+                    life.due_notice(due);
+                }
+                self.world = Some((stamp.at_us, *value));
+            }
             Input::Light { value, .. } => self.light = Some(value),
             // A name may wake the alive layer; its optional speech check uses
             // accepted Activity, never transcript text or plain Listening.
@@ -1092,6 +1106,11 @@ impl Engine {
             Input::HeadHand { stamp, value } => {
                 if let Some(life) = &mut self.life {
                     life.head_hand(stamp.at_us, &value);
+                }
+            }
+            Input::Held { stamp, value } => {
+                if let Some(life) = &mut self.life {
+                    life.held(stamp.at_us, &value);
                 }
             }
             Input::VoiceMute { stamp, value } => {

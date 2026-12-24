@@ -69,7 +69,7 @@ fn ask_id(clock_id: &str, now_us: u64) -> String {
 /// The light the ring rests in while nobody has set one: on, warm, at its
 /// lowest (`ring_loop::ring_face::Lit::first`, `ring_light::first`, and the
 /// virtual lamp's `ring::rest`). A lamp nobody has touched since it started,
-/// and the virtual lamp, which never says `light/command`, lift from it.
+/// and the virtual lamp, where nobody has set a light, lift from it.
 fn at_first() -> Light {
     Light {
         on: true,

@@ -32,6 +32,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `body/gesture` | – | `pai-body` |
 | `body/hand` | – | `pai-body` |
 | `body/motors` | – | `pai-body` |
+| `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | `pai-call` |
 | `consent/state` | – | `pai-voice` |

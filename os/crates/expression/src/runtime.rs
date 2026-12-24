@@ -2,10 +2,8 @@
 use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionState, Faces, JointState,
-    Level, Light, NameHeard, PersonActivity, ScheduleDue, SuddenSound, TouchEvent, TouchState,
-    VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState,
-    WorldView,
+    ClockStamp, Diagnostic, ExpressionBody, ExpressionState, HearingTurn, JointState, Level,
+    VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState, WorldView,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -21,33 +19,17 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-/// Every input has a separate bounded drain so noisy text cannot starve a stop.
-pub const INPUTS: [(&str, &str); 14] = [
+/// The actors' own reports, each with a separate bounded drain so noisy text
+/// cannot starve a stop, and the lamp's one picture for all the rest: no sense
+/// is read here (`docs/brain-v3.md`).
+pub const INPUTS: [(&str, &str); 7] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
     (VoicePlayout::TOPIC, VoicePlayout::TYPE),
     (VoiceSound::TOPIC, VoiceSound::TYPE),
     (JointState::TOPIC, JointState::TYPE),
-    (Faces::TOPIC, Faces::TYPE),
     (VoiceState::TOPIC, VoiceState::TYPE),
-    (Light::TOPICS[0], Light::TYPE),
-    (NameHeard::TOPIC, NameHeard::TYPE),
-    (SuddenSound::TOPIC, SuddenSound::TYPE),
-    (ControlGesture::TOPIC, ControlGesture::TYPE),
-    (ScheduleDue::TOPIC, ScheduleDue::TYPE),
-    // Brain v3: the person's turn (`Engine::activity_of_turn`), the contract's
-    // name only: pai-world's bridge says it from `voice/activity` until the
-    // voice says it itself, so `voice/activity` is no longer read here.
-    (pai_msgs::HearingTurn::TOPIC, pai_msgs::HearingTurn::TYPE),
-    // Brain v3: the one picture, from `pai-world` (`docs/brain-v3.md`).
     (WorldView::TOPIC, WorldView::TYPE),
-];
-/// The head's topics (#711), and the voice's mute that says when the head
-/// put it to sleep, read only with `serve --head-touch`.
-pub const HEAD_INPUTS: [(&str, &str); 3] = [
-    (TouchEvent::TOPIC, TouchEvent::TYPE),
-    (TouchState::TOPIC, TouchState::TYPE),
-    (VoiceMute::TOPIC, VoiceMute::TYPE),
 ];
 
 /// Whether the last `voice/privacy` said is the privacy switch closed. It
@@ -264,7 +246,6 @@ pub fn input_from_message(
     let topic = message.header.topic.as_str();
     let expected = INPUTS
         .iter()
-        .chain(&HEAD_INPUTS)
         .find(|(name, _)| *name == topic)
         .ok_or_else(|| invalid(format!("unsupported expression input {topic}")))?
         .1;
@@ -276,22 +257,15 @@ pub fn input_from_message(
     if message.expired || message.header.expired_at(now_unix_ms) {
         return Err(invalid(format!("expired {topic}")));
     }
-    let persistent_setting = topic == "light/command";
-    if !persistent_setting && message.header.at_unix_ms > now_unix_ms.saturating_add(50) {
+    if message.header.at_unix_ms > now_unix_ms.saturating_add(50) {
         return Err(invalid(format!("future wall timestamp on {topic}")));
     }
     let age_ms = now_unix_ms.saturating_sub(message.header.at_unix_ms);
     let limit_ms = match topic {
         JointState::TOPIC => 500,
-        Faces::TOPIC => 2_000,
-        // Said every second and kept three (#711).
-        VoiceMute::TOPIC => 3_000,
-        // Said every 100 ms while a line is open; over after five periods.
-        pai_msgs::HearingTurn::TOPIC => pai_msgs::HearingTurn::LASTS.as_millis() as u64,
-        "light/command" => 10_000,
         _ => 2_000,
     };
-    if !persistent_setting && age_ms > limit_ms {
+    if age_ms > limit_ms {
         return Err(invalid(format!("stale {topic}: {age_ms} ms")));
     }
     // What it holds and who is here are the world's own to say.
@@ -300,26 +274,15 @@ pub fn input_from_message(
     }
     let stamp = ClockStamp {
         clock_id: clock.to_owned(),
-        // A persistent setting was loaded now; it is not an observation
-        // whose original age establishes authority over a live action.
-        at_us: if persistent_setting {
-            now_us
-        } else {
-            now_us.saturating_sub(age_ms.saturating_mul(1_000))
-        },
+        at_us: now_us.saturating_sub(age_ms.saturating_mul(1_000)),
         sequence,
     };
     Ok(match topic {
         VoiceTiming::TOPIC => Input::Voice(message.parse()?),
         VoiceProgress::TOPIC => Input::Progress(message.parse()?),
-        PersonActivity::TOPIC => Input::Activity(message.parse()?),
         VoicePlayout::TOPIC => Input::Playout(message.parse()?),
         VoiceSound::TOPIC => Input::Sound(message.parse()?),
         JointState::TOPIC => Input::Joints {
-            stamp,
-            value: message.parse()?,
-        },
-        Faces::TOPIC => Input::Faces {
             stamp,
             value: message.parse()?,
         },
@@ -331,43 +294,7 @@ pub fn input_from_message(
             stamp,
             value: Box::new(message.parse()?),
         },
-        "light/command" => Input::Light {
-            stamp,
-            value: message.parse()?,
-        },
-        NameHeard::TOPIC => Input::Name {
-            stamp,
-            value: message.parse()?,
-        },
-        SuddenSound::TOPIC => Input::Sudden {
-            stamp,
-            value: message.parse()?,
-        },
-        ControlGesture::TOPIC => Input::Touch {
-            stamp,
-            value: message.parse()?,
-        },
-        ScheduleDue::TOPIC => Input::Due {
-            stamp,
-            value: message.parse()?,
-        },
-        TouchEvent::TOPIC => Input::HeadTouch {
-            stamp,
-            value: message.parse()?,
-        },
-        TouchState::TOPIC => Input::HeadHand {
-            stamp,
-            value: message.parse()?,
-        },
-        VoiceMute::TOPIC => Input::VoiceMute {
-            stamp,
-            value: message.parse()?,
-        },
-        pai_msgs::HearingTurn::TOPIC => Input::Turn {
-            stamp,
-            value: message.parse()?,
-        },
-        _ => unreachable!("INPUTS, HEAD_INPUTS and this match list the same topics"),
+        _ => unreachable!("INPUTS and this match list the same topics"),
     })
 }
 
@@ -386,23 +313,14 @@ pub fn mood_in(message: Option<&pai_bus::Message>, now_us: u64) -> (Option<f64>,
     )
 }
 
-/// What `mood/state` says the lamp feels at `now_us`, for the head
-/// (`feeling.rs`), good for as long as a state is: none asleep, or with no
-/// fresh state ([`pai_msgs::MoodState::fresh_in`]).
-pub fn felt_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<pai_msgs::Felt> {
-    let mood = pai_msgs::MoodState::fresh_in(message?, now_us)?;
-    let felt = mood.felt.filter(|_| !mood.asleep)?;
+/// What the lamp feels at `now_us` by its one picture, for the head
+/// (`feeling.rs`), good for as long as a state is: none asleep.
+pub fn felt_in(signals: &pai_msgs::WorldSignals, now_us: u64) -> Option<pai_msgs::Felt> {
+    let felt = signals.felt.filter(|_| signals.asleep != Some(true))?;
     Some(pai_msgs::Felt {
         kind: felt.kind,
         until_us: now_us.saturating_add(pai_msgs::MOOD_STATE_TTL_US),
     })
-}
-
-/// Whether the one sleep rule says the lamp sleeps at `now_us`
-/// (`mood/state`): `None` for no state, or one no reader may take
-/// ([`pai_msgs::MoodState::fresh_in`]).
-pub fn asleep_in(message: Option<&pai_bus::Message>, now_us: u64) -> Option<bool> {
-    Some(pai_msgs::MoodState::fresh_in(message?, now_us)?.asleep)
 }
 
 /// The journal's line when the idle layer takes Mood's liveliness: only from
@@ -418,6 +336,17 @@ pub fn liveliness_line(
     };
     said.due(liveliness, now_us)
         .then(|| format!("pai-expression: Mood's liveliness {liveliness:.2}"))
+}
+
+/// Gives `inputs` to the engine, each of them, and says the first refusal: a
+/// line the voice's phase has no use for must not keep the view from it.
+fn take(engine: &mut Engine, now_us: u64, inputs: Vec<Input>) -> io::Result<()> {
+    let mut refused = Ok(());
+    for input in inputs {
+        let took = engine.ingest(now_us, input);
+        refused = refused.and(took.map_err(|error| invalid(error.to_string())));
+    }
+    refused
 }
 
 /// One owner, held by the OS even when the process is killed. The file is
@@ -539,6 +468,10 @@ pub struct Service {
     engine: Engine,
     clock: String,
     inputs: Vec<Subscriber>,
+    /// What was taken from the lamp's one picture, and when what goes on in
+    /// it was last given to the engine.
+    world_in: crate::world_in::WorldIn,
+    going_on_at: Option<u64>,
     body: Publisher,
     state: Publisher,
     diagnostic: Publisher,
@@ -551,7 +484,7 @@ pub struct Service {
     /// set gives one (`--kernel-clock`, #830). None: every clock does.
     clock_set: Option<fn() -> Option<bool>>,
     /// Mood's last state, read four times a second, for the lamp's one
-    /// breath (#1670), and when it was last looked for.
+    /// breath and how lively it is (#1670), its own rhythm and no sense, and when it was last looked for.
     mood: Option<(Bus, Option<u64>, Option<pai_bus::Message>)>,
     /// The liveliness last said in the journal (`pai_msgs::MoodTaken`).
     mood_said: pai_msgs::MoodTaken,
@@ -631,6 +564,8 @@ impl Service {
                 })
                 .map(|(topic, kind)| bus.subscribe_typed(topic, "expression", kind))
                 .collect::<io::Result<_>>()?,
+            world_in: crate::world_in::WorldIn::default(),
+            going_on_at: None,
             body: bus.publisher_declared(
                 ExpressionBody::TOPIC,
                 &ExpressionBody::declaration(),
@@ -690,17 +625,7 @@ impl Service {
                 "expression",
             )?,
         ));
-        if !self
-            .inputs
-            .iter()
-            .any(|input| input.topic() == VoiceMute::TOPIC)
-        {
-            self.inputs.push(bus.subscribe_typed(
-                VoiceMute::TOPIC,
-                "expression",
-                VoiceMute::TYPE,
-            )?);
-        }
+        self.world_in.mute = true;
         self.privacy = Some(bus.clone());
         self.engine = self.engine.with_rest_requests();
         Ok(self)
@@ -772,15 +697,13 @@ impl Service {
         self
     }
 
-    /// Also read the head's requests and state from `--touch` Controls
+    /// Also take the head's requests and state from `--touch` Controls
     /// (#711): a hand kept on the head leans the lamp into it, a hold puts it
     /// to sleep and a tap wakes it. Where the voice says its mute
     /// (`voice/mute`), sleep follows the voice instead. Off unless asked for.
     pub fn with_head_touch(mut self, bus: &Bus) -> io::Result<Self> {
-        for (topic, kind) in HEAD_INPUTS {
-            self.inputs
-                .push(bus.subscribe_typed(topic, "expression", kind)?);
-        }
+        self.world_in.head = true;
+        self.world_in.mute = true;
         self.privacy = Some(bus.clone());
         Ok(self)
     }
@@ -824,6 +747,33 @@ impl Service {
         self
     }
 
+    /// What goes on in the newest picture, given to the engine again as often
+    /// as the voice says an open line ([`HearingTurn::EVERY`]), for as long as
+    /// the picture holds: `pai-world` says one with no change once a second.
+    fn go_on(&mut self, now_us: u64) {
+        let since = |at: u64| Duration::from_micros(now_us.saturating_sub(at));
+        if self
+            .going_on_at
+            .is_some_and(|at| since(at) < HearingTurn::EVERY)
+        {
+            return;
+        }
+        let view = self.engine.world();
+        let Some((_, view)) = view.filter(|(at, _)| since(*at) <= WorldState::LASTS) else {
+            return;
+        };
+        self.going_on_at = Some(now_us);
+        self.sequence = self.sequence.saturating_add(1);
+        let stamp = ClockStamp {
+            clock_id: self.clock.clone(),
+            at_us: now_us,
+            sequence: self.sequence,
+        };
+        let inputs = self.world_in.going_on(stamp, view);
+        // Refused as it was when the picture came: counted and said then.
+        let _ = take(&mut self.engine, now_us, inputs);
+    }
+
     /// The clock is injected here too: tests can use real sockets without
     /// sleeping through any behavior. Each valid topic has a bounded budget.
     pub fn step(&mut self, now: impl Fn() -> u64, wall_ms: u64) -> Output {
@@ -837,7 +787,6 @@ impl Service {
                 self.engine.set_privacy_muted(read_privacy_muted(bus));
             }
         }
-        let mut felt = None;
         if let Some((bus, looked, state)) = self.mood.as_mut() {
             if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {
                 *looked = Some(began);
@@ -850,10 +799,6 @@ impl Service {
             }
             self.engine.set_mood_breath(phase);
             self.engine.set_mood_liveliness(liveliness);
-            self.engine
-                .set_rule_asleep(asleep_in(state.as_ref(), began));
-            felt = felt_in(state.as_ref(), began);
-            self.engine.set_felt(felt);
         }
         // The zone or offset given, and a minute since the last (#820).
         let due = self.local.is_some()
@@ -895,9 +840,10 @@ impl Service {
                     }
                 };
                 self.sequence = self.sequence.saturating_add(1);
-                // A request from the head is weighed with the privacy
-                // switch as it is now (#711).
-                if message.header.topic == TouchEvent::TOPIC
+                // A request from the head, which the picture may bring, is
+                // weighed with the privacy switch as it is now (#711).
+                if message.header.topic == WorldView::TOPIC
+                    && self.world_in.head
                     && let Some(bus) = &self.privacy
                 {
                     self.engine.set_privacy_muted(read_privacy_muted(bus));
@@ -920,14 +866,10 @@ impl Service {
                 );
                 let accepted = parsed.and_then(|value| {
                     let inputs = match value {
-                        Input::World { stamp, value } => crate::world_in::inputs(stamp, *value),
+                        Input::World { stamp, value } => self.world_in.inputs(stamp, *value),
                         value => vec![value],
                     };
-                    inputs.into_iter().try_for_each(|value| {
-                        self.engine
-                            .ingest(received, value)
-                            .map_err(|error| invalid(error.to_string()))
-                    })
+                    take(&mut self.engine, received, inputs)
                 });
                 match accepted {
                     Ok(()) => self.counts.accepted += 1,
@@ -989,6 +931,7 @@ impl Service {
                 }
             }
         }
+        self.go_on(now());
         // Read privacy again at the final planning boundary.
         if (self.engine.looking_up() || self.rest.is_some())
             && let Some(bus) = &self.privacy
@@ -1006,6 +949,11 @@ impl Service {
             .map(|(_, view)| view);
         let held = view.map(GateHeld::of).unwrap_or_default();
         let someone = view.and_then(|view| view.here).map(|here| here.someone);
+        let signals = view.and_then(|view| view.signals.as_ref());
+        let asleep = signals.and_then(|signals| signals.asleep);
+        let felt = signals.and_then(|signals| felt_in(signals, at_us));
+        self.engine.set_rule_asleep(asleep);
+        self.engine.set_felt(felt);
         if held != self.held {
             eprintln!("pai-expression: the gate holds {}", held.said());
             self.held = held;
@@ -1231,7 +1179,7 @@ impl Recorder {
 mod unplug_tests {
     use super::*;
     use pai_bus::Kind;
-    use pai_msgs::{ExpressionFace, Voice, VoiceEvent, VoiceTiming};
+    use pai_msgs::{ExpressionFace, Light, Voice, VoiceEvent, VoiceTiming, WorldSignals};
 
     struct Fixture {
         root: std::path::PathBuf,
@@ -1262,10 +1210,7 @@ mod unplug_tests {
             ));
             let bus = Bus::new(&root).unwrap();
             let light = || {
-                bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), "test")
-                    .unwrap()
-                    .publish_json(1, &Light::new(true, "warm", 2).unwrap())
-                    .unwrap();
+                Self::publish_world(&bus, WorldSignals::default());
             };
             if light_before {
                 light();
@@ -1282,6 +1227,28 @@ mod unplug_tests {
                 Self::publish_speaking(&mut voice);
             }
             Self { root, bus, service }
+        }
+        /// `world/state` with the person's light, and `signals` beside it.
+        fn publish_world(bus: &Bus, mut signals: WorldSignals) {
+            signals.own_light = Some(Light::new(true, "warm", 2).unwrap());
+            let mut view: WorldView = serde_json::from_value(serde_json::json!({
+                "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+                "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+                "lamp_last_spoke_ms_ago": null, "lamp_last_spoke_kind": null,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "unknown",
+                "at_ms": 1, "seq": 1,
+            }))
+            .unwrap();
+            view.signals = Some(signals);
+            bus.publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
+            )
+            .unwrap()
+            .publish_json(1, &view)
+            .unwrap();
         }
         fn publish_speaking(voice: &mut Publisher) {
             voice
@@ -1499,7 +1466,7 @@ mod unplug_tests {
     /// asked to show a feeling either.
     #[test]
     fn a_lamp_ready_to_unplug_shows_no_feeling_in_the_ring() {
-        use pai_msgs::{Familiarity, Felt, FeltKind, JointState, LightRequest, MoodState};
+        use pai_msgs::{Felt, FeltKind, JointState, LightRequest};
         for ready in [false, true] {
             let mut fixture =
                 Fixture::with_initial_voice(true, true, Catalogue::builtin(), false, false);
@@ -1513,7 +1480,6 @@ mod unplug_tests {
                 )
                 .unwrap();
             fixture.service.local = Some(crate::local_time::LocalTime::Offset(noon));
-            fixture.service.mood = Some((bus.clone(), None, None));
             fixture.service.glow = Some((asks, crate::glow::Glow::default()));
             let mut ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
             let stamp = ClockStamp {
@@ -1526,7 +1492,7 @@ mod unplug_tests {
                 .publish_json(
                     1,
                     &VoiceTiming {
-                        stamp: stamp.clone(),
+                        stamp,
                         session_id: "voice".into(),
                         turn: 1,
                         request: 1,
@@ -1537,32 +1503,17 @@ mod unplug_tests {
                     },
                 )
                 .unwrap();
-            bus.publisher_declared(
-                MoodState::TOPIC,
-                &MoodState::declaration(),
-                MoodState::SOURCE,
-            )
-            .unwrap()
-            .publish_json(
-                1,
-                &MoodState {
-                    stamp: stamp.clone(),
-                    session_id: "mood".into(),
-                    awake: 1.0,
-                    energy: 0.4,
-                    warmth: 0.6,
-                    asleep: false,
-                    attention: None,
-                    familiarity: Familiarity::Unknown,
-                    familiar: None,
-                    breath: None,
+            Fixture::publish_world(
+                &bus,
+                WorldSignals {
+                    asleep: Some(false),
                     felt: Some(Felt {
                         kind: FeltKind::Happy,
                         until_us: 60_000_000,
                     }),
+                    ..Default::default()
                 },
-            )
-            .unwrap();
+            );
             bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
                 .unwrap()
                 .publish_json(

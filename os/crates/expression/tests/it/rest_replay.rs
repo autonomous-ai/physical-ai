@@ -8,8 +8,8 @@ use pai_expression::{
     runtime,
 };
 use pai_msgs::{
-    ExpressionState, JointState, Level, Light, VoicePlayout, VoiceProgress, VoiceSound,
-    VoiceTiming, WorldState,
+    ExpressionState, JointState, Level, VoicePlayout, VoiceProgress, VoiceSound, VoiceTiming,
+    WorldState,
 };
 use serde_json::{Value, json};
 use std::{
@@ -636,23 +636,24 @@ fn real_service_subscribes_to_exactly_one_complete_voice_protocol() {
         for row in &mut source {
             row["input"]["stamp"]["at_us"] = 10_000_000.into();
         }
-        // The room is quiet.
+        let light = &source
+            .iter()
+            .find(|row| row["input"]["kind"] == "light")
+            .unwrap()["input"]["value"];
+        // The room is quiet, and the person's light is as the recording has it.
+        let mut view = crate::world_view::view(0, 1);
+        view.signals = Some(pai_msgs::WorldSignals {
+            own_light: Some(serde_json::from_value(light.clone()).unwrap()),
+            ..Default::default()
+        });
         bus.publisher_declared(
             WorldState::TOPIC,
             &WorldState::declaration(),
             WorldState::SOURCE,
         )
         .unwrap()
-        .publish_json(13, &crate::world_view::view(0, 1))
+        .publish_json(13, &view)
         .unwrap();
-        let light = &source
-            .iter()
-            .find(|row| row["input"]["kind"] == "light")
-            .unwrap()["input"]["value"];
-        bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), "fixture")
-            .unwrap()
-            .publish_json(13, light)
-            .unwrap();
         let mut payload = progress(10_000_000, "speaking", 1, false)["input"].clone();
         payload.as_object_mut().unwrap().remove("kind");
         let progress: VoiceProgress = serde_json::from_value(payload).unwrap();
