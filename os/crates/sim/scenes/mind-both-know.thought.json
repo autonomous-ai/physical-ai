@@ -8,7 +8,7 @@
       "say": "seeing: him, at the desk\nlistening: a bang\nthe people: him\nthe mood: surprised\nawareness: something banged\nthought: what was that\nhabits: nothing\naction selection: look for it\nlearning: nothing\nactions: \n- body: peek"
     },
     {
-      "when": "your act: move.peek",
+      "when": "your act: body peek",
       "first_ms": 1500,
       "every_ms": 5,
       "say": "seeing: him, at the desk\nlistening: a bang\nthe people: him\nthe mood: surprised\nawareness: something banged\nthought: what was that\nhabits: nothing\naction selection: say so\nlearning: nothing\nactions: \n- talk: ask what that bang was"
