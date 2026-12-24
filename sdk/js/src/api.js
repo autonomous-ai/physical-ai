@@ -218,7 +218,7 @@ export const topics = Object.freeze({
   mic2_audio: new Topic("mic2/audio"),
   /** Legacy audio topic. */
   mic2_sleep_audio: new Topic("mic2/sleep_audio"),
-  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says ``… */
+  /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`,… */
   mind_decision: new Topic("mind/decision"),
   /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) */
   mind_moment_reply: new Topic("mind/moment/reply"),
