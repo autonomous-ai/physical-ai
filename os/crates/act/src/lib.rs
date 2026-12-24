@@ -22,6 +22,7 @@
 //! A person's own paths (the app's light, a paired computer's moves) keep
 //! their own ways to the parts, above the rank.
 
+pub mod fold;
 pub mod opening;
 pub mod phrases;
 pub mod turns;
@@ -194,6 +195,8 @@ pub struct Act {
     lease: Subscriber,
     /// `body/now`: the body's own look to someone who called has the head.
     plays: Subscriber,
+    /// `thought/now`: whether the stream can choose how the lamp stands.
+    thinks: Subscriber,
     spoken: Subscriber,
     stops: Subscriber,
     lights: pai_bus::Publisher,
@@ -210,6 +213,9 @@ pub struct Act {
     senses_at: Option<(u64, bool)>,
     hold_at: Option<(u64, Vec<String>)>,
     world_at: Option<(u64, Vec<String>)>,
+    /// The newest `world/state`, for the fold of a lamp nobody can think for.
+    world_seen: Option<Value>,
+    folds: fold::Folds,
     /// The opening `world/state` last said, when it said one.
     opening_at: Option<(u64, pai_msgs::Opening)>,
     /// `body/lease`, when last read: whether a paired computer holds the head.
@@ -300,6 +306,12 @@ impl Act {
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
             plays: one_writer(bus, BodyNow::TOPIC, BodyNow::TYPE, BodyNow::WRITERS)?,
+            thinks: one_writer(
+                bus,
+                pai_msgs::ThoughtNow::TOPIC,
+                pai_msgs::ThoughtNow::TYPE,
+                pai_msgs::ThoughtNow::WRITERS,
+            )?,
             // The phrases the lamp speaks, as they begin (`pai-voice` alone).
             spoken: one_writer(
                 bus,
@@ -338,6 +350,8 @@ impl Act {
             senses_at: None,
             hold_at: None,
             world_at: None,
+            world_seen: None,
+            folds: fold::Folds::default(),
             opening_at: None,
             lease_at: None,
             reflex_at: None,
@@ -466,7 +480,28 @@ impl Act {
         for (request, why) in self.turns.passed_over() {
             self.taken(&request, turns::Taken::Passed(why), now_us);
         }
+        self.fold_alone(&gate, now_us);
         self.say_now(now_us);
+    }
+
+    /// Asks the lamp down when nobody can think for it and nobody is there ([`fold`]).
+    fn fold_alone(&mut self, gate: &turns::Gate, now_us: u64) {
+        let world = self
+            .world_at
+            .as_ref()
+            .filter(|(at, _)| now_us.saturating_sub(*at) <= STALE_US)
+            .and(self.world_seen.as_ref());
+        let head = self.turns.now().head;
+        let free = head == pai_msgs::ActQueue::default() && !gate.head_reflex && !gate.head_leased;
+        // What holds every move holds this one too: it is asked once that is over.
+        if let Some(request) = self.folds.due(world, free, now_us)
+            && turns::held(&request, gate).is_none()
+        {
+            self.folds.went(world);
+            (self.note)("nobody can think for the lamp and nobody is there: asked down".into());
+            let taken = self.weigh(&request, gate, now_us);
+            self.taken(&request, taken, now_us);
+        }
     }
 
     /// `act/now` at `now_us`: said on a change, and again each
@@ -821,6 +856,7 @@ impl Act {
         if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
             self.world_at = Some((now_us, world_holds(&world)));
             self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
+            self.world_seen = Some(world);
         }
         if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
             self.turns.person_light(light);
@@ -834,6 +870,11 @@ impl Act {
         if let Some(plays) = newest::<BodyNow>(&mut self.plays, &*self.note) {
             self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
             self.plays_at = Some((now_us, plays.ask));
+        }
+        if let Some(said) = newest::<pai_msgs::ThoughtNow>(&mut self.thinks, &*self.note)
+            && said.check().is_ok()
+        {
+            self.folds.thinks(&said, now_us);
         }
         if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
             && stop.check().is_ok()
@@ -875,6 +916,7 @@ impl Act {
         let mut next = Vec::new();
         while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
             if let Ok(outcome) = message.parse::<pai_msgs::RobotOutcome>() {
+                self.turns.stood(&outcome.ask, &outcome.outcome, now_us);
                 next.extend(
                     self.turns
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
@@ -2010,6 +2052,45 @@ mod tests {
             ("m1", Went::Dropped, Some("withdrawn"))
         );
         assert!(heard.recv(Duration::ZERO).unwrap().is_none(), "once");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A lamp left standing with nobody there, and a stream that is gone: `fold` is asked, once.
+    /// Done, it is how the lamp stands, and the lamp's own.
+    #[test]
+    fn a_standing_lamp_is_asked_down_when_its_stream_is_gone() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-fo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let world = |someone: bool| {
+            json!({"here": {"someone": someone}, "people_in_view": 0,
+                "self": {"posture": {"stand": "standing", "share": 100, "since_us": 3}}})
+        };
+        let head = |act: &Act| act.turns.now().head.now;
+        act.world_at = Some((5, Vec::new()));
+        act.world_seen = Some(world(true));
+        act.fold_alone(&act.gate(5), 5);
+        assert_eq!(head(&act), None, "someone is there");
+        act.world_seen = Some(world(false));
+        act.fold_alone(&act.gate(6), 6);
+        assert_eq!(head(&act), None, "the gate unheard holds it, as any move");
+        act.senses_at = Some((7, true));
+        act.hold_at = Some((7, Vec::new()));
+        act.fold_alone(&act.gate(7), 7);
+        let asked = head(&act).unwrap();
+        assert_eq!(
+            (asked.what.as_deref(), asked.asked_by),
+            (Some("fold"), None)
+        );
+        act.turns.stood(&asked.id, &Went::Did, 9);
+        act.turns.outcome(&asked.id, &Went::Did, &act.gate(9), 9);
+        let now = act.turns.now();
+        assert_eq!(now.check(), Ok(()));
+        assert_eq!(now.posture.map(|posture| posture.since_us), Some(9));
+        act.fold_alone(&act.gate(10), 10);
+        assert_eq!(head(&act), None, "asked once for that stand");
         let _ = std::fs::remove_dir_all(&root);
     }
 

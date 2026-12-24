@@ -25,8 +25,8 @@
 //!   vocabulary, not the meaning of the rest.
 
 use pai_msgs::{
-    ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, DrawnMove, GateHold,
-    Output, Priority, Went, memory_note::Note, rank,
+    ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, BodyMoveRequest, DrawnMove,
+    GateHold, Output, Priority, Went, memory_note::Note, rank,
 };
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
@@ -283,6 +283,8 @@ pub struct Turns {
     /// When the last person's stop was taken (`gate/stop`'s `at_us`): a
     /// request made before it gets no turn.
     stopped_at_us: Option<u64>,
+    /// The last `stand` or `fold` that was done, for `act/now`.
+    posture: Option<ActHeld>,
 }
 
 /// A light asked for, and until when it holds.
@@ -788,6 +790,26 @@ impl Turns {
             head: queue(Device::Head),
             voice: queue(Device::Voice),
             skills: queue(Device::Skills),
+            posture: self.posture.clone(),
+        }
+    }
+
+    /// How a move ended, by its id: a `stand` or a `fold` that was done is how the lamp stands from
+    /// then on, by whoever asked it.
+    pub fn stood(&mut self, id: &str, went: &Went, at_us: u64) {
+        let act = self.held.get(&Device::Head).map(|turn| &turn.act);
+        if *went == Went::Did
+            && let Some(act) = act.filter(|act| {
+                act.id == id
+                    && [BodyMoveRequest::STAND, BodyMoveRequest::FOLD]
+                        .iter()
+                        .any(|name| act.what.as_deref() == Some(name))
+            })
+        {
+            self.posture = Some(ActHeld {
+                since_us: at_us,
+                ..act.clone()
+            });
         }
     }
 
@@ -1133,7 +1155,7 @@ fn by_a_person(request: &ActRequest) -> bool {
 
 /// Why the gate or the world holds a request now, if they do. A person's
 /// own app is never held by the lamp's own holds; the lamp's minds are.
-fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
+pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if request.from == ActFrom::App {
         return None;
     }

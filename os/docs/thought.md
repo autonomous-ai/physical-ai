@@ -484,6 +484,14 @@ feeling held: it ends the one there is once that has stayed 20 s (`CALM_WAITS_US
 say `calm` and a feeling must be seen first. An empty answer and anything else change nothing. Sleep
 ends it, and it keeps nothing awake.
 
+## `thought/now`
+
+Whether the stream can think (`thinking.rs`, `pai_msgs::ThoughtNow`, contract 0.119): on a change,
+and once a second. `why` is `no_model` (no key), `asleep` (the sleep rule), `offline`
+(`robot/online`), `no_world` (no fresh `world/state`) or `unanswered`: its last ask of the model
+failed, the start's chat included, and none has been answered since. An answer it can't use is
+still an answer. `pai-act` reads it ([act.md](act.md#a-lamp-nobody-can-think-for)).
+
 ## `thought/step`
 
 `pai-thought` alone writes `thought/step` (contract 0.33, `pai_msgs::ThoughtStep`), one message per
