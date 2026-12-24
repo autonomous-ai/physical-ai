@@ -204,6 +204,7 @@ What feeds the prompt or acts for it: memory and the people at the lamp, the too
 | `SessionPerson::line`, `ScopeLease::keeper_within` | `session_person.rs:139`, `memory_scope.rs:2055` | A known person's line stays theirs while a passer-by's face is in view; a room line's keep goes to the face named a moment later | Contract: `who` | — | `PAI_SESSION_PERSON=on` |
 | `gap_from_environment`, `sticky_on` | `memory_scope.rs:92`, `known_faces.rs:5321` | A known face lost from view for up to 2 min still counts as the line's person | Contract: `who` | — | `PAI_FACE_NO_FACE_HOLD=on`, `PAI_FACE_STICKY=on` |
 | `someone_elses`, `ScopeLease::narrow_to_room` | `speaking_faces.rs:1580`, `memory_scope.rs:1257` | Another face seen speaking sends the line to the room's memory | Contract: `who` | — | `PAI_SECOND_SPEAKING_FACE=on` |
+| `note_seen`, `memory_person`, `person_of` | `known_faces.rs:4253`, `:4263`, `:3784` | Use the valid ID last seen with a name for memory, falling back to the name-derived ID. This remains active independently of the second setup walk. | Contract (`who`) | — | `PAI_MEMORY_STABLE_ID=on` |
 | `person::may_tell`, `known_faces::note` | `person.rs:223`, `known_faces.rs:5454` | The setup name is told only while the owner is alone in view; a known face's name and role go with the line | Contract: `who`; the mind words the name | — | `PAI_PERSON_NAME_OWNER_ONLY=on`, `PAI_PRIVATE_ROOM=on` |
 | `opened_note` | `remember.rs:8851` | A new session is told the room's and the person's kept things, and fixed rules for days, summary and habits | Mind | — | `PAI_MEMORY_DAYS=on`, `PAI_MEMORY_NOTE_RICH=on`, `PAI_MEMORY_PROFILE=on` |
 | `hits_note`, `turn_hits_told` | `remember.rs:10958`, `:11394` | Each spoken turn is told the kept things that share its words, if they come within 400 ms | Mind (`memory/recall`) | — | `PAI_SECOND_MEMORY_HITS=on`, `PAI_MEMORY_HITS_WITHIN_MS=400` |
@@ -230,7 +231,8 @@ What feeds the prompt or acts for it: memory and the people at the lamp, the too
 | `photo_faces::turn` | `photo_faces.rs:114` | A face from a photo is asked about once, in a fixed line | Choice for the ask; the yes kept: R12 (`pai-eyes`) | — | `PAI_PHOTO_FACES=on` |
 | `offers_a_keep` | `remember.rs:1983` | An offer to keep said beside a keep is cut | Dropped: it erased the rest of a useful answer | 45 | always |
 | `yes_alone` | `remember/heard.rs:362` | A bare second "yes" after a keep is told "already done" | Dropped: the mind has the talk | 53 | `PAI_MEMORY_DONE_YES_AGAIN=on` |
-| `forget_may_run` | `remember.rs:442` | A forget runs only on a spoken line that asks to forget; an unasked one waits for a known person's yes | Kept: R12 (`pai-memory`) | 145 | always |
+| `forget_may_run` | `remember.rs:442` | The default guard requires a spoken request to forget. An unasked forget waits for a known person's confirmation. Setting the switch to `off` bypasses this guard. | Kept: R12 (`pai-memory`) | 145 | `PAI_FORGET_ASKED` unset (guard on) |
+| `keep_back_if_kept_nothing` | `tools.rs:1750` | Restore journal eligibility only for a newly marked exchange after a definite refusal in the same spoken scope. An unanswered save may have succeeded. | Kept: avoid duplicate storage and preserve scope | — | `PAI_REFUSED_KEEP_KEEPS_EXCHANGE=on` |
 | `everything_asked` | `remember.rs:542` | Forget-everything runs only for words that ask for everything, said by a face seen saying them | Kept: R12 (`pai-memory`) | 131, 146 | always |
 | `HELD_FORGET_FOR`, `one_face_forget_target` | `remember.rs:118`, `:6120` | A held forget waits 60 s (30 s on a one-face line) for the asker's own yes, never reading the kept text out | Kept: R12 (`pai-memory`) | 131, 133 | always |
 | `ScopeLease::changes_refused` | `memory_scope.rs:1695` | A carried line runs no forget, correction, rule or yes | Kept: R12 (`pai-memory`) | 133 | `PAI_FACE_STICKY=on` |
@@ -267,6 +269,8 @@ Design section 5 names skills made by voice as a family that goes, and the mind 
 | `worded_claim` | `action_claim.rs:3198` | Paraphrased "done" claims matched against phrase tables | Dropped | 36, 38 | always |
 | `made_not_on::Guard` | `made_not_on.rs:133` | A second model judges words saying a code skill is on, and replaces them | Dropped | 41 | always |
 | `skill_recurring::tell` | `skill_recurring.rs:195` | "A recurring ask is a skill to make" is added to several functions' descriptions | Dropped: it only steered the model | 94 | `PAI_SKILL_RECURRING_TOLD=on` |
+| `STANDING_TOLD`, `REMEMBER_TOLD`, `RULE_TOLD` | `skill_recurring.rs:150`, `:169`, `:180` | Steer future actions toward skill creation while keeping facts and reply preferences separate | Dropped: these prompts steer voice skill creation | 94 | `PAI_MAKE_STANDING_TOLD=on` |
+| `web_watch_judgement` | `make_skill_local.rs:425` | Ask a model whether the request needs the web, requires repeated checks without prompting or specifies a threshold | Dropped: the mind can clarify a watch versus a one-time lookup | 93 | `PAI_MAKE_WEB_JUDGED=on` |
 | `skill_asked::force` | `tools/skill_asked.rs:270` | A plain light-scene or "who made you" line forces that skill | Dropped | 85 | always |
 | `make_skill_local::tool`, `made_change::tool` | `make_skill_local.rs:1705`, `made_change.rs:58` | `make_skill` and `change_skill` are offered | Dropped: skills made by voice go | 86, 95 | `PAI_MAKE_SKILL=on` |
 | `make_skill_asked::force` | `tools/make_skill_asked.rs:509` | A plain ask for a skill forces `make_skill` | Dropped: skills made by voice go | 86, 87 | always |
@@ -309,9 +313,13 @@ Design section 5 names the agents' work and news as a family that goes from the 
 | `task_stop::choose` | `task_stop.rs:441` | Which work the words single out, or ask which; one fixed line per outcome | Mind | 35 | always |
 | `task_news::note` | `task_news.rs:2818` | What the model is told of an agent's news, up to 3 tasks in one turn | Mind | — | `PAI_TASK_NEWS_AT_PAUSE=on` |
 | `service_records::told::note_now`, `service_read_ids::note_for` | `service_records/told.rs:566`, `service_read_ids.rs:293` | The owner's recent service records and kept ids are told on each owner turn | Mind | — | `PAI_SERVICE_RECORDS_TOLD=on`, `PAI_SERVICE_READ_IDS_KEPT=on` |
+| `service_records::told::chosen` | `service_records/told.rs:445` | Filter records to the selected person before ranking by change and request time | Kept: R12 for scope. Mind for ranking | — | `PAI_SERVICE_RECORDS_TOLD=on` |
 | `services::tools_told`, `services::waiting_note` | `services.rs:226`, `:947` | The services' functions, with their rules in the descriptions, and a note that a write waits | Mind (it offers no send or read today); the hold stays R12 | 57, 126 | `PAI_SERVICES=on` |
 | `redo::fill` | `service_records/redo.rs:306` | A write redone from a record is filled from it | Mind; the send stays R12 | — | `PAI_SERVICE_REDO=on` |
 | `reminders::cannot_ring`, `when_not_heard` | `reminders.rs:110`, `:263` | A timer is refused while the ledger can't ring, or when no length or time was heard ("For how long?") | Mind | 35, 84 | `PAI_TIMER_ASKS_HOW_LONG=on` |
+| `someone_here`, `OverdueWait::may_begin` | `reminders.rs:329`, `:342` | For overdue delivery, count presence or speech heard less than two minutes ago as someone there | Choice | — | `PAI_SCHEDULE_SPEAK=skill` |
+| `stop_said` | `reminders.rs:1095` | Apply a stop within five seconds of an interrupted ring unless a different request cut it | Kept: R4 | — | `PAI_SCHEDULE_SPEAK=skill` |
+| `schedule_uncertain` | `tools.rs:3558` | Ask the person to check before retrying a change whose result is unknown | Mind | — | `PAI_SCHEDULE_TOOLS=on` |
 | `faq_now::add` | `faq_now.rs:56` | The lamp's agent and model are added to `lamp_help`'s answer | Mind | — | — |
 | `SearchPushed::holds` | `search_pushed.rs:153` | After a push on the body, looks are refused for 30 s unless asked in words | Mind; `pai-skills` ends the run | — | `PAI_BUS=on` |
 | `stop_scope::scoped` | `stop_scope.rs:256` | A wellbeing stop's kind is taken from the person's own words | Mind | — | `PAI_USE_SKILL=on` |
@@ -373,6 +381,7 @@ The mind reads the world view itself, so the readers that tell the model state g
 | `sign_in::run`, its `heard` check | `sign_in.rs:1054` | Only a heard line starts or answers a sign-in, within 2 min of the question | Kept: R12 (`pai-tasks`) | — | `PAI_TASKS_SIGN_IN=on` |
 | `sign_in::scrub` | `sign_in.rs:213` | The sign-in code and email are cut from the thread, history and journal | Kept: R12 (the mind's thread, as 147) | — | — |
 | `AskAgain` | `sign_in.rs:65` | The sign-in question is asked unprompted, again after 30 s, 3 times at most | Choice: owed news (line 154) | — | `PAI_TASKS_SIGN_IN=on` |
+| `publish_state`, `tell_walk` | `onboarding.rs:4162`, `:4247`, `coordinator.rs:18141` | Forward setup state even outside a walk when an explicit start is required. Only the second walk sets this flag. | Dropped with the second walk. Keep the ordinary walk and first-update notices. | — | `walk_v2::on()` returns false outside tests (`onboarding/walk_v2.rs:64`) |
 | `Onboarding::tick` | `onboarding.rs:4153` | The walk's steps start unprompted after 3 s of quiet with a face in front | Choice; the walk goes (design section 5) | 102 | `PAI_ONBOARDING=on` |
 | `Onboarding::heard` | `onboarding.rs:3654` | Walk steps end on the person's words, by fixed lists in seven languages | Mind; the walk goes | 102 | `PAI_ONBOARDING=on` |
 | `fixed_words`, `own_line` | `onboarding.rs:1727` | The walk's fixed lines, and the first update's wait line, are said as written | Mind; the walk goes | 102, 160 | `PAI_ONBOARDING=on`, `PAI_FIRST_UPDATE=on` |
