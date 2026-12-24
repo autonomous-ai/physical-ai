@@ -174,7 +174,7 @@ for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
 that is still why: once the lamp has been the other way since, nobody is named. While it sits at rest, `You have sat the same way for 12 min.`
-(`Now::sits`, from `body/now`'s `sits_since_us`, contract 0.146), so that it can think of sitting another way (`shift`). And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
+(`Now::sits`, from `body/now`'s `sits_since_us`, contract 0.148), so that it can think of sitting another way (`shift`). And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own
 idea, for 2 s).`, so it isn't asked again.

@@ -647,7 +647,7 @@ impl BodyMoveRequest {
     pub const STAND: &str = "stand";
     /// Down to the folded pose.
     pub const FOLD: &str = "fold";
-    /// Out of the way it sits at rest, and into another (contract 0.146).
+    /// Out of the way it sits at rest, and into another (contract 0.148).
     pub const SHIFT: &str = "shift";
     /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
@@ -659,7 +659,7 @@ impl BodyMoveRequest {
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
     /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
     /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
-    /// [`Self::SHIFT`] (contract 0.146): another way of sitting at the same height, kept as the last was.
+    /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
     pub const NAMED: [&str; 46] = [
         Self::STAND,
         Self::FOLD,

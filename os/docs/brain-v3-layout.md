@@ -94,6 +94,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.141 | `faced` on `hearing/line`: someone was turned to the lamp as it was said. The voice says it, `pai-world` takes `faced_line` from it, and `pai-thought` tells it with the line | stage 1, seam 2 | Hearing, World | built; for group 22 | no |
 | 0.143 | `thought/attends`: what the lamp attends to when nothing asks for its head, a person, a thing or nothing | the living lamp, piece 4 (#12872) | Core Loop-140c, Quiet 2 | the stream's half built | no |
 | 0.144 | `body/motors`, once a second: each motor's temperature and load, and the reading at which the body sits down by itself; `world/state`'s `self.motors` carries it. No model is told of it yet | the living lamp (#12872) | Quiet | #12880, for group 22 | no |
+| 0.148 | `shift` on `body/move`: another way of sitting, when the stream asks for it; and `sits_since_us` on `body/now`, since when it sits so, told to the stream | the living lamp (#12872) | Builder 4, Quiet 2 | built, not yet tested | no |
 
 The next free number is 0.146 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.139, 0.140, 0.142 and 0.145 are given and not in yet; 0.138 was withdrawn and stays unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
@@ -103,7 +104,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 
 | Kind | Names | Number | State |
 |---|---|---|---|
-| Move, the body's own | `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`; the curious four `peek`, `tilt`, `perk_up`, `bob`; `shift`, another way of sitting | the four: 0.64; `shift`: 0.146 | on the branch |
+| Move, the body's own | `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`; the curious four `peek`, `tilt`, `perk_up`, `bob`; `shift`, another way of sitting | the four: 0.64; `shift`: 0.148 | on the branch |
 | Move, the whole arm | `aim_desk`, `aim_user`, `aim_wall`, `aim_left`, `aim_right` | 0.71 | #12656 |
 | Move, v1's 29: fifteen | `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching` | 0.65 | on the branch |
 | Move, v1's 29: two the body already had | `nod`, `headshake`, as in the first row | | on the branch |

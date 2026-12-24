@@ -1403,7 +1403,7 @@ fn what_plays_now_is_said_by_its_ask_or_as_the_reflex_it_is() {
     }
 }
 
-/// #12872, contract 0.146: `body/now` says since when it sits as it sits, whatever its head plays
+/// #12872, contract 0.148: `body/now` says since when it sits as it sits, whatever its head plays
 /// meanwhile, and anew once it has changed how it sits.
 #[test]
 fn how_long_it_has_sat_so_is_said_beside_what_plays() {

@@ -190,7 +190,7 @@ pub struct Now {
     /// The body's posture (`self.posture`): its stand, how far up, since when (once `pai-body`
     /// says it, #12703), and the share a person asked it to hold, if any.
     pub posture: Option<Posture>,
-    /// Since when it has sat at rest the way it sits, from `body/now` (contract 0.146).
+    /// Since when it has sat at rest the way it sits, from `body/now` (contract 0.148).
     pub sits: Option<u64>,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,

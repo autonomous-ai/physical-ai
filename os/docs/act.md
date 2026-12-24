@@ -278,7 +278,7 @@ them into the parts' names. That is translation, not meaning:
   `perk_up`, `bob`, #12592; since 24 Dec the models aren't told of `perk_up`,
   which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`. So does `shift`
-  (contract 0.146): another way of sitting at rest, the body's choice.
+  (contract 0.148): another way of sitting at rest, the body's choice.
 - **light:** `warm` (level 3, or the person's own level when that is higher), `dim` (two levels down) and `lift`
   (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`). With that one off, a `dim` asks nothing (`empty`).
   Until 24 Dec they went from the one last asked, or 3, so on a lamp resting at 1 a `dim` was brighter. A light marked in

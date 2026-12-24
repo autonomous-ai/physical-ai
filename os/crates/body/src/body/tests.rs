@@ -5199,7 +5199,7 @@ fn a_lamp_at_rest_stays_in_its_posture_until_something_takes_it_out() {
 }
 
 /// #12872: the lamp's own thinking can have it sit another way (`shift`,
-/// contract 0.146). It leaves its posture, settles into another and keeps
+/// contract 0.148). It leaves its posture, settles into another and keeps
 /// that one. Asked as it listens to someone, it waits until that is over, so
 /// that no motor starts under their words. Folded, it stays folded.
 #[test]

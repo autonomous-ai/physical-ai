@@ -231,7 +231,7 @@ pub struct BodyNow {
     pub other: bool,
     /// Since when, on the lamp's one clock.
     pub since_us: u64,
-    /// Since when it has sat at rest the way it sits now (contract 0.146); absent while it is folded,
+    /// Since when it has sat at rest the way it sits now (contract 0.148); absent while it is folded,
     /// on its way into another posture, or held by something. A talk leaves it as it sits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sits_since_us: Option<u64>,
