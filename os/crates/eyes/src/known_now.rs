@@ -34,6 +34,8 @@ pub enum Of {
     Voice,
     /// pai-skills: its one wait, and one for a restart.
     Skills,
+    /// pai-world: its one wait, and one for a restart.
+    World,
     /// Root by hand (a person's check, the lamp kit's count).
     ByHand,
 }
@@ -43,16 +45,21 @@ impl Of {
     pub const fn most(self) -> usize {
         match self {
             Self::Voice => 5,
-            Self::Skills => 2,
+            Self::Skills | Self::World => 2,
             Self::ByHand => 1,
         }
     }
 
-    /// Whether it is told in full (`who_callers::known_in_full`): the
-    /// skills are given the name, its id and its age alone
-    /// ([`KnownAnswer::for_skills`]).
-    pub fn in_full(self) -> bool {
-        !matches!(self, Self::Skills)
+    /// What of `answer` it is told: the voice and root by hand all of it, the
+    /// skills the name, its id and its age alone ([`KnownAnswer::for_skills`]),
+    /// pai-world the id, the face and the age, and no name
+    /// ([`KnownAnswer::for_world`]).
+    pub fn told(self, answer: KnownAnswer) -> KnownAnswer {
+        match self {
+            Self::Voice | Self::ByHand => answer,
+            Self::Skills => answer.for_skills(),
+            Self::World => answer.for_world(),
+        }
     }
 }
 
@@ -390,15 +397,10 @@ impl<R> Waiters<R> {
 
 /// A wait's answer: the answer as `of` is told it, with the eyes' count.
 fn waited(of: Of, known: &KnownNow, now: Instant) -> KnownAnswer {
-    let answer = KnownAnswer {
+    of.told(KnownAnswer {
         rev: Some(known.revision()),
         ..known.answer(now)
-    };
-    if of.in_full() {
-        answer
-    } else {
-        answer.for_skills()
-    }
+    })
 }
 
 #[cfg(test)]
@@ -632,14 +634,14 @@ mod tests {
             let mut waiters = Waiters::default();
             let mut answered: Vec<(Of, KnownAnswer)> = Vec::new();
             let rev = Some(known.revision());
-            for of in [Of::Voice, Of::Skills] {
+            for of in [Of::Voice, Of::Skills, Of::World] {
                 waiters
                     .add(of, of, rev, &known, start, &mut |of, said| {
                         answered.push((of, said))
                     })
                     .unwrap();
             }
-            assert!(answered.is_empty(), "both wait on the eyes' own count");
+            assert!(answered.is_empty(), "all wait on the eyes' own count");
             // The forget, and no look after it.
             known.keep(None, None, None);
             let asked = known.answer(start);
@@ -654,7 +656,7 @@ mod tests {
             );
             // The same turn, no heartbeat due: each wait is answered nobody.
             waiters.turn(&known, start, &mut |of, said| answered.push((of, said)));
-            assert_eq!(answered.len(), 2, "unsure: {unsure}");
+            assert_eq!(answered.len(), 3, "unsure: {unsure}");
             assert!(waiters.is_empty());
             for (of, said) in &answered {
                 assert_eq!(

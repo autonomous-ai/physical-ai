@@ -1678,6 +1678,21 @@ fn a_face_lost_for_a_look_beside_another_is_nobody_new() {
     let ids = &view.people[0].ids;
     assert!(ids.contains(&"f21".into()) && ids.last() == Some(&"f22".into()));
     assert_eq!(view.people[1].ids, ["f2"]);
+    // Whose face it is follows the face, not the place, and nobody is guessed (contract 0.159).
+    let mut whose = |face: Option<&str>| -> Vec<bool> {
+        run.world
+            .known_face(face.map(|face| crate::known::KnownFace {
+                face: face.into(),
+                person: "p-0123456789abcdef".into(),
+            }));
+        let view = run.world.view(T0 + 62 * S, false);
+        view.check().unwrap();
+        view.people.iter().map(|p| p.person.is_some()).collect()
+    };
+    assert_eq!(whose(None), [false, false]);
+    assert_eq!(whose(Some("f22")), [true, false]);
+    assert_eq!(whose(Some("f2")), [false, true]);
+    assert_eq!(whose(Some("f99")), [false, false]);
 }
 
 /// The eyes count their ids from one again when they start again, so an id
@@ -2905,6 +2920,10 @@ fn a_talk_is_told_once_in_order_with_its_words() {
         ("Okay.", Some("l-1"))
     );
     assert_eq!(list.entries[2].went.as_ref().unwrap().what, "move.nod");
+    assert!(
+        list.entries[2].since_us < list.entries[2].at_us,
+        "since when it began"
+    );
     // Nothing of it is on `world/events` or anywhere else in the view.
     let view = beside_the_list(run.world.view(T0 + 5 * S, false));
     assert!(!view.contains("focus") && !view.contains("Okay"), "{view}");
@@ -3307,6 +3326,17 @@ fn a_press_that_says_stop_is_told_with_when_it_began() {
             .slide
             .is_none()
     );
+}
+
+/// A stop known only once its words were read is as old as its line's end, as `pai-gate` has it.
+#[test]
+fn a_stop_read_late_is_as_old_as_its_lines_end() {
+    let mut run = Replay::new();
+    let read = json!({"line": "l-1", "called": {"open": false}, "waited_ms": 2_000, "at_us": T0,
+        "kind": "stop", "ended_us": T0 - S});
+    run.feed(Input::Verdict, "call", T0, read);
+    let stop = run.world.view(T0, false).signals.unwrap().stop.unwrap();
+    assert_eq!((stop.said_us, stop.at_us), (T0 - S, T0));
 }
 
 /// A stop is told once and the newest stands: an old press the controls say again never takes the

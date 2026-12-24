@@ -1954,7 +1954,8 @@ this room" until someone asks to be recognised.
   - The voice is `pai-voice.service` run as root; pai-cloud is
     `pai-cloud.service`, pai-skills `pai-skills.service` and the kit's
     bridge `pai-bridge.service`, each run as `pai` (its uid read from
-    `/etc/passwd` at start: with none, none of them may ask); pai-memory is
+    `/etc/passwd` at start: with none, none of them may ask), and pai-world
+    `pai-world.service` as `pai` (the waits on `eyes/known` alone); pai-memory is
     `pai-memory.service` run as its own user, `pai-memory` (its uid read the
     same way: with none, it may not ask). The bridge only while the app's Connect SDK is on
     (`pai_msgs::kit::on`, read at each of its requests, as the skills'
@@ -2030,7 +2031,7 @@ this room" until someone asks to be recognised.
   they are there; nobody is kept when nobody is near (with
   `PAI_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)).
   It is asked of the eyes on the bus, `{"known":true}` on `eyes/who` and the
-  waits on `eyes/known` (the voice's and pai-skills'), never read from a
+  waits on `eyes/known` (the voice's, pai-skills' and pai-world's), never read from a
   file ([below](#who-is-known-asked-10152)). With `PAI_MEMORY_STABLE_ID=on`
   the person's memory id is given beside the name (`id`); off, the name
   alone, as before.
@@ -2156,9 +2157,9 @@ no longer pass it.
   stopped from eyes with nothing new. Each answer also carries `changed_us`,
   when who is known last changed on the host's monotonic clock (a renewal
   is no change), for the voice's count of how late it heard a change. The
-  eyes keep at most 8 waits, each caller
+  eyes keep at most 10 waits, each caller
   within its own share (`known_now::Of::most`): 5 for the voice, 2 for
-  pai-skills and 1 for root by hand. A caller past its own share is
+  pai-skills, 2 for pai-world and 1 for root by hand. A caller past its own share is
   answered `{"error":"busy"}`, so a pai-skills that waits again and again
   never takes the voice's room ([below](#who-is-asked-on-the-bus-10152)).
 - **`{"tellable_check":[IDS]}`**, 1 to 20 memory ids (`person_id` of a
@@ -2170,7 +2171,10 @@ no longer pass it.
   from pai-skills, given
   the name, its id, its age and `names_rev` alone
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
-  unsure, the v2 record or `changed_us`. `tellable_check` from pai-cloud
+  unsure, the v2 record or `changed_us`. pai-world may wait too, and is
+  given the id, the face it goes with, its age and `names_rev`, and no name
+  (`KnownAnswer::for_world`, contract 0.159;
+  [world.md](world.md#whose-a-face-is)). `tellable_check` from pai-cloud
   alone. Root by hand may ask all three, in full. None is journaled.
   `known_subscribe`, the old who socket's, is answered `not_understood` on
   the bus.

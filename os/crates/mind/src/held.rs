@@ -60,10 +60,20 @@ impl Calls {
         self.last.lock().ok()?.clone()
     }
 
-    /// `stop`, as the gate took it: one said comes by its verdict, which knows when it began.
-    pub fn keep_press(&self, stop: &GateStop) {
-        if stop.by == StopBy::Touch {
-            self.stopped_us.fetch_max(stop.at_us, Ordering::SeqCst);
+    /// `stop`, as the gate took it: a press, or one said, which `pai-call` or the talker's own model
+    /// found in the words. Only the gate tells of the last, so what a said stop ends ends here too.
+    pub fn keep_stop(&self, stop: &GateStop) {
+        self.stopped_us.fetch_max(stop.said(), Ordering::SeqCst);
+        let ago = Duration::from_micros(crate::clock::now_us().saturating_sub(stop.said()));
+        if stop.by == StopBy::Said
+            && let Some(at) = Instant::now().checked_sub(ago)
+            && let Ok(mut last) = self.last.lock()
+            && last.as_ref().is_none_or(|last| last.at < at)
+        {
+            *last = Some(Judged {
+                kind: CallKind::Stop,
+                at,
+            });
         }
     }
 
@@ -470,6 +480,9 @@ mod tests {
             kind: Some(CallKind::Pause),
             unsure: false,
             settled,
+            over: Vec::new(),
+            stop_sound: false,
+            ended_us: None,
         };
         let calls = Calls::default();
         calls.keep(&verdict(true));

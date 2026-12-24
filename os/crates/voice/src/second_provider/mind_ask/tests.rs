@@ -159,6 +159,7 @@ fn line(request: u64, words: &str) -> AgentLine {
         unheard: false,
         earlier: Vec::new(),
         care: false,
+        was: None,
     }
 }
 
@@ -383,6 +384,17 @@ fn an_overtaken_line_goes_beside_the_newer_one() {
         ..line(9_612, "a long one")
     };
     assert!(ask.request(&lamp.bus, &care).unwrap().care);
+    // What `pai-call` settled of it goes with it, for a stop the mind finds in the words (0.122).
+    let was = pai_msgs::LineWas {
+        over: vec![pai_msgs::OverWhat::Words],
+        stop_sound: true,
+        ended_us: Some(77),
+    };
+    let over = AgentLine {
+        was: Some(was.clone()),
+        ..line(9_402, "be quiet")
+    };
+    assert_eq!(ask.request(&lamp.bus, &over).unwrap().was, Some(was));
     let [earlier] = &asked.earlier[..] else {
         panic!("{:?}", asked.earlier);
     };

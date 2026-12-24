@@ -157,6 +157,7 @@ pub(super) async fn asked_ahead(
             unheard,
             earlier: older,
             care: false,
+            was: was_of(shared, line.request),
         });
         kept_round::ask_ahead(shared, (line.request, request), false, chat);
     } else if let Some(of) = kept_round::cut_in_part(shared, request) {
@@ -179,6 +180,7 @@ pub(super) async fn asked_ahead(
                 unheard: false,
                 earlier: Vec::new(),
                 care: false,
+                was: was_of(shared, of),
             });
             kept_round::ask_ahead(shared, (of, request), true, chat);
         }
@@ -372,6 +374,13 @@ async fn say_the_limit(
     say_limit(shared, (request, heard, true), true, lasted, reset).await
 }
 
+/// What `request`'s line was said over and when it ended, as `pai-call` settled it (contract
+/// 0.122).
+fn was_of(shared: &Shared, request: u64) -> Option<pai_msgs::LineWas> {
+    let settled = shared.settled.as_ref()?.now(request)?;
+    Some(pai_msgs::LineWas::from(&settled))
+}
+
 /// The answer cut before what is asked now, in `request`'s turn, and how much
 /// of it was heard; or one none of which was played
 /// ([`kept_round::unheard_ahead`]), and that it was so.
@@ -419,6 +428,7 @@ async fn stream_reply(
             .care
             .as_ref()
             .is_some_and(|care| care.is_turn(request)),
+        was: was_of(shared, request),
     });
     // Read in a task of its own and kept, so a newer line's start doesn't
     // hang up on the agent before it is known to have words. The playback's

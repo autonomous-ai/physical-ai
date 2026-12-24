@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
-A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn` or `robot/outcome` (`NEVER_READ`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
+A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn` or `robot/outcome` (`NEVER_READ`), nor anything below `memory/people`, each person's own topic (`never_read`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -11058,7 +11058,7 @@ The hold is read from the bus as a run begins: one read of a kept topic. A hold 
 
 ## Ended by a person's stop (Brain v3)
 
-A person's stop (`gate/stop`, [the contract](brain-v3-contract.md)) ends every run under way, one a person asked for included (`src/stops.rs`). It is taken from `pai-gate.service` alone, each stop once. The body ends the move and the voice ends the line themselves; a run ends what only it holds:
+A person's stop (`gate/stop`, [the contract](brain-v3-contract.md)) ends every run under way, one a person asked for included (`src/stops.rs`). It is taken from `pai-gate.service` alone, each stop once. A run whose `skills/run` ask says when a person asked for it (`said_us`, contract 0.122) goes by that: a stop asked later ends it, or refuses it (`stop`) if it hadn't begun, and one asked no later leaves it. Its gestures and moves carry the same time, so the body leaves them too. The body ends the move and the voice ends the line themselves; a run ends what only it holds:
 
 - **A light** kept for a while (`for`) or until its trigger ends: given back within 0.2 s.
 - **A pose** held each second: not asked again, so it doesn't come back once the stop's 3 s are over.

@@ -56,10 +56,17 @@ pub fn just_judged(now_us: u64) -> bool {
 }
 
 /// What was asked of the lamp's speech since the last look.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asked {
     pub pause: bool,
-    pub stop: bool,
+    pub stop: Option<GateStop>,
+}
+
+/// Whether `stop` ends the answer to `line`, begun at `began_us` when that is
+/// known: all of them but the answer to the line it was asked in ("Stop, what
+/// time is it?" is answered), and to one said after it (contract 0.122).
+pub fn ends_answer(stop: &GateStop, line: Option<&str>, began_us: Option<u64>) -> bool {
+    line != Some(stop.id.as_str()) && began_us.is_none_or(|began| began < stop.said())
 }
 
 /// `call/verdict`, read for a pause, and `gate/stop`, for a stop said.
@@ -160,8 +167,8 @@ impl PauseIn {
                 && stop.fresh(now_us)
             {
                 crate::typed_line::settled(&stop.id);
-                self.stopped = stop.id;
-                asked.stop = true;
+                self.stopped.clone_from(&stop.id);
+                asked.stop = Some(stop);
             }
         }
         asked
@@ -196,6 +203,9 @@ mod tests {
                 kind,
                 unsure: false,
                 settled: false,
+                over: Vec::new(),
+                stop_sound: false,
+                ended_us: None,
             };
             call.publish_json(at_us, &verdict).unwrap();
         };
@@ -219,17 +229,35 @@ mod tests {
                 id: id.into(),
                 by,
                 at_us,
+                said_us: None,
             };
             gate.publish_json(at_us, &stop).unwrap();
         };
         stopped("touch-1", StopBy::Touch, 20_000_000);
         assert_eq!(pauses.asked(20_050_000), Asked::default());
         stopped("line-9", StopBy::Said, 21_000_000);
-        assert!(pauses.asked(21_050_000).stop);
+        assert!(pauses.asked(21_050_000).stop.is_some());
         stopped("line-9", StopBy::Said, 21_100_000);
-        assert!(!pauses.asked(21_150_000).stop, "the same one");
+        assert!(pauses.asked(21_150_000).stop.is_none(), "the same one");
         stopped("line-10", StopBy::Said, 22_000_000);
-        assert!(!pauses.asked(23_000_000).stop, "an old one");
+        assert!(pauses.asked(23_000_000).stop.is_none(), "an old one");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The answer that asked for the stop goes on, as does one to a line said
+    /// after it; what was being said to an earlier line ends.
+    #[test]
+    fn a_stop_ends_every_answer_but_its_own_lines_and_later_ones() {
+        let stop = GateStop {
+            id: "line-2".into(),
+            by: StopBy::Said,
+            at_us: 12_000_000,
+            said_us: Some(10_000_000),
+        };
+        assert!(!ends_answer(&stop, Some("line-2"), Some(9_000_000)));
+        assert!(!ends_answer(&stop, Some("line-3"), Some(11_000_000)));
+        assert!(ends_answer(&stop, Some("line-1"), Some(1_000_000)));
+        // The lamp's own words answer no line.
+        assert!(ends_answer(&stop, None, None));
     }
 }

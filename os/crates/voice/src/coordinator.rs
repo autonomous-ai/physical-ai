@@ -6271,8 +6271,8 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     if lifetime.continuous() {
         // The memory's nightly pass through the relay, with
-        // PAI_MEMORY_NIGHTLY=on (`nightly`): idle, at night, with the slide
-        // open; never said.
+        // PAI_MEMORY_NIGHTLY=on (`nightly`): while nobody is talking, with
+        // the slide open; never said.
         crate::nightly::start_from_environment();
         // The memory's night through the relay, with PAI_MEMORY_TIERS
         // (`tiers_night`): idle, at night, with the slide open; never said.
@@ -6281,6 +6281,8 @@ fn conversation_with_gate_inner(
         // PAI_VOICE_DAY_TALLY=on (`day_tally`, #7347): numbers only.
         crate::day_tally::start_from_environment();
     }
+    // No turn is open once this loop is left, however it is left.
+    let _talk_ends = crate::nightly::TalkEnds;
     leases.keep(rig, owner, &mut stalls)?;
     // A legacy level for diagnostics only, with a separate room estimate,
     // the speech blocks of the turn in hand and of the moment before it,
@@ -7330,7 +7332,14 @@ fn conversation_with_gate_inner(
             // Noted even when the person's first sound had already cut it.
             crate::pause_in::judged_at(monotonic_us());
         }
-        let spoken_stop = heard_over || stop_heard || asked.stop && speaking;
+        let asked_stop = asked.stop.is_some_and(|stop| {
+            let line = reply
+                .as_ref()
+                .and_then(|current| crate::hearing::line_of(current.owner.turn()));
+            let began = line.as_deref().and_then(crate::hearing::began);
+            crate::pause_in::ends_answer(&stop, line.as_deref(), began)
+        });
+        let spoken_stop = heard_over || stop_heard || asked_stop && speaking;
         let spoken_pause = asked.pause && speaking && !spoken_stop;
         // A push on the body ends a skill's search for the voice too, as
         // pai-skills ends it for the body (#2904): its held look's picture
@@ -11294,6 +11303,8 @@ fn conversation_with_gate_inner(
         // pai-skills reads the topic (`PAI_SKILL_SAY_WAITS`, #8773, #9062),
         // and only a person's turn is one.
         let origin = reply.as_ref().map(|current| current.notice.origin());
+        // The memory's nightly pass begins nothing during a person's turn.
+        crate::nightly::talk(persons_turn(snapshot, reply.as_ref()));
         if let Some(talk) = talk.as_mut() {
             talk.voice(
                 crate::bus_out::voice_of(voice_phase(snapshot, origin, held, listen_first)),
@@ -14326,7 +14337,7 @@ fn observe_prospective_heard(
         Activity::End(last) => crate::name_bright::line_ended(last.captured_at_us),
         _ => {}
     }
-    // Speech heard stops the memory's nightly pass at once
+    // Speech heard: whoever is at the lamp has a day for the nightly pass
     // (`PAI_MEMORY_NIGHTLY`); off, one load.
     if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {
         crate::nightly::stir();
