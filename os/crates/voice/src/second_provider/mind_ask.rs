@@ -387,6 +387,14 @@ impl Clients {
                 None if heard.elapsed() < net::STALL => {}
                 None => return Err(net::Error::Timeout("mind").into()),
                 Some(AnswerEnd::Whole) => return Ok(()),
+                // Nothing said, as the model's usage limit is reached: told
+                // as a chat service's own, so the lamp says so, and when it
+                // comes back (`agent_reply::say_the_limit`, contract 0.93).
+                Some(_)
+                    if from == 0 && reply.why.as_deref() == Some(MindWordsReply::USAGE_LIMIT) =>
+                {
+                    return Err(net::Error::UsageLimit(reply.back_at).into());
+                }
                 // Nothing said: the mind failed this line, as the door's 502.
                 Some(_) if from == 0 => return Err(net::Error::Status(502).into()),
                 Some(_) => return Err(net::Error::Protocol("incomplete agent reply").into()),

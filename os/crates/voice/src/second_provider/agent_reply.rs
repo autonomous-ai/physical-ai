@@ -305,6 +305,19 @@ async fn say_kept_pieces(
                 continue;
             }
             Some(Ok(ChatEvent::Done)) | None => None,
+            // The room's sound cut its line before the usage limit was told.
+            Some(Err(net::Error::UsageLimit(reset))) => {
+                let told = said == 0
+                    && say_the_limit(shared, (request, true), reset)
+                        .await
+                        .unwrap_or(false);
+                if told {
+                    // The lamp's own words: they end no refusal.
+                    shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
+                    complete_fixed(shared, request).await;
+                }
+                return told || said > 0;
+            }
             // Failed, or a tool event: nothing more of it is said.
             Some(_) => break,
         };
@@ -369,6 +382,82 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
         _ if crate::attention::called_by_name_on(said, true) || led() => CalledWhy::Name,
         _ => CalledWhy::Window,
     }
+}
+
+/// How long the usage limit's line with its time may take to render before
+/// the plain one, rendered ahead, is said instead.
+const LIMIT_RENDER_WITHIN: Duration = Duration::from_secs(3);
+
+/// The mind's model is at its usage limit, and nothing of this line was
+/// answered: a person who spoke (`heard`) hears so, not that their line was
+/// lost, with when it comes back if the service said (`reset`,
+/// [`usage_limit::line_at`]). That line is rendered now, as its time can't be
+/// known ahead; one that can't be in [`LIMIT_RENDER_WITHIN`] (the voice may be
+/// at the same limit) gives way to [`DOWN_LINE_LIMIT`], rendered ahead. Every
+/// line let in hears it. As audio only, so it is no answer in the thread.
+/// Nothing is done here without the mind: it may have acted before its model
+/// was refused. True when the line was said.
+async fn say_the_limit(
+    shared: &Shared,
+    (request, heard): (u64, bool),
+    reset: Option<i64>,
+) -> Result<bool, Stop> {
+    if !heard || !shared.says_the_limit {
+        return Ok(false);
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64);
+    let timed = reset.and_then(|reset| {
+        let offset = crate::local_time::offset_here()?;
+        usage_limit::line_at(shared.language, reset, now, offset)
+    });
+    let mut clip = match &timed {
+        Some(line) => {
+            tokio::time::timeout(LIMIT_RENDER_WITHIN, render_line(&shared.services, line))
+                .await
+                .unwrap_or_default()
+        }
+        None => Vec::new(),
+    };
+    let with_time = !clip.is_empty();
+    if !with_time {
+        clip = shared.fixed_clips.kept(DOWN_LINE_LIMIT).unwrap_or_default();
+    }
+    if clip.is_empty() {
+        return Ok(false);
+    }
+    // Its time counts in what was heard, with no words.
+    shared.said_piece(request, None);
+    for part in clip.chunks(PACKET_SAMPLES) {
+        let audio = ProviderOutput::Audio {
+            spoken: false,
+            request,
+            sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
+            provider_event_at_us: monotonic_us(),
+            source_frames: part.len(),
+            source_offset: 0,
+            samples: part.to_vec(),
+        };
+        if !shared.emit(audio).await {
+            return Err(Stop::Gone);
+        }
+        shared.said_samples(request, part.len());
+    }
+    // After its audio, before the turn's failure, which then says no
+    // `turn_lost` over it.
+    if !shared.emit(ProviderOutput::DownLineSaid { request }).await {
+        return Err(Stop::Gone);
+    }
+    eprintln!(
+        "pai-voice second: request {request} said it has hit its usage limit{}",
+        if with_time {
+            ", with when it comes back"
+        } else {
+            ""
+        }
+    );
+    Ok(true)
 }
 
 /// What `request`'s line was said over and when it ended, as `pai-call` settled it (contract
@@ -473,7 +562,13 @@ async fn stream_reply(
                 }
                 continue;
             }
-            Some(Err(e)) => return Err(Stop::Failed(fault(&e))),
+            Some(Err(e)) => {
+                if let net::Error::UsageLimit(reset) = e {
+                    let heard = playback.asked == Asker::Spoken;
+                    say_the_limit(shared, (request, heard), reset).await?;
+                }
+                return Err(Stop::Failed(fault(&e)));
+            }
             // A tool event or a truncated stream must never trigger local work.
             _ => return Err(Stop::Failed(Fault::Protocol)),
         };

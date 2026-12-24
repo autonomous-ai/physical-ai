@@ -704,6 +704,11 @@ struct Reply {
     /// (#5198), a task's news none of which played is offered once more
     /// (#11410).
     news_not_heard: Option<crate::task_news::NotHeard>,
+    /// The route told the person its model is at its usage limit
+    /// (`ProviderOutput::DownLineSaid`, #4332): the failure then says no
+    /// `turn_lost`. Not `had_audio`: an answer cut off mid-sentence still
+    /// owes it.
+    down_line_said: bool,
     /// The model called `stay_quiet` on this moment's turn with none of its
     /// words out (`ProviderOutput::StayedQuiet`, #10683): its say is
     /// answered `unsaid`, not `dropped`.
@@ -3855,6 +3860,13 @@ fn observe_provider_output(
                 ),
             }
         }
+        // The route told the person about the usage limit (#4332): its
+        // failure owes no `turn_lost` on top.
+        ProviderOutput::DownLineSaid { request } => {
+            if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
+                current.down_line_said = true;
+            }
+        }
         // The model left the moment unsaid by its own call (#10683); a
         // reminder's is offered again, uncounted, at a later moment.
         ProviderOutput::StayedQuiet { request } => {
@@ -4432,7 +4444,7 @@ fn spawn_rig(
         ProviderSource::Service(_) => second::workers(
             &arguments,
             &second::route_from_environment(lifetime.continuous())?,
-            crate::second_provider::worker::RouteFlags::of_the_service(),
+            crate::second_provider::worker::RouteFlags::default(),
         )?,
         ProviderSource::Fixture { .. } => second::Workers {
             role: "provider",
@@ -5806,10 +5818,6 @@ fn conversation_with_gate_inner(
     // The model service refusing every
     // turn is said once and held, not failed turn by turn (#4265).
     let refused_hold = model_refusing::switched_on();
-    // For English (#7346): a spoken line is not held for
-    // 429s alone, so the route can do a plain light or volume ask without
-    // the model; its own down line keeps the room's other lines quiet.
-    let limit_local = model_refusing::english_at_limit();
     let mut model_refusing = model_refusing::ModelRefusing::default();
     // With `PAI_CARE_LINE=on` (#7689): words of self-harm heard hold what
     // nobody asked for for 30 minutes, on either route.
@@ -7944,6 +7952,7 @@ fn conversation_with_gate_inner(
                 // Put on its turn by `observe_provider_output`.
                 ProviderOutput::NewsAnswered { .. }
                 | ProviderOutput::OwnWordsSaid { .. }
+                | ProviderOutput::DownLineSaid { .. }
                 // Taken by `Phrases::observe`.
                 | ProviderOutput::Marked { .. }
                 | ProviderOutput::PieceOver { .. }
@@ -9402,7 +9411,10 @@ fn conversation_with_gate_inner(
                     )?;
                     let held_refused = refused_hold
                         && model_refusing.holds(monotonic_us())
-                        && !(limit_local && model_refusing.only_rate_limited());
+                        // At its model's usage limit the mind still takes
+                        // each line, and the route says so in the owner's
+                        // language (`agent_reply::say_the_limit`).
+                        && !model_refusing.only_rate_limited();
                     let Some(provider_session) = cloud.ready_session().filter(|_| {
                         provider_control_empty && !submission_draining && !held_refused
                     }) else {
@@ -14018,7 +14030,6 @@ fn play_exact_line(
             reply,
             provider_queue,
             "",
-            false,
             "mind_talk",
             session,
             playout_start,
@@ -14904,6 +14915,7 @@ fn commit_written_turn(
         say: None,
         news: Vec::new(),
         news_not_heard: None,
+        down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -15180,6 +15192,7 @@ fn commit_admitted_input(
         say: None,
         news: Vec::new(),
         news_not_heard: None,
+        down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -15293,6 +15306,7 @@ fn commit_offline_input(
         say: None,
         news: Vec::new(),
         news_not_heard: None,
+        down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -15442,6 +15456,7 @@ fn commit_own_line(
         say: None,
         news: Vec::new(),
         news_not_heard: None,
+        down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -15554,6 +15569,7 @@ fn continue_after_early_end(
         say: None,
         news: Vec::new(),
         news_not_heard: None,
+        down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -18415,6 +18431,7 @@ mod tests {
                 say: None,
                 news: Vec::new(),
                 news_not_heard: None,
+                down_line_said: false,
                 stayed_quiet: false,
                 last_provider_audio_at_us: None,
                 start: StartGate::new(0),
@@ -20023,6 +20040,7 @@ mod tests {
             say: None,
             news: Vec::new(),
             news_not_heard: None,
+            down_line_said: false,
             stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
@@ -20375,6 +20393,7 @@ mod tests {
             say: None,
             news: Vec::new(),
             news_not_heard: None,
+            down_line_said: false,
             stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),

@@ -644,6 +644,13 @@ pub enum ProviderOutput {
     OwnWordsSaid {
         request: u64,
     },
+    /// The route said the usage limit's line for `request`, a spoken turn
+    /// its model refused before any word: the person was told, so its
+    /// failure says no `turn_lost` over it (#4332). Sent after the line's
+    /// audio, before its `TurnFailed`; nothing is asked or answered.
+    DownLineSaid {
+        request: u64,
+    },
     /// A phrase of `request`'s answer is marked, told under `of`
     /// (`voice/phrase`). The route reads the marks and the coordinator, a
     /// process of its own, times them at the speaker

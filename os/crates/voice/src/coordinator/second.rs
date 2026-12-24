@@ -191,7 +191,6 @@ mod tests {
             ]
         );
         let all = RouteFlags {
-            down_line: true,
             only_voice: true,
             speech: Some(SpeechRoute::Gemini),
         };
@@ -201,7 +200,6 @@ mod tests {
             [
                 "/etc/provider.json",
                 "/etc/second.json",
-                "--down-line",
                 "--only-voice",
                 "--gemini-speech",
                 "--thread-file"

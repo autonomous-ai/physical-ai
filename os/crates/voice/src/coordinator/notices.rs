@@ -820,6 +820,10 @@ pub(super) fn select_failure_notice_in(
     // #8235. A model refusal always acknowledges each directed speech turn;
     // any other try gets no words, only the ring's offline breath.
     let (selected, stands_in, kind) = match current.local_only {
+        // The route already said its model is at its usage limit (#4332).
+        // Only that line: an answer cut off mid-sentence still owes
+        // `turn_lost`, so `had_audio` is not the key.
+        None if current.down_line_said => return Ok(()),
         None => (&catalog.selected, true, NoticeKind::TurnLost),
         // "Back online" is never stood in for: nothing failed.
         Some(local) if local.back => (&catalog.back_online, false, NoticeKind::BackOnline),

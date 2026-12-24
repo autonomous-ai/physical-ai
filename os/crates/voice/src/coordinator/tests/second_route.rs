@@ -4424,10 +4424,10 @@ fn the_second_workers_link_is_ready_before_any_service_is_asked() {
     assert_eq!(services.asked.load(Ordering::SeqCst), 0);
 }
 
-/// #3755 part 3, the Reviewer-lead's P3 on #3790: with the wait sounds and
-/// the down line on, as the product runs, the worker still says Ready and
-/// its link Ready before any service is asked; then it renders those lines
-/// at once, before any turn, and a Stop while they're in flight still ends
+/// #3755 part 3, the Reviewer-lead's P3 on #3790: with the usage limit's
+/// line on, as the product runs, the worker still says Ready and its link
+/// Ready before any service is asked; then it renders its fixed lines at
+/// once, before any turn, and a Stop while they're in flight still ends
 /// it inside the budget.
 #[test]
 fn the_second_worker_renders_its_lines_at_the_start_after_its_link_is_ready() {
@@ -4441,8 +4441,7 @@ fn the_second_worker_renders_its_lines_at_the_start_after_its_link_is_ready() {
     let engine_services = services.clone();
     let worker_thread = std::thread::spawn(move || {
         runtime.block_on(async move {
-            let engine =
-                crate::second_provider::Engine::new(engine_services).saying_when_down(true);
+            let engine = crate::second_provider::Engine::new(engine_services).saying_the_limit();
             crate::second_provider::worker::run(worker, new_boot().unwrap(), engine, None, None)
                 .await
         })
@@ -4460,10 +4459,10 @@ fn the_second_worker_renders_its_lines_at_the_start_after_its_link_is_ready() {
     };
     assert!(matches!(first(), WorkerEvent::Ready));
     assert!(matches!(first(), WorkerEvent::ProviderLink { .. }));
-    // No turn: only the start's renders ask the voice, once for each clip,
-    // the wait sounds and the down lines both (the Reviewer-lead's P3
-    // on #3814: one render dropped must fail this).
-    let clips = crate::second_provider::DOWN_LINES.len();
+    // No turn: only the start's render asks the voice, for the one fixed
+    // line switched on (the Reviewer-lead's P3 on #3814: one render dropped
+    // must fail this).
+    let clips = 1;
     let started = Instant::now();
     while services.asked.load(Ordering::SeqCst) < clips
         && started.elapsed() < Duration::from_secs(2)

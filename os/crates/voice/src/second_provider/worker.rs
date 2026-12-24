@@ -528,10 +528,6 @@ pub(crate) fn carried_journalled_line(request: u64, count: u64) -> String {
     )
 }
 
-/// The worker's flag for a turn the chat never began saying
-/// [`super::DOWN_LINE`]: always given by the coordinator.
-pub const DOWN_LINE_FLAG: &str = "--down-line";
-
 /// The worker's flag when this route is the lamp's only voice
 /// (`PAI_VOICE_ROUTE=second`): it says due reminders, and takes its input
 /// late as the Live worker does.
@@ -553,8 +549,6 @@ pub enum SpeechRoute {
 /// only when on, in the order of the fields.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RouteFlags {
-    /// A turn the chat never began says the down line: always on a lamp.
-    pub down_line: bool,
     /// `PAI_VOICE_ROUTE=second`, set by the coordinator's routes.
     pub only_voice: bool,
     /// `PAI_SECOND_SPEECH`: the lamp's one voice; `None`, the configured
@@ -589,25 +583,11 @@ impl RouteFlags {
         }
     }
 
-    /// The service's own: the down line always on.
-    pub fn of_the_service() -> Self {
-        Self {
-            down_line: true,
-            only_voice: false,
-            speech: None,
-        }
-    }
-
     /// The worker's flags for these switches, in order.
     pub fn flags(&self) -> Vec<&'static str> {
         let mut flags = Vec::new();
-        for (on, flag) in [
-            (self.down_line, DOWN_LINE_FLAG),
-            (self.only_voice, ONLY_VOICE_FLAG),
-        ] {
-            if on {
-                flags.push(flag);
-            }
+        if self.only_voice {
+            flags.push(ONLY_VOICE_FLAG);
         }
         flags.extend(
             SPEECHES
@@ -627,20 +607,12 @@ impl RouteFlags {
             }
             _ => false,
         };
-        let down_line = next(DOWN_LINE_FLAG);
         let only_voice = next(ONLY_VOICE_FLAG);
         let speech = SPEECHES
             .iter()
             .find(|(.., flag)| next(flag))
             .map(|(speech, ..)| *speech);
-        (
-            Self {
-                down_line,
-                only_voice,
-                speech,
-            },
-            flags,
-        )
+        (Self { only_voice, speech }, flags)
     }
 }
 
@@ -1801,7 +1773,7 @@ pub fn serve(
         .ending_spoken_stops(files.spoken_stop_ends)
         .offering_task_stops(task_stops)
         .holding_hand_on(files.said_as_heard)
-        .saying_when_down(route.down_line)
+        .saying_the_limit()
         // Words cut short in talk between people are never answered in a held
         // line's place (#3945).
         .letting_go_cut_words_said_to_a_person(true);

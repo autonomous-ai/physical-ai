@@ -906,6 +906,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::StepCallHeard { request }
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
+        | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
         | ProviderOutput::Answering { request, .. }
         | ProviderOutput::OwnLine { request, .. }

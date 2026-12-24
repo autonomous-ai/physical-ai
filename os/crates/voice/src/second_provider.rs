@@ -117,6 +117,7 @@ pub mod same_caller;
 mod services;
 mod stage_clocks;
 mod talks;
+mod usage_limit;
 pub mod wordless_call;
 pub mod worker;
 
@@ -285,30 +286,10 @@ pub fn first_words_for(gemini_speech: bool) -> usize {
 /// "I can't think right now" read as broken to the tester on a 7071 lamp
 /// (#3755, 27 Oct 13:53).
 pub const DOWN_LINE: &str = "Sorry, my thoughts are slow just now. Ask me again in a moment.";
-/// What it says instead when the last of these was [`DOWN_LINE`], less than
-/// [`DOWN_LINE_EVERY`] ago: shorter, and never the same line twice in a row
-/// (#3755). After this one, the next is [`DOWN_LINE`] again.
-pub const DOWN_LINE_AGAIN: &str = "Still slow, sorry.";
-/// What it says when the chat refuses before any word for a reason asking
-/// again won't mend (401, 402, 403, any other 4xx but 429: a wrong or
-/// expired key, no credit): no promise of a moment (the Reviewer-lead's P3
-/// on #3771). Each new spoken request gets its own notice.
-pub const DOWN_LINE_CANNOT: &str = "Sorry, I can't answer just now.";
-/// What it says when the chat has refused with 429 for [`LIMIT_AFTER`],
-/// with no answer between: a usage limit, not a burst, so no promise of a
-/// moment (#7346: lamp-74ff's relay answered 429 for over an hour on
-/// 16 Nov and the lamp kept saying its thoughts were slow). V1's
-/// `PhraseLLMLimit`. Once a run of 429s: said again only after a chat round
-/// begins or another status ends the run (V2's ruling on #7362's row).
+/// What it says when the mind's model is at its usage limit (#7346): no
+/// promise of a moment, and with when it comes back if the service said
+/// (`agent_reply::say_the_limit`).
 pub const DOWN_LINE_LIMIT: &str = "I've hit my usage limit.";
-
-/// The down lines, in the order [`DownLine`] renders them at the start.
-pub(crate) const DOWN_LINES: [&str; 4] = [
-    DOWN_LINE,
-    DOWN_LINE_AGAIN,
-    DOWN_LINE_CANNOT,
-    DOWN_LINE_LIMIT,
-];
 
 /// The kept line is at most 8 s of speech, so the longest is never cut
 /// before "ask me again": the Japanese down line is about 6 s (5.97 s in the
@@ -957,8 +938,8 @@ struct Shared {
     sound_carries: Option<Asked>,
     /// `PAI_SIMPLE_CALL` ([`Engine::taking_simple_calls`]).
     simple_call: bool,
-    /// [`DOWN_LINE`], when switched on.
-    down: Option<Arc<DownLine>>,
+    /// [`DOWN_LINE_LIMIT`] is said (always on a lamp).
+    says_the_limit: bool,
     /// The owner's language, read at start (`None`: English): every fixed
     /// line this route says itself is said in it ([`Shared::fixed`], #4473).
     language: Option<crate::language::Language>,
@@ -2286,76 +2267,6 @@ struct StopToTell {
     asked: bool,
 }
 
-/// [`DOWN_LINE`] and [`DOWN_LINE_AGAIN`], rendered by [`Services::speak`]
-/// after a turn, while the relay answers, and kept in memory, so they can be
-/// said when the chat no longer does.
-#[derive(Default)]
-struct DownLine {
-    clip: Mutex<Option<Vec<i16>>>,
-    again: Mutex<Option<Vec<i16>>>,
-    cannot: Mutex<Option<Vec<i16>>>,
-    /// [`DOWN_LINE_LIMIT`].
-    limit: Mutex<Option<Vec<i16>>>,
-    rendering: AtomicBool,
-    pause: ahead::Pause,
-}
-
-impl DownLine {
-    /// Each line rendered in `language`, the owner's (`None`: English).
-    fn render(
-        self: &Arc<Self>,
-        services: &Arc<dyn Services>,
-        language: Option<crate::language::Language>,
-    ) {
-        if self.pause.on() || self.rendering.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let line = self.clone();
-        let services = services.clone();
-        tokio::spawn(async move {
-            // Each clip rendered until it is kept: one that failed (the
-            // short one alone, say) is asked again after the next turn, and
-            // the ones kept are not rendered again (Third's P2 on #3771).
-            let missing =
-                |slot: &Mutex<Option<Vec<i16>>>| slot.lock().is_ok_and(|kept| kept.is_none());
-            for (slot, text) in [&line.clip, &line.again, &line.cannot, &line.limit]
-                .into_iter()
-                .zip(DOWN_LINES)
-            {
-                if !missing(slot) {
-                    continue;
-                }
-                let words = crate::language::fixed_in(language, text);
-                let clip = render_line(&services, words).await;
-                if clip.is_empty() {
-                    continue;
-                }
-                if text == DOWN_LINE {
-                    // The real length, for whether the cap ever cuts it
-                    // (the reviewer on #1195).
-                    eprintln!(
-                        "pai-voice second: the down line is {} ms",
-                        clip.len() as u64 * 1000 / 24_000
-                    );
-                }
-                if let Ok(mut kept) = slot.lock() {
-                    *kept = Some(clip);
-                }
-            }
-            if [&line.clip, &line.again, &line.cannot, &line.limit]
-                .into_iter()
-                .any(missing)
-            {
-                eprintln!(
-                    "pai-voice second: a down line could not be said; trying again at the next line after {} s",
-                    line.pause.failed().as_secs()
-                );
-                line.rendering.store(false, Ordering::Release);
-            }
-        });
-    }
-}
-
 /// The route's fixed answers ([`crate::spoken_stop::LINE`]), each rendered once in the owner's
 /// language as the worker starts and kept in memory, so one is played at
 /// once, never rendered after the cut it answers ([`render_fixed`] then).
@@ -2684,9 +2595,6 @@ impl Shared {
     fn asks_ahead_again(&self) {
         self.fixed_clips.pause.end();
         self.care_pause.end();
-        if let Some(down) = &self.down {
-            down.pause.end();
-        }
     }
 }
 
@@ -3219,7 +3127,7 @@ impl Engine {
                 asked: None,
                 sound_carries: None,
                 simple_call: false,
-                down: None,
+                says_the_limit: false,
                 language: crate::language::at_start(),
                 spoken_stop_ends: false,
                 task_stops: false,
@@ -4507,15 +4415,13 @@ impl Engine {
         self
     }
 
-    /// A turn whose first round has not begun within its bound says
-    /// [`DOWN_LINE`] (always on a lamp). Before any turn only.
-    pub fn saying_when_down(mut self, on: bool) -> Self {
-        if on {
-            let shared = Arc::get_mut(&mut self.shared);
-            debug_assert!(shared.is_some(), "the down line is set before any turn");
-            if let Some(shared) = shared {
-                shared.down = Some(Arc::default());
-            }
+    /// A line its model's usage limit left unanswered says
+    /// [`DOWN_LINE_LIMIT`] (always on a lamp). Before any turn only.
+    pub fn saying_the_limit(mut self) -> Self {
+        let shared = Arc::get_mut(&mut self.shared);
+        debug_assert!(shared.is_some(), "the limit's line is set before any turn");
+        if let Some(shared) = shared {
+            shared.says_the_limit = true;
         }
         self
     }
@@ -4543,13 +4449,10 @@ impl Engine {
     /// Take one input. Must run inside a tokio runtime: a turn is a task.
     /// Input for a retired request, or for a request other than the
     /// current one, is dropped; the worker loop has checked authority.
-    /// The down lines rendered now, as the worker starts, so the speech
+    /// The fixed lines rendered now, as the worker starts, so the speech
     /// connection is warm (#3755). Each renders once; one that
     /// fails is tried again at the next line. In a runtime only.
     pub fn render_lines(&self) {
-        if let Some(down) = &self.shared.down {
-            down.render(&self.shared.services, self.shared.language);
-        }
         self.render_fixed_answers();
     }
 
@@ -4569,6 +4472,7 @@ impl Engine {
                 shared.one_face_reads && shared.language.is_some(),
                 crate::remember::KEPT_IT_LINE,
             ),
+            (shared.says_the_limit, DOWN_LINE_LIMIT),
         ]
         .into_iter()
         .filter_map(|(on, line)| on.then_some(line))
@@ -4714,17 +4618,10 @@ impl Engine {
                 // The voice's connection opened while the person speaks, not
                 // by the answer's first sentence (#1712).
                 tokio::spawn(self.shared.services.warm());
-                // The down line rendered by a person's first line too, not
-                // only after a turn: a lamp started while the relay is down
-                // has it for that line (lamp-52e6, #1195's run of 21 Oct).
-                // Once only; a turn's chat begins after the line ends, but a line
-                // said over the lamp's voice begins here too, and a short line
-                // can end before a slow relay's render does: once a start, the
-                // render can overlap a turn.
-                if let Some(down) = &self.shared.down {
-                    down.render(&self.shared.services, self.shared.language);
-                }
-                // And the fixed answers, one failed at the start tried again.
+                // The fixed answers rendered by a person's first line too: a
+                // lamp started while the relay is down has them for that
+                // line (lamp-52e6, #1195's run of 21 Oct), and one that
+                // failed at the start is tried again.
                 self.render_fixed_answers();
                 // A new line is not the sentence unless it is said to be.
                 crate::thread::count_only(None);
@@ -6196,6 +6093,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::StepCallHeard { request }
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
+        | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
         | ProviderOutput::Answering { request, .. }
         | ProviderOutput::OwnLine { request, .. }
@@ -10503,11 +10401,6 @@ async fn finish_reply(playback: &Playback<'_>, ended: Result<((), String), Stop>
         return;
     }
     shared.emit(last).await;
-    // Rendered after a turn is out, never beside its chat and speech on a
-    // slow relay (Nine on #1195).
-    if let Some(down) = &shared.down {
-        down.render(&shared.services, shared.language);
-    }
 }
 type Packets = mpsc::Receiver<net::Result<Vec<i16>>>;
 

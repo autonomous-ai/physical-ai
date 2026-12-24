@@ -1328,6 +1328,24 @@ fn failed_with(played: bool, stage: FailedStage, reason: Fault) -> Option<Reply>
     reply
 }
 
+/// A line refused at the model's usage limit, the person told so
+/// (`DownLineSaid`, #4332): one line for one failed turn, no `turn_lost`.
+#[test]
+fn a_failed_turn_that_said_the_usage_limit_says_no_turn_lost_over_it() {
+    for told in [true, false] {
+        let mut reply = failed_with(true, FailedStage::AwaitingResponse, Fault::RateLimited);
+        if told {
+            let request = reply.as_ref().unwrap().owner.turn();
+            let said = ProviderOutput::DownLineSaid { request };
+            observe_provider_output(&mut CloudAvailability::default(), &mut reply, &said).unwrap();
+        }
+        let notices = FailureNotices::synthetic();
+        select_failure_notice(&notices, &mut reply, &None, &mut SessionState::default()).unwrap();
+        let unselected = matches!(reply.as_ref().unwrap().notice, NoticeDelivery::Unselected);
+        assert_eq!(unselected, told);
+    }
+}
+
 /// The key is the down line, never `had_audio` (#4332): part of an answer
 /// played, then it broke, and nothing told the person so.
 #[test]

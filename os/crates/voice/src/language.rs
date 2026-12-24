@@ -455,30 +455,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        crate::second_provider::DOWN_LINE_AGAIN,
-        [
-            "Vẫn còn chậm, xin lỗi nhé.",
-            "まだ遅いんだ、ごめんね。",
-            "还是有点慢，抱歉。",
-            "아직도 대답이 늦네요. 미안해요.",
-            "Toujours lente, désolée.",
-            "Stadig langsom, undskyld.",
-            "Todavía voy lento, perdón.",
-        ],
-    ),
-    (
-        crate::second_provider::DOWN_LINE_CANNOT,
-        [
-            "Xin lỗi, giờ mình chưa trả lời được.",
-            "ごめんね、今は答えられないんだ。",
-            "抱歉，我现在没法回答。",
-            "미안해요, 지금은 대답할 수 없어요.",
-            "Désolée, je ne peux pas répondre pour le moment.",
-            "Undskyld, jeg kan ikke svare lige nu.",
-            "Perdón, ahora no puedo responder.",
-        ],
-    ),
-    (
         crate::second_provider::DOWN_LINE_LIMIT,
         [
             "Mình hết hạn mức rồi.",

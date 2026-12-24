@@ -107,6 +107,7 @@ impl Harness {
             say: None,
             news: Vec::new(),
             news_not_heard: None,
+            down_line_said: false,
             stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: pai_audio::playout::StartGate::new(0),

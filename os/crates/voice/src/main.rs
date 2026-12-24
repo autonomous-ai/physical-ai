@@ -290,7 +290,7 @@ fn run() -> Result<()> {
                 pai_voice::audio_workers::speaker(channels,parent,worker,Path::new(dir),device,options.diagnostic_directory.as_deref())?;
             }
         }
-        // worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [--down-line] [--only-voice] [--deepseek-chat | --agent-chat] [--gemini-speech] [the flags `provider_worker::parse_flags` takes]
+        // worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [--only-voice] [--deepseek-chat | --agent-chat] [--gemini-speech] [the flags `provider_worker::parse_flags` takes]
         [command, role, dir, parent, worker, provider_config, second_config, flags @ ..] if command == "worker" && role == "second" => {
             let (route, flags) = pai_voice::second_provider::worker::RouteFlags::take(flags);
             let (files, _) = pai_voice::second_provider::worker::parse_flags(Path::new(dir), flags)?;
