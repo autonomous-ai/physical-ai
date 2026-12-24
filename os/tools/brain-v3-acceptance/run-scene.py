@@ -99,6 +99,8 @@ SEAM_AGE_THOUGHT = os.path.join(SCENE_FILES, "seam-sight-age.thought.json")
 SEAM_AGE_MIND = os.path.join(SCENE_FILES, "seam-sight-age.model.json")
 SEAM_NOBODY_THOUGHT = os.path.join(SCENE_FILES, "seam-nobody-told.thought.json")
 SEAM_NOBODY_MIND = os.path.join(SCENE_FILES, "seam-nobody-told.model.json")
+SEAM_FOCUS_THOUGHT = os.path.join(SCENE_FILES, "seam-need-focus.thought.json")
+SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
 SEAM_SAME_THOUGHT = os.path.join(SCENE_FILES, "seam-same-ask.thought.json")
 SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
 SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
@@ -158,6 +160,8 @@ SCENES = {
     "seam-stand-fold": dict(file="seam-stand-fold.scene", at="10:00", speed=1,
                             run=("--brain", "--thought-script", SEAM_FOLD_THOUGHT, "--mind-script", SEAM_FOLD_MIND)),
     # The one record of what the lamp does and why (contract 0.124), read from memory's own folder.
+    "seam-need-focus": dict(file="seam-need-focus.scene", at="10:00", speed=1,
+                            run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     "seam-same-ask": dict(file="seam-same-ask.scene", at="10:00", speed=1,
                           run=LOOP + ("--thought-script", SEAM_SAME_THOUGHT, "--mind-script", SEAM_SAME_MIND)),
     "seam-forget": dict(file="seam-forget.scene", at="10:00", speed=1, record=True,

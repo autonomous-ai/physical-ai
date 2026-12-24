@@ -1,0 +1,20 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "likes the tea",
+      "first_ms": 400,
+      "say": "Do you like the tea?"
+    },
+    {
+      "when": "need to focus",
+      "first_ms": 400,
+      "say": "Okay, I'll let you work."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "say": "[quiet]"
+    }
+  ]
+}
