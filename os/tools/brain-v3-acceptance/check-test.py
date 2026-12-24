@@ -1691,6 +1691,8 @@ def nobody_test():
     run = lambda r: r.run("seam-nobody-told", "--asked", "{dir}/asked.jsonl")
     expect("seam-nobody-told: passes", run(nobody_scene()), 0, "PASS told-nobody-since")
     expect("seam-nobody-told: seen, in other words, passes", run(nobody_scene(told="Nobody has been seen here for 136 s.")), 0, "PASS told-nobody-since")
+    expect("seam-nobody-told: the last face's age (0.123) passes", run(nobody_scene(told="You see no face now. The last one you saw was 2 min ago. Someone last spoke here 1 s ago.")), 0, "PASS told-nobody-since")
+    expect("seam-nobody-told: the last face's age wrong fails", run(nobody_scene(told="You see no face now. The last one you saw was 40 min ago. Someone last spoke here 1 s ago.")), 1, "FAIL told-nobody-since")
     expect("seam-nobody-told: never told fails", run(nobody_scene(told='{"here":{"someone":false}}')), 1, "never told in words")
     expect("seam-nobody-told: told with no age fails", run(nobody_scene(told="Nobody is here.")), 1, "FAIL told-nobody-since")
     expect("seam-nobody-told: a wrong age fails", run(nobody_scene(told="Nobody has been here for 40 min.")), 1, "FAIL told-nobody-since")

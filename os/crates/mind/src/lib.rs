@@ -577,8 +577,8 @@ pub fn now_note(world: &Value) -> String {
             ),
         });
     }
-    if here["someone"] == false {
-        text.push_str(&unseen_note(world));
+    if let Some(unseen) = unseen(world) {
+        text.push_str(&format!("\n{unseen}"));
     }
     if let Some(share) = world["self"]["posture"]["share"].as_u64() {
         text.push_str(&if share >= FULL_SHARE {
@@ -598,19 +598,23 @@ pub fn now_note(world: &Value) -> String {
 
 /// With nobody seen here: the last face, and the last words and touch, each with how long ago
 /// (contract 0.123). Never that nobody is here: a camera that is closed, or a person out of its
-/// sight, looks the same, and someone may be speaking to the lamp all along.
-fn unseen_note(world: &Value) -> String {
+/// sight, looks the same, and someone may be speaking to the lamp all along. Both models are told
+/// this by the same words; `None` with someone here, or with nothing known.
+pub fn unseen(world: &Value) -> Option<String> {
+    if world["here"]["someone"] != false {
+        return None;
+    }
     let past = |ms: &Value| ms.as_u64().map(|ms| ago(Duration::from_millis(ms)));
     let mut text = match (
         past(&world["seen"]["face_ms_ago"]),
         world["watching_s"].as_u64(),
     ) {
-        (Some(face), _) => format!("\nYou see no face now. The last one you saw was {face}."),
+        (Some(face), _) => format!("You see no face now. The last one you saw was {face}."),
         (None, Some(watching)) => format!(
-            "\nYou have seen no face since you began to watch, {}.",
+            "You have seen no face since you began to watch, {}.",
             ago(Duration::from_secs(watching))
         ),
-        (None, None) => return String::new(),
+        (None, None) => return None,
     };
     if let Some(spoke) = past(&world["heard"]["spoke_ms_ago"]) {
         text.push_str(&format!(" Someone last spoke here {spoke}."));
@@ -618,7 +622,7 @@ fn unseen_note(world: &Value) -> String {
     if let Some(touch) = past(&world["touch"]["ms_ago"]) {
         text.push_str(&format!(" Someone last touched you {touch}."));
     }
-    text
+    Some(text)
 }
 
 /// A stand this near the whole is the full height: the body's own reading of it wavers a little.

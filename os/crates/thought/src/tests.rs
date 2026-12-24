@@ -2808,10 +2808,14 @@ fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
          Their line to you: speaking, for 2 s.\n\
          What you are doing now: move.look_at_face (body, for 4 s); light.warm (light, for 2 min).\n"
     );
-    let away = json!({"here": {"someone": false, "since_us": now - 12 * 60 * 1_000_000}});
+    // With nobody seen here it is never told that nobody is: someone out of its sight may be
+    // calling it (Reviewers 1 and 4, 24 Dec). The talker's words, what it saw and heard last.
+    let away = json!({"here": {"someone": false, "since_us": now - 12 * 60 * 1_000_000},
+        "seen": {"face_ms_ago": 12 * 60 * 1_000}, "heard": {"spoke_ms_ago": 2_000}});
     assert_eq!(
         Now::of(&away).words(now),
-        "Nobody has been here for 12 min.\n"
+        "You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s \
+         ago.\n"
     );
     assert_eq!(Now::of(&json!({"people_in_view": 0})).words(now), "");
     // The picture keeps whether someone is here and the line's state, never their times.
@@ -2831,7 +2835,7 @@ async fn each_moment_carries_how_long_in_words() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     let here = View {
         now: Now {
-            here: Some((true, 1_000_000)),
+            here: Some(1_000_000),
             ..Now::default()
         },
         ..awake()

@@ -170,8 +170,11 @@ pub struct View {
 /// #12464, B1 and C1).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Now {
-    /// Someone here, and since when.
-    pub here: Option<(bool, u64)>,
+    /// Since when someone has been here, while they are.
+    pub here: Option<u64>,
+    /// With nobody seen here: when it last saw a face, and when someone last spoke or touched it,
+    /// by the talker's words ([`pai_mind::unseen`], contract 0.123).
+    pub unseen: Option<String>,
     /// The person's line to the lamp, its state, and since when.
     pub turn: Option<(String, u64)>,
     /// The lamp's acts under way: whose (body, light...), what, and since when.
@@ -202,9 +205,9 @@ impl Now {
     /// From a `world/state` as `pai-world` says it.
     pub fn of(world: &Value) -> Self {
         let since = |value: &Value| value["since_us"].as_u64();
-        let here = world["here"]["someone"]
-            .as_bool()
-            .zip(since(&world["here"]));
+        let here = (world["here"]["someone"] == true)
+            .then(|| since(&world["here"]))
+            .flatten();
         let turn = world["turn"]["state"]
             .as_str()
             .map(str::to_owned)
@@ -236,6 +239,7 @@ impl Now {
             .flatten();
         Self {
             here,
+            unseen: pai_mind::unseen(world),
             turn,
             doing,
             posture,
@@ -248,15 +252,15 @@ impl Now {
     pub fn words(&self, now_us: u64) -> String {
         let long = |since: u64| for_how_long(now_us.saturating_sub(since));
         let mut text = String::new();
-        match self.here {
-            Some((true, since)) => text.push_str(&format!(
+        if let Some(since) = self.here {
+            text.push_str(&format!(
                 "Someone has been here with you for {}.\n",
                 long(since)
-            )),
-            Some((false, since)) => {
-                text.push_str(&format!("Nobody has been here for {}.\n", long(since)))
-            }
-            None => {}
+            ));
+        }
+        if let Some(unseen) = &self.unseen {
+            text.push_str(unseen);
+            text.push('\n');
         }
         if let Some((state, since)) = &self.turn {
             text.push_str(&format!(

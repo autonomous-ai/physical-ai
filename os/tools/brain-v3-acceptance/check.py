@@ -2864,6 +2864,8 @@ def scene_seam_sight_age(messages, report, args, requests):
 
 
 NOBODY = re.compile(r"\b(nobody|no one|no-one)\b[^.\n]*?\b(?:for|since)?\s*(\d+|less than a)\s*(s|sec|seconds?|min|minutes?|h|hours?)\b")
+# Contract 0.123: what it last saw, never that nobody is there.
+LAST_FACE = re.compile(r"\b(last one you saw) was (\d+|less than a) (s|min|h)\b")
 
 
 def scene_seam_nobody_told(messages, report, args, requests):
@@ -2882,7 +2884,7 @@ def scene_seam_nobody_told(messages, report, args, requests):
     told = [t for t in texts(sent[0])]
     report.check(not any("someone has been here with you" in t for t in told), "not-told-someone", "it isn't told that someone is there")
     ages = [(60 if unit[0] == "m" else 3600 if unit[0] == "h" else 1) * (1 if n.startswith("less") else int(n))
-            for t in told for _, n, unit in NOBODY.findall(t)]
+            for t in told for _, n, unit in NOBODY.findall(t) + LAST_FACE.findall(t)]
     # Since he was last seen, or since the world gave him up; a minute told in words is rounded down.
     faces = [m.at_us for m in on(messages, "humans/faces/tracked") if (m.payload.get("faces") or m.payload.get("tracks")) and m.at_us < line.at_us]
     longest = (line.at_us - max(faces, default=went[-1].at_us - 90_000_000)) / 1e6
