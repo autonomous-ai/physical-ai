@@ -21,7 +21,7 @@ ROWS = (
                                                    "act-turns", "act-rank")),
     ("6. Stop and wait: quiet within 1 s", ("first-stop", "first-stop-word", "first-pause", "first-hold-silent", "first-hold-wait",
                                              "first-hold-stop")),
-    ("7. A long chat: stays on topic and remembers", ("thought-summary", "thought-note", "thought-mood")),
+    ("7. A long chat: stays on topic and remembers", ("thought-summary", "thought-note", "thought-mood", "thought-learned")),
 )
 
 COUNTS = re.compile(r"run-scene: ([a-z0-9-]+): (\d+) PASS, (\d+) FAIL, (\d+) WARN")
