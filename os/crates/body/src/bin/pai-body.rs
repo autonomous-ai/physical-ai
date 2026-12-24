@@ -3465,9 +3465,8 @@ mod tests {
             }
         }
         assert!(units > 0, "no unit found under deploy/");
-        for unit in ["units/pai-body.service", "product/pai-body.service"] {
-            assert!(deploy.join(unit).is_file(), "{unit} moved: look for it");
-        }
+        let unit = "product/pai-body.service";
+        assert!(deploy.join(unit).is_file(), "{unit} moved: look for it");
     }
 
     const FULL: [&str; 8] = [
@@ -3481,53 +3480,18 @@ mod tests {
         "/run/pai-body/mood.sock",
     ];
 
-    /// #2163 (Fifth on #2228): a seated lamp.env (pai-body-measure
-    /// --seated) is for the generic package's unit, a V1 lamp moved to V2:
-    /// from that unit's own ExecStart it starts a body that may not stand
-    /// and holds the head and base. The product unit passes the stand's
-    /// own options, so it takes only a standing file (the factory's, after
-    /// its watched stand) and refuses a seated one: a product lamp is never
-    /// seated. Read from the unit files, so neither can drift from this.
+    /// The product unit passes the stand's own options, so it takes only a
+    /// standing poses file (the factory's, after its watched stand) and refuses
+    /// a seated one (`pai-body-measure --seated`): a product lamp is never
+    /// seated. Read from the unit file, so it cannot drift from this.
     #[test]
-    fn a_seated_poses_line_starts_the_generic_unit_and_never_stands() {
-        const SEATED: &str = "--home 1772,2052,2038 --pitch-window 1740,2030 --torque on";
-        let start = |unit: &str| {
-            let exec = unit
-                .lines()
-                .find_map(|line| line.strip_prefix("ExecStart="))
-                .expect("the unit has an ExecStart");
-            let words: Vec<String> = exec
-                .split_whitespace()
-                .skip(1)
-                .flat_map(|word| match word {
-                    "@BODY_POSES@" | "$BODY_POSES" => {
-                        SEATED.split_whitespace().map(str::to_owned).collect()
-                    }
-                    "@SERVO_DEVICE@" => vec!["/dev/ttyACM0".to_owned()],
-                    "@MOTOR_LOCK_DIR@" => vec!["/var/lib/pai-locks/motor".to_owned()],
-                    "@UNIT_ID@" | "%H" => vec!["lamp-a63e".to_owned()],
-                    word => vec![word.to_owned()],
-                })
-                .collect();
-            assert!(
-                !words.iter().any(|word| word.contains('@')),
-                "a placeholder this test does not fill: {words:?}"
-            );
-            parse(words.iter().map(OsString::from))
-        };
-        let generic = start(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../deploy/units/pai-body.service"
-        )))
-        .expect("the generic unit starts a seated body")
-        .unwrap();
-        assert!(generic.standing.is_none());
-        assert!(generic.torque_on);
-        let product = start(include_str!(concat!(
+    fn the_product_unit_refuses_a_seated_poses_line() {
+        const PRODUCT: &str = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../deploy/product/pai-body.service"
-        )));
-        assert!(product.is_err(), "a product lamp is never seated");
+        ));
+        let seated = "--home 1772,2052,2038 --pitch-window 1740,2030 --torque on";
+        assert!(started_by(PRODUCT, seated).is_err());
     }
 
     #[test]
@@ -4891,9 +4855,7 @@ mod tests {
             .skip(1)
             .flat_map(|word| match word {
                 "$BODY_POSES" => poses.split_whitespace().map(str::to_owned).collect(),
-                "%H" | "@UNIT_ID@" => vec!["lamp-a63e".to_owned()],
-                "@SERVO_DEVICE@" => vec!["/dev/ttyACM0".to_owned()],
-                "@MOTOR_LOCK_DIR@" => vec!["/var/lib/pai-locks/motor".to_owned()],
+                "%H" => vec!["lamp-a63e".to_owned()],
                 word => vec![word.to_owned()],
             })
             .collect();
@@ -4935,75 +4897,60 @@ mod tests {
         assert!(none.gaze.is_none());
     }
 
-    /// Each later build's body must start on every poses file a lamp holds,
-    /// or every lamp holding that shape stops moving after the update: the
-    /// product's `lamp.env` from the product unit, and the generic
-    /// package's seated `measured.env` from its own unit (#2163).
+    /// Each later build's body must start on every `lamp.env` a lamp holds,
+    /// or every lamp holding that shape stops moving after the update.
     #[test]
     fn the_body_starts_on_every_kept_poses_file() {
         const PRODUCT: &str = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../deploy/product/pai-body.service"
         ));
-        const GENERIC: &str = include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../deploy/units/pai-body.service"
-        ));
         let lamp_envs = kept_poses_files("lamp-env-");
-        let measured = kept_poses_files("measured-env-");
-        assert!(
-            lamp_envs.len() >= 4 && !measured.is_empty(),
-            "{lamp_envs:?} {measured:?}"
-        );
-        for (unit, kept) in [(PRODUCT, lamp_envs), (GENERIC, measured)] {
-            for (name, text) in kept {
-                let poses = poses_of(&text);
-                let read = started_by(unit, poses)
-                    .unwrap_or_else(|why| panic!("{name}: {why}"))
-                    .unwrap_or_else(|| panic!("{name}: read as help"));
-                // Written out by hand, not read back through the parser's own
-                // helpers: a reader that changes what a kept number means fails.
-                let (home, stand, pitch_window, gaze) = match name.as_str() {
-                    "lamp-env-06c1-by-hand-2026-10-16" => (
-                        [1772, 2057, 2034],
-                        Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
-                        (1670, 1995),
-                        Some([782, 557]),
-                    ),
-                    "lamp-env-fc4b-factory-2026-10-30" => (
-                        [1817, 2085, 2028],
-                        Some(([2048, 1946], [1772, 2085, 2028, 2621, 2558])),
-                        (1740, 2030),
-                        Some([755, 555]),
-                    ),
-                    "lamp-env-standing-2026-11-09" => (
-                        [1772, 2057, 2034],
-                        Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
-                        (1740, 2030),
-                        Some([760, 555]),
-                    ),
-                    "lamp-env-stood-swept-2026-11-09" => (
-                        [1772, 2057, 2034],
-                        Some(([2050, 2059], [1772, 2057, 2034, 2633, 2603])),
-                        (1740, 2030),
-                        Some([760, 555]),
-                    ),
-                    "measured-env-seated-2026-11-09" => {
-                        ([1772, 2057, 2034], None, (1740, 2030), Some([760, 555]))
-                    }
-                    _ => panic!("{name}: a kept poses file with no numbers pinned here"),
-                };
-                assert_eq!(read.home, Some(home), "{name}");
-                assert_eq!(
-                    read.standing
-                        .map(|standing| (standing.folded, standing.pose)),
-                    stand,
-                    "{name}"
-                );
-                assert_eq!(read.pitch_window, Some(pitch_window), "{name}");
-                assert_eq!(read.gaze.map(|gaze| gaze.turn), gaze, "{name}");
-                assert!(read.torque_on, "{name}");
-            }
+        assert!(lamp_envs.len() >= 4, "{lamp_envs:?}");
+        for (name, text) in lamp_envs {
+            let poses = poses_of(&text);
+            let read = started_by(PRODUCT, poses)
+                .unwrap_or_else(|why| panic!("{name}: {why}"))
+                .unwrap_or_else(|| panic!("{name}: read as help"));
+            // Written out by hand, not read back through the parser's own
+            // helpers: a reader that changes what a kept number means fails.
+            let (home, stand, pitch_window, gaze) = match name.as_str() {
+                "lamp-env-06c1-by-hand-2026-10-16" => (
+                    [1772, 2057, 2034],
+                    Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
+                    (1670, 1995),
+                    Some([782, 557]),
+                ),
+                "lamp-env-fc4b-factory-2026-10-30" => (
+                    [1817, 2085, 2028],
+                    Some(([2048, 1946], [1772, 2085, 2028, 2621, 2558])),
+                    (1740, 2030),
+                    Some([755, 555]),
+                ),
+                "lamp-env-standing-2026-11-09" => (
+                    [1772, 2057, 2034],
+                    Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
+                    (1740, 2030),
+                    Some([760, 555]),
+                ),
+                "lamp-env-stood-swept-2026-11-09" => (
+                    [1772, 2057, 2034],
+                    Some(([2050, 2059], [1772, 2057, 2034, 2633, 2603])),
+                    (1740, 2030),
+                    Some([760, 555]),
+                ),
+                _ => panic!("{name}: a kept poses file with no numbers pinned here"),
+            };
+            assert_eq!(read.home, Some(home), "{name}");
+            assert_eq!(
+                read.standing
+                    .map(|standing| (standing.folded, standing.pose)),
+                stand,
+                "{name}"
+            );
+            assert_eq!(read.pitch_window, Some(pitch_window), "{name}");
+            assert_eq!(read.gaze.map(|gaze| gaze.turn), gaze, "{name}");
+            assert!(read.torque_on, "{name}");
         }
     }
 
