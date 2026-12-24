@@ -142,7 +142,12 @@ fn opening_with_day(bus: &Bus, opening: &str) -> (String, pai_thought::day::Day)
 /// Which day's parts the opening holds, in the journal: never their words.
 fn told_day(day: &pai_thought::day::Day) {
     eprintln!(
-        "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
+        "pai-thought: the opening holds the person's name: {}; their page: {}; yesterday's page: {}",
+        match &day.name {
+            Some(person) if person.name.is_some() => "yes",
+            Some(_) => "none set",
+            None => "not answered",
+        },
         if day.person.trim().is_empty() {
             "no"
         } else {
@@ -802,7 +807,8 @@ fn run(args: Args) -> Result<(), String> {
             if asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
                 let (mark, finished) = asking.take().expect("an ask was under way");
                 if let Ok(day) = finished.await {
-                    if day.answered {
+                    // Both had: an ask that failed is made again at memory's next word.
+                    if day.answered && day.name.is_some() {
                         pages_had.has(mark);
                     }
                     // The first answer is said, pages or none, so a journal shows that memory
