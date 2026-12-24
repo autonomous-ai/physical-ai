@@ -43,12 +43,12 @@ const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
     ("scanning", None, 0.0, 0.0),
     ("shock", None, 0.0, -1.0),
     ("shy", None, 1.0, -1.0),
-    // A slow bow to the table, read as neither: what a sadness makes when it has just made a `droop`.
+    // A slow bow to the table, read as sad by 2 of 7: what a sadness makes when it has just made a `droop`.
     ("sleepy", None, -1.0, 0.0),
     ("stretching", None, 0.5, 0.0),
 ];
 
-/// The gestures drawn for a feeling none of v1's was read as, by name on `body/move`: energy, warmth
+/// The gestures drawn for a feeling none of v1's was mostly read as, by name on `body/move`: energy, warmth
 /// and direction, at that feeling.
 const OURS: [(&str, [f32; 3]); 1] = [("droop", [0.15, -1.0, 0.0])];
 
