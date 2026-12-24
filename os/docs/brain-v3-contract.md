@@ -144,7 +144,7 @@ World's half of stage 1, seam 3 (#12464). The section above is Brain Loop's half
 
 **1. Every `light/request` carries an `id`,** and a `cause` when something led to it. Both exist since 0.23. What changes is that every asker sends them, a skill's run too: its light's `cause` is the run's ask. `pai-light` ends each with its one `robot/outcome`, as today. `by` still says who took its place, and seam 1's `by_ask` which ask. One light of one run keeps one `id` through all its renewals: another `id` is a new ask.
 
-**2. `world/state` `self.light`** (new; from `light/show`): `{on, colour, level, pattern: kind | absent, whose: "person" | "lamp" | "mood" | "skill" | "computer" | "app" | "part", skill: name | absent, ask: id | absent, since_us, drawn: bool}`; absent while `pai-light` says nothing.
+**2. `world/state` `self.light`** (new; from `light/show`, and `light/state` while nobody has asked for a light since a start): `{on, colour, level, pattern: kind | absent, whose: "person" | "lamp" | "mood" | "skill" | "computer" | "app" | "part", skill: name | absent, ask: id | absent, since_us: absent for the person's light kept from before a start, drawn: bool}`; absent while `pai-light` says nothing.
 
 - `whose` and `skill` come from the claim's `source`, read in this one place. `lamp` is one the lamp asked for itself, through `pai-act`, and `ask` says which of its asks: so a model knows its own light again, and whether a person's line was behind it.
 - `since_us` is when it began to show this light for this asker; for the person's own, when they asked.

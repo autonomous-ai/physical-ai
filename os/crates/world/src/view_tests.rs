@@ -627,6 +627,9 @@ fn an_actors_own_outcome_is_taken_and_the_bridges_own_is_passed_over() {
 #[test]
 fn the_last_acts_keep_the_newest_eight() {
     let mut run = Replay::new();
+    // What it did stays, however many asks are passed over after it.
+    let did = told("body", "m-1", Some("l-1"), "move.nod", "did", T0);
+    run.feed(Input::Outcome, "body", T0, did);
     for n in 0..12u64 {
         let at = T0 + n * S;
         let mut outcome = told(
@@ -640,11 +643,16 @@ fn the_last_acts_keep_the_newest_eight() {
         outcome["why"] = json!("paused");
         run.feed(Input::Outcome, "skills", at, outcome);
     }
-    let last = run.world.view(T0 + 12 * S, false).lamp.unwrap().last;
-    assert_eq!(last.len(), 8);
-    assert_eq!(last[0].act, "act4");
-    assert_eq!(last[7].act, "act11");
-    assert_eq!(last[7].why.as_deref(), Some("paused"));
+    let view = run.world.view(T0 + 12 * S, false);
+    view.check().unwrap();
+    let lamp = view.lamp.unwrap();
+    assert_eq!(lamp.last.len(), 1);
+    assert_eq!(lamp.last[0].act, "move.nod");
+    let passed = lamp.passed;
+    assert_eq!(passed.len(), 8);
+    assert_eq!(passed[0].act, "act4");
+    assert_eq!(passed[7].act, "act11");
+    assert_eq!(passed[7].why.as_deref(), Some("paused"));
 }
 
 #[test]
@@ -1629,11 +1637,19 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     let light = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().light;
     let begun = T0 + 100 * S;
     assert_eq!(light(&mut run, begun), None, "nothing said yet");
+    // Nobody has asked since the start: the one the ring kept, since when
+    // isn't known.
+    run.feed(Input::LightShow, "light", begun, json!({}));
+    assert_eq!(light(&mut run, begun), None);
+    run.feed(Input::LightState, "ring", begun, blue.clone());
+    let kept = light(&mut run, begun).unwrap();
+    assert_eq!((kept.whose, kept.since_us), (LightOwner::Person, None));
+    assert_eq!(kept.light.colour, "blue");
     run.feed(Input::LightShow, "light", begun, person.clone());
     run.feed(Input::LightDrawn, "ring", begun, warm.clone());
     let own = light(&mut run, begun).unwrap();
     assert_eq!((own.whose, own.drawn), (LightOwner::Person, true));
-    assert_eq!(own.since_us, begun - 60 * S, "when they asked");
+    assert_eq!(own.since_us, Some(begun - 60 * S), "when they asked");
     // A skill's, over it, renewed: since it began, and not the person's.
     for s in 1..=4 {
         let at = begun + s * S;
@@ -1648,7 +1664,7 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     assert_eq!(skills.whose, LightOwner::Skill);
     assert_eq!(skills.skill.as_deref(), Some("calm"));
     assert_eq!(skills.ask.as_deref(), Some("run-4"));
-    assert_eq!(skills.since_us, begun + S);
+    assert_eq!(skills.since_us, Some(begun + S));
     // A talk's face is over it: the ring says nothing of it.
     assert!(!skills.drawn);
     run.feed(Input::LightDrawn, "ring", begun + 4 * S, blue.clone());

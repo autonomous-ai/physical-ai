@@ -122,9 +122,14 @@ pub struct WorldSelf {
     /// The acts under way.
     #[serde(default)]
     pub doing: Vec<SelfDoing>,
-    /// Its last acts, newest last, at most 8.
+    /// Its last acts, newest last, at most 8: each one that began.
     #[serde(default)]
     pub last: Vec<LastAct>,
+    /// The last asks that never began (`dropped`), newest last, at most 8,
+    /// each with why (contract 0.115): kept apart, so however many are passed
+    /// over, none takes the place of something the lamp did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passed: Vec<LastAct>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mood: Option<SelfMood>,
     /// Its health, as a short code (`ok`, `hot`).
@@ -160,8 +165,10 @@ pub struct WorldLight {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
     /// Since when it has been this light for this asker, on the lamp's
-    /// monotonic clock; for the person's own, when they asked.
-    pub since_us: u64,
+    /// monotonic clock; for the person's own, when they asked. Absent when
+    /// that was before the lamp started, which isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
     /// Whether the ring shows it now, as the ring last said in the last few
     /// seconds: not while a talk's face or the mute light is over it.
     pub drawn: bool,
@@ -217,12 +224,14 @@ impl WorldSelf {
         for act in &self.doing {
             check_name("self.doing.what", &act.what)?;
         }
-        if self.last.len() > Self::LAST_MOST {
-            return invalid(format!(
-                "self.last has {}: at most {}",
-                self.last.len(),
-                Self::LAST_MOST
-            ));
+        for (list, acts) in [("self.last", &self.last), ("self.passed", &self.passed)] {
+            if acts.len() > Self::LAST_MOST {
+                return invalid(format!(
+                    "{list} has {}: at most {}",
+                    acts.len(),
+                    Self::LAST_MOST
+                ));
+            }
         }
         if let Some(light) = &self.light {
             light.light.check()?;
@@ -233,7 +242,7 @@ impl WorldSelf {
                 check_id("self.light.ask", ask)?;
             }
         }
-        for last in &self.last {
+        for last in self.last.iter().chain(&self.passed) {
             check_id("self.last.ask", &last.ask)?;
             if let Some(cause) = &last.cause {
                 check_id("self.last.cause", cause)?;

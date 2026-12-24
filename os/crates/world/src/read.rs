@@ -93,10 +93,12 @@ pub enum Input {
     LightShow,
     /// Brain v3: `light/drawn`, what the ring drew.
     LightDrawn,
+    /// Brain v3: `light/state`, the person's own light as the ring keeps it.
+    LightState,
 }
 
 impl Input {
-    pub const ALL: [Input; 37] = [
+    pub const ALL: [Input; 38] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -134,6 +136,7 @@ impl Input {
         Input::Sudden,
         Input::LightShow,
         Input::LightDrawn,
+        Input::LightState,
     ];
 
     /// The only senders a topic is taken from, when it names them: the
@@ -175,6 +178,7 @@ impl Input {
             Input::Sudden => (SuddenSound::TOPIC, SuddenSound::TYPE),
             Input::LightShow => (LightShow::TOPIC, LightShow::TYPE),
             Input::LightDrawn => (LIGHT_DRAWN, Light::TYPE),
+            Input::LightState => (Light::TOPICS[1], Light::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
@@ -340,6 +344,7 @@ pub fn feed(
             }
         }),
         Input::LightDrawn => message.parse::<Light>().map(|v| world.light_drawn(v, at)),
+        Input::LightState => message.parse::<Light>().map(|v| world.light_kept(v, at)),
         Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
         Input::DoingNow => message
             .parse::<HumanDoingNow>()

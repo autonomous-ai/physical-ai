@@ -120,6 +120,8 @@ struct MusicSeen {
 pub(crate) struct Grown {
     pub(crate) outcomes: Outcomes,
     last: VecDeque<LastAct>,
+    /// The asks that never began, apart from what the lamp did.
+    passed: VecDeque<LastAct>,
     /// Outcomes made by the bridge, for the program to publish.
     made: Vec<RobotOutcome>,
     posture: Option<(u64, BodyPosture)>,
@@ -174,8 +176,11 @@ pub(crate) struct Grown {
     sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
     spoke_at: Option<u64>,
-    /// The light at rest and whose it is, and when that was said.
-    light: Option<(u64, WorldLight)>,
+    /// The light at rest and whose it is, and when that was said: none while
+    /// `pai-light` has heard nobody ask since it began.
+    light: Option<(u64, Option<WorldLight>)>,
+    /// The person's own light as the ring keeps it, and when it was said.
+    kept: Option<(u64, Light)>,
     /// When the person asked for their own light, on the wall clock, and the
     /// same on the lamp's.
     person_lit: Option<(u64, u64)>,
@@ -328,15 +333,20 @@ impl Grown {
         {
             return;
         }
-        self.last.push_back(LastAct {
+        let acts = if outcome.outcome == crate::contract::Went::Dropped {
+            &mut self.passed
+        } else {
+            &mut self.last
+        };
+        acts.push_back(LastAct {
             ask: outcome.ask.clone(),
             cause: outcome.cause.clone(),
             act: outcome.what.clone(),
             outcome: outcome.outcome,
             why: outcome.why.clone(),
         });
-        while self.last.len() > WorldSelf::LAST_MOST {
-            self.last.pop_front();
+        while acts.len() > WorldSelf::LAST_MOST {
+            acts.pop_front();
         }
         self.event(
             WorldEventKind::Outcome,
@@ -783,11 +793,11 @@ impl World {
                 whose: LightOwner::of(source),
                 skill: source.strip_prefix("skill:").and_then(to_code),
                 ask: request.id.clone(),
-                since_us: at_us,
+                since_us: Some(at_us),
                 drawn: false,
             };
             // The same light of the same ask, said again: since it began.
-            if let Some((_, was)) = &self.grown.light {
+            if let Some((_, Some(was))) = &self.grown.light {
                 let began = WorldLight {
                     since_us: was.since_us,
                     ..asked.clone()
@@ -809,13 +819,19 @@ impl World {
                 whose: LightOwner::Person,
                 skill: None,
                 ask: None,
-                since_us,
+                since_us: Some(since_us),
                 drawn: false,
             })
         } else {
             None
         };
-        self.grown.light = light.map(|light| (at_us, light));
+        self.grown.light = Some((at_us, light));
+    }
+
+    /// `light/state`: the person's own light as the ring keeps it, also from
+    /// before the lamp started.
+    pub fn light_kept(&mut self, light: Light, at_us: u64) {
+        self.grown.kept = Some((at_us, light));
     }
 
     /// `light/drawn`: what the ring shows, by its own write.
@@ -919,12 +935,26 @@ impl World {
             .light
             .as_ref()
             .filter(|(at, _)| fresh(*at, LIGHT_US))
-            .map(|(_, light)| WorldLight {
+            .and_then(|(_, light)| {
+                light.clone().or_else(|| {
+                    let (_, kept) = grown.kept.as_ref().filter(|(at, _)| fresh(*at, LIGHT_US))?;
+                    Some(WorldLight {
+                        light: kept.clone(),
+                        pattern: None,
+                        whose: LightOwner::Person,
+                        skill: None,
+                        ask: None,
+                        since_us: None,
+                        drawn: false,
+                    })
+                })
+            })
+            .map(|light| WorldLight {
                 drawn: grown
                     .drawn
                     .as_ref()
                     .is_some_and(|(at, drawn)| fresh(*at, LIGHT_US) && *drawn == light.light),
-                ..light.clone()
+                ..light
             });
         let touch = grown.touch.map(|(at, kind)| WorldTouch {
             kind,
@@ -1041,6 +1071,7 @@ impl World {
             lamp: Some(WorldSelf {
                 doing: grown.outcomes.doing(),
                 last: grown.last.iter().cloned().collect(),
+                passed: grown.passed.iter().cloned().collect(),
                 mood,
                 health,
                 posture,
