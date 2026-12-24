@@ -231,6 +231,10 @@ pub struct BodyNow {
     pub other: bool,
     /// Since when, on the lamp's one clock.
     pub since_us: u64,
+    /// Since when it has sat at rest the way it sits now (contract 0.148); absent while it is folded,
+    /// on its way into another posture, or held by something. A talk leaves it as it sits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sits_since_us: Option<u64>,
 }
 
 impl BodyNow {
@@ -269,6 +273,9 @@ impl BodyNow {
         }
         if self.since_us == 0 {
             return invalid("since_us is 0".into());
+        }
+        if self.sits_since_us == Some(0) {
+            return invalid("sits_since_us is 0".into());
         }
         Ok(())
     }

@@ -422,6 +422,10 @@ fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
         view.now.chosen(&act);
         view.now.waits(&act);
     }
+    view.now.sits = fresh_latest(bus, pai_msgs::BodyNow::TOPIC)
+        .and_then(|body| serde_json::from_value::<pai_msgs::BodyNow>(body).ok())
+        .filter(|body| body.check().is_ok())
+        .and_then(|body| body.sits_since_us);
     view
 }
 
@@ -991,8 +995,8 @@ fn run(args: Args) -> Result<(), String> {
             eyes_were_open = eyes_open;
             let wall_ms = pai_mind::clock::wall_ms();
             match glimpses.taken() {
-                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct)) if view.awake && eyes_open => {
-                    let frame = stream::Frame { at_us: now, jpeg, changed_pct };
+                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct, large)) if view.awake && eyes_open => {
+                    let frame = stream::Frame { at_us: now, jpeg, changed_pct, large };
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
                     }
