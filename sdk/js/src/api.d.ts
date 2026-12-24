@@ -231,6 +231,8 @@ export declare const topics: {
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
+  /** What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us`, `thinking`, `why` and `since_us` as `thought/now` has them, and `attends`… */
+  readonly mind_state: Topic<"mind/state", MindState>;
   /** The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. */
   readonly mood_state: Topic<"mood/state", MoodState>;
   /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
@@ -336,6 +338,8 @@ export declare const topics: {
   readonly tasks_step: Topic<"tasks/step", TaskStep>;
   /** Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). */
   readonly think_slow_events: Topic<"think/slow/events", unknown>;
+  /** What the lamp attends to when nothing asks for its head (contract 0.143), from `pai-thought.service` alone (`ThoughtAttends::WRITERS`): `to` (`person`, `thing` or `nothing`), `step` (the `thought/s`… */
+  readonly thought_attends: Topic<"thought/attends", ThoughtAttends>;
   /** Whether the stream can think (contract 0.119), from `pai-thought.service` alone (`ThoughtNow::WRITERS`): `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`:… */
   readonly thought_now: Topic<"thought/now", ThoughtNow>;
   /** The app's Check for update (#4153, cloud.md): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. */
@@ -555,6 +559,9 @@ export type AskedStand = { share: number; at_unix_ms: number };
 
 /** Where an attachment from the app is and what it is. */
 export type AttachRef = { path: string; id: string; kind: string; mime: string; bytes: number; sent_at: number };
+
+/** What the lamp attends to when nothing asks for its head (0.143). */
+export type AttendsTo = "person" | "thing" | "nothing";
 
 /** A single, temporary focus. */
 export type AttentionTarget = { kind: "face" } & { publisher_boot: string; id: string } | { kind: "sound" } | { kind: "touch" };
@@ -1006,6 +1013,9 @@ export type MindMomentReply = { taken: Array<string>; said: boolean; why?: strin
 /** Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`, served by `pai-mind`). */
 export type MindMomentRequest = { impulses: Array<string>; opening: Opening; deadline_ms: number; talk?: MindTalk | null };
 
+/** What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, and what it attends to when nothing asks for its head. */
+export type MindState = { at_us: number; thinking: boolean; why?: string | null; since_us: number; attends?: ThoughtAttends | null };
+
 /** A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`, which asks it only while speech is open, one at a time. */
 export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null };
 
@@ -1332,6 +1342,9 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 /** How a turn's end reads as software, apart from the v1 `outcome`: no value here says the answer was right or that anyone heard it. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
 
+/** What the lamp attends to when nothing asks for its head (`thought/attends`, contract 0.143), from `pai-thought` alone: kept until a step names another, said on a change and once a second. */
+export type ThoughtAttends = { step: string; to: AttendsTo; since_us: number; said_at_us?: number | null; seen_at_us?: number | null; at?: brain_thought_Place | null };
+
 /** Whether the stream can think now (`thought/now`, contract 0.119), from `pai-thought` alone: on a change, and once a second. */
 export type ThoughtNow = { thinking: boolean; why?: string | null; since_us: number };
 
@@ -1444,13 +1457,16 @@ export type Went = "did" | "dropped" | "failed" | "cut";
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
-export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound";
+export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said";
 
 /** The moment, as one snapshot (`world/state`). */
 export type WorldState = { people_in_view: number; known_in_view: number; facing_lamp: number; someone_talking: boolean; talking_to: TalkingTo; voices_recent: number; lamp_last_spoke_ms_ago?: number | null; lamp_last_spoke_kind?: SpokeKind | null; conversation_open: boolean; window_left_ms: number; tasks_running: number; privacy: SlideState; muted: boolean; quiet_hours: boolean; room: Room; at_ms: number; seq: number };
 
 /** What the voice is doing. */
 export type _Voice = "resting" | "listening" | "thinking" | "speaking";
+
+/** A place in a picture: from its left and from its top, each 0 to 1 of it. */
+export type brain_thought_Place = { x: number; y: number };
 
 /** Whether a record's turn was admitted as an input before it finished. */
 export type doctor_Admission = "admitted" | "unadmitted" | "unknown";
