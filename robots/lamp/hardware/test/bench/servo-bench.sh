@@ -3,8 +3,8 @@
 # pitch over their whole range, shoulder and elbow as in the v2 stress, every read logged and copied to this Mac.
 #   servo-bench.sh ID IP loop    blocks of 25 min one after another, on the lamp by itself, until "stop"
 #   servo-bench.sh ID IP mode one              one joint at a time (the start)
-#   servo-bench.sh ID IP mode all [SPEED] [ACCEL]   all five at once, 600 and 40; over 1000 only with the base clamped or
-#                                its plate on (the lamp can tip): CLAMPED=yes says that a person has seen to it
+#   servo-bench.sh ID IP mode all [SPEED] [ACCEL]   all five at once, 600 and 40; over 600 only with the base clamped or
+#                                3 kg on it (the lamp can tip): CLAMPED=yes says that a person has seen to it
 #   servo-bench.sh ID IP stop    the arm folds and lets go, the loop ends, its logs are copied here
 #   servo-bench.sh ID IP watch   says each new state; ends when the loop has ended, has a problem or is not reached for 15 min
 #   servo-bench.sh ID IP pull    copies the logs here, the loop goes on
@@ -13,18 +13,20 @@ O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR
 on() { "$D/sshpass" -p orangepi ssh $O orangepi@"$IP" "$@"; }
 h=$(on hostname) || { echo "lamp-$ID does not answer at $IP"; exit 1; }
 [ "$h" = "lamp-$ID" ] || { echo "$IP is $h, not lamp-$ID: nothing done"; exit 1; }
+put() { on "cat > /home/orangepi/$(basename "$1").new && mv /home/orangepi/$(basename "$1").new /home/orangepi/$(basename "$1")" < "$1" || { echo "copy failed"; exit 1; }; }   # a running script keeps its own file
 root() { on "echo orangepi | sudo -S -p '' $*"; }
 B=/var/lib/lamp-test/servo-bench; R=~/.factory-lamp/records/lamp-$ID/servo-bench; mkdir -p "$R"
 pull() { on "cd $B && tar cz --exclude=trace.csv ." | tar xz -C "$R" 2>/dev/null; echo "logs: $R ($(tail -n +2 "$R/blocks.csv" 2>/dev/null | awk -F, '$3==1' | wc -l | tr -d ' ') blocks summed up)"; }
 case $MIN in
 loop)
   on 'systemctl is-active -q servo-bench-loop && echo busy' | grep -q busy && { echo "the loop is already on"; exit 1; }
-  for f in "$T/servo-stress.py" "$T/servo-bench-sum.py" "$T/servo-temps.py" "$D/remote/servo-bench.sh" "$D/remote/servo-bench-loop.sh"; do on "cat > /home/orangepi/$(basename "$f")" < "$f" || { echo "copy failed"; exit 1; }; done
+  for f in "$T/servo-stress.py" "$T/servo-bench-sum.py" "$T/servo-temps.py" "$D/remote/servo-bench.sh" "$D/remote/servo-bench-loop.sh"; do put "$f"; done
   root "systemd-run --unit=servo-bench-loop --collect /bin/bash /home/orangepi/servo-bench-loop.sh $ID" || exit 1
   sleep 4; echo "$(on "cat $B/loop-status")"; exit ;;
 mode)
   case ${4:-} in one) m="ALL=0" ;; all) m="ALL=1 SPEED=${5:-600} ACCEL=${6:-40}" ;; *) echo "mode one, or mode all [SPEED] [ACCEL]"; exit 1 ;; esac
-  if [ "${4:-}" = all ] && [ "${5:-600}" -gt 1000 ] && [ "${CLAMPED:-}" != yes ]; then echo "over 1000 the lamp can tip: clamp its base or fit the plate, then CLAMPED=yes"; exit 1; fi
+  if [ "${4:-}" = all ] && [ "${5:-600}" -gt 600 ] && [ "${CLAMPED:-}" != yes ]; then echo "over 600 the lamp can tip: clamp its base or put 3 kg on it, then CLAMPED=yes"; exit 1; fi
+  for f in "$T/servo-stress.py" "$T/servo-bench-sum.py" "$D/remote/servo-bench.sh"; do put "$f"; done
   on "echo $m | tr ' ' '\n' > /home/orangepi/servo-bench-mode" && root "sh -c 'install -m 644 /home/orangepi/servo-bench-mode $B/mode; touch $B/next'"
   on 'pgrep -f "python3 /home/orangepi/servo-stress.py" >/dev/null' && root 'pkill -TERM -f "python3 /home/orangepi/servo-stress.py"'
   sleep 25; on "cat $B/loop-status $B/status"; exit ;;
@@ -44,7 +46,7 @@ watch)
   done ;;
 esac
 on 'systemctl is-active -q servo-bench servo-bench-loop factory-run && echo busy' | grep -q busy && { echo "a run is already on"; exit 1; }
-for f in "$T/servo-stress.py" "$D/remote/servo-bench.sh"; do on "cat > /home/orangepi/$(basename "$f")" < "$f" || { echo "copy failed"; exit 1; }; done
+for f in "$T/servo-stress.py" "$D/remote/servo-bench.sh"; do put "$f"; done
 on "echo orangepi | sudo -S -p '' systemd-run --unit=servo-bench --collect /bin/bash /home/orangepi/servo-bench.sh $ID $MIN" || exit 1
 last=; end=$(( $(date +%s) + MIN * 60 + 600 ))
 while [ "$(date +%s)" -lt $end ]; do

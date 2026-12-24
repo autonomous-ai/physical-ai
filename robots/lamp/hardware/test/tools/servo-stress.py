@@ -69,10 +69,12 @@
 # SERVO_STRESS_ALL=1 (kyle-aus, 24 Dec: "run all servo at [once] while movement, and also max its speed") moves
 # all five at the same time instead, each going to and fro on its own at SERVO_STRESS_SPEED (600; 3400 is all
 # the servo has) and SERVO_STRESS_ACCEL (40): yaw and roll over their full range, the head from its upper end to
-# home-216, the shoulder from fold+60 to the high stand's +701, the elbow from fold+60 to +342. From the CAD every
-# mix of those keeps 38 mm between all parts, and the arm never comes near its stops at speed. Every ALL_SECS it
+# home-216. The shoulder and elbow go together, up and down through ALL_ARM: just over the fold, the high stand, and
+# all the way up (kyle-aus: "need a movement where it stand up high"): +881/+1100 puts its top about 49 cm over the
+# desk, then on to the pose set by hand, 2 s there. From the CAD every mix and every way there and back, a stop half
+# way too, keeps 28 mm between all parts, and the arm never comes near its stops at speed. Every ALL_SECS it
 # goes to the lower stand, folds and lets go for clean temperatures. By the lamp's mass model a lamp without its
-# base plate stays on its feet at 600, but NOT at full speed: over about 1000 clamp the base or fit the plate.
+# base plate stays on its feet at 600, but not much over it (800 comes within 5 mm of tipping): clamp the base or put 3 kg on it first.
 # SERVO_STRESS_CSV=FILE logs every goal, read, clean temperature and torque change of all five
 # (position, speed, load, volt, temperature, current), for the servo life estimate.
 # Prints RECORD KEY=value lines for factory-run.sh. Run as root, with
@@ -100,7 +102,11 @@ FULL = tuple(int(x) for x in os.environ.get("SERVO_STRESS_FULL", "").split(",") 
 FULL_INSET, LOW_NOD = 60, 216
 ALL = os.environ.get("SERVO_STRESS_ALL", "0") == "1"
 ALL_SPEED, ALL_ACCEL = int(os.environ.get("SERVO_STRESS_SPEED", "600")), int(os.environ.get("SERVO_STRESS_ACCEL", "40"))
-ALL_SECS, ALL_OFF_STOP = 150.0, 60
+ALL_SECS, ALL_TALL_HOLD = 150.0, 2.0
+# shoulder, elbow over the fold: low, high stand, full height, the pose kyle-aus set by hand on 24 Dec (+1406/+1890,
+# the lamp stood there by itself; 40 counts short of it, so nothing presses on a stop), and back
+ALL_ARM = ((60, 60), (701, 342), (881, 1100), (1366, 1850), (881, 1100), (701, 342))
+ALL_TOP = 3
 if ALL and not (set(FULL) == {1, 4, 5} and os.environ.get("BODY_V2", "no") == "yes" and 100 <= ALL_SPEED <= 3400 and 1 <= ALL_ACCEL <= 254):
     sys.exit("servo-stress: SERVO_STRESS_ALL needs SERVO_STRESS_FULL=1,4,5, BODY_V2=yes, a speed of 100-3400 and an acceleration of 1-254")
 if any(sid not in (1, 4, 5) for sid in FULL):
@@ -338,7 +344,7 @@ def v2_stand(name, default):
 
 
 V2_STANDS = [v2_stand("BODY_V2_LOWER", "431,1,-994"), v2_stand("BODY_V2_HIGH", "701,342,-810")] if BODY_V2 else []
-if any(not 0 <= g <= 4095 for p in V2_STANDS for g in p.values()):
+if any(not 0 <= g <= 4095 for p in V2_STANDS for g in p.values()) or (ALL and any(FOLD[s] + a[i] > 4095 for a in ALL_ARM for i, s in enumerate((2, 3)))):
     record(**{"": f"FAIL body v2 stand outside 0-4095: {V2_STANDS}"})
     sys.exit(2)
 
@@ -677,25 +683,38 @@ def swing(at):
 
 
 def all_at_once(secs):
-    """All five to and fro at the same time, each turning round on its own as it arrives."""
-    span = {1: SPAN[1], 4: SPAN[4], 5: (SPAN[5][0], FOLD[5] - LOW_NOD),
-            2: (FOLD[2] + ALL_OFF_STOP, V2_STANDS[1][2]), 3: (FOLD[3] + ALL_OFF_STOP, V2_STANDS[1][3])}
+    """All five at the same time: yaw, roll and nod each turn round as they arrive; the shoulder and
+    elbow go up and down together, one step of ALL_ARM when both are there."""
+    span = {1: SPAN[1], 4: SPAN[4], 5: (SPAN[5][0], FOLD[5] - LOW_NOD)}
     to, since, was = {}, {}, {}
+    step, there = [0], {}
+
+    def lift():
+        step[0] = (step[0] + 1) % len(ALL_ARM); there.clear()
+        for sid, up in zip((2, 3), ALL_ARM[step[0]]):
+            to[sid] = FOLD[sid] + up; goal(sid, to[sid], ALL_SPEED, ALL_ACCEL); since[sid] = time.time(); was[sid] = (None, 0.0)
+
     def turn(sid):
         lo, hi = span[sid]; to[sid] = lo if to.get(sid) == hi else hi
         goal(sid, to[sid], ALL_SPEED, ALL_ACCEL); since[sid] = time.time(); was[sid] = (None, 0.0)
     for sid in span:
         turn(sid)
+    lift()
     end = time.time() + secs; last = time.time()
     while not fatal[0] and time.time() < end:
         now = time.time(); dt = now - last; last = now
-        for sid in span:
+        for sid in (*span, 2, 3):
             pos = sample(sid, dt)
             if pos is not None and (was[sid][0] is None or abs(pos - was[sid][0]) > 6):
                 was[sid] = (pos, time.time())
             # there, or as near as the arm's weight lets it: at rest for 0.3 s inside NEAR (the shoulder and elbow sag)
             if pos is not None and (abs(pos - to[sid]) <= 20 or (abs(pos - to[sid]) <= NEAR[sid] and time.time() - was[sid][1] > 0.3)):
-                turn(sid)
+                if sid in span:
+                    turn(sid)
+                else:
+                    there.setdefault(sid, time.time())
+                    if len(there) == 2 and time.time() - max(there.values()) >= (ALL_TALL_HOLD if step[0] == ALL_TOP else 0.0):
+                        lift()
             elif time.time() - since[sid] > MOVE_TIMEOUT and not fatal[0]:
                 fatal[0] = f"servo {sid}: stopped at {last_pos.get(sid)} on its way to {to[sid]} with all five moving"
 
