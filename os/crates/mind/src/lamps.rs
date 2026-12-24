@@ -5,8 +5,8 @@ use crate::ago;
 use crate::marks::LIGHTS;
 use crate::model::Call;
 use pai_msgs::{
-    ActionKind, Happened, LAMPS_TEXT_MOST, LampsAct, LampsActKind, LampsPlan, LampsPlanState,
-    LampsSent, StepAction, ThoughtStep, WorldHappened, lamps_line,
+    ActionKind, Happened, LAMPS_TEXT_MOST, LampsAct, LampsActKind, LampsAsk, LampsPlan,
+    LampsPlanState, LampsSent, StepAction, ThoughtStep, WorldHappened, lamps_line,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -252,13 +252,13 @@ pub fn tools() -> Vec<Value> {
             TOGETHER,
             "Do a move or a dance at the same moment as other lamps, when someone asks you to do one \
              with them. This call alone reaches them: a move of your own you make alone. \"invite\" \
-             asks them to do `move` with you: those that say yes begin with you about 12 seconds \
+             asks them to do `move`, or a `light`, with you: those that say yes begin with you about 12 seconds \
              later. \"join\" and \"decline\" answer a lamp that asked you, and \"stop\" calls off \
              what was agreed, each with its `code`.",
             json!({
                 "do": {"type": "string", "enum": [INVITE, ANSWERS[0], ANSWERS[1], ANSWERS[2]]},
                 "move": {"type": "string", "enum": crate::acts::offered()},
-                "light": {"type": "string", "enum": LIGHTS, "description": "a light to go with the move"},
+                "light": {"type": "string", "enum": LIGHTS, "description": "a light to go with the move, or alone, with no move"},
                 "code": {"type": "string", "description": "of the invitation answered or called off"},
                 "to": to,
             }),
@@ -308,8 +308,12 @@ pub fn called(call: &Call) -> Result<StepAction, &'static str> {
         let op = given("do").ok_or("do_what")?;
         if op == INVITE {
             let light = given("light").filter(|light| LIGHTS.contains(light));
-            let name = given("move").filter(|name| crate::acts::MOVES.contains(name));
-            action(INVITE, name.ok_or("unknown_move")?, to, light)
+            let name = match given("move") {
+                Some(name) if crate::acts::MOVES.contains(&name) => name,
+                None if light.is_some() => LampsAsk::LIGHT_ALONE,
+                _ => return Err("unknown_move"),
+            };
+            action(INVITE, name, to, light)
         } else if ANSWERS.contains(&op) {
             action(op, given("code").ok_or("no_code")?, None, None)
         } else {

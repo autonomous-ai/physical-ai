@@ -87,10 +87,14 @@ pub fn read(text: &str) -> Result<Action, Refused> {
                 }
                 let name = name.trim().trim_end_matches('.').to_ascii_lowercase();
                 let name = name.replace([' ', '-'], "_");
-                if !pai_msgs::BodyMoveRequest::NAMED.contains(&name.as_str()) {
+                if light.is_none() && pai_mind::marks::LIGHTS.contains(&name.as_str()) {
+                    // A light alone.
+                    action(INVITE, pai_msgs::LampsAsk::LIGHT_ALONE, to, Some(&name))
+                } else if pai_msgs::BodyMoveRequest::NAMED.contains(&name.as_str()) {
+                    action(INVITE, &name, to, light)
+                } else {
                     return Err(refused());
                 }
-                action(INVITE, &name, to, light)
             }
             _ => return Err(refused()),
         }
@@ -136,6 +140,11 @@ mod tests {
                 "Invite lamp-1a2b: nod, warm",
                 "nod",
                 json!({"do": "invite", "to": "lamp-1a2b", "light": {"what": "warm"}}),
+            ),
+            (
+                "invite all: warm",
+                "light",
+                json!({"do": "invite", "light": {"what": "warm"}}),
             ),
             ("join ab12.", "ab12", json!({"do": "join"})),
             ("decline ab12", "ab12", json!({"do": "decline"})),
