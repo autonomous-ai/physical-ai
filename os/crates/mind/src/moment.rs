@@ -918,7 +918,7 @@ impl Mind {
     /// The words said through the voice, the ask bounded by `within` itself: the goal's id once
     /// the voice took them. Never cut short from here: an ask given up on while the voice may still
     /// take it is how words get said that nobody counted.
-    async fn say(
+    pub(crate) async fn say(
         &self,
         id: &str,
         n: u32,
@@ -980,7 +980,7 @@ impl Mind {
     }
 
     /// Words the voice took too late: stopped.
-    async fn unsay(&self, id: &str, n: u32, goal: String) {
+    pub(crate) async fn unsay(&self, id: &str, n: u32, goal: String) {
         let actors = self.actors.clone();
         let call_id = say_id(id, n);
         let _ = tokio::task::spawn_blocking(move || actors.unsay(&call_id, &goal)).await;

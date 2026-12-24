@@ -435,6 +435,10 @@ pub trait Senses: Send + Sync + 'static {
     fn judged(&self) -> Option<held::Judged> {
         None
     }
+    /// When the person last said stop or "wait", as `pai-call` was sure of it: none by default.
+    fn stopped(&self) -> Option<std::time::Instant> {
+        None
+    }
 }
 
 /// After a newer line of the voice's ends with no verdict yet, how long an answer's acts still
@@ -517,6 +521,12 @@ pub struct Mind {
     newest_start: AtomicU64,
     /// How many answers are being said by the mind's own asks ([`aloud`]).
     aloud: AtomicU64,
+    /// One of those at a time.
+    aloud_turn: tokio::sync::Mutex<()>,
+    /// The stream's lines with no answer heard yet.
+    waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
+    /// How many lines are being answered, whoever says the words.
+    answering: AtomicU64,
     /// The words the mind's own asks last gave the voice.
     last_say: std::sync::Mutex<Option<aloud::Said>>,
     /// The newest moment: an older one still running says nothing more.
@@ -843,6 +853,9 @@ impl Mind {
             newest: AtomicU64::new(0),
             newest_start: AtomicU64::new(0),
             aloud: AtomicU64::new(0),
+            aloud_turn: tokio::sync::Mutex::default(),
+            waiting: std::sync::Mutex::default(),
+            answering: AtomicU64::new(0),
             last_say: std::sync::Mutex::default(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
@@ -970,18 +983,23 @@ impl Mind {
     /// or light waits for it. With none, a marked move or light goes as its words do.
     pub async fn hear_marked(
         &self,
-        line: Line,
+        mut line: Line,
         out: mpsc::Sender<String>,
         marks: Option<WordMarks>,
     ) -> Heard {
+        // Someone's words, not a sound or a program's note: what still waits is answered with them.
+        if !line.is_note() && !line.words.trim().is_empty() {
+            self.take_along(&mut line);
+        }
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        self.hear_as(turn, new_id("d"), line, out, marks).await
+        self.hear_as(turn, new_id("d"), line, out, marks, None)
+            .await
     }
 
     /// [`Self::hear_marked`] as the turn `turn`, with the decision's id given: who says the words by
-    /// their own ask ([`aloud`]) names it.
+    /// their own ask ([`aloud`]) names it, and tells by `aloud` whether any of them was heard.
     async fn hear_as(
         &self,
         turn: u64,
@@ -989,7 +1007,9 @@ impl Mind {
         line: Line,
         out: mpsc::Sender<String>,
         marks: Option<WordMarks>,
+        aloud: Option<tokio::sync::oneshot::Receiver<bool>>,
     ) -> Heard {
+        let _answering = aloud::Counted::begin(&self.answering);
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
@@ -1085,8 +1105,25 @@ impl Mind {
         {
             self.keep(fresh);
         }
+        // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
+        // answer, and memory doesn't keep them as one.
+        let by_ask = aloud.is_some();
+        if by_ask {
+            // No more words: who says them waits for that.
+            answer.out = mpsc::channel(1).0;
+        }
+        let unheard = match aloud {
+            Some(heard) => !heard.await.unwrap_or(false),
+            None => false,
+        };
+        let unsaid = unheard && answer.said;
+        if unsaid {
+            answer.said = false;
+            answer.text.clear();
+        }
         let quiet = match ended {
             _ if answer.said => None,
+            ended::WHOLE if unsaid => Some(moment::quiet::UNSAID),
             ended::WHOLE if answer.acts.is_empty() => Some(quiet::MODEL_EMPTY),
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
@@ -1096,7 +1133,12 @@ impl Mind {
             && !(wordless && line.cut.is_some())
             && matches!(
                 quiet,
-                Some(quiet::MODEL_FAILED | quiet::MODEL_EMPTY | quiet::NO_WORDS)
+                Some(
+                    quiet::MODEL_FAILED
+                        | quiet::MODEL_EMPTY
+                        | quiet::NO_WORDS
+                        | moment::quiet::UNSAID
+                )
             );
         for id in line.also().iter().chain([&line.line]) {
             self.line_is(
@@ -1111,12 +1153,15 @@ impl Mind {
         // The line that had something forgotten names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
-        } else {
+        } else if !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line))) {
+            // One still to be answered is kept with that answer.
             self.journal(&line, &answer.text);
         }
         if let Ok(mut saying) = self.saying.lock() {
             let text = answer.text.trim();
-            *saying = (answer.said && !answer.forgot).then(|| (began_us, text.to_owned()));
+            // One said by the mind's own asks is over by now.
+            *saying =
+                (answer.said && !answer.forgot && !by_ask).then(|| (began_us, text.to_owned()));
         }
         let decision = Decision {
             id,
@@ -1130,7 +1175,7 @@ impl Mind {
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Said once its first words went: again, whole, only if it acted after them.
-        if answer.told_acts != Some(decision.acts.len()) {
+        if answer.told_acts != Some(decision.acts.len()) || unsaid {
             self.publish(decision.clone()).await;
         } else {
             // Said only at its first words: gone out before the line is done.
@@ -2090,18 +2135,23 @@ impl Mind {
     /// own remark, worded meanwhile, doesn't begin the same story again. Empty once `own` has a
     /// line of the lamp's from since that answer began, or when its words must be over.
     fn saying_note(&self, own: &[Own]) -> String {
-        let saying = self.saying.lock().ok().and_then(|saying| saying.clone());
-        let Some((began_us, text)) = saying.filter(|(_, text)| !text.is_empty()) else {
+        let Some(text) = self.still_saying(own) else {
             return String::new();
         };
-        let since = Duration::from_micros(clock::now_us().saturating_sub(began_us));
-        let lasts = Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
-        if since > lasts || own.iter().any(|line| !line.theirs && line.ago < since) {
-            return String::new();
-        }
         let words: String = text.chars().take(OWN_CHARS).collect();
         let words = words.replace('"', "'").replace(['\n', '\r'], " ");
         format!("\n- now, you are still saying: \"{words}\"")
+    }
+
+    /// The words of the last answer to a line while it is still being said, as [`Self::saying_note`]
+    /// has it.
+    fn still_saying(&self, own: &[Own]) -> Option<String> {
+        let saying = self.saying.lock().ok().and_then(|saying| saying.clone());
+        let (began_us, text) = saying.filter(|(_, text)| !text.is_empty())?;
+        let since = Duration::from_micros(clock::now_us().saturating_sub(began_us));
+        let lasts = Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
+        let over = since > lasts || own.iter().any(|line| !line.theirs && line.ago < since);
+        (!over).then_some(text)
     }
 
     /// The learned list, inside its own short wait, beside the recall.
