@@ -33,11 +33,11 @@ nói (`body::LEAN`, -45 và -60 đơn vị), vào trong 0,8 giây, giữ một g
 về trong một giây; đầu và đế giữ nguyên (`clips::LEAN`). Cái nghiêng và cái
 nhìn sau nó chồng lên nhau: `robot/outcome` của `lean` báo `did` sau 35 bước
 (0,7 giây, `clips::LEAN_IN_STEPS`), khi đã nghiêng hết, và không báo lại lúc
-kết thúc; nhờ vậy động tác kế tiếp của bước (`pai-choice`, "nghiêng rồi nhìn")
+kết thúc; nhờ vậy động tác kế tiếp của bước (`pai-act`, "nghiêng rồi nhìn")
 đi sau một nhịp, ngay trên đường trở về của cái nghiêng, thay vì chờ trọn 2,9
 giây. Cái nghiêng có điểm chuyển giao ở 60 % (`clips::LEAN_HANDS_OVER`, 4 trên
 29 khung): từ đó, yêu cầu mới cùng mức và cùng nguồn (cái nhìn của chính
-`pai-choice`) được đặt chồng lên, tay trở về trong lúc đầu quay. Nguồn khác,
+`pai-act`) được đặt chồng lên, tay trở về trong lúc đầu quay. Nguồn khác,
 hoặc yêu cầu trước điểm ấy, vẫn bị báo `busy`. Một lần gọi sẽ kết thúc cái
 nghiêng thay vì tạm dừng nó. Động tác này qua quy
 tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
