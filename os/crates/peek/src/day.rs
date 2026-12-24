@@ -193,7 +193,8 @@ fn told(row: &Row) -> String {
             word("text"),
             calls(words.get("calls")),
             fact("ended"),
-            why(fact("why")),
+            // The stream's own reason is among its words.
+            why(fact("why") + &word("why")),
             fact("took_ms")
         ),
         "result" => format!("{} came to {}", fact("call"), word("result")),
@@ -329,7 +330,7 @@ mod tests {
                         {"role": "user", "content": "<b>nod</b>"}]}},
                 {"id": "d-1", "what": "answered", "by": "talker", "at_ms": 1500, "at_us": 505_000,
                     "facts": {"round": 1, "ended": "whole", "took_ms": 490},
-                    "words": {"text": "Sure.", "calls": [{"name": "nod", "args": {"times": 2}}]}},
+                    "words": {"text": "Sure.", "why": "late", "calls": [{"name": "nod", "args": {"times": 2}}]}},
                 {"id": "d-1-a1", "what": "did", "by": "act", "at_ms": 2000, "at_us": 1_005_000,
                     "facts": {"who": "body", "what": "move.nod", "outcome": "cut", "why": null, "by": "person", "from": "other"}, "words": {}},
             ]],
@@ -347,7 +348,7 @@ mod tests {
         for told in [
             "said to the lamp (name), name heard 0.9",
             "asked m, round 1, because of line line-7",
-            "answered: Sure. → nod {&quot;times&quot;:2} (whole, 490 ms)",
+            "answered: Sure. → nod {&quot;times&quot;:2} (whole (late), 490 ms)",
             "body move.nod: cut, by person, from other",
             "+1000 ms",
             "href=\"/day?of=line-7\"",
