@@ -102,6 +102,9 @@ impl Line {
     }
 }
 
+/// What the model is told of a line that is a note ([`Line::is_note`]).
+pub const NOTE_LINE: &str = "(The message you answer now is a note from a program on this lamp, not something the person said. Do what the note asks: say it to the person in your own words, in the language you two are talking in.)";
+
 /// This process's start, as a tag every id it makes carries (contract 0.2): a bus server answers
 /// a repeated call id from what it kept, so an id made again after a restart would be answered
 /// with the old act's reply and never done. The wall clock's milliseconds and the pid, in hex.
@@ -907,9 +910,18 @@ impl Mind {
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
-        let cut = self.take_cut(line);
+        // A note leaves both for the person's next line.
+        let note = line.is_note();
+        if note {
+            system.push_str("\n\n");
+            system.push_str(NOTE_LINE);
+        }
+        let cut = !note && self.take_cut(line);
         answer.before = self.held.now();
-        if let Some(held) = self.held.for_the_next(self.senses.judged().as_ref()) {
+        let held = (!note)
+            .then(|| self.held.for_the_next(self.senses.judged().as_ref()))
+            .flatten();
+        if let Some(held) = held {
             system.push_str("\n\n");
             system.push_str(&held);
         } else if cut {
@@ -936,7 +948,10 @@ impl Mind {
         };
         tools.extend(app_tools::functions(&apps));
         if let Some(tasks) = &self.tasks {
-            let waiting = if self.declined(line, answer) {
+            // Only a person's line says yes or no to the work waiting.
+            let waiting = if note {
+                false
+            } else if self.declined(line, answer) {
                 system.push_str("\n\n");
                 system.push_str(tasks::DECLINED_NOTE);
                 false
