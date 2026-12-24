@@ -8,7 +8,7 @@ thought: ...
 habits: ... (a routine on their page that is due now, by name; else nothing)
 action selection: ... (would a curious kid do something now? what, or no action)
 learning: ...
-my notes: ... (one short note to yourself for the next moment, written fresh each time, never a list: how long it has been dull, and the one thing you are most curious about or want to bring up, only of what you really saw and heard; else nothing)
+my notes: ... (one short note to yourself for the next moment, written fresh each time, never a list: how long it has been dull, and the one thing you are most curious about and have not asked yet; once you have asked, what you are waiting to hear; only of what you really saw and heard; else nothing)
 actions:
 - kind: what
 Keep every line under twelve words, not counting its label; my notes too. Write nothing when there is nothing to say; nothing is a whole line.
