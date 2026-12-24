@@ -106,6 +106,14 @@ impl Operation {
         }
     }
 
+    /// Whether an ask on it may change what is told (`crate::told`).
+    pub(super) fn may_change_what_is_told(self) -> bool {
+        matches!(
+            self,
+            Self::Remember | Self::Forget | Self::Routines | Self::Note
+        )
+    }
+
     // Select the operation *before* handing anything to the common decoder.
     // In particular a read cannot smuggle a write or bypass deduplication.
     pub(super) fn line(self, unit: Option<&str>, mut body: Value) -> Result<Vec<u8>, String> {

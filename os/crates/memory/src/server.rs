@@ -74,6 +74,12 @@ pub trait Memory {
         None
     }
 
+    /// What the night wrote of the person memory knows by `id` (`crate::told`); nothing from a
+    /// store the night doesn't write in.
+    fn written_of(&mut self, _id: &str) -> io::Result<crate::told::Written> {
+        Ok(crate::told::Written::default())
+    }
+
     /// A database a newer build wrote, set aside and still on disk (#1680).
     fn set_aside(&self) -> Option<&str> {
         None
@@ -95,6 +101,10 @@ impl Memory for crate::days::Days {
         Some(self.health_counts().map_err(io::Error::other))
     }
 
+    fn written_of(&mut self, id: &str) -> io::Result<crate::told::Written> {
+        crate::days::Days::written_of(self, id).map_err(io::Error::other)
+    }
+
     fn set_aside(&self) -> Option<&str> {
         crate::days::Days::set_aside(self)
     }
@@ -103,6 +113,24 @@ impl Memory for crate::days::Days {
 enum Ready {
     Socket(io::Result<(UnixStream, SocketAddr)>, Door),
     Service(usize),
+    /// Nobody came within [`DAY_LOOKED_AT`].
+    Nobody,
+}
+
+/// How long the loop waits for somebody before it looks at the day: at midnight another page is
+/// today's, with no ask to say so.
+const DAY_LOOKED_AT: Duration = Duration::from_secs(60);
+
+/// The store's asks that change nothing of what is told (`crate::told`), and that a turn waits
+/// behind. After any other, what is told is looked at again.
+fn may_change_what_is_told(line: &[u8]) -> bool {
+    let op = serde_json::from_slice::<serde_json::Value>(line)
+        .ok()
+        .and_then(|ask| ask["op"].as_str().map(str::to_owned));
+    !matches!(
+        op.as_deref(),
+        None | Some("recall" | "search" | "append" | "append_linked")
+    )
 }
 
 pub struct Server {
@@ -128,6 +156,8 @@ pub struct Server {
     pages: Option<Arc<crate::pages::Pages>>,
     /// The day's record (`crate::day_record`), with `--bus-root`: `memory/record` writes it.
     record: Option<crate::day_record::DayRecord>,
+    /// Today, the week and the people as the mind has them (`crate::told`), with `--bus-root`.
+    told: Option<crate::told::ToldOut>,
 }
 
 /// Whether the request `op` forgets something: every one that does begins or ends with the word
@@ -280,6 +310,7 @@ impl Server {
             owner_file: None,
             pages: None,
             record: None,
+            told: None,
         })
     }
 
@@ -316,6 +347,26 @@ impl Server {
     /// Keep the day's record (`crate::day_record`) of what `memory/record` hands over.
     pub fn keeping_record(&mut self, record: crate::day_record::DayRecord) {
         self.record = Some(record);
+    }
+
+    /// Say what the lamp remembers on `memory/today`, `memory/week` and each person's topic, from
+    /// the pages and the store, as it changes.
+    pub fn telling(&mut self, out: crate::told::ToldOut) {
+        self.told = Some(out);
+    }
+
+    /// Say `memory/today`, `memory/week` and the people's topics that changed ([`crate::told`]).
+    fn tell_what_is_known(
+        &mut self,
+        store: &mut (impl Memory + ?Sized),
+        now_unix_ms: u64,
+        log: &mut dyn FnMut(&str),
+    ) {
+        if let (Some(told), Some(pages)) = (self.told.as_mut(), self.pages.as_ref())
+            && told.tell(pages, store, now_unix_ms).is_err()
+        {
+            log("what is remembered could not all be told on the bus");
+        }
     }
 
     /// Say on `memory/pages` how often each of the pages was written ([`crate::pages::tell`]), on
@@ -440,13 +491,21 @@ impl Server {
             health.serving();
         }
         let mut first = 0;
+        self.tell_what_is_known(store, clock(), log);
         loop {
             let ready = self.accept(&mut first)?;
             if self.stop.load(Ordering::Relaxed) {
                 return Ok(());
             }
             match ready {
-                Ready::Service(index) => self.call(index, store, clock, log, health),
+                Ready::Service(index) => {
+                    let changes = self.services[index].0.may_change_what_is_told();
+                    self.call(index, store, clock, log, health);
+                    if changes {
+                        self.tell_what_is_known(store, clock(), log);
+                    }
+                }
+                Ready::Nobody => self.tell_what_is_known(store, clock(), log),
                 Ready::Socket(Ok((stream, _)), door) => {
                     self.serve(&stream, door == Door::Forget, store, clock, log, health);
                 }
@@ -478,7 +537,12 @@ impl Server {
                 .iter()
                 .map(|(_, service)| PollFd::new(service, PollFlags::IN)),
         );
-        match rustix::event::poll(&mut fds, None) {
+        let day = self.told.as_ref().map(|_| rustix::event::Timespec {
+            tv_sec: DAY_LOOKED_AT.as_secs() as _,
+            tv_nsec: 0,
+        });
+        match rustix::event::poll(&mut fds, day.as_ref()) {
+            Ok(0) if day.is_some() => return Ok(Ready::Nobody),
             Ok(_) => {}
             Err(rustix::io::Errno::INTR) => {
                 return Ok(Ready::Socket(
@@ -538,6 +602,7 @@ impl Server {
                 .filter(|_| narrow)
                 .map(|calls| (calls, pai_ipc::monotonic_us()));
             let forgets = matches!(&request, Line::Whole(line) if asks_to_forget(line));
+            let changes = matches!(&request, Line::Whole(line) if may_change_what_is_told(line));
             let answer = match request {
                 // The narrow socket's line is checked and re-encoded before
                 // the store sees it; a refusal never reaches the store.
@@ -574,6 +639,9 @@ impl Server {
             // The sockets also carry selective erases and corrections. Drop
             // cached reads across a socket transaction, never write receipts.
             self.clear_recalls();
+            if changes {
+                self.tell_what_is_known(store, clock(), log);
+            }
             // What was asked has been done either way; only the answer is
             // lost.
             match sent.map_err(|error| error.kind()) {
