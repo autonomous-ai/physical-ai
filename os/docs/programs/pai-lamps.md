@@ -31,7 +31,7 @@ The lamp's word to other lamps on the same network, and theirs to it. The whole 
 |---|---|---|
 | `lamps/heard` | event | `pai-world` |
 | `lamps/invited` | event | `pai-world` |
-| `lamps/plan` | kept | `pai-act`, `pai-world` |
+| `lamps/plan` | kept | `pai-act`, `pai-call`, `pai-world` |
 | `lamps/sent` | event | `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 

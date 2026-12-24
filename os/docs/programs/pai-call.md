@@ -28,6 +28,7 @@ One question for each line heard: was it for the lamp? The answer is `call/verdi
 | `controls/touch` | – | `pai-controls` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
+| `lamps/plan` | kept | `pai-lamps` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-lamps`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
