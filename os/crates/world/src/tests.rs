@@ -60,6 +60,8 @@ fn reply(text: &str, request: u64) -> SaidLine {
         cut: false,
         scope: None,
         ask: None,
+        own: None,
+        answers: None,
     }
 }
 
@@ -73,6 +75,8 @@ fn fixed(text: &str) -> SaidLine {
         cut: false,
         scope: None,
         ask: None,
+        own: None,
+        answers: None,
     }
 }
 

@@ -900,6 +900,8 @@ pub fn reply_line(words: &str, request: u64, cut: bool) -> SaidLine {
         cut,
         scope: None,
         ask: None,
+        own: None,
+        answers: None,
     }
 }
 

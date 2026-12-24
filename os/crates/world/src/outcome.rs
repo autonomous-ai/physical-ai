@@ -390,7 +390,13 @@ impl Outcomes {
             LineSource::Reply => "reply",
         };
         let ask = self.id("voice-line", at_us);
-        let cause = self.cause(at_us);
+        // One of the voice's own lines comes from no decision of the mind's,
+        // and leaves a pending one to the answer it is of.
+        let cause = if line.own.is_some() {
+            None
+        } else {
+            self.cause(at_us)
+        };
         self.line = Some((ask, kind.into(), at_us, cause));
     }
 
