@@ -119,6 +119,9 @@ light and a paired computer's moves go as before.
     light goes as the phrase sounds;
   - it waits (`waits`) without holding its device, and its turn and the holds
     are weighed as it goes, at the talker's rank (4);
+  - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, 2 s at
+    most): a laugh or a shy look stands on the first words. A second one meanwhile is `busy`, and a speech
+    that is cut takes it along (`speech_over`);
   - it never follows the phrase before: with that one's move still playing it
     is `busy`, since after it the words have moved on;
   - once its speech is over with its phrase never begun, it is

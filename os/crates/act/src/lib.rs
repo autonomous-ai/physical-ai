@@ -521,7 +521,14 @@ impl Act {
         }
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
             match message.parse::<Value>() {
-                Ok(said) => phrase(&mut self.phrases, &said),
+                Ok(said) => {
+                    phrase(&mut self.phrases, &said);
+                    if said["ended"] == "cut"
+                        && let Some(of) = said["of"].as_str()
+                    {
+                        self.turns.speech_cut(of);
+                    }
+                }
                 Err(error) => (self.note)(format!("voice/phrase not read: {error}")),
             }
         }
