@@ -1775,12 +1775,6 @@ pub fn tool() -> pai_gemini::Tool {
         parameters["properties"]["request"]["description"] =
             json!(format!("{request}{}", crate::skill_recurring::REQUEST_TOLD));
     }
-    // A make while another is made waits its turn (`PAI_MAKE_QUEUE`,
-    // #7679): its label, and the id of a waiting one to drop. Off, the
-    // parameters are as before.
-    if crate::make_queue::on() {
-        crate::make_queue::with_parameters(&mut parameters);
-    }
     pai_gemini::Tool {
         name: made_skill::MAKE.into(),
         description,
@@ -2211,7 +2205,7 @@ fn make_in_heard(
     // The line heard for the make, as `forget` takes it (`tools`): a
     // write is held to it. None heard is no words, so a write fails
     // closed; `made_in` 0 is no request of the voice's. A make that waited
-    // its turn (`PAI_MAKE_QUEUE`, #7679) brings its own, kept at the ask
+    // its turn (#7912) brings its own, kept at the ask
     // ([`with_heard_kept`]).
     let heard = (made_in != 0).then(|| {
         heard_lines
@@ -2250,17 +2244,17 @@ fn make_in_heard(
 }
 
 std::thread_local! {
-    /// The line heard for a make that waited its turn, kept when it was
+    /// The line heard for a make run off its turn, kept when it was
     /// asked ([`with_asker_kept`]); none for any other make.
     static KEPT_HEARD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-    /// The owner read at the ask of a make that waited its turn: `Some`
+    /// The owner read at the ask of a make run off its turn: `Some`
     /// while one runs ([`with_asker_kept`]), holding none for an ask not
     /// the owner's; `None` for any other make, whose lease is read.
     static KEPT_OWNER: std::cell::RefCell<Option<Option<String>>> = const { std::cell::RefCell::new(None) };
 }
 
-/// `f` run with `heard`, the line heard for a make that waited its turn
-/// (`PAI_MAKE_QUEUE`, #7679), as [`make_in`]'s heard line and own line
+/// `f` run with `heard`, the line heard for a make run off its turn
+/// (#7912), as [`make_in`]'s heard line and own line
 /// in place of the thread's: kept at the ask, it can't be pushed out of the
 /// thread's history while the make waits. Cleared after, a panic too.
 pub fn with_heard_kept<R>(heard: Option<String>, f: impl FnOnce() -> R) -> R {
@@ -2277,7 +2271,7 @@ pub fn with_heard_kept<R>(heard: Option<String>, f: impl FnOnce() -> R) -> R {
 
 /// [`with_heard_kept`], and `owner`, the lamp's owner whose line asked for
 /// it as read at the ask (none for anyone else's): what [`answer`] holds
-/// the make to in place of its lease's, gone by the time a waiting make
+/// the make to in place of its lease's, gone by the time a make off its turn
 /// runs (`PAI_MAKE_NO_ASKS`: a make with code put on, or a clash replacing
 /// the owner's skill, only on the owner's ask). Cleared after, a panic too.
 pub fn with_asker_kept<R>(
@@ -2297,33 +2291,33 @@ pub fn with_asker_kept<R>(
 }
 
 /// The skill made, kept as made in this conversation (#7660): the owner's
-/// by the owner read at the ask of a make that waited its turn, its lease
+/// by the owner read at the ask of a make run off its turn, its lease
 /// gone (#7679), else by its lease's.
 fn keep_just_made(told: &Value, request: u64, lease: Option<&crate::memory_scope::ScopeLease>) {
     crate::just_made::after_make_by(told, request, || owner_for_make(lease));
 }
 
 /// The owner a make's ask is held to: the one kept at the ask of a make
-/// that waited its turn ([`with_asker_kept`]), else its `lease`'s.
+/// run off its turn ([`with_asker_kept`]), else its `lease`'s.
 fn owner_for_make(lease: Option<&crate::memory_scope::ScopeLease>) -> Option<String> {
     KEPT_OWNER
         .with(|kept| kept.borrow().clone())
         .unwrap_or_else(|| crate::services::owner_of(lease))
 }
 
-/// The line kept for a make that waited its turn, if this is one.
+/// The line kept for a make run off its turn, if this is one.
 fn kept_heard() -> Option<String> {
     KEPT_HEARD.with(|kept| kept.borrow().clone())
 }
 
 /// The line `made_in` heard, as [`make_in`] reads it: the kept line of a
-/// make that waited its turn ([`with_heard_kept`]), else the thread's.
+/// make run off its turn ([`with_heard_kept`]), else the thread's.
 fn heard_for_make(made_in: u64, thread: &crate::thread::Thread) -> Option<String> {
     kept_heard().or_else(|| thread.heard_for(made_in, std::time::Instant::now()))
 }
 
 /// The person's own line for `made_in`, as [`make_in`] reads it: the kept
-/// line of a make that waited its turn, else the thread's own line.
+/// line of a make run off its turn, else the thread's own line.
 fn own_line_for_make(made_in: u64, thread: &crate::thread::Thread) -> Option<String> {
     kept_heard().or_else(|| thread.heard_in_own_line(made_in))
 }
@@ -2530,7 +2524,7 @@ fn make_with_by(
     if let Err(Refused(why, _)) = &made
         && why == made_skill::UNRELATED
     {
-        // Keep the failure for a queued make.
+        // Keep the failure for a make off its turn.
         MADE_LINE
             .with(|kept| kept.replace(Some((made_skill::UNRELATED.to_owned(), Outcome::Failed))));
         return json!({
@@ -3509,8 +3503,7 @@ fn made_change_next(name: &str, unapproved: bool) -> String {
 /// Who said a line: their person in the memory scope, and the lamp's
 /// owner whose line it was (`services::owner_of`), none for anyone else's.
 /// Kept with a voice make's ask, so a change said while it is made counts
-/// only from whoever asked for it or the owner (Heron's HOLD 1 on #7936,
-/// the queue's cancel rule, `make_queue::cancel`).
+/// only from whoever asked for it or the owner (Heron's HOLD 1 on #7936).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AskedBy {
     pub speaker: Option<String>,
@@ -3546,7 +3539,7 @@ std::thread_local! {
 }
 
 /// `f` run with `by` as whoever asked for the make it runs, kept with its
-/// ask ([`OneAsk::begin_in`]): a make that waited its turn, or a remake,
+/// ask ([`OneAsk::begin_in`]): a remake,
 /// keeps the one read at its ask. Restored after, a panic too.
 pub fn with_asked_by<R>(by: AskedBy, f: impl FnOnce() -> R) -> R {
     struct Restored(Option<AskedBy>);
@@ -3568,8 +3561,7 @@ fn asked_by_now() -> AskedBy {
         .unwrap_or_default()
 }
 
-/// Whether whoever asked for this thread's make is kept already (a make
-/// that waited its turn, or a remake).
+/// Whether whoever asked for this thread's make is kept already (a remake).
 fn asked_by_kept() -> bool {
     ASKED_BY.with(|kept| kept.borrow().is_some())
 }
@@ -3623,12 +3615,6 @@ const CHANGE_TOO_LONG_NEXT: &str = "Nothing was changed: with that change the as
      made as first asked, and once it's ready they can ask again, more shortly. Call nothing \
      else.";
 
-/// What the model is told of a change to a make waiting for its yes while
-/// another make holds the queue (`PAI_MAKE_QUEUE`): nothing changed.
-const CHANGE_BUSY_NEXT: &str = "Nothing was changed: another skill is being made now. Say in a \
-     few words, in the conversation's language, that they can ask for the change once that one \
-     is done; this one still waits for their yes as it was said back. Call nothing else.";
-
 /// The person's change to the voice make `id` names, in a later `request`
 /// (#7912: "make it fifty" while a make was under way was read as a no,
 /// and nothing was made): `change`, the whole ask as it is now with the
@@ -3643,10 +3629,8 @@ const CHANGE_BUSY_NEXT: &str = "Nothing was changed: another skill is being made
 /// ([`OneAsk::settled`]), and the model is told so ([`CHANGED_NEXT`]);
 /// declined a moment before, the change takes it back. Made with code of
 /// its own and waiting for its yes, by the make's id or the wait's own:
-/// the queue's slot is taken first (`retake`, given the request of the
-/// make that waits; false while another make holds it, and nothing
-/// changes), then the wait and its package (never on) are dropped, and it
-/// is to be made again ([`Making::Again`]). Made and on, the model is told
+/// the wait and its package (never on) are dropped, and it is to be made
+/// again ([`Making::Again`]). Made and on, the model is told
 /// the change is `change_skill`'s ([`made_change_next`], #8008).
 /// [`Making::NotOurs`] for an id of no voice make.
 pub fn making_changed(
@@ -3654,7 +3638,6 @@ pub fn making_changed(
     request: u64,
     change: (Option<&str>, &str),
     changer: &AskedBy,
-    retake: impl FnOnce(u64) -> bool,
 ) -> Making {
     let (merged, heard) = change;
     let held = id
@@ -3769,18 +3752,6 @@ pub fn making_changed(
             json!({ "approved": false, "next": made_change_next(&name, unapproved) }),
         );
     };
-    // The queue's slot first, before the wait goes (Heron's HOLD 2 on
-    // #7936): nothing waiting starts beside the remake.
-    if !retake(ask.made_in) {
-        eprintln!(
-            "pai-voice: request {request}: a change to {name} waiting for its yes wasn't taken: another make holds the queue (#7912)"
-        );
-        return Making::Told(json!({
-            "approved": false,
-            "error": "busy",
-            "next": CHANGE_BUSY_NEXT
-        }));
-    }
     ask.dropped = true;
     let sha256 = ask.yes.as_ref().map(|(yes, _)| yes.sha256.clone());
     let directory = ask.directory.clone();
@@ -4519,8 +4490,8 @@ pub fn set_said_line(line: String) {
 }
 
 /// A make that failed with no line of its own set on this thread: `line`,
-/// as one failed line, said once by whoever takes it (a make that waited
-/// its turn, `crate::make_queue::Entry::run`). A line already set stays.
+/// as one failed line, said once by whoever takes it (a remake after a
+/// change, `second_provider::worker::run_remade`). A line already set stays.
 pub fn failed_unless_said(line: impl FnOnce() -> Option<String>) {
     MADE_LINE.with(|kept| {
         if kept.borrow().is_none()
@@ -4566,7 +4537,7 @@ static PENDING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize:
 /// its turn or, its turn cut, the make ended: dropped then, and after a cut
 /// only by lines with no words once its line was said through the say
 /// service (23 Dec, #10680, Lead; a cut by words says nothing). A make that
-/// waited its turn or was made again holds one until its line is said.
+/// was made again holds one until its line is said.
 /// While any is held, and at most [`MAKE_WITHIN`] after the make's call
 /// (the second route's `Shared::quiet_for_a_make`), a wordless cut-in is
 /// not asked "did anyone say something?" ([`pending`]).
@@ -6647,8 +6618,7 @@ pub fn answer(
         // (#7912), as the model judged the line: never a no.
         let change = call.args[crate::skill_write_yes::ANSWER] == CHANGE;
         // Only the make's asker or the owner changes it (Heron's HOLD 1 on
-        // #7936); with `PAI_MAKE_QUEUE`, a remake after a waiting yes
-        // takes the queue's slot first (HOLD 2).
+        // #7936).
         let answered = if heard && change {
             let heard_line = heard_in(request).unwrap_or_default();
             making_changed(
@@ -6656,10 +6626,6 @@ pub fn answer(
                 request,
                 (call.args[REQUEST].as_str(), &heard_line),
                 &AskedBy::of(lease),
-                |held| {
-                    !crate::make_queue::on()
-                        || crate::make_queue::retake(request, held, std::time::Instant::now())
-                },
             )
         } else {
             let given = call.args[crate::skill_write_yes::ANSWER].as_str();
@@ -6971,7 +6937,7 @@ fn owned_make(
 ) -> Value {
     // Whose ask it was, asked only for a make with code of its own
     // (`PAI_MAKE_NO_ASKS`): the line's owner read now, the lease's, or
-    // the one kept at the ask of a make that waited its turn (#7679).
+    // the one kept at the ask of a make run off its turn (#7679).
     if crate::make_no_asks::on() {
         let owner = owner_for_make(lease);
         MAKE_OWNER.with(|asked| {
@@ -6981,7 +6947,7 @@ fn owned_make(
         });
     }
     // Who asked, kept with its ask for a change said while it is made
-    // (#7912): the line's, unless a make that waited its turn or a remake
+    // (#7912): the line's, unless a remake
     // keeps the one read at its ask.
     let told = if asked_by_kept() {
         make()
@@ -7008,8 +6974,7 @@ fn heard_in(request: u64) -> Option<String> {
 /// the person hears the change taken within the turn, never seconds or
 /// minutes of silence while it is made), and the remake handed to `run`,
 /// off the turn: the amended ask with the lines heard for it, held to
-/// whoever asked first, its line said through the say service as a make
-/// that waited its turn's is (`second_provider::worker::run_remade`).
+/// whoever asked first, its line said through the say service (`second_provider::worker::run_remade`).
 fn changed_after_yes(
     request: u64,
     again: Again,
@@ -7102,7 +7067,7 @@ pub(crate) mod tests {
         assert!(told.contains("compares it with the mark"), "{told}");
     }
 
-    /// #7679 (`PAI_MAKE_QUEUE`): a make waiting its turn while a busy room
+    /// #7679 (#7912): a remake while a busy room
     /// talks on (13 more exchanges, past the thread's twelve) still runs
     /// with its own heard line, kept at the ask, never the newest words; and
     /// only while it runs.
@@ -7134,9 +7099,9 @@ pub(crate) mod tests {
         assert_eq!(own_line_for_make(4, &thread), None);
     }
 
-    /// #7679 with #7660: the owner's queued make, run with no lease, is kept
+    /// #7679 with #7660: the owner's make off its turn, run with no lease, is kept
     /// as just made in the owner's conversation, so "the skill you just
-    /// made" finds it; a guest's queued make is no one's.
+    /// made" finds it; a guest's make off its turn is no one's.
     #[test]
     fn a_queued_owners_make_is_kept_as_their_just_made_skill() {
         if crate::person::private_room() {
@@ -7154,7 +7119,7 @@ pub(crate) mod tests {
         made_skill::set_off_said_here(None);
     }
 
-    /// #7679 with `PAI_MAKE_NO_ASKS`: a queued make runs with no lease, so
+    /// #7679 with `PAI_MAKE_NO_ASKS`: a make off its turn runs with no lease, so
     /// its owner is the one read at its ask: the owner's own make is held
     /// to them (a make with code put on, a clash replacing their skill), a
     /// guest's to no one; only while it runs, and any other make reads its
@@ -8616,11 +8581,6 @@ light = { dim = 1 }
         }
     }
 
-    /// A slot always free: the queue's off.
-    fn free(_: u64) -> bool {
-        true
-    }
-
     /// Twelve's and Heron's HOLD on #7936 at bdd4728407: a model that sends
     /// only the change as its `request` ("make it forty five minutes", as
     /// the parameter's own words ask) never loses the first ask: its
@@ -8805,7 +8765,7 @@ light = { dim = 1 }
             Some((asks, "It runs code of its own.".to_owned())),
         );
         assert_eq!(
-            making_changed(&id, 81, (None, ""), &by("ann", true), free),
+            making_changed(&id, 81, (None, ""), &by("ann", true)),
             Making::Told(json!({ "approved": false, "next": CHANGE_UNSAID_NEXT }))
         );
         assert!(crate::skill_write_yes::waits(&id), "nothing changed yet");
@@ -8813,23 +8773,9 @@ light = { dim = 1 }
             Some("when I say start studying, remind me to take a break after fifty minutes"),
             "make it fifty",
         );
-        // Heron's HOLD 2 on #7936: with `PAI_MAKE_QUEUE`, the remake must
-        // take the queue's slot before the wait goes; while another make
-        // holds it, nothing changes and the wait stands.
-        let Making::Told(busy) = making_changed(&id, 81, change, &by("ann", true), |_| false)
-        else {
-            panic!("told");
-        };
-        assert_eq!(busy["error"], "busy", "{busy}");
-        assert!(crate::skill_write_yes::waits(&id), "the wait stands");
-        let mut slot_of = None;
-        let Making::Again(again) = making_changed(&id, 81, change, &by("ann", true), |held| {
-            slot_of = Some(held);
-            true
-        }) else {
+        let Making::Again(again) = making_changed(&id, 81, change, &by("ann", true)) else {
             panic!("made again");
         };
-        assert_eq!(slot_of, Some(80), "the slot taken from the make that waits");
         // The first ask as its earlier wording, the ask as put now (#7936's
         // ROW), the change's line its latest word.
         assert_eq!(
@@ -8877,8 +8823,7 @@ light = { dim = 1 }
             Some("also message my sister every evening"),
             "and also message my sister every evening",
         );
-        let Making::Told(refused) = making_changed(&id, 91, sister, &by("guest", false), free)
-        else {
+        let Making::Told(refused) = making_changed(&id, 91, sister, &by("guest", false)) else {
             panic!("told");
         };
         assert_eq!(refused["error"], "not_theirs", "{refused}");
@@ -8905,8 +8850,7 @@ light = { dim = 1 }
         assert_eq!(making_no_refused(&id, 91, &by("ann", true)), None);
         assert_eq!(making_no_refused(&id, 91, &by("ann", false)), None);
         // Anyone not known, outside the private room: no one's change.
-        let Making::Told(nobody) = making_changed(&id, 91, sister, &AskedBy::default(), free)
-        else {
+        let Making::Told(nobody) = making_changed(&id, 91, sister, &AskedBy::default()) else {
             panic!("told");
         };
         assert_eq!(nobody["error"], "not_theirs", "{nobody}");
@@ -8916,7 +8860,6 @@ light = { dim = 1 }
             92,
             (Some("at ten fifty"), "make it ten fifty"),
             &by("ann", true),
-            free,
         ) else {
             panic!("told");
         };
@@ -8939,7 +8882,6 @@ light = { dim = 1 }
             94,
             (Some("hum twice"), "make it hum twice"),
             &by("guest", false),
-            free,
         ) else {
             panic!("told");
         };
@@ -8949,7 +8891,6 @@ light = { dim = 1 }
             95,
             (Some("hum thrice"), "hum three times"),
             &by("bob", false),
-            free,
         ) else {
             panic!("told");
         };
@@ -8961,7 +8902,6 @@ light = { dim = 1 }
             96,
             (Some("hum thrice"), "hum three times"),
             &by("bob", false),
-            free,
         ) else {
             panic!("told");
         };
@@ -9011,8 +8951,7 @@ light = { dim = 1 }
             Some("also message my sister every night"),
             "and also message my sister every night",
         );
-        let Making::Told(refused) =
-            making_changed(&id, 102, sister, &AskedBy::of(Some(&lease)), free)
+        let Making::Told(refused) = making_changed(&id, 102, sister, &AskedBy::of(Some(&lease)))
         else {
             panic!("told");
         };
@@ -9033,7 +8972,6 @@ light = { dim = 1 }
             103,
             (Some("at ten fifty"), "make it ten fifty"),
             &AskedBy::of(Some(&voiced.lease())),
-            free,
         ) else {
             panic!("told");
         };
@@ -9113,8 +9051,7 @@ light = { dim = 1 }
         // Past the one bound whatever it is (#8630 raised it to 7,500), never a fixed count.
         let piece = "and then hum a little ";
         let long = piece.repeat(made_skill::MOST_REQUEST_CHARS / piece.len() + 2);
-        let Making::Told(told) =
-            making_changed(&id, 100, (Some(&long), &long), &by("ann", true), free)
+        let Making::Told(told) = making_changed(&id, 100, (Some(&long), &long), &by("ann", true))
         else {
             panic!("told");
         };
@@ -20824,7 +20761,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             7_912_012,
             (Some("dims the light at 10:50 pm"), "make it ten fifty"),
             &by("ann", true),
-            free,
         ) else {
             panic!("told");
         };
@@ -20881,7 +20817,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             7_912_022,
             (Some("dims the light at 10:50 pm"), "make it ten fifty"),
             &by("ann", true),
-            free,
         ) else {
             panic!("told");
         };
@@ -20975,7 +20910,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 "make it fifty",
             ),
             &by("ann", true),
-            free,
         ) else {
             panic!("told");
         };

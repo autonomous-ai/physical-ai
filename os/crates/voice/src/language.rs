@@ -966,32 +966,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Ya me pongo a hacerlo.",
         ],
     ),
-    // A make past the two waiting its turn (#7679, `PAI_MAKE_QUEUE`).
-    (
-        crate::make_queue::QUEUE_FULL_LINE,
-        [
-            "Mình đang có hai kỹ năng chờ làm rồi, nên chưa nhận thêm được. Xong rồi bạn nhờ lại mình nhé.",
-            "もう二つのスキルが作られるのを待っているから、今はもう一つは受けられないよ。終わったらもう一度頼んでね。",
-            "已经有两个技能在等我做了，现在还接不了新的。等做完了再跟我说一次吧。",
-            "벌써 두 개의 스킬이 만들어지길 기다리고 있어서, 지금은 하나 더 받을 수 없어요. 다 끝나면 다시 말해 주세요.",
-            "J'ai déjà deux compétences en attente, alors je ne peux pas en prendre une de plus. Redemandez-moi quand elles seront finies.",
-            "Der venter allerede to færdigheder på, at jeg laver dem, så jeg kan ikke tage en til endnu. Spørg mig igen, når de er færdige.",
-            "Ya tengo dos habilidades esperando a que las haga, así que todavía no puedo aceptar otra. Pídemelo de nuevo cuando estén listas.",
-        ],
-    ),
-    // A waiting make dropped (#7679): its labels follow the colon.
-    (
-        crate::make_queue::QUEUE_DROPPED_LINE,
-        [
-            "Lúc nãy mình bận nên chưa kịp làm cái bạn nhờ, nên nó chưa được làm. Nếu bạn vẫn muốn thì nhờ lại mình nhé:",
-            "さっきは手が離せなくて、頼まれたものを作れなかったよ。まだ欲しかったら、もう一度頼んでね：",
-            "刚才我在忙，没来得及做你要的那个，所以还没做。如果还想要，再跟我说一次吧：",
-            "아까 바빠서 부탁하신 걸 못 만들었어요. 아직 원하시면 다시 말해 주세요:",
-            "J'étais occupée tout à l'heure, alors ce que vous m'avez demandé n'a pas été fait. Si vous le voulez toujours, redemandez-moi :",
-            "Jeg nåede ikke at lave det, du bad om, mens jeg havde travlt, så det blev ikke lavet. Spørg mig igen, hvis du stadig vil have det:",
-            "Hace un rato estaba ocupada, así que no hice lo que me pediste. Si todavía lo quieres, pídemelo de nuevo:",
-        ],
-    ),
 ];
 
 impl Language {

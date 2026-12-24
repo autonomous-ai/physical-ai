@@ -1781,8 +1781,9 @@ fn owner_among(
 /// held, and never a line that is theirs only by their face alone in view
 /// (`PAI_PERSON_SCOPE_ONE_FACE_READS`, `ScopeLease::read_as_one_face`),
 /// which counts for saving and recall, never for acting as them. The owner
-/// ([`owner_among`]), a voice make's change (`make_skill_local::AskedBy`)
-/// and a waiting make's cancel (`make_queue::cancel`) all read this one.
+/// ([`owner_among`])
+/// and a voice make's change (`make_skill_local::AskedBy`) both read this
+/// one.
 pub(crate) fn acting_person(lease: Option<&crate::memory_scope::ScopeLease>) -> Option<String> {
     let lease = lease.filter(|lease| !lease.read_as_one_face())?;
     Some(

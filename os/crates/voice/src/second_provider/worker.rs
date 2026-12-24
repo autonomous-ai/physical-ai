@@ -1579,10 +1579,6 @@ pub fn serve(
         if let Some(place) = &files.tools.tasks {
             crate::make_skill_agent::set_tasks_dir(place.directory.clone());
         }
-        // With `PAI_MAKE_QUEUE` (#7679): makes left waiting when the voice
-        // last stopped told as not made, and the queue's own thread.
-        crate::make_queue::told_after_restart(say_made_line, say_service_answers);
-        crate::make_queue::start(run_queued, say_made_line);
         // A long make cut by this restart is told as not finished (#6811).
         if crate::long_make::on()
             && let Some(keeping) = crate::made_skill::Keeping::from_environment()
@@ -2799,59 +2795,25 @@ fn say_made_line(line: String) {
     );
 }
 
-/// Whether the say service answers at the product's socket: a connection
-/// taken, as `say::bind` tells a socket still served from one left behind
-/// (`RuntimeDirectoryPreserve=yes` keeps the old file). Closed at once,
-/// nothing asked.
-fn say_service_answers() -> bool {
-    std::os::unix::net::UnixStream::connect(crate::say::DEFAULT_SOCKET).is_ok()
-}
-
-/// A make that waited its turn (`PAI_MAKE_QUEUE`, #7679), run now by the
-/// queue's thread on a thread of its own: no turn waits on it, so it says
-/// no waiting line, and its line goes through the say service, as a make
-/// whose turn was cut only by lines with no words says its line
-/// ([`made_running`], 23 Dec, #10680, Lead), its say-back's yes forced as
-/// usual. It is held to the line
-/// heard at its ask (`make_queue::Entry::run`). The queue is told once that
-/// line is said.
-pub(crate) fn run_queued(entry: crate::make_queue::Entry) {
-    let request = entry.request;
-    run_queued_with(
-        request,
-        Box::new(move || entry.run()),
-        say_made_line,
-        move || {
-            crate::make_queue::said(request);
-        },
-    );
-}
-
 /// A voice make changed as its say-back waited for a yes (#7912), made
 /// again for the line `request` that changed it, off that line's turn
 /// (Heron's HOLD 3 on #7936: the turn is told the change at once), as a
-/// make that waited its turn is: its line said through the say service,
-/// and with `PAI_MAKE_QUEUE` the slot it took
-/// (`make_queue::retake`) told once that line is said.
+/// make whose turn was cut says its line ([`made_running`]): through the
+/// say service, its say-back's yes forced as usual.
 pub(crate) fn run_remade(request: u64, work: crate::make_queue::Work) {
-    run_remade_with(request, work, say_made_line, move || {
-        crate::make_queue::said(request);
-    });
+    run_remade_with(request, work, say_made_line);
 }
 
-/// [`run_remade`] with its `say` and what is done once the line is said,
-/// `ended`. A remake that failed with no line of its own (the part not
+/// [`run_remade`] with its `say`. A remake that failed with no line of its own (the part not
 /// running, a brief refused, the judge's unclear ask with
-/// `PAI_MAKE_NO_ASKS`, the same ask refused) says why, as a make that
-/// waited its turn does (`make_queue::Entry::run`, Twelve's and Heron's
-/// HOLD on #7936): the person was told they'll hear when it's ready, so,
-/// as for a queued make, it is said whatever they said since. One dropped
+/// `PAI_MAKE_NO_ASKS`, the same ask refused) says why (Twelve's and Heron's
+/// HOLD on #7936): the person was told they'll hear when it's ready, so it
+/// is said whatever they said since. One dropped
 /// by their later no has no error and says nothing.
 fn run_remade_with(
     request: u64,
     work: crate::make_queue::Work,
     say: impl FnOnce(String) + Send + 'static,
-    ended: impl FnOnce() + Send + 'static,
 ) {
     let work: crate::make_queue::Work = Box::new(move || {
         let answer = work();
@@ -2860,28 +2822,25 @@ fn run_remade_with(
         });
         answer
     });
-    run_queued_with(request, work, say, ended);
+    run_off_turn(request, work, say);
 }
 
 /// What a remake's failed line calls it ([`run_remade_with`]): "I couldn't
 /// make it with your change: …".
 const REMADE_LABEL: &str = "it with your change";
 
-/// [`run_queued`] with its `say` and what is done once the line is said,
-/// `ended`.
-fn run_queued_with(
+/// A make run with no turn waiting on it, on a thread of its own, its line
+/// given to `say`.
+fn run_off_turn(
     request: u64,
     work: crate::make_queue::Work,
     say: impl FnOnce(String) + Send + 'static,
-    ended: impl FnOnce() + Send + 'static,
 ) {
     let pending = crate::make_skill_local::Pending::begin();
-    let ended = OnEnd(Some(ended));
     let running = std::thread::Builder::new()
-        .name("pai-voice-queued-make".into())
+        .name("pai-voice-made-again".into())
         .spawn(move || {
             let (answer, made) = make_on_this_thread(request, work, std::sync::Weak::new());
-            // Only explicitly queued work has no live turn to answer.
             let line = made
                 .map(|(line, _)| line)
                 .or_else(|| crate::make_queue::line_to_say(&answer.told));
@@ -2891,22 +2850,9 @@ fn run_queued_with(
                 say(line);
             }
             drop(pending);
-            drop(ended);
         });
     if running.is_err() {
-        // The closure, and its `ended`, dropped: the queue goes on.
-        eprintln!("pai-voice second: request {request}: a waiting make couldn't run: no thread");
-    }
-}
-
-/// `f`, run once when this is dropped: wherever a make ends, a panic too.
-struct OnEnd<F: FnOnce()>(Option<F>);
-
-impl<F: FnOnce()> Drop for OnEnd<F> {
-    fn drop(&mut self) {
-        if let Some(f) = self.0.take() {
-            f();
-        }
+        eprintln!("pai-voice second: request {request}: a make again couldn't run: no thread");
     }
 }
 

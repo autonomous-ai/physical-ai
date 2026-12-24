@@ -372,9 +372,8 @@ pub fn after_make(told: &Value, request: u64, lease: Option<&crate::memory_scope
     after_make_by(told, request, || crate::services::owner_of(lease));
 }
 
-/// [`after_make`] with the line's owner read by `owner`: a make that
-/// waited its turn (`PAI_MAKE_QUEUE`, #7679) has no lease when it runs,
-/// and gives the owner read at its ask.
+/// [`after_make`] with the line's owner read by `owner`: a make
+/// again after a change (#7912) has no lease when it runs, and gives the owner read at its ask.
 pub fn after_make_by(told: &Value, request: u64, owner: impl FnOnce() -> Option<String>) {
     if !made_skill::off_said_on() || made_by(told).is_none() {
         return;
