@@ -4,6 +4,8 @@
 # updates stay off for the whole loop and after it, until the next boot: hands may be on the arm once it is let go (24 Dec:
 # lifting the hold at the end made the body try to start three times under a hand). After each block its log is summed up (blocks.csv), then packed.
 # A servo at its heat limit: the arm lies let go until all five are under COOL_C, then the loop goes on; three in a row end it.
+# A servo that loses its 12 V for a moment (a loose wire): the arm folded and let go, the loop goes on after CUT_WAIT s, the
+# drop-out is one line in cuts.log; ten blocks in a row ended by one, or a servo that does not come back, end the loop.
 # Anything else that stops a block (a strain, a swing held up, a servo that does not answer) ends the loop: a person looks first.
 ID=$1; H=${BENCH_HOME:-/home/orangepi}; R=${BENCH_DIR:-/var/lib/lamp-test/servo-bench}; U=${BENCH_UNITS:-/etc/systemd/system}; RUN=${BENCH_RUN:-/run}
 COOL_C=45
@@ -18,7 +20,7 @@ BF=$RUN/lamp-test/hold-body; BH=$RUN/systemd/system/$B.service.d/zz-bench-hold.c
 systemctl stop lamp-update
 mkdir -p "${BF%/*}" "${BH%/*}"; : > "$BF"; printf '[Unit]\nConditionPathExists=!%s\n' "$BF" > "$BH"; systemctl daemon-reload
 systemctl stop $B
-n=0; heat=0
+n=0; heat=0; cut=0
 while [ ! -e "$R/stop" ]; do
   n=$((n + 1)); st "BLOCK $n running"
   HELD=1 CPU=0 /bin/bash "$H/servo-bench.sh" "$ID" 25
@@ -33,7 +35,12 @@ while [ ! -e "$R/stop" ]; do
     rm -f "$R/next"; case $why in *"stopped (SIGTERM)"*|PASS*) st "BLOCK $n cut short for a new mode"; continue ;; esac
   fi
   case $why in
-    PASS*) heat=0; st "BLOCK $n done: $why" ;;
+    *"power lost"*) cut=$((cut + 1)); heat=0; st "POWER CUT $cut in a row, block $n: $why"
+      echo "$(date '+%F %T') $(grep -m1 'power lost' "$D/run.log" | cut -c10-240)" >> "$R/cuts.log"
+      grep -q 'NOT folded' "$D/run.log" && { st "PROBLEM after a power cut, the arm is not folded: $why"; exit 1; }
+      [ $cut -ge 10 ] && { st "PROBLEM: ten power cuts in a row, the last: $why"; exit 1; }
+      sleep "${BENCH_CUT_WAIT:-60}" ;;
+    PASS*) heat=0; cut=0; st "BLOCK $n done: $why" ;;
     *" C at rest"*) heat=$((heat + 1)); st "COOLING after block $n: $why"
       [ $heat -ge 3 ] && { st "PROBLEM: three heat stops in a row, the last: $why"; exit 1; }
       end=$(( $(date +%s) + 3600 ))
