@@ -44,8 +44,8 @@
 //! - `speak UNTIL TEXT`: they say `TEXT` over that span: their face speaks from now on, and the line has begun
 //!   (`voice/heard`, not `finished` and with no words yet, which the stand-in voice says on `hearing/turn`); its words
 //!   come at the scene time `UNTIL`, as a `say` does. A `say` is a line whose beginning and words are one moment.
-//! - `sound UNTIL`: a voice from now until then of which no word can be made out: a line that begins, as a `speak`'s does,
-//!   and is over with no words. Over the lamp's words it cuts them.
+//! - `sound UNTIL`: a voice from now until then of which no word can be made out: their face speaks, and a line
+//!   begins, as a `speak`'s does, and is over with no words. Over the lamp's words it cuts them.
 //! - `laugh UNTIL`: they laugh from now until the scene time `UNTIL`: the
 //!   room's sound scores laughter with each look, as the ears say it
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
@@ -1134,6 +1134,10 @@ pub fn play_with(
                 }
                 // Its beginning and its end, with no words at either.
                 Act::Sound(_) | Act::SoundOver => {
+                    // Their mouth is seen to move for as long, as a speaker's is.
+                    if let Act::Sound(until) = &event.act {
+                        person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                    }
                     let heard = Speech {
                         text: String::new(),
                         finished: event.act == Act::SoundOver,
