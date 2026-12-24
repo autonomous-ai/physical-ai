@@ -1721,10 +1721,34 @@ pub type LineVoiced = Arc<dyn Fn(u64, same_caller::Voiced) + Send + Sync>;
 /// them, by its request, with when it was said, before anything waits or
 /// judges it ([`Engine::telling_words_back`]).
 pub type WordsBack = Arc<dyn Fn(u64, (u64, u64), &str) + Send + Sync>;
-/// Told every spoken line's words by its own request, once they are whole,
-/// answered or not, and whether `voice/heard` says them too
+/// Told every spoken line's words by its own request, once each, as soon as
+/// they are whole and before anything judges the line: the person's alone
+/// ([`persons_words`]), and none for a line whose words never come
 /// ([`Engine::telling_every_line`]).
-pub type EveryLine = Arc<dyn Fn(u64, &str, bool) + Send + Sync>;
+pub type EveryLine = Arc<dyn Fn(u64, &str) + Send + Sync>;
+
+/// A spoken line's words, owed to [`EveryLine`]: told once, and told as none
+/// when its turn ends any other way (its speech to text failed, or a newer
+/// line, a stop or the privacy switch dropped it), so no reader of a line
+/// waits for words that will not come.
+struct WordsOwed {
+    request: u64,
+    every: Option<EveryLine>,
+}
+
+impl WordsOwed {
+    fn tell(&mut self, words: &str) {
+        if let Some(every) = self.every.take() {
+            every(self.request, words);
+        }
+    }
+}
+
+impl Drop for WordsOwed {
+    fn drop(&mut self) {
+        self.tell("");
+    }
+}
 /// Whether the lamp's own last line before `request` was a question, in a
 /// conversation going on (`worker::lamp_just_asked`): then a checked sound
 /// with a word in it is the person's answer, as on the Live route.
@@ -9213,6 +9237,10 @@ impl Engine {
                         },
                         lease,
                         marks.clone(),
+                        WordsOwed {
+                            request,
+                            every: self.shared.every_line.clone(),
+                        },
                     ),
                     heard,
                     checked,
@@ -11441,6 +11469,7 @@ async fn spoken(
         SpokenTurn,
         Option<crate::memory_scope::ScopeLease>,
         Arc<Marks>,
+        WordsOwed,
     ),
     mut heard: mpsc::Receiver<LinePart>,
     checked: Option<Arc<AtomicBool>>,
@@ -11448,7 +11477,7 @@ async fn spoken(
     before: Option<String>,
     continues_from: Option<u64>,
 ) {
-    let (mut turn, scope, marks) = context;
+    let (mut turn, scope, marks, mut owed) = context;
     // Captured at Start-arm entry, before begin or any other callbacks:
     // neither a delayed callback nor a task first polled after forgetting
     // may adopt the new generation for this already-processing line.
@@ -11781,11 +11810,10 @@ async fn spoken(
             // line with no words of its own ([`said_by_the_name`]).
             .is_some_and(|at| tokio::time::Instant::now() <= at + WORDS_OUT_FOR);
         let back = finished.as_ref().ok().filter(|_| in_time).cloned();
-        if let Some(every) = &shared.every_line
-            && let Some(words) = &back
+        if let Some(words) = &back
             && !marks.in_the_next.load(Ordering::Acquire)
         {
-            every(request, words, false);
+            owed.tell(&persons_words(&shared, request, words, &said, &marks));
         }
         // Heard out ([`Engine::hear_out`]): for that alone.
         if tell.is_closed() {
@@ -12667,6 +12695,7 @@ async fn spoken(
     // no answer to it to keep or say, and no later request begins with it:
     // not its words, nor its sound (dropped at `CountOnly`).
     if marks.count_only.load(Ordering::Acquire) {
+        owed.tell(&persons_words(&shared, request, &text, &said, &marks));
         drop(prepared.take());
         if shared
             .emit(ProviderOutput::Transcript {
@@ -12711,9 +12740,7 @@ async fn spoken(
     {
         thread.line_heard(request, std::time::Instant::now());
     }
-    if let Some(every) = &shared.every_line {
-        every(request, &text, true);
-    }
+    owed.tell(&persons_words(&shared, request, &text, &said, &marks));
     if !shared
         .emit(ProviderOutput::Transcript {
             request: None,
@@ -13212,12 +13239,10 @@ async fn spoken(
             if let Ok(mut thread) = crate::thread::THREAD.lock() {
                 thread.own_echo_held(request);
             }
-            crate::hearing::own_echo(request, None);
             (true, None)
         }
         own_echo::Echo::Stripped(kept, line) => {
             eprintln!("{line}");
-            crate::hearing::own_echo(request, Some(&kept));
             (false, Some(kept))
         }
     };
@@ -13553,9 +13578,7 @@ async fn spoken(
         || quiet_run_stop
     {
         drop(prepared.take());
-        // Said to the lamp, so told as answered: without a verdict the line is
-        // over only 3 s later (`hearing::VERDICT_WAIT_US`), and `pai-call`'s
-        // stop with it (hear-m2, #12464, 24 Dec: 2.7 to 2.8 s in 7 of 7).
+        // Said to the lamp, so told as answered.
         if let Some(told) = shared.verdicts.as_ref() {
             told(request, pai_msgs::TurnVerdict::Answered);
         }
@@ -16683,6 +16706,35 @@ fn own_echo_of(
     marks: &Marks,
 ) -> own_echo::Echo {
     against_the_lamps_answer(shared, request, heard, said, marks, own_echo::judge)
+}
+
+/// `request`'s words `heard` without the lamp's own among them, for the
+/// hearing ([`EveryLine`]): none when they are only its own heard back. As
+/// the turn itself judges them later, on the line's own words alone: those
+/// joined from another line are that line's.
+fn persons_words(
+    shared: &Shared,
+    request: u64,
+    heard: &str,
+    said: &Mutex<(u64, u64)>,
+    marks: &Marks,
+) -> String {
+    let now = std::time::Instant::now();
+    // Both asked, so an expired clash is let go here.
+    let yes = crate::skill_write_yes::awaited(now);
+    if (crate::made_clash::awaited(now) || yes)
+        && own_yes_echo_of(shared, request, heard, said, marks).is_some()
+    {
+        return String::new();
+    }
+    if !shared.own_echo {
+        return heard.to_owned();
+    }
+    match own_echo_of(shared, request, heard, said, marks) {
+        own_echo::Echo::Held(_) => String::new(),
+        own_echo::Echo::Stripped(kept, _) if !crate::onboarding::walk_v2::try_words(heard) => kept,
+        _ => heard.to_owned(),
+    }
 }
 
 /// [`own_echo::in_tail_with_its_words`] for `request`'s words `heard`, as

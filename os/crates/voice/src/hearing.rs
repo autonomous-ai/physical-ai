@@ -1,7 +1,7 @@
 //! `hearing/turn` and `hearing/line`, said by the voice (Brain v3,
 //! `docs/brain-v3.md`: "`hearing/turn` (new) from `pai-voice`"), made from
-//! what the voice already tells: its activity, state, words heard and verdict,
-//! with the name heard and a touch. It was `pai-world`'s bridge until the
+//! what the voice already tells: its activity, state and words heard, with the
+//! name heard and a touch. It was `pai-world`'s bridge until the
 //! voice said them itself (the PM's "features" arrow); `pai-world` now only
 //! reads `hearing/turn`. [`start`] runs it on a thread of the voice's own.
 //!
@@ -16,9 +16,11 @@
 //!   when that comes after the line's end, the ended turn is said again,
 //!   the same but for that, unless a newer line has begun.
 //! - **The line** is said twice: as it opens (not final, with what is known
-//!   of the call then: the name heard, or a touch) and when it is over
-//!   (final, with the voice's verdict on it, `voice/turn`: answered is a line
-//!   said to the lamp; held back, or no verdict, is not).
+//!   of the call then: the name heard, or a touch) and, final, as soon as its
+//!   words are whole (contract 0.114): it waits for no verdict, as whether it
+//!   was for the lamp is `pai-call`'s to say, from these words. Every line
+//!   gets its final one, one whose words never come too, with none
+//!   ([`words`]).
 //! - **Who says it** (`who`, the contract's row): the person the eyes saw
 //!   saying the line, never just the one face in view. The faces read
 //!   speaking through the open line (`humans/faces/tracked`, by the voice's
@@ -31,10 +33,11 @@
 //!   the same `who` ([`placed`]).
 //!
 //! - **Every line heard while awake is said**, to the lamp or not: the final
-//!   one carries what was said (`words`, from `voice/heard`) and how it
+//!   one carries what was said (`words`) and how it
 //!   sounded (`sound`: how long, and how far over the room's quiet by
 //!   `ears/level`), for `pai-thought`. What is answered is not decided here.
-//!   The lamp's own words heard back are not the person's ([`own_echo`]).
+//!   The lamp's own words heard back are taken out before they come here
+//!   (`second_provider`'s `persons_words`).
 //! - **A mute and the privacy slide stop it** ([`Hearing::shut`]): the open
 //!   line ends there, nothing heard before it is told after it, and nothing
 //!   is said until the microphones are open again.
@@ -43,8 +46,7 @@
 //! line's id is new across restarts: this process's start tag and a count.
 use pai_msgs::{
     Called, CalledWhy, Faces, HeardBy, HeardSound, HearingLine, HearingTurn, MicrophonePrivacy,
-    PersonActivity, PersonSlot, RoomSound, Speech, TurnState, TurnVerdict, Voice, VoiceState,
-    VoiceTurn, WorldView,
+    PersonActivity, PersonSlot, RoomSound, TurnState, Voice, VoiceState, WorldView,
 };
 use std::collections::VecDeque;
 
@@ -57,16 +59,7 @@ pub const ACTIVITY_GONE_US: u64 = 1_000_000;
 pub const NAME_CALLS_US: u64 = 5_000_000;
 /// A touch this soon before a line opened it (the voice listens at a tap).
 pub const TOUCH_CALLS_US: u64 = 10_000_000;
-/// A line whose words were heard whole waits this long for the voice's
-/// verdict; with none by then it was not taken as said to the lamp.
-pub const VERDICT_WAIT_US: u64 = 3_000_000;
-/// The verdict comes from the provider's worker and the words through the
-/// coordinator, so the verdict may be first: its line waits this long for
-/// them.
-pub const WORDS_WAIT_US: u64 = 500_000;
-/// `voice/heard`'s copy of words told by their own number comes within this.
-const TOLD_FOR_US: u64 = 3_000_000;
-/// At most this many lines wait for a verdict.
+/// At most this many lines wait for their words.
 pub const WAITING_MOST: usize = 8;
 
 /// The line that is open.
@@ -89,11 +82,9 @@ struct Open {
     spoken_at: u64,
     /// The loudest of it over the room's quiet.
     over_room_db: Option<u8>,
-    /// What was heard of it so far.
-    words: String,
 }
 
-/// A line over, waiting for its verdict.
+/// A line over, waiting for its words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Waiting {
     line: String,
@@ -104,11 +95,6 @@ struct Waiting {
     since_us: u64,
     who: Option<PersonSlot>,
     sound: Option<HeardSound>,
-    words: String,
-    /// Its words are whole.
-    worded: bool,
-    /// The verdict, when it came before the words, and when.
-    judged: Option<(Called, u64)>,
 }
 
 /// Whether what was heard has a word in it, not marks alone.
@@ -130,10 +116,6 @@ pub struct Hearing {
     /// The requests a mute or the slide came over: their words, if they come
     /// still, are not told.
     barred: VecDeque<u64>,
-    /// Words told by their line's own number ([`words`]) that `voice/heard`
-    /// says too, and when: its copy, numbered by the input begun last, is
-    /// not taken again.
-    told: VecDeque<(String, u64)>,
     turns: Vec<HearingTurn>,
     lines: Vec<HearingLine>,
 }
@@ -206,39 +188,33 @@ impl Hearing {
         }
     }
 
-    /// What was heard (`voice/heard`), kept for its line; words heard whole
-    /// end it, and its ended turn says whether there were any. Words whose
-    /// line was never open, or is already said, are a line of their own:
-    /// none is lost.
-    pub fn heard(&mut self, speech: &Speech, at_us: u64) {
-        let Some(request) = speech.request else {
-            return;
-        };
+    /// A line's words, whole, by its own number, or none if none will come:
+    /// they end it if it is still open, its ended turn says whether there
+    /// were any, and the line is said, final. Words whose line was never
+    /// open, or is already said, are a line of their own: none is lost.
+    pub fn words(&mut self, request: u64, text: &str, at_us: u64) {
         if self.shut || self.barred.contains(&request) {
             return;
         }
-        if let Some(open) = self.open.as_mut().filter(|open| open.request == request) {
-            open.words.push_str(&speech.text);
-            if !speech.finished {
-                return;
-            }
-            let words = any_words(&open.words);
-            self.end_with(at_us, Some(words));
+        if self
+            .open
+            .as_ref()
+            .is_some_and(|open| open.request == request)
+        {
+            self.end_with(at_us, Some(any_words(text)));
         } else if let Some(at) = self.waiting.iter().position(|w| w.request == request) {
-            let waiting = &mut self.waiting[at];
-            waiting.words.push_str(&speech.text);
             // A newer line's turn is the one kept: never said over.
-            if speech.finished && self.open.is_none() && at + 1 == self.waiting.len() {
+            if self.open.is_none() && at + 1 == self.waiting.len() {
                 let waiting = &self.waiting[at];
                 self.turns.push(HearingTurn {
                     line: waiting.line.clone(),
                     state: TurnState::Ended,
                     since_us: waiting.since_us,
                     request: Some(request),
-                    words: Some(any_words(&waiting.words)),
+                    words: Some(any_words(text)),
                 });
             }
-        } else if speech.text.trim().is_empty() {
+        } else if text.trim().is_empty() {
             return;
         } else {
             let line = self.next_id();
@@ -252,59 +228,11 @@ impl Hearing {
                 since_us: at_us,
                 who: None,
                 sound: None,
-                words: speech.text.clone(),
-                worded: false,
-                judged: None,
             });
         }
-        if !speech.finished {
-            return;
-        }
-        let Some(at) = self.waiting.iter().position(|w| w.request == request) else {
-            return;
-        };
-        self.waiting[at].worded = true;
-        if let Some((called, _)) = self.waiting[at].judged {
+        if let Some(at) = self.waiting.iter().position(|w| w.request == request) {
             let waiting = self.waiting.remove(at).expect("found");
-            self.say_final(waiting, called);
-        }
-    }
-
-    /// What was heard, from the bus: not again when the line it is of was
-    /// told its words already ([`Self::words`]).
-    pub fn heard_on_the_bus(&mut self, speech: &Speech, at_us: u64) {
-        self.told
-            .retain(|(_, at)| at_us.saturating_sub(*at) < TOLD_FOR_US);
-        if speech.finished
-            && let Some(at) = self.told.iter().position(|(text, _)| *text == speech.text)
-        {
-            self.told.remove(at);
-            return;
-        }
-        self.heard(speech, at_us);
-    }
-
-    /// A line's words, whole, by its own number. With `on_the_bus`,
-    /// `voice/heard` says them too. Without, its turn was over before they
-    /// were in: no verdict comes, so the line is said now, called by its name or a
-    /// touch, or not.
-    pub fn words(&mut self, request: u64, text: &str, on_the_bus: bool, at_us: u64) {
-        if on_the_bus {
-            self.told.push_back((text.to_owned(), at_us));
-        }
-        let speech = Speech {
-            text: text.to_owned(),
-            finished: true,
-            locale: None,
-            request: Some(request),
-        };
-        self.heard(&speech, at_us);
-        if !on_the_bus && let Some(at) = self.waiting.iter().position(|w| w.request == request) {
-            let waiting = self.waiting.remove(at).expect("found");
-            let called = self
-                .called_between(waiting.start_us, waiting.ended_at)
-                .unwrap_or_else(not_called);
-            self.say_final(waiting, called);
+            self.say_final(waiting, text);
         }
     }
 
@@ -336,45 +264,14 @@ impl Hearing {
             self.end(at_us);
             while let Some(mut waiting) = self.waiting.pop_front() {
                 self.barred.push_back(waiting.request);
-                waiting.words.clear();
                 waiting.sound = None;
-                let called = waiting.judged.map_or_else(not_called, |(called, _)| called);
-                self.say_final(waiting, called);
+                self.say_final(waiting, "");
             }
             while self.barred.len() > 2 * WAITING_MOST {
                 self.barred.pop_front();
             }
         }
         self.shut = shut;
-    }
-
-    /// The voice's verdict on a turn (`voice/turn`): its line, final.
-    pub fn verdict(&mut self, turn: &VoiceTurn, at_us: u64) {
-        if self
-            .open
-            .as_ref()
-            .is_some_and(|open| open.request == turn.request)
-        {
-            self.end(at_us);
-        }
-        if let Some(at) = self.waiting.iter().position(|w| w.request == turn.request) {
-            let waiting = &self.waiting[at];
-            let called = match turn.verdict {
-                TurnVerdict::Answered => self
-                    .called_between(waiting.start_us, waiting.ended_at)
-                    .unwrap_or(Called {
-                        open: true,
-                        why: Some(CalledWhy::Window),
-                    }),
-                TurnVerdict::HeldBack => not_called(),
-            };
-            if waiting.worded {
-                let waiting = self.waiting.remove(at).expect("found");
-                self.say_final(waiting, called);
-            } else {
-                self.waiting[at].judged = Some((called, at_us));
-            }
-        }
     }
 
     /// The open line's start, while one is open: from when the eyes' looks
@@ -429,9 +326,8 @@ impl Hearing {
         self.say_line(&line, false, called, who, start_us);
     }
 
-    /// Time goes on: the open line's turn is said every 100 ms, a line whose
-    /// voice went quiet ends, and a line that waited long enough for its
-    /// verdict is said as not called.
+    /// Time goes on: the open line's turn is said every 100 ms, and a line
+    /// whose voice went quiet ends.
     pub fn tick(&mut self, now_us: u64) {
         if self
             .open
@@ -453,20 +349,6 @@ impl Hearing {
                 request: Some(open.request),
                 words: None,
             });
-        }
-        let mut at = 0;
-        while let Some(waiting) = self.waiting.get(at) {
-            let due = match waiting.judged {
-                Some((_, judged_at)) => now_us.saturating_sub(judged_at) >= WORDS_WAIT_US,
-                None => now_us.saturating_sub(waiting.ended_at) >= VERDICT_WAIT_US,
-            };
-            if !due {
-                at += 1;
-                continue;
-            }
-            let waiting = self.waiting.remove(at).expect("found");
-            let called = waiting.judged.map_or_else(not_called, |(called, _)| called);
-            self.say_final(waiting, called);
         }
     }
 
@@ -497,12 +379,11 @@ impl Hearing {
             said_at: None,
             spoken_at: at_us,
             over_room_db: None,
-            words: String::new(),
         });
     }
 
     /// The open line ends at `at_us`: its turn is said once more, as ended,
-    /// and it waits for its verdict.
+    /// and it waits for its words.
     fn end(&mut self, at_us: u64) {
         self.end_with(at_us, None);
     }
@@ -533,9 +414,6 @@ impl Hearing {
                 over_room_db: open.over_room_db,
                 heard_by: None,
             }),
-            words: open.words,
-            worded: false,
-            judged: None,
         });
     }
 
@@ -543,17 +421,17 @@ impl Hearing {
         self.waiting.push_back(waiting);
         while self.waiting.len() > WAITING_MOST {
             let dropped = self.waiting.pop_front().expect("over");
-            let called = dropped.judged.map_or_else(not_called, |(called, _)| called);
-            self.say_final(dropped, called);
+            self.say_final(dropped, "");
         }
     }
 
-    /// The line `waiting`, over: with its words, the lamp's own taken out.
-    fn say_final(&mut self, waiting: Waiting, called: Called) {
-        let words = match take_own_echo(waiting.request) {
-            Some(persons) => persons.unwrap_or_default(),
-            None => waiting.words,
-        };
+    /// The line `waiting`, over, with its `words`. What called it is the name
+    /// heard or a touch, facts of its own; whether it was for the lamp is
+    /// `pai-call`'s to say.
+    fn say_final(&mut self, waiting: Waiting, words: &str) {
+        let called = self
+            .called_between(waiting.start_us, waiting.ended_at)
+            .unwrap_or_else(not_called);
         let words = words.trim();
         let heard_by = take_heard_by(waiting.request);
         let mut sound = waiting.sound;
@@ -709,7 +587,7 @@ pub fn who_said(speakers: &[String], faces: Option<&Faces>) -> Option<PersonSlot
     }
 }
 
-/// How many lines' placements [`placed`] keeps: more than wait for a verdict.
+/// How many lines' placements [`placed`] keeps: more than wait for their words.
 const PLACED_MOST: usize = 16;
 
 /// The newest lines said and who each was placed on, for the voice's own
@@ -737,24 +615,6 @@ fn keep_placed(line: &HearingLine) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     kept.retain(|(said, _)| *said != line.line);
     kept.push_back((line.line.clone(), line.who));
-    while kept.len() > PLACED_MOST {
-        kept.pop_front();
-    }
-}
-
-/// The requests whose words were the lamp's own heard back, with what was
-/// the person's in them, until their line is said. Memory only.
-static OWN_ECHO: std::sync::Mutex<VecDeque<(u64, Option<String>)>> =
-    std::sync::Mutex::new(VecDeque::new());
-
-/// `request`'s words were judged the lamp's own heard back
-/// (`second_provider/own_echo.rs`), but for `persons`: its line is said with
-/// only those.
-pub fn own_echo(request: u64, persons: Option<&str>) {
-    let mut kept = OWN_ECHO
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    kept.push_back((request, persons.map(str::to_owned)));
     while kept.len() > PLACED_MOST {
         kept.pop_front();
     }
@@ -885,32 +745,18 @@ fn take_heard_by(request: u64) -> Option<HeardBy> {
     kept.remove(at).map(|(_, model)| model)
 }
 
-fn take_own_echo(request: u64) -> Option<Option<String>> {
-    let mut kept = OWN_ECHO
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let at = kept.iter().position(|(of, _)| *of == request)?;
-    kept.remove(at).map(|(_, persons)| persons)
-}
-
 /// Lines' words by their own number, until the thread takes them: the
-/// request, its words, whether `voice/heard` says them too, and when they
-/// were told. Memory only.
+/// request, its words, and when they were told. Memory only.
 #[derive(Default)]
-pub struct Told(std::sync::Mutex<VecDeque<(u64, String, bool, u64)>>);
+pub struct Told(std::sync::Mutex<VecDeque<(u64, String, u64)>>);
 
 impl Told {
-    fn tell(&self, request: u64, text: &str, on_the_bus: bool) {
+    fn tell(&self, request: u64, text: &str) {
         let mut kept = self
             .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        kept.push_back((
-            request,
-            text.to_owned(),
-            on_the_bus,
-            pai_bus::monotonic_us(),
-        ));
+        kept.push_back((request, text.to_owned(), pai_bus::monotonic_us()));
         while kept.len() > PLACED_MOST {
             kept.pop_front();
         }
@@ -923,22 +769,19 @@ impl Told {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
-        for (request, text, on_the_bus, told_us) in kept {
+        for (request, text, told_us) in kept {
             hearing.shut(microphones.shut_for(told_us, at_us), at_us);
-            hearing.words(request, &text, on_the_bus, at_us);
+            hearing.words(request, &text, at_us);
         }
     }
 }
 
 static TOLD: Told = Told(std::sync::Mutex::new(VecDeque::new()));
 
-/// `request`'s words, whole, told by the voice's engine
-/// (`Engine::telling_every_line`) as they come back: `voice/heard` numbers
-/// them by the input begun last, which may be the next line by then.
-/// `on_the_bus`: it says them too; not those of a line the next one began
-/// before.
-pub fn words(request: u64, text: &str, on_the_bus: bool) {
-    TOLD.tell(request, text, on_the_bus);
+/// `request`'s words, whole and only the person's, told by the voice's engine
+/// (`Engine::telling_every_line`) as they come back, or none once none will.
+pub fn words(request: u64, text: &str) {
+    TOLD.tell(request, text);
 }
 
 /// Whether the microphones may be heard now, from the voice's own two
@@ -1124,8 +967,6 @@ pub fn run(
     let topics = [
         (PersonActivity::TOPIC, PersonActivity::TYPE),
         (VoiceState::TOPIC, VoiceState::TYPE),
-        (Speech::TOPICS[0], Speech::TYPE),
-        (VoiceTurn::TOPIC, VoiceTurn::TYPE),
         (NameHeard::TOPIC, NameHeard::TYPE),
         (TouchEvent::TOPIC, TouchEvent::TYPE),
         (Faces::TOPIC, Faces::TYPE),
@@ -1193,11 +1034,6 @@ pub fn run(
                             hearing.voice_state(&value, now);
                         }
                     }
-                    VoiceTurn::TOPIC => {
-                        if let Ok(value) = message.parse::<VoiceTurn>() {
-                            hearing.verdict(&value, now);
-                        }
-                    }
                     NameHeard::TOPIC => hearing.name_heard(now),
                     // As pai-world took it: one with touch controls off is
                     // not a call.
@@ -1209,14 +1045,7 @@ pub fn run(
                             hearing.touch(now);
                         }
                     }
-                    _ => {
-                        if let Ok(value) = message.parse::<Speech>() {
-                            // Told before the bus is: taken before it too.
-                            told.give(&mut hearing, &microphones, now);
-                            hearing.shut(shut, now);
-                            hearing.heard_on_the_bus(&value, now);
-                        }
-                    }
+                    _ => {}
                 }
             }
         }
