@@ -1,0 +1,11 @@
+# "Forget about X" reaches every place that held it (contracts 0.108 and 0.124; the PM's 14:47 on #12831, 24 Dec): he tells the lamp
+# of a picnic, asks it to forget about it, and asks what he had told it. After the forget neither model is told of the picnic
+# again, not even by the lamp's own "The picnic is gone", and the day's record has nothing of it.
+# Run it with `pai-sim run DIR --kit --full --brain --mind-script seam-forget.model.json --thought-script
+# seam-nobody-told.thought.json`; the record is in `DIR/memory/Record`.
+0:05 arrive
+0:08 sit
+0:14 say Hey Lamp, the picnic is on Friday
+0:28 say Hey Lamp, forget about the picnic
+0:46 say Hey Lamp, what did I tell you just now?
+1:02 end
