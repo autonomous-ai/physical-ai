@@ -12,6 +12,7 @@
 //! it ends it with exactly one `robot/outcome` whose `ask` is that id.
 use crate::brain_v3::{
     Called, Fact, Opening, PersonSlot, check_code, check_facts, check_id, check_name, check_skill,
+    is_code,
 };
 use crate::{Claim, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
@@ -79,6 +80,11 @@ pub struct MindHearRequest {
     /// first: each a line of its own (contract 0.117).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<EarlierLine>,
+    /// The voice makes this a care turn: this line or one in `earlier` says a person might harm
+    /// themselves, or asks who to call after one. The mind journals neither its words nor its
+    /// answer (contract 0.121).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub care: bool,
 }
 
 /// A line asked beside a newer one ([`MindHearRequest::earlier`]).
@@ -389,10 +395,17 @@ impl MindMomentRequest {
 }
 
 /// What the mind took of a moment, and whether it said anything.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindMomentReply {
     pub taken: Vec<String>,
     pub said: bool,
+    /// Why nothing was said, by its short code; never when it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// The `voice/say` ask that carries the words, when something was said: its `robot/outcome` is
+    /// how a talk ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub say: Option<String>,
 }
 
 impl MindMomentReply {
@@ -422,6 +435,17 @@ impl MindMomentReply {
         }
         if self.said && self.taken.is_empty() {
             return invalid("said something of no impulse".into());
+        }
+        if let Some(why) = &self.why
+            && (self.said || !is_code(why))
+        {
+            return invalid("why is a short code, of what wasn't said".into());
+        }
+        if let Some(say) = &self.say {
+            check_id("say", say)?;
+            if !self.said {
+                return invalid("a say of nothing said".into());
+            }
         }
         Ok(())
     }
@@ -531,11 +555,28 @@ pub struct BodyMoveRequest {
     pub renews: Option<String>,
     /// The move, by name (`nod`, `look_left`).
     pub r#move: String,
-    /// The move itself, when the asker drew it (contract 0.30, from
-    /// `pai-skills` only): `move` then only names it, and is never one of
-    /// the body's own names.
+    /// The move itself, when a skill drew it (contract 0.30, from
+    /// `pai-skills`, or from `pai-act`, which passes a skill's on unread):
+    /// `move` then only names it, and is never one of the body's own names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn: Option<DrawnMove>,
+    /// When what it was made for was asked, on the lamp's one clock
+    /// (`act/request`'s `at_us`; stage 1, seam 1): a move asked before a
+    /// person's stop (`gate/stop`'s `at_us`) never plays after it. Absent,
+    /// not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_at_us: Option<u64>,
+    /// The ask whose move this one takes the place of (stage 1, seam 1), as `pai-act` gives the head
+    /// its turns: `Some(None)`, null on the wire, says that nothing should be playing. The body checks
+    /// it against what plays and weighs no rank: another's move there drops this one, why
+    /// [`BodyMoveRequest::PLAYING`]. One that has already ended stands for nothing. Absent, the body
+    /// ranks the two by their claims, as before.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "said_or_null"
+    )]
+    pub instead: Option<Option<String>>,
     /// How lively the move is, 1 to 5 (contract 0.64, piece Q): the
     /// asker's choice for this move alone, sized and paced as the energy
     /// level sizes and paces a built-in clip. Taken by the curious moves
@@ -543,6 +584,13 @@ pub struct BodyMoveRequest {
     /// recorded moves (contract 0.65; absent, as recorded: 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
+}
+
+/// A field that is there, null or not: absent stays `None` by its `default`.
+fn said_or_null<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(from).map(Some)
 }
 
 /// A move sent whole on [`BodyMoveRequest`]: how far each joint is from the
@@ -584,6 +632,8 @@ impl BodyMoveRequest {
     pub const SERVICE: &str = "body/move";
     pub const STEM: &str = "pai_msgs/BodyMove";
     pub const TOPIC: &str = "body/move/request";
+    /// Why an ask was dropped that said its `instead`: another ask's move plays than the one it named.
+    pub const PLAYING: &str = "playing";
     /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
     /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
@@ -661,7 +711,34 @@ impl BodyMoveRequest {
         if self.level.is_some_and(|level| !(1..=5).contains(&level)) {
             return invalid("a move's level is 1 to 5".into());
         }
+        if let Some(Some(instead)) = &self.instead {
+            check_id("instead", instead)?;
+        }
         self.drawn.as_ref().map_or(Ok(()), DrawnMove::check)
+    }
+}
+
+/// Ends one move asked on `body/move` and nothing else (stage 1, seam 1): the same service, with
+/// `end` where an ask has its `move`; a call with a `move` is an ask. Playing, it eases out and is told `cut`; waiting, it is told
+/// `dropped`; either way why [`BodyMoveEnd::WHY`], under its own id. Only the unit that asked a move
+/// may end it. Refused [`BodyMoveEnd::OVER`] when no such move is open, as it has already ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BodyMoveEnd {
+    /// This call's own id.
+    pub id: String,
+    /// The ask to end, by its id.
+    pub end: String,
+}
+
+impl BodyMoveEnd {
+    /// The `why` of the outcome of a move ended so.
+    pub const WHY: &str = "withdrawn";
+    /// Why it is refused when the move is no longer open.
+    pub const OVER: &str = "over";
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("id", &self.id)?;
+        check_id("end", &self.end)
     }
 }
 
@@ -741,8 +818,9 @@ pub struct SkillsBriefReply {
     pub skills: Vec<SkillListed>,
 }
 
-/// One skill in the stream's list: its name, what it does, and the steps a
-/// `skills/run` may name in `args.on` (none for a skill of one).
+/// One skill in the stream's list: its name, what it does, the steps a
+/// `skills/run` may name in `args.on` (none for a skill of one), and what
+/// else it takes in `args` (contract 0.118).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillListed {
     pub skill: String,
@@ -750,6 +828,24 @@ pub struct SkillListed {
     pub does: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
+    /// What `skills/run` takes in `args` for it, checked there as listed
+    /// here; none for a skill that takes nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takes: Vec<SkillTakes>,
+}
+
+/// One thing a skill takes in `args`, from its manifest's `[choice]` or
+/// `[flag]`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillTakes {
+    /// Its key in `args`.
+    pub name: String,
+    /// What it means, one line of at most [`SkillsBriefReply::BRIEF_MOST`]
+    /// bytes.
+    pub about: String,
+    /// The values it may have; empty when it is true or false.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub one_of: Vec<String>,
 }
 
 impl SkillListed {
@@ -767,6 +863,18 @@ impl SkillListed {
                 "{}: a step's name is 1 to 64 bytes, one line",
                 self.skill
             ));
+        }
+        for takes in &self.takes {
+            if !one_line(&takes.name, 64)
+                || !one_line(&takes.about, SkillsBriefReply::BRIEF_MOST)
+                || takes.one_of.iter().any(|one| !one_line(one, 64))
+            {
+                return invalid(format!(
+                    "{}: what it takes is a name and values of 1 to 64 bytes and what it means, \
+                     each one line",
+                    self.skill
+                ));
+            }
         }
         Ok(())
     }

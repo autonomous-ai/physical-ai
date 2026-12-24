@@ -8,7 +8,7 @@
       "when": "back"
     },
     {
-      "when": "- arrived",
+      "when": ": arrived",
       "first_ms": 8000,
       "every_ms": 10,
       "say": "seeing: he arrived\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: slow record\nthought: slow record\nhabits: nothing\naction selection: slow record\nlearning: nothing\nactions:\n- light: dim"

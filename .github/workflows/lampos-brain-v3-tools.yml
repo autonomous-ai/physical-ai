@@ -12,6 +12,7 @@ on:
     paths:
       - 'os/tools/brain-v3-*/**'
       - 'monitor/**'
+      - 'os/tools/program-pages/**'
       - 'os/docs/brain-v3.md'
       - 'os/docs/brain-v3-contract.md'
       - 'os/crates/mind/src/outcomes.rs'
@@ -51,6 +52,8 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-bench/reply-hops-test.py
       - name: the design as data, and this branch's own docs
         run: python3 -B -I os/tools/brain-v3-design/design-test.py
+      - name: the programs' pages, on a small made-up brain
+        run: python3 -B -I os/tools/program-pages/pages-test.py
       - name: the why tool
         run: python3 -B -I os/tools/brain-v3-why/why-test.py
       - name: the B arm's switch script

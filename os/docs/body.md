@@ -5227,7 +5227,7 @@ The socket's list of gestures is unchanged.
 
 A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
 if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
-send one. It is held to what the mood socket holds one to: this lamp's reach,
+send one, or `pai-act`, which passes a skill's on unread. It is held to what the mood socket holds one to: this lamp's reach,
 the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
 name the body plays itself, the twelve contract names included, is refused. A drawn move
 the body can't play is answered `unplayable`, and the journal says why. Every
@@ -5235,6 +5235,40 @@ other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's, each with its
 own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
+
+**Ending one move** (`BodyMoveEnd`): the same service takes `{id, end: <ask id>}` from whoever asked that
+move. If it plays, it eases out as any cut one does; if it waits, it's let go. Its outcome is `cut` or
+`dropped`, why `withdrawn`, under its own id, and no other move is touched. A move that has already ended is
+refused `over`.
+
+**What plays now** (`body/now`, `BodyNow`): the id of the ask that plays, or `called` while the body looks to
+someone who called it, said on a change and each second. A reflex has no ask, so no outcome tells its end by an
+id; this does. A move's outcome is always out before this leaves it. `other` is true while a move plays that
+came another way (the voice's nod, an app's or a computer's, by the mood socket or `body/request`), whether it
+says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
+
+An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
+person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
+the stop, so nothing that was on its way plays once the lamp was told to stop.
+
+An ask the body refuses at its door has the reply and one `robot/outcome` too: `dropped`, with the
+reply's `why`. The same id asked again is refused and told no second time, and a refused renewal is told by its first ask.
+
+An ask may also say which move it takes the place of, `instead`: an ask's id, or null for none. The
+body then weighs no rank between the two. It checks that this is what plays, or waits to:
+- **It is, or nothing plays:** the new one plays. A move already on its way home is blended into it,
+  and any other eases out first. The old one ends as `cut`, why `replaced`.
+- **Another ask's move is there, or one that came by the mood socket or `body/request`:** the new one is dropped, why `playing`, with `by` the part that asked the other.
+- **The look on a call is there:** it is dropped, why `held`, and may be asked again once `body/now` says the look is over.
+- **It names an ask that has ended:** that counts as null.
+
+A move asked with `instead` waits for the lamp to stand for as long as that takes, and the lamp stays up
+for it; only its claim ends the wait. When the lamp isn't to stand now (it rests after a strain, sits, or is
+stopping), the move ends at once as `failed`, why `not_standing`. An ask without `instead` still waits 3 s.
+
+While a move asked with `instead` plays, one that comes by the mood socket or `body/request` is dropped as
+`playing`, whoever sent it. A computer holding the body, and safety, still take it. An ask without
+`instead` over another ask's move is ranked by its claim, as before.
 
 **Whole-arm looks** (contract 0.71, piece Q; Builder 4's `aim`, the run's side in `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right` point the camera the way v1's aim presets did.
 - **How it's made:** the door takes a still marker for each, and the motor loop swaps it, as it does `look_at_face`'s, for the move `aim::frames` makes from the pose the lamp is in. The reach it's held to:

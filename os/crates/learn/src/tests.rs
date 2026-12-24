@@ -12,6 +12,7 @@ fn outcome(ask: &str, went: Went, at_us: u64, took_ms: u64) -> RobotOutcome {
         outcome: went,
         why: (went == Went::Failed).then(|| "refused".into()),
         by: (went != Went::Did).then(|| "voice".into()),
+        by_ask: None,
         at_us,
         took_ms,
     }
@@ -30,6 +31,7 @@ fn line(id: &str, start_us: u64, open: bool) -> HearingLine {
         words: None,
         sound: None,
         opened: None,
+        care: false,
     }
 }
 
@@ -154,6 +156,8 @@ fn a_cut_with_no_line_to_the_lamp_is_watched_as_any_act() {
 #[test]
 fn a_line_after_a_dropped_or_failed_act_is_the_ask_again() {
     let mut learn = Learn::new();
+    // The line that asked for both.
+    learn.line(&line("line-1", 90 * S, true));
     learn.outcome(&outcome("a1", Went::Failed, 100 * S, 2_000), 100 * S);
     learn.outcome(&outcome("a2", Went::Dropped, 100 * S, 0), 100 * S);
     learn.outcome(&outcome("a3", Went::Did, 100 * S, 2_000), 100 * S);
@@ -171,6 +175,20 @@ fn a_line_after_a_dropped_or_failed_act_is_the_ask_again() {
         notes(&mut learn),
         [("a3".to_string(), NoteWhat::WentOn, 10_000)]
     );
+}
+
+/// The lamp's own idea that never began (`pai-act` let it go) was seen by nobody: no line and no
+/// leaving after it answers it.
+#[test]
+fn an_act_of_its_own_that_never_began_is_answered_by_nobody() {
+    let mut learn = Learn::new();
+    learn.line(&line("line-1", 90 * S, true));
+    let mut own = outcome("s1-0", Went::Dropped, 100 * S, 0);
+    own.cause = Some("s1".into());
+    learn.outcome(&own, 100 * S);
+    assert_eq!(learn.watching(), 0);
+    learn.line(&line("line-2", 102 * S, true));
+    assert!(notes(&mut learn).is_empty());
 }
 
 #[test]

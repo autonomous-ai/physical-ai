@@ -15,7 +15,7 @@ function wordsOf(value, parts) {
   if (value && typeof value === "object" && Object.keys(value).length === 1 && typeof value.part === "string") return value.part in parts ? h("details", { class: "raw" }, h("summary", {}, `a long text it is given each time, ${parts[value.part].length} characters`), h("pre", {}, parts[value.part])) : "a long text, not found";
   if (Array.isArray(value) && value.some(v => v && typeof v === "object")) return value.map(v => h("div", { class: "one" }, wordsOf(v, parts)));
   if (value && typeof value === "object" && !Array.isArray(value)) return Object.entries(value).map(([k, v]) => h("div", {}, h("b", {}, plain(k) + ": "), wordsOf(v, parts)));
-  return typeof value === "string" ? h("pre", {}, value) : JSON.stringify(value);
+  return typeof value === "string" ? (value.length < 80 && !value.includes("\n") ? value : h("pre", {}, value)) : JSON.stringify(value);
 }
 function recordRow(row, parts) {
   const facts = Object.entries(row.facts || {}).filter(([, v]) => v != null && v !== "");
