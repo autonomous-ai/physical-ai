@@ -849,11 +849,9 @@ impl Actors for BusActors {
     fn unsay(&self, call_id: &str, goal: &str) {
         if let Ok(mut voice) = self.voice.lock()
             && let Some(client) = voice.as_mut()
-            && client
-                .cancel(&format!("{call_id}-stop"), goal, ASK_LIMIT)
-                .is_err()
+            && let Err(error) = client.cancel(&format!("{call_id}-stop"), goal, ASK_LIMIT)
         {
-            eprintln!("pai-mind: words taken too late not stopped: the voice may say them");
+            eprintln!("pai-mind: the voice may still say words taken back: {error}");
         }
     }
 

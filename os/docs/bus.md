@@ -498,7 +498,8 @@ original `Goal.deadline` (the service's `Request.deadline`, a local
 If a commit began in time, keep its request until the decision is known
 so a retry can recover it. The actuator owner decides
 which work can run together (at most 256 active goals). Report progress
-with `feedback`. Only the originating unit and UID can cancel. On
+with `feedback`. Only the originating unit and UID can cancel (off Linux, where
+nothing names a unit, the originating process). On
 `recv_cancel`, request a stop. Call `finish` once work has actually ended.
 It publishes the result, updates status and answers up to eight pending
 cancel calls for that goal. A client timeout or departure cannot stop the
