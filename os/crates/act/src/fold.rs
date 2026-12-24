@@ -1,6 +1,6 @@
 //! A lamp nobody can think for folds once nobody is there (contract 0.119).
 //!
-//! The mind chooses how the lamp stands. While it can't think (`world/state`'s `mind` says so, also
+//! The mind chooses how the lamp stands. While it can't think (`world/state`'s `signals.mind` says so, also
 //! of one that is gone, or there is no world), nobody would ever ask a standing lamp down. So `pai-act`
 //! asks `fold` in its place: a rule, kept because nobody is left to choose. Only with nobody
 //! there: a lamp whose model failed once doesn't fold in front of someone. Never against a person
@@ -26,7 +26,7 @@ pub fn why(world: Option<&Value>) -> Option<String> {
     let Some(world) = world else {
         return Some(MindState::NO_WORLD.to_owned());
     };
-    serde_json::from_value::<MindState>(world.get("mind")?.clone())
+    serde_json::from_value::<MindState>(world.get("signals")?.get("mind")?.clone())
         .ok()?
         .why
 }
@@ -98,7 +98,7 @@ mod tests {
     const S: u64 = 1_000_000;
 
     fn said(why: Option<&str>) -> Value {
-        json!({"mind": {"at_us": 2, "thinking": why.is_none(), "why": why, "since_us": 1}})
+        json!({"signals": {"mind": {"at_us": 2, "thinking": why.is_none(), "why": why, "since_us": 1}}})
     }
 
     /// The internet is cut with someone there: the lamp stays up, and is asked down once they

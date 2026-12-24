@@ -33,7 +33,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     and `body/now`, from `pai-body` alone: what holds the lamp, the head's
     lease, and the body's own look to someone who called, count only from their
     one writer;
-  - `world/state`'s `mind`: whether the mind can think
+  - `world/state`'s `signals.mind`: whether the mind can think
     ([below](#a-lamp-nobody-can-think-for));
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
@@ -330,7 +330,7 @@ The stream chooses when the lamp stands and folds (`stand`, `fold`, contract 0.1
 can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in its place
 (`fold.rs`), when all of these hold:
 
-- **The mind can't think:** `world/state`'s `mind` says so, with why (contract 0.152); `pai-world` says `gone`
+- **The mind can't think:** `world/state`'s `signals.mind` says so, with why (contract 0.152); `pai-world` says `gone`
   there once the mind has said nothing for 3 s. With no `mind` there it isn't known yet, and nothing is asked. With no
   fresh `world/state` it is `no_world`: the mind has nothing to think by.
 - **Nobody is there:** `world/state`'s own word (`opening::from_world` reads `Away`; one that doesn't

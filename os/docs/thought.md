@@ -616,7 +616,7 @@ ends it, and it keeps nothing awake.
 ## `mind/state`
 
 What the mind says back to the world (`back.rs`, `pai_msgs::MindState`, contract 0.152), in one message on a change and once a
-second: whether it can think, and what it attends to. `pai-world` passes it on as `world/state`'s `mind`, where `pai-act`
+second: whether it can think, and what it attends to. `pai-world` passes it on as `world/state`'s `signals.mind`, where `pai-act`
 ([act.md](act.md#a-lamp-nobody-can-think-for)) and `pai-attention` read it. No words.
 
 **Whether it can think** (`thinking.rs`, 0.119): `why` is `no_model` (no key), `asleep` (the sleep rule), `offline`

@@ -1,10 +1,10 @@
 //! pai-attention as the virtual lamp runs it on a scene: the program itself
-//! started on a bus of its own and on the scene's clock, fed the eyes' faces
-//! as the scene's stand-in eyes say them.
+//! started on a bus of its own and on the scene's clock, fed the lamp's one
+//! picture with the eyes' faces in it.
 use pai_attention::{Focus, Gaze, Why};
 use pai_bus::Bus;
-use pai_msgs::Faces;
-use serde_json::json;
+use pai_msgs::WorldState;
+use serde_json::{Value, json};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -16,6 +16,18 @@ fn root(prefix: &str) -> tempfile::TempDir {
         .prefix(prefix)
         .tempdir_in("/tmp")
         .unwrap()
+}
+
+/// The lamp's one picture with `signals` in it, as pai-world says it.
+fn picture(signals: Value) -> Value {
+    json!({
+        "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+        "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+        "lamp_last_spoke_ms_ago": null, "lamp_last_spoke_kind": null,
+        "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+        "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+        "at_ms": 1, "seq": 1, "signals": signals,
+    })
 }
 
 /// The running program, ended if a test fails before it stops it.
@@ -39,8 +51,8 @@ impl Running {
 }
 
 /// On another clock, as the virtual lamp's scripted desk plays it
-/// (`pai-sim scene-clock`): the eyes' faces stamped on a clock file under its
-/// boot id reach a pai-attention given `--clock-file` and `--boot-id` (one on
+/// (`pai-sim scene-clock`): a picture with the eyes' faces, stamped on a clock file under its
+/// boot id, reaches a pai-attention given `--clock-file` and `--boot-id` (one on
 /// the host's clock passes them over as another boot's), and it says the
 /// focus on that clock, at the file's time. After each look it aims the head
 /// at the focused face on `body/gaze_command`, on that clock too, each aim
@@ -76,10 +88,14 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
     let mut aims = bus
         .subscribe_typed(Gaze::TOPIC, "test", Gaze::TYPE)
         .unwrap();
-    let mut faces = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
         .unwrap();
-    faces.stamp_monotonic_clock();
+    world.stamp_monotonic_clock();
     let mut attention = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-attention"))
             .env_clear()
@@ -96,15 +112,16 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
     );
     // One face in view, said every 100 ms of the scene's time, the clock
     // moving on with it: a focus said again only after its least gap.
-    let one = json!({"faces": [{"id": "f1", "xmin": 0.2, "ymin": 0.3, "xmax": 0.4,
-                                 "ymax": 0.5, "confidence": 0.9}]});
+    let one = json!([{"id": "f1", "xmin": 0.2, "ymin": 0.3, "xmax": 0.4, "ymax": 0.5,
+                      "confidence": 0.9}]);
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut at_us = AT_US;
     let (mut found, mut aimed) = (None, None);
     let (header, focus) = loop {
         at_us += 100_000;
         tick(at_us);
-        faces.publish_json(at_us, &one).unwrap();
+        let look = picture(json!({"faces": {"at_us": at_us, "faces": one}}));
+        world.publish_json(at_us, &look).unwrap();
         if let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {
             let focus: Focus = message.parse().unwrap();
             if focus.track.is_some() {
@@ -172,24 +189,21 @@ fn a_clock_file_without_its_boot_id_is_refused() {
     assert_eq!(status.code(), Some(2));
 }
 
-/// The lamp's name rising on the bus (`name/rising`, pai-name's first sign)
+/// The lamp's name rising in the picture (pai-name's first sign, not yet sure)
 /// turns the focus to who calls: the larger of two faces, though the other
 /// came first and is the focus.
 #[test]
-fn a_rising_name_on_the_bus_makes_the_caller_the_focus() {
+fn a_rising_name_in_the_picture_makes_the_caller_the_focus() {
     let root = root("par");
     let bus = Bus::new(root.path().join("bus")).unwrap();
     let mut said = bus
         .subscribe_typed(Focus::TOPIC, "test", Focus::TYPE)
         .unwrap();
-    let mut faces = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
-    let mut rising = bus
+    let mut world = bus
         .publisher_declared(
-            pai_msgs::NameHeard::RISING_TOPIC,
-            &pai_msgs::NameHeard::declaration(),
-            "name",
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
         )
         .unwrap();
     let mut attention = Running(
@@ -211,20 +225,16 @@ fn a_rising_name_on_the_bus_makes_the_caller_the_focus() {
     let mut called = false;
     while !called {
         let both = seen_f1;
-        let look = if both {
-            json!({"faces": [f1, f2]})
+        let at_us = pai_bus::monotonic_us();
+        let mut signals = if both {
+            json!({"faces": {"at_us": at_us, "faces": [f1, f2]}})
         } else {
-            json!({"faces": [f1]})
+            json!({"faces": {"at_us": at_us, "faces": [f1]}})
         };
-        faces.publish_json(pai_bus::monotonic_us(), &look).unwrap();
         if both {
-            rising
-                .publish_json(
-                    pai_bus::monotonic_us(),
-                    &json!({"score": 0.8, "ago_ms": 100}),
-                )
-                .unwrap();
+            signals["name"] = json!({"began_us": at_us - 100_000, "at_us": at_us, "sure": false});
         }
+        world.publish_json(at_us, &picture(signals)).unwrap();
         while let Some(message) = said.recv(Duration::from_millis(40)).unwrap() {
             let focus: Focus = message.parse().unwrap();
             seen_f1 |= focus.track.as_deref() == Some("f1");

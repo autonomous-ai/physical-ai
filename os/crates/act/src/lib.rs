@@ -2318,7 +2318,8 @@ mod tests {
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let world = |someone: bool, why: Option<&str>| {
             json!({"here": {"someone": someone}, "people_in_view": 0,
-                "mind": {"at_us": 2, "thinking": why.is_none(), "why": why, "since_us": 1}})
+                "signals": {"mind": {"at_us": 2, "thinking": why.is_none(), "why": why,
+                    "since_us": 1}}})
         };
         act.stands_at = Some((5, pai_msgs::Stand::Standing));
         let head = |act: &Act| act.turns.now().head.now;

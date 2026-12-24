@@ -91,7 +91,11 @@ pub use acting::Acting;
 // world view's additions and its asks. Nothing publishes them yet.
 mod brain_v3;
 pub use brain_v3::*;
+mod brain_happened;
+mod brain_signals;
 mod brain_world;
+pub use brain_happened::*;
+pub use brain_signals::*;
 pub use brain_world::*;
 mod faced;
 pub use faced::*;
@@ -149,6 +153,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (MoodState::TOPIC, MoodState::FELT),
     (WorldView::TOPIC, WorldView::FELT),
+    (WorldView::TOPIC, WorldView::HAPPENED),
+    (WorldView::TOPIC, WorldView::MEMORY),
+    (WorldView::TOPIC, WorldView::SIGNALS),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -180,6 +187,17 @@ pub fn leaving_the_lamp<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<
     }
     Cow::Owned(serde_json::to_vec(&object).unwrap_or_else(|_| b"{}".to_vec()))
 }
+/// A JSON message's fields at the dotted `paths` taken out of it: `None` when it holds none of
+/// them, or is no object.
+pub(crate) fn without(payload: &[u8], paths: &[&str]) -> Option<Vec<u8>> {
+    let mut value = serde_json::from_slice::<serde_json::Value>(payload).ok()?;
+    let object = value.as_object_mut()?;
+    let had = paths
+        .iter()
+        .fold(false, |had, path| remove_path(object, path) | had);
+    had.then(|| serde_json::to_vec(&value).unwrap_or_default())
+}
+
 /// Take the field at the dotted `path` out of `object`, from every item of
 /// each list on the way: whether there was one.
 fn remove_path(object: &mut serde_json::Map<String, serde_json::Value>, path: &str) -> bool {
@@ -3595,7 +3613,13 @@ mod tests {
     fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
-            [("mood/state", "felt"), ("world/state", "self.mood.felt")]
+            [
+                ("mood/state", "felt"),
+                ("world/state", "self.mood.felt"),
+                ("world/state", "happened"),
+                ("world/state", "memory"),
+                ("world/state", "signals"),
+            ]
         );
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
         let left: Value =

@@ -40,7 +40,7 @@
 //! someone ([`Attention::looks_stopped`]). A face is the eyes' passing id: the focus never carries
 //! a name.
 //!
-//! **The stream may attend to something else** (`world/state`'s `mind`, contract
+//! **The stream may attend to something else** (`world/state`'s `signals.mind`, contract
 //! 0.152): a thing, or nothing, lost in thought. Once it turns to that after
 //! someone became the focus, the head no longer follows them, until they call
 //! the lamp, speak, or a conversation opens, or the stream comes back to a
@@ -57,8 +57,8 @@
 //! stream's and the reflexes' moves, and cuts one under way.
 use pai_bus::{Declaration, Kind};
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, AttendsTo, Bodies, Body, Face, Faces, FacesAged, Place,
-    SpeakingState, StepAction, ThoughtAttends,
+    ActFrom, ActRequest, ActionKind, AttendsTo, Body, Face, Faces, FacesAged, Place, SpeakingState,
+    StepAction, ThoughtAttends,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -424,15 +424,10 @@ impl Attention {
         }
     }
 
-    /// A run of the eyes' body model read at `at_us` (`humans/bodies/tracked`):
-    /// where the surest person's head must be, if they are near.
-    pub fn bodies(&mut self, bodies: &Bodies, at_us: u64) {
-        self.person = bodies
-            .bodies
-            .iter()
-            .max_by(|a, b| a.score.total_cmp(&b.score))
-            .and_then(head_of)
-            .map(|sight| (sight, at_us));
+    /// The surest body the eyes see, and when they said so: where that person's
+    /// head must be, if they are near. None once nobody's is in view.
+    pub fn body(&mut self, surest: Option<(&Body, u64)>) {
+        self.person = surest.and_then(|(body, at_us)| Some((head_of(body)?, at_us)));
     }
 
     /// The lamp's name heard at `at_us`: who called is the face seen then
@@ -509,6 +504,12 @@ impl Attention {
             self.lines_called.pop_front();
         }
         self.name_heard(now_us);
+    }
+
+    /// A line called before this part began: not answered now, nor when it is
+    /// told again.
+    fn line_called_before(&mut self, line: &str) {
+        self.lines_called.push_back(line.to_owned());
     }
 
     /// What the stream attends to (its word in `world/state`), read at `now_us`. Said

@@ -715,10 +715,10 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// A stand this near the whole is the full height: the body's own reading of it wavers a little.
 const FULL_SHARE: u64 = 95;
 
-/// What `world/state` carries for other programs, and the talker is not told: the mind's own state,
-/// which is clock counts to it (contract 0.152), and how warm each motor is, which waits for a count
+/// What `world/state` carries for other programs, and the talker is not told: the signals of the
+/// senses and the mind, the words and the memory it has in the talk itself (0.149), and how warm each motor is, which waits for a count
 /// on the real model (0.144). Taken out before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 2] = ["/mind", "/self/motors"];
+const NOT_TOLD: [&str; 4] = ["/signals", "/happened", "/memory", "/self/motors"];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
 /// face has had (0.139), which is for the programs that match a line to its person.
