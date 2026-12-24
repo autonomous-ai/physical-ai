@@ -196,6 +196,43 @@ pub struct StepSaw {
     pub what: String,
 }
 
+/// What the lamp attends to when nothing asks for its head (0.143).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AttendsTo {
+    Person,
+    Thing,
+    /// Lost in thought: its eyes on nothing.
+    Nothing,
+}
+
+/// What the stream attends to, in its own words, and since when (0.143).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepAttends {
+    pub to: AttendsTo,
+    /// Which one: "the mug by his hand". Always for a thing, never for nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// When the step that named it began, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
+impl StepAttends {
+    pub fn check(&self) -> Result<(), Invalid> {
+        match (self.to, &self.what) {
+            (AttendsTo::Thing, None) => return invalid("a thing attended to has no name".into()),
+            (AttendsTo::Nothing, Some(_)) => {
+                return invalid("nothing attended to has a name".into());
+            }
+            _ => {}
+        }
+        if let Some(what) = &self.what {
+            check_text("attends", what, ThoughtStep::TEXT_MOST, false)?;
+        }
+        Ok(())
+    }
+}
+
 /// One step of the stream (`thought/step`). Written by `pai-thought` alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThoughtStep {
@@ -216,6 +253,10 @@ pub struct ThoughtStep {
     /// step whose `mood` names none leaves the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<StepFelt>,
+    /// What it attends to after this step, and since when (0.143). Absent until a step names one,
+    /// and after a wake or a forget. A step that names none leaves the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attends: Option<StepAttends>,
     /// It was told of a care turn's words, or may have been: it, and each act it asks, may say them
     /// again, so no record keeps their words (0.124). Absent when not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -278,6 +319,12 @@ impl ThoughtStep {
         }
         if (self.felt).is_some_and(|felt| felt.since_us == 0 || felt.since_us > self.at_us) {
             return invalid("felt began at 0, or after its step".into());
+        }
+        if let Some(attends) = &self.attends {
+            if attends.since_us == 0 || attends.since_us > self.at_us {
+                return invalid("attends began at 0, or after its step".into());
+            }
+            attends.check()?;
         }
         match (self.cause, &self.cause_id) {
             (StepCause::Change, Some(id)) => check_id("cause_id", id)?,
@@ -407,6 +454,76 @@ impl ThoughtNow {
         }
         if self.since_us == 0 {
             return invalid("since_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
+/// What the lamp attends to when nothing asks for its head (`thought/attends`, contract 0.143), from
+/// `pai-thought` alone: kept until a step names another, said on a change and once a second. Not
+/// said before a step names one, nor while the stream can't think. No words: what the thing is stays
+/// on `thought/step`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ThoughtAttends {
+    /// The step that named it (`thought/step`'s `id`).
+    pub step: String,
+    pub to: AttendsTo,
+    /// When that step began, on the host's monotonic clock.
+    pub since_us: u64,
+    /// When the newest step that said it again began, on the same clock: what it knew by then, it
+    /// knew as it chose this again. Absent until one has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_at_us: Option<u64>,
+    /// When the newest picture that step was shown was taken, on the same clock; with a place, the
+    /// picture that place is in, which a later step that says it again may move on. Absent when it
+    /// was shown none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at_us: Option<u64>,
+    /// Where the thing is in that picture (contract 0.134): the head looks there. Absent when the
+    /// step didn't say, and for a person or nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Place>,
+}
+
+/// A place in a picture: from its left and from its top, each 0 to 1 of it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl ThoughtAttends {
+    pub const TYPE: &str = "pai_msgs/ThoughtAttends";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "thought/attends";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+    /// Good for three periods, as [`ThoughtNow`]: a stream gone attends to nothing.
+    pub const LASTS: std::time::Duration = std::time::Duration::from_secs(3);
+    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("step", &self.step)?;
+        if self.since_us == 0 || self.seen_at_us == Some(0) {
+            return invalid("since_us or seen_at_us is 0".into());
+        }
+        if self.said_at_us.is_some_and(|said| said < self.since_us) {
+            return invalid("said again before it was named".into());
+        }
+        if let Some(at) = self.at {
+            if self.to != AttendsTo::Thing || self.seen_at_us.is_none() {
+                return invalid("a place is of a thing, in a picture".into());
+            }
+            if ![at.x, at.y].iter().all(|part| (0.0..=1.0).contains(part)) {
+                return invalid("a place is 0 to 1 of the picture".into());
+            }
         }
         Ok(())
     }
@@ -542,5 +659,6 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
         (ActRequest::TOPIC, ActRequest::declaration()),
         (ThoughtListening::TOPIC, ThoughtListening::declaration()),
         (ThoughtNow::TOPIC, ThoughtNow::declaration()),
+        (ThoughtAttends::TOPIC, ThoughtAttends::declaration()),
     ]
 }

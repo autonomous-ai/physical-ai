@@ -120,7 +120,16 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
         fields,
     );
     assert_eq!(other.check(), Ok(()));
+    let sits: BodyNow = contract(
+        json!({"ask": null, "reflex": null, "other": false, "since_us": 9, "sits_since_us": 7}),
+        fields,
+    );
+    assert_eq!((sits.check(), sits.sits_since_us), (Ok(()), Some(7)));
     for bad in [
+        BodyNow {
+            sits_since_us: Some(0),
+            ..sits
+        },
         BodyNow {
             other: true,
             ..ask.clone()
@@ -1017,6 +1026,13 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
                 .collect()
         }),
         with(&|v| v.people[0].known = false),
+        with(&|v| {
+            let mut second = v.people[0].clone();
+            second.track = "f99".into();
+            v.people[0].ids = vec!["f9".into()];
+            second.ids = vec!["f9".into()];
+            v.people = vec![v.people[0].clone(), second];
+        }),
         with(&|v| v.lamp.as_mut().unwrap().posture.as_mut().unwrap().share = 101),
         with(&|v| {
             let last = v.lamp.as_ref().unwrap().last[0].clone();
@@ -2576,6 +2592,25 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         wrong.felt.as_mut().unwrap().since_us = since_us;
         assert!(wrong.check().is_err(), "{since_us}");
     }
+    // What it attends to, and since when (0.143): a thing by its name, nothing without one.
+    let mut attends = step();
+    attends["attends"] = json!({"to": "thing", "what": "the mug", "since_us": 1_000_000});
+    let attends: ThoughtStep = serde_json::from_value(attends).unwrap();
+    assert!(attends.check().is_ok());
+    for (to, what, since_us) in [
+        ("thing", None, 1),
+        ("thing", Some(" \n"), 1),
+        ("nothing", Some("the mug"), 1),
+        ("person", None, 0),
+        ("person", None, attends.at_us + 1),
+    ] {
+        let wrong = ThoughtStep {
+            attends: serde_json::from_value(json!({"to": to, "what": what, "since_us": since_us}))
+                .unwrap(),
+            ..attends.clone()
+        };
+        assert!(wrong.check().is_err(), "{to} {what:?} {since_us}");
+    }
     assert_eq!(read.check(), Ok(()));
     assert_eq!(read.cause, StepCause::Change);
     assert_eq!(read.actions[2].kind, ActionKind::Talk);
@@ -2745,6 +2780,61 @@ fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
         ThoughtListening { at_us: 0, ..read },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
+    }
+}
+
+/// What the lamp attends to, kept, with none of the step's words (0.143).
+#[test]
+fn a_thought_attends_is_kept_and_has_no_words() {
+    use pai_msgs::{AttendsTo, ThoughtAttends};
+    let read: ThoughtAttends = contract(
+        json!({"step": "s-1", "to": "thing", "since_us": 5, "seen_at_us": 4}),
+        &["step", "to", "since_us"],
+    );
+    assert_eq!((read.check(), read.to), (Ok(()), AttendsTo::Thing));
+    assert_eq!(ThoughtAttends::declaration().kind, Kind::Latest);
+    declared("thought/attends", ThoughtAttends::declaration());
+    assert_eq!(ThoughtAttends::WRITERS, ThoughtStep::WRITERS);
+    for (step, since_us, seen_at_us) in [("", 5, None), ("s-1", 0, None), ("s-1", 5, Some(0))] {
+        let wrong = ThoughtAttends {
+            step: step.into(),
+            since_us,
+            seen_at_us,
+            ..read.clone()
+        };
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+    // Said again by a later step, never by an earlier one.
+    for (said_at_us, right) in [(Some(9), true), (Some(4), false)] {
+        let again = ThoughtAttends {
+            said_at_us,
+            ..read.clone()
+        };
+        assert_eq!(again.check().is_ok(), right, "{again:?}");
+    }
+    // Where the thing is, in that picture alone (0.134).
+    let at = |x: f32, y: f32| Some(pai_msgs::Place { x, y });
+    let placed = ThoughtAttends {
+        at: at(0.46, 0.8),
+        ..read.clone()
+    };
+    assert_eq!(placed.check(), Ok(()));
+    let wrong = [
+        ThoughtAttends {
+            at: at(1.2, 0.5),
+            ..read.clone()
+        },
+        ThoughtAttends {
+            seen_at_us: None,
+            ..placed.clone()
+        },
+        ThoughtAttends {
+            to: AttendsTo::Person,
+            ..placed
+        },
+    ];
+    for wrong in wrong {
+        assert!(wrong.check().is_err(), "{wrong:?}");
     }
 }
 

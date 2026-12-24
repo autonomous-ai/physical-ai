@@ -1,6 +1,6 @@
 name: lampOS brain v3 tools
 
-# Brain v3's test rig tools (os/tools/brain-v3-*, and its live dashboard os/tools/brain-dash) are Python, run on a Mac or
+# Brain v3's test rig tools (os/tools/brain-v3-*, and Robot Monitor in monitor/) are Python, run on a Mac or
 # on a lamp. On a pull request into first/brain-v3 that changes one, or the two
 # docs whose tables brain-v3-design reads, or a file holding an allow list it checks against the contract
 # (brain_design.ALLOW_LISTS), each tool's own tests run here. Python only: nothing is built.
@@ -11,9 +11,10 @@ on:
     branches: ['main']
     paths:
       - 'os/tools/brain-v3-*/**'
-      - 'os/tools/brain-dash/**'
+      - 'monitor/**'
       - 'os/tools/program-pages/**'
       - 'os/tools/living-score/**'
+      - 'os/tools/motor-heat/**'
       - 'os/docs/brain-v3.md'
       - 'os/docs/brain-v3-contract.md'
       - 'os/crates/mind/src/outcomes.rs'
@@ -63,7 +64,11 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-arm/arm-test.py
       - name: the acceptance scenes' runner (its steps, ports, pids and exit codes, on stand-in programs)
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene-test.py
-      - name: Inside the lamp (the journal rules, the listener, what is served, the --debug gate)
-        run: python3 -B -I os/tools/brain-dash/dash-test.py
-      - name: Inside the lamp's camera and microphone (served only with --debug or a media replay)
-        run: python3 -B -I os/tools/brain-dash/media-test.py
+      - name: Robot Monitor (the journal rules, the listener, what is served, a forget)
+        run: python3 -B -I monitor/monitor-test.py
+      - name: Robot Monitor's camera and microphone
+        run: python3 -B -I monitor/media-test.py
+      - name: Robot Monitor's moments (what a step had, made and did)
+        run: node monitor/moments-test.js
+      - name: what each posture costs the motors, from a recording
+        run: python3 -B -I os/tools/motor-heat/heat-test.py

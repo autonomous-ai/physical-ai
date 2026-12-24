@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Monitor</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<header>
+  <h1>Robot Monitor</h1>
+  <span id="robot"></span>
+  <span id="conn"><i></i><span>connecting</span></span>
+  <button id="live" title="Follow the newest moment (space)">Live</button>
+  <button id="back" title="The moment before (←)" aria-label="The moment before">◀</button>
+  <button id="fwd" title="The moment after (→)" aria-label="The moment after">▶</button>
+  <label title="Hide the moments that led to nothing"><input id="did" type="checkbox"> only moments where it did something</label>
+  <span id="hold"></span>
+  <span id="when"></span>
+</header>
+<section id="top">
+  <div id="stripbox"><canvas id="strip" tabindex="0" role="img" aria-label="The last 10 minutes, a cell for each step. The arrow keys open the one before or after."></canvas><div id="tip" hidden></div></div>
+  <div id="legend"></div>
+</section>
+<main id="moment"><p class="q">Waiting for the first moment…</p></main>
+<section id="more">
+  <details id="d-flow"><summary>The live flow, and any topic raw</summary><div id="flow"></div>
+    <div class="two"><div><h3>Every other topic seen</h3><div id="others" class="pills"></div></div>
+    <div><h3 id="msghead">Click a topic for its newest message</h3><pre id="msg" class="q">Every name here is a real bus topic.</pre></div></div></details>
+  <details id="d-senses"><summary>What it sees and hears now</summary>
+    <div class="two"><div id="camera"></div><div id="audio"></div></div>
+    <h3>What it follows</h3>
+    <div class="two"><canvas id="followc" width="640" height="480"></canvas><div id="followt" class="q">No face, person or aim yet.</div></div>
+    <h3>Each sense, newest</h3><div id="senses" class="q">Nothing from the senses yet.</div></details>
+  <details id="d-talk"><summary>The conversation, and type a line to it</summary>
+    <div id="talk" class="chat q">Nothing heard yet.</div>
+    <form id="sayform" class="say"><input id="saytext" maxlength="300" autocomplete="off" aria-label="A line to the robot" placeholder="Type to it: no wake word, answered out loud. To try a move, ask for it: “look left”"><button id="saysend">Send</button></form>
+    <div id="sayout" class="q"></div></details>
+  <details id="d-steps"><summary>Every step in a table</summary><div id="rest" class="q"></div><div id="steps" class="q">No step yet.</div></details>
+  <details id="d-numbers"><summary>The last 10 minutes in numbers</summary><div id="bar" class="bar q">Nothing yet.</div>
+    <h3>Acts, by who asked</h3><div id="act" class="q">No turn from pai-act yet.</div>
+    <h3>Body and voice</h3><div id="body" class="q">No move or own line yet.</div>
+    <h3>Curious</h3><div id="curious" class="q">Nothing yet.</div></details>
+  <details id="d-record"><summary>The day's record</summary><p class="q">What the robot keeps of the open moment for a day: all the model was given and all it answered. It also has what was said near the robot and not to it. It is shown on this computer alone and kept nowhere here.</p>
+    <form id="recordform" class="say"><input id="recordat" size="9" autocomplete="off" aria-label="A time in the last day" placeholder="An older moment, by its time: 14:05 or 14:05:30"><button>Open</button></form>
+    <div id="record" class="record"></div></details>
+</section>
+<script src="/moments.js"></script>
+<script src="/page.js"></script>
+<script src="/record.js"></script>
+<script src="/sections.js"></script>
+<script src="/media.js"></script>
+</body>
+</html>
