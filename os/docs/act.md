@@ -111,6 +111,12 @@ light and a paired computer's moves go as before.
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and the lamp's
   own new idea is passed over as `busy`.
+- **Each move says which one it takes the place of** (`body/move`'s `instead`):
+  the last one sent whose end isn't told yet, else the one `body/now` says
+  plays, else null for none. The body checks that against what really plays and
+  weighs no rank. Attention's turn to a caller says nothing of it and cuts by
+  its claim. Nor does a move asked while one plays that a sender asked of the
+  body itself, as the talker and the skills still do: their claims rank the two.
 - **Behind another person's ask it waits its turn** (`waits`). Several go in
   the order they came, each when its device is free, and before the lamp's own
   next idea. No `gate/hold` holds it (contract 0.9): only a stop ends it, or a
