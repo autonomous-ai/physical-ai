@@ -2967,7 +2967,7 @@ mod tests {
         );
         assert_eq!(
             ended("volume_up"),
-            (pai_msgs::Actor::Actions, "volume_up".to_owned())
+            (pai_msgs::Actor::Voice, "volume_up".to_owned())
         );
     }
 
