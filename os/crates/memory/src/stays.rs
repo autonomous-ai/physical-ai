@@ -3,11 +3,16 @@
 //! world alone says it, as `arrived` and `left` in `world/state`'s `happened`; nothing here judges
 //! who it was or whether they were there, and no name is known here.
 //!
+//! At each set time of day ([`pai_msgs::routines::LOOK_EVERY_MIN`]) it is also kept whether someone
+//! is there, as the world's `here` says at that moment: so the night can be told on how many days
+//! someone was there at a time, and on how many nobody was. A time the world didn't say it at, as
+//! while the lamp was off, is not kept as nobody.
+//!
 //! The list is kept and numbered, so a missed message loses nothing. One read twice, as after a
 //! start of this program, is on its day's page already ([`Pages::stay`]).
 use crate::ahead::Clock;
 use crate::pages::Pages;
-use pai_msgs::{WorldEventKind, WorldHappened, WorldState};
+use pai_msgs::{WorldEventKind, WorldHappened, WorldHere, WorldState};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -25,6 +30,23 @@ const LOOK: Duration = Duration::from_millis(500);
 struct Seen {
     #[serde(default)]
     happened: Option<WorldHappened>,
+    #[serde(default)]
+    here: Option<WorldHere>,
+}
+
+/// The last word of the world that was taken: which set time it was in, and when it was said.
+#[derive(Default)]
+struct Looks(Option<(i64, u64)>);
+
+impl Looks {
+    /// Whether a word said at `at_us`, in the set time `time`, is the first in it and follows the
+    /// one before without a gap: then it says how it was as that time came.
+    fn came(&mut self, time: i64, at_us: u64) -> bool {
+        let lasts = WorldState::LASTS.as_micros() as u64;
+        self.0
+            .replace((time, at_us))
+            .is_some_and(|(before, said)| before != time && at_us.saturating_sub(said) <= lasts)
+    }
 }
 
 /// Which of the world's numbers were taken.
@@ -70,7 +92,17 @@ pub fn watch(
         .name("memory-stays".to_owned())
         .spawn(move || {
             let mut taken = Taken::default();
+            let mut looks = Looks::default();
             let mut failed = false;
+            // One failing disk is told once, not at each word.
+            let mut kept = |done: io::Result<bool>| match done {
+                Ok(_) => failed = false,
+                Err(_) if !failed => {
+                    failed = true;
+                    log("a coming or going could not be kept for the night");
+                }
+                Err(_) => {}
+            };
             while !stop.load(Ordering::Relaxed) {
                 let mut newest = match world.recv(LOOK) {
                     Ok(Some(message)) => message,
@@ -80,25 +112,28 @@ pub fn watch(
                         continue;
                     }
                 };
-                // Each holds the whole list, so the newest is enough.
+                // Each holds the whole list, so the newest is enough. The one the bus keeps can come
+                // after a newer one, as its file is replaced just after the message is sent.
                 while let Ok(Some(message)) = world.recv(Duration::ZERO) {
-                    newest = message;
+                    if message.header.at_us >= newest.header.at_us {
+                        newest = message;
+                    }
                 }
                 if newest.header.source != WorldState::SOURCE {
                     continue;
                 }
-                let Some(list) = newest.parse::<Seen>().ok().and_then(|seen| seen.happened) else {
+                let Ok(seen) = newest.parse::<Seen>() else {
                     continue;
                 };
-                for (came, at_us) in taken.new_on(&list) {
-                    match pages.stay(clock.wall_ms_of(at_us), came) {
-                        Ok(_) => failed = false,
-                        Err(_) if !failed => {
-                            failed = true;
-                            log("a coming or going could not be kept for the night");
-                        }
-                        Err(_) => {}
+                if let Some(here) = seen.here {
+                    let at_us = newest.header.at_us;
+                    let at_unix_ms = clock.wall_ms_of(at_us);
+                    if looks.came(pages.look_time(at_unix_ms), at_us) {
+                        kept(pages.looked(at_unix_ms, here.someone));
                     }
+                }
+                for (came, at_us) in seen.happened.iter().flat_map(|list| taken.new_on(list)) {
+                    kept(pages.stay(clock.wall_ms_of(at_us), came));
                 }
             }
         })
@@ -150,6 +185,20 @@ mod tests {
         // The lamp started again.
         let again = list(vec![entry(2, WorldEventKind::Arrived, 5, 5)]);
         assert_eq!(taken.new_on(&again), [(true, 5)]);
+    }
+
+    #[test]
+    fn a_look_is_the_first_word_in_a_set_time_after_one_just_before() {
+        let second = 1_000_000;
+        let mut looks = Looks::default();
+        assert!(!looks.came(7, 100 * second), "the program just began");
+        assert!(!looks.came(7, 101 * second));
+        assert!(looks.came(8, 102 * second));
+        assert!(!looks.came(8, 103 * second), "once in it");
+        assert!(
+            !looks.came(9, 500 * second),
+            "nothing was said as the time came"
+        );
     }
 
     /// The world's word reaches its day's page through the bus, once, also when the list is read

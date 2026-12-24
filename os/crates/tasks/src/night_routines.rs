@@ -11,9 +11,13 @@
 //!   days, through `memory/routines`' read (`{who, days}`), which `pai-memory` gives this unit
 //!   alone.
 //!   A day's page begins with when someone came to the lamp and when nobody was there, as the
-//!   world said it, so what a person does each day is found also when nobody spoke of it.
+//!   world said it, so what a person does each day is found also when nobody spoke of it. With
+//!   them come the counts ([`routines::There`]): on how many days someone was there at a time of
+//!   day, and on how many nobody was. Without those the model sees only where days are alike and
+//!   makes routines of chance (18 of 20 runs, c8044438216 on #12831).
 //! - **What it asks:** the model, through pai-cloud's forwarder, as the watch judge does
-//!   ([`crate::think`]): the routines seen on 3 or more days, each a line in the one form.
+//!   ([`crate::think`]): what they usually do at a time, each a line in the one form. How many days
+//!   make a routine is the model's to say, from the counts.
 //! - **What it keeps:** only lines in that form ([`routines::Routine::parse`]), at most
 //!   [`routines::MOST`]. A reply with none and not saying `none` writes nothing, so a bad night
 //!   never clears the section; `none` clears it.
@@ -46,11 +50,14 @@ const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 
 /// What the model is asked.
 pub const ASK: &str = "You look through a person's notes from the last two weeks and find their \
-routines: things they do at about the same time on at least 3 different days. Write each one on its \
+routines: what they usually do at about the same time, on the days it belongs to. Write each one on its \
 own line in exactly this form: `- HH:MM DAYS: what`, with a 24-hour time, DAYS as daily, mon-fri, \
 sat-sun, or days like mon,wed,fri, and what in a few plain words with no names. A day may \
 begin with when someone came to the lamp's place and when nobody was there: it isn't known who \
-that was, so write a routine found only there as someone coming or leaving. At most 8 lines, \
+that was, so write a routine found only there as someone coming or leaving. For each time of day \
+you are told on how many of the days someone was there and on how many nobody was: a usual coming \
+or leaving is where that turns from nearly no days to nearly all, or back. Where it stays mixed \
+all day, they come and go at other times each day, and that is no routine. At most 8 lines, \
 and only lines in that form. Leave out health, money and anything about other people. If there are \
 none, write: none";
 
@@ -82,12 +89,55 @@ pub fn messages(pages: &routines::Pages) -> Vec<Value> {
         pages.person.trim()
     );
     for day in &pages.days {
-        data.push_str(&format!("\n## {}\n{}\n", day.day, day.text.trim()));
+        let weekday = routines::DAY_NAMES[usize::from(day.weekday) % 7];
+        data.push_str(&format!(
+            "\n## {weekday} {}\n{}\n",
+            day.day,
+            day.text.trim()
+        ));
+    }
+    if !pages.there.is_empty() {
+        data.push_str(&format!("\n{THERE_HEADING}\n{}", counted(&pages.there)));
     }
     vec![
         json!({"role": "system", "content": ASK}),
         json!({"role": "user", "content": data}),
     ]
+}
+
+/// Heads the counts of `there` in what the model is given.
+const THERE_HEADING: &str = "On how many of these days someone was there, looked at each half hour \
+(a day the lamp didn't look at that time is left out):";
+
+/// `there` in words, a line for each time of day, times in a row that are alike in one line.
+fn counted(there: &[routines::There]) -> String {
+    let clock = |minute: u16| format!("{:02}:{:02}", minute / 60, minute % 60);
+    let alike = |a: &routines::There, b: &routines::There| {
+        (a.someone, a.looked) == (b.someone, b.looked)
+            && b.minute == a.minute + routines::LOOK_EVERY_MIN
+    };
+    let mut lines = String::new();
+    for run in there.chunk_by(alike) {
+        let (first, last) = (&run[0], &run[run.len() - 1]);
+        let sum = |days: &[u8; 7]| days.iter().map(|n| u32::from(*n)).sum::<u32>();
+        let (someone, looked) = (sum(&first.someone), sum(&first.looked));
+        let by_day: Vec<String> = routines::DAY_NAMES
+            .iter()
+            .zip(first.someone.iter().zip(&first.looked))
+            .filter(|(_, (_, looked))| **looked > 0)
+            .map(|(day, (someone, looked))| format!("{day} {someone} of {looked}"))
+            .collect();
+        let mut time = clock(first.minute);
+        if run.len() > 1 {
+            time.push_str(&format!(" to {}", clock(last.minute)));
+        }
+        lines.push_str(&format!(
+            "- {time}: someone on {someone} of {looked} days, nobody on {} ({})\n",
+            looked.saturating_sub(someone),
+            by_day.join(", ")
+        ));
+    }
+    lines
 }
 
 /// The routines in the model's `reply`, each in the one form and written as the form writes it,
@@ -323,9 +373,11 @@ mod tests {
                 .iter()
                 .map(|(day, text)| routines::DayPage {
                     day: (*day).into(),
+                    weekday: 1,
                     text: (*text).into(),
                 })
                 .collect(),
+            there: Vec::new(),
             forgets: 7,
         }
     }
@@ -485,7 +537,7 @@ mod tests {
         assert_eq!(asked[0]["content"], ASK);
         let data = asked[1]["content"].as_str().unwrap();
         assert!(
-            data.contains("# Owner") && data.contains("## 2026-12-22\ncoffee again"),
+            data.contains("# Owner") && data.contains("## tue 2026-12-22\ncoffee again"),
             "{data}"
         );
         assert_eq!(written, vec!["- 09:30 mon-fri: coffee".to_owned()]);
@@ -529,6 +581,37 @@ mod tests {
                 })
             ),
             Ended::Not("forgotten")
+        );
+    }
+
+    /// The model is told on how many days someone was there at a time and on how many nobody was, by
+    /// the day of the week; a day the lamp didn't look is in neither, and times alike in a row are
+    /// one line.
+    #[test]
+    fn the_days_seen_and_not_seen_are_told() {
+        let there = |minute, someone, looked| routines::There {
+            minute,
+            someone,
+            looked,
+        };
+        let mut read = pages("", &[("2026-12-22", "- 09:10 someone came")]);
+        assert!(!messages(&read)[1].to_string().contains("nobody on"));
+        read.there = vec![
+            there(8 * 60, [0; 7], [2, 2, 0, 0, 0, 0, 1]),
+            there(8 * 60 + 30, [0; 7], [2, 2, 0, 0, 0, 0, 1]),
+            there(9 * 60, [0; 7], [2, 1, 0, 0, 0, 0, 1]),
+            there(9 * 60 + 30, [2, 1, 0, 0, 0, 0, 0], [2, 2, 0, 0, 0, 0, 1]),
+            there(11 * 60, [2, 1, 0, 0, 0, 0, 0], [2, 2, 0, 0, 0, 0, 1]),
+        ];
+        let messages = messages(&read);
+        let data = messages[1]["content"].as_str().unwrap();
+        let (_, told) = data.split_once(THERE_HEADING).unwrap();
+        assert_eq!(
+            told,
+            "\n- 08:00 to 08:30: someone on 0 of 5 days, nobody on 5 (mon 0 of 2, tue 0 of 2, sun 0 of 1)\n\
+             - 09:00: someone on 0 of 4 days, nobody on 4 (mon 0 of 2, tue 0 of 1, sun 0 of 1)\n\
+             - 09:30: someone on 3 of 5 days, nobody on 2 (mon 2 of 2, tue 1 of 2, sun 0 of 1)\n\
+             - 11:00: someone on 3 of 5 days, nobody on 2 (mon 2 of 2, tue 1 of 2, sun 0 of 1)\n"
         );
     }
 

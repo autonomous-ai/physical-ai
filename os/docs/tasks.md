@@ -114,10 +114,13 @@ routine is a fact, never a rule.
   alone. Each day's page begins with when someone came to the lamp and when nobody
   was there, as `pai-world` said it, so what a person does each day is found also
   when nobody spoke of it. It isn't known who that was, and the model is told so.
+  With them come the counts (contract 0.183): for each half hour of the day, on how
+  many of those days someone was there and on how many nobody was, by the day of the
+  week. A day the lamp didn't look at that time is in neither.
 - **What it asks:** the model, through pai-cloud's forwarder with its token, as
-  the watch judge does (`think`): the routines seen on 3 or more days, each a
+  the watch judge does (`think`): what the person usually does at a time, each a
   line `- HH:MM DAYS: what`, at most 8, without names, health, money or other
-  people.
+  people. No number of days makes a routine: the model says it from the counts.
 - **A forget meanwhile:** the read's answer carries memory's count of forgets, and the write hands it back; memory refuses the write (`forgotten`) if the person or everyone was forgotten while the model was asked, so nothing drawn from forgotten pages is written.
 - **What it keeps:** only lines in that form (`pai_msgs::routines`). A reply
   with none that doesn't say `none` writes nothing, so a bad night never

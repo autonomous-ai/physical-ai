@@ -29,6 +29,7 @@ use pai_msgs::memory_note::turns;
 use pai_msgs::memory_page::{self, Answer, Page};
 use pai_msgs::routines;
 use pai_msgs::{MemoryPages, PageCounts};
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -59,6 +60,11 @@ const NAME: &str = "memory";
 /// directory of their own: the night's tidy reads them before the day's notes, and the opening
 /// never does.
 const STAYS: &str = "stays";
+/// Begins a line on those pages that says whether someone was there at a set time
+/// ([`Pages::looked`]), and what it says.
+const LOOKED: &str = "= ";
+const SOMEONE: &str = "someone";
+const NOBODY: &str = "nobody";
 /// The moments kept for good (contract 0.103), in a directory of their own:
 /// each a picture, `<unix ms>.jpg`, and its page, `<unix ms>.md`.
 pub const MOMENTS: &str = "moments";
@@ -321,6 +327,32 @@ impl Pages {
     /// between or not. A line that is there already isn't written again: the same coming read
     /// twice. True if a line was added.
     pub fn stay(&self, at_unix_ms: u64, came: bool) -> io::Result<bool> {
+        let what = if came { "someone came" } else { "nobody there" };
+        self.stays_line(at_unix_ms, &format!("- {} {what}", self.hh_mm(at_unix_ms)))
+    }
+
+    /// The lamp looked at `at_unix_ms`, one of its set times ([`routines::LOOK_EVERY_MIN`]), and
+    /// someone was at its place or nobody was: one line beside that day's comings and goings, kept
+    /// and refused as they are. What isn't there wasn't looked at, which is not the same as nobody.
+    pub fn looked(&self, at_unix_ms: u64, someone: bool) -> io::Result<bool> {
+        let what = if someone { SOMEONE } else { NOBODY };
+        let line = format!("{LOOKED}{} {what}", self.hh_mm(at_unix_ms));
+        self.stays_line(at_unix_ms, &line)
+    }
+
+    /// Which of the set times `at_unix_ms` is in, counted on from one day to the next.
+    pub fn look_time(&self, at_unix_ms: u64) -> i64 {
+        let minute = i64::from(self.local.minute_of_day(at_unix_ms));
+        (self.local.day(at_unix_ms) * 24 * 60 + minute) / i64::from(routines::LOOK_EVERY_MIN)
+    }
+
+    fn hh_mm(&self, at_unix_ms: u64) -> String {
+        let minute = self.local.minute_of_day(at_unix_ms);
+        format!("{:02}:{:02}", minute / 60, minute % 60)
+    }
+
+    /// Add `line` to the stays' page of the day of `at_unix_ms`, unless it is there already.
+    fn stays_line(&self, at_unix_ms: u64, line: &str) -> io::Result<bool> {
         if at_unix_ms < CLOCK_SET_UNIX_MS {
             return Ok(false);
         }
@@ -335,9 +367,6 @@ impl Pages {
             return Ok(false);
         }
         self.prune(now_unix_ms())?;
-        let minute = self.local.minute_of_day(at_unix_ms);
-        let what = if came { "someone came" } else { "nobody there" };
-        let line = format!("- {:02}:{:02} {what}", minute / 60, minute % 60);
         let file = self.stays_file(&self.day_name(at_unix_ms));
         if read_page(&file)?.lines().any(|kept| kept == line) {
             return Ok(false);
@@ -549,7 +578,8 @@ impl Pages {
     /// `days` days up to the day of `now_unix_ms` that have one, oldest first, each its newest
     /// whole lines within the read's bounds. A day's comings and goings ([`Self::stay`]) stand
     /// before its notes, under [`routines::STAYS_HEADING`], so that they go first where a day is cut;
-    /// they make a page of a day without notes.
+    /// they make a page of a day without notes. Whether someone was there at the set times
+    /// ([`Self::looked`]) is counted over the days, in [`routines::Pages::there`].
     pub fn tidy_read(&self, who: &str, days: u8, now_unix_ms: u64) -> io::Result<routines::Pages> {
         if !memory_page::person_id(who) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
@@ -564,16 +594,25 @@ impl Pages {
         let person = read_page(&self.root.join("people").join(format!("{who}.md")))?;
         let today = self.local.day(now_unix_ms);
         let mut pages = Vec::new();
+        let mut there = BTreeMap::new();
         for back in (0..i64::from(days)).rev() {
             let day = day_name(today - back);
+            // The first of January 1970, day 0, was a Thursday.
+            let weekday = (today - back + 3).rem_euclid(7) as u8;
             let mut text = read_page(&self.day_file(&day))?;
-            let stays = read_page(&self.stays_file(&day))?;
+            let kept = read_page(&self.stays_file(&day))?;
+            count_looks(&kept, usize::from(weekday), &mut there);
+            let stays: String = kept
+                .split_inclusive('\n')
+                .filter(|line| !line.starts_with(LOOKED))
+                .collect();
             if !stays.is_empty() {
                 text = format!("{}\n{stays}\n{text}", routines::STAYS_HEADING);
             }
             if !text.trim().is_empty() {
                 pages.push(routines::DayPage {
                     day,
+                    weekday,
                     text: memory_page::newest_within(&text, routines::READ_DAY_BYTES),
                 });
             }
@@ -582,6 +621,7 @@ impl Pages {
         Ok(routines::Pages {
             person: memory_page::newest_within(&person, routines::READ_PERSON_BYTES),
             days: pages,
+            there: there.into_values().collect(),
             forgets,
         })
     }
@@ -1065,6 +1105,31 @@ fn is_day_name(name: &str) -> bool {
             4 | 7 => *b == b'-',
             _ => b.is_ascii_digit(),
         })
+}
+
+/// Add a day's looks ([`Pages::looked`]) on `page` to `there`, by the minute of the day.
+fn count_looks(page: &str, weekday: usize, there: &mut BTreeMap<u16, routines::There>) {
+    let looks = page.lines().filter_map(|line| {
+        let (time, what) = line.strip_prefix(LOOKED)?.split_once(' ')?;
+        let (hour, minute) = time.split_once(':')?;
+        let hour = hour.parse::<u16>().ok().filter(|hour| *hour < 24)?;
+        Some((hour * 60 + minute.parse::<u16>().ok()?, what == SOMEONE))
+    });
+    // A time that comes twice in a day, as when the clocks go back, is one look: someone was there
+    // if they were at either.
+    let mut day = BTreeMap::new();
+    for (minute, someone) in looks {
+        *day.entry(minute).or_insert(false) |= someone;
+    }
+    for (minute, someone) in day {
+        let count = there.entry(minute).or_insert(routines::There {
+            minute,
+            someone: [0; 7],
+            looked: [0; 7],
+        });
+        count.looked[weekday] += 1;
+        count.someone[weekday] += u8::from(someone);
+    }
 }
 
 /// A page as written: nothing for a page not there; a page that is not a

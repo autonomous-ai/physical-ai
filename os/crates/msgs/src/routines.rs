@@ -17,6 +17,9 @@ pub const HEADING: &str = "## Routines";
 /// Heads a day's comings and goings in a [`Read`]'s answer, before that day's notes: a line
 /// `- HH:MM someone came` or `- HH:MM nobody there` for each, as the world said it. Never who.
 pub const STAYS_HEADING: &str = "The lamp's place that day:";
+/// How far apart the lamp looks whether someone is there, for [`There`]: on the hour and the half
+/// hour, local time.
+pub const LOOK_EVERY_MIN: u16 = 30;
 /// The most routines a person's page keeps.
 pub const MOST: usize = 8;
 /// A routine's `what` is at most this many characters.
@@ -196,7 +199,23 @@ impl Read {
 pub struct DayPage {
     /// `YYYY-MM-DD`, the lamp's local day.
     pub day: String,
+    /// The day of the week, 0 for Monday, as in [`DAY_NAMES`].
+    pub weekday: u8,
     pub text: String,
+}
+
+/// On how many of the days read someone was at the lamp's place at one time of day, and on how
+/// many the lamp looked: the two apart are the days nobody was there. A day it didn't look at that
+/// time, as when it was off, is in neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct There {
+    /// Minutes since local midnight, a whole number of [`LOOK_EVERY_MIN`].
+    pub minute: u16,
+    /// The days someone was there, by the day of the week, Monday first.
+    pub someone: [u8; 7],
+    /// The days it looked, the same way.
+    pub looked: [u8; 7],
 }
 
 /// A [`Read`]'s answer: the person's page, and each day's page, oldest first. A page not
@@ -206,6 +225,8 @@ pub struct DayPage {
 pub struct Pages {
     pub person: String,
     pub days: Vec<DayPage>,
+    /// Over the same days, each time of day the lamp looked on at least one, earliest first.
+    pub there: Vec<There>,
     /// How many forgets `pai-memory` had seen as it read, counted from its start: handed back
     /// with the write ([`Ask::forgets`]).
     pub forgets: u64,

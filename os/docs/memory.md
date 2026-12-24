@@ -166,7 +166,10 @@ They start with `--bus-root`.
 - **When someone came and left,** in `stays/YYYY-MM-DD.md` (`crate::stays`): a line
   `- HH:MM someone came` or `- HH:MM nobody there` for each `arrived` and `left` in
   `world/state`'s `happened`, a leaving as of the last sign of anyone. Never who. Only the night's
-  tidy reads them, before that day's notes, so that they go first where a day is cut; the opening never shows them. Kept as long as the
+  tidy reads them, before that day's notes, so that they go first where a day is cut; the opening never shows them.
+  On each hour and half hour a line `= HH:MM someone` or `= HH:MM nobody` keeps whether anyone was
+  there, by `world/state`'s `here`; a time the world said nothing at has no line. The tidy is told
+  these as counts over the days (contract 0.183). Kept as long as the
   days' pages, and removed by a forget of a person or of everything, since they can't be
   told apart by person. Nothing from before the last forget is kept.
 - **A person's routines** through the private ask `memory/routines` (contract

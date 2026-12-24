@@ -744,6 +744,69 @@ fn the_tidy_reads_when_someone_came_and_left() {
     }
 }
 
+/// The tidy is told on how many days someone was there at each set time and on how many nobody was,
+/// by the day of the week. A time the lamp didn't look is in neither, the day's own text never shows
+/// the looks, and a forget takes them.
+#[test]
+fn the_tidy_is_told_the_days_someone_was_there_and_the_days_nobody_was() {
+    let scratch = Scratch::new("looks");
+    let pages = scratch.pages();
+    let (minute, day) = (60_000, 86_400_000);
+    // 10:00 local, days from now: nothing from before the pages were made is kept.
+    let now = now_unix_ms();
+    let today = now - (now + 7 * 60 * minute) % day + 10 * 60 * minute + 9 * day;
+    assert_eq!(
+        pages.look_time(today) + 1,
+        pages.look_time(today + 30 * minute)
+    );
+    assert_eq!(pages.look_time(today), pages.look_time(today + 29 * minute));
+    // The same weekday twice, once with someone, and the day before today.
+    assert!(pages.looked(today - 7 * day, true).unwrap());
+    assert!(!pages.looked(today - 7 * day, true).unwrap(), "kept once");
+    assert!(pages.looked(today, false).unwrap());
+    assert!(pages.looked(today - day, true).unwrap());
+    assert!(pages.looked(today - day + 30 * minute, false).unwrap());
+    assert!(pages.stay(today - day, true).unwrap());
+    let read = pages.tidy_read("owner", 14, today).unwrap();
+    let weekday = usize::try_from((pages.local.day(today) + 3).rem_euclid(7)).unwrap();
+    let before = (weekday + 6) % 7;
+    let mut at_ten = routines::There {
+        minute: 600,
+        someone: [0; 7],
+        looked: [0; 7],
+    };
+    let mut half_past = at_ten;
+    half_past.minute = 630;
+    at_ten.looked[weekday] = 2;
+    at_ten.someone[weekday] = 1;
+    at_ten.looked[before] = 1;
+    at_ten.someone[before] = 1;
+    half_past.looked[before] = 1;
+    assert_eq!(read.there, [at_ten, half_past]);
+    assert_eq!(read.days.len(), 1, "a day only looked at has no page");
+    assert_eq!(usize::from(read.days[0].weekday), before);
+    let came = format!("{}\n- 10:00 someone came\n\n", routines::STAYS_HEADING);
+    assert_eq!(read.days[0].text.trim_end(), came.trim_end());
+    pages.forget_all().unwrap();
+    let read = pages.tidy_read("owner", 14, today).unwrap();
+    assert!(read.there.is_empty() && read.days.is_empty());
+}
+
+/// 2026-12-25 is a Friday: the days of the week begin at Monday.
+#[test]
+fn a_days_weekday_is_the_calendars() {
+    let scratch = Scratch::new("weekday");
+    let pages = scratch.pages();
+    let christmas = pai_local_time::unix_of("2026-12-25T12:00:00+07:00").unwrap() as u64 * 1_000;
+    pages.note(christmas, "snow").unwrap();
+    let read = pages.tidy_read("owner", 1, christmas).unwrap();
+    assert_eq!(read.days[0].day, "2026-12-25");
+    assert_eq!(
+        routines::DAY_NAMES[usize::from(read.days[0].weekday)],
+        "fri"
+    );
+}
+
 /// A forget of the person or of everyone between the tidy's read and its write refuses the
 /// write, and the forgotten page is not made again; with no forget the write goes (Reviewer 1
 /// on #12638).
