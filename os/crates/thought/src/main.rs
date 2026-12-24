@@ -764,22 +764,32 @@ fn run(args: Args) -> Result<(), String> {
                 stream.forget_said();
                 mood = None;
             }
+            let heard = take(&mut pages_said).into_iter().rev();
+            let heard = heard.filter_map(|said| said.parse::<MemoryPages>().ok()).next();
             // What it saw goes with any forget, one thing's too (`memory/forgot_one`, 0.108): it
             // can't tell which description or picture shows what was forgotten. The conversation
-            // goes on after one thing's.
-            if all_forgotten || one_forgotten {
+            // goes on after one thing's. A forget this program was down for shows in memory's mark
+            // (`memory/pages`' `forgot`).
+            let missed = heard
+                .as_ref()
+                .map(|pages| &pages.forgot)
+                .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
+            if all_forgotten || one_forgotten || missed.is_some() {
                 glimpses.forget();
                 describer.let_go();
                 moments.forget();
-                if let Some(Err(error)) = seen.as_mut().map(SeenDay::forget) {
+                // The mark after the wipe: with neither written it is all done again.
+                let wiped = seen.as_mut().map(|seen| {
+                    seen.forget()?;
+                    missed.map_or(Ok(()), |mark| seen.forgotten(mark))
+                });
+                if let Some(Err(error)) = wiped {
                     eprintln!("pai-thought: the day's descriptions not wiped: {error}");
                 } else if seen.is_some() {
                     eprintln!("pai-thought: memory forgot: the day's descriptions go");
                 }
             }
             // The newest count heard: one that isn't had is asked for now.
-            let heard = take(&mut pages_said).into_iter().rev();
-            let heard = heard.filter_map(|said| said.parse::<MemoryPages>().ok()).next();
             if let Some(mark) = heard.as_ref().map(pai_thought::day::pages_mark)
                 && asking.is_none()
                 && pages_had.moved(&mark)
