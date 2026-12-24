@@ -240,7 +240,8 @@ the prompt and the tool definitions (recall's day and range parameters).
   exception, with no switch (#11514): a line with no words and no words on
   the way, begun over the lamp's audible answer to a spoken line that was
   written whole, after some of it played, has the rest of that answer said
-  once, from the piece it was cut in (not-speech.md). The removed switch's
+  once, from the piece it was cut in; when the answer was the mind's, the
+  mind is asked what is said now (not-speech.md). The removed switch's
   bridge lines, counted runs and model re-ask stay removed.
 - `PAI_EYES_ASD_MFCC` (`own` in the product since #9157's switch-on):
   pai-eyes always makes Light-ASD's MFCCs itself, from `mic2/audio` on
