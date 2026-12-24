@@ -707,7 +707,7 @@ mod tests {
         eyes.publish_json(1, &Seen { face: None }).unwrap();
         eyes.publish_json(2, &face_at(0.2)).unwrap();
         let passed = Instant::now();
-        assert_eq!(input.newest_before(passed, 32), Some(face_at(0.2)));
+        assert_eq!(input.newest_before(passed, 32), Some(face_at(0.2).into()));
         assert_eq!(input.newest_before(passed, 32), None);
     }
 
@@ -728,8 +728,8 @@ mod tests {
             eyes.publish_json(at, &face_at(x)).unwrap();
         }
         let passed = Instant::now();
-        assert_eq!(input.newest_before(passed, 2), Some(face_at(0.2)));
-        assert_eq!(input.newest_before(passed, 2), Some(face_at(0.3)));
+        assert_eq!(input.newest_before(passed, 2), Some(face_at(0.2).into()));
+        assert_eq!(input.newest_before(passed, 2), Some(face_at(0.3).into()));
     }
 
     #[test]

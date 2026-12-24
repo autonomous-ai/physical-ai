@@ -1300,6 +1300,7 @@ impl Asked {
     /// added by the caller.
     pub const ASLEEP: Asked = Asked {
         seen: Some(Seen { face: None }),
+        seen_age: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -6151,6 +6152,7 @@ pub(crate) fn run_looking(
 ) -> BodyReport {
     let asked = move || Asked {
         seen: eyes(),
+        seen_age: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
