@@ -7591,7 +7591,7 @@ async fn a_line_judged_late_never_cuts_the_answer_to_a_newer_one() {
 
 /// On the bus: the settled verdict alone starts it, with the words `hearing/line` had, and a line
 /// called any other way is left to the voice.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() {
     use pai_msgs::{CallVerdict, HearingLine};
     let root = bus_root();
