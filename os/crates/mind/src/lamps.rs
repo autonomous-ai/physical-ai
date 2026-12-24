@@ -83,6 +83,11 @@ fn nth(n: u32) -> String {
 /// What one entry of `happened` says of other lamps, in words that stay true later: none for any
 /// other entry.
 pub fn told(entry: &Happened) -> Option<String> {
+    worded(entry, true)
+}
+
+/// [`told`], an invitation's code only when `coded`.
+fn worded(entry: &Happened, coded: bool) -> Option<String> {
     if let Some(said) = &entry.lamp {
         let to = match (&said.to, said.mine) {
             (Some(_), true) => "you",
@@ -109,11 +114,14 @@ pub fn told(entry: &Happened) -> Option<String> {
             (Some(why), false) => format!("; you can't: {}", why.replace('_', " ")),
             (None, false) => "; you can't".to_owned(),
         };
+        let code = match coded {
+            true => format!("; its code is {}", asked.code),
+            false => String::new(),
+        };
         return Some(format!(
-            "{} (another lamp, not a person) asked {whom} to do this together: {}; its code is {}{can}",
+            "{} (another lamp, not a person) asked {whom} to do this together: {}{code}{can}",
             asked.from,
-            acts(&asked.actions),
-            asked.code
+            acts(&asked.actions)
         ));
     }
     if let Some(sent) = &entry.sent {
@@ -237,10 +245,23 @@ pub fn note(world: Option<&Value>, now_us: u64) -> String {
     let Some(list) = world.and_then(happened) else {
         return String::new();
     };
+    // An agreement that has ended is told by its end alone: its old line, code and all, read as one
+    // that stands, and was said again for the next (a real lamp, 25 Dec). An invitation's code comes
+    // with [`now`], while it waits for an answer.
+    let ended = |plan: &LampsPlan| {
+        let mut plans = (list.entries.iter().rev()).filter_map(|entry| entry.plan.as_ref());
+        plans
+            .find(|newest| newest.code == plan.code)
+            .is_some_and(|newest| newest.state != LampsPlanState::Agreed)
+    };
     let mut lines: Vec<String> = (list.entries.iter().rev())
+        .filter(|entry| {
+            (entry.plan.as_ref())
+                .is_none_or(|plan| plan.state != LampsPlanState::Agreed || !ended(plan))
+        })
         .filter_map(|entry| {
             let ago = ago(Duration::from_micros(now_us.saturating_sub(entry.at_us)));
-            Some(format!("{ago}, {}", told(entry)?))
+            Some(format!("{ago}, {}", worded(entry, false)?))
         })
         .take(TOLD_MOST)
         .collect();

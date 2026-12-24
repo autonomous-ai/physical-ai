@@ -237,9 +237,27 @@ fn the_code_is_told_while_there_is_something_to_stop() {
     for now_us in [5_000_000, 21_000_000] {
         assert!(note(Some(&world), now_us).contains("(code ab12)"));
     }
+    // Ended: its end alone is told, and no code from any of its lines.
     for state in [LampsPlanState::Off, LampsPlanState::Over] {
-        assert!(!told(&plan(1, state)).unwrap().contains("ab12"));
+        let all = vec![
+            invited(1, true),
+            plan(2, LampsPlanState::Agreed),
+            plan(3, state),
+        ];
+        let note = note(Some(&json!({"happened": list(all)})), 25_000_000);
+        assert!(
+            !note.contains("ab12") && !note.contains(", agreed:"),
+            "{note}"
+        );
+        assert_eq!(
+            note.matches("happy wiggle together with").count(),
+            1,
+            "{note}"
+        );
     }
+    // An invitation that waits for an answer has its code once, with how long is left.
+    let open = json!({"happened": list(vec![invited(1, true)])});
+    assert_eq!(note(Some(&open), 5_000_000).matches("ab12").count(), 1);
 }
 
 /// Asked for "cool white together", the talker had no such name, and chose `settle` (a real lamp, 25 Dec).
