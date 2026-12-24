@@ -71,6 +71,7 @@ pub fn for_a_person(unit: Option<&str>, root: bool, priority: Option<&str>) -> b
             "pai-voice.service"
             | "pai-cloud.service"
             | "pai-control.service"
+            | "pai-bridge.service"
             | "pai-tasks.service"
             | "pai-setup.service",
         ) => true,
@@ -129,10 +130,11 @@ mod tests {
     /// Every scope the contract has.
     const SCOPES: [&str; 5] = ["own", "speak", "move", "light", "all"];
     /// The units that speak for a person by themselves.
-    const PERSONS: [&str; 5] = [
+    const PERSONS: [&str; 6] = [
         "pai-voice.service",
         "pai-cloud.service",
         "pai-control.service",
+        "pai-bridge.service",
         "pai-tasks.service",
         "pai-setup.service",
     ];
@@ -166,7 +168,7 @@ mod tests {
         for (unit, priority) in [
             (Some("pai-mind.service"), Some("idle")),
             (Some("pai-mind.service"), None),
-            (Some("pai-mood.service"), Some("person")),
+            (Some("pai-learn.service"), Some("person")),
             (None, Some("person")),
         ] {
             assert!(!for_a_person(unit, false, priority), "{unit:?}");
@@ -192,7 +194,7 @@ mod tests {
 
     #[test]
     fn any_other_ask_is_the_lamps_own_held_by_its_output() {
-        let other = Some("pai-mood.service");
+        let other = Some("pai-learn.service");
         for (scope, light, sound) in [
             ("own", true, true),
             ("all", true, true),

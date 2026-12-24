@@ -85,6 +85,8 @@ pub mod doctor;
 pub use body_sound::*;
 mod lamp_did;
 pub use lamp_did::*;
+mod acting;
+pub use acting::Acting;
 // Brain v3's contract (`docs/brain-v3-contract.md`): its topics, the
 // world view's additions and its asks. Nothing publishes them yet.
 mod brain_v3;
@@ -97,6 +99,8 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
+mod brain_act;
+pub use brain_act::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -109,7 +113,7 @@ pub use brain_thought::*;
 /// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
 /// person's microphone, for the ring alone), and the stream's steps
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
-/// words), and every line heard (`hearing/line`, contract 0.42: what each
+/// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
@@ -125,10 +129,10 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     FacesGaze::TOPIC,
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
+    ActRequest::TOPIC,
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
-    ThoughtMood::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -219,6 +223,8 @@ mod onboarding;
 pub use onboarding::*;
 mod online;
 pub use online::*;
+mod phrase;
+pub use phrase::*;
 mod arrival;
 pub use arrival::*;
 mod attachments;
@@ -291,13 +297,20 @@ pub use speaker_state::*;
 mod world;
 pub use world::*;
 
+/// `camera/glimpse`: the camera's newest picture, small, for the stream,
+/// the eyes' private service with `pai-thought` its one caller.
+pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
+pub mod memory_note;
 /// `memory/page`: the lamp's plain pages, memory's private service for the
 /// stream's opening (the Dec 22 build's piece 13).
 pub mod memory_page;
 /// `memory/person`: a person's name, memory's private service (#10709's A42).
 pub mod memory_person;
+/// A person's routines in their page's one form (the Dec 22 build, "Routines").
+pub mod routines;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;
@@ -2065,8 +2078,8 @@ impl NameHeard {
 }
 
 /// "Stop", "wait" or "hold on" was heard in what the microphone hears
-/// (`stop/heard`, #828): by `pai-name`'s fourth model, `stop.onnx`, on the
-/// numbers it already makes for the name. A sign, never proof: talk sets
+/// (`stop/heard`, #828): by `pai-stop`, the stop model (`stop.onnx`) as its
+/// own sense (contract 0.50). A sign, never proof: talk sets
 /// it off now and then, and a word under a louder voice is missed. Said at
 /// the step the score first reaches the listener's bar, since a stop is
 /// wanted at once.
@@ -2077,12 +2090,27 @@ pub struct StopHeard {
     /// How long before this was sent the score reached the bar, in
     /// milliseconds.
     pub ago_ms: u32,
+    /// Which was said, when the listener can tell. Left out when it can't:
+    /// the lamp then goes still, and the words settle it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<StopWord>,
+}
+
+/// What a stop word asks: "stop" ends it, "wait" and "hold on" pause it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopWord {
+    Stop,
+    Pause,
 }
 
 impl StopHeard {
     pub const TYPE: &str = "pai_msgs/StopHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "stop/heard";
+    /// Who may write it: a reader that acts on a stop takes it from
+    /// `pai-stop` alone, as the lamp's user `pai`.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-stop.service", "pai")];
 
     /// Each hearing is over when it has been sent. None is promised.
     pub fn declaration() -> Declaration {
@@ -2118,8 +2146,8 @@ impl Pause {
     }
 }
 
-/// The stand a person asked for by voice (`body/stand_asked`, #4135): a
-/// share of the lamp's own factory stand in percent, 1 to 100 (the stand as
+/// The stand last asked for (`body/stand_asked`, #4135), by voice or an app:
+/// a share of the lamp's own factory stand in percent, 1 to 100 (the stand as
 /// made), as pai-body's `--stand-share`. Never 0: a lamp that folds is
 /// resting, not standing low. Kept until the next one, or until the bus is made
 /// again at power-up, as [`Pause`]; pai-body takes it in place of its
@@ -3335,10 +3363,10 @@ mod tests {
                 super::FacesGaze::TOPIC,
                 super::VoiceLevel::TOPIC,
                 super::ThoughtStep::TOPIC,
+                super::ActRequest::TOPIC,
                 super::HearingLine::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
-                super::ThoughtMood::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3346,6 +3374,7 @@ mod tests {
         assert_eq!(super::WorldDoing::TOPIC, "world/doing");
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
+        assert_eq!(super::ActRequest::TOPIC, "act/request");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
@@ -4491,9 +4520,15 @@ mod tests {
         let heard = StopHeard {
             score: 0.93,
             ago_ms: 0,
+            word: None,
         };
         let text = "{\"score\":0.93,\"ago_ms\":0}";
         round_trip(&heard, text);
+        let paused = StopHeard {
+            word: Some(StopWord::Pause),
+            ..heard
+        };
+        round_trip(&paused, "{\"score\":0.93,\"ago_ms\":0,\"word\":\"pause\"}");
         needs::<StopHeard>(text, "ago_ms");
         assert_eq!(heard.check(), Ok(()));
         assert!(

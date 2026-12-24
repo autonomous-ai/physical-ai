@@ -19,7 +19,7 @@ qualification work.
 | Fresh retained input admitted to the current turn | The listening face: cool, at once, brighter with the person's voice. |
 | The same while the internet cannot be reached (the link down 5 s or more, #830; always on since 11 Dec) | The offline breath: one slow, dim breath in warm amber, about 2.5 s a breath, never more than a third of the listening face's least, no red, no flashing, the same all round. Only listening changes; idle, thinking and speaking are as always, so an empty room sees nothing different. |
 | Local input ended; the turn is unfinished without active playback | The thinking face: an amber point circling the ring once every 1.15 s with a fading tail. No spoken waiting filler. |
-| Matched speaker acceptance followed by `playback_started` | The speaking face: warm, as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
+| Matched speaker acceptance followed by `playback_started` | The speaking face: warm, or the colour of what the lamp feels (below), as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
 | A duplex yield in force (`--turn-taking duplex`: the lamp has stopped handing reply audio to the speaker for someone speaking over it) | The listening face, as bright as that person's voice is loud, on frames that are still speaking frames in phase, owner and permit (`RingFrame.attending`). It ends with the yield: the speaking face again if the reply resumes, the ordinary listening phase if the interruption is taken. |
 | Playback's actual final sample retired | End the speaking phase; completion clears the owner and cue, and in `serve` the resting face eases back in. |
 | New admitted question, privacy closure, expired authority or stop | Retire the old cue under its original identity. A successor can obtain its own cue. |
@@ -243,46 +243,42 @@ iMac's camera on 16 Oct.
 
 The ring's resting breath and the head's (Expression's idle layer,
 [alive.md](alive.md)) are one breath: on the boot clock over 5.2 s, as
-always, and where Mood runs ([mood.md](mood.md)), at the
-phase Mood keeps in `mood/state`'s `breath`. There is no switch of the
-ring's own: without Mood, or with no fresh state, every frame is what it
-was. The ring worker reads `mood/state` four times a second
-(`crates/ring-loop/src/ring_mood.rs`), Expression's service its own copy as
-often, and both take the phase through the one function
-(`pai_msgs::MoodState::breath_in`): from `mood` only, checked, no older
+always, and with a fresh `mood/state` ([mood.md](mood.md)) at the phase
+`pai-thought` keeps in its `breath`. The ring worker reads it four times a
+second (`crates/ring-loop/src/ring_mood.rs`), Expression's service as often,
+and both take the phase through the one function
+(`pai_msgs::MoodState::breath_in`): from `pai-thought` only, checked, no older
 than its 2.5 s, moved on from its stamp to now at its pace. So the head and
-the ring breathe together at any pace, as [creature.md](creature.md) has it
-("mood shows only as pace and warmth"). Listening, thinking, speaking and
+the ring breathe together at any pace. Listening, thinking, speaking and
 muted keep their own faces.
 
-| Mood says | Pace | One breath | Blinks (with the eye) |
+| The mood | Pace | One breath | Blinks (with the eye) |
 |---|---:|---:|---:|
-| Calm (energy 0.30), awake 0.40 or more: the day and the evening | 1 | 5.2 s | every 7 to 16 s |
-| Energy up to 0.70 (a bang's) | up to 1.25 | down to 4.2 s | every 5.6 to 12.8 s |
-| Awake under 0.40, dozing | down to 0.7 at 0 | up to 7.4 s | up to every 10 to 23 s |
+| No feeling, or low | 1 | 5.2 s | every 7 to 16 s |
+| Glad (energy 0.40) | 1.06 | 4.9 s | a little sooner |
+| Lively (energy 0.70) | 1.25 | 4.2 s | sooner |
 | Asleep | 0.7 | 7.4 s | every 10 to 23 s |
 
-Energy and dozing add; the pace stays from 0.7 to 1.25 (`pai_msgs::mood_pace`).
-Mood begins the breath where the plain one is and moves it on at the pace
-whenever its time does, so a change of pace changes the tempo from where the
-breath is: it never jumps. When Mood starts or stops, both the ring and the
-head go from one clock to the other at once (the head eases, as it always
-has at the hour's turn). A blink itself stays 150 ms. Expression's sleeping
-breath (9 s) is its own and keeps the boot clock, as before. These are
-authored starting values, small on purpose (CLAUDE.md rule 8), not fitted to
-a lamp.
+**The feeling colours its words** (the PM's 23:49 on #12464, 23 Dec: joy
+couldn't be seen while it answered). The speaking face takes the colour of
+`mood/state`'s `felt` (`ring_face::speaking`), eased in over about a second even in the middle
+of an answer: gold when happy, yellow when excited, blue when sad. It follows
+the voice as before. Joy keeps more light between the words, sorrow less, and
+the loudest word reaches the colour's full glow with any feeling.
 
-Tests: Mood's breath begins at the plain phase, goes on at the pace, keeps
-its place at a bang, and a reader moving the last state on lands where Mood
-does (`crates/mood/tests/it/engine.rs`); with no breath the face is as before,
-frame for frame; the ring breathes at the phase given, 11 to 12 breaths a
-minute at the plain pace, 14 to 15 at the quickest and 8 to 9 at the
-slowest; blinks follow the pace; the ring's reader takes the breath from
-Mood's fresh, valid state on a real bus and nothing else; Expression's head
-holds the phase it is given and goes back to the plain breath without a
-leap (`alive_engine.rs`); and the ring's and the head's breath are the same
-at every phase and with none (`crates/voice-eval/tests/it/one_breath.rs`). Not
-yet seen on a lamp.
+**How deep it goes is the feeling's too** (the PM's 13:35 on #12464: excited
+looked as calm does). The ring reads `mood/state`'s `felt` (`Face::feels`):
+at rest an excited or playful light breathes 1.6 times as deep and a sad, sleepy, scared, shy or surprised one 0.4 times,
+eased in as the head comes into the feeling. A deep breath goes further down
+and a small one less far up, so neither is brighter than the person's light.
+At level 1 there is no room under it: there excited shows in the ring by its
+pace alone. Sad keeps the plain pace, since the pace leaves the lamp and
+`felt` doesn't. A light that is off keeps its ember, with no breath.
+
+The breath begins where the plain one is and moves on at the pace, so a
+change of pace never makes it jump. With no fresh state, both go back to the
+plain breath. Tests: `rest.rs` in `pai-thought`, `ring_mood.rs`,
+`alive_engine.rs` and `one_breath.rs` in `pai-voice-eval`.
 
 Which way the ring counts was measured on lamp-4ace on 2026-10-14 at 19:54:
 with the voice stopped, `crates/ring/examples/pixel_map.rs` lit pixel 0 red,
@@ -1062,14 +1058,15 @@ from playback and does not know whether ambient speech addresses Lamp.
 ALSA acceptance/retirement are software/driver boundaries, not optical or
 acoustic measurements. Stillness, silence and an unlit ring are valid behavior.
 
-### A computer's mark: seeing or hearing through the lamp
+### No computer's mark
 
-While a paired computer streams the lamp's camera or its microphone, and for a moment at each snapshot, the ring shows **one small steady dot**: the top pixel (`ring_mark::MARK_PIXEL`), red like a camera's recording light. It's bright on a lit ring (`MARK_BRIGHT`, 120/0/0, under the ring's ceiling as everything is) and dim on a dark one (`MARK_DIM`, 24/0/0): on lamp-75c9 (30 Oct) a dim white dot was lost in the person's bright white light. One pixel and steady, so it never reads as the mute's dark-red breath around the whole ring. It's drawn over every frame the ring draws, a turn's face, a resting frame and a skill's light alike, so a person can always tell. It never breathes or moves, so it never reads as the lamp's own mood.
-- **Who asks for it:** `pai-control` asks on `light/mark` (`pai_msgs::RingMark`). A stream renews it every second, 2 s ahead (`camera::MARK_EVERY`, `MARK_HOLDS`), from before its first picture or block of sound leaves. A snapshot asks for a blink, the dot for 600 ms (`ring_mark::BLINK_US`).
-- **When it goes:** once every claim has lapsed, so an asker that stops can't leave it lit. A claim more than 3 s ahead, or on another boot's clock, is none.
-- **Always on:** the ring takes it whenever it has the bus, behind no switch. pai-control gives no camera and no microphone at all where it can't ask for the mark.
-- **It says it drew it:** after each frame shown with the mark, the ring tells `light/mark_drawn` (`pai_msgs::RingMarkDrawn`) for each asker, at most every 250 ms each (`RingMarkDrawn::EVERY_US`). The asker is the computer (`control:<client>`), not its stream: one word covers the camera and the microphone of that computer, as they share one dot. The kit's bridge and `pai-seen` read that word; pai-control does not wait for it: its camera, microphone and speaker are gated by the privacy slide and the mute (control.md, "The camera").
-- **Where it isn't drawn:** never over the shutdown's warning, which the ring then shows alone, and not while the ring's own authority has lapsed, its ceiling is 0 or its marks never started. In each case the ring says nothing on `light/mark_drawn`; a paired computer's camera and microphone go on, gated by the slide and the mute. On a dark ring it is drawn, dim. Privacy ends every stream at once anyway (control.md, "The camera").
+The ring draws **no camera mark**. It used to draw one red dot at the top
+while a paired computer used the lamp's camera or microphone, and tell each
+asker on `light/mark_drawn` that it had drawn it (#4521). The product owner
+asked for it to go (23 Dec, PM on #12464 c7975150391), and the ring stopped
+drawing it after its askers stopped asking. The camera and the microphone
+are kept private by the gate: the slide, the mute and the voice's privacy.
+Pixel 0 shows what any light gives it, a computer's own pixels included.
 
 ## Explicit qualification option
 

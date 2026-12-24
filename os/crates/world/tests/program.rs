@@ -368,6 +368,7 @@ fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
                 state,
                 since_us: since,
                 request: Some(4),
+                words: None,
             };
             voice.publish_json(pai_bus::monotonic_us(), &turn).unwrap();
             while let Some(message) = news.recv(Duration::from_millis(60)).unwrap() {

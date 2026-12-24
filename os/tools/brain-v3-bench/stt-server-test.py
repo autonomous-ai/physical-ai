@@ -8,6 +8,7 @@ import asyncio
 import concurrent.futures
 import io
 import json
+import multiprocessing
 import random
 import socket
 import sys
@@ -166,6 +167,25 @@ class BatcherTest(unittest.TestCase):
         # A clip past the most on its own still goes, alone.
         self.assertTrue(all(p <= 2 * RATE * 2 or p == 3 * RATE * 2 for p in passes), passes)
 
+    def test_an_asker_that_went_away_does_not_stop_the_others(self):
+        go = threading.Event()
+
+        def many(clips):
+            go.wait(5)
+            return ["ok" for _ in clips]
+
+        batcher = stt_server.Batcher(many, most=1, gather_s=0.0)
+        first, gone = batcher.submit(b"aa"), batcher.submit(b"bb")
+        self.assertTrue(gone.cancel())
+        go.set()
+        self.assertEqual(first.result(5), "ok")
+        self.assertEqual(batcher(b"cc"), "ok")
+
+    def test_too_few_answers_is_every_askers_error_not_a_wait(self):
+        batcher = stt_server.Batcher(lambda clips: [], gather_s=0.0)
+        with self.assertRaises(RuntimeError):
+            batcher.submit(b"aa").result(5)
+
     def test_a_failed_pass_is_each_askers_error_and_the_next_one_runs(self):
         def many(clips):
             if clips[0] == b"bad!":
@@ -176,6 +196,34 @@ class BatcherTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             batcher(b"bad!")
         self.assertEqual(batcher(b"good"), "ok")
+
+
+class ProcessTest(unittest.TestCase):
+    def test_unmasking_as_one_number_is_the_byte_by_byte_xor(self):
+        rng = random.Random(7)
+        for n in (0, 1, 3, 4, 5, 639, 640, 3200):
+            data, mask = bytes(rng.randrange(256) for _ in range(n)), bytes(rng.randrange(256) for _ in range(4))
+            self.assertEqual(stt_server.unmask(data, mask), bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def test_forked_workers_count_into_the_same_numbers(self):
+        metrics = stt_server.Metrics(workers=2)
+        ctx = multiprocessing.get_context("fork")
+
+        def count(worker):
+            metrics.add("stt_uploads_total")
+            metrics.waiting(worker, worker + 1)
+            metrics.observe("stt_batch_size", 3)
+
+        procs = [ctx.Process(target=count, args=(i,)) for i in range(2)]
+        for p in procs:
+            p.start()
+        for p in procs:
+            p.join(10)
+        said = metrics.text().splitlines()
+        self.assertIn("stt_uploads_total 2", said)
+        self.assertIn("stt_clips_waiting 3", said)
+        self.assertIn('stt_batch_size_bucket{le="4"} 2', said)
+        self.assertIn("stt_batch_size_sum 6", said)
 
 
 class SocketTest(unittest.TestCase):

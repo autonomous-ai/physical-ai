@@ -207,8 +207,10 @@ công tắc `PAI_EYES_FAST_STREAM` cũng đã bị bỏ.
   khung hình cho biết `width`, `height` thật và `age_ms` (từ lúc chụp đến
   lúc gửi).
 - Camera mở khi được hỏi (`--camera-opens-on-demand`, đèn bàn ảo của
-  pai-sim): khi chưa có khung nào, pai-control vẫn xin dấu trên vòng đèn để
-  camera mở, ở cả hai kiểu luồng; snapshot chờ tối đa 3 s cho khung đầu tiên.
+  pai-sim): khi chưa có khung nào, pai-control vẫn báo là cần camera (ghi
+  tệp mà `PAI_CONTROL_CAMERA_WANTED_FILE` chỉ tới, do pai-sim đặt) để camera mở, ở
+  cả hai kiểu luồng; snapshot chờ tối đa 3 s cho khung đầu tiên. pai-control
+  không còn xin dấu trên vòng đèn (bỏ chấm đỏ, #12464).
 - **Cái giá về riêng tư.** Để đọc tệp này, unit `pai-control.service` của
   sản phẩm không ẩn thư mục `/run/pai-eyes-image` như unit của mọi phần
   khác trừ mắt, pai-seen và voice (PM đã đồng ý: Queue c7688637392, quyết định 1).
@@ -239,8 +241,8 @@ công tắc `PAI_EYES_FAST_STREAM` cũng đã bị bỏ.
 
 Giới hạn an toàn của thân đèn, rồi người (tay trên đầu, công tắc riêng tư,
 "stop", tạm dừng), rồi cuộc trò chuyện, rồi ứng dụng của chủ, rồi máy khách,
-rồi đời sống riêng của đèn. Cuộc trò chuyện tạm dừng lease của máy khách; một
-bàn tay hay "stop" chấm dứt nó.
+rồi đời sống riêng của đèn. Máy khách vẫn giữ mọi lease trong lúc có người trò chuyện
+(SDK đứng trên lời nói). Một bàn tay hay "stop" chấm dứt nó.
 
 ## Giới hạn
 

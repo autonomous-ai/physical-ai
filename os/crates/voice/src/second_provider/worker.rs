@@ -1880,7 +1880,13 @@ pub(crate) const MEMORY_CALLS_TOLD_NOTE: &str = " When someone asks you to remem
 /// "what did we talk about earlier?" never recalled). Only for their own
 /// life, so a joke, a fact or the time asks nothing first; and what recall
 /// finds answers the question, never more (rule 8).
-pub(crate) const RECALL_BEFORE_NOT_KNOWING: &str = " Before you say you don't know or don't remember something about their own life (their plans, the people in it, their work, or what you talked about earlier), call recall first, and say you don't remember only if it finds nothing. Use what it finds only to answer what they asked.";
+///
+/// And before telling how something from earlier turned out (#10672: in
+/// the OpenClaw agent-task ROW on Jade, 24 Dec, 7 of 11 misses told a past
+/// task's outcome with no call, guessed, while memory held the right one;
+/// #10672 comment 8005727667; memory-builder kit-agenttasks-pai/out-at2-261224-002304-361f): the rule asked for recall only
+/// before a don't-know, so a guess passed it. Not measured on a lamp yet.
+pub(crate) const RECALL_BEFORE_NOT_KNOWING: &str = " Before you say you don't know or don't remember something about their own life (their plans, the people in it, their work, or what you talked about earlier), call recall first, and say you don't remember only if it finds nothing. Before you tell how something from an earlier conversation turned out, such as work handed over, call recall too, unless a line you were given states it: never guess it. Use what it finds only to answer what they asked.";
 
 /// Whether a light, volume or timer turn is answered at once with the
 /// acting part's own words (#2135): with no owner's language chosen. Those words are English
@@ -3894,7 +3900,7 @@ pub fn serve(
                 scoped_tool_runner(scoped_settings, search.clone(), early.clone()),
                 weather,
             ),
-            app_start,
+            app_start.clone(),
         ),
         app_help.clone(),
     );
@@ -4624,6 +4630,10 @@ pub fn serve(
                 .unwrap_or_default()
         }));
     }
+    // A running app's trigger, said word for word, starts it in code.
+    if let Some(start) = app_start {
+        engine = engine.starting_apps_by_words(start);
+    }
     if let Some(settings) = skills_named {
         let named = Arc::new(crate::skill_named::Heard::new(settings));
         let made = named.clone();
@@ -5153,7 +5163,10 @@ pub fn serve(
             engine = engine.taking_simple_calls();
             if let Some(root) = files.bus_root.as_deref() {
                 match (crate::call_in::start(root), heeding.lock()) {
-                    (Ok(calls), Ok(mut heeding)) => heeding.following_pai_call(calls),
+                    (Ok(calls), Ok(mut heeding)) => {
+                        heeding.following_pai_call(calls);
+                        heeding.hearing_near();
+                    }
                     (Err(error), _) => {
                         eprintln!("pai-voice second: pai-call's verdicts can't be read: {error}");
                     }
@@ -6253,11 +6266,17 @@ async fn run_call(
         }
     };
     if made {
-        return made_running(request, running, move || {
-            if queue_slot {
-                crate::make_queue::said(request);
-            }
-        })
+        return made_running(
+            request,
+            running,
+            say_cut_made_line,
+            crate::make_skill_local::cut_only_by_wordless_lines,
+            move || {
+                if queue_slot {
+                    crate::make_queue::said(request);
+                }
+            },
+        )
         .await;
     }
     tokio::task::spawn_blocking(running)
@@ -6268,7 +6287,23 @@ async fn run_call(
 /// A voice make's line said through the say service, at the product's
 /// socket: a worker is given no `PAI_SAY_SOCKET`.
 fn say_made_line(line: String) {
-    crate::app_make::say_line_at(Path::new(crate::say::DEFAULT_SOCKET), &line);
+    crate::app_make::say_line_at(
+        Path::new(crate::say::DEFAULT_SOCKET),
+        &line,
+        crate::say::NORMAL_PRIORITY,
+    );
+}
+
+/// [`say_made_line`] for a make whose own turn was cut only by lines with
+/// no words ([`made_running`]): asked urgent
+/// ([`crate::app_make::LINE_PRIORITY`]), so it does not wait out the talk
+/// it was asked in.
+fn say_cut_made_line(line: String) {
+    crate::app_make::say_line_at(
+        Path::new(crate::say::DEFAULT_SOCKET),
+        &line,
+        crate::app_make::LINE_PRIORITY,
+    );
 }
 
 /// A waiting make's work: `call` of `request` answered as a heard make with
@@ -6306,8 +6341,10 @@ fn say_service_answers() -> bool {
 
 /// A make that waited its turn (`PAI_MAKE_QUEUE`, #7679), run now by the
 /// queue's thread on a thread of its own: no turn waits on it, so it says
-/// no waiting line, and its line goes through the say service as a cut
-/// make's does, its say-back's yes forced as usual. It is held to the line
+/// no waiting line, and its line goes through the say service, as a make
+/// whose turn was cut only by lines with no words says its line
+/// ([`made_running`], 23 Dec, #10680, Lead), its say-back's yes forced as
+/// usual. It is held to the line
 /// heard at its ask (`make_queue::Entry::run`). The queue is told once that
 /// line is said.
 pub(crate) fn run_queued(entry: crate::make_queue::Entry) {
@@ -6405,11 +6442,20 @@ impl<F: FnOnce()> Drop for OnEnd<F> {
     }
 }
 
-/// A voice make can finish after its turn is cut. Only the waiting turn
-/// can receive the answer. Release the queue slot on either path or panic.
+/// A voice make can finish after its turn is cut. The waiting turn
+/// receives the answer. Its turn cut by a line with words, it says nothing,
+/// as 584f22a3a6 made it: the person went on. Cut only by lines with no
+/// words (`wordless_cut`, [`crate::make_skill_local::cut_only_by_wordless_lines`]),
+/// room noise and not a person cutting in, its kept line is given whole to
+/// `say`, its say-back's yes forced as a queued make's is (23 Dec, #10680,
+/// Lead: on Finn, request 1's 108 s make was cut by request 2's 0 words, and
+/// the skill was made and put on with nothing said). Release the queue slot
+/// on every path or panic, after the line is said.
 fn made_running(
     request: u64,
     work: impl FnOnce() -> crate::tools::ToolAnswer + Send + 'static,
+    say: impl FnOnce(String) + Send + 'static,
+    wordless_cut: impl FnOnce(u64) -> bool + Send + 'static,
     ended: impl FnOnce() + Send + 'static,
 ) -> impl std::future::Future<Output = crate::tools::ToolAnswer> {
     let pending = crate::make_skill_local::Pending::begin();
@@ -6420,10 +6466,25 @@ fn made_running(
     let watched = std::sync::Arc::downgrade(&turn);
     let ended = OnEnd(Some(ended));
     tokio::task::spawn_blocking(move || {
-        let (answer, _) = make_on_this_thread(request, work, watched);
+        let (answer, made) = make_on_this_thread(request, work, watched);
         if given.send(answer).is_err() {
-            // No read-back was delivered. Never force the next line to answer it.
-            crate::skill_write_yes::drop_unheard_make(request);
+            match made.filter(|_| wordless_cut(request)) {
+                Some((line, _)) => {
+                    eprintln!(
+                        "pai-voice second: request {request}: its turn was cut only by lines with no words while make_skill ran: its line is said through the say service (#10680)"
+                    );
+                    let line = crate::skill_write_yes::said_by_the_say_service(request, &line)
+                        .unwrap_or(line);
+                    say(line);
+                }
+                None => {
+                    eprintln!(
+                        "pai-voice second: request {request}: its turn was cut while make_skill ran, by a line with words or nothing made to say: nothing is said"
+                    );
+                    // No read-back was delivered. Never force the next line to answer it.
+                    crate::skill_write_yes::drop_unheard_make(request);
+                }
+            }
         }
         drop(pending);
         drop(ended);
@@ -9107,8 +9168,8 @@ impl Heeding {
         self.keep_spoken(request, &speakers, (room, true), false, likeness);
     }
 
-    /// `PAI_NAME_WORDS_SHADOW=on`: pai-name's near hearings (`name/near`) are read
-    /// for a line's first word ([`Self::near_name_within`]). Whether they can be.
+    /// pai-name's near hearings (`name/near`) are read for a line's first word
+    /// ([`Self::near_name_within`]). Whether they can be.
     pub(crate) fn hearing_near(&mut self) -> bool {
         if self.near.is_some() {
             return true;
@@ -9127,7 +9188,7 @@ impl Heeding {
             }
             Err(why) => {
                 eprintln!(
-                    "pai-voice second: pai-name's near hearings cannot be taken from the bus: {why} (PAI_NAME_WORDS_SHADOW)"
+                    "pai-voice second: pai-name's near hearings cannot be taken from the bus: {why}"
                 );
                 false
             }
@@ -11147,9 +11208,9 @@ impl Heeding {
                 .as_ref()
                 .and_then(|(bus, _)| crate::bus_out::faces_in_view(bus))
                 .is_some_and(|faces| faces <= 1);
-        // `PAI_NAME_WORDS_SHADOW`: pai-name's best near hearing at the
-        // line's start, read before the rule; only with the switch.
-        let shadow_near = if self.name_words_shadow && self.simple_call {
+        // pai-name's best near hearing at the line's start, read before the
+        // rule.
+        let near = if self.simple_call {
             let near = self.near_name_within(seen.began_us, crate::attention::HEY_AT_THE_START_US);
             #[cfg(test)]
             let near = near.or(self.name_words_near.take());
@@ -11157,6 +11218,7 @@ impl Heeding {
         } else {
             None
         };
+        let shadow_near = near.filter(|_| self.name_words_shadow);
         // The same caller: the line's likeness to its caller, read before
         // the rule holds the attention.
         let caller = if self.same_caller.is_some() {
@@ -11324,6 +11386,12 @@ impl Heeding {
                         attention.name_turned_down_by_the_words_rule();
                     }
                 }
+            } else if let Some(score) = near.filter(|&score| score >= crate::call_in::NEAR_SCORE)
+                && crate::call_in::nearly_opens(&seen.heard)
+            {
+                // Nearly heard and nearly written: `pai-call` takes it as a call by
+                // its name too, once it is told the words.
+                attention.named_by_the_words_rule(score);
             }
             let own = Self::simple_verdict(
                 attention,
@@ -13805,9 +13873,13 @@ fn save(file: Option<&Path>) {
 /// opens its own as its sound begins, by the lamp's own voice-activity
 /// detection, and closes it at its end, so a quiet room holds nothing open
 /// (the PM's 13:16 on #12464). The line's sound waits while it opens, and
-/// none is lost. Nova through the relay, and Deepgram's own address, keep
-/// one, as before.
+/// none is lost. Nor under the speech split, where a line's model is chosen as
+/// it begins. Nova through the relay, and Deepgram's own address, keep one, as
+/// before.
 fn keeps_a_listener(config: &crate::second_config::SecondConfig) -> bool {
+    if config.stt_model == crate::second_config::SttModel::Split {
+        return false;
+    }
     let parakeet = config.stt_model == crate::second_config::SttModel::Parakeet
         && matches!(config.stt, crate::second_config::Stt::Autonomous { .. });
     if parakeet {
@@ -19602,6 +19674,7 @@ mod tests {
             look_of: None,
             news: true,
             moment: false,
+            typed: false,
         };
         written_here(&mut command);
         let ProviderInput::Written { text, .. } = &command else {
@@ -19645,6 +19718,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -19817,6 +19891,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         };
         let said = [
             (
@@ -20771,6 +20846,7 @@ mod tests {
             quoted: true,
             news: false,
             look_of: None,
+            typed: false,
         };
         {
             let mut thread = crate::thread::Thread::new();
@@ -20841,6 +20917,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
@@ -20918,6 +20995,7 @@ mod tests {
             quoted,
             news: false,
             look_of: None,
+            typed: false,
         };
         let said = [
             (
@@ -25502,6 +25580,14 @@ mod tests {
                 "reading_the_policy",
                 "reads the policy's verdicts from the bus",
             ),
+            (
+                "following_pai_call",
+                "reads pai-call's verdicts from the bus",
+            ),
+            (
+                "hearing_near",
+                "reads pai-name's near hearings from the bus",
+            ),
             ("words_back", "told of each line"),
             ("line_heard", "told of each line"),
             ("line_voiced", "told of each line"),
@@ -28935,6 +29021,9 @@ mod tests {
             "what you talked about earlier",
             "only if it finds nothing",
             "only to answer what they asked",
+            // #10672: an outcome from earlier is recalled, never guessed.
+            "how something from an earlier conversation turned out",
+            "never guess it",
         ] {
             assert!(super::RECALL_BEFORE_NOT_KNOWING.contains(words), "{words}");
         }

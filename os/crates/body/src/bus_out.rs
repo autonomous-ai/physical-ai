@@ -1275,6 +1275,7 @@ mod tests {
             gesture_source: None,
             gesture_finished: false,
             gesture_short: false,
+            gesture_held: false,
             answered_name: false,
             gesture_fates: Default::default(),
             handed_over: None,

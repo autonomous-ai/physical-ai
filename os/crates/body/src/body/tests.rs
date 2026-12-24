@@ -64,6 +64,8 @@ struct Lamp {
     /// goal is under it, 20 once the goal is where it rests. Servo,
     /// position, load.
     floor: Option<(usize, f32, u16)>,
+    /// From this time `floor` is gone, as a hand taken away.
+    floor_until: Option<Duration>,
     /// One servo stops this many counts short of any goal, as a real one
     /// does against its own friction.
     short: Option<(usize, f32)>,
@@ -216,6 +218,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             register_times: Vec::new(),
             wall: None,
             floor: None,
+            floor_until: None,
             short: None,
             heavy: None,
             climb: None,
@@ -419,6 +422,7 @@ impl Lamp {
             if let Some((rests, at, load)) = self.floor
                 && rests == index
                 && servo.position <= at
+                && self.floor_until.is_none_or(|until| now < until)
             {
                 servo.position = at;
                 servo.load = if f32::from(servo.goal) < at - 4.0 {
@@ -2107,6 +2111,7 @@ fn a_held_look_is_said_as_applied_after_the_joints_own_bounds() {
     let run = |aim: [f32; 2], held: bool| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(5));
         let time = clock.time.clone();
+        let seen = clock.time.clone();
         let mut aimed = Vec::new();
         run_alive(
             &mut lamp,
@@ -2122,7 +2127,13 @@ fn a_held_look_is_said_as_applied_after_the_joints_own_bounds() {
                 aim_from_home: false,
                 ..Asked::default()
             },
-            |glimpse| aimed.push((glimpse.look_aimed, glimpse.goals)),
+            // While the head turns to it and rests there (from 2.4 s).
+            // Leaving (5 s), no look counts.
+            |glimpse| {
+                if seen.get() < Duration::from_secs(5) {
+                    aimed.push((glimpse.look_aimed, glimpse.goals));
+                }
+            },
         );
         aimed
     };
@@ -2618,6 +2629,61 @@ fn a_standing_elbow_pushed_120_down_by_a_hand_is_not_eased() {
     });
     assert_eq!(at[1], 2_480);
     assert_eq!(goals, [2_650, 2_600]);
+}
+
+/// The PM's 18:08 on #12464: a lamp pushed down by a hand should stand back
+/// up once the hand lets go, as a person straightens up. With the product's
+/// own limits (`--give-way return` and `--limp on`, `pai-body`'s defaults), a
+/// standing elbow held 120 down by a hand for half a minute goes back to its
+/// stand within 5 s of being let go, and stays: the stand goal is kept under
+/// the hand. Nothing new moves, so there is nothing for an SDK holder to
+/// stand aside from (the Lead's two cases, 18:14).
+#[test]
+fn a_standing_elbow_pushed_down_by_a_hand_stands_back_up_once_let_go() {
+    let ends = Duration::from_secs(90);
+    let (mut lamp, mut clock) = folded(ends);
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.strains = vec![(Duration::ZERO, Duration::from_secs(40), 2, 190)];
+    lamp.hand = Some((Duration::from_secs(8), Duration::from_secs(40), 2, 2_480.0));
+    let time = clock.time.clone();
+    let news = || Some((Mood::Listening, 100));
+    let (mut held, mut last) = (None, None);
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            limp: true,
+            ..Limits::FOLDED
+        },
+        Some(HOME),
+        Some(standing(100, 600)),
+        news,
+        |glimpse| {
+            let now = time.get();
+            if now > Duration::from_secs(35) && now < Duration::from_secs(40) {
+                held = Some((glimpse.stand, glimpse.arm_positions));
+            }
+            // Back up within 5 s of the hand's let-go, and so until the run
+            // ends (it folds down as it leaves, after `ends`).
+            if now > Duration::from_secs(45) && now < ends {
+                last = Some((glimpse.stand, glimpse.arm_goals, glimpse.arm_positions));
+                assert_eq!(
+                    (glimpse.stand, glimpse.arm_goals),
+                    (1.0, [2_650, 2_600]),
+                    "at {now:?}"
+                );
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let (_, held_at) = held.expect("under the hand");
+    assert!(held_at[1] <= 2_500, "the hand had it down: {held_at:?}");
+    let (stand, goals, at) = last.unwrap();
+    assert_eq!(stand, 1.0, "standing at the end: {report:?}");
+    assert_eq!(goals, [2_650, 2_600], "the stand goal is kept, at {at:?}");
+    assert!(at[1].abs_diff(2_600) <= 5, "back at its stand: {at:?}");
 }
 
 /// lamp-4ace, 20 to 24 Oct: three strains of the elbow in half an hour sat
@@ -4675,7 +4741,7 @@ fn gesture_run_full(
     let mut asked_once = false;
     let mut then_asked = false;
     let mut seen = Vec::new();
-    let report = run_alive(
+    let report = run_told(
         &mut lamp,
         &mut clock,
         limits,
@@ -4697,11 +4763,21 @@ fn gesture_run_full(
             asked_once |= due;
             let second = then.filter(|(at, _)| !then_asked && time.get() >= *at);
             then_asked |= second.is_some();
-            Asked {
+            // A look holds the body as a paired computer's does (the lease),
+            // so a gesture asked under it is that computer's own: under the
+            // lease only the holder's ask plays (the PM's 12:04 on #12464).
+            let held = looking.is_some_and(|(from, _)| time.get() >= from);
+            let gesture = due.then_some(clip).or(second.map(|(_, clip)| clip));
+            let (by, source) = if held && gesture.is_some() {
+                (Priority::Skill, Source::new("control:c_1"))
+            } else {
+                (Priority::Conversation, None)
+            };
+            let asked = Asked {
                 deadlines: Default::default(),
                 toward: None,
                 seen: None,
-                gesture: due.then_some(clip).or(second.map(|(_, clip)| clip)),
+                gesture,
                 expression: (glancing && expression_at.get() >= Duration::from_secs(6))
                     .then_some([-30.0, 0.0, 0.0]),
                 called: false,
@@ -4712,22 +4788,27 @@ fn gesture_run_full(
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
-                held: looking.is_some_and(|(from, _)| time.get() >= from),
+                breath: None,
+                held,
                 aim: looking.map(|(_, yaw)| [yaw, 0.0]),
                 limp: false,
                 unseat: false,
                 aim_from_home: false,
                 asleep: false,
                 woken: false,
-                replace: false,
+                replace: source.is_some(),
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
                 stopped: false,
-            }
+                held_still: false,
+                program: false,
+            };
+            (asked, by, source)
         },
         |glimpse| {
             seen.push((
@@ -4811,9 +4892,34 @@ fn expression_run_with(
     seconds: u64,
     rest_glance: bool,
 ) -> (BodyReport, Vec<(Duration, [u16; 3])>) {
+    let asked = move |at| (at >= from && at < until).then_some(offsets);
+    expression_stream(mood, asked, seconds, rest_glance, false, None)
+}
+
+/// [`expression_run_with`], asked what `asked` says at each moment, on a
+/// lamp found standing (`found_up`) or folded, which a voice at rest leaves
+/// as it is, and kept still for someone from `quiet_from`.
+fn expression_stream(
+    mood: Mood,
+    asked: impl Fn(Duration) -> Option<[f32; 3]> + 'static,
+    seconds: u64,
+    rest_glance: bool,
+    found_up: bool,
+    quiet_from: Option<Duration>,
+) -> (BodyReport, Vec<(Duration, [u16; 3])>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
+    if found_up {
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+    }
     let limits = Limits::folded_with(Tuning {
         reach: [150, 15, 1, 250],
         speed: 120,
@@ -4841,7 +4947,7 @@ fn expression_run_with(
             toward: None,
             seen: None,
             gesture: None,
-            expression: (time.get() >= from && time.get() < until).then_some(offsets),
+            expression: asked(time.get()),
             called: false,
             still: false,
             paused: false,
@@ -4850,6 +4956,7 @@ fn expression_run_with(
             unplug: false,
             held_by_test: false,
             missed_by_test: 0,
+            breath: None,
             held: false,
             aim: None,
             limp: false,
@@ -4859,16 +4966,387 @@ fn expression_run_with(
             woken: false,
             replace: false,
             lively: false,
+            app: false,
             energy: 0,
             present: false,
             someone: None,
-            quiet: false,
+            quiet: quiet_from.is_some_and(|from| time.get() >= from),
             heard: false,
             stopped: false,
+            held_still: false,
+            program: false,
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals)),
     );
     (report, seen)
+}
+
+/// What a lamp that breathes is told at a moment: its mood, how to breathe,
+/// and whether an app holds the body.
+type Breathing = (Mood, Option<crate::breath::Asked>, bool);
+
+/// The shoulder's goal at each step of a lamp left at rest for `seconds`,
+/// found standing (`found_up`) or folded, asked to stand at `share`.
+fn breathing_run(
+    told: impl Fn(Duration) -> Breathing + 'static,
+    seconds: u64,
+    found_up: bool,
+    share: Option<f32>,
+) -> (BodyReport, Vec<(Duration, u16)>) {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    if found_up {
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+    }
+    let limits = Limits {
+        rest_glance: true,
+        ..Limits::folded_with(Tuning {
+            reach: [150, 15, 1, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap()
+    };
+    let told = Rc::new(told);
+    let (mood_at, asked_at) = (clock.time.clone(), clock.time.clone());
+    let (mood_told, seen_at) = (told.clone(), clock.time.clone());
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        move || Some((mood_told(mood_at.get()).0, 60)),
+        move || {
+            let (_, breath, held) = told(asked_at.get());
+            Asked {
+                still: false,
+                paused: false,
+                seen: None,
+                stand_share: share,
+                breath: breath.filter(|_| !held),
+                held,
+                ..Asked::PAUSED
+            }
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.arm_goals[0])),
+    );
+    (report, seen)
+}
+
+/// How the lamp breathes with `felt`, not kept still.
+fn breathes(felt: Option<pai_msgs::FeltKind>) -> Option<crate::breath::Asked> {
+    Some(crate::breath::Asked {
+        look: crate::breath::look(felt),
+        still: false,
+    })
+}
+
+/// The lowest and the highest the shoulder was asked to be in `from..until` seconds.
+fn arm_between(seen: &[(Duration, u16)], from: u64, until: u64) -> (u16, u16) {
+    let within = |at: Duration| (from..until).contains(&at.as_secs());
+    let goals = || {
+        seen.iter()
+            .filter(move |step| within(step.0))
+            .map(|step| step.1)
+    };
+    (goals().min().unwrap(), goals().max().unwrap())
+}
+
+/// A lamp standing at rest is never a statue (the PM's 23:07 on #12464): its
+/// arm sinks and rises, taller with a happy feeling and lower with a sad
+/// one, never above the height it stands at. Folded, or asked to sit low,
+/// it stays as it is.
+#[test]
+fn a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels() {
+    use pai_msgs::FeltKind;
+    let run = |felt, up, share| {
+        let (report, seen) = breathing_run(
+            move |_| (Mood::Resting, breathes(felt), false),
+            30,
+            up,
+            share,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{felt:?}: {report:?}");
+        assert_eq!(report.stalls, [0; 5], "{felt:?}: {report:?}");
+        arm_between(&seen, 12, 29)
+    };
+    let (calm_low, calm_high) = run(None, true, None);
+    assert!(calm_high - calm_low >= 60, "{calm_low} to {calm_high}");
+    let (happy_low, happy_high) = run(Some(FeltKind::Happy), true, None);
+    let (sad_low, sad_high) = run(Some(FeltKind::Sad), true, None);
+    assert!(
+        happy_high > calm_high && happy_low > calm_low,
+        "happy is taller"
+    );
+    assert!(sad_high < calm_high && sad_low < calm_low, "sad is lower");
+    assert!(happy_high <= 2_650, "never above its stand: {happy_high}");
+    let (low, high) = run(Some(FeltKind::Happy), true, Some(0.3));
+    assert_eq!(
+        low, high,
+        "asked to sit low, it neither stands up nor sways"
+    );
+    let (low, high) = run(None, false, None);
+    assert_eq!(low, high, "folded");
+}
+
+/// A lamp that breathes at rest still turns its head to someone arriving at
+/// its side, within a second, and breathes on after: the gaze turns only once
+/// no joint has been asked to move for a while, and a breath asks the arm on
+/// nearly every step.
+#[test]
+fn a_breathing_lamp_turns_to_someone_arriving() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let limits = Limits {
+        rest_glance: true,
+        ..Limits::folded_with(Tuning {
+            reach: [150, 15, 100, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap()
+    };
+    let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+    let mut last = Duration::ZERO;
+    let mut steps: Vec<(Duration, u16, f32)> = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 60)),
+        move || {
+            // Someone comes into view at 15 s, to one side; the eyes look
+            // every 150 ms.
+            let now = asked_at.get();
+            let there = now >= Duration::from_secs(15);
+            let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                last = now;
+                Seen {
+                    face: there.then_some(crate::gaze::Sight {
+                        x: 0.4,
+                        y: 0.0,
+                        size: 0.2,
+                        turned: 0.0,
+                    }),
+                }
+            });
+            Asked {
+                seen,
+                someone: Some(there),
+                breath: breathes(None),
+                ..Asked::default()
+            }
+        },
+        |glimpse| steps.push((seen_at.get(), glimpse.arm_goals[0], glimpse.look[0])),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let arm: Vec<_> = steps.iter().map(|step| (step.0, step.1)).collect();
+    let (low, high) = arm_between(&arm, 8, 15);
+    assert!(high - low >= 50, "it breathed before: {low} to {high}");
+    let turned = steps
+        .iter()
+        .find(|step| step.2 != 0.0)
+        .map(|step| step.0.as_secs_f32() - 15.0)
+        .expect("the head never turned to the arrival");
+    assert!((0.2..=1.0).contains(&turned), "{turned}");
+    let (low, high) = arm_between(&arm, 20, 29);
+    assert!(high - low >= 50, "it breathes on after: {low} to {high}");
+}
+
+/// While an app holds the body the lamp stands at the height asked for and
+/// does not breathe, and a feeling that changes meanwhile moves nothing
+/// (the SDK's c8000135267 on #12464).
+#[test]
+fn a_breath_goes_for_an_app_and_comes_back() {
+    use pai_msgs::FeltKind;
+    for (mood, held) in [(Mood::Resting, true), (Mood::Listening, true)] {
+        let told = move |at: Duration| match at.as_secs() {
+            0..12 => (Mood::Resting, breathes(None), false),
+            12..17 => (mood, breathes(Some(FeltKind::Happy)), held),
+            17..22 => (mood, breathes(Some(FeltKind::Sad)), held),
+            _ => (Mood::Resting, breathes(None), false),
+        };
+        let (report, seen) = breathing_run(told, 34, true, None);
+        assert_eq!(report.stop, Stop::Cancelled, "{mood:?}: {report:?}");
+        let (low, high) = arm_between(&seen, 5, 12);
+        assert!(high - low >= 55, "{mood:?}: before, {low} to {high}");
+        let (low, high) = arm_between(&seen, 15, 22);
+        assert_eq!(low, high, "{mood:?}, held {held}: it moved");
+        let (low, high) = arm_between(&seen, 26, 33);
+        assert!(high - low >= 55, "{mood:?}: after, {low} to {high}");
+    }
+}
+
+/// An app's own move, sent through `pai-bridge` with no hold, plays the same
+/// on a lamp that breathes as on one that does not, and a feeling that
+/// changes meanwhile leaves the height as it is (the SDK's c8000135267 on
+/// #12464). The breath goes on after it.
+#[test]
+fn an_apps_own_move_plays_the_same_on_a_lamp_that_breathes() {
+    use pai_msgs::FeltKind;
+    static REACHES: Clip = Clip {
+        name: "an_apps_own",
+        step_ms: 250,
+        frames: &[
+            [0; 5],
+            [0, 0, 0, -20, -15],
+            [0, 0, 0, -40, -30],
+            [0, 0, 0, -40, -30],
+            [0, 0, 0, -20, -15],
+            [0; 5],
+        ],
+    };
+    let run = |breathing: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        // Found standing: a folded one stands up only for the move.
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+        let time = clock.time.clone();
+        let mut own = Some(&REACHES);
+        let mut seen: Vec<(u16, bool)> = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                rest_glance: true,
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Resting, 60)),
+            move || {
+                let at = time.get();
+                let plays = at >= Duration::from_secs(14);
+                Asked {
+                    gesture: plays.then(|| own.take()).flatten(),
+                    app: true,
+                    breath: breathes(plays.then_some(FeltKind::Sad)).filter(|_| breathing),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| seen.push((glimpse.arm_goals[0], glimpse.gesture == Some("an_apps_own"))),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let began = seen.iter().position(|step| step.1).expect("it played");
+        let from = i32::from(seen[began - 1].0);
+        let played: Vec<i32> = seen[began..]
+            .iter()
+            .take_while(|step| step.1)
+            .map(|step| i32::from(step.0) - from)
+            .collect();
+        let rest = &seen[began + played.len() + 150..];
+        let (low, high) = (rest.iter().min().unwrap().0, rest.iter().max().unwrap().0);
+        (from, played, high - low)
+    };
+    let (still_from, still, _) = run(false);
+    let (from, played, after) = run(true);
+    assert!(
+        from < still_from,
+        "it did not breathe: {from}, {still_from}"
+    );
+    assert!(still.iter().min().unwrap() <= &-30, "{still:?}");
+    assert_eq!(played.len(), still.len());
+    for (step, (one, other)) in played.iter().zip(&still).enumerate() {
+        assert!(
+            (one - other).abs() <= 1,
+            "step {step}: {one}, still {other}"
+        );
+    }
+    assert!(after >= 55, "it breathes again after: {after}");
+}
+
+/// Good news in a talk shows in the body (the PM's 23:49 on #12464: "the joy
+/// can't be seen"): the lamp stands taller while it speaks, and lower for
+/// sad news. It sways no more until the talk is over.
+#[test]
+fn in_a_talk_the_lamp_stands_as_tall_as_it_feels_and_does_not_sway() {
+    use pai_msgs::FeltKind;
+    let run = |felt| {
+        let told = move |at: Duration| match at.as_secs() {
+            0..12 => (Mood::Resting, breathes(None), false),
+            12..18 => (Mood::Speaking, breathes(None), false),
+            18..28 => (Mood::Speaking, breathes(felt), false),
+            _ => (Mood::Resting, breathes(None), false),
+        };
+        let (report, seen) = breathing_run(told, 40, true, None);
+        assert_eq!(report.stop, Stop::Cancelled, "{felt:?}: {report:?}");
+        let (low, high) = arm_between(&seen, 15, 18);
+        assert!(high - low <= 1, "{felt:?}: it swayed, {low} to {high}");
+        let (told_low, told_high) = arm_between(&seen, 26, 28);
+        assert!(
+            told_high - told_low <= 1,
+            "{felt:?}: {told_low} to {told_high}"
+        );
+        let (low_after, high_after) = arm_between(&seen, 32, 39);
+        assert!(high_after - low_after >= 55, "{felt:?}: it breathes again");
+        (high, told_high)
+    };
+    let (calm, happy) = run(Some(FeltKind::Happy));
+    assert!(
+        happy >= calm + 35,
+        "taller for good news: {calm} to {happy}"
+    );
+    let (calm, sad) = run(Some(FeltKind::Sad));
+    assert!(sad + 45 <= calm, "lower for sad news: {calm} to {sad}");
+}
+
+/// Kept still, by a person's stop or for someone, it stays exactly where the
+/// breath had it, and goes on from there.
+#[test]
+fn a_breath_kept_still_stays_where_it_was_and_goes_on() {
+    let told = |at: Duration| {
+        let still = (12..18).contains(&at.as_secs());
+        let breath = breathes(None).map(|asked| crate::breath::Asked { still, ..asked });
+        (Mood::Resting, breath, false)
+    };
+    let (report, seen) = breathing_run(told, 30, true, None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let (low, high) = arm_between(&seen, 13, 18);
+    assert_eq!(low, high, "kept still");
+    assert!(low < 2_650, "it was in a breath");
+    for pair in seen.windows(2) {
+        assert!(
+            pair[0].1.abs_diff(pair[1].1) <= 5,
+            "a jump at {:?}",
+            pair[1].0
+        );
+    }
+    let (low, high) = arm_between(&seen, 20, 29);
+    assert!(high - low >= 55, "after, {low} to {high}");
 }
 
 /// What Expression asks is added to the pose the lamp listens in: the
@@ -5029,6 +5507,7 @@ fn speaking_run_with(
             unplug: false,
             held_by_test: false,
             missed_by_test: 0,
+            breath: None,
             held: false,
             aim: None,
             limp: false,
@@ -5038,12 +5517,15 @@ fn speaking_run_with(
             woken: false,
             replace: false,
             lively: false,
+            app: false,
             energy: 0,
             present: false,
             someone: None,
             quiet: false,
             heard: false,
             stopped: false,
+            held_still: false,
+            program: false,
         },
         |glimpse| seen.push((seen_at.get(), *glimpse)),
     );
@@ -5690,6 +6172,7 @@ fn a_resting_lamp_glances_with_the_switch_and_comes_back_to_rest() {
     let tilt = during.iter().map(|goals| goals[1]).max().unwrap() - before[1];
     // The roll's own reach here is one count, and it is kept to it.
     assert!(tilt <= 1, "tilted {tilt}");
+    // Folded, as it is here, the base stays where it is.
     assert!(during.iter().all(|goals| goals[2] == before[2]));
     let after = seen
         .iter()
@@ -5700,6 +6183,93 @@ fn a_resting_lamp_glances_with_the_switch_and_comes_back_to_rest() {
         assert!(
             after[index].abs_diff(before[index]) <= 6,
             "{after:?} against {before:?}"
+        );
+    }
+}
+
+/// A feeling's sway shows in the base of a lamp that stands at rest: to both
+/// sides, inside the most Expression may ask, and it ends where the base
+/// was. Folded, the base is not moved. Before, a stood lamp's base wasn't
+/// either, and joy's wiggle would have shown only while it listened or
+/// talked.
+#[test]
+fn a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded_one() {
+    let (from, until) = (Duration::from_secs(8), Duration::from_secs(14));
+    // Three sways of 2 s, 45 counts to each side, over a stream that is
+    // always there, as Expression's breath is.
+    let sway = move |at: Duration| {
+        let yaw = if at >= from && at < until {
+            45.0 * ((at - from).as_secs_f32() * std::f32::consts::PI).sin()
+        } else {
+            0.0
+        };
+        Some([0.0, 0.0, yaw])
+    };
+    for stands in [true, false] {
+        let (report, seen) = expression_stream(Mood::Resting, sway, 20, true, stands, None);
+        assert_eq!(report.stop, Stop::Cancelled, "stands {stands}: {report:?}");
+        let before = seen.iter().rfind(|step| step.0 < from).unwrap().1[2];
+        let turns = |from: Duration, until: Duration| {
+            seen.iter()
+                .filter(|step| step.0 >= from && step.0 < until)
+                .map(|step| i32::from(step.1[2]) - i32::from(before))
+                .collect::<Vec<_>>()
+        };
+        let during = turns(from, until);
+        let (least, most) = (*during.iter().min().unwrap(), *during.iter().max().unwrap());
+        if stands {
+            assert!((20..=70).contains(&most), "to one side {most}");
+            assert!((-70..=-20).contains(&least), "to the other {least}");
+        } else {
+            assert_eq!((least, most), (0, 0), "folded, its base turned");
+        }
+        let after = turns(Duration::from_secs(17), Duration::from_secs(19));
+        assert!(
+            after.iter().all(|off| off.abs() <= 1),
+            "stands {stands}: it was left turned, {after:?}"
+        );
+    }
+}
+
+/// Kept still for someone halfway through a sway that Expression goes on
+/// asking, the base goes back to where it was and stays there; a folded
+/// lamp's never moves. Before, it went on swaying until it happened to be
+/// still, and stopped off to one side (Reviewer 1 on #12767).
+#[test]
+fn a_sway_stopped_partway_takes_the_base_back_and_never_moves_a_folded_one() {
+    let from = Duration::from_secs(8);
+    let sway = move |at: Duration| {
+        let yaw = if at >= from {
+            45.0 * ((at - from).as_secs_f32() * std::f32::consts::PI).sin()
+        } else {
+            0.0
+        };
+        Some([0.0, 0.0, yaw])
+    };
+    // As far to one side as it goes.
+    let quiet_from = Duration::from_millis(8_600);
+    for stands in [true, false] {
+        let (report, seen) =
+            expression_stream(Mood::Resting, sway, 20, true, stands, Some(quiet_from));
+        assert_eq!(report.stop, Stop::Cancelled, "stands {stands}: {report:?}");
+        let before = seen.iter().rfind(|step| step.0 < from).unwrap().1[2];
+        let farthest = |from: Duration, until: Duration| {
+            seen.iter()
+                .filter(|step| step.0 >= from && step.0 < until)
+                .map(|step| step.1[2].abs_diff(before))
+                .max()
+                .unwrap()
+        };
+        let swayed = farthest(from, quiet_from);
+        if stands {
+            assert!(swayed >= 10, "it had not begun to sway: {swayed}");
+        } else {
+            assert_eq!(farthest(from, Duration::from_secs(20)), 0, "folded");
+        }
+        let after = farthest(Duration::from_millis(10_600), Duration::from_secs(20));
+        assert!(
+            after <= 1,
+            "stands {stands}: {after} counts off, kept still"
         );
     }
 }
@@ -5784,6 +6354,7 @@ fn rest_glances_watched(
             unplug: false,
             held_by_test: false,
             missed_by_test: 0,
+            breath: None,
             held: false,
             aim: None,
             limp: false,
@@ -5793,12 +6364,15 @@ fn rest_glances_watched(
             woken: false,
             replace: false,
             lively: false,
+            app: false,
             energy: 0,
             present: false,
             someone: None,
             quiet: false,
             heard: false,
             stopped: false,
+            held_still: false,
+            program: false,
         },
         |glimpse| {
             let at = seen_at.get();
@@ -5981,6 +6555,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                breath: None,
                 held: looking,
                 aim: looking.then(|| [0.0, (steps * 11.4).clamp(0.0, down)]),
                 limp: false,
@@ -5990,12 +6565,15 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
                 stopped: false,
+                held_still: false,
+                program: false,
             }
         },
         |glimpse| seen.push((seen_at.get(), glimpse.goals[0], glimpse.positions[0])),
@@ -6642,6 +7220,150 @@ fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_dropped_until_the_map_cov
     );
 }
 
+/// Piece Q, Peter-actor's hold on #12656: each whole-arm look played through the motor loop from
+/// the stand, on a lamp whose servos' ranges are read (75c9). The swap keeps it inside the reach it
+/// builds: the base within `own_yaw_reach` (480) of home, the head's pitch within a gesture's reach
+/// (`GESTURE_REACH`, or the app's wider) of the stand, the roll as the unit gives it (1 count).
+/// `aim_user` looks ahead, so the base and the roll don't move; `aim_left` turns the base the way
+/// `look_left` does, `aim_right` the other way.
+#[test]
+fn each_whole_arm_look_stays_inside_the_reach_the_swap_builds() {
+    let home_yaw = 2_015_i32;
+    let mut turned = std::collections::HashMap::new();
+    for (name, _) in crate::aim::MOVES {
+        let marker = crate::aim_run::marker(name).unwrap();
+        let (report, _, steps) = gesture_run_app(
+            marker,
+            Duration::from_secs(8),
+            24,
+            |_| {},
+            None,
+            Some(PAI_75C9_RANGES),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{name}: {report:?}");
+        let rested = steps
+            .iter()
+            .rfind(|step| step.0 < Duration::from_secs(8))
+            .unwrap();
+        // The steps the look itself plays (the speaking mood sways the base before and after).
+        let after: Vec<&Step> = steps.iter().filter(|step| step.1 == Some(name)).collect();
+        let span = |joint: usize| {
+            let at = after.iter().map(|step| i32::from(step.2[joint]));
+            (at.clone().min().unwrap(), at.max().unwrap())
+        };
+        let (yaw_least, yaw_most) = span(2);
+        let (roll_least, roll_most) = span(1);
+        let (pitch_least, pitch_most) = span(0);
+        eprintln!(
+            "{name}: played {}, yaw {yaw_least}..{yaw_most}, roll {roll_least}..{roll_most}, pitch {pitch_least}..{pitch_most} (rested at {:?})",
+            report.gestures - report.gestures_dropped,
+            rested.2
+        );
+        // The base never past the body's own span around home.
+        assert!(
+            (yaw_least - home_yaw).abs() <= 480 + 2 && (yaw_most - home_yaw).abs() <= 480 + 2,
+            "{name}: the base went {yaw_least}..{yaw_most}"
+        );
+        // The roll as the unit gives it, and the pitch within a gesture's reach of the stand.
+        let rest = rested.2.map(i32::from);
+        assert!(
+            roll_most - roll_least <= 4,
+            "{name}: the roll went {roll_least}..{roll_most}"
+        );
+        let reach = GESTURE_REACH[0].max(1_016.0) as i32;
+        assert!(
+            (pitch_least - rest[0]).abs() <= reach && (pitch_most - rest[0]).abs() <= reach,
+            "{name}: the pitch went {pitch_least}..{pitch_most}"
+        );
+        turned.insert(name, (yaw_least - rest[2], yaw_most - rest[2]));
+    }
+    // Ahead: the aim nudges the base a few degrees so the camera points dead ahead from the stand
+    // (35 counts here). Left the way `look_left` turns it, right the other way, ten times that.
+    let (least, most) = turned["aim_user"];
+    assert!(
+        least >= -50 && most <= 50,
+        "aim_user turned the base {least}..{most}"
+    );
+    let left_sign = crate::clips::LOOKS[0]
+        .frames
+        .iter()
+        .map(|f| f[2])
+        .sum::<i16>()
+        .signum();
+    let (left_least, left_most) = turned["aim_left"];
+    let (right_least, right_most) = turned["aim_right"];
+    if left_sign < 0 {
+        assert!(
+            left_least < -300 && left_most <= 50,
+            "aim_left {left_least}..{left_most}"
+        );
+        assert!(
+            right_most > 300 && right_least >= -50,
+            "aim_right {right_least}..{right_most}"
+        );
+    } else {
+        assert!(
+            left_most > 300 && left_least >= -50,
+            "aim_left {left_least}..{left_most}"
+        );
+        assert!(
+            right_least < -300 && right_most <= 50,
+            "aim_right {right_least}..{right_most}"
+        );
+    }
+}
+
+/// Reviewer 4's HOLD on #12656: a lamp whose own stand leans with the head low, where the sweep says
+/// the head may meet the lamp, asked for each whole-arm look: refused with its own reason, and
+/// nothing plays.
+#[test]
+fn a_whole_arm_look_with_no_clear_way_is_refused_and_nothing_plays() {
+    for (name, _) in crate::aim::MOVES {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut once = crate::aim_run::marker(name);
+        let (mut fates, mut played) = (Vec::new(), false);
+        let stand = Standing::new(
+            [2_050, 2_047],
+            [2_300, 2_044, 2_015, 2_900, 2_300],
+            100,
+            4,
+            60,
+            [950, 950],
+        )
+        .unwrap();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(stand),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || Asked {
+                gesture: (time.get() >= Duration::from_secs(12))
+                    .then(|| once.take())
+                    .flatten(),
+                ..Asked::default()
+            },
+            |glimpse| {
+                played |= glimpse.gesture == Some(name);
+                fates.extend(
+                    glimpse
+                        .gesture_fates
+                        .iter_told()
+                        .map(|((n, why), _)| (n, why)),
+                );
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert!(!played, "{name} played");
+        assert_eq!(fates, [(name, crate::aim_run::NOT_CLEAR)]);
+    }
+}
+
 /// Mood's sums (#12611) are counted for each gesture that plays, on the pose the anti-tip rule
 /// judges it on, and refuse nothing: a greeting from the stand plays as before, and the report
 /// carries its least margin to tipping by speed and each joint's most load.
@@ -6672,6 +7394,12 @@ fn moods_sums_are_counted_for_a_gesture_and_refuse_nothing() {
     // Counted only: a nod from the stand is inside every stop and doesn't tip.
     assert_eq!(
         (tipping.moving_tips, tipping.past_stops),
+        (0, 0),
+        "{tipping:?}"
+    );
+    // And the sweep's collision grid (`collide`) finds it clear and inside what it covers.
+    assert_eq!(
+        (tipping.collides, tipping.outside_sweep),
         (0, 0),
         "{tipping:?}"
     );
@@ -7480,6 +8208,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             unplug: false,
             held_by_test: false,
             missed_by_test: 0,
+            breath: None,
             held: false,
             aim: None,
             limp: false,
@@ -7489,12 +8218,15 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             woken: false,
             replace: false,
             lively: false,
+            app: false,
             energy: 0,
             present: false,
             someone: None,
             quiet: false,
             heard: false,
             stopped: false,
+            held_still: false,
+            program: false,
         },
         |glimpse| steps.push((glimpse.goals, glimpse.arm_goals, glimpse.stand)),
     );
@@ -7560,6 +8292,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             unplug: false,
             held_by_test: false,
             missed_by_test: 0,
+            breath: None,
             held: false,
             aim: None,
             limp: false,
@@ -7569,12 +8302,15 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             woken: false,
             replace: false,
             lively: false,
+            app: false,
             energy: 0,
             present: false,
             someone: None,
             quiet: false,
             heard: false,
             stopped: false,
+            held_still: false,
+            program: false,
         },
         |_| {},
     );
@@ -7658,6 +8394,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                breath: None,
                 held: false,
                 aim: None,
                 limp: false,
@@ -7667,12 +8404,15 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
                 stopped: false,
+                held_still: false,
+                program: false,
             }
         },
         |glimpse| {
@@ -8435,6 +9175,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     unplug: false,
                     held_by_test: false,
                     missed_by_test: 0,
+                    breath: None,
                     held: false,
                     aim: None,
                     limp: false,
@@ -8444,12 +9185,15 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     woken: false,
                     replace: false,
                     lively: false,
+                    app: false,
                     energy: 0,
                     present: false,
                     someone: None,
                     quiet: false,
                     heard: false,
                     stopped: false,
+                    held_still: false,
+                    program: false,
                 }
             },
             |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -8528,6 +9272,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                breath: None,
                 held: false,
                 aim: None,
                 limp: false,
@@ -8537,12 +9282,15 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
                 stopped: false,
+                held_still: false,
+                program: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -8628,6 +9376,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                breath: None,
                 held: false,
                 aim: None,
                 limp: false,
@@ -8635,12 +9384,15 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 aim_from_home: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
                 stopped: false,
+                held_still: false,
+                program: false,
             }
         },
         |glimpse| stood.push((watched.get(), glimpse.stand)),
@@ -9618,8 +10370,8 @@ fn a_head_resting_still_at_its_own_load_over_100_is_let_go_after_its_ease() {
 /// lamp-06c1, 22 Oct: the head pitch never moved (1,765 in every sample)
 /// while its goal wandered away from it, and its load rose with the gap (96
 /// to 112, once 192, all under its bound of 240). It gave way as a joint
-/// held off its goal does, where its goal was, not where it stood. Still
-/// where it stood, it is let go after its ease and asked its moods again.
+/// held off its goal does. Nothing moved it, so no hand is said, and after
+/// its ease it is asked its moods again.
 #[test]
 fn a_head_that_never_moves_while_its_goal_wanders_off_is_let_go_after_its_ease() {
     let ms = Duration::from_millis;
@@ -9642,24 +10394,50 @@ fn a_head_that_never_moves_while_its_goal_wanders_off_is_let_go_after_its_ease()
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert!(report.eased[0] >= 1, "{report:?}");
-    let first = seen.iter().find(|g| g.hand).map(clock_of).unwrap();
-    // Let go within its ease and a second of giving way, and asked toward
-    // listening's 1,960 again, not left at where it stands.
-    let let_go = seen
+    assert!(seen.iter().all(|g| !g.hand), "a hand is said");
+    let first = seen.iter().find(|g| g.eased[0] == 1).map(clock_of).unwrap();
+    // Asked toward listening's 1,960 again within its ease and a second of
+    // giving way, not left at where it stands.
+    let again = seen
         .iter()
-        .filter(|g| clock_of(g) > first)
-        .find(|g| !g.hand)
+        .filter(|g| clock_of(g) > first + ms(100))
+        .find(|g| g.goals[0] + 15 < 1_995)
         .map(clock_of);
     assert!(
-        let_go.is_some_and(|at| at <= first + ms(3_000)),
-        "gave way at {first:?}, let go at {let_go:?}"
+        again.is_some_and(|at| at > first + ms(1_000) && at <= first + ms(3_000)),
+        "gave way at {first:?}, asked again at {again:?}"
     );
-    assert!(
-        seen.iter()
-            .filter(|g| clock_of(g) > let_go.unwrap())
-            .any(|g| g.goals[0] + 15 < 1_995),
-        "never asked its moods again"
-    );
+}
+
+/// A hand that takes the head only just past what makes it give way (33
+/// counts from its goal, at a load under its bound) is still a hand: it
+/// moved the head away from its goal, which no head short of it does.
+#[test]
+fn a_small_lift_by_a_hand_is_still_said_as_a_hand() {
+    let ms = Duration::from_millis;
+    let run_with = |hand: Option<f32>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(9));
+        if let Some(to) = hand {
+            lamp.hand = Some((ms(4_000), ms(7_000), PITCH, to));
+            lamp.strains = vec![(ms(4_000), ms(7_000), PITCH, 170)];
+        }
+        let mut seen = Vec::new();
+        let news = || Some((Mood::Listening, 100));
+        let limits = giving_way(GiveWay::Return);
+        let report = run(&mut lamp, &mut clock, limits, None, news, |glimpse| {
+            seen.push(*glimpse)
+        });
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        seen
+    };
+    let free = run_with(None);
+    assert!(free.iter().all(|g| !g.hand));
+    let at = |g: &&Glimpse| clock_of(g) >= ms(3_900);
+    let goal = f32::from(free.iter().find(at).unwrap().goals[0]);
+    for lift in [33.0, 36.0] {
+        let seen = run_with(Some(goal + lift));
+        assert!(seen.iter().any(|g| g.hand), "{lift}: no hand is said");
+    }
 }
 
 /// The same head, pressed past its bound of 240 for a tenth of a second
@@ -11265,6 +12043,7 @@ fn called_run_by(
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                breath: None,
                 held: false,
                 aim: None,
                 limp: false,
@@ -11274,12 +12053,15 @@ fn called_run_by(
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
                 quiet: false,
                 heard: heard_by(now),
                 stopped: false,
+                held_still: false,
+                program: false,
             }
         },
         |glimpse| {
@@ -11376,6 +12158,7 @@ fn called_standing_run(
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                breath: None,
                 held: false,
                 aim: None,
                 limp: false,
@@ -11385,12 +12168,15 @@ fn called_standing_run(
                 woken: false,
                 replace: false,
                 lively: false,
+                app: false,
                 energy: 0,
                 present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
                 stopped: false,
+                held_still: false,
+                program: false,
             }
         },
         |glimpse| {
@@ -16921,6 +17707,7 @@ fn held_from_test_input_run(
                 gesture: due.then_some(&crate::clips::STRETCHING),
                 held_by_test: held,
                 missed_by_test: 0,
+                breath: None,
                 held: false,
                 aim: None,
                 limp: false,
@@ -17782,6 +18569,7 @@ fn unplug_never_attests_an_arm_stuck_away_from_its_fold() {
             unplug: true,
             held_by_test: false,
             missed_by_test: 0,
+            breath: None,
             held: false,
             aim: None,
             limp: false,
@@ -17816,6 +18604,7 @@ fn unplug_attests_a_fold_whose_elbow_rests_a_few_counts_off() {
             unplug: true,
             held_by_test: false,
             missed_by_test: 0,
+            breath: None,
             held: false,
             aim: None,
             limp: false,
@@ -17858,6 +18647,7 @@ fn unplug_brings_a_base_looking_aside_home_before_it_attests() {
                     unplug: true,
                     held_by_test: false,
                     missed_by_test: 0,
+                    breath: None,
                     held: false,
                     aim: None,
                     limp: false,
@@ -17922,6 +18712,7 @@ fn unplug_ready_stays_ready_through_a_second_turn() {
                 unplug: true,
                 held_by_test: false,
                 missed_by_test: 0,
+                breath: None,
                 held: false,
                 aim: None,
                 limp: false,
@@ -17980,6 +18771,7 @@ fn unplug_ready_survives_a_bad_read() {
             unplug: true,
             held_by_test: false,
             missed_by_test: 0,
+            breath: None,
             held: false,
             aim: None,
             limp: false,
@@ -18122,6 +18914,7 @@ fn unplug_never_attests_a_shifted_runtime_home_as_the_configured_fold() {
             unplug: true,
             held_by_test: false,
             missed_by_test: 0,
+            breath: None,
             held: false,
             aim: None,
             limp: false,
@@ -18182,6 +18975,7 @@ fn unplug_released_stands_through_the_ordinary_rise_unless_paused() {
                     unplug: latched,
                     held_by_test: false,
                     missed_by_test: 0,
+                    breath: None,
                     held: false,
                     aim: None,
                     limp: false,
@@ -19744,6 +20538,130 @@ fn a_stand_asked_lower_is_kept_and_back_as_made_when_it_is_gone() {
     assert_eq!(at(31), as_made);
 }
 
+/// While an app holds the body by `pai-control`'s lease, a lower stand asked
+/// (the stream's, a person's "sit down") waits: the arm stays at the height
+/// it had when the hold began, and goes to the asked share once the hold
+/// ends (the PM's 20:58 on #12464, item 1; blue's gap, c7994441613).
+#[test]
+fn a_stand_asked_while_an_app_holds_the_body_waits_for_the_hold_to_end() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(34));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut seen: Vec<(Duration, [u16; 2])> = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Speaking, 60)),
+        move || {
+            let at = time.get();
+            Asked {
+                held: at >= Duration::from_secs(6) && at < Duration::from_secs(20),
+                stand_share: (at >= Duration::from_secs(10)).then_some(0.6),
+                ..Asked::default()
+            }
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.arm_goals)),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let at = |secs: u64| {
+        seen.iter()
+            .rfind(|step| step.0 < Duration::from_secs(secs))
+            .unwrap()
+            .1
+    };
+    let as_made = at(9);
+    assert!(as_made[0] > 2_600 && as_made[1] > 2_530, "{as_made:?}");
+    // Asked at 10 s, held until 20 s: still standing as made.
+    for secs in [12, 16, 19] {
+        let held = at(secs);
+        assert!(held[0] > 2_600 && held[1] > 2_530, "{secs} s: {held:?}");
+    }
+    // The hold ended: smooth(0.6) of the way, as when nothing holds it.
+    let lowered = at(33);
+    assert!(lowered[0].abs_diff(2_439) <= 2, "{lowered:?}");
+    assert!(lowered[1].abs_diff(2_405) <= 2, "{lowered:?}");
+}
+
+/// An app's own move through `pai-bridge` takes no lease: while it plays, a
+/// lower stand asked waits, the move plays to its end, and then the arm goes
+/// down. Another's move is cut by the new height as before (blue's HOLD on
+/// #12740, test 2).
+#[test]
+fn a_stand_asked_while_an_apps_move_plays_waits_for_the_move_to_end() {
+    let run = |app: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut look = crate::clips::LOOKS
+            .iter()
+            .find(|clip| clip.name == "look_right");
+        let mut seen: Vec<(Duration, [u16; 2], bool, bool)> = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let at = time.get();
+                Asked {
+                    gesture: (at >= Duration::from_secs(12))
+                        .then(|| look.take())
+                        .flatten(),
+                    app,
+                    stand_share: (at >= Duration::from_millis(12_500)).then_some(0.6),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| {
+                seen.push((
+                    seen_at.get(),
+                    glimpse.arm_goals,
+                    glimpse.gesture == Some("look_right"),
+                    glimpse.gesture_finished,
+                ))
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        seen
+    };
+    let seen = run(true);
+    let played: Vec<_> = seen.iter().filter(|step| step.2).collect();
+    let ended = played.last().unwrap().0;
+    // The look lasts 1.2 s: asked at 12 s, the height at 12.5 s.
+    assert!(ended > Duration::from_secs(13), "it played: {ended:?}");
+    assert!(seen.iter().any(|step| step.3), "it ran out of frames");
+    for step in &played {
+        assert!(
+            step.1[0] > 2_600 && step.1[1] > 2_530,
+            "lowered under the app's move: {step:?}"
+        );
+    }
+    // Read before the run ends: the lamp folds as it stops.
+    let last = seen
+        .iter()
+        .rfind(|step| step.0 < Duration::from_secs(27))
+        .unwrap()
+        .1;
+    assert!(
+        last[0].abs_diff(2_439) <= 2 && last[1].abs_diff(2_405) <= 2,
+        "{last:?}"
+    );
+    // Not an app's: the height cuts it short, and it never runs out.
+    let other = run(false);
+    assert!(!other.iter().any(|step| step.3), "another's move is cut");
+}
+
 /// The Reviewer-lead's P2 on #4278: an ask never stands the arm higher than
 /// the lamp's own `--stand-share` (a careful bring-up's 30 %), only lower.
 #[test]
@@ -20663,7 +21581,7 @@ fn stop_wins_over_a_playing_and_a_just_replaced_gesture() {
 /// Lease let-go (`held` going false) does NOT end a gesture playing: the
 /// body's map says the lease ends through `limp_base`, `awake_until` and a
 /// gesture asked being dropped, never a kill of `playing`, and that is what
-/// the code does. Stretching, begun under the lease, plays on to its own
+/// the code does. Stretching, the holder's own begun under the lease, plays on to its own
 /// end (6.46 s after it began) as it does with the lease kept, through a
 /// let-go and through a limp base taken back; a replace asked after the
 /// let-go is taken as before (a paired computer's does not need the lease).
@@ -20678,7 +21596,16 @@ fn a_lease_let_go_wins_over_a_playing_and_a_just_replaced_gesture() {
             .unwrap()
             .0
     };
-    let stretching = || vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
+    // The holder's own (`replace`): under the lease nothing else starts
+    // (the PM's 12:04 on #12464).
+    let stretching = || {
+        vec![(
+            ms(8_000),
+            &crate::clips::STRETCHING,
+            Priority::Skill,
+            Some("control:c_1"),
+        )]
+    };
     let kept = |_| Asked {
         held: true,
         ..Asked::default()
@@ -20705,7 +21632,12 @@ fn a_lease_let_go_wins_over_a_playing_and_a_just_replaced_gesture() {
     }
     // A replace right after the let-go: the stretching ends, the nod plays.
     let asks = vec![
-        (ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None),
+        (
+            ms(8_000),
+            &crate::clips::STRETCHING,
+            Priority::Skill,
+            Some("control:c_1"),
+        ),
         (
             ms(10_040),
             &crate::clips::NOD,
@@ -20853,6 +21785,70 @@ fn a_replace_while_the_person_talks_with_the_lamp_is_refused() {
             assert_eq!(fates, [("nod", crate::moves::PERSON_USING)]);
         }
     }
+}
+
+/// Holding the body, a paired computer's own motion (`replace` from
+/// `control:<client>`) plays while someone talks with the lamp: the SDK ranks
+/// above speaking (the PM's 12:04 on #12464). A skill's `replace` is no
+/// holder's: dropped under the lease, talk or no talk (Reviewer 4's HOLD on
+/// #12570). Without the lease, the holder's is refused through a talk, as
+/// above.
+#[test]
+fn a_replace_by_the_holder_plays_while_the_person_talks() {
+    let ms = Duration::from_millis;
+    let run = |held: bool, source: &'static str, mood: Mood| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut asked = false;
+        let mut fates = Vec::new();
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            move || Some((mood, 60)),
+            move || {
+                let due = !asked && time.get() >= ms(8_000);
+                asked |= due;
+                let base = Asked {
+                    held,
+                    ..Asked::default()
+                };
+                if !due {
+                    return (base, Priority::Conversation, None);
+                }
+                (
+                    Asked {
+                        gesture: Some(&crate::clips::NOD),
+                        replace: true,
+                        ..base
+                    },
+                    Priority::Skill,
+                    Source::new(source),
+                )
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
+        );
+        (report.gestures, fates)
+    };
+    for mood in [Mood::Speaking, Mood::Reading] {
+        let (gestures, fates) = run(true, "control:c_1", mood);
+        assert_eq!(gestures, 1, "{mood:?} {fates:?}");
+        let (gestures, fates) = run(true, "skill:dance", mood);
+        assert_eq!(gestures, 0, "{mood:?} {fates:?}");
+        assert_eq!(
+            fates,
+            [("nod", "dropped: pai-control holds it")],
+            "{mood:?}"
+        );
+    }
+    let (gestures, fates) = run(false, "control:c_1", Mood::Speaking);
+    assert_eq!(gestures, 0, "{fates:?}");
+    assert_eq!(fates, [("nod", crate::moves::PERSON_USING)]);
 }
 
 /// With the gesture pause on (#2602), a skill's gesture paused because the
@@ -22923,7 +23919,12 @@ fn yaw_turned(level: u8, later: u8) -> Vec<(Duration, u16)> {
                 ..Asked::default()
             }
         },
-        |glimpse| yaw.push((seen.get(), glimpse.goals[2])),
+        // Until the lamp is asked to stop: leaving, its head goes home.
+        |glimpse| {
+            if seen.get() < Duration::from_secs(5) {
+                yaw.push((seen.get(), glimpse.goals[2]));
+            }
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     yaw
@@ -23171,7 +24172,7 @@ fn listening_at_level_five_tilts_and_leans_in_and_level_one_is_today() {
             i32::from(leant[0]) - i32::from(STOOD_ARM[0]),
             i32::from(leant[1]) - i32::from(STOOD_ARM[1])
         ],
-        [-25, -30],
+        [-45, -60],
         "{leant:?}"
     );
     // Eased in, never in a leap: three counts a step at most once stood.
@@ -23418,8 +24419,9 @@ fn a_moods_lean_follows_the_energy_level_only_while_listening() {
     for level in [0, 1, 2, 6] {
         assert_eq!(mood_lean(Mood::Listening, level), [0.0; 2]);
     }
-    assert_eq!(mood_lean(Mood::Listening, 3), [-10.0, -15.0]);
-    assert_eq!(mood_lean(Mood::Listening, 5), [-25.0, -30.0]);
+    assert_eq!(mood_lean(Mood::Listening, 3), [-35.0, -45.0]);
+    assert_eq!(mood_lean(Mood::Listening, 4), [-40.0, -55.0]);
+    assert_eq!(mood_lean(Mood::Listening, 5), LEAN);
 }
 
 /// A hand on the head while it listens at level 5 gives way as ever, and
@@ -23433,7 +24435,7 @@ fn a_hand_on_a_listening_lamp_at_level_five_lets_its_lean_go() {
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.eased[2], 1, "{report:?}");
     let at = |when: Duration| seen.iter().rfind(|step| step.0 < when).unwrap().2;
-    assert_eq!(at(ms(8_900)), [2_625, 2_570]);
+    assert_eq!(at(ms(8_900)), [2_605, 2_540]);
     let let_go = seen
         .iter()
         .filter(|step| (ms(9_000)..ms(12_000)).contains(&step.0))
@@ -23587,7 +24589,7 @@ fn its_name_alone_at_level_five_does_not_lean_it_in() {
     assert_eq!(report.calls, 1, "{report:?}");
     let at = |when: Duration| arm.iter().rfind(|step| step.0 < when).unwrap().1;
     // The person heard leant it in; at rest it came back.
-    assert_eq!(at(ms(6_900)), [2_625, 2_570]);
+    assert_eq!(at(ms(6_900)), [2_605, 2_540]);
     for (when, goals) in arm
         .iter()
         .filter(|step| (ms(8_900)..ms(11_500)).contains(&step.0))
@@ -23808,11 +24810,12 @@ fn a_built_in_clip_at_level_five_plays_larger_than_at_level_one() {
     assert!(lively >= today * 3 / 2, "{today} {lively}");
 }
 
-/// A gesture only an energy level above 1 starts of itself (`lively`, the
-/// voice's fill, a lively skill's run, #6893) is dropped while pai-control
-/// holds the body; the same nod not marked plays under the lease, as today.
+/// While pai-control holds the body, a gesture asked at the conversation's
+/// priority or lower is dropped, lively (`lively`, the voice's fill, a lively
+/// skill's run, #6893) or plain: no rank below the SDK's takes a held device,
+/// and speaking takes only the voice (the PM's 12:04 on #12464).
 #[test]
-fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
+fn a_gesture_not_the_holders_is_dropped_under_the_lease() {
     for lively in [true, false] {
         let mut asked = false;
         let (report, fates, _) = skill_run(
@@ -23833,12 +24836,12 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
                 }
             },
         );
-        if lively {
-            assert_eq!(report.gestures, 0, "{report:?}");
-            assert_eq!(fates, [("nod", "dropped: pai-control holds it")]);
-        } else {
-            assert_eq!(report.gestures, 1, "{report:?} {fates:?}");
-        }
+        assert_eq!(report.gestures, 0, "{lively} {report:?}");
+        assert_eq!(
+            fates,
+            [("nod", "dropped: pai-control holds it")],
+            "{lively}"
+        );
     }
 }
 
@@ -23848,8 +24851,8 @@ fn a_lively_gesture_is_dropped_under_the_lease_and_a_plain_one_plays() {
 /// it (10:05 and 10:23: 2 the SDK, above 3 turning to you, 4 speaking, 5
 /// the brain's moves, 6 breathing): what `pai-act` sends through
 /// `body/move` is dropped while the holder holds. A person's own ask still
-/// plays; so does the holder's own, through the mood socket; and with no
-/// look held, a skill's move plays as before.
+/// plays; so does the holder's own, through the mood socket (`replace`);
+/// and with no look held the head is held all the same (the PM's 12:04).
 #[test]
 fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
     let ms = Duration::from_millis;
@@ -23895,11 +24898,14 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                         source
                     })
                 } else {
-                    Source::new("pai-control")
+                    Source::new("control:c_1")
                 };
                 (
                     Asked {
                         gesture: Some(&crate::clips::LOOKS[1]),
+                        // pai-control marks every ask of its own
+                        // (`parts.rs`).
+                        replace: !service,
                         ..held
                     },
                     by,
@@ -23931,8 +24937,11 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
     assert_eq!(gestures, 1, "{fates:?}");
     let (gestures, fates) = run(Priority::Skill, look, None, false);
     assert_eq!(gestures, 1, "{fates:?}");
+    // With no look held, the head is still held: the PM's 12:04, no rank
+    // below the SDK's takes a held device.
     let (gestures, fates) = run(Priority::Skill, None, None, true);
-    assert_eq!(gestures, 1, "{fates:?}");
+    assert_eq!(gestures, 0, "{fates:?}");
+    assert_eq!(fates, [("look_right", "dropped: pai-control holds it")]);
 }
 
 /// What renews the window around a strain fold in [`strain_rest`].
@@ -25307,8 +26316,9 @@ fn a_look_the_reach_map_holds_is_answered_there_and_clamped() {
 }
 
 /// A held look far down on the app's reach (#9088: on in the product), then at 18 s a fold: `asleep` (a hand puts the lamp to
-/// sleep: a fold for safety) or `stand_share` 0 (an ordinary sit-down). Every step's (time, stand, pitch goal), and the pitch goal
-/// the lamp stood at before the look.
+/// sleep: a fold for safety) or `stand_share` 0 (an ordinary sit-down). An ordinary sit-down waits while the app holds the body
+/// (the PM's 20:58 on #12464), so there the hold ends at [`SIT_HOLD_ENDS`]. Every step's (time, stand, pitch goal), and the pitch
+/// goal the lamp stood at before the look.
 fn far_look_fold_run(asleep: bool) -> (Vec<(Duration, f32, u16)>, u16) {
     far_look_fold_run_with(asleep, true, false)
 }
@@ -25321,7 +26331,7 @@ fn far_look_fold_run_with(
     app_reach: bool,
     glance: bool,
 ) -> (Vec<(Duration, f32, u16)>, u16) {
-    let (mut lamp, mut clock) = folded(Duration::from_secs(34));
+    let (mut lamp, mut clock) = folded(Duration::from_secs(42));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
     for (servo, range) in lamp.servos.iter_mut().zip(PAI_75C9_RANGES) {
@@ -25360,7 +26370,7 @@ fn far_look_fold_run_with(
             let folding = at >= Duration::from_secs(18);
             let dropped = glance && folding;
             Asked {
-                held: !dropped,
+                held: !dropped && (asleep || at < SIT_HOLD_ENDS),
                 // 400 counts down from the pose: past today's `pitch_up` (the stood reach), inside the app's.
                 aim: (at >= Duration::from_secs(12) && !dropped).then_some([0.0, 400.0]),
                 expression: dropped.then_some([40.0, 0.0, 0.0]),
@@ -25391,12 +26401,21 @@ fn folding_under_a_far_head(seen: &[(Duration, f32, u16)]) -> Vec<(Duration, f32
         .collect()
 }
 
-/// An ordinary sit-down while a computer holds the head far down (the app's reach, #9088) waits: the head comes back inside
-/// today's reach first, then the arm folds, so the arm never folds under a head the reach map has not cleared (#8648's sit wait,
-/// carried; keyed on the far head, not a dev switch).
+/// When an ordinary sit-down's hold ends, in [`far_look_fold_run_with`].
+const SIT_HOLD_ENDS: Duration = Duration::from_secs(26);
+
+/// An ordinary sit-down while a computer holds the head far down (the app's reach, #9088) waits for the hold to end (the PM's
+/// 20:58 on #12464: a person's "sit down" waits while an app holds the body). Then the head comes back inside today's reach first,
+/// and the arm folds, so the arm never folds under a head the reach map has not cleared (#8648's sit wait, carried; keyed on the
+/// far head, not a dev switch).
 #[test]
 fn a_sit_down_from_a_held_far_look_brings_the_head_in_before_the_arm_folds() {
     let (seen, rest) = far_look_fold_run(false);
+    let held = seen
+        .iter()
+        .filter(|step| step.0 >= Duration::from_secs(18) && step.0 < SIT_HOLD_ENDS)
+        .find(|step| step.1 < 0.99);
+    assert_eq!(held, None, "the sit waits while the app holds");
     let far = seen
         .iter()
         .rfind(|step| step.0 < Duration::from_secs(18))
@@ -25743,9 +26762,10 @@ fn a_stand_with_the_head_under_the_floor_and_past_its_servo_is_refused() {
     }
 }
 
-/// A stand over the floor reads no limit of the head pitch servo's, so every lamp standing as today starts as before.
+/// A stand over the floor reads only the head pitch servo's own limit, once, for the stood floor (Reviewer 4 on #12747), and
+/// a lamp standing as today starts as before.
 #[test]
-fn a_stand_over_the_floor_reads_no_pitch_limit() {
+fn a_stand_over_the_floor_reads_only_the_pitch_limit() {
     let (report, lamp, _, _) = v2_run(
         standing(100, 60),
         [(2_000, 2_001); 5],
@@ -25755,7 +26775,12 @@ fn a_stand_over_the_floor_reads_no_pitch_limit() {
         |_| {},
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert!(lamp.limit_reads.is_empty(), "{:?}", lamp.limit_reads);
+    assert_eq!(
+        lamp.limit_reads,
+        [Joint::WristPitch.id()],
+        "{:?}",
+        lamp.limit_reads
+    );
 }
 
 /// Found standing in it (started again while it stood), the body takes the lamp as it is, as it does at the usual stand.
@@ -26725,14 +27750,25 @@ fn same_event_twice(
     limits: Limits,
     flags_for: impl Fn(Duration) -> Box<dyn FnMut(Duration) -> Asked>,
 ) -> (Duration, (Fated, Vec<Beat>), (Fated, Vec<Beat>)) {
+    same_event_twice_from(limits, flags_for, None)
+}
+
+/// As [`same_event_twice`], with A and B asked by `from` (a replace's
+/// source, as `pai-control`'s `control:<client>`).
+#[allow(clippy::type_complexity)]
+fn same_event_twice_from(
+    limits: Limits,
+    flags_for: impl Fn(Duration) -> Box<dyn FnMut(Duration) -> Asked>,
+    from: Option<&'static str>,
+) -> (Duration, (Fated, Vec<Beat>), (Fated, Vec<Beat>)) {
     let ask = asked_b_at(limits);
     let event = ask + Duration::from_millis(600);
     let stop_at = Duration::from_secs(30);
     let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
-    let plain = vec![(ask, b, Priority::Skill, None)];
+    let plain = vec![(ask, b, Priority::Skill, from)];
     let both = vec![
-        (Duration::from_secs(8), a, Priority::Skill, None),
-        (ask, b, Priority::Skill, None),
+        (Duration::from_secs(8), a, Priority::Skill, from),
+        (ask, b, Priority::Skill, from),
     ];
     let (_, plain_fates, plain_seen) = blend_steps(limits, 1, stop_at, plain, flags_for(event));
     let (report, fates, seen) = blend_steps(limits, 1, stop_at, both, flags_for(event));
@@ -26838,7 +27874,9 @@ fn a_hand_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
 
 /// POINT 4, a lease let go (and a limp base) 0.6 s into B: as on a plain
 /// gesture, and as the existing statement of the code has it, neither ends
-/// it; B plays on to its end in the same step in both, no goal jumps.
+/// it; B plays on to its end in the same step in both, no goal jumps. A and
+/// B are the holder's own (`control:c_1`): under the lease only the
+/// holder's asks play (the PM's 12:04 on #12464).
 #[test]
 fn a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
     let limits = blend_limits(None);
@@ -26863,9 +27901,11 @@ fn a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
         })
     };
     let end = |seen: &[Beat]| seen.iter().rposition(|s| s.1 == Some("blend-b")).unwrap();
-    let (_, (_, kept_plain), (kept_fates, kept_seen)) = same_event_twice(limits, kept);
+    let holder = Some("control:c_1");
+    let (_, (_, kept_plain), (kept_fates, kept_seen)) = same_event_twice_from(limits, kept, holder);
     for (name, flags) in [("let go", let_go as fn(Duration) -> Flags), ("limp", limp)] {
-        let (event, (plain_fates, plain), (fates, seen)) = same_event_twice(limits, flags);
+        let (event, (plain_fates, plain), (fates, seen)) =
+            same_event_twice_from(limits, flags, holder);
         // The blended one begins a few steps after the plain one (the look-ahead), and ends as many after.
         assert!(
             end(&seen) >= end(&plain) && end(&seen) <= end(&plain) + 20,
@@ -28393,17 +29433,54 @@ fn an_intake_that_spends_a_millisecond_in_every_step_moves_no_stop_hand_or_let_g
         );
     }
 }
+/// A step of [`mood_at_a_stop`]: when, the head's pitch goal, where it is,
+/// times eased, times stopped as a stall, whether a hand is said on it.
+type AtStop = (Duration, u16, u16, u16, u16, bool);
+
 /// A standing lamp, with the product's give-way and slump, in `mood` for
 /// `seconds`; its head's pitch cannot lift (go under) `stop`, and reads
-/// `load` while its goal is under it. Each step's (time, pitch goal, pitch
-/// position, times eased).
+/// `load` while its goal is under it. Each step is an
+/// [`AtStop`].
 fn mood_at_a_stop(
     mood: Mood,
     seconds: u64,
     stop: Option<f32>,
     load: u16,
-) -> (BodyReport, Vec<(Duration, u16, u16, u16)>) {
+) -> (BodyReport, Vec<AtStop>) {
+    moves_at_a_stop(mood, seconds, stop, load, None, false, Vec::new(), |_| None)
+}
+
+/// A move whose head goes well past the stops these tests set, for a second.
+static REACHES_UP: Clip = Clip {
+    name: "reaches_up",
+    step_ms: 250,
+    frames: &[
+        [0; 5],
+        [-60, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-60, 0, 0, 0, 0],
+        [0; 5],
+    ],
+};
+
+/// [`mood_at_a_stop`], the stop gone from `until`, the curious move named
+/// asked at each of `asks`,
+#[expect(clippy::too_many_arguments, reason = "one fixture, each a knob")]
+fn moves_at_a_stop(
+    mood: Mood,
+    seconds: u64,
+    stop: Option<f32>,
+    load: u16,
+    until: Option<Duration>,
+    held: bool,
+    asks: Vec<(Duration, &'static str)>,
+    look: fn(Duration) -> Option<[f32; 2]>,
+) -> (BodyReport, Vec<AtStop>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
+    lamp.floor_until = until;
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
     for (servo, at) in lamp
@@ -28428,9 +29505,11 @@ fn mood_at_a_stop(
         ..limits
     })
     .unwrap();
+    let asked_at = clock.time.clone();
+    let mut asks = VecDeque::from(asks);
     let seen_at = clock.time.clone();
     let mut seen = Vec::new();
-    let report = run_alive(
+    let report = run_told(
         &mut lamp,
         &mut clock,
         limits,
@@ -28438,17 +29517,193 @@ fn mood_at_a_stop(
         Some(standing(100, 600)),
         None,
         move || Some((mood, 0)),
-        Asked::default,
+        move || {
+            let due = asks.front().is_some_and(|(at, _)| asked_at.get() >= *at);
+            let due = if due { asks.pop_front() } else { None }.map(|(_, name)| {
+                crate::curious::played(name, 1)
+                    .or_else(|| (name == REACHES_UP.name).then_some(&REACHES_UP))
+                    .unwrap()
+            });
+            // Under the lease only the holder's own move plays (the PM's 12:04
+            // on #12464), so the one that holds the body is the one that asks.
+            let (by, source) = if held && due.is_some() {
+                (Priority::Skill, Source::new("control:c_1"))
+            } else {
+                (Priority::Conversation, None)
+            };
+            let asked = Asked {
+                held,
+                replace: source.is_some(),
+                gesture: due,
+                aim: look(asked_at.get()),
+                ..Asked::default()
+            };
+            (asked, by, source)
+        },
         |glimpse| {
             seen.push((
                 seen_at.get(),
                 glimpse.goals[0],
                 glimpse.positions[0],
                 glimpse.eased[0],
+                glimpse.stalls[0],
+                glimpse.hand,
             ))
         },
     );
     (report, seen)
+}
+
+/// The test lamp's evenings of 23 Dec: its head stopped where it can go no
+/// farther while its goal went on, and for two seconds each time every move
+/// asked was dropped as `a hand holds it`, with nobody near (the PM's 00:20
+/// on #12464). It is no hand: none is said, and a move asked then plays. A
+/// load over the head's own bound there is one still, as before.
+#[test]
+fn a_head_that_stopped_short_of_its_goal_is_in_no_hand_and_plays_a_move() {
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let stop = f32::from(free.iter().map(|step| step.1).min().unwrap() + 30);
+    let played = |load| {
+        let (_, seen) = mood_at_a_stop(Mood::Listening, 30, Some(stop), load);
+        let gave = seen.iter().find(|step| step.3 == 1).expect("it stops").0;
+        let hand = seen.iter().any(|step| step.5);
+        let asks = vec![(gave + Duration::from_millis(500), "peek")];
+        let (report, _) = moves_at_a_stop(
+            Mood::Listening,
+            30,
+            Some(stop),
+            load,
+            None,
+            false,
+            asks,
+            |_| None,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{load}: {report:?}");
+        (report.gestures, hand)
+    };
+    assert_eq!(played(170), (1, false));
+    assert_eq!(played(300).0, 0);
+}
+
+/// What stopped the head may be a hand that only blocks it, which reads as
+/// the end of its travel does. A move asked then plays, but for the two
+/// seconds its hold would have lasted, and to the end of that move, the
+/// head's goal never goes past where it stopped, so it does not push at that
+/// hand (blue on #12464, c8002890746), nor jump at it when the two seconds
+/// end inside the move.
+#[test]
+fn a_move_asked_of_a_head_that_stopped_short_does_not_push_past_where_it_stopped() {
+    let ms = Duration::from_millis;
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let stop = free.iter().map(|step| step.1).min().unwrap() + 30;
+    let blocked = Some(f32::from(stop));
+    let (_, seen) = mood_at_a_stop(Mood::Listening, 30, blocked, 170);
+    let gave = seen.iter().find(|step| step.3 == 1).expect("it stops").0;
+    // The move lasts two seconds: the second is at its highest when the hold
+    // would have ended.
+    for after in [500, 1_500] {
+        let (report, seen) = moves_at_a_stop(
+            Mood::Listening,
+            30,
+            blocked,
+            170,
+            None,
+            false,
+            vec![(gave + ms(after), "reaches_up")],
+            |_| None,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{after}: {report:?}");
+        assert_eq!(report.gestures, 1, "{after}: {report:?}");
+        let held: Vec<_> = seen
+            .iter()
+            .filter(|step| step.0 > gave + ms(100) && step.0 < gave + ms(after + 1_800))
+            .collect();
+        assert!(held.len() > 100, "{after}: {}", held.len());
+        for step in &held {
+            assert!(
+                step.1 + STALL_SLACK >= stop,
+                "{after}: at {:?} the goal {} is past the stop {stop}",
+                step.0,
+                step.1
+            );
+        }
+        for pair in held.windows(2) {
+            assert!(
+                f32::from(pair[1].1.abs_diff(pair[0].1)) <= GESTURE_STEP[0],
+                "{after}: at {:?} the goal jumps from {} to {}",
+                pair[1].0,
+                pair[0].1,
+                pair[1].1
+            );
+        }
+    }
+}
+
+/// A hand that blocks the base firmly while a move turns it, at a load over
+/// its own bound though under what a move is allowed, is said as a hand, so
+/// an app's hold ends for it (blue on #12464, c8002890746). At a load under
+/// the bound it reads as the end of the base's travel, and is not.
+#[test]
+fn a_firm_hand_that_blocks_a_joint_in_a_move_is_said_as_a_hand() {
+    static TURNS: Clip = Clip {
+        name: "turns_far",
+        step_ms: 400,
+        frames: &[
+            [0; 5],
+            [0, 0, 120, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 240, 0, 0],
+            [0, 0, 120, 0, 0],
+            [0; 5],
+        ],
+    };
+    let secs = Duration::from_secs;
+    let bound = gesture_limits().load[2];
+    for (load, hand) in [(400, true), (bound - 10, false)] {
+        assert!(
+            (load > bound) == hand && load > STALL_LOAD,
+            "{load}, {bound}"
+        );
+        let (mut lamp, mut clock) = folded(secs(24));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        // It is kept at home, where the move finds it.
+        lamp.hand = Some((secs(11), secs(17), YAW, f32::from(HOME[2])));
+        // Loaded from the start of the move: one that feels nothing in its
+        // way is given up on its tracking within a second.
+        lamp.strains = vec![(secs(11), secs(17), YAW, load)];
+        let time = clock.time.clone();
+        let mut turns = Some(&TURNS);
+        let (mut said, mut played) = (false, false);
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                give_way: Some(GiveWay::Return),
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 0)),
+            move || Asked {
+                gesture: (time.get() >= secs(11)).then(|| turns.take()).flatten(),
+                ..Asked::default()
+            },
+            |glimpse| {
+                // While it plays: over its bound after it is a hand anyway.
+                let plays = glimpse.gesture == Some("turns_far");
+                played |= plays;
+                said |= plays && glimpse.hand;
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{load}: {report:?}");
+        assert!(played && report.eased[2] >= 1, "{load}: {report:?}");
+        assert_eq!(said, hand, "{load}: {report:?}");
+    }
 }
 
 /// lamp-dbda, 21 Dec (#11876): its head's pitch lifts no farther than about
@@ -28499,6 +29754,171 @@ fn a_kept_stop_is_tried_again_every_five_minutes() {
     );
 }
 
+/// The test lamp's evening of 23 Dec: a stop kept at 1,736 that was no stop
+/// (the head was over it before and after) held the head under it for five
+/// minutes, and ten `perk_up`s went nowhere. Here what the head met is gone
+/// a second before the first move: that move gets past it, the lamp's own or
+/// an app's, and the stop is forgotten, so the pose is reached again too.
+#[test]
+fn a_move_gets_past_a_kept_stop_that_is_no_longer_there() {
+    let secs = Duration::from_secs;
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let pose = free.iter().map(|step| step.1).min().unwrap();
+    let stop = pose + 30;
+    for held in [false, true] {
+        let (report, seen) = moves_at_a_stop(
+            Mood::Listening,
+            60,
+            Some(f32::from(stop)),
+            170,
+            Some(secs(29)),
+            held,
+            vec![(secs(30), "perk_up")],
+            |_| None,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
+        assert_eq!(report.eased, [2, 0, 0], "held {held}: {report:?}");
+        let highest = |from: u64, to: u64| {
+            seen.iter()
+                .filter(|step| step.0 >= secs(from) && step.0 < secs(to))
+                .map(|step| step.2)
+                .min()
+                .unwrap()
+        };
+        assert!(
+            highest(29, 30) + STALL_SLACK >= stop,
+            "held {held}: past {stop} before any move: {}",
+            highest(29, 30)
+        );
+        assert!(
+            highest(30, 33) < pose,
+            "held {held}: the move got to {}, the pose alone is {pose}",
+            highest(30, 33)
+        );
+        assert!(
+            highest(45, 60) < stop - STALL_SLACK,
+            "held {held}: held at the old stop {stop} again: {}",
+            highest(45, 60)
+        );
+    }
+}
+
+/// A stop that is really there costs one push more, not one a move (#11876:
+/// each push can cut an answer): the first move tries it and meets it, and
+/// the four after it stay on this side of it. A move away from it plays.
+#[test]
+fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
+    let secs = Duration::from_secs;
+    let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
+    let stop = free.iter().map(|step| step.1).min().unwrap() + 30;
+    for held in [false, true] {
+        let (report, seen) = moves_at_a_stop(
+            Mood::Listening,
+            120,
+            Some(f32::from(stop)),
+            170,
+            None,
+            held,
+            [
+                (secs(30), "perk_up"),
+                (secs(45), "perk_up"),
+                (secs(60), "perk_up"),
+                (secs(75), "perk_up"),
+                (secs(90), "perk_up"),
+                (secs(105), "bob"),
+            ]
+            .to_vec(),
+            |_| None,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
+        assert_eq!(report.gestures, 6, "held {held}: {report:?}");
+        // Twice to learn it, once for the try: as a push given way to, or as
+        // one held until the stall rule stops it.
+        assert_eq!(
+            report.eased[0] + report.stalls[0],
+            3,
+            "held {held}: {report:?}"
+        );
+        let met = seen.iter().position(|step| step.3 + step.4 == 3).unwrap() + 1;
+        for step in &seen[met..] {
+            assert!(
+                step.1 + STALL_SLACK >= stop,
+                "held {held}: at {:?} the goal {} is past the stop {stop}",
+                step.0,
+                step.1
+            );
+        }
+        let lowest = seen
+            .iter()
+            .filter(|step| step.0 >= secs(105) && step.0 < secs(107))
+            .map(|step| step.1)
+            .max()
+            .unwrap();
+        assert!(
+            lowest >= stop + 15,
+            "held {held}: the head did not bob down from {stop}: {lowest}"
+        );
+    }
+}
+
+/// An app's own look (the SDK team's ask on #12464, 23 Dec): one it goes on
+/// asking stays on this side of a kept stop, and a new one tries it once. It
+/// gets past a stop that is gone, and meets one that is real once only.
+#[test]
+fn a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not() {
+    let secs = Duration::from_secs;
+    // In counts: up from 10 s and further up from 20 s, which meets the stop
+    // twice and has it kept, and further up again from 40 s. Each is more
+    // than `WAKE_COUNTS` from the one before, so it is a new look to a hold.
+    // Asked still as the lamp folds to end the run at 90 s, where it no
+    // longer counts: the head does not push at the stop again.
+    let look: fn(Duration) -> Option<[f32; 2]> = |at| match at.as_secs() {
+        0..10 => None,
+        10..20 => Some([0.0, -60.0]),
+        20..40 => Some([0.0, -90.0]),
+        _ => Some([0.0, -120.0]),
+    };
+    let run =
+        |stop, until| moves_at_a_stop(Mood::Resting, 90, stop, 170, until, true, Vec::new(), look);
+    let (_, free) = run(None, None);
+    let highest = |seen: &[AtStop], from: u64, to: u64| {
+        seen.iter()
+            .filter(|step| step.0 >= secs(from) && step.0 < secs(to))
+            .map(|step| step.2)
+            .min()
+            .unwrap()
+    };
+    // Far enough short of the first look too that it eases, not stalls.
+    let stop = highest(&free, 10, 20) + 40;
+    // Times it eased and times it stopped as a stall, by `at`.
+    let pushes = |seen: &[AtStop], at: u64| {
+        let step = seen.iter().rfind(|step| step.0 < secs(at)).unwrap();
+        (step.3, step.4)
+    };
+    // Gone at 30 s: the look it holds stays under it, the new one goes past.
+    let (report, seen) = run(Some(f32::from(stop)), Some(secs(30)));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(
+        pushes(&seen, 30),
+        (2, 0),
+        "the stop was not kept: {report:?}"
+    );
+    assert!(
+        highest(&seen, 31, 40) + STALL_SLACK >= stop,
+        "the look it held went past {stop}"
+    );
+    assert!(
+        highest(&seen, 41, 50) + STALL_SLACK < stop,
+        "the new look stayed under {stop}: {}",
+        highest(&seen, 41, 50)
+    );
+    // Really there: met twice to learn it and once for the new look.
+    let (report, seen) = run(Some(f32::from(stop)), None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(pushes(&seen, 40), (2, 0), "{report:?}");
+    assert_eq!(report.eased[0] + report.stalls[0], 3, "{report:?}");
+}
+
 /// What a kept stop keeps, and when it is forgotten.
 #[test]
 fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out() {
@@ -28507,7 +29927,18 @@ fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out()
         under: true,
         since: 100,
         stand: 1.0,
+        tried: false,
     };
+    assert!(under.tries(1_900.0, [0, -90].into_iter()));
+    assert!(
+        !under.tries(1_900.0, [35, -6].into_iter()),
+        "a move that stays on its side tries nothing"
+    );
+    let tried = ReachStop {
+        tried: true,
+        ..under
+    };
+    assert!(!tried.tries(1_900.0, [-90].into_iter()), "tried once");
     assert_eq!(under.keep(1_870.0), 1_900.0);
     assert_eq!(under.keep(1_950.0), 1_950.0);
     assert!(under.holds(200, 1_900, 1.0));
@@ -28601,6 +30032,485 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
                 fates.contains(&("nod", crate::body::STOP_DROPPED)),
                 "{by:?} {fates:?}"
             );
+        }
+    }
+}
+
+/// Who may ask, by rank and by whether it is a program, and whether the gate
+/// holds their moves: the lamp's own alone.
+const HELD_ASKERS: [(Priority, bool, bool); 7] = [
+    (Priority::Idle, false, true),
+    (Priority::Skill, false, true),
+    (Priority::Conversation, false, true),
+    (Priority::Skill, true, false),
+    (Priority::Conversation, true, false),
+    (Priority::Person, false, false),
+    (Priority::Safety, false, false),
+];
+
+/// One step of [`held_still_run`]: when, the head's goals and the arm's.
+type StillStep = (Duration, [u16; 3], [u16; 2]);
+/// What became of each gesture asked.
+type StillFates = Vec<(&'static str, &'static str)>;
+
+/// A gesture asked at 8 s by `by`, the gate holding the motors from 9 s for
+/// `held`: each step's time and gesture offsets, and the fates. `then` is
+/// asked, by the same, in the middle of the hold.
+fn held_still_run(
+    by: (Priority, bool),
+    held: Duration,
+    mood: Mood,
+    then: Option<&'static Clip>,
+) -> (Vec<StillStep>, StillFates) {
+    let secs = Duration::from_secs;
+    let (mut lamp, mut clock) = folded(secs(26));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let limits = Limits {
+        arbitration: true,
+        ..gesture_limits()
+    };
+    let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+    let (mut asked_first, mut asked_then) = (false, false);
+    let (mut steps, mut fates) = (Vec::new(), Vec::new());
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((mood, 60)),
+        move || {
+            let now = time.get();
+            let first = !asked_first && now >= secs(8);
+            asked_first |= first;
+            let second = !asked_then && now >= secs(9) + held / 2;
+            asked_then |= second;
+            let gesture = if first {
+                Some(&crate::clips::STRETCHING)
+            } else if second {
+                then
+            } else {
+                None
+            };
+            (
+                Asked {
+                    gesture,
+                    held_still: now >= secs(9) && now < secs(9) + held,
+                    program: by.1,
+                    ..Asked::default()
+                },
+                by.0,
+            )
+        },
+        |glimpse| {
+            steps.push((seen_at.get(), glimpse.goals, glimpse.arm_goals));
+            fates.extend(glimpse.gesture_fates);
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{by:?}");
+    (steps, fates)
+}
+
+/// How far the arm goes over a stretch of a run, counts.
+fn arm_travel(steps: &[StillStep], from: Duration, to: Duration) -> u32 {
+    let arms: Vec<[u16; 2]> = steps
+        .iter()
+        .filter(|(at, ..)| *at >= from && *at < to)
+        .map(|(_, _, arm)| *arm)
+        .collect();
+    arms.windows(2)
+        .map(|pair| {
+            (0..2)
+                .map(|joint| u32::from(pair[0][joint].abs_diff(pair[1][joint])))
+                .sum::<u32>()
+        })
+        .sum()
+}
+
+/// `gate/hold` `move` (the PM's 13:16 on #12464): what plays is still within
+/// the ease, for as long as the hold lasts, 3 s and more; then it goes on
+/// from there to its end, never begun again. A paired computer's, a
+/// person's and safety's play through it. The lamp speaking ends none.
+#[test]
+fn a_hold_on_its_moves_pauses_what_plays_and_it_goes_on_after() {
+    let ms = Duration::from_millis;
+    for (rank, program, own) in HELD_ASKERS {
+        let by = (rank, program);
+        for held in [ms(1_000), ms(3_200)] {
+            let (free, _) = held_still_run(by, Duration::ZERO, Mood::Speaking, None);
+            let (steps, fates) = held_still_run(by, held, Mood::Speaking, None);
+            assert_eq!(
+                fates,
+                [("stretching", "taken: it plays")],
+                "{by:?} {held:?}: neither ended nor begun again"
+            );
+            let still = (ms(9_000) + EASE_OUT + ms(40), ms(9_000) + held);
+            let moved = arm_travel(&steps, still.0, still.1);
+            if !own {
+                assert_eq!(steps, free, "{by:?} plays on");
+                continue;
+            }
+            assert!(moved <= 2, "{by:?} {held:?}: {moved} counts while held");
+            // All of it is played, only later: it goes as far as unheld.
+            let end = ms(26_000);
+            let whole = arm_travel(&free, ms(8_000), end);
+            let paused = arm_travel(&steps, ms(8_000), end);
+            assert!(
+                paused + 40 >= whole && paused <= whole + 40,
+                "{by:?} {held:?}: {paused} against {whole}"
+            );
+            // Nothing jumps, going still or going on.
+            let step = |run: &[StillStep]| {
+                run.windows(2)
+                    .filter(|pair| pair[0].0 >= ms(8_000))
+                    .map(|pair| pair[0].2[0].abs_diff(pair[1].2[0]))
+                    .max()
+                    .unwrap()
+            };
+            assert!(step(&steps) <= step(&free) + 2, "{by:?} {held:?}");
+        }
+    }
+}
+
+/// While its moves are held, none of the lamp's own begins; a paired
+/// computer's, a person's and safety's do.
+#[test]
+fn a_hold_on_its_moves_lets_none_of_its_own_begin() {
+    for (rank, program, own) in HELD_ASKERS {
+        let by = (rank, program);
+        let (_, fates) = held_still_run(
+            by,
+            Duration::from_secs(2),
+            Mood::Resting,
+            Some(&crate::clips::NOD),
+        );
+        let refused = fates.contains(&("nod", crate::body::HELD_STILL));
+        assert_eq!(refused, own, "{by:?} {fates:?}");
+    }
+}
+
+/// Talk that begins while the gate holds the motors ends a skill's gesture
+/// once the hold lifts and the lamp answers, as it would have ended it then;
+/// the conversation's own goes on.
+#[test]
+fn a_talk_begun_under_a_hold_ends_only_what_talk_ends() {
+    let secs = Duration::from_secs;
+    for by in [Priority::Skill, Priority::Conversation] {
+        let (mut lamp, mut clock) = folded(secs(22));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            gesture_pause: true,
+            ..gesture_limits()
+        };
+        let (time, hears) = (clock.time.clone(), clock.time.clone());
+        let mut asked = false;
+        let mut fates = Vec::new();
+        run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            move || {
+                let mood = if hears.get() < Duration::from_millis(9_500) {
+                    Mood::Resting
+                } else {
+                    Mood::Speaking
+                };
+                Some((mood, 60))
+            },
+            move || {
+                let now = time.get();
+                let first = !asked && now >= secs(8);
+                asked |= first;
+                (
+                    Asked {
+                        gesture: first.then_some(&crate::clips::STRETCHING),
+                        held_still: now >= secs(9) && now < secs(11),
+                        woken: now < secs(1),
+                        ..Asked::default()
+                    },
+                    by,
+                )
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates),
+        );
+        let ended = fates.contains(&("stretching", crate::moves::ended(Priority::Conversation)));
+        assert!(
+            fates.iter().any(|(_, why)| why.starts_with("taken")),
+            "{by:?} {fates:?}"
+        );
+        assert_eq!(ended, by == Priority::Skill, "{by:?} {fates:?}");
+    }
+}
+
+/// While its moves are held the head doesn't follow a face (the PM's 13:35 on
+/// #12464), nor finish a turn under way: it slows down and stays, and doesn't
+/// swing back. Once the hold lifts it turns to the face, no farther. Tried
+/// with the hold falling all through the turn.
+#[test]
+fn a_hold_on_its_moves_stops_the_head_following_a_face() {
+    let ms = Duration::from_millis;
+    let looking = Looking::new([342, 200], [250, 120]).unwrap();
+    let limits = Limits::folded_with(Tuning {
+        reach: [100, 15, 30, 150],
+        speed: 120,
+        servo_speed: 300,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    // The base's goal at each step, and its furthest look.
+    let run = |hold: Option<Duration>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(16));
+        let seen_from = Rc::new(Cell::new((f32::from(HOME[2]), f32::from(HOME[0]))));
+        let mut eyes = face_at(seen_from.clone(), &clock.time, (120.0, -60.0));
+        let (time, watched) = (clock.time.clone(), clock.time.clone());
+        let mut steps: Vec<(Duration, u16, Option<&'static str>)> = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            None,
+            None,
+            Some(looking),
+            || Some((Mood::Listening, 100)),
+            move || Asked {
+                seen: eyes(),
+                held_still: hold
+                    .is_some_and(|from| time.get() >= from && time.get() < from + ms(3_000)),
+                ..Asked::default()
+            },
+            |glimpse| {
+                seen_from.set((
+                    f32::from(glimpse.positions[2]),
+                    f32::from(glimpse.positions[0]),
+                ));
+                if watched.get() < ms(15_000) {
+                    steps.push((watched.get(), glimpse.goals[2], glimpse.looks_dropped));
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        steps
+    };
+    let free = run(None);
+    let end = free.last().unwrap().1;
+    assert!(end > HOME[2] + 60, "{end}");
+    let turns = free
+        .iter()
+        .find(|step| step.1 > HOME[2] + 5)
+        .expect("it turns")
+        .0;
+    let mut stopped_midway = 0;
+    for after in (0..1_400).step_by(100) {
+        let from = turns + ms(after);
+        let steps = run(Some(from));
+        // Still once it has slowed down, and never back.
+        let held: Vec<u16> = steps
+            .iter()
+            .filter(|step| step.0 >= from + ms(700) && step.0 < from + ms(3_000))
+            .map(|step| step.1)
+            .collect();
+        let (least, most) = (held.iter().min().unwrap(), held.iter().max().unwrap());
+        assert!(most - least <= 3, "{after} ms: {least} to {most}");
+        stopped_midway += usize::from(*most + 15 < end && *least > HOME[2] + 5);
+        assert!(
+            steps
+                .windows(2)
+                .filter(|pair| pair[1].0 < from + ms(3_000))
+                .all(|pair| pair[1].1 + 2 >= pair[0].1),
+            "{after} ms: it swung back"
+        );
+        assert!(steps.iter().any(|step| step.2 == Some("held by the gate")));
+        let last = steps.last().unwrap().1;
+        assert!(last.abs_diff(end) <= 55, "{after} ms: {last} against {end}");
+        let furthest = steps.iter().map(|step| step.1).max().unwrap();
+        assert!(furthest <= HOME[2] + 175, "{after} ms: {furthest}");
+    }
+    assert!(stopped_midway >= 2, "{stopped_midway}");
+}
+
+/// The stood floor from the head pitch servo's own limit: less 20, never under what the CAD check cleared (1,200) whatever
+/// the servo stores, never above the floor the lamp started with, and that floor kept when nothing usable was read (Reviewer
+/// 4's HOLD on #12751).
+#[test]
+fn the_stood_floor_is_the_servos_own_limit_inside_what_the_cad_check_cleared() {
+    use crate::body::stood_floor_of;
+    assert_eq!(stood_floor_of(Ok((1_451, 3_000)), 1_670), 1_471);
+    assert_eq!(stood_floor_of(Ok((0, 3_500)), 1_670), 1_200);
+    assert_eq!(stood_floor_of(Ok((300, 4_000)), 1_670), 1_200);
+    assert_eq!(stood_floor_of(Ok((1_700, 3_000)), 1_670), 1_670);
+    // A low stand's floor (`stand_floor`) already under 1,200 is kept.
+    assert_eq!(stood_floor_of(Ok((900, 3_000)), 1_100), 1_100);
+    assert_eq!(stood_floor_of(Ok((0, 4_095)), 1_670), 1_670);
+    assert_eq!(stood_floor_of(Ok((2_000, 2_000)), 1_670), 1_670);
+    assert_eq!(stood_floor_of(Err("no reply".into()), 1_670), 1_670);
+}
+
+/// On a head whose own servo limit is far under lamp-4ace's 1,670 (lamp-52e6's 1,451), the stood floor is that limit less 20,
+/// so the mood's whole lift and a move up both fit: listening lifts the head its 88 counts again and `perk_up` plays its 90
+/// over that (Reviewer 4 on #12747: at the 1,670 floor the listening lift was 12 counts, under what the head holds a goal to).
+#[test]
+fn a_stood_head_on_a_servo_with_a_lower_limit_lifts_to_listen_and_still_perks_up() {
+    let product = Limits::folded_with(Tuning {
+        reach: [220, 80, 1, 250],
+        speed: 800,
+        servo_speed: 1_000,
+        servo_acceleration: 150,
+    })
+    .unwrap();
+    let perk_up = crate::curious::played("perk_up", 1).unwrap();
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.servos[PITCH].range = (1_451, 3_000);
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut once = Some(perk_up);
+    let mut seen: Vec<(Duration, u16, bool, bool)> = Vec::new();
+    let stand = Standing::new(
+        [2_050, 2_047],
+        [1_772, 2_057, 2_034, 2_657, 2_602],
+        100,
+        4,
+        60,
+        [950, 950],
+    )
+    .unwrap();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        product,
+        Some([1_772, 2_057, 2_034]),
+        Some(stand),
+        None,
+        || Some((Mood::Listening, 60)),
+        move || Asked {
+            gesture: (time.get() >= Duration::from_secs(14))
+                .then(|| once.take())
+                .flatten(),
+            ..Asked::default()
+        },
+        |glimpse| {
+            seen.push((
+                seen_at.get(),
+                glimpse.goals[0],
+                glimpse.gesture == Some("perk_up"),
+                glimpse.gesture_short,
+            ))
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let posture = seen
+        .iter()
+        .rfind(|step| step.0 < Duration::from_secs(14))
+        .unwrap()
+        .1;
+    let highest = seen
+        .iter()
+        .filter(|step| step.2)
+        .map(|step| step.1)
+        .min()
+        .unwrap();
+    // 0.4 of the 220 up from 1,772: 1,684.
+    assert!(posture.abs_diff(1_684) <= 2, "listening at {posture}");
+    assert!(!seen.iter().any(|step| step.3), "perk_up short");
+    assert!(
+        posture - highest >= 88,
+        "posture {posture}, highest {highest}"
+    );
+    assert!(highest >= 1_471, "past its own limit less 20: {highest}");
+}
+
+/// Stood at the product's reach (`--reach 220,80,1,250`) on lamp-06c1's
+/// stand (head pitch 1,772, its floor 1,670 just 102 counts up), the mood's
+/// own lift took the room: listening at 1,684 and thinking at the floor, so
+/// every `perk_up` and `look_up` was cut to nothing (Builder 4 on #12464,
+/// c7995803831; the PM's 21:18). The head's posture now leaves
+/// `MOVE_HEADROOM` free, and each move plays all its way in every mood.
+#[test]
+fn a_stood_head_keeps_room_for_a_move_up_whatever_its_mood() {
+    let product = Limits::folded_with(Tuning {
+        reach: [220, 80, 1, 250],
+        speed: 800,
+        servo_speed: 1_000,
+        servo_acceleration: 150,
+    })
+    .unwrap();
+    let perk_up = crate::curious::played("perk_up", 1).unwrap();
+    let look_up = crate::clips::LOOKS
+        .iter()
+        .find(|clip| clip.name == "look_up")
+        .unwrap();
+    for mood in [
+        Mood::Resting,
+        Mood::Speaking,
+        Mood::Listening,
+        Mood::Thinking,
+    ] {
+        for (clip, most) in [(perk_up, 90), (look_up, 40)] {
+            let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            let time = clock.time.clone();
+            let seen_at = clock.time.clone();
+            let mut once = Some(clip);
+            let mut seen: Vec<(Duration, u16, bool, bool)> = Vec::new();
+            let stand = Standing::new(
+                [2_050, 2_047],
+                [1_772, 2_057, 2_034, 2_657, 2_602],
+                100,
+                4,
+                60,
+                [950, 950],
+            )
+            .unwrap();
+            run_alive(
+                &mut lamp,
+                &mut clock,
+                product,
+                Some([1_772, 2_057, 2_034]),
+                Some(stand),
+                None,
+                move || Some((mood, 60)),
+                move || Asked {
+                    gesture: (time.get() >= Duration::from_secs(14))
+                        .then(|| once.take())
+                        .flatten(),
+                    ..Asked::default()
+                },
+                |glimpse| {
+                    seen.push((
+                        seen_at.get(),
+                        glimpse.goals[0],
+                        glimpse.gesture == Some(clip.name),
+                        glimpse.gesture_short,
+                    ))
+                },
+            );
+            let posture = seen
+                .iter()
+                .rfind(|step| step.0 < Duration::from_secs(14))
+                .unwrap()
+                .1;
+            let highest = seen
+                .iter()
+                .filter(|step| step.2)
+                .map(|step| step.1)
+                .min()
+                .unwrap();
+            let what = format!(
+                "{mood:?} {}: posture {posture}, highest {highest}",
+                clip.name
+            );
+            assert!(!seen.iter().any(|step| step.3), "short: {what}");
+            assert!(posture - highest >= most - 2, "{what}");
+            assert!(highest >= 1_670, "under the floor: {what}");
         }
     }
 }

@@ -561,6 +561,7 @@ mod sleep_name {
             state: pai_msgs::TurnState::Pausing,
             since_us: 9_500_000,
             request: None,
+            words: None,
         };
         let item = message(
             pai_msgs::HearingTurn::TOPIC,
@@ -618,15 +619,13 @@ mod sleep_name {
         }
     }
 
-    /// The one sleep rule over the bus: the head bows by `thought/state`'s
-    /// `asleep` and lifts when it says awake, with no `mood/state` at all; the
-    /// rule gone quiet lifts nothing.
+    /// The one sleep rule over the bus: the head bows by `mood/state`'s
+    /// `asleep` and lifts when it says awake; the rule gone quiet lifts nothing.
     #[test]
     fn the_head_follows_the_sleep_rule_on_the_bus() {
         let mut lamp = SleepingService::new();
         lamp.sleep();
         lamp.state = Voice::Resting;
-        assert!(lamp.mood.is_none(), "Mood says nothing here");
         lamp.rule = false;
         for _ in 0..50 {
             assert!(has(&lamp.step(), "asleep"), "the rule quiet for 10 s");
@@ -655,9 +654,8 @@ mod sleep_name {
         mood_says: Publisher,
         /// The breath's phase and Mood's energy, once it speaks.
         mood: Option<(f32, f32)>,
-        /// The one sleep rule (`thought/state`): whether it speaks, and what
+        /// The one sleep rule (`mood/state`): whether it speaks, and what
         /// it says.
-        rule_says: Publisher,
         rule: bool,
         asleep: bool,
         now_us: u64,
@@ -769,17 +767,10 @@ mod sleep_name {
                     .publisher_declared(
                         pai_msgs::MoodState::TOPIC,
                         &pai_msgs::MoodState::declaration(),
-                        "mood",
+                        pai_msgs::MoodState::SOURCE,
                     )
                     .unwrap(),
                 mood,
-                rule_says: bus
-                    .publisher_declared(
-                        pai_msgs::ThoughtState::TOPIC,
-                        &pai_msgs::ThoughtState::declaration(),
-                        "thought",
-                    )
-                    .unwrap(),
                 rule: false,
                 asleep: false,
                 now_us: START_US,
@@ -909,15 +900,8 @@ mod sleep_name {
                     },
                 )
                 .unwrap();
-            if self.rule {
-                let state = pai_msgs::ThoughtState {
-                    at_us: self.now_us,
-                    asleep: self.asleep,
-                    since_us: 0,
-                };
-                self.rule_says.publish_json(self.now_us, &state).unwrap();
-            }
-            if let Some((phase, energy)) = self.mood {
+            if self.rule || self.mood.is_some() {
+                let energy = self.mood.map_or(0.3, |(_, energy)| energy);
                 let state = pai_msgs::MoodState {
                     stamp: ClockStamp {
                         clock_id: "test".into(),
@@ -933,7 +917,7 @@ mod sleep_name {
                     familiarity: pai_msgs::Familiarity::Unknown,
                     familiar: None,
                     felt: None,
-                    breath: Some(pai_msgs::MoodBreath {
+                    breath: self.mood.map(|(phase, _)| pai_msgs::MoodBreath {
                         phase,
                         pace: pai_msgs::mood_pace(0.7, energy, self.asleep),
                     }),
@@ -1000,6 +984,7 @@ mod sleep_name {
                         state,
                         since_us: self.now_us - 50_000,
                         request: None,
+                        words: None,
                     },
                 )
                 .unwrap();
@@ -1504,7 +1489,7 @@ fn a_closed_switch_reads_from_the_last_privacy_lease_said() {
 }
 
 /// #1670: the service takes the lamp's one breath and its liveliness from
-/// Mood's state only: fresh, valid and from `mood`; else neither.
+/// Mood's state only: fresh, valid and from `pai-thought`; else neither.
 #[test]
 fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
     use pai_msgs::{Familiarity, MOOD_STATE_TTL_US, MoodBreath, MoodState};
@@ -1533,7 +1518,11 @@ fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
         }),
     };
     let mut mood = bus
-        .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
+        .publisher_declared(
+            MoodState::TOPIC,
+            &MoodState::declaration(),
+            MoodState::SOURCE,
+        )
         .unwrap();
     mood.publish_json(1, &state(0.70, 1)).unwrap();
     // At its stamp: its phase, and the most lively.
@@ -1553,7 +1542,7 @@ fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
         runtime::mood_in(latest().as_ref(), 5_000_000),
         (Some(0.5), Some(0.0))
     );
-    // From anyone but Mood: nothing.
+    // From anyone but `pai-thought`: nothing.
     bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "replay")
         .unwrap()
         .publish_json(3, &state(0.70, 3))
@@ -1595,7 +1584,7 @@ mod feeling_light {
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow};
     use pai_msgs::{
-        FeltKind, GateHold, LightRequest, PatternKind, Priority, ThoughtMood, ThoughtState,
+        Familiarity, Felt, FeltKind, GateHold, LightRequest, MoodState, PatternKind, Priority,
     };
     use std::time::Duration;
 
@@ -1610,7 +1599,6 @@ mod feeling_light {
         voice: Publisher,
         joints: Publisher,
         mood: Publisher,
-        thought: Publisher,
         gate: Publisher,
         asks: Subscriber,
         wall_ms: Arc<AtomicU64>,
@@ -1652,8 +1640,11 @@ mod feeling_light {
             Self {
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
-                thought: publisher(ThoughtState::TOPIC, ThoughtState::declaration(), "thought"),
-                mood: publisher(ThoughtMood::TOPIC, ThoughtMood::declaration(), "thought"),
+                mood: publisher(
+                    MoodState::TOPIC,
+                    MoodState::declaration(),
+                    MoodState::SOURCE,
+                ),
                 gate: publisher(
                     GateHold::TOPIC,
                     GateHold::declaration(),
@@ -1682,18 +1673,23 @@ mod feeling_light {
                 at_us: self.now_us,
                 sequence: self.now_us,
             };
-            let state = ThoughtState {
-                at_us: self.now_us,
+            let mood = MoodState {
+                stamp: stamp.clone(),
+                session_id: "mood".into(),
+                awake: 1.0,
+                energy: 0.3,
+                warmth: 0.6,
                 asleep: false,
-                since_us: 0,
+                attention: None,
+                familiarity: Familiarity::Unknown,
+                familiar: None,
+                breath: None,
+                felt: self.felt.map(|kind| Felt {
+                    kind,
+                    until_us: self.now_us + 60_000_000,
+                }),
             };
-            self.thought.publish_json(self.now_us, &state).unwrap();
-            let felt = ThoughtMood {
-                at_us: self.now_us,
-                felt: self.felt,
-                since_us: 0,
-            };
-            self.mood.publish_json(self.now_us, &felt).unwrap();
+            self.mood.publish_json(self.now_us, &mood).unwrap();
             let hold = GateHold {
                 scopes: self.holds.clone(),
                 why: (!self.holds.is_empty()).then(|| "asleep".to_owned()),
@@ -1725,7 +1721,10 @@ mod feeling_light {
                 ask.check().unwrap();
                 asks.push(ask);
             }
-            let names = [feeling::GLAD_NAME, feeling::LOW_NAME];
+            let names = [
+                feeling::look(FeltKind::Happy).name,
+                feeling::look(FeltKind::Sad).name,
+            ];
             Step {
                 at_us: now,
                 asks,
@@ -1747,18 +1746,18 @@ mod feeling_light {
     }
 
     /// Glad and low: the ring is first asked in the very step the head
-    /// first shows it, at `idle`, with the feeling's own light, and never
-    /// past that feeling's time, though Mood goes on feeling it.
+    /// first shows it, at `idle`, with the feeling's own light, for as long
+    /// as the head shows it.
     #[test]
     fn a_feeling_begins_in_the_head_and_the_ring_in_one_step() {
-        for (kind, level, breath) in [
-            (FeltKind::Glad, 3, Some((PatternKind::Breathe, 6_000, 2))),
-            (FeltKind::Low, 2, None),
+        for (kind, colour, level, (period_ms, low)) in [
+            (FeltKind::Happy, "warm", 4, (6_000, 3)),
+            (FeltKind::Sad, "blue", 2, (10_000, 1)),
         ] {
             let mut lamp = Lamp::new(NOON);
             assert!(asked(&lamp.run(2)).is_empty(), "nothing felt");
             lamp.felt = Some(kind);
-            let steps = lamp.run(glow::lasts_us(kind) / 1_000_000 + 5);
+            let steps = lamp.run(20);
             let ring = steps.iter().position(|step| !step.asks.is_empty());
             assert!(ring.is_some(), "{kind:?}");
             assert_eq!(
@@ -1766,16 +1765,18 @@ mod feeling_light {
                 steps.iter().position(|step| step.head.is_some()),
                 "{kind:?}"
             );
-            let began = steps[ring.unwrap()].at_us;
             for ask in asked(&steps) {
                 assert_eq!(ask.claim.source, glow::SOURCE);
                 assert_eq!(ask.claim.priority, Priority::Idle);
-                assert_eq!(ask.light, Light::new(true, "warm", level).unwrap());
+                assert_eq!(ask.light, Light::new(true, colour, level).unwrap());
                 let pattern = ask
                     .pattern
                     .map(|made| (made.kind, made.period_ms, made.low));
-                assert_eq!(pattern, breath, "{kind:?}");
-                assert!(ask.claim.until_us <= began + glow::lasts_us(kind));
+                assert_eq!(
+                    pattern,
+                    Some((PatternKind::Breathe, period_ms, low)),
+                    "{kind:?}"
+                );
             }
             assert!(
                 steps.last().unwrap().head.is_some(),
@@ -1785,11 +1786,11 @@ mod feeling_light {
     }
 
     /// Whatever keeps the head from showing the feeling keeps the ring from
-    /// it, and so do the gate's hold on the lamp's own light and the night.
+    /// it, and so does the gate's hold on the lamp's own light.
     #[test]
     fn the_ring_never_shows_a_feeling_the_head_may_not() {
         type Kept = (&'static str, i32, fn(&mut Lamp));
-        let kept: [Kept; 6] = [
+        let kept: [Kept; 5] = [
             ("the gate holds own", NOON, |lamp| {
                 lamp.holds = vec!["own".into()];
             }),
@@ -1800,7 +1801,6 @@ mod feeling_light {
                 lamp.holds = vec!["light".into()];
             }),
             ("it speaks", NOON, |lamp| lamp.state = Voice::Speaking),
-            ("night", 22 * 60, |_| {}),
             ("paused", NOON, |lamp| {
                 keeper(&lamp.bus)
                     .publish_json(1, &pai_msgs::Pause { paused: true })
@@ -1815,27 +1815,22 @@ mod feeling_light {
                 std::thread::sleep(Duration::from_millis(1_100));
             }
             lamp.run(1);
-            lamp.felt = Some(FeltKind::Glad);
+            lamp.felt = Some(FeltKind::Happy);
             assert!(asked(&lamp.run(5)).is_empty(), "{why}");
         }
     }
 
-    /// The clock set at the first look and found not set a minute later
-    /// (#884): the hour it had is forgotten, so no glow by a wrong clock.
+    /// Joy shows in the light at any hour, and as often as it is felt anew:
+    /// at 22:00, three times in half a minute.
     #[test]
-    fn a_clock_found_not_set_ends_the_rings_glow() {
-        static LOOKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let mut lamp = Lamp::new(NOON);
-        lamp.service = lamp
-            .service
-            .with_clock_check(|| Some(LOOKS.fetch_add(1, Ordering::Relaxed) == 0));
-        lamp.run(1);
-        lamp.felt = Some(FeltKind::Glad);
-        assert!(!asked(&lamp.run(5)).is_empty(), "the clock is set");
-        lamp.felt = None;
-        lamp.run(60);
-        lamp.felt = Some(FeltKind::Glad);
-        assert!(asked(&lamp.run(5)).is_empty(), "and then it is not");
+    fn joy_shows_in_the_light_at_night_and_each_time_it_is_felt() {
+        let mut lamp = Lamp::new(22 * 60);
+        for time in 1..=3 {
+            lamp.felt = Some(FeltKind::Happy);
+            assert!(!asked(&lamp.run(5)).is_empty(), "time {time}");
+            lamp.felt = None;
+            lamp.run(5);
+        }
     }
 
     /// Low felt while glad still shows: the head goes back first, and the
@@ -1843,14 +1838,14 @@ mod feeling_light {
     #[test]
     fn the_next_feeling_waits_in_the_ring_as_in_the_head() {
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Glad);
+        lamp.felt = Some(FeltKind::Happy);
         assert!(!asked(&lamp.run(3)).is_empty());
-        lamp.felt = Some(FeltKind::Low);
+        lamp.felt = Some(FeltKind::Sad);
         let steps = lamp.run(5);
         let ring = steps.iter().position(|step| !step.asks.is_empty());
         let head = steps
             .iter()
-            .position(|step| step.head == Some(feeling::LOW_NAME));
+            .position(|step| step.head == Some(feeling::look(FeltKind::Sad).name));
         assert!(ring.is_some() && ring == head, "{ring:?} {head:?}");
         assert!(steps[ring.unwrap()].at_us - steps[0].at_us > 1_000_000);
     }
@@ -1859,7 +1854,7 @@ mod feeling_light {
     #[test]
     fn a_silent_voice_ends_the_ring() {
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Glad);
+        lamp.felt = Some(FeltKind::Happy);
         assert!(!asked(&lamp.run(3)).is_empty());
         lamp.voice_says = false;
         // Its last word is good for half a second.
@@ -1868,11 +1863,11 @@ mod feeling_light {
     }
 
     /// Held once it has begun, the ring is asked no more, and what it was
-    /// asked is over by the time the head is back.
+    /// asked is over by the time the head is back. Let go, both come back.
     #[test]
     fn a_hold_in_the_middle_ends_the_ring_with_the_head() {
         let mut lamp = Lamp::new(NOON);
-        lamp.felt = Some(FeltKind::Glad);
+        lamp.felt = Some(FeltKind::Happy);
         let steps = lamp.run(3);
         let last = asked(&steps).last().expect("a glow").claim.until_us;
         lamp.holds = vec!["own".into()];
@@ -1882,6 +1877,9 @@ mod feeling_light {
         assert!(last <= held_us + glow::HOLDS_US);
         assert!(after.last().unwrap().head.is_none());
         lamp.holds.clear();
-        assert!(asked(&lamp.run(4)).is_empty(), "it doesn't come back");
+        assert!(
+            !asked(&lamp.run(4)).is_empty(),
+            "it comes back with the head"
+        );
     }
 }

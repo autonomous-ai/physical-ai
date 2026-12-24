@@ -20,7 +20,6 @@ lamp-air.service pai-air.service
 lamp-air-clock.service pai-air-clock.service
 lamp-tasks.service pai-tasks.service
 lamp-services.service pai-services.service
-lamp-mood.service pai-mood.service
 lamp-world.service pai-world.service
 lamp-phonon.service pai-phonon.service
 lamp-seen.service pai-seen.service
@@ -60,6 +59,10 @@ lamp-posture.service pai-posture.service
 lamp-gate.service pai-gate.service
 lamp-attention.service pai-attention.service
 lamp-learn.service pai-learn.service
-lamp-choice.service pai-choice.service
+lamp-act.service pai-act.service
 lamp-light.service pai-light.service
+lamp-mind.service pai-mind.service
+lamp-thought.service pai-thought.service
+lamp-call.service pai-call.service
+lamp-search.service pai-search.service
 lamp-setup-language.service pai-setup-language.service

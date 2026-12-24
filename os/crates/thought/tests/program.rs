@@ -4,8 +4,8 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, MemoryForgot, NameHeard, ScheduleDue, StepCause as Cause,
-    ThoughtListening, ThoughtState, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    Called, CalledWhy, HearingLine, MemoryForgot, MoodState, StepCause as Cause, ThoughtListening,
+    ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -336,7 +336,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     );
     assert!(
         stderr.contains(&format!(
-            "pai-thought: step {}: change, 2 actions, ",
+            "pai-thought: step {}: change, 1 actions, ",
             second.id
         )),
         "{stderr}"
@@ -388,6 +388,13 @@ fn nonstop_steps_back_to_back() {
     private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut acts = bus
+        .subscribe_typed(
+            pai_msgs::ActRequest::TOPIC,
+            "test_acts",
+            pai_msgs::ActRequest::TYPE,
+        )
         .unwrap();
     let mut outcomes = bus
         .publisher_declared(
@@ -453,6 +460,19 @@ fn nonstop_steps_back_to_back() {
     }
     stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
     saying.join().unwrap();
+    // Each step's one act, the record's glance, went to `pai-act` on `act/request`.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let act = loop {
+        if let Some(message) = acts.recv(Duration::from_millis(50)).unwrap() {
+            assert_eq!(message.header.source, "thought");
+            break message.parse::<pai_msgs::ActRequest>().unwrap();
+        }
+        assert!(Instant::now() < deadline, "no act/request");
+    };
+    assert_eq!(act.id, format!("{}-0", act.cause.as_deref().unwrap()));
+    assert_eq!(act.from, pai_msgs::ActFrom::Thought);
+    assert_eq!(act.action.kind, pai_msgs::ActionKind::Body);
+    assert_eq!(act.action.what, "glance");
     // A line the lamp says is told in the moments after it, with how long ago.
     let line = serde_json::json!({"text": "Oh, you're back!", "by": "lamp", "source": "reply"});
     said.publish_json(monotonic_us(), &line).unwrap();
@@ -510,11 +530,10 @@ fn nonstop_steps_back_to_back() {
     );
 }
 
-/// The one sleep rule in the program itself, with no model and no network, on a scene's clock:
-/// 15 minutes of nobody and it says asleep; its name, a touch, an arrival and a reminder come
-/// due each wake it, and a voice alone doesn't.
+/// Sleep is parked (the product owner's, 23 Dec 2026): in the program itself, with no model and no
+/// network, on a scene's clock, hours of nobody leave it awake.
 #[test]
-fn with_no_model_it_still_sleeps_after_fifteen_minutes_and_wakes_by_the_rule() {
+fn hours_with_nobody_leave_it_awake() {
     let root = root("ths");
     let files = tempfile::tempdir().unwrap();
     let clock = files.path().join("scene-clock");
@@ -531,9 +550,6 @@ fn with_no_model_it_still_sleeps_after_fifteen_minutes_and_wakes_by_the_rule() {
         .unwrap()
         .clocks(move || wall.now().1, move || monotonic.now().0)
         .boot_id(Some("scene"));
-    let mut names = bus
-        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
-        .unwrap();
     let mut program = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
@@ -551,113 +567,25 @@ fn with_no_model_it_still_sleeps_after_fifteen_minutes_and_wakes_by_the_rule() {
     let mut said = |now: u64| {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
-            if let Some(message) = bus.latest(ThoughtState::TOPIC).unwrap()
-                && let Some(state) = ThoughtState::fresh_in(&message, now)
-                && state.at_us >= now
+            if let Some(message) = bus.latest(MoodState::TOPIC).unwrap()
+                && let Some(state) = MoodState::fresh_in(&message, now)
+                && state.stamp.at_us >= now
             {
                 return state;
             }
             if let Some(status) = program.0.try_wait().unwrap() {
                 panic!("pai-thought ended, {status}: {}", program.stderr());
             }
-            assert!(Instant::now() < deadline, "no thought/state at {now}");
+            assert!(Instant::now() < deadline, "no mood/state at {now}");
             thread::sleep(Duration::from_millis(10));
         }
     };
-    let quarter = 15 * 60 * 1_000_000;
-    assert!(!said(START).asleep);
-    set(START + quarter - 1);
-    assert!(!said(START + quarter - 1).asleep);
-    let slept = START + quarter + 1_000_000;
-    set(slept);
-    let state = said(slept);
-    assert!(state.asleep);
-    assert_eq!(state.since_us, slept);
-    let mut lines = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
-    let mut events = bus
-        .publisher_declared(
-            WorldEvent::TOPIC,
-            &WorldEvent::declaration(),
-            WorldState::SOURCE,
-        )
-        .unwrap();
-    let mut world = bus
-        .publisher_declared(
-            WorldState::TOPIC,
-            &WorldState::declaration(),
-            WorldState::SOURCE,
-        )
-        .unwrap();
-    let mut due = bus
-        .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
-        .unwrap();
-    let mut now = slept;
-    for (what, wakes) in [
-        ("voice", false),
-        ("name", true),
-        ("touch", true),
-        ("arrival", true),
-        ("reminder", true),
-    ] {
-        now += quarter + 5_000_000;
+    let hour = 3_600 * 1_000_000;
+    // Past the parked rule's 15 minutes, and a night on.
+    for now in [START, START + hour / 4 + 1_000_000, START + 9 * hour] {
         set(now);
-        assert!(said(now).asleep, "before the {what}");
-        match what {
-            "voice" => {
-                let line = HearingLine {
-                    line: "line-1".into(),
-                    r#final: true,
-                    called: Called {
-                        open: false,
-                        why: None,
-                    },
-                    who: None,
-                    start_us: now - 1_000_000,
-                    words: None,
-                    sound: None,
-                };
-                lines.publish_json(now, &line).unwrap();
-            }
-            "name" => {
-                let name = NameHeard {
-                    score: 0.95,
-                    ago_ms: 0,
-                };
-                names.publish_json(now, &name).unwrap();
-            }
-            "touch" => {
-                let touch = WorldEvent {
-                    kind: WorldEventKind::Touch,
-                    at_us: now,
-                    r#ref: None,
-                };
-                events.publish_json(now, &touch).unwrap();
-            }
-            "arrival" => {
-                let picture = serde_json::json!({"people_in_view": 1});
-                world.publish_json(now, &picture).unwrap();
-            }
-            _ => {
-                let reminder = serde_json::json!({
-                    "stamp": {"clock_id": "scene", "at_us": now, "sequence": 1},
-                    "store_id": "0123456789abcdef0123456789abcdef",
-                    "revision": 1, "enabled": true, "ready": true,
-                    "pending": 1, "waiting_for_clock": 0,
-                    "oldest": {"id": 1, "delivery": 1, "due_unix_ms": 1_766_500_000_000_i64, "late": false}
-                });
-                due.publish_json(now, &reminder).unwrap();
-            }
-        }
-        // The scene's clock stands still: half a second of the host's is ten of its looks.
-        let deadline = Instant::now() + Duration::from_millis(if wakes { 10_000 } else { 500 });
-        let mut woke = false;
-        while !woke && Instant::now() < deadline {
-            woke = !said(now).asleep;
-        }
-        assert_eq!(woke, wakes, "{what}");
-        now += 1_000_000;
-        set(now);
+        let state = said(now);
+        assert!(!state.asleep, "at {now}");
+        assert!(state.awake > 0.0, "at {now}");
     }
 }

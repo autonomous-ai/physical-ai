@@ -10,7 +10,7 @@
 //!   be read may be closed. Today's voice stays muted the same way while its
 //!   slide is unknown (`voice/src/physical_privacy.rs`).
 //! - `gate/hold`: what every actor and the choice must hold. While the lamp
-//!   is asleep (`thought/state`), its own acts (`own`): the idle life and the
+//!   is asleep (`mood/state`), its own acts (`own`): the idle life and the
 //!   moments it would start itself. Never a person's ask or something owed,
 //!   so an alarm still rings and a person who speaks is still answered.
 //!
@@ -19,8 +19,10 @@
 //!   press the controls read as one (`controls/state`'s `latest_stop`).
 //!   Every actor ends what it has under way, a person's own included, and
 //!   `pai-body` stops the motors on it without waiting for any other part.
-//!   For [`GateStop::HOLDS`] after it, `gate/hold` holds `all` (why `stop`),
-//!   so the lamp's own acts don't start straight back up.
+//!   After it, `gate/hold` holds `all` (why `stop`) until someone speaks to
+//!   the lamp (`pai-call` judges a line called) or touches it anew, and never
+//!   less than [`GateStop::HOLDS`]. So a lamp told to stop stays quiet, and starts
+//!   nothing of its own a few seconds on (the PM's 23:07 on #12464).
 //! - A hearing that couldn't say "stop" from "wait" (`call/verdict`'s
 //!   `unsure`, contract 0.67) is no stop yet: `gate/hold` holds `move` (why
 //!   `maybe_stop`) until the line's words tell, for [`GateStop::HOLDS`] at
@@ -37,7 +39,7 @@
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
     CallKind, CallVerdict, ControlIntent, ControlsState, GateHold, GateScope, GateSenses, GateStop,
-    StopBy, ThoughtState,
+    MoodState, StopBy, TouchEvent,
 };
 
 pub mod mute;
@@ -46,7 +48,7 @@ pub use mute::Mute;
 /// `controls/state` comes ten times a second. Silent this long after a slide
 /// was seen, it is gone, and the slide with it.
 pub const CONTROLS_GONE_US: u64 = 1_000_000;
-/// `thought/state` comes each second. Silent this long, the lamp is not taken
+/// `mood/state` comes each second. Silent this long, the lamp is not taken
 /// to be asleep.
 pub const REST_GONE_US: u64 = 3_000_000;
 /// The scope held while the lamp is asleep: what it would start itself.
@@ -93,6 +95,8 @@ pub struct Gate {
     mute: Option<Mute>,
     /// The newest stop said, kept for the hold after it.
     stop: Option<GateStop>,
+    /// Someone has spoken to the lamp, or touched it, since that stop.
+    called_since: bool,
     /// The newest press the controls read as a stop, by its session and
     /// sequence: `None` until the controls are first read. The press kept
     /// in the first reading is an old one, never acted on.
@@ -159,6 +163,7 @@ impl Gate {
     /// [`Self::hold`] until a verdict on its line says what it was.
     pub fn verdict(&mut self, verdict: &CallVerdict, now_us: u64) -> Option<GateStop> {
         self.unsure(verdict, now_us);
+        self.called(verdict, now_us);
         if verdict.kind != Some(CallKind::Stop)
             || now_us.saturating_sub(verdict.at_us) >= GateStop::FRESH.as_micros() as u64
             || self.stopped_line.as_deref() == Some(said_id(verdict).as_str())
@@ -167,6 +172,38 @@ impl Gate {
         }
         self.stopped_line = Some(said_id(verdict));
         Some(self.stopped(said_id(verdict), StopBy::Said, now_us))
+    }
+
+    /// A fresh verdict that a line was said to the lamp, and asks for no stop
+    /// and no pause, ends the hold of a stop before it. The stop's own line
+    /// may say so too: "Stop, what time is it?" is heard as a stop first, and
+    /// then its words ask more, so it is answered. "Hey Lamp, stop" is called
+    /// before its stop, never after.
+    fn called(&mut self, verdict: &CallVerdict, now_us: u64) {
+        let fresh = now_us.saturating_sub(verdict.at_us) < GateStop::FRESH.as_micros() as u64;
+        if let Some(stop) = &self.stop
+            && fresh
+            && verdict.called.open
+            && !verdict.unsure
+            && matches!(verdict.kind, None | Some(CallKind::Start))
+            && verdict.at_us > stop.at_us
+        {
+            self.called_since = true;
+        }
+    }
+
+    /// A `controls/touch` read at `now_us`: a hand that came to the lamp after
+    /// a stop ends its hold. The press that made the stop began before it, so
+    /// it never does.
+    pub fn touched(&mut self, touch: &TouchEvent, now_us: u64) {
+        let fresh = now_us.saturating_sub(touch.observed_us) < GateStop::FRESH.as_micros() as u64;
+        if let Some(stop) = &self.stop
+            && fresh
+            && touch.enabled
+            && touch.began_us > stop.at_us
+        {
+            self.called_since = true;
+        }
     }
 
     fn unsure(&mut self, verdict: &CallVerdict, now_us: u64) {
@@ -197,6 +234,7 @@ impl Gate {
             at_us: now_us,
         };
         self.stop = Some(stop.clone());
+        self.called_since = false;
         stop
     }
 
@@ -206,8 +244,8 @@ impl Gate {
         self.mute = Some(mute);
     }
 
-    /// A `thought/state` read at `now_us`: the one sleep rule.
-    pub fn rest(&mut self, state: &ThoughtState, now_us: u64) {
+    /// A `mood/state` read at `now_us`: the one sleep rule.
+    pub fn rest(&mut self, state: &MoodState, now_us: u64) {
         self.asleep = Some((state.asleep, now_us));
     }
 
@@ -258,11 +296,13 @@ impl Gate {
         }
     }
 
-    /// `gate/hold` at `now_us`: `all` for a while after a stop, `move` while
+    /// `gate/hold` at `now_us`: `all` after a stop, until the lamp is spoken
+    /// to or touched and for [`GateStop::HOLDS`] at least, `move` while
     /// a hearing may be one, and `own` while the lamp is asleep.
     pub fn hold(&self, now_us: u64) -> GateHold {
         if let Some(stop) = &self.stop
-            && now_us.saturating_sub(stop.at_us) < GateStop::HOLDS.as_micros() as u64
+            && (!self.called_since
+                || now_us.saturating_sub(stop.at_us) < GateStop::HOLDS.as_micros() as u64)
         {
             return GateHold {
                 scopes: vec![GateScope::All.as_str().to_owned()],

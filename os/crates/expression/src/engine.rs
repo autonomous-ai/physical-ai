@@ -871,7 +871,7 @@ impl Engine {
         }
     }
 
-    /// Whether the one sleep rule says the lamp sleeps (`thought/state`'s
+    /// Whether the one sleep rule says the lamp sleeps (`mood/state`'s
     /// `asleep`), or `None` with none: the head sleeps and wakes by it.
     pub fn set_rule_asleep(&mut self, asleep: Option<bool>) {
         if let Some(life) = &mut self.life {
@@ -879,7 +879,7 @@ impl Engine {
         }
     }
 
-    /// What the stream says the lamp feels (`thought/mood`): shown in the head while it holds (`feeling.rs`).
+    /// What the stream says the lamp feels (`mood/state`): shown in the head while it holds (`feeling.rs`).
     pub fn set_felt(&mut self, felt: Option<pai_msgs::Felt>) {
         self.feeling.set(felt);
     }
@@ -1919,9 +1919,8 @@ impl Engine {
             && joints_fresh
             && self.interruption.is_none()
             && !self.own_moves_held;
-        // While it speaks the feeling holds still (`feeling.rs`): no move of
-        // the lamp's own under its words that no design names.
-        let speaking_still = mode == Voice::Speaking
+        // While it speaks a feeling comes in and none goes (`feeling.rs`).
+        let speaking_free = mode == Voice::Speaking
             && !asleep
             && !held
             && !concentrating
@@ -1931,11 +1930,11 @@ impl Engine {
         let behaviour = state.behaviours.len() > before_clips;
         let (feeling, felt) = self
             .feeling
-            .step(now_us, may_feel, behaviour, speaking_still);
+            .step(now_us, may_feel, behaviour, speaking_free);
         offsets = add(offsets, feeling, 1.0);
         // The ring shows it only with the head (`glow.rs`): it begins at
         // rest as the head does, and goes on while the head may.
-        let go_on = self.enabled && (may_feel || speaking_still) && !self.own_light_held;
+        let go_on = self.enabled && (may_feel || speaking_free) && !self.own_light_held;
         self.may_glow = crate::glow::May {
             begin: go_on && mode == Voice::Resting && !behaviour && self.feeling.shows(now_us),
             go_on,

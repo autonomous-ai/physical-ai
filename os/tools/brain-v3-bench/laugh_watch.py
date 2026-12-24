@@ -50,8 +50,10 @@ def report(rows):
     laughed = [a for a, p in by["world/events"] if p.get("kind") == "laughed"]
     rel = lambda a: "-" if t0 is None else f"{(a - t0) / 1000:+.0f} ms"
     print(f"world/events: {kinds}; laughed at {[rel(a) for a in laughed]} from the first window over 0.05")
-    heard = [(a, (p.get("heard") or {}).get("laughed_ms_ago")) for a, p in by["world/state"] if p.get("heard")]
-    print(f"world/state: {len(by['world/state'])} messages, {len(heard)} with heard"
+    # `heard` also says how long since anyone spoke: only `laughed_ms_ago` is a laugh.
+    laughs = [(a, (p.get("heard") or {}).get("laughed_ms_ago")) for a, p in by["world/state"]]
+    heard = [(a, ago) for a, ago in laughs if ago is not None]
+    print(f"world/state: {len(by['world/state'])} messages, {len(heard)} with a laugh heard"
           + (f", first at {rel(heard[0][0])} (laughed_ms_ago {heard[0][1]})" if heard else ""))
     after = [(a, p) for a, p in by["thought/step"] if laughed and a >= laughed[0]]
     print(f"thought/step: {len(by['thought/step'])} steps, {len(after)} after the laugh")

@@ -169,12 +169,6 @@ case $line in
 esac
 EOF
 
-# systemd-run: recorded, as the mood row starts Mood with it.
-cat >"$T/bin/systemd-run" <<'EOF'
-#!/usr/bin/env bash
-echo "systemd-run $*" >>"$FAKE/calls"
-EOF
-
 # A skill's call: recorded, and the behaviour's line follows.
 cat >"$T/bin/fake-call" <<'EOF'
 #!/usr/bin/env bash
@@ -221,9 +215,6 @@ reset() {
     "$T/memory-sent" "$T/eyes" "$T/answer-all" "$T"/bus-[0-9]* "$T/marked" \
     "$T/send-refused" "$T/units"/pai-setup-change* "$T/out"
   mkdir -p "$T/bus"
-  # Mood isn't running on the stand-in lamp unless a test says so.
-  echo inactive >"$T/state/pai-mood.service"
-  echo inactive >"$T/state/pai-trial-mood.service"
   : >"$T/calls"
 }
 dry() { "$SCRIPT" "$1" --dry; }
@@ -648,94 +639,6 @@ wait $pid
 check "stopped mid-wait" 130 $?
 has "put back after TERM" "$T/out" "put back: drop-ins removed"
 no_dropin "after TERM"
-
-# The mood row: Mood started as a transient unit and stopped after;
-# Expression run in shadow, its own command line without --enable, from a
-# drop-in removed after; the light read before and after.
-reset
-printf '{"on":true,"colour":"orange","level":3}\n' >"$T/bus/light_state"
-answer mood
-"$SCRIPT" mood >"$T/out" 2>&1; check "mood passes" 0 $?
-wait
-has "mood: Mood started" "$T/calls" "systemd-run --unit=pai-trial-mood"
-has "mood: as Expression's user" "$T/calls" "--uid=$(id -un)"
-has "mood: system zone" "$T/calls" "serve --zone system --bus-root"
-has "mood: Mood stopped after" "$T/calls" "systemctl stop pai-trial-mood"
-has "mood: the light as it was" "$T/out" 'the light as it was: {"on":true,"colour":"orange","level":3}'
-grep -lx 'pai-expression serve --head-touch --bus-root /run/pai-bus --zone system' \
-  <(for f in "$T"/proc/*/cmdline; do tr '\0' ' ' <"$f" | sed 's/^[^ ]*\///; s/ $//'; echo; done) >/dev/null && ok ||
-  bad "mood: Expression never ran without --enable"
-[[ -e $T/units/pai-expression.service.d/zz-trial-shadow.conf ]] && bad "mood: the shadow drop-in is left" || ok
-# Run once more, Expression is back on its own line, with --enable.
-tr '\0' ' ' <"$T/proc/$(cat "$T/pids/pai-expression.service")/cmdline" | grep -q -- "--enable" && ok ||
-  bad "mood: Expression not put back with --enable"
-
-# The breath in either key order: Mood writes "phase" first, pai-bus
-# latest prints the keys sorted (#1670, 21 Oct); the plain pace never passes.
-lines_into proofs proofs_of mood
-for m in '{"breath":{"phase":0.42,"pace":1.15}}' '{"breath":{"pace":1.0195297,"phase":0.9976621}}'; do
-  printf '%s\n' "$m" | grep -qE -- "${proofs[2]}" && ok || bad "mood: the breath not matched in $m"
-done
-printf '%s\n' '{"breath":{"pace":1.0,"phase":0.42}}' | grep -qE -- "${proofs[2]}" && bad "mood: the plain pace matched" || ok
-
-# No body (75c9): Expression plans no drift and says its joints are missing;
-# the row passes on the rest and says the drift wasn't checked.
-reset
-printf '{"on":true,"colour":"orange","level":3}\n' >"$T/bus/light_state"
-answer mood
-nobody='{"behaviours":[],"body":false,"enabled":false,"light":false,"missing":["fresh measured joints"],"stamp":{"at_us":1,"clock_id":"c","sequence":1},"warnings":[]}'
-printf '%s\n' "$nobody" >"$T/bus-3"
-printf '%s\n' "$nobody" >"$T/bus-4"
-"$SCRIPT" mood >"$T/out" 2>&1; check "mood without a body passes on the rest" 0 $?
-wait
-has "mood: the drift said not checked" "$T/out" "not checked: the drift, a body move"
-
-# A body, and still no drift: the row fails on it.
-reset
-printf '{"on":true,"colour":"orange","level":3}\n' >"$T/bus/light_state"
-answer mood
-still='{"behaviours":["breathing"],"body":false,"enabled":false,"light":false,"missing":[],"stamp":{"at_us":1,"clock_id":"c","sequence":1},"warnings":[]}'
-printf '%s\n' "$still" >"$T/bus-3"
-printf '%s\n' "$still" >"$T/bus-4"
-"$SCRIPT" mood >"$T/out" 2>&1; check "mood with a body and no drift fails" 1 $?
-wait
-has "mood: says the drift didn't come" "$T/out" "no fresh expression/state matching"
-hasnt "mood: nothing said not checked" "$T/out" "not checked"
-
-# Someone known: the familiar level is said, and the row fails with the
-# message that says it.
-reset
-answer mood
-# The message mood/state's proof will be, a familiar level in it (the third
-# proof's: answer() copies $T/bus-2 there).
-field mood "absent example" >"$T/bus-2"
-"$SCRIPT" mood >"$T/out" 2>&1; check "mood fails on a familiar level" 1 $?
-wait
-has "mood: says what it must not" "$T/out" "said what it must not"
-has "mood: the line itself" "$T/out" '"familiar":"regular"'
-has "mood: put back after" "$T/out" "put back: drop-ins removed"
-
-# The light not as it was after: the put back says so and fails.
-reset
-printf '{"on":true,"colour":"orange","level":3}\n' >"$T/bus/light_state"
-answer mood
-# The light changes once the setup has read it: when the cause begins.
-(
-  for _ in $(seq 100); do grep -qE '(cause|PLAY):' "$T/out" 2>/dev/null && break; sleep 0.1; done
-  printf '{"on":false,"colour":"orange","level":3}\n' >"$T/bus/light_state"
-) &
-"$SCRIPT" mood >"$T/out" 2>&1; check "mood: a changed light fails the put back" 3 $?
-wait
-has "mood: says the light changed" "$T/out" "the light changed"
-
-# Mood already running: refused before anything changes, nothing started.
-reset
-echo active >"$T/state/pai-mood.service"
-"$SCRIPT" mood >"$T/out" 2>&1; check "mood refused with Mood running" 3 $?
-has "mood: says Mood already runs" "$T/out" "Mood already runs (pai-mood.service): nothing done"
-hasnt "mood: no second Mood" "$T/calls" "systemd-run"
-[[ -e $T/units/pai-expression.service.d/zz-trial-shadow.conf ]] && bad "mood: a shadow drop-in written though refused" || ok
-no_dropin "mood refused"
 
 echo "trials-test: $pass passed, $fail failed"
 [[ $fail == 0 ]]

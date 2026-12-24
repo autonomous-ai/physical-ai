@@ -1,7 +1,6 @@
-# The feeling held (Mood's #12537): a step whose `the mood` answer is a feeling's name (glad, lively, low) puts it on
-# `thought/mood`, and it holds 90 s after it was last named, then drops by itself. Someone comes and sits; the stream
-# names `glad` once on the arrival and `calm` (no feeling) after. Run it with `pai-sim run DIR --brain
-# --thought-script thought-mood.thought.json`.
+# The feeling held (Mood's #12537, #12770): a step whose `the mood` answer is a feeling's name puts it on `mood/state`.
+# Someone comes and sits; the stream names `happy` once on the arrival and `calm` after. `calm` ends the feeling, but
+# only once it has shown for 20 s. Run it with `pai-sim run DIR --brain --thought-script thought-mood.thought.json`.
 0:05 arrive
 0:08 sit
-2:20 end
+1:00 end

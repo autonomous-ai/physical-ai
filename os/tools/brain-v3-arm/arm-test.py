@@ -505,6 +505,25 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(self.run_script("back").returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(self.lamp, "mark")))
 
+    def test_a_running_voices_restart_guard_is_no_mute(self):
+        """A running voice's record says muted, with a marker naming it, so a crash comes back
+        closed. Without the marker, or with one that names another record, it's a person's."""
+        guard = '{"version":1,"clock_id":"b-1","muted":true,"through_us":57}'
+        self.mute("voice.json", guard)
+        self.mute("voice.json.restart-guard", "b-1\n57\n")
+        self.assertEqual(self.run_script("on").returncode, 0)
+        self.assertIn("mute: open, as B found it\n", self.run_script("check").stdout)
+        self.mute("gate.json", '{"muted":true,"sleep":false}')
+        self.assertIn("mute: muted; B found it open\n", self.run_script("check").stdout)
+        os.remove(os.path.join(self.lamp, "mute", "gate.json"))
+        for marker in ("b-1\n5\n", "b-2\n57\n", ""):
+            self.mute("voice.json.restart-guard", marker)
+            self.assertIn("mute: muted; B found it open\n", self.run_script("check").stdout, marker)
+        os.remove(os.path.join(self.lamp, "mute", "voice.json.restart-guard"))
+        self.assertIn("mute: muted; B found it open\n", self.run_script("check").stdout)
+        self.mute("voice.json", guard[:-1] + ',"reason":"sleep"}')
+        self.assertIn("mute: asleep; B found it open\n", self.run_script("check").stdout)
+
     def test_the_mute_word_is_the_strongest_record(self):
         self.mute("voice.json", '{"muted": true, "sleep": true}')
         self.assertEqual(self.run_script("on").returncode, 0)
@@ -638,7 +657,8 @@ class TheRepo(unittest.TestCase):
                     with open(os.path.join(top, file), encoding="utf-8") as f:
                         code = f.read()
                     for part in ("pai-mind", "pai-thought"):
-                        if part != "pai-" + crate and '"%s.service"' % part in code:
+                        # pai-cloud's reports name every product unit and take no ask (the docstring).
+                        if crate != "cloud" and part != "pai-" + crate and '"%s.service"' % part in code:
                             takers.setdefault("pai-" + crate, set()).add(part)
         self.assertIn("pai-mind", takers.get("pai-actions", ()), "the search finds today's takers")
 
@@ -648,13 +668,21 @@ class TheRepo(unittest.TestCase):
             except arm.Refused:
                 return False
 
-        lamp = {name: sorted(parts) for name, parts in takers.items() if on_the_lamp(name)}
+        # pai-act names pai-mind.service only as the server it asks (`mind/moment`'s answer is
+        # taken from the mind alone), as pai-cloud names units and takes no ask: it is an asker, and
+        # it enters the arm with pai-choice's exit, in one switch (#12548), never before it.
+        askers = {"pai-act"}
+        lamp = {name: sorted(parts) for name, parts in takers.items()
+                if on_the_lamp(name) and name not in askers}
         self.assertEqual({n: p for n, p in lamp.items() if n not in arm.SWAP + arm.NEW}, {})
 
-    def test_the_choice_runs_once_in_b(self):
-        """pai-choice is added and today's pai-policy kept down, never swapped: two
-        deciders side by side would each let an impulse through (docs/choice.md)."""
-        self.assertIn("pai-choice", arm.NEW)
+    def test_no_decider_runs_in_b(self):
+        """Today's pai-policy is kept down, never swapped, and no choice is added: each part
+        takes its own action from the stream's step (23 Dec 2026), so a decider beside them
+        would carry each action out twice."""
+        self.assertNotIn("pai-choice", arm.SWAP + arm.NEW)
+        # The shared action layer carries the step's acts out in its place, once.
+        self.assertIn("pai-act", arm.NEW)
         self.assertIn("pai-policy", arm.STOP)
         self.assertNotIn("pai-policy", arm.SWAP + arm.NEW)
 

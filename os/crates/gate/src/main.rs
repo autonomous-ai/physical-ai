@@ -1,4 +1,4 @@
-//! pai-gate: reads `controls/state`, `thought/state` and `call/verdict` and says
+//! pai-gate: reads `controls/state`, `mood/state` and `call/verdict` and says
 //! `gate/senses` and `gate/hold`, on change and once a second, and
 //! `gate/stop` once for each person's stop (`docs/brain-v3.md`,
 //! `docs/brain-v3-contract.md`). It only closes: it has no camera,
@@ -7,8 +7,8 @@
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_gate::Gate;
 use pai_msgs::{
-    CallVerdict, ControlsState, Diagnostic, GateHold, GateSenses, GateStop, Level, ThoughtState,
-    VoiceMute,
+    CallVerdict, ControlsState, Diagnostic, GateHold, GateSenses, GateStop, Level, MoodState,
+    TouchEvent, VoiceMute,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -134,7 +134,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut controls = bus.subscribe_typed(ControlsState::TOPIC, NAME, ControlsState::TYPE)?;
-    let mut rest = bus.subscribe_typed(ThoughtState::TOPIC, NAME, ThoughtState::TYPE)?;
+    let mut rest = bus.subscribe_typed(MoodState::TOPIC, NAME, MoodState::TYPE)?;
     // A stop said acts on every motor: taken from `pai-call` alone.
     let mut verdicts = bus.subscribe_from(
         CallVerdict::TOPIC,
@@ -142,6 +142,8 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         CallVerdict::TYPE,
         CallVerdict::WRITERS,
     )?;
+    // A hand on the lamp ends the quiet after a stop.
+    let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
     let mut senses_out =
         bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
     let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
@@ -223,8 +225,10 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             }
         });
         any |= take(&mut rest, &mut counts, |message| {
-            match message.parse::<ThoughtState>() {
-                Ok(state) if state.check().is_ok() && message.header.source == "thought" => {
+            match message.parse::<MoodState>() {
+                Ok(state)
+                    if state.check().is_ok() && message.header.source == MoodState::SOURCE =>
+                {
                     gate.rest(&state, clock_now());
                     true
                 }
@@ -236,6 +240,15 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 Ok(verdict) if verdict.check().is_ok() => {
                     let now = clock_now();
                     say_stop(gate.verdict(&verdict, now), now);
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut touches, &mut counts, |message| {
+            match message.parse::<TouchEvent>() {
+                Ok(touch) => {
+                    gate.touched(&touch, clock_now());
                     true
                 }
                 _ => false,
