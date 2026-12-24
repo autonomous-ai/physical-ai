@@ -39,7 +39,7 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The pages' directory, inside memory's own.
-pub const DIR: &str = "Pages";
+pub const DIR: &str = pai_msgs::known::MEMORY_PAGES;
 /// A day's page is not grown past this many bytes; a note past it is
 /// dropped and counted, until the night's tidy makes room.
 pub const MOST_DAY_BYTES: u64 = 256 * 1024;
