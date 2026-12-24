@@ -2903,6 +2903,47 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     assert_eq!(Now::of(&let_go).words(now), "");
 }
 
+/// Who had the lamp fold is told beside the posture, so its next thought doesn't undo what a
+/// person asked for not knowing it. The arm settling a little lower since is no other reason.
+#[test]
+fn the_moment_says_who_chose_the_posture_while_it_is_still_that_one() {
+    use crate::stream::Now;
+    let now = 100_000_000u64;
+    let words = |stand: &str, since_us: u64, posture: serde_json::Value| {
+        let world = json!({"self": {"posture": {
+            "stand": stand, "share": 0, "since_us": since_us}}});
+        let act = json!({"head": {"now": null, "waiting": []}, "voice": {"now": null,
+            "waiting": []}, "skills": {"now": null, "waiting": []}, "posture": posture});
+        let act: pai_msgs::ActNow = serde_json::from_value(act).unwrap();
+        assert_eq!(act.check(), Ok(()));
+        let mut told = Now::of(&world);
+        told.chosen(&act);
+        told.words(now)
+    };
+    let fold = |asked_by: serde_json::Value, from: &str| {
+        json!({"id": "a-1", "from": from, "asked_by": asked_by, "cause": null,
+            "what": "fold", "since_us": 40_000_100})
+    };
+    let asked = fold(json!("line-3"), "talk");
+    assert_eq!(
+        words("folded", 40_000_000, asked.clone()),
+        "Your body: folded, 0% up, for 1 min, because a person asked you to.\n"
+    );
+    assert_eq!(
+        words("folded", 40_000_000, fold(json!(null), "thought")),
+        "Your body: folded, 0% up, for 1 min, because you chose to.\n"
+    );
+    // `pai-act`'s own, asked while the stream couldn't think, was no choice of the stream's.
+    let plain = "Your body: folded, 0% up, for 1 min.\n";
+    assert_eq!(
+        words("folded", 40_000_000, fold(json!(null), "expression")),
+        plain
+    );
+    // It moved a little since that ask ended (`body/posture` says it anew), or it stands.
+    assert!(words("folded", 90_000_000, asked.clone()).contains("because a person asked you to"));
+    assert!(!words("standing", 40_000_000, asked).contains("because"));
+}
+
 /// Each moment gives the stream's own running notes back to it: as the last step that wrote any
 /// left them, cleared by "nothing", and dropped by a forget (contract 0.91; the PM's 22:30 on
 /// #12464).

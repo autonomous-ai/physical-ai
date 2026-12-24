@@ -168,7 +168,9 @@ contract 0.123): never that nobody is here, since someone out of its sight looks
 move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
 "why is my lamp sitting down? Does it even know it's sitting?"): `Your body: standing, 30% up,
 for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`
-says them (#12703), and `A hand is pushing your body, for 4 s.` while `self.hand` says so.
+says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
+`posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
+that is still why: once the lamp has been the other way since, nobody is named. And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 The picture itself keeps `here` and `turn` without their `since_us` and leaves `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
@@ -542,6 +544,14 @@ another takes its place only once it has stayed 5 s (`FELT_STAYS_US`). `calm`, t
 feeling held: it ends the one there is once that has stayed 20 s (`CALM_WAITS_US`), since most steps
 say `calm` and a feeling must be seen first. An empty answer and anything else change nothing. Sleep
 ends it, and it keeps nothing awake.
+
+## `thought/now`
+
+Whether the stream can think (`thinking.rs`, `pai_msgs::ThoughtNow`, contract 0.119): on a change,
+and once a second. `why` is `no_model` (no key), `asleep` (the sleep rule), `offline`
+(`robot/online`), `no_world` (no fresh `world/state`) or `unanswered`: its last ask of the model
+failed, the start's chat included, and none has been answered since. An answer it can't use is
+still an answer. `pai-act` reads it ([act.md](act.md#a-lamp-nobody-can-think-for)).
 
 ## `thought/step`
 

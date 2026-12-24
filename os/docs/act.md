@@ -33,6 +33,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     and `body/now`, from `pai-body` alone: what holds the lamp, the head's
     lease, and the body's own look to someone who called, count only from their
     one writer;
+  - `thought/now`, from `pai-thought` alone: whether the stream can think
+    ([below](#a-lamp-nobody-can-think-for));
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
@@ -317,3 +319,32 @@ it goes no further: `before_ended` when the move before it ended `cut`,
 own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live watch read it.
+
+## A lamp nobody can think for
+
+The stream chooses when the lamp stands and folds (`stand`, `fold`, contract 0.119). While it
+can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in its place
+(`fold.rs`), when all of these hold:
+
+- **The stream can't think:** `thought/now` says so, with why, or is older than its 3 s
+  (`pai-thought` is gone).
+- **Nobody is there:** `world/state`'s own word (`opening::from_world` reads `Away`). Not known
+  counts as nobody. With someone there the lamp stays as it is, so one failed step never folds it
+  in front of them.
+- **The lamp stands**, nothing plays or waits on the head, and nothing holds it.
+
+- **No person had it stand:** if the last `stand`, still why it stands, has an `asked_by`,
+  it stays up until the stream is back or a person asks it down.
+
+This is a rule, and it holds only while no model can choose. It asks once for each time the lamp
+stood up, as the lamp's own (`from: expression`, the lowest rank), so anything a person asks goes
+before it. Once something else has had or held the head since (another's move, a stop's hold), it
+asks again, so a fold that was dropped isn't lost. The ask's `cause` is `nobody-can-choose-` and why:
+`thought/now`'s own `why`, or `gone`. So its turn and its `robot/outcome` both say what it was for. With no fresh `world/state` it asks nothing.
+
+`act/now`'s `posture` keeps the last `stand` or `fold` that was done, with the line a person asked
+it in, if one did. The talker asks the body itself when a person asks for a move, so one that ends
+on `robot/outcome` under an ask that isn't `pai-act`'s is the talker's, for the line that is its
+`cause`. It is forgotten once `world/state` shows the lamp the other way; an arm that settles a
+little lower, which `body/posture` says as `folding` and then `standing`, is no other way. It is
+lost when `pai-act` starts again.
