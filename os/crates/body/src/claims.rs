@@ -8,7 +8,8 @@ use crate::{
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
 use pai_msgs::{
-    Actor, BodyMoveReply, BodyMoveRequest, Claim, DrawnMove, GestureState, RobotOutcome, Went,
+    Actor, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, BodyNow, Claim, DrawnMove, GestureState,
+    RobotOutcome, Went,
 };
 use serde_json::json;
 use std::{
@@ -63,6 +64,45 @@ impl Slot {
     }
 }
 
+/// What plays, as the motor loop last saw it, for `body/now`: a ticket, [`Playing::CALLED`] for the
+/// look on a call, or 0 for neither.
+struct Playing {
+    key: AtomicU64,
+    since: AtomicU64,
+}
+impl Playing {
+    /// No ticket: one is a small count.
+    const CALLED: u64 = u64::MAX;
+
+    fn new() -> Self {
+        Self {
+            key: AtomicU64::new(0),
+            since: AtomicU64::new(monotonic_us()),
+        }
+    }
+
+    /// From the motor loop alone.
+    fn see(&self, glimpse: &Glimpse) {
+        let key = if glimpse.gesture == Some(clips::CALLED.name) {
+            Self::CALLED
+        } else {
+            glimpse
+                .gesture
+                .and_then(|_| tag(glimpse.gesture_source))
+                .map_or(0, |tag| tag.ticket)
+        };
+        if self.key.load(Ordering::Acquire) != key {
+            self.since.store(monotonic_us(), Ordering::Release);
+            self.key.store(key, Ordering::Release);
+        }
+    }
+
+    fn read(&self) -> (u64, u64) {
+        let key = self.key.load(Ordering::Acquire);
+        (key, self.since.load(Ordering::Acquire))
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Deadlines([(u64, u64); LIMIT], u64);
 impl Deadlines {
@@ -74,11 +114,8 @@ impl Deadlines {
     pub(crate) fn until(&self, source: Source) -> Option<u64> {
         source.claim.map(|t| {
             let (key, until) = self.0[slot(t.ticket)];
-            if key == t.ticket {
-                until.max(t.until_us)
-            } else {
-                t.until_us
-            }
+            // The slot's own: later once renewed, and now once its asker ends it.
+            if key == t.ticket { until } else { t.until_us }
         })
     }
     pub fn expired(&self, source: Option<Source>) -> bool {
@@ -96,8 +133,26 @@ struct Active {
     start: u64,
     name: &'static str,
     unit: Option<String>,
+    /// Its asker ended it ([`BodyMoveEnd`]): its claim lapsed as it did, and its outcome says so.
+    withdrawn: bool,
 }
 impl Active {
+    /// Ends it now, by the way a lapsed claim goes: it eases out if it plays, and is let go if it waits.
+    fn end(&mut self, now: u64, deadline: &AtomicU64) {
+        self.withdrawn = true;
+        self.ask.claim.until_us = now;
+        deadline.store(now, Ordering::Release);
+    }
+
+    /// What its outcome gives as why.
+    fn why(&self, why: Option<&'static str>) -> Option<&'static str> {
+        if self.withdrawn && why == Some(EXPIRED) {
+            Some(BodyMoveEnd::WHY)
+        } else {
+            why
+        }
+    }
+
     fn renew(&mut self, next: &BodyMoveRequest, unit: Option<&str>, deadline: &AtomicU64) -> bool {
         let old = &self.ask;
         let until = next.claim.until_us;
@@ -127,6 +182,16 @@ impl Active {
         self.ask.claim.until_us = until;
         true
     }
+}
+
+/// Whether `source`'s move was asked before the person's stop at `stopped_at_us`: it was on its way
+/// as the stop came, so it isn't played after it. One that doesn't say when it was asked is as it was.
+pub fn asked_before(source: Source, stopped_at_us: Option<u64>) -> bool {
+    source
+        .claim
+        .and_then(|tag| tag.asked_at_us)
+        .zip(stopped_at_us)
+        .is_some_and(|(asked, stopped)| asked < stopped)
 }
 
 type Owner = (Priority, Option<Source>);
@@ -164,6 +229,8 @@ fn by_the_person_again(new: Owner, old: Owner) -> bool {
 
 pub type Move = (&'static Clip, Priority, Source);
 
+/// Why a move whose claim lapsed ended.
+const EXPIRED: &str = "expired";
 /// Why an ask is refused, as its reply says it.
 const REFUSED: &str = "refused";
 /// A drawn move this body can't play; the journal says what is wrong with it.
@@ -198,12 +265,14 @@ fn admitted(
     }
     let mut source = Source::new(&c.source).ok_or(REFUSED)?;
     let clip = match &ask.drawn {
-        // A skill's own move. The mind asks by name only.
-        Some(drawn) if unit == Some("pai-skills.service") => played(&ask.r#move, drawn, sent)
-            .map_err(|why| {
+        // A skill's own move, from the skill or passed on by `pai-act`. The
+        // mind asks by name only.
+        Some(drawn) if matches!(unit, Some("pai-skills.service" | "pai-act.service")) => {
+            played(&ask.r#move, drawn, sent).map_err(|why| {
                 eprintln!("pai-body: {}: {why}", moves::REFUSED);
                 UNPLAYABLE
-            })?,
+            })?
+        }
         Some(_) => return Err(REFUSED),
         None => clips::look(&ask.r#move, ask.level)
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
@@ -221,6 +290,7 @@ fn admitted(
     source.claim = Some(MoveTag {
         ticket,
         until_us: c.until_us,
+        asked_at_us: ask.asked_at_us,
     });
     Ok((clip, c.priority, source))
 }
@@ -269,8 +339,8 @@ fn reason(why: &str) -> &'static str {
         "replaced"
     } else if why.contains("servo reads in a row were missed") {
         "blind"
-    } else if why.contains("expired") {
-        "expired"
+    } else if why.contains(EXPIRED) {
+        EXPIRED
     } else if why.contains("hand") && !why.contains("handed") {
         "hand"
     } else if why.contains("paused") {
@@ -463,6 +533,7 @@ impl Ledger {
 const LIMIT: usize = 8;
 pub struct Door {
     slots: Arc<[Slot; LIMIT]>,
+    playing: Arc<Playing>,
     asks: mpsc::Receiver<Move>,
     results: mpsc::SyncSender<End>,
     legacy: mpsc::SyncSender<End>,
@@ -603,6 +674,9 @@ impl SceneClock {
 /// clock, or on a scene's ([`SceneClock`]).
 pub struct Outcomes {
     publisher: pai_bus::Publisher,
+    /// `body/now`, and what it last said and when, on the host's clock.
+    now: pai_bus::Publisher,
+    said: Option<(BodyNow, u64)>,
     scene: Option<Arc<SceneReading>>,
 }
 
@@ -615,6 +689,8 @@ impl Outcomes {
                 &RobotOutcome::declaration(),
                 "body",
             )?,
+            now: bus.publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")?,
+            said: None,
             scene: None,
         })
     }
@@ -624,6 +700,7 @@ impl Outcomes {
         let bus = scene.bus(bus);
         let mut outcomes = Self::on(&bus)?;
         outcomes.publisher.stamp_monotonic_clock();
+        outcomes.now.stamp_monotonic_clock();
         outcomes.scene = Some(Arc::clone(&scene.reading));
         Ok(outcomes)
     }
@@ -633,6 +710,31 @@ impl Outcomes {
     fn publish(&mut self, value: &mut RobotOutcome, at: u64) -> io::Result<()> {
         value.at_us = self.scene.as_ref().map_or(at, |scene| scene.now().0);
         self.publisher.publish_json(value.at_us, value).map(drop)
+    }
+
+    /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
+    /// A change keeps the time it was seen at; on a scene, that's the scene's now.
+    fn say_now(&mut self, ask: Option<&str>, reflex: Option<&str>, since: u64, now: u64) {
+        let at = self.scene.as_ref().map_or(now, |scene| scene.now().0);
+        let value = match &self.said {
+            Some((said, told))
+                if said.ask.as_deref() == ask && said.reflex.as_deref() == reflex =>
+            {
+                if now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64 {
+                    return;
+                }
+                said.clone()
+            }
+            _ => BodyNow {
+                ask: ask.map(str::to_owned),
+                reflex: reflex.map(str::to_owned),
+                since_us: self.scene.as_ref().map_or(since, |_| at),
+            },
+        };
+        if self.now.publish_json(at, &value).is_err() {
+            eprintln!("pai-body: body/now can't be said");
+        }
+        self.said = Some((value, now));
     }
 }
 
@@ -686,7 +788,7 @@ impl Door {
         moves: Loaded,
         mut sent: Sent,
         simulated: bool,
-        mut outcomes: Outcomes,
+        outcomes: Outcomes,
     ) -> io::Result<Self> {
         // The whole-arm looks' grid, made off the motor loop (`aim_run::warm`).
         crate::aim_run::warm();
@@ -696,10 +798,13 @@ impl Door {
         let (stop, done) = mpsc::channel();
         let slots = Arc::new(std::array::from_fn(|_| Slot::default()));
         let deadlines = slots.clone();
+        let playing = Arc::new(Playing::new());
+        let plays = playing.clone();
         let worker = thread::Builder::new()
             .name("body-move".into())
             .spawn(move || {
                 let boot = monotonic_us();
+                let outcomes = std::cell::RefCell::new(outcomes);
                 let mut serial = 0u64;
                 let mut accepted = HashMap::<u64, Active>::new();
                 let mut recent = VecDeque::new();
@@ -726,18 +831,17 @@ impl Door {
                         took_ms: end.at.saturating_sub(since) / 1000,
                     };
                     debug_assert!(value.check().is_ok());
-                    if outcomes.publish(&mut value, end.at).is_err() {
+                    if outcomes.borrow_mut().publish(&mut value, end.at).is_err() {
                         eprintln!("pai-body: outcome publish failed");
                     }
                 };
                 let mut ticket = 0;
                 loop {
                     let stopping = done.try_recv().is_ok();
-                    for end in ends.try_iter() {
-                        if let Some(Active { ask, start, .. }) =
-                            accepted.remove(&end.motion.ticket.unwrap())
-                        {
-                            publish(end, Some((ask, start)));
+                    for mut end in ends.try_iter() {
+                        if let Some(active) = accepted.remove(&end.motion.ticket.unwrap()) {
+                            end.why = active.why(end.why);
+                            publish(end, Some((active.ask, active.start)));
                         }
                     }
                     // Allow the servo loop a full missed-wire window to
@@ -760,7 +864,7 @@ impl Door {
                                     since: active.start,
                                 },
                                 outcome: if playing { Went::Cut } else { Went::Dropped },
-                                why: Some("expired"),
+                                why: active.why(Some(EXPIRED)),
                                 by: None,
                                 at: now,
                             },
@@ -774,6 +878,16 @@ impl Door {
                     if stopping {
                         break;
                     }
+                    // After the ends, so a move's outcome is out before the body is said to
+                    // play nothing or the next.
+                    let (key, since) = plays.read();
+                    let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
+                    let ask = accepted.get(&key).map(|active| active.ask.id.as_str());
+                    let now = monotonic_us();
+                    // Its end came in before the motor loop's next look: it's over as of now.
+                    let over = key != 0 && ask.is_none() && reflex.is_none();
+                    let since = if over { now } else { since };
+                    outcomes.borrow_mut().say_now(ask, reflex, since, now);
                     let request = match server.recv(Duration::from_millis(4)) {
                         Ok(Some(r)) => r,
                         Ok(None) => continue,
@@ -784,22 +898,47 @@ impl Door {
                     };
                     let now = monotonic_us();
                     ticket += 1;
+                    let unit = if simulated {
+                        std::env::current_exe().ok().and_then(|body| {
+                            peer(
+                                &std::path::PathBuf::from(format!(
+                                    "/proc/{}/exe",
+                                    request.caller.pid
+                                )),
+                                &body,
+                            )
+                        })
+                    } else {
+                        request.caller.unit.as_deref()
+                    };
+                    if request.body.get("move").is_none()
+                        && let Ok(end) = serde_json::from_value::<BodyMoveEnd>(request.body.clone())
+                    {
+                        let open = accepted.iter_mut().find(|(_, active)| {
+                            active.ask.id == end.end && active.unit.as_deref() == unit
+                        });
+                        let why = if end.check().is_err() || request.call_id != end.id {
+                            Some(REFUSED)
+                        } else if let Some((&key, active)) = open.filter(|&(&key, _)| {
+                            deadlines[slot(key)].owner.load(Ordering::Acquire) == key
+                        }) {
+                            active.end(now, &deadlines[slot(key)].until);
+                            None
+                        } else {
+                            Some(BodyMoveEnd::OVER)
+                        };
+                        let _ = server.reply(
+                            request,
+                            Ok(json!(BodyMoveReply {
+                                accepted: why.is_none(),
+                                why: why.map(Into::into)
+                            })),
+                        );
+                        continue;
+                    }
                     let taken = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
                         .map_err(|_| REFUSED)
                         .and_then(|ask| {
-                            let unit = if simulated {
-                                std::env::current_exe().ok().and_then(|body| {
-                                    peer(
-                                        &std::path::PathBuf::from(format!(
-                                            "/proc/{}/exe",
-                                            request.caller.pid
-                                        )),
-                                        &body,
-                                    )
-                                })
-                            } else {
-                                request.caller.unit.as_deref()
-                            };
                             if request.call_id != ask.id
                                 || recent.contains(&ask.id)
                                 || accepted.values().any(|a| a.ask.id == ask.id)
@@ -858,6 +997,7 @@ impl Door {
                                         start: now,
                                         name: motion.0.name,
                                         unit: unit.map(str::to_owned),
+                                        withdrawn: false,
                                     },
                                 );
                             }
@@ -900,6 +1040,7 @@ impl Door {
             })?;
         Ok(Self {
             slots,
+            playing,
             asks,
             results,
             legacy,
@@ -938,6 +1079,8 @@ impl Door {
             };
             let _ = tx.try_send(end);
         });
+        // After its end is sent, so a move's outcome is said before `body/now` leaves it.
+        self.playing.see(glimpse);
     }
 }
 impl Drop for Door {
@@ -1078,6 +1221,7 @@ mod person_tests {
         source.claim = Some(MoveTag {
             ticket,
             until_us: 1,
+            asked_at_us: None,
         });
         Some(source)
     }

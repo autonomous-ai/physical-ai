@@ -658,15 +658,45 @@ fn the_stream_s_steps_ask_by_name_up_to_conversation() {
     let until = pai_bus::monotonic_us() + 20_000_000;
     assert!(!f.ask("person", "nod", Priority::Person, clock, until));
     assert!(!f.ask("safety", "nod", Priority::Safety, clock, until));
-    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
-    assert_eq!(
-        f.draw("drawn", "wave", &still, json!({})).why.as_deref(),
-        Some("refused")
-    );
     assert!(f.door.borrow().take().is_none(), "none reached the servos");
     assert!(f.ask("step-1", "nod", Priority::Conversation, clock, until));
     assert!(f.door.borrow().take().is_some());
     assert!(f.ask("step-2", "nod", Priority::Skill, clock, until));
+}
+
+/// Stage 1, seam 1: a skill's step comes through `pai-act`, which passes the skill's own drawn move
+/// on unread. The body's checks are the same whoever sends it.
+#[test]
+fn a_skills_drawn_move_passed_on_by_pai_act_is_taken_under_the_same_checks() {
+    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
+    let mut far = still.clone();
+    far["frames"][10] = json!([0, 0, 0, 0, 4_000]);
+    let mut f = Fixture::new("pai-act.service");
+    let far = f.draw("far", "wave", &far, json!({}));
+    assert_eq!(far.why.as_deref(), Some("unplayable"));
+    let own = f.draw("own", "nod", &still, json!({}));
+    assert_eq!(own.why.as_deref(), Some("unplayable"));
+    assert!(f.door.borrow().take().is_none(), "none reached the servos");
+    assert!(f.draw("wave", "wave", &still, json!({})).accepted);
+    assert_eq!(f.door.borrow().take().unwrap().0.name, "wave");
+}
+
+/// Stage 1, seam 1: a move already on its way as the person said stop isn't played after it. One
+/// asked since is, and so is one that doesn't say when it was asked.
+#[test]
+fn a_move_asked_before_a_stop_is_told_from_one_asked_after_it() {
+    let still = json!({"step_ms": 100, "frames": vec![[0; 5]; 21]});
+    let mut f = Fixture::new("pai-act.service");
+    let mut late = |id: &str, more: Value, stopped: Option<u64>| {
+        assert!(f.draw(id, "wave", &still, more).accepted);
+        let source = f.door.borrow().take().unwrap().2;
+        crate::claims::asked_before(source, stopped)
+    };
+    assert!(late("before", json!({"asked_at_us": 999}), Some(1_000)));
+    assert!(!late("as", json!({"asked_at_us": 1_000}), Some(1_000)));
+    assert!(!late("after", json!({"asked_at_us": 1_001}), Some(1_000)));
+    assert!(!late("no-stop", json!({"asked_at_us": 999}), None));
+    assert!(!late("unsaid", json!({}), Some(1_000)));
 }
 
 #[test]
@@ -1151,6 +1181,165 @@ fn renewal_extends_the_original_even_at_capacity_without_replaying_it() {
             .unwrap()
             .is_none()
     );
+}
+
+/// Stage 1, seam 1: whoever asked a move can end that one and nothing else, playing or waiting. It
+/// eases out as any other cut, long before its claim would lapse.
+#[test]
+fn an_asker_ends_the_one_move_it_names_and_no_other() {
+    let mut f = Fixture::new("pai-act.service");
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 25_000_000;
+    let end = |f: &mut Fixture, id: &str, what: &str| -> BodyMoveReply {
+        let body = json!({"id": id, "end": what});
+        let reply = f.client.call(id, &body, Duration::from_secs(2)).unwrap();
+        serde_json::from_value(reply).unwrap()
+    };
+    assert!(f.ask("nod-1", "nod", Priority::Conversation, boot, until));
+    let nod = f.door.borrow().take().unwrap();
+    assert!(f.ask("dance", "stretching", Priority::Conversation, boot, until));
+    assert!(f.ask("nod-2", "nod", Priority::Conversation, boot, until));
+    // One waiting at the door goes before a servo hears of it.
+    assert!(end(&mut f, "end-1", "nod-2").accepted);
+    assert_eq!(
+        end(&mut f, "end-2", "no-such").why.as_deref(),
+        Some(pai_msgs::BodyMoveEnd::OVER)
+    );
+    let deadlines = f.door.borrow().deadlines();
+    assert!(!deadlines.expired(Some(nod.2)), "the others play on");
+
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let (mut asked, mut ended) = (false, false);
+    let mut began = None;
+    let still_there = std::cell::Cell::new(None);
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        || {
+            let deadlines = f.door.borrow().deadlines();
+            let quiet = Asked {
+                deadlines,
+                ..Asked::default()
+            };
+            if !asked && time.get() >= Duration::from_secs(9) {
+                asked = true;
+                let (clip, priority, source) = f.door.borrow().take().unwrap();
+                assert_eq!(clip.name, "stretching");
+                return (
+                    Asked {
+                        gesture: Some(clip),
+                        ..quiet
+                    },
+                    priority,
+                    Some(source),
+                );
+            }
+            if began.is_none() && still_there.get().is_some() {
+                began = Some(time.get());
+            }
+            if !ended && began.is_some_and(|at| time.get() >= at + Duration::from_secs(1)) {
+                ended = true;
+                assert_eq!(still_there.get(), Some("stretching"));
+                let body = json!({"id": "end-3", "end": "dance"});
+                let reply = f
+                    .client
+                    .call("end-3", &body, Duration::from_secs(2))
+                    .unwrap();
+                assert_eq!(reply["accepted"], true);
+            }
+            (quiet, Priority::Conversation, None)
+        },
+        |g| {
+            still_there.set(g.gesture);
+            f.door.borrow_mut().step(g, &[]);
+        },
+    );
+    assert_eq!((report.stop, still_there.get()), (Stop::Cancelled, None));
+    let mut ends = [f.next(), f.next()];
+    ends.sort_by_key(|end| end.ask.clone());
+    let told: Vec<_> = ends
+        .iter()
+        .map(|end| (end.ask.as_str(), end.outcome, end.why.as_deref()))
+        .collect();
+    let why = Some(pai_msgs::BodyMoveEnd::WHY);
+    assert_eq!(
+        told,
+        [("dance", Went::Cut, why), ("nod-2", Went::Dropped, why)]
+    );
+    // Ended once: there is nothing left to end.
+    assert_eq!(
+        end(&mut f, "end-4", "dance").why.as_deref(),
+        Some(pai_msgs::BodyMoveEnd::OVER)
+    );
+}
+
+/// Stage 1, seam 1: `body/now` says which ask really plays, or that the look on a call does, and
+/// that a move is over only once its outcome is out.
+#[test]
+fn what_plays_now_is_said_by_its_ask_or_as_the_reflex_it_is() {
+    use pai_msgs::BodyNow;
+    let mut f = Fixture::new("pai-act.service");
+    let mut now = f
+        ._cleanup
+        .0
+        .subscribe_typed(BodyNow::TOPIC, "act", BodyNow::TYPE)
+        .unwrap();
+    // The next one that differs from the last: it is also said again each second.
+    let mut last = None;
+    let mut next = |changed: bool| loop {
+        let message = now.recv(Duration::from_secs(3)).unwrap().expect("body/now");
+        let said: BodyNow = message.parse().unwrap();
+        said.check().unwrap();
+        let what = (said.ask, said.reflex);
+        if !changed || last.as_ref() != Some(&what) {
+            last = Some(what.clone());
+            return (what, said.since_us);
+        }
+    };
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 20_000_000;
+    assert_eq!(next(true).0, (None, None));
+    assert!(f.ask("step-1", "nod", Priority::Conversation, boot, until));
+    let (clip, _, source) = f.door.borrow().take().unwrap();
+    let playing = |name, source| Glimpse {
+        gesture: Some(name),
+        gesture_source: source,
+        ..Default::default()
+    };
+    let before = pai_bus::monotonic_us();
+    f.door
+        .borrow_mut()
+        .step(&playing(clip.name, Some(source)), &[]);
+    let (what, since) = next(true);
+    assert_eq!(what, (Some("step-1".into()), None));
+    assert!((before..=pai_bus::monotonic_us()).contains(&since));
+    // Cut by the look on a call: the reflex has no ask, whatever tag the body still keeps.
+    let called = clips::CALLED.name;
+    f.door
+        .borrow_mut()
+        .step(&playing(called, Some(source)), &[]);
+    let mut what = next(true).0;
+    // Its end may be read a moment before the look is.
+    if what == (None, None) {
+        what = next(true).0;
+    }
+    assert_eq!(what, (None, Some(BodyNow::CALLED.into())));
+    let cut = f.outcomes.recv(Duration::ZERO).unwrap();
+    let cut: RobotOutcome = cut.expect("said first").parse().unwrap();
+    assert_eq!((cut.ask.as_str(), cut.outcome), ("step-1", Went::Cut));
+    f.door.borrow_mut().step(&Glimpse::default(), &[]);
+    assert_eq!(next(true).0, (None, None));
+    // A move that still comes by the mood socket is nobody's ask here.
+    f.door.borrow_mut().step(&playing("nod", None), &[]);
+    assert_eq!(next(false).0, (None, None), "said again each second");
 }
 
 #[test]

@@ -15,6 +15,8 @@ use std::{io, time::Duration};
 pub struct Stops {
     acted: Option<String>,
     at_us: Option<u64>,
+    /// When the gate took it, as it says (`GateStop::at_us`).
+    said_at_us: Option<u64>,
 }
 
 impl Stops {
@@ -26,7 +28,13 @@ impl Stops {
         }
         self.acted = Some(stop.id.clone());
         self.at_us = Some(now_us);
+        self.said_at_us = self.said_at_us.max(Some(stop.at_us));
         true
+    }
+
+    /// When the newest stop acted on was made, on the lamp's one clock: a move asked before it isn't played.
+    pub fn said_at_us(&self) -> Option<u64> {
+        self.said_at_us
     }
 
     /// Whether `now_us` is within [`GateStop::HOLDS`] of the newest stop
@@ -75,6 +83,11 @@ impl StopIn {
     pub fn holding(&self, now_us: u64) -> bool {
         self.kept.holding(now_us)
     }
+
+    /// [`Stops::said_at_us`].
+    pub fn said_at_us(&self) -> Option<u64> {
+        self.kept.said_at_us()
+    }
 }
 
 #[cfg(test)]
@@ -104,6 +117,12 @@ mod tests {
         assert!(!stops.holding(1_000 + HOLDS_US));
         assert!(stops.take(&stop("touch-1"), 10_000_000));
         assert!(stops.holding(10_000_000));
+        // The newest one's own time, which an older one read late doesn't take back.
+        assert_eq!(stops.said_at_us(), Some(7));
+        let at = |id: &str, at_us| GateStop { at_us, ..stop(id) };
+        assert!(stops.take(&at("line-2", 90), 10_000_001));
+        assert!(stops.take(&at("line-3", 80), 10_000_002));
+        assert_eq!(stops.said_at_us(), Some(90));
         // One that doesn't check is none.
         assert!(!stops.take(&stop("a line"), 11_000_000));
     }

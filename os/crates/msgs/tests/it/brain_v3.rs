@@ -96,6 +96,39 @@ fn a_lease_is_the_contracts_kept_each_second_and_from_the_body_alone() {
     declared("body/lease", declaration);
 }
 
+/// Stage 1, seam 1: what the body really plays, an ask or a reflex and never both.
+#[test]
+fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
+    let fields = &["since_us"];
+    let ask: BodyNow = contract(
+        json!({"ask": "step-7-1", "reflex": null, "since_us": 9}),
+        fields,
+    );
+    assert_eq!(ask.check(), Ok(()));
+    let called: BodyNow = contract(
+        json!({"ask": null, "reflex": BodyNow::CALLED, "since_us": 9}),
+        fields,
+    );
+    assert_eq!(called.check(), Ok(()));
+    let nothing: BodyNow = contract(json!({"ask": null, "reflex": null, "since_us": 9}), fields);
+    assert_eq!(nothing.check(), Ok(()));
+    for bad in [
+        BodyNow {
+            reflex: called.reflex.clone(),
+            ..ask.clone()
+        },
+        BodyNow {
+            ask: Some("not an id".into()),
+            ..ask.clone()
+        },
+        BodyNow { since_us: 0, ..ask },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    assert_eq!(BodyNow::WRITERS[0].unit, "pai-body.service");
+    declared("body/now", BodyNow::declaration());
+}
+
 #[test]
 fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
@@ -1654,6 +1687,12 @@ fn a_move_may_be_sent_whole() {
         serde_json::from_value(json!({"id": "move-4", "claim": claim(), "move": "nod"})).unwrap();
     assert_eq!(named.drawn, None);
     assert!(!serde_json::to_string(&named).unwrap().contains("drawn"));
+    assert_eq!(named.asked_at_us, None);
+    assert!(
+        !serde_json::to_string(&named)
+            .unwrap()
+            .contains("asked_at_us")
+    );
     // A curious move at the asker's level (piece Q): 1 to 5, or none.
     assert_eq!(named.level, None);
     assert!(!serde_json::to_string(&named).unwrap().contains("level"));
@@ -1672,6 +1711,22 @@ fn a_move_may_be_sent_whole() {
     for name in ["peek", "tilt", "perk_up", "bob", "lean"] {
         assert!(BodyMoveRequest::NAMED.contains(&name), "{name}");
     }
+}
+
+/// Stage 1, seam 1: the end of one move is told from an ask by its own shape, never by a guess.
+#[test]
+fn a_moves_end_names_one_ask_and_is_never_taken_for_a_move() {
+    let end: BodyMoveEnd = contract(json!({"id": "end-1", "end": "move-1"}), &["id", "end"]);
+    assert_eq!(end.check(), Ok(()));
+    let bad = BodyMoveEnd {
+        end: "not an id".into(),
+        ..end
+    };
+    assert!(bad.check().is_err());
+    let ask = json!({"id": "move-1", "claim": claim(), "move": "nod"});
+    assert!(serde_json::from_value::<BodyMoveEnd>(ask).is_err());
+    let end = json!({"id": "end-1", "end": "move-1"});
+    assert!(serde_json::from_value::<BodyMoveRequest>(end).is_err());
 }
 
 /// Contract 0.5: memory says whether it holds a recall for the open line,
