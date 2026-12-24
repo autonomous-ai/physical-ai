@@ -160,6 +160,7 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
     // Its own expiry too, which `speak` judges from the take whatever the start window allows
     // (Reviewer 4 on #12195).
     asked["expires_in_ms"] = json!(25_000);
+    asked["answers_line"] = json!("line-9");
     let goal = first_goal(&mut mind, "d-1-s1", &asked);
     assert!(goal.is_ok(), "{goal:?}");
     let line: SaidLine = heard
@@ -169,8 +170,8 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
         .parse()
         .unwrap();
     assert_eq!(
-        (line.by, line.ask.as_deref()),
-        (LineBy::Skill, Some("d-1-s1"))
+        (line.by, line.ask.as_deref(), line.answers.as_deref()),
+        (LineBy::Skill, Some("d-1-s1"), Some("line-9"))
     );
     let outcome: RobotOutcome = outcomes
         .recv(Duration::from_secs(30))
