@@ -11,7 +11,7 @@
       "when": "that bang was",
       "first_ms": 300,
       "every_ms": 10,
-      "say": "Goodness, what was that bang?"
+      "say": "[peek] Goodness, what was that bang?"
     },
     {
       "again": true,
