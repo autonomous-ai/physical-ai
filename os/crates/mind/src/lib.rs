@@ -2028,7 +2028,6 @@ impl Mind {
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
-        self.held.forget_asked(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|(_, _, at_us)| *at_us > forgot_us);
             said.extend(
@@ -2044,6 +2043,7 @@ impl Mind {
                     .filter(|line| line.ago < OWN_KEEPS),
             );
         }
+        self.held.forget_asked(forgot_us);
         said.sort_by_key(|line| std::cmp::Reverse(line.ago));
         said
     }
