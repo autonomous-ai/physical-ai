@@ -106,11 +106,12 @@ impl Operation {
         }
     }
 
-    /// Whether an ask on it may change what is told (`crate::told`).
+    /// Whether an ask on it may change what is told (`crate::told`), to be told after it. A forget
+    /// tells it itself, before it is said on `memory/forgot`.
     pub(super) fn may_change_what_is_told(self) -> bool {
         matches!(
             self,
-            Self::Remember | Self::Forget | Self::Routines | Self::Note
+            Self::Remember | Self::Routines | Self::Note
         )
     }
 
@@ -593,6 +594,11 @@ impl Server {
         }
         if self.services[index].1.reply(request, result).is_err() {
             log("memory service reply failed");
+        }
+        self.pages_forget(forgot.as_ref(), log);
+        // What is told is without it first: a part told of the forget reads it again.
+        if op == Operation::Forget {
+            self.tell_what_is_known(store, clock(), log);
         }
         self.tell(forgot, log);
         if one {

@@ -630,18 +630,20 @@ impl Server {
             }
             // Done either way, so told either way: after the answer, so the
             // asker never waits for the bus.
-            let one = forgets && forgot.is_none() && std::str::from_utf8(&line).is_ok_and(done);
-            self.tell(forgot, log);
             // As over the bus (`memory/forget`): what a part holds of its own goes too.
+            let one = forgets && forgot.is_none() && std::str::from_utf8(&line).is_ok_and(done);
+            self.pages_forget(forgot.as_ref(), log);
+            // What is told is without it first: a part told of the forget reads it again.
+            if changes {
+                self.tell_what_is_known(store, clock(), log);
+            }
+            self.tell(forgot, log);
             if one {
                 self.tell_one(log);
             }
             // The sockets also carry selective erases and corrections. Drop
             // cached reads across a socket transaction, never write receipts.
             self.clear_recalls();
-            if changes {
-                self.tell_what_is_known(store, clock(), log);
-            }
             // What was asked has been done either way; only the answer is
             // lost.
             match sent.map_err(|error| error.kind()) {
@@ -658,10 +660,9 @@ impl Server {
         }
     }
 
-    fn tell(&self, forgot: Option<protocol::Forgot>, log: &mut dyn FnMut(&str)) {
-        // The pages forget with the store: every page for everyone, a
-        // person's own page for one person.
-        if let (Some(forgot), Some(pages)) = (forgot.as_ref(), self.pages.as_ref()) {
+    /// The pages forget with the store: every page for everyone, a person's own page for one person.
+    fn pages_forget(&self, forgot: Option<&protocol::Forgot>, log: &mut dyn FnMut(&str)) {
+        if let (Some(forgot), Some(pages)) = (forgot, self.pages.as_ref()) {
             let gone = match forgot {
                 protocol::Forgot::Every => pages.forget_all(),
                 protocol::Forgot::One(person) => pages.forget_person(person),
@@ -670,6 +671,9 @@ impl Server {
                 log("a forget could not reach the pages");
             }
         }
+    }
+
+    fn tell(&self, forgot: Option<protocol::Forgot>, log: &mut dyn FnMut(&str)) {
         if let (Some(forgot), Some(out)) = (forgot, self.forgot.as_ref()) {
             let told = out
                 .lock()
