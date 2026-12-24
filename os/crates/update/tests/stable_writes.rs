@@ -517,7 +517,9 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n",
         "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n\
          # A person's mute, kept by the gate (brain-v3-contract.md 0.19).\n\
-         InaccessiblePaths=-/var/lib/pai-gate\n",
+         InaccessiblePaths=-/var/lib/pai-gate\n\
+         # The day's descriptions of what the lamp saw (thought.md).\n\
+         InaccessiblePaths=-/var/lib/pai-thought\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
