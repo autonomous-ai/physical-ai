@@ -455,6 +455,9 @@ parser gives the note `args.keep`.
   description the picture still goes, with what happened.
 - **At most one a minute,** so a long moment named at every step is one.
 - **Let go:** when the camera closes or something is forgotten, a moment not yet handed over goes.
+- **The stream is told what came of it:** every moment after says which moments it chose to keep, how
+  long ago, and whether the picture was kept, how old it was, or why it was lost. Only room
+  limits them (`SAID_ROOM`): the oldest goes first. A forget clears them.
 - **Asked once:** a memory that isn't there or refuses loses the picture; the journal says why, never
   its words.
 

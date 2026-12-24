@@ -489,6 +489,7 @@ fn awake() -> View {
         now: Default::default(),
         time: "09:32 on Tuesday".into(),
         due: vec!["- 09:30 mon-fri: coffee".into()],
+        kept: Vec::new(),
     }
 }
 
@@ -522,6 +523,23 @@ async fn until_said(stream: &mut Stream, now_us: u64, view: &View) -> Vec<Out> {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     Vec::new()
+}
+
+/// What came of a moment it chose to keep is told to the stream itself (contract 0.116).
+#[tokio::test]
+async fn the_stream_is_told_what_came_of_a_moment_it_kept() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let view = View {
+        kept: vec!["9 s ago: \"a cake\" (kept with its picture, taken 1 s before)".into()],
+        ..awake()
+    };
+    stream.poll(1_000, &view, Fresh::default());
+    until_said(&mut stream, 2_000, &view).await;
+    assert!(model.asked()[0].words.contains(
+        "Moments you chose to keep for good, oldest first:\n  - 9 s ago: \"a cake\" (kept with \
+         its picture, taken 1 s before)\n"
+    ));
 }
 
 #[tokio::test]
