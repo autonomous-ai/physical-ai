@@ -1115,19 +1115,9 @@ lấy từ `camera/image`.
 Giọng nói không còn gửi yêu cầu `{"look_full":ID}` tới mắt hay đọc hai tệp
 ảnh cũ của mắt. Các biến môi trường từng chỉ đường dẫn đến hai tệp này đã
 bị loại bỏ. Dù dùng tiền tố cũ hay mới, chúng không thể bật chức năng nhìn
-hoặc đổi nguồn ảnh. Đèn nhìn khi giọng nói được cho mắt
-(`PAI_EYES_PERMIT_SOCKET`, `sight::looks`); worker được chạy với
-`--eyes-look /run/pai-voice/look.jpg --eyes-look-full`. Trên đèn ảo,
-giọng nói được build với tính năng `sim-paths` (không bao giờ có trong bản
-build sản phẩm) giữ ảnh tĩnh và đọc khung hình của mắt dưới thư mục mà
-`PAI_SIM_RUN_DIR` chỉ ra, thay cho `/run` (`look_topic::still_file`,
-`look_topic::eyes_image`; pai-sim đặt nó là `DIR/run`), nơi mắt thay thế của
-pai-sim nói các khung `camera/image` từ ảnh camera của nó bằng chính mã của
-mắt (simulator-lamp.md, "Take a look"). Một `PAI_SIM_RUN_DIR` không được
-nhận sẽ được ghi một lần vào nhật ký lúc bộ giữ ảnh khởi động
-(`look_topic::say_sim_run`): bản build `sim-paths` ghi thư mục bị từ chối
-(không tuyệt đối, có `..`, hoặc đường dẫn dài quá 200 byte) cùng các đường
-dẫn dưới `/run` được dùng thay; bản build khác ghi rằng biến này bị bỏ qua.
+hoặc đổi nguồn ảnh. Từ ngày 24/12/2026
+giọng nói không tự nhìn nữa: `pai-mind` xin ảnh từ mắt. Giọng nói chỉ nói trên
+`voice/camera_permit` khi nào camera được mở (`PAI_EYES_PERMIT_SOCKET`).
 Sau đó đã bỏ khỏi mắt (#10152): ảnh tĩnh riêng của mắt cho cái nhìn. Lời hỏi
 `{"look_full":ID}` (hay `{"look_full":ID,"side":N}`) trên socket permit của
 mắt không còn hỏi gì (bị bỏ qua); `--full-look-file PATH` và

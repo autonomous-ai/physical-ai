@@ -6692,30 +6692,11 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   their face silent and alone in view, is told their memory, and its
   words are filed in their record, which their day recall may take as theirs
   ([memory.md](memory.md), [switches.md](switches.md)).
-- **A look's picture from `camera/image`** (#10152: the eyes own the camera
-  and say each frame on `camera/image`, and every other program takes its
-  pictures from that topic; shipped on by #10242, with no switch, under the
-  rule that a change ships switched on in the PR that adds it). Code:
-  `look_topic.rs`, `body_link::EyesLink::look_full`,
-  `sight::{looks, arguments_from_environment, Look::from_environment}`. A
-  voice given eyes (`PAI_EYES_PERMIT_SOCKET`, `sight::looks`) takes a look,
-  and a look is always a full look whose still is the voice's own
-  (`/run/pai-voice/look.jpg`): the coordinator never sends the eyes
-  `{"look_full":ID}`, and the worker is started with `--eyes-look
-  /run/pai-voice/look.jpg --eyes-look-full`, so the voice reads neither
-  the eyes' sight file nor their old full-look file. The retired camera
-  file settings have no aliases. Neither prefix can enable a look or
-  redirect its picture. On the virtual lamp a voice built with its
-  `sim-paths` feature (never a product build) keeps the still and reads the
-  eyes' frame under the folder
-  `PAI_SIM_RUN_DIR` names in place of `/run` (`look_topic::still_file`,
-  `look_topic::eyes_image`; pai-sim names its `DIR/run`), where pai-sim's
-  stand-in eyes say `camera/image` frames from its camera's picture by the
-  eyes' own code (simulator-lamp.md, "Take a look"). A `PAI_SIM_RUN_DIR`
-  not taken is said once at the keeper's start (`look_topic::say_sim_run`):
-  by a `sim-paths` voice, a folder refused (not absolute, with `..`, or a
-  path over 200 bytes) and the `/run` paths used instead; by any other
-  build, that the variable is ignored. Gone from the eyes since (#10152):
+- **A look's picture is no longer the voice's** (24 Dec 2026): its look,
+  `look_topic.rs` and the still it kept (`/run/pai-voice/look.jpg`) went with
+  its chat. `pai-mind` asks the eyes ([mind.md](mind.md)). The voice only says
+  when the camera may be open, on `voice/camera_permit`
+  (`PAI_EYES_PERMIT_SOCKET`, `body_link::EyesLink`). Gone from the eyes since (#10152):
   their own still for a look. A `{"look_full":ID}` (or
   `{"look_full":ID,"side":N}`) on their permit socket (itself gone since
   #10152: the grant is `voice/camera_permit`) asked nothing, and

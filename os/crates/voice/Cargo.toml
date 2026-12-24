@@ -92,9 +92,8 @@ thread-priority = "=3.1.1"
 
 [features]
 # The virtual lamp's builds only (pai-sim, its container and its native
-# bundle): take a look's still and the eyes' camera/image file may be under
-# the folder PAI_SIM_RUN_DIR names in place of /run (`look_topic::still_file`,
-# `look_topic::eyes_image`). Never in a product build.
+# bundle): what a lamp keeps in /var/lib/pai/voice may be under the simulated
+# lamp's state (`sim_state`). Never in a product build.
 sim-paths = []
 
 [lints]
