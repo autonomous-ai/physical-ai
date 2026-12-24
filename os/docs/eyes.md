@@ -5,7 +5,8 @@
 `pai-eyes` (crate `pai-eyes`: `src/picture.rs`, `src/faces.rs`,
 `src/sight.rs`, `src/kept.rs`, `src/camera_image.rs`, `src/main.rs`) owns the camera in the lamp's
 head, finds the faces in what it sees and says on the bus where in the
-picture each is (`humans/faces/tracked`). It sends the body nothing: which
+picture each is, and how old that picture is (`humans/faces/tracked`, whose
+`age_ms` is left out when the camera gives no time). It sends the body nothing: which
 face the head turns to is `pai-attention`'s, on `body/gaze_command`
 ([attention-focus.md](attention-focus.md), "Aiming the head"). It
 also says each frame the camera makes on `camera/image`, and that topic

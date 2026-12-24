@@ -89,11 +89,11 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, JointLimits,
-    JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, MutedBy,
-    NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores,
-    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
-    VoiceMute,
+    Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, FacesAged,
+    JointLimits, JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest,
+    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
+    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
+    SuddenSound, VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -1220,7 +1220,12 @@ pub fn play_with(
         } else {
             Vec::new()
         };
-        out.faces.publish_json(now_us, &Faces { faces })?;
+        // The place is where the face is as this is said: a picture taken now.
+        let seen = FacesAged {
+            faces: Faces { faces },
+            age_ms: Some(0),
+        };
+        out.faces.publish_json(now_us, &seen)?;
         played.looks += 1;
         // While they talk, the ears hear speech in the window just ended; while
         // they laugh, laughter.
