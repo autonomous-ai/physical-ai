@@ -247,15 +247,17 @@ impl ThoughtStep {
 /// started a step goes as soon as the model has said it. No words, so a reader needs none of `thought/step`'s.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThoughtListening {
-    /// The step that says so (`thought/step`'s `id`). None for a line no step
-    /// will see: heard asleep, or let go by a forget or as too many waited.
-    /// `for_me` is then false.
+    /// The step that says so (`thought/step`'s `id`). None when no step
+    /// judged the line, and `for_me` is then false: no step will see it (heard
+    /// asleep, or let go by a forget or as too many waited), or the one that
+    /// was told it and others said nothing of it. That is no yes, and not the
+    /// model's no.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<String>,
     /// The line (`hearing/line`'s `line`).
     pub line: String,
-    /// The step's `listening` answer says it was said to the lamp, and this is
-    /// the line it is about or one its `talk` answers.
+    /// The step's `listening` answer says it was said to the lamp: the only
+    /// line it was told, one it names, or one its `talk` answers.
     pub for_me: bool,
     pub at_us: u64,
 }

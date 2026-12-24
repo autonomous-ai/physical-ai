@@ -401,11 +401,14 @@ Every line `pai-thought` is given gets one answer on `thought/listening`
 (`pai_msgs::ThoughtListening`, contract 0.53 and 0.114), yes or no: `{step, line, for_me, at_us}`. No
 words. `pai-call` calls the line on a yes.
 
-- **A yes:** the step's `listening` answer starts with `for me:` (`listening_says_for_me`), and the
-  line is the one the step is about (the line that started it, or else the newest it was told) or one a
-  `talk` of the step answers. It is a yes whether the step then talks or not: he says thanks, and the
-  lamp nods.
-- **A no:** each other line the step was told.
+- **A yes:** the step's `listening` answer starts with `for me` (`stream::listened`), and the line is the
+  only one the step was told, one it names, or one a `talk` of the step answers. It is a yes whether the
+  step then talks or not: he says thanks, and the lamp nods.
+- **Which of several:** a moment numbers its lines when it tells more than one, and the model names
+  those that were for it: `for me (1, 3): ...`. A `talk` that names no line answers the newest of them.
+- **A no:** the step's `listening` answer says anything else.
+- **Not judged:** a "for me" that leaves a line out says nothing of it. Its answer names no `step`, so a
+  reader can tell it from the model's no.
 - **When:** just before the step's record. A yes for the line that started the step goes out sooner
   (the PM's 17:34 plan on #12464, A3): the call watches its answer as it streams in, and says it as
   soon as the `listening` line is whole. One said by someone turned to the lamp starts a step, called

@@ -1469,20 +1469,25 @@ fn a_steps_acts_go_to_pai_act_in_order() {
 /// What the model's `listening` line says of what it heard, with the slips it makes.
 #[test]
 fn a_listening_answer_says_whether_it_was_for_the_lamp() {
-    for (heard, for_me) in [
-        ("for me: he asks the time", true),
+    use crate::stream::Listened::{ForMe, NotForMe};
+    for (heard, said) in [
+        ("for me: he asks the time", ForMe(vec![])),
         // In quote marks, as the model wrote it when the opening showed it so.
-        ("\"for me: he asks the time\"", true),
-        ("\u{201c}For me: he asks the time\u{201d}", true),
-        ("\"not for me: he reads aloud\"", false),
-        (" For me: he asks the time", true),
-        ("he asks the time", false),
-        ("not for me: he is on a call", false),
-        ("", false),
+        ("\"for me: he asks the time\"", ForMe(vec![])),
+        ("\u{201c}For me: he asks the time\u{201d}", ForMe(vec![])),
+        ("\"not for me: he reads aloud\"", NotForMe),
+        (" For me: he asks the time", ForMe(vec![])),
+        // Which of several lines, by their numbers in the moment.
+        ("for me (1, 3): he asks the time", ForMe(vec![1, 3])),
+        ("For me 2: he asks the time", ForMe(vec![2])),
+        ("for me too: he asks the time", NotForMe),
+        ("he asks the time", NotForMe),
+        ("not for me: he is on a call", NotForMe),
+        ("", NotForMe),
     ] {
         assert_eq!(
-            crate::stream::listening_says_for_me(&format!("listening:{heard}\n")),
-            Some(for_me),
+            crate::stream::listened(&format!("listening:{heard}\n")),
+            Some(said),
             "{heard}"
         );
     }
@@ -2805,27 +2810,27 @@ fn a_talk_goes_whatever_the_step_had_beside_it() {
 /// The `listening` line as the answer comes: nothing until it is whole, then whether it says
 /// "for me".
 #[test]
-fn listening_says_for_me_only_once_its_line_is_whole() {
-    use crate::stream::listening_says_for_me;
+fn listening_is_read_only_once_its_line_is_whole() {
+    use crate::stream::{Listened, listened};
+    assert_eq!(listened("seeing: a man\nlistening: for me: he as"), None);
     assert_eq!(
-        listening_says_for_me("seeing: a man\nlistening: for me: he as"),
-        None
+        listened("seeing: a man\nlistening: for me: he asks the time\n"),
+        Some(Listened::ForMe(vec![]))
     );
     assert_eq!(
-        listening_says_for_me("seeing: a man\nlistening: for me: he asks the time\n"),
-        Some(true)
+        listened("Listening: For me: hi\n"),
+        Some(Listened::ForMe(vec![]))
     );
-    assert_eq!(listening_says_for_me("Listening: For me: hi\n"), Some(true));
     // The slips the record's own reading takes: a bold label, a quote mark before the words.
     assert_eq!(
-        listening_says_for_me("**listening:** \"for me: hi\"\n"),
-        Some(true)
+        listened("**listening:** \"for me: hi\"\n"),
+        Some(Listened::ForMe(vec![]))
     );
     assert_eq!(
-        listening_says_for_me("seeing: x\nlistening: not for me: he reads aloud\n"),
-        Some(false)
+        listened("seeing: x\nlistening: not for me: he reads aloud\n"),
+        Some(Listened::NotForMe)
     );
-    assert_eq!(listening_says_for_me("seeing: x\n"), None);
+    assert_eq!(listened("seeing: x\n"), None);
 }
 
 /// A step the line "what time is it" started, whose answer comes in pieces.
@@ -2915,21 +2920,74 @@ async fn a_no_goes_out_with_the_record() {
     assert_eq!(heard[0].0, outs.last().unwrap().0);
 }
 
-/// Of the lines one step was told, its "for me" is of the one that started it; the others get a no.
-#[tokio::test]
-async fn each_line_a_step_was_told_gets_its_own_answer() {
-    let model = Scripted::new(vec![piecemeal("for me: hello", "- body: nod\n")]);
-    let mut stream = Stream::new(model, "opening".into());
+/// Two lines told in one step, the second its cause.
+fn two_lines() -> Fresh {
     let mut both = called("hello lamp");
     both.lines.insert(0, "\"pass me that\"".into());
     both.line_ids.insert(0, "line-2".into());
-    stream.poll(1_000_000, &awake(), both);
-    let (_, mut heard) = outs_until_the_step(&mut stream, 1_000_001).await;
-    heard.sort_by(|a, b| a.1.line.cmp(&b.1.line));
-    assert_eq!(
-        told_of(&heard),
-        [("line-2", false, true), ("line-3", true, true)]
-    );
+    both
+}
+
+/// Of several lines, the model names the ones that were for it by their numbers. One it leaves out
+/// was not judged: its answer names no step, and it is not the model's no (Reviewer 4 on #12824).
+#[tokio::test]
+async fn of_several_lines_only_the_named_ones_are_judged() {
+    for (listening, want) in [
+        (
+            "for me (2): hello",
+            [("line-2", false, false), ("line-3", true, true)],
+        ),
+        (
+            "for me (1): he wants it",
+            [("line-2", true, true), ("line-3", false, false)],
+        ),
+        (
+            "for me (1, 2): both",
+            [("line-2", true, true), ("line-3", true, true)],
+        ),
+        // It names none of them, so nobody can say which.
+        (
+            "for me: hello",
+            [("line-2", false, false), ("line-3", false, false)],
+        ),
+        // A no is of all it heard.
+        (
+            "not for me: they talk",
+            [("line-2", false, true), ("line-3", false, true)],
+        ),
+    ] {
+        let model = Scripted::new(vec![piecemeal(listening, "- body: nod\n")]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(1_000_000, &awake(), two_lines());
+        let (_, mut heard) = outs_until_the_step(&mut stream, 1_000_001).await;
+        heard.sort_by(|a, b| a.1.line.cmp(&b.1.line));
+        assert_eq!(told_of(&heard), want, "{listening}");
+        assert!(heard.iter().all(|(_, said)| said.check().is_ok()));
+        // Told by number, so it can.
+        assert!(
+            model.asked()[0]
+                .words
+                .contains("  - 1: \"pass me that\"\n  - 2: \"hello lamp\"\n"),
+            "{}",
+            model.asked()[0].words
+        );
+    }
+}
+
+/// A talk answers the line the step says was for it, not the newest it was told.
+#[tokio::test]
+async fn a_talk_answers_the_line_named_for_the_lamp() {
+    let model = Scripted::new(vec![piecemeal(
+        "for me (1): he wants it",
+        "- talk: say you have no hands\n",
+    )]);
+    let mut stream = Stream::new(model, "opening".into());
+    stream.poll(1_000_000, &awake(), two_lines());
+    let (outs, _) = outs_until_the_step(&mut stream, 1_000_001).await;
+    let Some((_, Out::Step(step, _))) = outs.last() else {
+        panic!("a step: {outs:?}");
+    };
+    assert_eq!(step.actions[0].answers.as_deref(), Some("line-2"));
 }
 
 /// A step that fails on the way keeps its lines, so nothing is said of them until the next one

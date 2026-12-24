@@ -779,8 +779,9 @@ impl Conversation {
 struct Call {
     task: JoinHandle<()>,
     answer: oneshot::Receiver<Result<String, String>>,
-    /// Said once, as soon as the answer's `listening` line is complete and says "for me".
-    for_me: Option<oneshot::Receiver<()>>,
+    /// Said once, as soon as the answer's `listening` line is complete and says "for me": the
+    /// lines it names.
+    for_me: Option<oneshot::Receiver<Vec<usize>>>,
 }
 
 impl Call {
@@ -813,16 +814,11 @@ impl Call {
         }
     }
 
-    /// Whether the answer's `listening` line has just said "for me": once.
-    fn heard_for_me(&mut self) -> bool {
-        let said = self
-            .for_me
-            .as_mut()
-            .is_some_and(|for_me| for_me.try_recv().is_ok());
-        if said {
-            self.for_me = None;
-        }
-        said
+    /// The lines the answer's `listening` line has just said were for the lamp: once.
+    fn heard_for_me(&mut self) -> Option<Vec<usize>> {
+        let named = self.for_me.as_mut()?.try_recv().ok()?;
+        self.for_me = None;
+        Some(named)
     }
 
     /// The answer once it has come.
@@ -846,7 +842,7 @@ impl Drop for Call {
 async fn whole(
     model: Arc<dyn Model>,
     ask: Ask,
-    mut for_me: Option<oneshot::Sender<()>>,
+    mut for_me: Option<oneshot::Sender<Vec<usize>>>,
 ) -> Result<String, String> {
     let mut pieces = model.ask(ask);
     let mut text = String::new();
@@ -856,11 +852,11 @@ async fn whole(
                 text.push_str(&words);
                 // Watched no more once the `listening` line has come, whatever it says.
                 if for_me.is_some()
-                    && let Some(said) = listening_says_for_me(&text)
+                    && let Some(said) = listened(&text)
                     && let Some(heard) = for_me.take()
-                    && said
+                    && let Listened::ForMe(named) = said
                 {
-                    let _ = heard.send(());
+                    let _ = heard.send(named);
                 }
             }
             Piece::Calls(_) => {}
@@ -978,6 +974,21 @@ fn keep_newest<T>(items: &mut Vec<T>, most: usize) -> usize {
     let over = items.len().saturating_sub(most);
     items.drain(..over);
     over
+}
+
+/// The lines heard, as [`told`]; more than one are numbered, so the model can say which of them were
+/// for it ([`Listened::ForMe`]).
+fn told_lines(lines: &[String]) -> String {
+    if lines.len() < 2 {
+        return told(lines);
+    }
+    let from = lines.len().saturating_sub(MOST_PER_MOMENT);
+    let numbered: Vec<String> = lines
+        .iter()
+        .enumerate()
+        .map(|(n, line)| format!("{}: {line}", (n + 1).saturating_sub(from)))
+        .collect();
+    told(&numbered)
 }
 
 fn told(items: &[String]) -> String {
@@ -1197,7 +1208,7 @@ impl Stream {
         }
         if !self.lines.is_empty() {
             text.push_str("Heard since the last moment:\n");
-            text.push_str(&told(&self.lines));
+            text.push_str(&told_lines(&self.lines));
         }
         if let Some(newest) = self.recent.back().filter(|_| shown > 0) {
             // The pictures go with this moment, after its words (`Conversation::ask_seeing`), and
@@ -1571,8 +1582,9 @@ impl Stream {
         // The early "for me", before the rest of the record (Hearing's rules 1 and 2: the line
         // that started the step, and a yes alone).
         if let Some(running) = self.running.as_mut()
-            && running.call.heard_for_me()
+            && let Some(named) = running.call.heard_for_me()
             && let Some(line) = running.early_line.take()
+            && ForMe::of(&running.line_ids, &named).has(&line)
         {
             running.early_sent = true;
             let step = step_id(&self.run, running.id);
@@ -1600,17 +1612,20 @@ impl Stream {
                     });
                     // Each line it was told gets its answer, a record refused or not: the model
                     // did hear it.
-                    let started_by =
-                        line_taken(&running.line_ids, running.cause, &running.cause_id);
+                    let step = step_id(&self.run, running.id);
                     let acts: &[record::Action] = match &record {
                         Ok(record) => &record.actions,
                         Err(_) => &[],
                     };
-                    let for_me = listening_says_for_me(&format!("{text}\n")).unwrap_or(false);
-                    let step = step_id(&self.run, running.id);
+                    let said = listened(&format!("{text}\n"));
                     for line in &running.line_ids {
-                        let its = for_me && was_for_the_lamp(line, started_by.as_ref(), acts);
-                        self.answer_line(Some(step.clone()), line, its, now_us);
+                        let its = judged(line, &running.line_ids, said.as_ref(), acts);
+                        self.answer_line(
+                            its.is_some().then(|| step.clone()),
+                            line,
+                            its == Some(true),
+                            now_us,
+                        );
                     }
                     match record {
                         Ok(record) => {
@@ -1825,7 +1840,16 @@ fn answered(
     cause: Cause,
     cause_id: &Option<String>,
 ) -> Result<record::Record, Refused> {
-    let started_by_a_line = line_taken(told, cause, cause_id);
+    // Of the lines the model says were for it, the newest; with none named, the one that started
+    // the step, or the newest told.
+    let named = match listened(&format!("listening: {}\n", record.answers.listening)) {
+        Some(Listened::ForMe(named)) => ForMe::of(told, &named).newest(),
+        _ => None,
+    };
+    let started_by_a_line = named.or_else(|| match (cause, cause_id) {
+        (Cause::Change, Some(id)) if told.contains(id) => Some(id.clone()),
+        _ => told.last().cloned(),
+    });
     for action in &mut record.actions {
         if action.kind != record::Kind::Talk {
             continue;
@@ -1843,42 +1867,105 @@ fn answered(
 /// lamp (`deploy/robots/lamp/thought/record.md`).
 pub const FOR_ME: &str = "for me:";
 
-/// Whether a `listening` answer says that what was heard was for the lamp. The one reading of it:
-/// the early yes and the record's own both go by it.
-fn says_for_me(heard: &str) -> bool {
+/// What a `listening` answer says of what was heard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Listened {
+    /// Said to the lamp: the lines it names by their numbers in the moment (`for me (1, 3): ...`),
+    /// or none named.
+    ForMe(Vec<usize>),
+    /// Anything else.
+    NotForMe,
+}
+
+/// How a `listening` answer reads. The one reading of it: the early yes and the record's own both
+/// go by it.
+fn read_listening(heard: &str) -> Listened {
     // Less a quote mark the model puts before it: 21 of 30 questions said to the lamp read as not
     // for it that way (tests-9674 on #12464, c8002692424).
-    heard
-        .trim_start_matches(|c: char| c.is_whitespace() || "\"'`\u{201c}\u{2018}".contains(c))
-        .get(..FOR_ME.len())
-        .is_some_and(|start| start.eq_ignore_ascii_case(FOR_ME))
-}
-
-/// The line a step is about: the one that started it, or the newest it was told.
-fn line_taken(told: &[String], cause: Cause, cause_id: &Option<String>) -> Option<String> {
-    match (cause, cause_id) {
-        (Cause::Change, Some(id)) if told.contains(id) => Some(id.clone()),
-        _ => told.last().cloned(),
+    let heard =
+        heard.trim_start_matches(|c: char| c.is_whitespace() || "\"'`\u{201c}\u{2018}".contains(c));
+    let label = FOR_ME.trim_end_matches(':');
+    let Some((head, rest)) = heard.split_at_checked(label.len()) else {
+        return Listened::NotForMe;
+    };
+    let Some((which, _)) = rest.split_once(':') else {
+        return Listened::NotForMe;
+    };
+    // Between "for me" and its colon stand only the numbers.
+    let numbers = which
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, ' ' | ',' | '(' | ')'));
+    if !head.eq_ignore_ascii_case(label) || !numbers {
+        return Listened::NotForMe;
     }
+    Listened::ForMe(
+        which
+            .split(|c: char| !c.is_ascii_digit())
+            .filter_map(|n| n.parse().ok())
+            .collect(),
+    )
 }
 
-/// Which of the lines a step was told its "for me" is of: the one it is about, and any a `talk` of
-/// its answers.
-fn was_for_the_lamp(line: &str, about: Option<&String>, acts: &[record::Action]) -> bool {
-    about.is_some_and(|about| about == line)
-        || acts
-            .iter()
-            .any(|act| act.kind == ActionKind::Talk && act.answers.as_deref() == Some(line))
-}
-
-/// Whether an answer, as far as it has come, says "for me" in its `listening` line: none until
-/// that line is whole (ended by a newline). The line is read as the record's parser reads it.
-pub fn listening_says_for_me(text: &str) -> Option<bool> {
+/// What an answer, as far as it has come, says in its `listening` line: none until that line is
+/// whole (ended by a newline). The line is read as the record's parser reads it.
+pub fn listened(text: &str) -> Option<Listened> {
     text.split_inclusive('\n')
         .filter(|line| line.ends_with('\n'))
         .filter_map(record::labelled)
         .find(|(label, _)| label == "listening")
-        .map(|(_, heard)| says_for_me(heard))
+        .map(|(_, heard)| read_listening(heard))
+}
+
+/// The lines a "for me" is of, in the order they were told: the ones it names, or the only one
+/// there was. None when it names none of several: nobody but the model can say which.
+struct ForMe<'a>(Vec<&'a String>);
+
+impl<'a> ForMe<'a> {
+    fn of(told: &'a [String], named: &[usize]) -> Self {
+        Self(match told {
+            [only] => vec![only],
+            _ => {
+                let shown = &told[told.len().saturating_sub(MOST_PER_MOMENT)..];
+                shown
+                    .iter()
+                    .enumerate()
+                    .filter(|(n, _)| named.contains(&(n + 1)))
+                    .map(|(_, line)| line)
+                    .collect()
+            }
+        })
+    }
+
+    fn has(&self, line: &str) -> bool {
+        self.0.iter().any(|its| *its == line)
+    }
+
+    fn newest(&self) -> Option<String> {
+        self.0.last().map(|line| (*line).clone())
+    }
+}
+
+/// Whether a step took `line`, one of those it was `told`, as said to the lamp, from what its
+/// `listening` said and the lines its talks answer. None when it didn't say: of several lines, one
+/// its "for me" leaves out was not judged, and that is not a no.
+fn judged(
+    line: &str,
+    told: &[String],
+    said: Option<&Listened>,
+    acts: &[record::Action],
+) -> Option<bool> {
+    // Waiting with too many others to be shown to the model.
+    let unseen = told.len().saturating_sub(MOST_PER_MOMENT);
+    if told[..unseen].iter().any(|id| id == line) {
+        return None;
+    }
+    let Some(Listened::ForMe(named)) = said else {
+        return Some(false);
+    };
+    let talked = acts
+        .iter()
+        .any(|act| act.kind == ActionKind::Talk && act.answers.as_deref() == Some(line));
+    (talked || ForMe::of(told, named).has(line)).then_some(true)
 }
 
 /// The picture of now, compact, from `world/state`'s JSON: the fields that say who is here and
