@@ -491,6 +491,51 @@ async fn a_called_line_is_answered_over_a_sound_with_no_words_of_its_own() {
     }
 }
 
+/// A line asked in its own turn, and the next begun before a sound of its answer
+/// (Reviewer 4): the next one's ask says that nobody heard it. An answer that was
+/// over with no words is no such one.
+#[tokio::test]
+async fn an_answer_overtaken_before_its_first_sound_is_told_as_unheard() {
+    for (at, worded) in [true, false].into_iter().enumerate() {
+        let _thread = thread_held();
+        let base = 9_871 + 10 * at as u64;
+        let first = if worded {
+            vec![text("Ten minutes."), Ok(ChatEvent::Done)]
+        } else {
+            vec![Ok(ChatEvent::Done)]
+        };
+        let script = Arc::new(Script {
+            agent_route: true,
+            first_event_after: Some(Duration::from_millis(500)),
+            heard: Mutex::new(
+                ["Set a timer for ten minutes.", "And turn on the light."]
+                    .map(|words| Ok(words.to_owned()))
+                    .into(),
+            ),
+            chats: Mutex::new([first, vec![text("Both are done."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (mut engine, _, _) = scripted(script.clone());
+        engine.submit(start(base));
+        engine.submit(audio(base, 1));
+        engine.submit(end(base));
+        if worded {
+            until_the_agent_asked(&mut engine, &script, 1).await;
+        } else {
+            turn(&mut engine).await;
+        }
+        engine.submit(start(base + 1));
+        engine.retire_through(base);
+        engine.submit(audio(base + 1, 1));
+        engine.submit(end(base + 1));
+        let said = said_by(&mut engine, base + 1).await.concat();
+        assert_eq!(said, "Both are done.", "worded: {worded}");
+        let cuts = [None, worded.then_some((base, 0))];
+        assert_eq!(*script.cuts.lock().unwrap(), cuts, "worded: {worded}");
+        assert_eq!(*script.unheard.lock().unwrap(), [false, worded]);
+    }
+}
+
 /// Three called lines in a row, no answer of theirs heard (Reviewer 4): each ask
 /// is told of the one before it, so none is lost. The second is asked ahead,
 /// over the third's sound, or in its own turn, its answer then cut unheard.

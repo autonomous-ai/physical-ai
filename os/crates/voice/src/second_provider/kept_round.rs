@@ -118,6 +118,11 @@ impl RoundLog {
             .any(|event| matches!(event, Ok(ChatEvent::Text(text)) if !text.trim().is_empty()))
     }
 
+    /// Whether it is over with no words: nobody could have heard any.
+    fn wordless(&self) -> bool {
+        self.state.borrow().1 && !self.worded()
+    }
+
     fn end(&self) {
         let count = self.events.lock().unwrap_or_else(|e| e.into_inner()).len();
         self.state.send_replace((count, true));
@@ -588,13 +593,16 @@ pub(super) fn coming_answer(
     Some(replay(Arc::clone(&kept.log), None))
 }
 
-/// The line whose answer, asked while `request` was open, nobody heard:
-/// `request` had words, and is asked itself. The agent is told so. The rest of
-/// an answer is none: they heard that answer begin.
+/// The line just before `request` whose answer nobody heard, asked while
+/// `request` was open or in its own turn: `request` had words, and is asked
+/// itself. The agent is told so. An answer that was over with no words is
+/// none, unless it was asked for `request`'s sake too; nor is the rest of an
+/// answer: they heard that answer begin.
 pub(super) fn unheard_ahead(shared: &Shared, request: u64) -> Option<u64> {
     let slot = shared.kept_answer.lock().ok()?;
     slot.as_ref()
-        .filter(|kept| kept.goes_on && !kept.rest && may_be_said(shared, kept, request))
+        .filter(|kept| !kept.rest && may_be_said(shared, kept, request))
+        .filter(|kept| kept.goes_on || !kept.log.wordless())
         .map(KeptAnswer::request)
 }
 
