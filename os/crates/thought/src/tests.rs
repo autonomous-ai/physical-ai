@@ -2964,8 +2964,7 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
 }
 
 /// Who had the lamp fold is told beside the posture, so its next thought doesn't undo what a
-/// person asked for not knowing it. A lamp that stood up since, and folded for its own safety,
-/// has it from nobody (Reviewer 4 on #12831).
+/// person asked for not knowing it. The arm settling a little lower since is no other reason.
 #[test]
 fn the_moment_says_who_chose_the_posture_while_it_is_still_that_one() {
     use crate::stream::Now;
@@ -3000,9 +2999,8 @@ fn the_moment_says_who_chose_the_posture_while_it_is_still_that_one() {
         words("folded", 40_000_000, fold(json!(null), "expression")),
         plain
     );
-    // Folded again since that ask ended, or standing.
-    let again = words("folded", 90_000_000, asked.clone());
-    assert_eq!(again, "Your body: folded, 0% up, for 10 s.\n");
+    // It moved a little since that ask ended (`body/posture` says it anew), or it stands.
+    assert!(words("folded", 90_000_000, asked.clone()).contains("because a person asked you to"));
     assert!(!words("standing", 40_000_000, asked).contains("because"));
 }
 

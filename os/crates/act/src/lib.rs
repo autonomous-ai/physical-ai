@@ -510,7 +510,7 @@ impl Act {
         if others || held {
             self.folds.over();
         } else if act.head.now.is_none() && self.folds.due(world, &act) {
-            self.folds.went(&request.id, world);
+            self.folds.went(&request.id);
             (self.note)("nobody can think for the lamp and nobody is there: asked down".into());
             let taken = self.weigh(&request, gate, now_us);
             self.taken(&request, taken, now_us);
@@ -869,6 +869,11 @@ impl Act {
         if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
             self.world_at = Some((now_us, world_holds(&world)));
             self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
+            let posture = &world["self"]["posture"];
+            if let Some(stand) = posture["stand"].as_str() {
+                let since = posture["since_us"].as_u64().unwrap_or_default();
+                self.turns.stands(stand, since);
+            }
             self.world_seen = Some(world);
         }
         if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
@@ -929,7 +934,7 @@ impl Act {
         let mut next = Vec::new();
         while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
             if let Ok(outcome) = message.parse::<pai_msgs::RobotOutcome>() {
-                self.turns.stood(&outcome.ask, &outcome.outcome, now_us);
+                self.turns.stood(&outcome, now_us);
                 next.extend(
                     self.turns
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
@@ -2104,7 +2109,12 @@ mod tests {
             (Some("fold"), None)
         );
         assert_eq!(asked.cause.as_deref(), Some("nobody-can-choose-gone"));
-        act.turns.stood(&asked.id, &Went::Did, 9);
+        let end = |ask: &str, what: &str| -> pai_msgs::RobotOutcome {
+            serde_json::from_value(json!({"ask": ask, "cause": "line-3", "who": "body",
+                "what": what, "outcome": "did", "at_us": 9, "took_ms": 1}))
+            .unwrap()
+        };
+        act.turns.stood(&end(&asked.id, "move.fold"), 9);
         act.turns.outcome(&asked.id, &Went::Did, &act.gate(9), 9);
         let now = act.turns.now();
         assert_eq!(now.check(), Ok(()));

@@ -1713,7 +1713,7 @@ def stand_scene(asked="because a person asked you to", own="because you chose to
     r.add(55.0, "world/events", {"kind": "sudden_sound", "at_us": 55 * S})
     end(62.0, "s3-0", "move.stand", "did", "s3")
     for at in (63.0, 100.0, 156.0):
-        pose(at, "folding" if sinks and at == 156.0 else "standing")
+        pose(at, "folding" if at == 63.0 else "folded" if sinks and at == 156.0 else "standing")
     r.add(157.0, "world/events", {"kind": "left", "at_us": 157 * S})
     r.add(150.0 if early else 160.0, "act/turns", {"id": "act-fold-1", "turn": "given", "kind": "body", "from": "expression"})
     end(166.0, "act-fold-1", "move.fold", last, "nobody-can-choose-" + cause)

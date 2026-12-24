@@ -166,8 +166,8 @@ move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`
 "why is my lamp sitting down? Does it even know it's sitting?"): `Your body: standing, 30% up,
 for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
-`posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only when
-the body was so already as that move ended; if it has changed since, nobody is named. And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
+`posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
+that is still why: once the lamp has been the other way since, nobody is named. And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 The picture itself keeps `here` and `turn` without their `since_us` and leaves `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the

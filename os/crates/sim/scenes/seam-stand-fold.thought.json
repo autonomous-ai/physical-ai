@@ -1,8 +1,8 @@
 {
   "model": "lamp-stream",
   "turns": [
-    {"when": "nobody has been here for 1 min", "again": true, "status": 503},
-    {"when": "nobody has been here for 2 min", "again": true, "status": 503},
+    {"when": "nobody has been here for 3 min", "again": true, "status": 503},
+    {"when": "nobody has been here for 4 min", "again": true, "status": 503},
     {"when": ": sudden_sound", "first_ms": 300, "every_ms": 5, "say": "seeing: the desk\nlistening: nothing\nthe people: him\nthe mood: calm\nawareness: a knock\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions:\n- body: stand"},
     {"again": true, "first_ms": 300, "every_ms": 5, "say": "seeing: the desk\nlistening: nothing\nthe people: him\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
   ]

@@ -25,8 +25,8 @@
 //!   vocabulary, not the meaning of the rest.
 
 use pai_msgs::{
-    ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, BodyMoveRequest, DrawnMove,
-    GateHold, Output, Priority, Went, memory_note::Note, rank,
+    ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
+    DrawnMove, GateHold, Output, Priority, RobotOutcome, Went, memory_note::Note, rank,
 };
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
@@ -794,23 +794,51 @@ impl Turns {
         }
     }
 
-    /// How a move ended, by its id: a `stand` or a `fold` that was done is how the lamp stands from
-    /// then on, by whoever asked it.
-    pub fn stood(&mut self, id: &str, went: &Went, at_us: u64) {
-        let act = self.held.get(&Device::Head).map(|turn| &turn.act);
-        if *went == Went::Did
-            && let Some(act) = act.filter(|act| {
-                act.id == id
-                    && [BodyMoveRequest::STAND, BodyMoveRequest::FOLD]
-                        .iter()
-                        .any(|name| act.what.as_deref() == Some(name))
-            })
-        {
-            self.posture = Some(ActHeld {
-                since_us: at_us,
-                ..act.clone()
-            });
+    /// How a move ended: a `stand` or a `fold` that was done is how the lamp stands from then on, by
+    /// whoever asked it. One that wasn't asked here is the talker's, which asks the body itself when
+    /// a person asks for a move, with their line as its cause.
+    pub fn stood(&mut self, end: &RobotOutcome, at_us: u64) {
+        let Some(name) = [BodyMoveRequest::STAND, BodyMoveRequest::FOLD]
+            .into_iter()
+            .find(|name| end.what.strip_prefix("move.") == Some(name))
+        else {
+            return;
+        };
+        if end.who != Actor::Body || end.outcome != Went::Did || end.check().is_err() {
+            return;
         }
+        let held = self.held.get(&Device::Head).map(|turn| &turn.act);
+        self.posture = match held.filter(|act| act.id == end.ask) {
+            Some(act) => Some(act.clone()),
+            // Its own, whose turn is over: whose it was isn't known any more.
+            None if self.seen.contains(&end.ask) => None,
+            None => Some(ActHeld {
+                id: end.ask.clone(),
+                from: ActFrom::Talk,
+                asked_by: end.cause.clone(),
+                cause: end.cause.clone(),
+                what: Some(name.to_owned()),
+                since_us: at_us,
+            }),
+        }
+        .map(|act| ActHeld {
+            since_us: at_us,
+            ..act
+        });
+    }
+
+    /// The body's own word on how it stands, since when: once it is the other way, the last `stand`
+    /// or `fold` is no longer why. An arm that only settles never gets there.
+    pub fn stands(&mut self, stand: &str, since_us: u64) {
+        let other = match stand {
+            "standing" => BodyMoveRequest::FOLD,
+            "folded" => BodyMoveRequest::STAND,
+            _ => return,
+        };
+        self.posture = self
+            .posture
+            .take()
+            .filter(|last| last.what.as_deref() != Some(other) || since_us <= last.since_us);
     }
 
     /// How many requests wait behind the head's turn.
@@ -2742,5 +2770,42 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// Whoever had the lamp stand or fold is kept until the lamp is seen the other way: a person's
+    /// own words reach the body past `pai-act`, and an arm that settles is no new reason (the scene
+    /// `seam-stand-fold`, 24 Dec).
+    #[test]
+    fn who_had_it_stand_is_known_until_it_is_the_other_way() {
+        let end = |ask: &str, what: &str, went: &str| -> RobotOutcome {
+            let why = (went == "failed").then_some("paused");
+            serde_json::from_value(
+                serde_json::json!({"ask": ask, "cause": "line-3", "who": "body",
+                "what": what, "outcome": went, "why": why, "at_us": 9, "took_ms": 1}),
+            )
+            .unwrap()
+        };
+        let mut turns = Turns::default();
+        turns.stood(&end("d-1-a1", "move.nod", "did"), 9);
+        turns.stood(&end("d-1-a1", "move.stand", "failed"), 9);
+        assert_eq!(turns.now().posture, None);
+        turns.stood(&end("d-1-a1", "move.stand", "did"), 10);
+        let now = turns.now();
+        assert_eq!(now.check(), Ok(()));
+        let last = now.posture.unwrap();
+        assert_eq!((last.from, last.since_us), (ActFrom::Talk, 10));
+        assert_eq!(last.asked_by.as_deref(), Some("line-3"));
+        // It settles, and a word from before the stand comes late.
+        for (stand, since) in [("folding", 12), ("standing", 13), ("folded", 5)] {
+            turns.stands(stand, since);
+            assert!(turns.now().posture.is_some(), "{stand}");
+        }
+        turns.stands("folded", 20);
+        assert_eq!(turns.now().posture, None);
+        turns.stood(&end("d-2-a1", "move.fold", "did"), 30);
+        turns.stands("folded", 29);
+        assert!(turns.now().posture.is_some());
+        turns.stands("standing", 40);
+        assert_eq!(turns.now().posture, None);
     }
 }

@@ -256,9 +256,7 @@ impl Now {
     /// body is so ([`pai_msgs::ActNow::why_so`]). For `pai-act`'s own, nobody is named.
     pub fn chosen(&mut self, act: &pai_msgs::ActNow) {
         if let Some(posture) = &mut self.posture
-            && let Some(last) = posture
-                .since_us
-                .and_then(|since| act.why_so(&posture.stand, since))
+            && let Some(last) = act.why_so(&posture.stand)
         {
             posture.chosen = match last.from {
                 _ if last.asked_by.is_some() => Some(Chosen::Asked),
