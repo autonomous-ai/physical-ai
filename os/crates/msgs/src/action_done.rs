@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum ActionServer {
     Actions,
+    /// The lamp's own light, asked of by name (`light/call`).
+    Light,
     BodyMood,
     BodyGaze,
     Tasks,
@@ -20,9 +22,18 @@ pub enum ActionServer {
 }
 
 impl ActionServer {
+    /// The part that serves the setting `name`, as `pai-act` asks it and as its
+    /// end is told on `robot/outcome`. None for a name no part serves.
+    pub fn of_setting(name: &str) -> Option<Self> {
+        [Self::Light, Self::Actions]
+            .into_iter()
+            .find(|part| name != "unknown" && part.operation(name).is_some())
+    }
+
     pub fn source(self) -> &'static str {
         match self {
             Self::Actions => "actions",
+            Self::Light => "light",
             Self::BodyMood => "body_mood",
             Self::BodyGaze => "body_gaze",
             Self::Tasks => "tasks",
@@ -64,6 +75,15 @@ impl ActionServer {
                 "caps_get",
                 "caps_put",
                 "caps_remove",
+            ],
+            Self::Light => &[
+                "light_on",
+                "light_off",
+                "light_brighter",
+                "light_dimmer",
+                "light_warmer",
+                "light_cooler",
+                "light_colour",
             ],
             Self::BodyMood => &["mood", "quiet", "gesture", "move"],
             Self::BodyGaze => &["gaze"],

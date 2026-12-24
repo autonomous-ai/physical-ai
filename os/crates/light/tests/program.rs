@@ -23,6 +23,8 @@ impl Program {
                 .arg("--bus-root")
                 .arg(root)
                 .args(more)
+                // No unit names a caller here: `light/call` takes this user's own.
+                .env("LAMPOS_CONTAINER", "1")
                 .stderr(Stdio::null())
                 .spawn()
                 .unwrap(),
@@ -271,4 +273,78 @@ fn on_a_scene_the_outcome_is_the_scenes_and_the_claim_the_hosts() {
     let went: RobotOutcome = message.parse().unwrap();
     assert_eq!((went.ask.as_str(), went.at_us), ("glow.1", 9_000_000));
     assert!((500..5_000).contains(&went.took_ms), "{}", went.took_ms);
+}
+
+/// A light asked for by name, as `pai-act` asks it: the ring takes it and says
+/// so, and only then is it answered, once, with its end. How long that takes is
+/// printed (`--nocapture`), with a skill's light settled meanwhile.
+#[test]
+fn a_light_asked_for_by_name_is_answered_when_the_ring_shows_it() {
+    let root = tempfile::Builder::new()
+        .prefix("ln-")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut ring = bus
+        .publisher_declared(Light::TOPICS[1], &Light::declaration(), "voice")
+        .unwrap();
+    ring.publish_json(1, &Light::new(true, "warm", 2).unwrap())
+        .unwrap();
+    let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "test").unwrap();
+    let mut shows = bus.subscribe(LightShow::TOPIC, "ring").unwrap();
+    let _program = Program::start(root.path());
+    shown(&bus, |_| true);
+    // The ring: it takes the person's light as `light/show` says it.
+    let drawing = std::thread::spawn(move || {
+        let mut at_us = Vec::new();
+        while at_us.len() < 20 {
+            let message = shows
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("a light");
+            let show: LightShow = message.parse().unwrap();
+            let Some(person) = show.person else { continue };
+            if at_us.last().is_none_or(|(last, _)| *last != person) {
+                ring.publish_json(monotonic_us(), &person).unwrap();
+                at_us.push((person, monotonic_us()));
+            }
+        }
+        at_us
+    });
+    let mut act =
+        pai_bus::service::Client::new_private(&bus, "light/call", "pai_msgs/LightCall", "act")
+            .unwrap();
+    let (mut asked, mut answered) = (Vec::new(), Vec::new());
+    for turn in 0..20 {
+        let colour = if turn % 2 == 0 { "blue" } else { "red" };
+        let id = format!("ask-{turn}");
+        let body = serde_json::json!({"op": "call", "name": "light_colour",
+            "args": {"colour": colour}, "id": id, "cause": "line-1"});
+        let began = monotonic_us();
+        asked.push(began);
+        let told = act.call(&id, &body, Duration::from_secs(2)).unwrap();
+        answered.push(monotonic_us() - began);
+        assert_eq!(
+            told["result"]["result"],
+            format!("My light is {colour} now.")
+        );
+        let end = outcomes.recv(Duration::from_secs(2)).unwrap().unwrap();
+        let end: RobotOutcome = end.parse().unwrap();
+        assert_eq!(
+            (end.ask, end.who, end.what.as_str(), end.outcome),
+            (id, Actor::Light, "light_colour", Went::Did)
+        );
+    }
+    let drew = drawing.join().unwrap();
+    let mut to_ring: Vec<u64> = asked
+        .iter()
+        .zip(&drew)
+        .map(|(asked, (_, at))| at - asked)
+        .collect();
+    to_ring.sort_unstable();
+    answered.sort_unstable();
+    println!(
+        "ask to the ring: median {} us, worst {} us; ask to the answer: median {} us, worst {} us",
+        to_ring[10], to_ring[19], answered[10], answered[19]
+    );
 }
