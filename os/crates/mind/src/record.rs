@@ -2,11 +2,11 @@
 //! the lamp's own words, everything it answered, and what came of it, a row at a time, to
 //! `pai-memory` ([`pai_ipc::day_record`]). It is written as it goes, and it decides nothing.
 use crate::model::{Ask, Call, Model, Piece};
-use crate::{Decision, PERSONA, clock};
+use crate::{Decision, OWN_KEEPS, Own, PERSONA, clock};
 use pai_ipc::day_record::{About, DayRecord, part};
 use pai_msgs::memory_record::{Part, Withheld};
 use serde_json::{Map, Value, json};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 /// One answer's rows. With no record kept, each of its calls does nothing.
@@ -210,5 +210,47 @@ fn fields(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(fields) => fields,
         _ => Map::new(),
+    }
+}
+
+/// When words kept out of the record were last said, given they were at `at_us` and the lamp has
+/// said `lines` (oldest first) since: each within [`OWN_KEEPS`] of the last may have said them again.
+pub(crate) fn carried_to(at_us: u64, lines: &[Own], now_us: u64) -> u64 {
+    lines
+        .iter()
+        .filter(|line| !line.theirs)
+        .map(|line| now_us.saturating_sub(line.ago.as_micros() as u64))
+        .fold(at_us, |last, said_us| {
+            let near = Duration::from_micros(said_us.saturating_sub(last)) < OWN_KEEPS;
+            if near { last.max(said_us) } else { last }
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The answer to a care line was heard two minutes after it was written: eleven minutes after,
+    /// the talker is still told it, so the words are kept out until ten minutes after it was heard.
+    #[test]
+    fn a_line_heard_late_keeps_its_words_out_as_long_as_it_is_told() {
+        let minute = 60_000_000;
+        let at = 100 * minute;
+        let line = |ago: u64| Own {
+            ago: Duration::from_micros(ago * minute),
+            theirs: false,
+            text: "I'm here.".to_owned(),
+            cut: false,
+        };
+        assert_eq!(
+            carried_to(at, &[line(9)], at + 11 * minute),
+            at + 2 * minute
+        );
+        // One after another; and one long after says nothing of it.
+        let two = [line(9), line(1)];
+        assert_eq!(carried_to(at, &two, at + 11 * minute), at + 10 * minute);
+        assert_eq!(carried_to(at, &[line(1)], at + 20 * minute), at);
+        // What the lamp said before stays before.
+        assert_eq!(carried_to(at, &[line(12)], at + 11 * minute), at);
     }
 }

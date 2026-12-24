@@ -796,13 +796,29 @@ impl Mind {
     /// Whether an answer now is told of words the record may not have: a care turn's, or some from
     /// before a forget, as the talker is told what was said for [`OWN_KEEPS`].
     fn withheld(&self) -> Option<Withheld> {
-        let now_us = clock::now_us();
-        let told = |at_us: u64| Duration::from_micros(now_us.saturating_sub(at_us)) < OWN_KEEPS;
-        let ours = self.withheld_us.lock().ok().and_then(|told| *told);
-        let forgot_us = self.senses.any_forgot_us();
-        ours.filter(|(at_us, _)| told(*at_us))
+        let since = |at_us| Duration::from_micros(clock::now_us().saturating_sub(at_us));
+        self.withheld_since()
+            .filter(|(at_us, _)| since(*at_us) < OWN_KEEPS)
             .map(|(_, why)| why)
-            .or_else(|| (forgot_us > 0 && told(forgot_us)).then_some(Withheld::Forgot))
+    }
+
+    /// When such words were last heard or said, however long ago, and why they may not be kept.
+    fn withheld_since(&self) -> Option<(u64, Withheld)> {
+        let ours = self.withheld_us.lock().ok().and_then(|told| *told);
+        let forgot_us = Some(self.senses.any_forgot_us()).filter(|at_us| *at_us > 0);
+        ours.into_iter()
+            .chain(forgot_us.map(|at_us| (at_us, Withheld::Forgot)))
+            .max_by_key(|(at_us, _)| *at_us)
+    }
+
+    /// The lamp's lines, as they were heard to their end: one within [`OWN_KEEPS`] of such words may
+    /// say them, and it is told for as long from its own time, not from when it was written.
+    fn withhold_while_told(&self, said: &[Own], now_us: u64) {
+        if let Some((at_us, why)) = self.withheld_since()
+            && let Ok(mut told) = self.withheld_us.lock()
+        {
+            *told = Some((record::carried_to(at_us, said, now_us), why));
+        }
     }
 
     /// A decision handed to the decisions' thread, not waited for.
@@ -1882,6 +1898,7 @@ impl Mind {
                 .await
                 .unwrap_or_default();
         let now_us = clock::now_us();
+        self.withhold_while_told(&said, now_us);
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
