@@ -2024,3 +2024,50 @@ async fn each_answered_request_is_said_on_model_calls_without_its_words() {
     drop(seen);
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn day_used_exposes_only_the_fixed_numeric_reading() {
+    use pai_skills::relay_share::{FILE, Reading, keep};
+    let state = tempfile::tempdir().unwrap();
+    let query = serde_json::json!({});
+    assert_eq!(
+        day_used(state.path(), &query).unwrap(),
+        serde_json::Value::Null
+    );
+    assert!(day_used(state.path(), &serde_json::json!({"path": "other"})).is_err());
+    let reading = Reading {
+        day: 12,
+        used: Some(0.55),
+        answers: 4,
+        ..Reading::default()
+    };
+    keep(state.path(), &reading).unwrap();
+    let mut content = serde_json::json!(reading);
+    content["unexpected"] = serde_json::json!("private");
+    std::fs::write(state.path().join(FILE), content.to_string()).unwrap();
+    assert_eq!(
+        day_used(state.path(), &query).unwrap(),
+        serde_json::json!(reading)
+    );
+    std::fs::write(state.path().join(FILE), "broken").unwrap();
+    assert_eq!(
+        day_used(state.path(), &query).unwrap(),
+        serde_json::Value::Null
+    );
+}
+
+#[test]
+fn day_used_rejects_a_same_user_process_claiming_to_be_skills() {
+    use pai_skills::relay_share::{DAY_USED_SERVICE, DAY_USED_STEM};
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut server = day_server(&bus).unwrap();
+    let mut client =
+        pai_bus::service::Client::new_private(&bus, DAY_USED_SERVICE, DAY_USED_STEM, "skills")
+            .unwrap();
+    let call = std::thread::spawn(move || {
+        client.call("other", &serde_json::json!({}), Duration::from_millis(80))
+    });
+    assert!(server.recv(Duration::from_millis(120)).unwrap().is_none());
+    assert!(call.join().unwrap().is_err());
+}

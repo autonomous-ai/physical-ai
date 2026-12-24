@@ -800,6 +800,60 @@ fn route_of(path: &str) -> &'static str {
     }
 }
 
+fn day_server(bus: &pai_bus::Bus) -> io::Result<pai_bus::service::Server> {
+    use pai_skills::relay_share::{DAY_USED_SERVICE, DAY_USED_STEM};
+    pai_bus::service::Server::bind_private(
+        bus,
+        DAY_USED_SERVICE,
+        DAY_USED_STEM,
+        "cloud",
+        &[pai_bus::Writer::new("pai-skills.service", "pai")],
+    )
+}
+
+/// Serve only the persisted numeric snapshot. A separate worker keeps file
+/// reads and a slow caller off the model forwarder's request path.
+pub fn serve_day_used(bus: &pai_bus::Bus, dir: PathBuf) -> io::Result<()> {
+    let mut server = day_server(bus)?;
+    std::thread::Builder::new()
+        .name("cloud-day-used".into())
+        .spawn(move || {
+            loop {
+                match server.recv(Duration::from_secs(1)) {
+                    Ok(Some(request)) => {
+                        let answer = day_used(&dir, &request.body);
+                        if let Err(error) = server.reply(request, answer) {
+                            eprintln!("pai-cloud: daily usage reply failed: {error}");
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("pai-cloud: daily usage request failed: {error}");
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
+                }
+            }
+        })?;
+    Ok(())
+}
+
+fn day_used(dir: &Path, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    if !body.as_object().is_some_and(|fields| fields.is_empty()) {
+        return Err("expected an empty request".into());
+    }
+    let reply = pai_skills::relay_share::read(dir).map(|r| pai_msgs::CloudDayUsedReply {
+        day: r.day,
+        used: r.used,
+        at_ms: r.at_ms,
+        answers: r.answers,
+        uncounted: r.uncounted,
+        prompt_tokens: r.prompt_tokens,
+        cached_tokens: r.cached_tokens,
+        completion_tokens: r.completion_tokens,
+    });
+    serde_json::to_value(reply).map_err(|_| "invalid reading".into())
+}
+
 static RECEIPTS: std::sync::OnceLock<pai_ipc::receipts::Receipts<pai_msgs::ModelCall>> =
     std::sync::OnceLock::new();
 

@@ -10,8 +10,8 @@
 //! limit (Backend on #7347, live in production since 17 Nov).
 //!
 //! - **The reading** ([`Reading`]): the forwarder keeps the last value it
-//!   saw in [`FILE`] in its state folder ([`DIRECTORY`], `lampos`'s, the
-//!   user pai-skills runs as too), with the UTC day it was read on (the
+//!   saw in [`FILE`] in its state folder and serves it privately over
+//!   [`DAY_USED_SERVICE`], with the UTC day it was read on (the
 //!   day the allowance is counted in) and, for measuring a run, the day's
 //!   count of the agent's chat answers and their tokens, as the relay's
 //!   `usage` gives them. Numbers only: no word of a chat.
@@ -37,15 +37,25 @@ use std::{
     fs,
     io::{self, Read, Write},
     os::unix::fs::OpenOptionsExt,
-    path::{Path, PathBuf},
+    path::Path,
+    sync::OnceLock,
+    time::Duration,
 };
 
 /// The voice's share: half the day. The lead's plan
 /// covers about two hours of one-to-one talk a day (#7347, 21:54), and the
 /// first builder's mark for a busy desk is under half the allowance.
 pub const DEFAULT_SHARE: f64 = 0.5;
-/// pai-cloud's state folder, where the forwarder keeps [`FILE`].
-pub const DIRECTORY: &str = "/var/lib/pai-cloud";
+/// The forwarder's last reading, available only to the skills worker.
+pub const DAY_USED_SERVICE: &str = pai_msgs::CloudDayUsedRequest::SERVICE;
+pub const DAY_USED_STEM: &str = pai_msgs::CloudDayUsedRequest::STEM;
+static BUS: OnceLock<pai_bus::Bus> = OnceLock::new();
+const CLOUD: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-cloud.service", "pai")];
+
+/// Use the daemon's actual bus root and host clock, including on a virtual lamp.
+pub fn use_bus(bus: &pai_bus::Bus) {
+    BUS.get_or_init(|| bus.clone());
+}
 /// The reading.
 pub const FILE: &str = "day-used.json";
 /// The relay's header: how much of the lamp's day is used, 0 to 1.
@@ -57,7 +67,7 @@ const DAY_MS: u64 = 86_400_000;
 #[cfg(any(test, feature = "share-fixture"))]
 thread_local! {
     /// The folder [`FILE`] is read from in a test of this thread.
-    static DIRECTORY_HERE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    static DIRECTORY_HERE: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 /// The reading's folder for this test's thread alone: in
@@ -66,14 +76,6 @@ thread_local! {
 #[cfg(any(test, feature = "share-fixture"))]
 pub fn set_here(directory: Option<&Path>) {
     DIRECTORY_HERE.with(|here| *here.borrow_mut() = directory.map(Path::to_path_buf));
-}
-
-fn directory() -> PathBuf {
-    #[cfg(any(test, feature = "share-fixture"))]
-    if let Some(directory) = DIRECTORY_HERE.with(|here| here.borrow().clone()) {
-        return directory;
-    }
-    PathBuf::from(DIRECTORY)
 }
 
 /// The header's value as a share of the day used: a number from 0 to 1.
@@ -182,9 +184,46 @@ pub fn read(dir: &Path) -> Option<Reading> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// The reading in this process's folder ([`DIRECTORY`]).
+/// Missing or late replies have the same meaning as an unreadable meter.
+/// Never read another program's state directory as a fallback.
 pub fn read_here() -> Option<Reading> {
-    read(&directory())
+    #[cfg(any(test, feature = "share-fixture"))]
+    if let Some(dir) = DIRECTORY_HERE.with(|here| here.borrow().clone()) {
+        return read(&dir);
+    }
+    read_from(BUS.get()?)
+}
+
+fn read_from(bus: &pai_bus::Bus) -> Option<Reading> {
+    let mut client = pai_bus::service::Client::new_private_from(
+        bus,
+        DAY_USED_SERVICE,
+        DAY_USED_STEM,
+        "skills",
+        CLOUD,
+    )
+    .ok()?;
+    request(&mut client)
+}
+
+fn request(client: &mut pai_bus::service::Client) -> Option<Reading> {
+    // A reused ID could replay the previous reading after the meter changed.
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let id = format!(
+        "day.{}.{}.{}",
+        std::process::id(),
+        pai_ipc::monotonic_us(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    );
+    let answer = client
+        .call(
+            &id,
+            &serde_json::json!(pai_msgs::CloudDayUsedRequest {}),
+            Duration::from_millis(25),
+        )
+        .ok()?;
+    serde_json::from_value(answer).ok()
 }
 
 /// `reading` kept whole in `dir`'s [`FILE`], 0600: written beside it and
@@ -235,8 +274,7 @@ fn percent(share: f64) -> u64 {
     (share * 100.0).round().clamp(0.0, 100.0) as u64
 }
 
-/// [`refuses`] in this process: [`DEFAULT_SHARE`] and the reading in
-/// [`DIRECTORY`]; `None` with the switch off, whatever the reading.
+/// Apply [`DEFAULT_SHARE`] to a fresh private reading from the forwarder.
 pub fn would_refuse(now_ms: u64) -> Option<String> {
     refuses(read_here().as_ref(), DEFAULT_SHARE, now_ms)
 }
@@ -283,6 +321,72 @@ pub fn run_line(before: Option<&Reading>, after: Option<&Reading>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_meter_ignores_an_untrusted_service_named_cloud() {
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let mut server = pai_bus::service::Server::bind_private(
+            &bus,
+            DAY_USED_SERVICE,
+            DAY_USED_STEM,
+            "cloud",
+            &[pai_bus::Writer::same_user()],
+        )
+        .unwrap();
+        let caller = std::thread::spawn(move || read_from(&bus));
+        // The socket owner's uid may already exclude this process. Even if
+        // it matches, a reply without the cloud unit must be discarded.
+        if let Some(ask) = server.recv(Duration::from_millis(100)).unwrap() {
+            let _ = server.reply(ask, Ok(serde_json::json!(reading(Some(0.95)))));
+        }
+        assert!(caller.join().unwrap().is_none());
+    }
+
+    #[test]
+    fn private_meter_rechecks_the_bound_and_does_not_reuse_late_readings() {
+        use pai_bus::{
+            Bus, Writer,
+            service::{Client, Server},
+        };
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut server = Server::bind_private(
+            &bus,
+            DAY_USED_SERVICE,
+            DAY_USED_STEM,
+            "cloud",
+            &[Writer::same_user()],
+        )
+        .unwrap();
+        let (release, wait) = std::sync::mpsc::channel();
+        let fetch = || {
+            let start = std::time::Instant::now();
+            let mut client =
+                Client::new_private(&bus, DAY_USED_SERVICE, DAY_USED_STEM, "skills").unwrap();
+            let result = request(&mut client);
+            eprintln!("day_used fetch took {:?}", start.elapsed());
+            result
+        };
+        let worker = std::thread::spawn(move || {
+            for used in [0.49, 0.50, 0.90, 0.15] {
+                let ask = server.recv(Duration::from_secs(2)).unwrap().unwrap();
+                assert_eq!(ask.body, serde_json::json!({}));
+                if used == 0.90 {
+                    wait.recv_timeout(Duration::from_secs(2)).unwrap();
+                }
+                let _ = server.reply(ask, Ok(serde_json::json!(reading(Some(used)))));
+            }
+        });
+        let first = fetch().unwrap();
+        assert!(refuses(Some(&first), DEFAULT_SHARE, NOW).is_none());
+        let second = fetch().unwrap();
+        assert!(refuses(Some(&second), DEFAULT_SHARE, NOW).is_some());
+        assert!(fetch().is_none());
+        release.send(()).unwrap();
+        assert_eq!(fetch().unwrap().used, Some(0.15));
+        worker.join().unwrap();
+    }
 
     const NOW: u64 = 20_774 * DAY_MS + 3_600_000;
 

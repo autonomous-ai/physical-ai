@@ -1298,6 +1298,7 @@ fn serve(
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
+    pai_skills::relay_share::use_bus(&bus);
     // Asks, as caller and as server, stay on the host's clock, the one every
     // actor runs on: a server drops unseen a request stamped on another
     // boot's clock (`docs/brain-v3-contract.md`, "On a scene's clock").

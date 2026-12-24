@@ -193,6 +193,11 @@ fn main() -> ExitCode {
         Some(root) => pai_bus::Bus::new(&root).ok(),
         None => pai_bus::Bus::from_environment().ok(),
     };
+    if let (Some(bus), Some(dir)) = (&bus, &hermes_state)
+        && let Err(error) = pai_cloud::hermes_llm::serve_day_used(bus, dir.clone())
+    {
+        eprintln!("pai-cloud: daily usage service unavailable: {error}");
+    }
     // Each model call and search through the forwarder said on
     // `cloud/model_calls` (#10724 step 5), off the request's path.
     if let Some(bus) = &bus

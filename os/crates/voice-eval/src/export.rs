@@ -742,6 +742,8 @@ const BUS_TOPICS: &[&str] = &[
     "character/energy",
     "chat/in",
     "chat/out",
+    "cloud/day_used/reply",
+    "cloud/day_used/request",
     "cloud/model_calls",
     "consent/state",
     "controls/gesture",

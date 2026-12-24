@@ -1676,3 +1676,28 @@ fn the_choice_gives_a_go_by_kind_and_opening_as_the_contract_tables_it() {
         Duration::from_secs(120)
     );
 }
+
+#[test]
+fn cloud_day_used_is_a_private_numeric_snapshot() {
+    const { assert!(CloudDayUsedRequest::PRIVATE) };
+    assert_eq!(CloudDayUsedRequest::SERVICE, "cloud/day_used");
+    declared("cloud/day_used/request", CloudDayUsedRequest::declaration());
+    declared("cloud/day_used/reply", CloudDayUsedReply::declaration());
+    assert_eq!(json!(CloudDayUsedRequest {}), json!({}));
+    assert!(serde_json::from_value::<CloudDayUsedRequest>(json!({"path":"x"})).is_err());
+    let _: CloudDayUsedReply = contract(
+        json!({
+            "day": 1, "used": 0.5, "at_ms": 86400000, "answers": 3, "uncounted": 1,
+            "prompt_tokens": 12, "cached_tokens": 8, "completion_tokens": 4
+        }),
+        &[
+            "day",
+            "at_ms",
+            "answers",
+            "uncounted",
+            "prompt_tokens",
+            "cached_tokens",
+            "completion_tokens",
+        ],
+    );
+}

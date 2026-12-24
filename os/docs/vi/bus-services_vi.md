@@ -51,6 +51,21 @@ Tên dịch vụ phải có ít nhất hai thành phần, ví dụ `part/verb` h
   Nếu cần bảo vệ lâu hơn, lưu mã cùng dữ liệu. Tối đa 64 yêu cầu đang xử lý.
   Bốn địa chỉ chờ gần nhất của mỗi yêu cầu nhận được kết quả.
 
+## Mức sử dụng dịch vụ chuyển tiếp trong ngày
+
+Trên Brain v3, `cloud/day_used` (`pai_msgs/CloudDayUsed`) nhận đối tượng
+rỗng từ `pai-skills.service` chạy bằng tài khoản `pai`. Skills chỉ nhận
+phản hồi từ `pai-cloud.service` chạy bằng tài khoản `pai`. Phản hồi riêng
+gồm `day`, `used`, `at_ms`, `answers`, `uncounted`, `prompt_tokens`,
+`cached_tokens` và `completion_tokens`. Chỉ cloud đọc `day-used.json`.
+Khi không đọc được số liệu, dịch vụ trả về `null`. Phản hồi không chứa
+nội dung trò chuyện hay khóa truy cập.
+
+Mỗi yêu cầu có thời hạn 25 ms. Nếu dịch vụ không hoạt động, yêu cầu hết
+hạn hoặc ngày UTC khác hôm nay, skills bỏ qua bước kiểm tra cục bộ.
+Dịch vụ chuyển tiếp vẫn áp dụng hạn mức. Khi đã dùng ít nhất 50%, bước
+kiểm tra cục bộ từ chối tác vụ kỹ năng mới để dành phần còn lại cho thoại.
+
 ## Dữ liệu riêng tư
 
 Dùng `Server::bind_private` cùng `Client::new_private` cho dữ liệu cá nhân.

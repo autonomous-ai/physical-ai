@@ -54,6 +54,47 @@ fn service_declaration(type_name: &str) -> Declaration {
     Declaration::new(type_name, 1, Kind::Event)
 }
 
+/// Private daily relay meter. The caller cannot select a file or a day.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CloudDayUsedRequest {}
+
+impl CloudDayUsedRequest {
+    pub const TYPE: &str = "pai_msgs/CloudDayUsedRequest";
+    pub const VERSION: u32 = 1;
+    pub const SERVICE: &str = "cloud/day_used";
+    pub const STEM: &str = "pai_msgs/CloudDayUsed";
+    pub const TOPIC: &str = "cloud/day_used/request";
+    pub const PRIVATE: bool = true;
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+}
+
+/// The numeric fields allowed off the forwarder. A missing meter is null.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CloudDayUsedReply {
+    pub day: u64,
+    pub used: Option<f64>,
+    pub at_ms: u64,
+    pub answers: u64,
+    pub uncounted: u64,
+    pub prompt_tokens: u64,
+    pub cached_tokens: u64,
+    pub completion_tokens: u64,
+}
+
+impl CloudDayUsedReply {
+    pub const TYPE: &str = "pai_msgs/CloudDayUsedReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "cloud/day_used/reply";
+
+    pub fn declaration() -> Declaration {
+        service_declaration(Self::TYPE)
+    }
+}
+
 /// A person's line, handed to the mind (`mind/hear`, asked by `pai-voice`,
 /// served by `pai-mind`). The only ask with a person's words: a private
 /// service (`Server::bind_private`, `Client::new_private`), so no observer
@@ -433,6 +474,11 @@ impl SkillsBriefReply {
 /// The asks' request and reply topics.
 pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
     vec![
+        (
+            CloudDayUsedRequest::TOPIC,
+            CloudDayUsedRequest::declaration(),
+        ),
+        (CloudDayUsedReply::TOPIC, CloudDayUsedReply::declaration()),
         (MindHearRequest::TOPIC, MindHearRequest::declaration()),
         (MindHearReply::TOPIC, MindHearReply::declaration()),
         (MindMomentRequest::TOPIC, MindMomentRequest::declaration()),

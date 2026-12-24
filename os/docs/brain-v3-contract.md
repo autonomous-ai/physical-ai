@@ -38,6 +38,7 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 
 | Name | Provided by | Called by | Ask and answer |
 |---|---|---|---|
+| `cloud/day_used` | `pai-cloud` | `pai-skills` | Private read. `{}` returns the latest persisted UTC day, usage fraction, timestamp and agent counters or `null`. Each call has a 25 ms deadline. Missing or stale readings leave the relay's own limit in force. |
 | `mind/hear` | `pai-mind` | `pai-voice` | `{line: id, words, who: slot \| null, called{open, why}, start_us}`. Accepted or busy within 100 ms. The answer's words stream back to the caller clause by clause. In the first loop the voice uses its existing hand-over (the final line to a local endpoint, the answer streamed back), and `pai-mind` serves both doors with one handler |
 | `mind/moment` | `pai-mind` | `pai-choice` | `{impulses: [id..], opening, deadline_ms}` gives `{taken: [id..], said: bool}`. Everything waiting, at an opening. Private: only the choice may ask |
 | `skills/run` | `pai-skills` | `pai-choice`, `pai-mind` | `{skill, impulse: id \| null, args}` gives accepted or refused with a short code. With `impulse: null` (a person asked, through the mind), a skill that has a function runs as that function would, `args` its arguments, checked as it checks them. A person's stand is asked so: `{skill: "pose", args: {pose: "normal" \| "lower" \| "sit"}}` |

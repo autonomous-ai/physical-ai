@@ -4624,6 +4624,10 @@ the lamp unable to answer, so half the day is kept for the voice.
   file holds the UTC day, the day used, when it was read, and the day's
   count of agent chat answers and tokens from the relay's `usage`. Numbers
   only. A new UTC day starts from nothing.
+- **Private read (#10709 A43).** Only pai-cloud reads the persisted meter.
+  Each admission check and the readings before and after a task use
+  `cloud/day_used` with a fresh call ID. A timeout or unavailable service
+  counts as an unknown reading, including when upgrading from an older cloud.
 - **The bound:** in pai-skills, a skill's run is refused
   before it is handed over once what is left of the day, `1 - used`, is at
   or below the voice's share, half the day. The share is of the relay's own count,

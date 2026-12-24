@@ -36,6 +36,20 @@ Service names require at least two topic tokens, such as `part/verb` or
   needing longer protection must store their ids. At most 64 calls may be
   outstanding. The last four waiting addresses per call receive the answer.
 
+## Daily relay usage
+
+On Brain v3, `cloud/day_used` (`pai_msgs/CloudDayUsed`) accepts an empty
+object from `pai-skills.service` as `pai`. Skills accepts replies only from
+`pai-cloud.service` as `pai`. The private reply contains `day`, `used`,
+`at_ms`, `answers`, `uncounted`, `prompt_tokens`, `cached_tokens` and
+`completion_tokens`. Only cloud reads `day-used.json`. An unavailable reading
+returns `null`. Chat text and keys never enter the reply.
+
+Each call has a 25 ms deadline. If the service is unavailable, the call
+times out, or the UTC day differs, skills skips the local check. The relay
+still enforces its limit. At 50% usage or higher the local check refuses
+a new skill task to reserve the remaining allowance for voice.
+
 ## Private data
 
 Use `Server::bind_private` and `Client::new_private` together for personal
