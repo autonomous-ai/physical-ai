@@ -83,7 +83,9 @@ impl Signals {
             };
             if self.stopped_line.as_ref() != Some(&id) {
                 self.stopped_line = Some(id.clone());
-                self.stop(id, StopBy::Said, verdict.at_us, verdict.at_us);
+                // As old as `pai-gate` has it (0.122).
+                let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
+                self.stop(id, StopBy::Said, said_us, verdict.at_us);
             }
         }
         self.now.verdict = Some(verdict.clone());

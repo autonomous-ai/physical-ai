@@ -3309,6 +3309,17 @@ fn a_press_that_says_stop_is_told_with_when_it_began() {
     );
 }
 
+/// A stop known only once its words were read is as old as its line's end, as `pai-gate` has it.
+#[test]
+fn a_stop_read_late_is_as_old_as_its_lines_end() {
+    let mut run = Replay::new();
+    let read = json!({"line": "l-1", "called": {"open": false}, "waited_ms": 2_000, "at_us": T0,
+        "kind": "stop", "ended_us": T0 - S});
+    run.feed(Input::Verdict, "call", T0, read);
+    let stop = run.world.view(T0, false).signals.unwrap().stop.unwrap();
+    assert_eq!((stop.said_us, stop.at_us), (T0 - S, T0));
+}
+
 /// A stop is told once and the newest stands: an old press the controls say again never takes the
 /// place of a word, and a word settled later, now with its line's id, is no second stop.
 #[test]
