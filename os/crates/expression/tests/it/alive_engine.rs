@@ -2204,7 +2204,7 @@ fn what_the_lamp_feels_shows_in_the_head_while_it_rests() {
         lamp.engine.set_mood_breath(Some(0.5));
         let until_us = lamp.now + MINUTE;
         lamp.engine
-            .set_felt(felt.map(|kind| pai_msgs::Felt { kind, until_us }));
+            .set_felt(felt.map(|kind| pai_msgs::Felt::named(kind, until_us)));
         lamp.run(5 * SECOND, |_, _| {});
         let mut last = (BodyOffsets::ZERO, false);
         lamp.run(SECOND, |output, _| {
@@ -2249,10 +2249,10 @@ fn the_feeling_gives_the_head_back_while_the_lamp_thinks() {
         lamp.run(SECOND, |_, _| {});
         let until_us = lamp.now + MINUTE;
         if glad {
-            lamp.engine.set_felt(Some(pai_msgs::Felt {
-                kind: pai_msgs::FeltKind::Happy,
+            lamp.engine.set_felt(Some(pai_msgs::Felt::named(
+                pai_msgs::FeltKind::Happy,
                 until_us,
-            }));
+            )));
         }
         lamp.voice(Voice::Thinking);
         lamp.run(3 * SECOND, |_, _| {});
@@ -2283,10 +2283,10 @@ fn the_feeling_holds_the_head_still_while_the_lamp_speaks() {
         lamp.engine.set_mood_breath(Some(0.5));
         if glad {
             let until_us = lamp.now + MINUTE;
-            lamp.engine.set_felt(Some(pai_msgs::Felt {
-                kind: pai_msgs::FeltKind::Happy,
+            lamp.engine.set_felt(Some(pai_msgs::Felt::named(
+                pai_msgs::FeltKind::Happy,
                 until_us,
-            }));
+            )));
         }
         lamp.run(3 * SECOND, |_, _| {});
         lamp.voice(Voice::Speaking);
@@ -2324,10 +2324,10 @@ fn a_feeling_named_while_the_lamp_speaks_shows_with_its_words() {
         lamp.run(SECOND / 2, |_, _| {});
         if glad {
             let until_us = lamp.now + MINUTE;
-            lamp.engine.set_felt(Some(pai_msgs::Felt {
-                kind: pai_msgs::FeltKind::Happy,
+            lamp.engine.set_felt(Some(pai_msgs::Felt::named(
+                pai_msgs::FeltKind::Happy,
                 until_us,
-            }));
+            )));
         }
         let mut heads = Vec::new();
         lamp.run(4 * SECOND, |output, _| heads.push(asked(output).head_pitch));
@@ -2361,10 +2361,10 @@ fn a_hold_on_the_lamps_own_moves_gives_the_feeling_back() {
         lamp.engine.set_own_held_by(moves, light);
         if glad {
             let until_us = lamp.now + MINUTE;
-            lamp.engine.set_felt(Some(pai_msgs::Felt {
-                kind: pai_msgs::FeltKind::Happy,
+            lamp.engine.set_felt(Some(pai_msgs::Felt::named(
+                pai_msgs::FeltKind::Happy,
                 until_us,
-            }));
+            )));
         }
         lamp.run(4 * SECOND, |_, _| {});
         let mut last = (BodyOffsets::ZERO, false);
@@ -2403,7 +2403,7 @@ fn every_feeling_changes_the_lamps_height_and_not_its_breath() {
             .set_mood_liveliness(Some(mood_liveliness(1.0, 0.3, false)));
         let until_us = lamp.now + MINUTE;
         lamp.engine
-            .set_felt(kind.map(|kind| pai_msgs::Felt { kind, until_us }));
+            .set_felt(kind.map(|kind| pai_msgs::Felt::named(kind, until_us)));
         let start = lamp.now;
         let (mut low, mut high) = (f64::MAX, f64::MIN);
         // In by 6 s, then two whole breaths; the first drift is 30 s on.

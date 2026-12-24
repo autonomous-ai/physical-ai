@@ -16,6 +16,7 @@ pub fn felt_at(state: &MoodState, now_us: u64) -> Option<FeltKind> {
     let fresh = now_us.saturating_sub(state.stamp.at_us) <= FRESH_US;
     state
         .felt
+        .as_ref()
         .filter(|felt| fresh && now_us < felt.until_us)
         .map(|felt| felt.kind)
 }

@@ -87,7 +87,7 @@ impl RingMood {
         self.felt = state
             .as_ref()
             .filter(|state| !state.asleep)
-            .and_then(|state| state.felt)
+            .and_then(|state| state.felt.clone())
             .filter(|felt| now_us < felt.until_us)
             .map(|felt| felt.kind);
         let breath = state.and_then(|state| state.breath_at(now_us));
