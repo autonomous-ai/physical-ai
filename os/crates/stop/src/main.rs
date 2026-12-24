@@ -321,7 +321,10 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                     now_us,
                                 );
                                 if let Some(best) = nears.score(score.name, least) {
-                                    log(&format!("near a stop word: score={best:.3}"));
+                                    log(&format!(
+                                        "near a stop word: score={best:.3} lamp={}",
+                                        voice.doing(now_us)
+                                    ));
                                 }
                                 // A word counts from the step there is
                                 // speech with it, if its score is still up.
