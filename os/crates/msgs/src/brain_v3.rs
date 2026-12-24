@@ -782,8 +782,11 @@ pub struct HearingLine {
     pub faced: bool,
     /// When the person began it.
     pub start_us: u64,
-    /// What was said, only once the line is final; absent when no words were
-    /// heard in it, or a mute or the privacy slide came before it was said.
+    /// What was said. On a line not final yet, what speech to text has settled
+    /// of it so far, while it is still being said (contract 0.158): more may
+    /// follow, and the final line has the words that count. Absent when no
+    /// words were heard in it, or a mute or the privacy slide came before it
+    /// was said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
     /// How it sounded, with
@@ -829,8 +832,8 @@ impl HearingLine {
         check_id("line", &self.line)?;
         self.called.check()?;
         check_face(self.face.as_deref(), self.who)?;
-        if !self.r#final && (self.words.is_some() || self.sound.is_some() || self.faced) {
-            return invalid("a line has its words, sound and faced only once it is final".into());
+        if !self.r#final && (self.sound.is_some() || self.faced) {
+            return invalid("a line has its sound and faced only once it is final".into());
         }
         if let Some(words) = &self.words
             && (words.trim().is_empty() || words.len() > Self::WORDS_MOST)

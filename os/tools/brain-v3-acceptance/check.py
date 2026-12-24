@@ -51,7 +51,7 @@ WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down
            "split-tap", "split-typed", "split-deepgram-down", "split-parakeet-down",
            # Sleep is parked (PM 18:56 ruling 4; #12714): these three wait until it's back.
            "sleep-body", "sleep-folded", "sleep-wake-name")
-# The contract's own topics: none may carry a person's words, but `hearing/line`'s `words` on a final line (contract 0.42).
+# The contract's own topics: none may carry a person's words, but `hearing/line`'s `words` (contracts 0.42 and 0.158).
 CONTRACT_TOPICS = (
     "body/posture", "robot/outcome", "hearing/turn", "hearing/line",
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "world/state",
@@ -356,13 +356,17 @@ def goes_fit_the_opening(messages, report):
 
 
 def without_its_words(message):
-    """A message's payload, less the two fields of the contract's topics that carry a line's words: `words` on a final
-    `hearing/line` (contract 0.42), and `happened` on `world/state` (0.149)."""
+    """A message's payload, less the fields of the contract's topics that carry a line's words: `words` on `hearing/line`
+    (contract 0.42; so far, on a line not final yet, 0.158), and on `world/state` `happened` (0.149) and `signals.line`
+    (0.158)."""
     payload = message.payload
-    if message.topic == "hearing/line" and isinstance(payload, dict) and payload.get("final") is True:
+    if message.topic == "hearing/line" and isinstance(payload, dict):
         return {key: value for key, value in payload.items() if key != "words"}
     if message.topic == "world/state" and isinstance(payload, dict):
-        return {key: value for key, value in payload.items() if key != "happened"}
+        kept = {key: value for key, value in payload.items() if key != "happened"}
+        if isinstance(kept.get("signals"), dict):
+            kept["signals"] = {key: value for key, value in kept["signals"].items() if key != "line"}
+        return kept
     return payload
 
 

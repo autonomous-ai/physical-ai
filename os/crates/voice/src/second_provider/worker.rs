@@ -3962,6 +3962,7 @@ pub fn serve(
     if files.bus_root.is_some() {
         engine = engine
             .telling_every_line(Arc::new(crate::hearing::words))
+            .telling_words_so_far(Arc::new(crate::hearing::so_far))
             .telling_each_start(Arc::new(crate::hearing::begun));
     }
     if let Some(ahead) = note_ahead {
