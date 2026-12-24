@@ -138,7 +138,7 @@ document.addEventListener("keydown", e => {
 
 // -- the open moment ------------------------------------------------------------------------------------------------
 const go = (what, text) => h("button", { class: "go", title: what.id, onclick: () => open(what.open || what.kind, what.id) }, text);
-const TURN = { given: ["played", "ok"], follows: ["follows another", ""], waits: ["queued", ""], passed: ["passed over", "warn"], refused: ["refused", "bad"], dropped: ["dropped", "warn"] };
+const TURN = { given: ["let through", "ok"], follows: ["follows another", ""], waits: ["queued", ""], passed: ["passed over", "warn"], refused: ["refused", "bad"], dropped: ["dropped", "warn"] };
 const WENT = { did: ["done", "ok"], dropped: ["dropped", "warn"], failed: ["failed", "bad"], cut: ["cut short", "warn"] };
 const WHY_FOR = { name: "it heard its name", window: "the talk was still open", touch: "it was touched", computer: "from the computer", for_me: "a model judged it was for the robot", typed: "typed" };
 
