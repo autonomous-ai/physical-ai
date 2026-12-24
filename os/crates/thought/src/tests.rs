@@ -1704,13 +1704,14 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     assert!(!words.contains("What was said"), "{words}");
 }
 
-/// The feeling its steps name is told in every moment and said with every step, since the first
-/// of them (seam 4): named again it goes on, an answer that names none leaves it, another takes
-/// its place, and calm ends it.
+/// The feeling its steps name is said with every step, since the first of them (seam 4): named
+/// again it goes on, an answer that names none leaves it, another takes its place, and calm ends
+/// it. The stream itself is never told it: it then named its own word again, and a small sadness
+/// held for 200 s of quiet in 4 of 15 talks, against 0 of 15 (#12831, 24 Dec).
 #[tokio::test]
-async fn a_feeling_is_told_and_said_since_when_it_began() {
+async fn a_feeling_is_said_since_when_it_began_and_never_told_back() {
     let moods = [
-        "happy", "Happy", "", "curious", "calm", "calm", "happy", "happy", "calm",
+        "happy", "Happy", "", "curious", "calm", "calm", "happy", "happy", "", "",
     ];
     let records = moods.map(|mood| RECORD.replace("calm", mood));
     let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
@@ -1728,29 +1729,24 @@ async fn a_feeling_is_told_and_said_since_when_it_began() {
     let happy = Some((Happy, 1_000_000));
     let curious = Some((Curious, 4_000_000));
     assert_eq!(said, [happy, happy, happy, curious, None]);
-    let told: Vec<Option<String>> = (model.asked().iter())
-        .map(|asked| {
-            let mut lines = asked.words.lines();
-            let line = lines.find(|line| line.starts_with("You feel"));
-            line.map(str::to_owned)
-        })
-        .collect();
-    assert_eq!(told[0], None);
-    assert_eq!(told[1].as_deref(), Some("You feel happy, since 1 s ago."));
-    assert_eq!(told[3].as_deref(), Some("You feel happy, since 3 s ago."));
-    assert_eq!(told[4].as_deref(), Some("You feel curious, since 1 s ago."));
-    assert_eq!(told[5], None);
     // A wake, or a forget, starts with none.
-    for at in 7..=9 {
+    let mut after = Vec::new();
+    for at in 7..=10 {
         if at == 9 {
             stream.afresh("opening".into());
         }
-        stream.poll(at * 1_000_000, &awake(), Fresh::default());
+        let out = stream.poll(at * 1_000_000, &awake(), Fresh::default());
+        after.extend(out.iter().filter_map(|out| match out {
+            Out::Step(step, _) => Some(step.felt.map(|felt| (felt.kind, felt.since_us))),
+            _ => None,
+        }));
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let asked = model.asked();
-    assert!(asked[7].words.contains("You feel happy, since 1 s ago."));
-    assert!(!asked[8].words.contains("You feel"), "{}", asked[8].words);
+    assert_eq!(after[..2], [None, Some((Happy, 7_000_000))]);
+    assert_eq!(after.last(), Some(&None));
+    for asked in model.asked() {
+        assert!(!asked.words.contains("You feel"), "{}", asked.words);
+    }
 }
 
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so

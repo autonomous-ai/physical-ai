@@ -274,7 +274,8 @@ pub fn ago(since: Duration) -> String {
     }
 }
 
-/// The feeling the lamp holds, and since when, as both models are told it.
+/// The feeling the lamp holds, and since when, as the talker is told it. The stream isn't: told its
+/// own word it names it again, and a small sadness no longer ends (contract 0.116).
 pub fn feeling(felt: &pai_msgs::StepFelt, now_us: u64) -> String {
     let name = pai_msgs::FeltKind::NAMED
         .iter()
