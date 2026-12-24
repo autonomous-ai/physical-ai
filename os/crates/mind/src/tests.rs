@@ -7807,6 +7807,7 @@ async fn a_line_gone_along_with_one_nobody_heard_the_answer_to_goes_with_the_nex
             why: Some(pai_msgs::CalledWhy::Name),
         },
         start_us: time.start_us,
+        early: time.early,
     }];
     let (third, _) = hear(&mind, third).await;
     assert_eq!(third.decision.also, ["h-1.2-3", "h-1.2-4"]);
