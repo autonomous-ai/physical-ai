@@ -4,7 +4,7 @@
 //!
 //! Nothing is signed: whoever is on the network can send, under any name. So all of it is a
 //! stranger's: one line, cut short, its size and its rate bounded. Every number here is plumbing.
-use pai_msgs::lamps_line;
+use pai_msgs::{is_lamp_name, lamps_line};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{HashSet, VecDeque},
@@ -305,10 +305,11 @@ impl Link {
         let Some(name) = word("name") else {
             return nothing;
         };
-        let name = match name_of(name) {
-            n if n.is_empty() => from.ip().to_string(),
-            n => n,
-        };
+        // A name the bus would refuse is nobody: nothing of it is taken or answered.
+        if !is_lamp_name(name) {
+            return nothing;
+        }
+        let name = name.to_owned();
         if let Some(got) = word("got") {
             // Only a receipt for something of ours, still being said, says anything.
             let mut ours = false;

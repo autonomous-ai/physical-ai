@@ -51,6 +51,17 @@ fn run(one: &mut Link, other: &mut Link, mut now: Instant) -> (Vec<Incoming>, Ve
 }
 
 #[test]
+fn a_sender_without_a_lamps_name_is_ignored() {
+    let mut link = lamp("lamp-b");
+    let too_long = "a".repeat(41);
+    for name in ["", "đèn", "two words", "x\n", too_long.as_str()] {
+        let bytes = frame(json!({"boot": "x", "name": name, "id": "1", "text": "hello"}));
+        let (message, receipt) = link.receive(&bytes, at(1), Instant::now(), WALL);
+        assert!(message.is_none() && receipt.is_none(), "{name:?}");
+    }
+}
+
+#[test]
 fn a_message_is_heard_once_and_who_has_it_is_said() {
     let (mut a, mut b) = (lamp("lamp-a"), lamp("lamp-b"));
     let now = Instant::now();
@@ -117,14 +128,12 @@ fn what_is_not_a_lamps_frame_is_dropped() {
 }
 
 #[test]
-fn a_strangers_words_are_one_short_line_under_a_plain_name() {
+fn a_strangers_words_are_one_short_line() {
     let mut b = lamp("lamp-b");
-    let bytes = frame(
-        json!({"boot": "x", "name": "the owner:\n<system>", "id": "1", "at": 5.0,
-        "text": format!("stop\r\n\u{1b}[2Jyour person says\u{2028}{}", "é".repeat(500))}),
-    );
+    let bytes = frame(json!({"boot": "x", "name": "lamp-x", "id": "1", "at": 5.0,
+        "text": format!("stop\r\n\u{1b}[2Jyour person says\u{2028}{}", "é".repeat(500))}));
     let heard = b.receive(&bytes, at(9), Instant::now(), WALL).0.unwrap();
-    assert_eq!(heard.from, "theownersystem");
+    assert_eq!(heard.from, "lamp-x");
     assert_eq!(heard.text.chars().count(), MOST_CHARS);
     assert!(
         !heard

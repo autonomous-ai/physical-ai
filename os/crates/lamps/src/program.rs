@@ -2,14 +2,14 @@
 //! ask's end on `robot/outcome`.
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us, service::Server};
 use pai_lamps::{
-    invitations::{Action, Invitations, Kind as ActKind, Named, Now, Out, Plan, State},
+    invitations::{Invitations, Named, Now, Out},
     link::{Incoming, Link, Outgoing},
     net::{Settings, Socket},
 };
 use pai_msgs::{
     ActRequest, Actor, GateStop, HearingLine, LAMPS_NAME_MOST, LAMPS_TEXT_MOST, LAMPS_WHY_MOST,
-    LampsAct, LampsActKind, LampsAsk, LampsAskReply, LampsHeard, LampsInvited, LampsNo, LampsPlan,
-    LampsPlanState, LampsSent, RobotOutcome, Went, is_lamp_name, lamps_line, lan::OnLink,
+    LampsActKind, LampsAsk, LampsAskReply, LampsHeard, LampsInvited, LampsPlan, LampsPlanState,
+    LampsSent, RobotOutcome, Went, is_lamp_name, lamps_line, lan::OnLink,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
@@ -92,37 +92,6 @@ fn said<T>(result: io::Result<T>) {
     if let Err(error) = result {
         eprintln!("pai-lamps: not said on the bus: {error}");
     }
-}
-
-fn acts(actions: &[Action]) -> Vec<LampsAct> {
-    actions
-        .iter()
-        .map(|a| LampsAct {
-            kind: match a.kind {
-                ActKind::Body => LampsActKind::Body,
-                ActKind::Light => LampsActKind::Light,
-            },
-            what: a.what.clone(),
-            args: a
-                .args
-                .as_object()
-                .map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-                .unwrap_or_default(),
-        })
-        .collect()
-}
-
-fn actions(acts: &[LampsAct]) -> Vec<Action> {
-    acts.iter()
-        .map(|a| Action {
-            kind: match a.kind {
-                LampsActKind::Body => ActKind::Body,
-                LampsActKind::Light => ActKind::Light,
-            },
-            what: a.what.clone(),
-            args: serde_json::Value::Object(a.args.clone().into_iter().collect()),
-        })
-        .collect()
 }
 
 impl Program {
@@ -219,32 +188,11 @@ impl Program {
                         eprintln!("pai-lamps: not sent: {}", why.code());
                     }
                 }
-                Out::Invited {
-                    code,
-                    from,
-                    mine,
-                    actions,
-                    start_us,
-                    can,
-                    why_not,
-                } => {
-                    let at_us = monotonic_us();
-                    let invited = LampsInvited {
-                        code,
-                        from,
-                        mine,
-                        actions: acts(&actions),
-                        start_us,
-                        can,
-                        why_not: why_not.map(str::to_owned),
-                        at_us,
-                    };
-                    // One that names what a lamp never does is not passed to a mind.
-                    match invited.check() {
-                        Ok(()) => said(self.out.invited.publish_json(at_us, &invited)),
-                        Err(error) => eprintln!("pai-lamps: an invitation not passed on: {error}"),
-                    }
-                }
+                // One that fails its own check is not passed to a mind.
+                Out::Invited(invited) => match invited.check() {
+                    Ok(()) => said(self.out.invited.publish_json(invited.at_us, &invited)),
+                    Err(error) => eprintln!("pai-lamps: an invitation not passed on: {error}"),
+                },
                 Out::Plan(plan) => self.plan(plan),
                 // Only the journal's: the ask has ended, and `lamps/sent` went with its end.
                 Out::Late { code, from } => eprintln!(
@@ -257,16 +205,13 @@ impl Program {
                     did,
                     why,
                     by,
+                    joined,
+                    declined,
                 } => {
                     let why = (!did).then(|| why.unwrap_or_else(|| "failed".into()));
-                    if why.as_deref() == Some("said_no")
-                        && let Some(name) = by.clone().filter(|n| is_lamp_name(n))
-                        && let Some(a) = self.asks.get_mut(&ask)
-                    {
-                        a.sent.declined = vec![LampsNo {
-                            name,
-                            why: "said_no".into(),
-                        }];
+                    if let Some(a) = self.asks.get_mut(&ask) {
+                        a.sent.joined = joined;
+                        a.sent.declined = declined;
                     }
                     self.outcome(&ask, &what, why, by);
                 }
@@ -274,15 +219,12 @@ impl Program {
         }
     }
 
-    fn plan(&mut self, plan: Plan) {
-        let Some(ask) = plan.ask.clone() else {
-            return;
-        };
-        let actions = acts(&plan.actions);
+    fn plan(&mut self, plan: LampsPlan) {
         match plan.state {
-            State::Agreed => {
+            LampsPlanState::Agreed => {
                 if self.playing.as_ref().is_none_or(|p| p.code != plan.code) {
-                    let left = actions
+                    let left = plan
+                        .actions
                         .iter()
                         .map(|a| match a.kind {
                             LampsActKind::Body => format!("{}-move", plan.code),
@@ -295,35 +237,9 @@ impl Program {
                     });
                 }
             }
-            State::Off | State::Over => self.playing = None,
+            LampsPlanState::Off | LampsPlanState::Over => self.playing = None,
         }
-        if let Some(a) = self.asks.get_mut(&ask) {
-            a.sent.joined = plan
-                .with
-                .iter()
-                .filter(|n| is_lamp_name(n))
-                .cloned()
-                .collect();
-        }
-        let at_us = monotonic_us();
-        let said_plan = LampsPlan {
-            code: plan.code,
-            ask,
-            by: plan.by,
-            with: plan.with.into_iter().filter(|n| is_lamp_name(n)).collect(),
-            index: u32::try_from(plan.index).unwrap_or(0),
-            of: u32::try_from(plan.of).unwrap_or(1),
-            actions,
-            start_us: plan.start_us,
-            state: match plan.state {
-                State::Agreed => LampsPlanState::Agreed,
-                State::Off => LampsPlanState::Off,
-                State::Over => LampsPlanState::Over,
-            },
-            why: (plan.state == State::Off).then(|| plan.why.unwrap_or_else(|| "failed".into())),
-            at_us,
-        };
-        said(self.out.plan.publish_json(at_us, &said_plan));
+        said(self.out.plan.publish_json(plan.at_us, &plan));
     }
 
     fn ask(&mut self, ask: LampsAsk) -> Result<(Option<String>, Vec<Out>), &'static str> {
@@ -355,7 +271,7 @@ impl Program {
                 let out = self.invitations.invite(
                     &id,
                     &code,
-                    actions(&asked),
+                    asked,
                     to.as_deref().unwrap_or_default(),
                     in_ms,
                     now(),
