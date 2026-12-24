@@ -913,6 +913,46 @@ async fn what_the_page_of_the_day_took_isnt_told_again() {
     assert!(!moment.contains("line 1."), "{moment}");
 }
 
+/// Past the page of the day: that the lamp spoke last is still told, though its line is in the page
+/// alone, and what was withheld for a line from before a wake stays so, as that page has it now.
+#[tokio::test]
+async fn the_page_of_the_day_ends_neither_who_spoke_last_nor_what_is_withheld() {
+    let long = |n: usize| {
+        let thought = "x".repeat(6_000);
+        format!("{thought}\nthought: y\nactions:\n- talk: ask {n}\n")
+    };
+    let mut turns: Vec<Turn> = (0..5).map(|n| Turn::says(&[&long(n)])).collect();
+    turns.push(Turn::says(&["He worked all morning."]));
+    turns.extend((0..4).map(|_| Turn::says(&[RECORD])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let care = Fresh {
+        care: true,
+        said: vec![crate::stream::Said {
+            at_us: 1,
+            text: "I'm here with you".into(),
+            cut: false,
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(1, &View::default(), care);
+    let _ = stream.afresh("opening".into());
+    let mut out = polled_until(&mut stream, summarised).await;
+    let whole = |out: &[Out]| out.iter().any(|out| matches!(out, Out::Step(..)));
+    out = [out, polled_until(&mut stream, whole).await].concat();
+    assert!(!format!("{:?}", stream.history()).contains("I'm here"));
+    assert!(
+        (out.iter()).all(|out| match out {
+            Out::Step(step, _) => step.withheld == Some(Withheld::Care),
+            _ => true,
+        }),
+        "{out:?}"
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(words.contains("You spoke last, 0 s ago"), "{words}");
+}
+
 /// Polls at one instant until `done` holds of what was said, or 3 s pass; all that was said.
 async fn polled_until(stream: &mut Stream, done: impl Fn(&[Out]) -> bool) -> Vec<Out> {
     let began = Instant::now();
@@ -2055,6 +2095,12 @@ async fn an_act_left_out_is_told_to_the_model_once() {
         !words.contains("Events since") && !words.contains("somersault"),
         "{words}"
     );
+    // A wake's fresh conversation has none of the words its steps wrote.
+    let _ = stream.afresh("opening".into());
+    stream.poll(5, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(!words.contains("somersault"), "{words}");
 }
 
 /// Each act of the lamp is told once with what came of it, for as long as there is room, so the

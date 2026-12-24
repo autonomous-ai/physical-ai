@@ -53,8 +53,6 @@ pub const LONG_CHARS: usize = 24_000;
 pub const KEEP_EXCHANGES: usize = 4;
 /// The most lines, events or frames one moment carries; older ones are counted, not told.
 pub const MOST_PER_MOMENT: usize = 12;
-/// The most characters of a moment's line in the history.
-pub const MOST_LINE_CHARS: usize = 300;
 /// The most of each (events, lines, frames) kept between whole steps: while every step fails
 /// (the relay at its limit all night), older ones are let go and counted, never kept without end.
 pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
@@ -482,11 +480,11 @@ pub struct Fresh {
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
-    /// Each heard line as told, and beside it, in the same order, its `hearing/line` id: told in
-    /// the next step, never a change.
     /// Those of `events` and `own` that a line heard says itself (`WorldEventKind::is_of_a_line`):
     /// told as new, and not again among what has happened.
     pub once: Vec<String>,
+    /// Each heard line as told, and beside it, in the same order, its `hearing/line` id: told in
+    /// the next step, never a change.
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
     /// One of the lines is of self-harm (`hearing/line`'s `care`).
@@ -1098,6 +1096,8 @@ pub struct Stream {
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
+    /// When the lamp's own words were last said: known also once the page of the day has them.
+    spoke_us: Option<u64>,
     /// When a line with words was last heard, so the stream knows whether it spoke last.
     heard_us: Option<u64>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
@@ -1209,6 +1209,7 @@ impl Stream {
             felt: None,
             recent: std::collections::VecDeque::new(),
             words_us: None,
+            spoke_us: None,
             heard_us: None,
             once: Vec::new(),
             asked: std::collections::VecDeque::new(),
@@ -1341,8 +1342,12 @@ impl Stream {
         self.pending = false;
         self.events.clear();
         // What its steps wrote goes with them; that an act was done is still told.
-        self.past
-            .retain(|past| !matches!(past.what, What::World(_)));
+        // One left out has no name but those words, so it goes too (Reviewer 1).
+        self.past.retain(|past| match &past.what {
+            What::World(_) => false,
+            What::Act(act) => !act.did.ask.is_empty(),
+            _ => true,
+        });
         self.asked.clear();
         for past in &mut self.past {
             if let What::Act(act) = &mut past.what {
@@ -1371,17 +1376,24 @@ impl Stream {
     pub fn forget_said(&mut self) {
         // What people said most of all, its acts, what the world said, and what people did after.
         self.past.clear();
+        self.spoke_us = None;
         self.asked.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
         self.withheld = None;
     }
 
-    /// When each line and note was said that a fresh conversation is still told.
-    fn told_at(&self) -> impl Iterator<Item = u64> + '_ {
+    /// When each line was said that came by `until_us` and is still told.
+    fn told_at_by(&self, until_us: u64) -> impl Iterator<Item = u64> + '_ {
         (self.past.iter())
+            .filter(move |past| past.came_us <= until_us)
             .filter(|past| matches!(past.what, What::Heard(_) | What::Said(_)))
             .map(|past| past.at_us)
+    }
+
+    /// When each line and note was said that a fresh conversation is still told.
+    fn told_at(&self) -> impl Iterator<Item = u64> + '_ {
+        self.told_at_by(u64::MAX)
             .chain(self.notes.iter().map(|(at_us, _)| *at_us))
     }
 
@@ -1474,14 +1486,6 @@ impl Stream {
                 what,
             },
         );
-    }
-
-    /// When the lamp's own words were last said.
-    fn spoke_us(&self) -> Option<u64> {
-        (self.past.iter())
-            .filter(|past| matches!(past.what, What::Said(_)))
-            .map(|past| past.at_us)
-            .max()
     }
 
     /// Keeps an act that ended: the same act with the same end again, and nothing said, heard or
@@ -1599,6 +1603,13 @@ impl Stream {
 
     /// Lets go of what happened by `until_us`, once the page of the day has it.
     fn paged(&mut self, until_us: u64) {
+        // A line from before a fresh conversation is in this one's page now, told for as long as it
+        // lasts: what was withheld for it stays withheld (Reviewer 4).
+        if let Some(carried) = self.carried_us
+            && (self.told_at_by(until_us)).any(|at_us| at_us <= carried)
+        {
+            self.carried_us = None;
+        }
         self.past.retain(|past| past.came_us > until_us);
     }
 
@@ -1683,7 +1694,7 @@ impl Stream {
         // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
         // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
         // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
-        if let Some(said) = self.spoke_us()
+        if let Some(said) = self.spoke_us
             && self.heard_us.is_none_or(|heard| heard < said)
         {
             text.push_str(&format!(
@@ -1849,6 +1860,7 @@ impl Stream {
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
         for said in std::mem::take(&mut fresh.said) {
+            self.spoke_us = self.spoke_us.max(Some(said.at_us));
             self.happens(now_us, said.at_us, What::Said(said));
         }
         if fresh.care {
@@ -1941,7 +1953,7 @@ impl Stream {
             self.heard_us = Some(now_us);
         }
         // Its own words count too.
-        if let Some(said) = self.spoke_us() {
+        if let Some(said) = self.spoke_us {
             self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
         }
         self.words_us.get_or_insert(now_us);
