@@ -107,8 +107,6 @@ pub struct Gate {
     /// sequence: `None` until the controls are first read. The press kept
     /// in the first reading is an old one, never acted on.
     touch_seen: Option<Option<(String, u64)>>,
-    /// Presses taken as stops since the gate started, for their ids.
-    touches: u64,
     /// The newest stop said's id ([`said_id`]): its verdict read again is
     /// no second stop, whatever came between.
     stopped_line: Option<String>,
@@ -156,9 +154,9 @@ impl Gate {
         if first || press.is_none() || press == seen || resting {
             return None;
         }
-        self.touches += 1;
         Some(self.stopped(
-            format!("touch-{}", self.touches),
+            // Its own also after `pai-gate` begins again: a count would name the last one's.
+            format!("touch-{now_us}"),
             StopBy::Touch,
             now_us,
             now_us,

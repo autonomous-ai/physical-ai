@@ -769,7 +769,7 @@ fn a_new_press_read_as_a_stop_stops_but_the_one_kept_at_start_never() {
     let stop = gate.controls(&pressed(5, true), 3 * S).unwrap();
     assert_eq!(
         (stop.id.as_str(), stop.by, stop.at_us),
-        ("touch-1", StopBy::Touch, 3 * S)
+        ("touch-3000000", StopBy::Touch, 3 * S)
     );
     assert_eq!(held(&gate, 3 * S).1.as_deref(), Some("stop"));
     // Said again ten times a second, it is the same press.
@@ -778,7 +778,14 @@ fn a_new_press_read_as_a_stop_stops_but_the_one_kept_at_start_never() {
     assert_eq!(gate.controls(&pressed(6, false), 4 * S), None);
     assert_eq!(
         gate.controls(&pressed(7, true), 5 * S).map(|stop| stop.id),
-        Some("touch-2".to_owned())
+        Some("touch-5000000".to_owned())
+    );
+    // The first press after `pai-gate` begins again is no stop somebody already took.
+    let mut again = read_unmuted();
+    assert_eq!(again.controls(&pressed(7, true), 6 * S), None);
+    assert_eq!(
+        again.controls(&pressed(8, true), 7 * S).map(|stop| stop.id),
+        Some("touch-7000000".to_owned())
     );
 }
 
