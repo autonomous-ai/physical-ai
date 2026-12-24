@@ -1794,7 +1794,7 @@ def stop_waits_test():
 
 def mind_talk_test():
     faces = lambda n: {"faces": {"faces": [{"id": i} for i in ("scene0", "another0")[:n]]}, "age_ms": 0}
-    def run(scene, end="did", told=22.0, hello=36.0, every=2.0, away=False, line=True, focus=True):
+    def run(scene, end="did", told=22.0, hello=36.0, every=2.0, away=False, line=True, focus=True, kept=True):
         r = Recording().world(4.0)
         rows = [(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps."}, None), (17.0, "voice/state", {"state": "speaking"}, None),
                 (19.0, "attention/focus", {"track": "another0" if away else "scene0", "why": "speaking"}, "attention"),
@@ -1803,13 +1803,16 @@ def mind_talk_test():
             rows = [row for row in rows if row[1] != "attention/focus"]
         if scene == "mind-arrives":
             rows.append((21.0, "humans/faces/tracked", {"faces": [{"id": "scene0"}, {"id": "another0"}], "age_ms": 0}, "eyes"))
+        if scene == "mind-bang":
+            rows.append((21.0, "world/events", {"kind": "sudden_sound"}, "world"))
         for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
             r.add(at, topic, payload, **({"source": source} if source else {}))
         r.add(33.0, "robot/outcome", {"ask": "reply-1", "cause": "l1", "who": "voice", "what": "reply", "outcome": end, "took_ms": 16000})
         if hello:
             r.outcome(hello + 2, "s4-0", "s4", words_s=hello)
         def sent(at):
-            new = "face_came (another0)" if told and at >= told else "nothing new"
+            news = "face_came (another0)" if scene == "mind-arrives" else "changed: sudden_sound"
+            new = news if told and at >= told and (kept or at < 33) else "nothing new"
             told_him = 'he said: "tell me about the history of lamps"' if line else "nothing"
             return {"scene_us": int(at * S), "body": {"messages": [{"role": "user", "content": told_him}, {"role": "user", "content": new}]}}
         times = [17.5 + k * every for k in range(int(30 / every))]
@@ -1820,6 +1823,10 @@ def mind_talk_test():
     expect("mind-arrives: told only afterwards fails", run("mind-arrives", told=40.0), 1, "FAIL told-at-once")
     expect("mind-arrives: a thinking half that waits fails", run("mind-arrives", every=20.0), 1, "FAIL thinks-on")
     expect("mind-arrives: never says so fails", run("mind-arrives", hello=None), 1, "FAIL then-says-so")
+    expect("mind-bang: whole, told, still known, and the word after it, passes", run("mind-bang"), 0, "PASS still-knows")
+    expect("mind-bang: forgotten by the answer's end fails", run("mind-bang", kept=False), 1, "FAIL still-knows")
+    expect("mind-bang: told only afterwards fails", run("mind-bang", told=40.0), 1, "FAIL told-at-once")
+    expect("mind-bang: never says so fails", run("mind-bang", hello=None), 1, "FAIL then-says-so")
     expect("mind-quiet-talk: one answer and nothing beside it, passes", run("mind-quiet-talk", hello=None), 0, "PASS eyes-on-him")
     expect("mind-quiet-talk: something said besides fails", run("mind-quiet-talk"), 1, "FAIL says-only-that")
     expect("mind-quiet-talk: his line not told fails", run("mind-quiet-talk", hello=None, line=False), 1, "FAIL knows-the-talk")

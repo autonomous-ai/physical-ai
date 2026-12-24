@@ -42,7 +42,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
-           "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
+           "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3310,6 +3310,15 @@ def thinks_on(report, args, began, answer):
     return during
 
 
+def then_says_so(messages, report, answer, news, what):
+    """What the thinking half asked to say of `news` during the answer is said once, after it."""
+    after = said_beside(messages, report, answer)
+    ends = sorted({f"{m.payload.get('outcome')}, {m.payload.get('why') or 'no why'}" for m in on(messages, "robot/outcome")
+                   if m.at_us >= news.at_us and m.payload.get("who") != "body" and str(m.payload.get("what", "")).split(".")[0] in ("say", "talk")})
+    report.check(len(after) == 1, "then-says-so", f"after the answer the lamp said {len(after)} more thing(s); its script asks one {what}"
+                 + (f", which ended {'; '.join(ends)}" if ends and not after else ""))
+
+
 def scene_mind_arrives(messages, report, args, requests):
     """Somebody comes in while the lamp answers: the answer is said whole, the thinking half is told at once, and what it says of it
     comes after (the PM's c8033189712 on #12831)."""
@@ -3325,11 +3334,31 @@ def scene_mind_arrives(messages, report, args, requests):
     told = [r for r in during if request_us(r) >= came[0].at_us and any("another0" in t for t in texts(r, newest=True))]
     report.check(bool(told), "told-at-once", f"the thinking half was told {(request_us(told[0]) - came[0].at_us) / 1e6:.1f} s after they came in, during the answer"
                  if told else "the thinking half wasn't told who came in until the answer was over")
-    after = said_beside(messages, report, answer)
-    ends = sorted({f"{m.payload.get('outcome')}, {m.payload.get('why') or 'no why'}" for m in on(messages, "robot/outcome")
-                   if m.at_us >= came[0].at_us and m.payload.get("who") != "body" and str(m.payload.get("what", "")).split(".")[0] in ("say", "talk")})
-    report.check(len(after) == 1, "then-says-so", f"after the answer the lamp said {len(after)} more thing(s); its script asks one hello"
-                 + (f", which ended {'; '.join(ends)}" if ends and not after else ""))
+    then_says_so(messages, report, answer, came[0], "hello")
+
+
+def scene_mind_bang(messages, report, args, requests):
+    """A bang while the lamp answers: the answer is said whole, the thinking half is told at once and still knows of it when the
+    answer is over, and what it says of it comes after."""
+    found = long_answer(messages, report)
+    bang = events(messages, "sudden_sound")
+    if found is None or not need(report, bang, "banged", "`world/events` sudden_sound"):
+        return
+    began, answer = found
+    inside = began < bang[0].at_us < answer.at_us
+    if not report.check(inside, "case-while-answering", "the bang came while the answer was spoken" if inside
+                        else "the bang didn't come while the answer was spoken: the scene's timing, not the lamp"):
+        return
+    during = thinks_on(report, args, began, answer)
+    has = lambda r, newest: any("sudden" in t or "knock" in t for t in texts(r, newest=newest))
+    told = [r for r in during if request_us(r) >= bang[0].at_us and has(r, True)]
+    report.check(bool(told), "told-at-once", f"the thinking half was told {(request_us(told[0]) - bang[0].at_us) / 1e6:.1f} s after the bang, during the answer"
+                 if told else "the thinking half wasn't told of the bang until the answer was over")
+    after = [r for r in args.thought_requests or [] if request_us(r) > answer.at_us][:3]
+    if report.check(bool(after), "thinks-after", f"{len(after)} request(s) just after the answer"):
+        know = sum(has(r, False) for r in after)
+        report.check(know == len(after), "still-knows", f"{know} of the first {len(after)} requests after the answer still have the bang")
+    then_says_so(messages, report, answer, bang[0], "remark")
 
 
 def scene_mind_quiet_talk(messages, report, args, requests):
