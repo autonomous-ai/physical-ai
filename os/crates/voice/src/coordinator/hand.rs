@@ -69,7 +69,6 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::Interrupted { request }
         | ProviderOutput::TurnComplete { request, .. }
         | ProviderOutput::Cases { request, .. }
-        | ProviderOutput::HoldingAnswer { request, .. }
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }
         | ProviderOutput::LookCarried { request, .. }

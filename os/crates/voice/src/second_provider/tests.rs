@@ -576,9 +576,6 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
                 why,
                 cut_in,
             } => (format!("unclear:{request}:{why}:{cut_in}"), false),
-            ProviderOutput::HoldingAnswer { request, session } => {
-                (format!("holding:{request}:{session}"), false)
-            }
             ProviderOutput::NewsAnswered { request, key } => {
                 (format!("news:{request}:{key}"), false)
             }
@@ -8514,7 +8511,6 @@ async fn agent_reply_admitted_speech_and_written_words_each_reach_the_adapter_on
     engine.submit(end(1));
     let spoken = turn(&mut engine).await;
     assert!(spoken.iter().any(|s| s == "said:One moment."), "{spoken:?}");
-    assert!(!spoken.iter().any(|s| s.starts_with("holding:")));
     engine.submit(written(2, "List reminders."));
     let written_reply = turn(&mut engine).await;
     assert!(

@@ -797,7 +797,7 @@ impl FixtureProvider {
                 Some(Control::ProviderOutputCapacity { through }) => {
                     self.output_flow.grant(through)?;
                 }
-                Some(Control::CheckLink | Control::AirSaid { .. }) => {}
+                Some(Control::CheckLink) => {}
                 Some(
                     Control::StartCapture
                     | Control::RingHold { .. }
@@ -906,7 +906,6 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::Interrupted { request }
         | ProviderOutput::TurnComplete { request, .. }
         | ProviderOutput::Cases { request, .. }
-        | ProviderOutput::HoldingAnswer { request, .. }
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }

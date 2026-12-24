@@ -1808,9 +1808,10 @@ fn a_carried_line_is_kept_out_of_the_journal_whether_or_not_it_saves() {
         }
         assert_eq!(lease.saves_carried(), saves.then_some(a.as_str()));
         super::super::worker::keep_admitted(
-            &ProviderOutput::HoldingAnswer {
+            &ProviderOutput::Started {
                 request,
                 session: 1,
+                waiting_for_barrier: false,
             },
             &lease,
         );
@@ -2849,9 +2850,10 @@ fn a_carried_line_read_as_theirs_is_journalled_but_never_in_a_talk_note() {
     assert!(lease.read_carried());
     assert!(!lease.scope().unwrap().held(), "read as theirs");
     super::super::worker::keep_admitted(
-        &ProviderOutput::HoldingAnswer {
+        &ProviderOutput::Started {
             request,
             session: 1,
+            waiting_for_barrier: false,
         },
         &lease,
     );

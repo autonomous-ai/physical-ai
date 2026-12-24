@@ -95,8 +95,6 @@ pub struct Files {
     /// something shows it was said to the lamp (`--sounds-checked`,
     /// `crate::not_speech::CHECKED`). Only with `attention`.
     pub sounds_checked: bool,
-    /// Whether a holding-only answer is reported for one continuation.
-    pub holding_answer: bool,
     /// Whether, on both routes, a face turned to the lamp lets no line out
     /// alone and the conversation going on ends soon after the lamp's own
     /// words (`--name-or-follow-up`, `PAI_NAME_OR_FOLLOW_UP`,
@@ -135,7 +133,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (sounds_checked, flags) = crate::not_speech::take_checked(flags);
     let (staff_note, flags) = crate::staff_note::take(flags);
     let (spoken_stop_ends, flags) = crate::spoken_stop::take(flags);
-    let (holding_answer, flags) = crate::holding_answer::take(flags);
     let (messages, flags) = crate::messages::take(flags);
     let (going_on_same_one, flags) = crate::going_on_same_one::take(flags);
     let (turned_away, flags) = crate::turned_away::take(flags);
@@ -172,7 +169,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         first_output,
         sounds_checked,
         spoken_stop_ends,
-        holding_answer,
         messages,
         going_on_same_one,
         turned_away,
@@ -635,13 +631,6 @@ pub enum ProviderOutput {
         failed: Vec<pai_msgs::doctor::FailedCall>,
         proofs: Vec<pai_msgs::doctor::Proof>,
     },
-    /// A holding answer (a short wait phrase, or a last sentence promising
-    /// a check, `holding_answer::holding_only`) with no function call.
-    /// Observed before its idle TurnComplete; no input or speech is granted.
-    HoldingAnswer {
-        request: u64,
-        session: u64,
-    },
     /// pai-skills (`skills/call`) offered a recording for this spoken tool call.
     /// The coordinator still owns confirmation playback and every final guard.
     RequestedAudio {
@@ -985,7 +974,6 @@ pub enum Fault {
 pub(crate) mod tests {
     use super::*;
     use serde_json::json;
-    use std::path::Path;
 
     #[test]
     fn audio_spoken_provenance_defaults_false_and_roundtrips_true() {
@@ -1241,24 +1229,6 @@ pub(crate) mod tests {
             }))
             .is_err()
         );
-    }
-
-    #[test]
-    fn the_holding_flag_is_opt_in_and_parsed_after_the_spoken_stop_flag() {
-        let dir = Path::new("/run/test");
-        assert!(!parse_flags(dir, &[]).unwrap().0.holding_answer);
-        let flag = crate::holding_answer::FLAG.to_owned();
-        assert!(
-            parse_flags(dir, std::slice::from_ref(&flag))
-                .unwrap()
-                .0
-                .holding_answer
-        );
-        let combined = vec![crate::spoken_stop::FLAG.to_owned(), flag.clone()];
-        let files = parse_flags(dir, &combined).unwrap().0;
-        assert!(files.spoken_stop_ends && files.holding_answer);
-        assert!(parse_flags(dir, &[flag.clone(), flag]).is_err());
-        assert!(parse_flags(dir, &["--holding-answer=on".into()]).is_err());
     }
 
     /// The worker reads `--sounds-checked` where the coordinator puts it, after

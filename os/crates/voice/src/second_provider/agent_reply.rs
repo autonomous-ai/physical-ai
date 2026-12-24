@@ -630,11 +630,6 @@ mod tests {
                     })
                     .collect();
                 assert_eq!(transcript, reply);
-                assert!(
-                    !events
-                        .iter()
-                        .any(|event| matches!(event, ProviderOutput::HoldingAnswer { .. }))
-                );
                 assert!(matches!(
                     events.last(),
                     Some(ProviderOutput::TurnComplete {

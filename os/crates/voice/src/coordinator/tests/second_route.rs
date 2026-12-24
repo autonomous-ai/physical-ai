@@ -375,8 +375,6 @@ struct Seen {
     stopped: Vec<&'static str>,
     /// Actual body/hand publications, including the held push refreshes.
     hand_publishes: usize,
-    /// Each `Control::AirSaid` a worker was sent (#8773): its role and time.
-    air_said: Vec<(&'static str, u64)>,
 }
 
 struct Run {
@@ -890,9 +888,6 @@ impl Peers {
                     peer.close_input(deadline)?;
                     self.seen.lock().unwrap().stopped.push(role);
                     return Ok(());
-                }
-                Ok(Some(Control::AirSaid { at_us })) => {
-                    self.seen.lock().unwrap().air_said.push((role, at_us));
                 }
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) => break,
@@ -3893,59 +3888,6 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
         assert!(
             run.events("skill_say_held").is_empty(),
             "{waits}: never held: {}",
-            run.summary()
-        );
-    }
-}
-
-/// #8773 (`PAI_AIR_FACTS` with `PAI_SKILL_SAY_WAITS`), through the loop:
-/// with both switches on, the Stuffy air skill's line said whole is told to
-/// the provider worker (`Control::AirSaid`), once, as its turn ends; another
-/// skill's line is told to none. With `PAI_AIR_FACTS` alone, as in the
-/// product today, or with neither, the line is told to none: as today.
-#[test]
-fn the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker() {
-    use crate::say::{Answer, Outcome};
-    let _one = super::pilot_faults::one_session();
-    let told = |skill: &str, air_facts: bool, waits: bool| {
-        let (says, answered) =
-            crate::say::Says::note_for_test(skill, "Suggest a window.", crate::say::URGENT_FROM);
-        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
-        TEST_AIR_FACTS.with(|on| on.set(air_facts));
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
-        let run = run(Script {
-            only: true,
-            written: Written::Said(12),
-            mute_at_frame: Some(800),
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
-        TEST_AIR_FACTS.with(|on| on.set(false));
-        TEST_SAYS.with(|given| given.borrow_mut().take());
-        (run, answered.try_iter().collect::<Vec<_>>())
-    };
-    for (skill, air_facts, waits, tells) in [
-        (crate::air_told::SKILL, true, true, 1),
-        ("stretch", true, true, 0),
-        (crate::air_told::SKILL, true, false, 0),
-        (crate::air_told::SKILL, false, true, 0),
-        (crate::air_told::SKILL, false, false, 0),
-    ] {
-        let (run, answered) = told(skill, air_facts, waits);
-        run.assert_clean();
-        assert!(
-            matches!(
-                answered.as_slice(),
-                [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
-            ),
-            "{skill} {air_facts} {waits}: {answered:?}: {}",
-            run.summary()
-        );
-        assert_eq!(
-            run.seen.air_said.len(),
-            tells,
-            "{skill} {air_facts} {waits}: {:?}: {}",
-            run.seen.air_said,
             run.summary()
         );
     }

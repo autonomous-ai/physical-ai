@@ -37,8 +37,6 @@ struct Test {
     answered: mpsc::Receiver<Answer>,
     /// The news the last turn ended with as heard (#1390).
     heard: Vec<String>,
-    /// The skill of the say the last turn answered `spoken` (#8773).
-    spoken: Option<String>,
 }
 
 impl Test {
@@ -124,7 +122,6 @@ impl Test {
             cursor: 0,
             answered,
             heard: Vec::new(),
-            spoken: None,
         }
     }
 
@@ -261,61 +258,11 @@ impl Test {
         self.speaker
             .publish_speaker_snapshot(self.snapshot)
             .unwrap();
-        self.spoken = current.answer_say(&self.pending, self.snapshot);
+        current.answer_say(&self.pending, self.snapshot);
         self.heard = current.heard_news(&self.pending, self.snapshot);
         self.reply = None;
         true
     }
-}
-
-/// #8773 (`PAI_AIR_FACTS` with `PAI_SKILL_SAY_WAITS`): a say answered
-/// `spoken` names its skill as its turn ends; the Stuffy air skill's tells
-/// the provider workers the air's note is told, with both switches on, and
-/// no other skill's does, nor one cut short. With either switch off it tells
-/// nothing: `PAI_AIR_FACTS` alone, on in the product, is today's.
-#[test]
-fn only_the_stuffy_air_skills_line_said_whole_tells_the_air_told() {
-    for (skill, tells) in [
-        (crate::air_told::SKILL, true),
-        ("posture", false),
-        ("reminders", false),
-    ] {
-        let mut test = Test::writing_for(skill, "Suggest a window.");
-        let first = test.generation(17);
-        test.provider_complete();
-        test.accept(&first, 240);
-        test.retire(&first);
-        assert!(test.finish_if_settled());
-        assert_eq!(test.answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-        assert_eq!(test.spoken.as_deref(), Some(skill));
-        assert_eq!(
-            tells_air_said(true, true, test.spoken.as_deref()),
-            tells,
-            "{skill}"
-        );
-        for (air_facts, skill_say_waits) in [(true, false), (false, true), (false, false)] {
-            assert!(
-                !tells_air_said(air_facts, skill_say_waits, test.spoken.as_deref()),
-                "{skill}: {air_facts} {skill_say_waits}"
-            );
-        }
-    }
-    let mut cut = Test::writing_for(crate::air_told::SKILL, "Suggest a window.");
-    let first = cut.generation(17);
-    cut.accept(&first, 120);
-    cancel_reply(
-        &mut cut.owner,
-        &mut cut.reply,
-        &mut cut.trace,
-        "user_interrupted",
-    )
-    .unwrap();
-    assert!(matches!(
-        cut.answered.try_recv(),
-        Ok(Answer::Done(Outcome::Dropped(_)))
-    ));
-    assert_eq!(cut.spoken, None, "cut short: nothing to tell");
-    assert!(!tells_air_said(true, true, None));
 }
 
 /// Two generations, each accepted and retired, then the provider's

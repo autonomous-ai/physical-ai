@@ -967,15 +967,11 @@ impl Reply {
 
     /// A say this turn was ([`crate::say`]) is answered as it ends:
     /// `spoken` on the proof a reminder's acknowledgement takes, otherwise
-    /// `dropped` with what became of the turn. The skill of a say answered
-    /// `spoken`, if this turn was one, for what follows from it
-    /// ([`tells_air_said`], #8773).
-    fn answer_say(
-        &mut self,
-        speaker_pending: &Option<PendingSpeaker>,
-        snapshot: Snapshot,
-    ) -> Option<String> {
-        let say = self.say.take()?;
+    /// `dropped` with what became of the turn.
+    fn answer_say(&mut self, speaker_pending: &Option<PendingSpeaker>, snapshot: Snapshot) {
+        let Some(say) = self.say.take() else {
+            return;
+        };
         // A skill's sound or a computer's exact line is `spoken` when it was
         // played whole, with no gap in its playback.
         // A computer's stream is `spoken` when its last chunk played out;
@@ -1024,7 +1020,6 @@ impl Reply {
         {
             thread.lamp(self.owner.turn(), text, std::time::Instant::now());
         }
-        let skill = spoken.then(|| say.skill().to_owned());
         say.answer(if spoken {
             crate::say::Outcome::Spoken
         } else if self.stayed_quiet {
@@ -1037,7 +1032,6 @@ impl Reply {
             };
             crate::say::Outcome::Dropped(why.to_owned())
         });
-        skill
     }
 
     /// Whether any of its answer has played (`PAI_LOOK_ANSWER_OUTLASTS`'s
@@ -3876,16 +3870,6 @@ fn observe_provider_output(
                 }
             }
         }
-        ProviderOutput::HoldingAnswer { request, session } => {
-            if let Some(current) = reply.as_ref().filter(|r| r.owner.turn() == *request) {
-                current.cloud.require_output()?;
-                if current.cloud.session != *session {
-                    return Err(io::Error::other(
-                        "holding answer belongs to another session",
-                    ));
-                }
-            }
-        }
         ProviderOutput::Ended { .. } => cloud.end_output()?,
         ProviderOutput::Started {
             request, session, ..
@@ -4403,7 +4387,6 @@ fn provider_arguments(
     arguments.extend(crate::not_speech::arguments_from_environment());
     arguments.extend(crate::staff_note::arguments_from_environment());
     arguments.extend(crate::spoken_stop::arguments_from_environment());
-    arguments.extend(crate::holding_answer::arguments_from_environment());
     arguments.extend(crate::said_as_heard::arguments_from_environment());
     // The faint floor, for the share of each line's sound over it in the
     // journal (#8776).
@@ -5410,13 +5393,11 @@ thread_local! {
     static TEST_STALL_PAST_THE_GAP: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
     /// A loop test's `PAI_MISHEARD_HUM=on` (#828), as `TEST_FULL_LOOK`.
     static TEST_MISHEARD_HUM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `PAI_HOLDING_ANSWER=on`, without changing process-wide flags.
-    static TEST_HOLDING_ANSWER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `PAI_LOOK_OUTLASTS_WORDLESS=on`, as `TEST_HOLDING_ANSWER`.
+    /// A loop test's `PAI_LOOK_OUTLASTS_WORDLESS=on`, without changing process-wide flags.
     static TEST_LOOK_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `PAI_LOOK_CARRIES_STILL=on`, as `TEST_HOLDING_ANSWER`.
+    /// A loop test's `PAI_LOOK_CARRIES_STILL=on`, as `TEST_LOOK_OUTLASTS_WORDLESS`.
     static TEST_LOOK_CARRIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `PAI_LOOK_ANSWER_OUTLASTS=on`, as `TEST_HOLDING_ANSWER`.
+    /// A loop test's `PAI_LOOK_ANSWER_OUTLASTS=on`, as `TEST_LOOK_OUTLASTS_WORDLESS`.
     static TEST_LOOK_ANSWER_OUTLASTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's eyes keep a frame (`TEST_FULL_LOOK`) but the look is no
     /// full look: no still is asked, and a look's turn takes the newest frame.
@@ -5439,9 +5420,6 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
     /// A loop test's `PAI_SKILL_SAY_WAITS=on` (#8773), as `TEST_NEWS_AT_PAUSE`.
     static TEST_SKILL_SAY_WAITS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's `PAI_AIR_FACTS=on`, for the Stuffy air skill's line
-    /// told to the provider workers (#8773), as `TEST_NEWS_AT_PAUSE`.
-    static TEST_AIR_FACTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's eyes link, as `TEST_TASK_NEWS`, with its
     /// The camera following the eyes, as on a product lamp (#2233).
     static TEST_EYES: std::cell::RefCell<Option<crate::body_link::EyesLink>> =
@@ -6162,16 +6140,6 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     let skill_say_waits = crate::say::waits_on();
     let mut talk = (says.is_some() && skill_say_waits).then(crate::say::Talk::default);
-    // The Stuffy air skill's own line, said whole, is the air's note told
-    // to the provider workers (#8773): with `PAI_AIR_FACTS=on` and, so that
-    // #8773 changes nothing on a product lamp until it is on,
-    // `PAI_SKILL_SAY_WAITS=on` too ([`tells_air_said`]). When it was, until
-    // each has been sent it.
-    #[cfg(test)]
-    let air_facts = crate::air_told::on() || TEST_AIR_FACTS.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let air_facts = crate::air_told::on();
-    let mut air_said_owed: Option<u64> = None;
     if talk.is_some() {
         eprintln!(
             "pai-voice: a skill's say nobody asked for, under priority {}, waits out a talk and {} s after it (PAI_SKILL_SAY_WAITS)",
@@ -6397,11 +6365,6 @@ fn conversation_with_gate_inner(
         );
     }
     leases.keep(rig, owner, &mut stalls)?;
-    #[cfg(test)]
-    let holding_on = crate::holding_answer::on() || TEST_HOLDING_ANSWER.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let holding_on = crate::holding_answer::on();
-    let mut holding_answer = holding::Continuation::new(holding_on);
     let look_outlasts = crate::sight::look_outlasts_wordless_on();
     #[cfg(test)]
     let look_outlasts = look_outlasts || TEST_LOOK_OUTLASTS.with(std::cell::Cell::get);
@@ -7509,7 +7472,6 @@ fn conversation_with_gate_inner(
                 look_held_told = None;
                 look_answer = None;
                 answer_opening = None;
-                holding_answer.clear();
                 care_still.clear();
                 look_note.clear();
                 last_turn_us = monotonic_us();
@@ -8339,20 +8301,10 @@ fn conversation_with_gate_inner(
                     )?;
                 }
                 // Only an explicit tool request can ask for a look on the agent route.
-                ProviderOutput::HoldingAnswer { .. }
-                | ProviderOutput::LookAtOnce { .. }
+                ProviderOutput::LookAtOnce { .. }
                 | ProviderOutput::LookCarried { .. }
                 | ProviderOutput::LookPutBack { .. }
                     if agent_output => {}
-                ProviderOutput::HoldingAnswer { request, session } => {
-                    holding_answer.observed(
-                        request,
-                        session,
-                        rig.provider.boot,
-                        reply.as_ref(),
-                        look_wanted,
-                    );
-                }
                 // A call's line whose words were the lamp's name alone
                 // (#3923): its speech's start goes to the step, which counts
                 // it only while its name part listens for a call.
@@ -9127,7 +9079,6 @@ fn conversation_with_gate_inner(
                 )?;
             }
             last_capture = Some(frame.read_completed_at_us);
-            holding_answer.observe_capture(&frame);
             session_clock.capture_retained();
             owner.set_capture(
                 now(),
@@ -10944,14 +10895,7 @@ fn conversation_with_gate_inner(
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
             current.complete_reminder(&speaker_pending, snapshot);
-            let spoken_say = current.answer_say(&speaker_pending, snapshot);
-            // The Stuffy air skill's own line said whole: the air's note
-            // counts as told, so the model is not told for three hours that
-            // it may suggest a window (`PAI_AIR_FACTS` with
-            // `PAI_SKILL_SAY_WAITS`, #8773).
-            if tells_air_said(air_facts, skill_say_waits, spoken_say.as_deref()) {
-                air_said_owed = Some(monotonic_us());
-            }
+            current.answer_say(&speaker_pending, snapshot);
             sleep_owed.turn_ended(current, &speaker_pending, snapshot);
             if onboarding_invitation_turn == Some((current.owner.boot(), turn)) {
                 if let Some(walk) = onboarding.as_mut() {
@@ -11023,7 +10967,6 @@ fn conversation_with_gate_inner(
                 };
                 bus.phrases(phrases.ended(turn, how, monotonic_us()), monotonic_us());
             }
-            holding_answer.settled(turn, played_whole, monotonic_us());
             care_still.settled(turn, played_whole, monotonic_us());
             // Whatever is still queued for the settled turn can never be
             // sent (its input is closed) and would outlive it, as the cancel
@@ -11038,17 +10981,6 @@ fn conversation_with_gate_inner(
             // A look told held with this line is told nothing more.
             look_held_told.take_if(|(line, _)| *line == turn);
             *reply = None;
-        }
-        // The provider worker is told the Stuffy air skill's line was said
-        // (#8773); a full socket, next pass.
-        if let Some(at_us) = air_said_owed
-            && tell_air_said(&mut rig.provider, at_us)
-        {
-            air_said_owed = None;
-            eprintln!(
-                "pai-voice: the Stuffy air skill's line was said: the air's note counts as told for three hours (PAI_AIR_FACTS, PAI_SKILL_SAY_WAITS)"
-            );
-            record(trace, json!({"kind":"air_said","at_us":at_us}))?;
         }
         // Terminal priority status can overtake valid PCM/outcomes. Only the
         // ordered Ended closes that stream; a submitted Start may still receive
@@ -11824,14 +11756,13 @@ fn conversation_with_gate_inner(
                 last_speech_us,
                 last_capture_us: last_capture,
                 session: unasked_session(&cloud, unasked_paused),
-                worker: rig.provider.boot,
                 snapshot: &snapshot,
                 admission: &admission,
                 playback: &playback_mask,
                 speaker_pending: speaker_pending.is_some(),
                 submission_draining,
             };
-            let ready = reply.is_none() && holding::ready(&gates, provider_queue.is_empty(), 0);
+            let ready = reply.is_none() && holding::ready(&gates, provider_queue.is_empty());
             if let Some(session) = gates.session
                 && care_still.take(still_now_us, ready)
             {
@@ -11856,36 +11787,6 @@ fn conversation_with_gate_inner(
                 )?;
                 last_publish = monotonic_us();
             }
-        }
-        // A holding phrase is not the promised answer. Ask once on the
-        // same connection, after playback and one second of fresh quiet.
-        // The same ownership, capture and speaker gates as a reminder
-        // apply; a new turn or a lost session drops the opportunity.
-        let holding_now_us = monotonic_us();
-        if let Some(started) = holding::start(
-            &mut holding_answer,
-            holding::Gates {
-                at_us: holding_now_us,
-                cycle_started_us: reminder_cycle_started_us,
-                last_speech_us,
-                last_capture_us: last_capture,
-                session: unasked_session(&cloud, unasked_paused),
-                worker: rig.provider.boot,
-                snapshot: &snapshot,
-                admission: &admission,
-                playback: &playback_mask,
-                speaker_pending: speaker_pending.is_some(),
-                submission_draining,
-            },
-            owner,
-            reply,
-            &mut provider_queue,
-            rig.playout_start_now(),
-            trace,
-            |state| rig.publish(state),
-        )? {
-            snapshot = started;
-            last_publish = monotonic_us();
         }
         // "I'm back online." (#830): once the link is back after an outage in
         // which the lamp said it could not reach the internet, when nothing
@@ -16318,36 +16219,6 @@ fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
     (quoted && role != "second").then_some("quoted says need the second route")
 }
 
-/// Whether a say answered `spoken` as the skill `spoken` tells the provider
-/// workers that the air's note is told (`Control::AirSaid`, #8773): the
-/// Stuffy air skill's own line ("maybe open a window"), with `air_facts`
-/// (`PAI_AIR_FACTS=on`) and `skill_say_waits` (`PAI_SKILL_SAY_WAITS=on`)
-/// both, so the model is not told for three hours that it may suggest a
-/// window. `PAI_AIR_FACTS` is on in the product: without the new switch
-/// the note is told as before. Any other skill's say tells nothing.
-fn tells_air_said(air_facts: bool, skill_say_waits: bool, spoken: Option<&str>) -> bool {
-    air_facts && skill_say_waits && spoken == Some(crate::air_told::SKILL)
-}
-
-/// Tells `worker` the Stuffy air skill's line was said whole at `at_us`
-/// (`Control::AirSaid`, #8773), and whether that is done: its control
-/// socket full, not yet, and it is told on a later pass. Any other failure
-/// is journaled and not tried again: a worker that can't be sent to ends
-/// its run by its authority's send, never by this note.
-fn tell_air_said(worker: &mut Worker, at_us: u64) -> bool {
-    match worker.channels.control.send(Control::AirSaid { at_us }) {
-        Ok(()) => true,
-        Err(error) if error.kind() == io::ErrorKind::WouldBlock => false,
-        Err(error) => {
-            eprintln!(
-                "pai-voice: the {} worker was not told the Stuffy air skill's line was said: {error}",
-                worker.role
-            );
-            true
-        }
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn commit_written_turn(
     owner: &mut Controller,
@@ -18741,7 +18612,6 @@ mod tests {
     mod failure_notice;
     mod fixture_at;
     mod hand_controls;
-    mod holding_answer;
     mod pilot_faults;
     mod playout_continuity;
     mod playout_start;

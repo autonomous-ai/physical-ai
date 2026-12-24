@@ -565,7 +565,6 @@ impl<P: InspectPort, C: Clock> CameraLoop<P, C> {
                 Control::ConnectReference { .. }
                 | Control::ProviderOutputCapacity { .. }
                 | Control::CheckLink
-                | Control::AirSaid { .. }
                 | Control::RingHold { .. } => {
                     return Err(io::Error::other(
                         "camera worker rejects audio reference control",

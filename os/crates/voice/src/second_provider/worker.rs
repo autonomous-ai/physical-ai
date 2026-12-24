@@ -422,9 +422,6 @@ impl Gate {
                 }
                 Some(Control::ProviderOutputCapacity { through }) => self.flow.grant(through)?,
                 Some(Control::CheckLink) => self.link_asked = true,
-                // The Stuffy air skill's line said (#8773): the air's note
-                // counts as told then.
-                Some(Control::AirSaid { .. }) => {}
                 Some(
                     Control::StartCapture
                     | Control::RingHold { .. }

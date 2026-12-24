@@ -71,8 +71,7 @@ pub fn run(mut channels: WorkerChannels) -> Result<(), Box<dyn std::error::Error
                     | Control::ConnectReference { .. }
                     | Control::ProviderOutputCapacity { .. }
                     | Control::RingHold { .. }
-                    | Control::CheckLink
-                    | Control::AirSaid { .. },
+                    | Control::CheckLink,
                 ) => {
                     return Err(io::Error::other("invalid privacy worker command").into());
                 }
