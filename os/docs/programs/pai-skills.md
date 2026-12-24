@@ -23,7 +23,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/request` | event | `pai-attention`, `pai-gate`, `pai-mind`, `pai-thought`; not yet: `pai-expression` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `air/state` | – | `pai-air` |
 | `body/gesture` | – | `pai-body` |
 | `body/hand` | – | `pai-body` |

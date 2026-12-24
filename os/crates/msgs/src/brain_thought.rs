@@ -662,7 +662,14 @@ impl ActRequest {
         // A person's stop. Who acts on one takes it from this sender alone
         // ([`crate::GateStop::WRITERS`]).
         pai_bus::Writer::new("pai-gate.service", "pai"),
+        // The ring's lift for someone, and the light of a feeling.
+        pai_bus::Writer::new("pai-expression.service", "pai"),
     ];
+
+    /// The `cause` of a feeling's light. It shows for as long as the feeling is
+    /// felt, renewed under its id, and is no act of its own: its end is told to
+    /// nobody, as the head's side of it isn't.
+    pub const FEELING: &str = "feeling";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

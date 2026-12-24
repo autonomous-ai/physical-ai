@@ -30,7 +30,7 @@
 | Topic | Kind | Written by |
 |---|---|---|
 | `account/state` | – | `pai-cloud` |
-| `act/request` | event | `pai-attention`, `pai-gate`, `pai-mind`, `pai-thought`; not yet: `pai-expression` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `air/state` | – | `pai-air` |
 | `apps/called` | – | `pai-control` |
 | `apps/context` | – | `pai-control` |

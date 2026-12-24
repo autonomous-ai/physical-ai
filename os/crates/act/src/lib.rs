@@ -171,9 +171,13 @@ struct Ended {
 
 impl Ended {
     /// The end of a request passed over. None for a note, which no actor plays (it is passed over
-    /// only when it has no words), and for an intention, which is asked of nobody.
+    /// only when it has no words), for an intention, which is asked of nobody, and for the light of
+    /// a feeling, which is no act of its own.
     fn of(request: &ActRequest) -> Option<Self> {
         use pai_msgs::{ActionKind, Actor, RobotOutcome};
+        if request.cause.as_deref() == Some(ActRequest::FEELING) {
+            return None;
+        }
         let named = |verb: &str, on: Option<&str>| {
             RobotOutcome::act(verb, on).unwrap_or_else(|| verb.to_owned())
         };
@@ -887,6 +891,7 @@ impl Act {
         match ask {
             turns::Ask::Light {
                 id,
+                from,
                 cause,
                 light,
                 pattern,
@@ -895,14 +900,18 @@ impl Act {
                 back,
                 priority,
             } => {
-                lit(
-                    &mut self.lit,
-                    priority,
-                    &light,
-                    back,
-                    self.turns.asked_us(&id),
-                    pai_ipc::monotonic_us().saturating_add(lasts_us),
-                );
+                let mood = from == pai_msgs::ActFrom::Expression;
+                // What a stop gives back: the mood's own light it leaves.
+                if !mood {
+                    lit(
+                        &mut self.lit,
+                        priority,
+                        &light,
+                        back,
+                        self.turns.asked_us(&id),
+                        pai_ipc::monotonic_us().saturating_add(lasts_us),
+                    );
+                }
                 let shown = Shown {
                     light,
                     pattern,
@@ -910,9 +919,12 @@ impl Act {
                     lasts_us,
                     back,
                 };
-                if let Err(error) = light_request(&id, cause.as_deref(), shown, priority)
-                    .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
-                {
+                let sent = light_request(&id, cause.as_deref(), shown, priority)
+                    .map(|request| if mood { of_the_mood(request) } else { request })
+                    .and_then(|request| {
+                        self.lights.publish_json(pai_ipc::monotonic_us(), &request)
+                    });
+                if let Err(error) = sent {
                     (self.note)(format!("act/request {id}: light not sent: {error}"));
                     let ended = Ended {
                         ask: id,
@@ -1474,6 +1486,24 @@ fn given() -> ActAskReply {
         turn: "given".into(),
         ..ActAskReply::default()
     }
+}
+
+/// The mood's light (`from: expression`), under a name of its own for each
+/// cause: the ring keeps one light for each asker, the newest, so a feeling
+/// renewed under [`SOURCE`] would end what the mind asked. Neither carries its
+/// cause: nobody's words or leaving answer the mood's light, so `pai-learn`
+/// learns nothing from its end. A feeling's carries no id either, so the ring
+/// tells no end of it ([`ActRequest::FEELING`]).
+fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
+    let cause = request.cause.take();
+    request.claim.source = match &cause {
+        Some(cause) => format!("expression-{cause}"),
+        None => "expression".to_owned(),
+    };
+    if cause.as_deref() == Some(ActRequest::FEELING) {
+        request.id = None;
+    }
+    request
 }
 
 /// `act/ask`'s refusal, with its short code.
@@ -3088,11 +3118,98 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// From the request to the ring: a light the stream asked and a feeling
+    /// renewed beside it are two askers there, and a stop gives back the
+    /// stream's alone.
+    #[test]
+    fn a_feeling_renewed_leaves_the_streams_light_at_the_ring() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-mood-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut ring = bus
+            .subscribe_typed(
+                pai_msgs::LightRequest::TOPIC,
+                "ring",
+                pai_msgs::LightRequest::TYPE,
+            )
+            .unwrap();
+        let open = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let asked = |id: &str, cause: &str, from: &str, colour: &str| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": 1, "cause": cause, "from": from,
+                "action": {"kind": "light", "what": colour, "args": {"level": 2}}}))
+            .unwrap()
+        };
+        let stream = asked("s1-1", "s1", "thought", "blue");
+        let glow = asked("feeling-1", ActRequest::FEELING, "expression", "yellow");
+        for request in [&stream, &glow, &glow] {
+            let taken = act.turns.request(request, &open, &|_| None, 1);
+            act.taken(request, taken, 1);
+        }
+        let mut sent = Vec::new();
+        while let Some(message) = ring.recv(Duration::ZERO).unwrap() {
+            let light: pai_msgs::LightRequest = message.parse().unwrap();
+            sent.push((light.claim.source, light.light.colour, light.id));
+        }
+        let mood = ("expression-feeling".to_owned(), "yellow".to_owned(), None);
+        let mind = (
+            SOURCE.to_owned(),
+            "blue".to_owned(),
+            Some("s1-1".to_owned()),
+        );
+        assert_eq!(sent, [mind, mood.clone(), mood]);
+        let now = pai_ipc::monotonic_us();
+        let back = still_lit(&mut act.lit, now, now);
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].1["colour"], "blue");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     fn warm() -> serde_json::Map<String, Value> {
         json!({"on": true, "colour": "warm", "level": 3})
             .as_object()
             .unwrap()
             .clone()
+    }
+
+    /// Each cause of the mood's has a name of its own at the ring, never the
+    /// mind's, so a feeling renewed twice a second ends no light the mind asked.
+    #[test]
+    fn the_moods_light_goes_under_its_own_name() {
+        let sent = |id: &str, cause: &str| {
+            let shown = Shown {
+                light: warm(),
+                pattern: None,
+                fade_ms: None,
+                lasts_us: 1_000_000,
+                back: false,
+            };
+            of_the_mood(light_request(id, Some(cause), shown, Priority::Idle).unwrap())
+        };
+        let glow = sent("feeling-1", ActRequest::FEELING);
+        glow.check().unwrap();
+        assert_eq!(glow.claim.source, "expression-feeling");
+        assert_eq!(
+            (glow.id, glow.cause),
+            (None, None),
+            "its end is told to nobody"
+        );
+        let lift = sent("notice-1", "notice");
+        lift.check().unwrap();
+        assert_eq!(lift.claim.source, "expression-notice");
+        assert_eq!(
+            (lift.id.as_deref(), lift.cause),
+            (Some("notice-1"), None),
+            "its end is told, and nothing is learned from it"
+        );
     }
 
     /// A light is an ask of its own, with its id and cause, so the ring

@@ -23,7 +23,7 @@ The lamp's words, and what it does because a person asked.
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/request` | event | `pai-attention`, `pai-gate`, `pai-thought`; not yet: `pai-expression` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
 | `call/verdict` | kept | `pai-call` |

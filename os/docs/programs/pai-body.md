@@ -22,7 +22,7 @@
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
-| `act/request` | event | `pai-attention`, `pai-gate`, `pai-mind`, `pai-thought`; not yet: `pai-expression` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/gaze_command` | kept | `pai-attention`, `pai-skills` |
 | `body/mood_command` | – | – |
 | `body/request` | – | `pai-skills` |
