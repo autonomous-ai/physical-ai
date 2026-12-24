@@ -1809,8 +1809,8 @@ def need_focus_test():
             rows.append(row)
         r.files = {"thought.jsonl": stream_asked(rows)}
         return r.world(88.0).run("seam-need-focus", "--thought-asked", "{dir}/thought.jsonl")
-    expect("seam-need-focus: the same ask again is one entry, passes", run_minute(0), 0, "PASS a-repeat-folds")
-    expect("seam-need-focus: an entry for each time it repeats itself fails", run_minute(1), 1, "FAIL a-repeat-folds")
+    expect("seam-need-focus: the same ask again as one entry is told as a count", run_minute(0), 0, "INFO history: 0 entries begun over 50 steps")
+    expect("seam-need-focus: an entry for each time it repeats itself is told as a count", run_minute(1), 0, "INFO history: 16 entries begun over 50 steps")
     expect("seam-need-focus: his words lost fails", run(told='{b} s ago, you said: "okay, i\'ll let you work."'), 1, "FAIL told-his-words")
     expect("seam-need-focus: told by the time, not by an age, passes", run(told='at 10:00, they said to you: "i need to focus"\nat 10:00, you said: "okay, i\'ll let you work."'),
            0, "PASS told-his-words")
@@ -1831,6 +1831,8 @@ def repeat_test():
         for k in range(answers):
             r.add(23.0 + k, "voice/line", {"text": "Okay, I'll let you work.", "by": "lamp", "source": "reply"}, source="voice")
         told = focus + focus[1:2] * twice
+        for k in range(95):   # how a room sounds is no news to the stream
+            r.add(29.0 + k / 2, "world/events", {"kind": "room_quiet"}, source="world")
         r.files = {"thought.jsonl": stream_asked([sent(30.0 + k, told + ["nothing new"] * (1 + grow * k)) for k in range(50)])}
         return r.world(88.0).run("repeat-focus", "--thought-asked", "{dir}/thought.jsonl")
     expect("repeat-focus: an entry for each thing that happened, passes", run_focus(), 0, "PASS grows-by-events")

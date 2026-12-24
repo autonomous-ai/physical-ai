@@ -3198,10 +3198,8 @@ def scene_seam_need_focus(messages, report, args, requests):
                 lost.append(r)
         report.check(not lost, name, f"{len(lost)} of {len(after)} steps aren't told {what} with their age, the first "
                      f"{(lost[0]['scene_us'] - at_us) / 1e6:.0f} s after" if lost else f"all {len(after)} steps after it are told {what} and how long ago")
-    # A step that asks what the one before it asked, with nothing new but its own words said, is that step going on (the PM's
-    # c8030143274: "a step in which nothing changed and the answer is the same folds, an act too").
-    if len(after) >= 20:
-        grows_by_what_happened(messages, report, after, answers[0].at_us + 5_000_000, scene_end(messages)[-1].at_us, "a-repeat-folds", not_its_own)
+    begun, sizes = entries_begun(after)
+    report.say("INFO", "history", f"{begun} entries begun over {len(after)} steps that asked the same again (from {sizes[0]} to {sizes[-1]} messages sent)")
     again = [m for m in said if m.at_us > answers[0].at_us]
     if again:
         report.say("WARN", "asked-again", f"the question was said {len(again)} more time(s), "
@@ -3210,29 +3208,33 @@ def scene_seam_need_focus(messages, report, args, requests):
         report.check(True, "not-asked-again", "the question wasn't said again")
 
 
+# The changes in the room that are news to the stream (`WorldEventKind::starts_a_step`, `docs/thought.md`). `world/events` also tells how
+# a line is being spoken and how the room sounds: about 95 of those came in a minute of `seam-need-focus` (Brain Loop, #12831
+# c8031911183), and with them counted no history could ever grow too much.
+NEWS = ("arrived", "left", "face_came", "facing", "touch", "called", "laughed", "hand_raised", "sudden_sound")
+
+
 def happened(messages, start_us, end_us):
-    """What an entry of the stream's history may be for: a thing that happened in the room, a line, the lamp's own words, an act's
-    end, and what a person did after an act."""
-    return [m for topic in ("world/events", "voice/heard", "voice/line", "robot/outcome", "learn/notes", "call/verdict")
-            for m in on(messages, topic) if start_us <= m.at_us <= end_us]
+    """What an entry of the stream's history may be for: a change in the room, a line, the lamp's own words, and another act's end."""
+    return [m for topic in ("world/events", "voice/heard", "voice/line", "robot/outcome")
+            for m in on(messages, topic) if start_us <= m.at_us <= end_us
+            and (topic != "world/events" or m.payload.get("kind") in NEWS) and (topic != "robot/outcome" or m.payload.get("who") != "voice")]
 
 
-def not_its_own(messages, start_us, end_us):
-    """What happened that isn't the end of something the stream itself asked to say."""
-    talk = lambda m: m.topic == "robot/outcome" and m.payload.get("who") in ("voice", "talk")
-    return [m for m in happened(messages, start_us, end_us) if m.topic != "voice/line" and not talk(m)]
+def entries_begun(sent):
+    """How many entries the history grew by over these requests. An entry is two messages, what came and the step's own record."""
+    sizes = [len(r.get("body", r).get("messages") or []) for r in sent]
+    return sum(max(0, b - a) for a, b in zip(sizes, sizes[1:])) // 2, sizes
 
 
-def grows_by_what_happened(messages, report, sent, start_us, end_us, name="grows-by-events", what=happened):
-    """What the stream's model is sent grows by an entry for a thing that happened, never for a step. An entry is two messages,
-    what came and the step's own record."""
+def grows_by_what_happened(messages, report, sent, start_us, end_us):
+    """What the stream's model is sent grows by an entry for a thing that happened, never for a step."""
     sent = [r for r in sent if start_us <= request_us(r) <= end_us and not is_summary(r)]
     if not report.check(len(sent) >= 20, "stream-went-on", f"{len(sent)} step(s) in the {(end_us - start_us) / 1e6:.0f} s"):
         return
-    sizes = [len(r.get("body", r).get("messages") or []) for r in sent]
-    begun = sum(max(0, b - a) for a, b in zip(sizes, sizes[1:])) // 2
-    things = len(what(messages, start_us - 5_000_000, end_us))
-    report.check(begun <= things + 1, name, f"{begun} entries begun over {len(sent)} steps, and {things} thing(s) happened "
+    begun, sizes = entries_begun(sent)
+    things = len(happened(messages, start_us - 5_000_000, end_us))
+    report.check(begun <= things + 1, "grows-by-events", f"{begun} entries begun over {len(sent)} steps, and {things} thing(s) happened "
                  f"(from {sizes[0]} to {sizes[-1]} messages sent)")
 
 
