@@ -1683,7 +1683,9 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
 /// its place, and calm ends it.
 #[tokio::test]
 async fn a_feeling_is_told_and_said_since_when_it_began() {
-    let moods = ["happy", "Happy", "", "curious", "calm", "calm"];
+    let moods = [
+        "happy", "Happy", "", "curious", "calm", "calm", "happy", "happy", "calm",
+    ];
     let records = moods.map(|mood| RECORD.replace("calm", mood));
     let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
@@ -1712,6 +1714,17 @@ async fn a_feeling_is_told_and_said_since_when_it_began() {
     assert_eq!(told[3].as_deref(), Some("You feel happy, since 3 s ago."));
     assert_eq!(told[4].as_deref(), Some("You feel curious, since 1 s ago."));
     assert_eq!(told[5], None);
+    // A wake, or a forget, starts with none.
+    for at in 7..=9 {
+        if at == 9 {
+            stream.afresh("opening".into());
+        }
+        stream.poll(at * 1_000_000, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let asked = model.asked();
+    assert!(asked[7].words.contains("You feel happy, since 1 s ago."));
+    assert!(!asked[8].words.contains("You feel"), "{}", asked[8].words);
 }
 
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so

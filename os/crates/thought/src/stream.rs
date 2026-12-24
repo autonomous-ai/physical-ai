@@ -1099,6 +1099,8 @@ impl Stream {
         self.last_seeing = None;
         // So do its running notes.
         self.running_notes = None;
+        // Sleep ends a feeling, as `mood/state` has it (Reviewer 1).
+        self.felt = None;
         self.conversation = Conversation::new(opening);
         cut
     }
