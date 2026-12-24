@@ -315,15 +315,14 @@ impl acts::Actors for Stage {
         call_id: &str,
         cause: &str,
         piece: &pai_msgs::TalkPiece,
-        answers: Option<&str>,
-        _within: Duration,
-    ) -> Result<String, String> {
+        answers: &str,
+    ) -> Result<(), String> {
         piece.check().unwrap();
         std::thread::sleep(self.voice_takes);
         if let Some(why) = self.voice_refuses {
             return Err(why.to_owned());
         }
-        let answers = answers.map(str::to_owned);
+        let answers = Some(answers.to_owned());
         let well = self.says_end.is_none_or(|went| went == Went::Did);
         self.pieces
             .lock()
@@ -354,11 +353,14 @@ impl acts::Actors for Stage {
         } {
             self.say_ends(&first, cause);
         }
-        Ok(format!("goal-{call_id}"))
+        Ok(())
     }
     fn request(&self, request: &pai_msgs::ActRequest) {
         request.check().unwrap();
         self.requests.lock().unwrap().push(request.clone());
+    }
+    fn take_back(&self, call_id: &str) {
+        self.unsaid.lock().unwrap().push(format!("goal-{call_id}"));
     }
     fn unsay(&self, _call_id: &str, goal: &str) {
         self.unsaid.lock().unwrap().push(goal.to_owned());
@@ -5877,6 +5879,79 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     assert!(start_before > now + acts::SAY_START_WITHIN_US && start_before <= until);
     let id = voice.accept(goal).unwrap();
     assert_eq!(asked.join().unwrap(), Ok(id));
+}
+
+/// An answer goes to the action layer a piece at a time: the first is the whole talk's ask, with the
+/// line it answers and when it must have begun; what isn't said yet is taken back under its id.
+#[test]
+fn an_answers_pieces_are_asked_of_the_action_layer() {
+    use pai_bus::service::{Server, Writer};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut act = Server::bind_private_for_test(
+        &bus,
+        pai_msgs::ActAskReply::SERVICE,
+        pai_msgs::ActAskReply::STEM,
+        "act",
+        &[Writer::new("pai-mind.service", "root")],
+        pai_bus::caller::Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let actors = acts::BusActors::with_outcomes(bus, Default::default());
+    let piece = |n: u32, text: &str| -> pai_msgs::TalkPiece {
+        serde_json::from_value(json!({"talk": "d-1", "n": n, "text": text})).unwrap()
+    };
+    let asking = std::thread::spawn(move || {
+        let said = [(1, "Hello, "), (2, "it is ten."), (3, "Late.")].map(|(n, text)| {
+            actors.say_piece(&format!("d-1-s{n}"), "d-1", &piece(n, text), "h-1.2-3")
+        });
+        actors.take_back("d-1-s1");
+        said
+    });
+    let mut asked = Vec::new();
+    for reply in [
+        json!({"turn": "given"}),
+        json!({"turn": "waits", "behind": "d-0-s1"}),
+        json!({"turn": "refused", "why": "cut"}),
+        json!({"turn": "given"}),
+    ] {
+        let call = loop {
+            if let Some(call) = act.recv(Duration::from_millis(100)).unwrap() {
+                break call;
+            }
+        };
+        let request: pai_msgs::ActRequest = serde_json::from_value(call.body.clone()).unwrap();
+        request.check().unwrap();
+        asked.push(request);
+        act.reply(call, Ok(reply)).unwrap();
+    }
+    assert_eq!(
+        asking.join().unwrap(),
+        [Ok(()), Ok(()), Err("cut".to_owned())]
+    );
+    let first = &asked[0];
+    assert_eq!(first.action.answers.as_deref(), Some("h-1.2-3"));
+    assert_eq!(first.cause.as_deref(), Some("d-1"));
+    let by = first.action.args[pai_msgs::ActRequest::BEGINS_BY]
+        .as_u64()
+        .unwrap();
+    assert!(by > pai_bus::monotonic_us());
+    assert_eq!(first.piece, Some(piece(1, "Hello, ")));
+    let later = &asked[1];
+    assert_eq!(
+        (&later.id[..], &later.piece),
+        ("d-1-s2", &Some(piece(2, "it is ten.")))
+    );
+    assert!(later.action.args.is_empty() && later.action.answers.is_none());
+    let back = &asked[3].action;
+    assert_eq!(
+        (back.kind, &back.what[..]),
+        (pai_msgs::ActionKind::Withdraw, "d-1-s1")
+    );
 }
 
 /// The rest of the lamp's own words is asked while the first still play, so it has longer to begin (24 Dec, #12464).

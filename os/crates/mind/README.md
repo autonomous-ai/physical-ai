@@ -1,15 +1,15 @@
 # pai-mind
 
 Brain v3's mind, first version ([brain-v3.md](../../docs/brain-v3.md), piece 6;
-[the contract](../../docs/brain-v3-contract.md), `voice/say` in pieces and `mind/decision`).
+[the contract](../../docs/brain-v3-contract.md), a talk's pieces on `act/ask` and `mind/decision`).
 The page for readers is [docs/mind.md](../../docs/mind.md): what it reads, asks, answers, its rules
 and its times.
 
 One handler, `Mind::hear`, has two ways in:
 
 - **Every line settled as said to the lamp** (`src/aloud.rs`, contract 0.153): `call/verdict` says
-  so, and `hearing/line` has the words. The answer goes out as a talk, `voice/say` in pieces, as the
-  model writes it, until the voice says it was cut.
+  so, and `hearing/line` has the words. The answer goes out as a talk, in pieces through `pai-act`
+  (`act/ask`), as the model writes it, until it is told that nobody will hear more.
 - **A loopback chat-completions endpoint** for the eval (`pai-mind-eval`),
   `POST /v1/chat/completions` on `--listen` (default `127.0.0.1:18454`): one user message with model
   `lamp-mind`, streaming on. It takes a line from

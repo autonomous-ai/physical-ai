@@ -1,6 +1,6 @@
 //! Brain v3's mind, first version (`docs/brain-v3.md`, piece 6; `docs/brain-v3-contract.md`).
 //!
-//! Each line `call/verdict` settles as said to the lamp is answered by a talk, `voice/say` in pieces
+//! Each line `call/verdict` settles as said to the lamp is answered by a talk, in pieces through `pai-act`
 //! ([`aloud`]); one handler, [`Mind::hear`], also serves the eval's loopback chat door ([`http`]). For each line it reads the kept
 //! `world/state`, asks `memory/recall`, reads what the stream is aware of (`thought/step`, the Dec 22
 //! build), calls the fast model ([`model`]), sends the answer out clause by clause and publishes

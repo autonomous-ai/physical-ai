@@ -2892,8 +2892,6 @@ fn a_note_goes_to_the_mind_by_a_private_ask() {
     assert_eq!(taken.check(), Ok(()));
 }
 
-}
-
 /// Work for the agent: an offer has it whole, a start names the offer's ask, and nothing else has
 /// either.
 #[test]

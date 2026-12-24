@@ -191,18 +191,20 @@ pub trait Actors: Send + Sync + 'static {
     ) -> Result<String, String> {
         Err("not_there".to_owned())
     }
-    /// One piece of a talk (`voice/say` with `talk` and `n`, contract 0.153), as [`Self::say`]: the
-    /// first has the whole talk's cause, and the line it answers, if any.
+    /// One piece of a talk, asked of the action layer as it is written (`act/ask`, contract 0.160).
+    /// The first piece's ask is the whole talk's, caused by `cause`: `answers` is the line it
+    /// answers. Refused, by a short code: nobody hears it, nor any more of the talk.
     fn say_piece(
         &self,
         _call_id: &str,
         _cause: &str,
         _piece: &pai_msgs::TalkPiece,
-        _answers: Option<&str>,
-        _within: Duration,
-    ) -> Result<String, String> {
+        _answers: &str,
+    ) -> Result<(), String> {
         Err("not_there".to_owned())
     }
+    /// The talk whose first piece was asked as `call_id` is taken back: what isn't said yet isn't.
+    fn take_back(&self, _call_id: &str) {}
     /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
     /// says how it went on `robot/outcome`.
     fn request(&self, _request: &pai_msgs::ActRequest) {}
@@ -607,6 +609,8 @@ pub struct BusActors {
     /// The journal's own `memory/remember` client: a slow save never holds up the next line's
     /// asks, which share `clients` (hear-m2 on #12756).
     journal: Mutex<Option<Client>>,
+    /// The talk's own `act/ask` client: a skill that takes long to answer never holds up the words.
+    talk: Mutex<Option<Client>>,
     /// `act/request`, kept from the first marked move on.
     requests: Mutex<Option<pai_bus::Publisher>>,
     /// The actors' outcomes, as `robot/outcome` brings them.
@@ -615,6 +619,27 @@ pub struct BusActors {
     skills: PathBuf,
     /// The running apps, through pai-control.
     apps: crate::app_tools::BusApps,
+}
+
+/// An ask about a talk, as the talker's.
+fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
+    ActRequest {
+        id: id.to_owned(),
+        at_us: crate::clock::now_us().max(1),
+        cause: None,
+        asked_by: None,
+        from: ActFrom::Talk,
+        action: StepAction {
+            kind,
+            what: what.to_owned(),
+            answers: None,
+            args: Default::default(),
+        },
+        when: None,
+        drawn: None,
+        work: None,
+        piece: None,
+    }
 }
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
@@ -662,6 +687,19 @@ impl BusActors {
         }
     }
 
+    /// What the action layer says of a piece of a talk, or of one taken back.
+    fn ask_talk(&self, asked: &ActRequest) -> Result<ActAskReply, String> {
+        asked.check().map_err(|_| "bad_request".to_owned())?;
+        let mut talk = self.talk.lock().map_err(|_| "busy".to_owned())?;
+        if talk.is_none() {
+            *talk = Some(self.client(ACT_ASK).map_err(|error| code(&error))?);
+        }
+        let client = talk.as_mut().ok_or("busy")?;
+        let reply = client.call(&asked.id, &json!(asked), ASK_LIMIT * 2);
+        let reply = reply.map_err(|error| code(&error))?;
+        serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
+    }
+
     /// The actors on `bus`, and their outcomes read from it: without them every act the model
     /// asks is told as started, never as done.
     pub fn new(bus: Bus) -> Self {
@@ -699,6 +737,7 @@ impl BusActors {
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
             journal: Mutex::new(None),
+            talk: Mutex::new(None),
             requests: Mutex::new(None),
             outcomes,
             skills: SKILLS_FOLDER.into(),
@@ -846,29 +885,36 @@ impl Actors for BusActors {
         call_id: &str,
         cause: &str,
         piece: &pai_msgs::TalkPiece,
-        answers: Option<&str>,
-        within: Duration,
-    ) -> Result<String, String> {
-        let mut asked = serde_json::to_value(piece).map_err(|_| "not_json".to_owned())?;
-        // The first piece's ask is the whole talk's.
+        answers: &str,
+    ) -> Result<(), String> {
+        let mut asked = talk_request(call_id, ActionKind::Talk, "answer");
+        asked.cause = Some(cause.to_owned());
         if piece.n == 1 {
-            let (now, clock_id) = self.clock();
-            let claim = Claim {
-                source: "pai-mind".to_owned(),
-                priority: Priority::Skill,
-                clock_id,
-                until_us: now.saturating_add(CLAIM_US),
-            };
-            let begins = start_within_us(call_id, answers.is_some());
-            asked["skill"] = json!(SAY_SKILL);
-            asked["cause"] = json!(cause);
-            asked["claim"] = json!(claim);
-            asked["start_before_us"] = json!(pai_bus::monotonic_us().saturating_add(begins));
-            if let Some(line) = answers {
-                asked["answers_line"] = json!(line);
-            }
+            // On the voice's own host clock, which the voice judges it by, whatever clock the mind
+            // runs on.
+            let by = pai_bus::monotonic_us().saturating_add(ANSWER_START_WITHIN_US);
+            asked.action.answers = Some(answers.to_owned());
+            (asked.action.args).insert(ActRequest::BEGINS_BY.to_owned(), json!(by));
         }
-        self.ask_voice(call_id, &asked, within)
+        asked.piece = Some(piece.clone());
+        let reply = self.ask_talk(&asked)?;
+        if reply.turn == "refused" {
+            return Err(reply.why.unwrap_or_else(|| "refused".to_owned()));
+        }
+        Ok(())
+    }
+
+    fn take_back(&self, call_id: &str) {
+        let asked = talk_request(&format!("{call_id}-stop"), ActionKind::Withdraw, call_id);
+        match self.ask_talk(&asked) {
+            // `over`: it ended meanwhile, and its outcome says how.
+            Ok(reply) if reply.turn != "refused" || reply.why.as_deref() == Some("over") => {}
+            Ok(reply) => eprintln!(
+                "pai-mind: {call_id}: not taken back: {}",
+                reply.why.as_deref().unwrap_or("refused")
+            ),
+            Err(why) => eprintln!("pai-mind: {call_id}: not taken back: {why}"),
+        }
     }
 
     fn unsay(&self, call_id: &str, goal: &str) {

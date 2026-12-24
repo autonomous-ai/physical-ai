@@ -1,6 +1,6 @@
 //! Every line said to the lamp is answered from here (`docs/brain-v3-contract.md`, 0.153): the mind
 //! starts on `call/verdict`'s settled word itself, with the words it kept from `hearing/line`, and
-//! its answer goes out as a talk, `voice/say` in pieces, as the model writes it. Nobody hands a line
+//! its answer goes out as a talk, in pieces through `pai-act` (0.160), as the model writes it. Nobody hands a line
 //! over and nobody asks for the words. A line only the stream could tell was for the lamp
 //! (`for_me`) comes seconds after its words, when the voice has let its turn go: the voice opens one
 //! for its talk, and nothing else differs.
@@ -479,14 +479,14 @@ impl Mind {
         let by = Mutex::new(None);
         let over = self.over(&first, &by);
         tokio::pin!(over);
-        let (mut goal, mut n, mut chars) = (None, 0, 0);
+        let (mut begun, mut n, mut chars) = (false, 0, 0);
         let went = loop {
             while let Ok(more) = words.try_recv() {
                 text.push_str(&more);
             }
             if text.is_empty() && open {
                 tokio::select! {
-                    went = &mut over, if goal.is_some() => break went,
+                    went = &mut over, if begun => break went,
                     () = self.ended(&on) => break None,
                     more = words.recv() => match more {
                         Some(more) => text.push_str(&more),
@@ -509,7 +509,7 @@ impl Mind {
             let last = !open && rest.is_empty();
             // An answer with no words ends the turn the voice has open for it. With none, there is
             // nothing to say.
-            if goal.is_none() && last && text.trim().is_empty() && !talk.turn_open {
+            if !begun && last && text.trim().is_empty() && !talk.turn_open {
                 return Said::Nothing;
             }
             n += 1;
@@ -525,11 +525,11 @@ impl Mind {
                 back_at: limit.flatten(),
             };
             match self.say_piece(talk, piece).await {
-                Ok(id) if n == 1 => {
-                    goal = Some(id);
+                Ok(()) if n == 1 => {
+                    begun = true;
                     *taken = self.answered(talk.lines);
                 }
-                Ok(_) => {}
+                Ok(()) => {}
                 // Refused at its first piece, nobody heard any of it.
                 Err(_) if n == 1 => return Said::Unheard,
                 Err(_) => {
@@ -550,15 +550,15 @@ impl Mind {
                 };
             }
         };
-        let Some(goal) = goal else {
+        if !begun {
             return Said::Nothing;
-        };
+        }
         // No more of it is written here, and the voice may still have words to say.
         drop(words);
         let went = match went {
             Some(went) => Some(went),
             None => {
-                self.unsay(talk.id, 1, goal).await;
+                self.take_back(&first).await;
                 self.how_it_went(&first, Instant::now() + crate::acts::ASK_LIMIT)
                     .await
             }
@@ -594,24 +594,26 @@ impl Mind {
         let _ = self.say_piece(&talk, piece).await;
     }
 
-    /// One piece given to the voice: its goal's id, or the refusal's code.
-    async fn say_piece(&self, talk: &Talk<'_>, piece: TalkPiece) -> Result<String, String> {
+    /// One piece given to the action layer: nothing, or the refusal's code.
+    async fn say_piece(&self, talk: &Talk<'_>, piece: TalkPiece) -> Result<(), String> {
         let actors = self.actors.clone();
         let (cause, answers) = (talk.id.to_owned(), talk.answers.to_owned());
         let call_id = crate::moment::say_id(talk.id, piece.n);
-        let within = Duration::from_millis(crate::moment::ASK_MS);
         let taken = tokio::task::spawn_blocking(move || {
-            actors.say_piece(&call_id, &cause, &piece, Some(&answers), within)
+            actors.say_piece(&call_id, &cause, &piece, &answers)
         })
         .await
         .unwrap_or_else(|_| Err("failed".to_owned()));
         if let Err(why) = &taken {
-            eprintln!(
-                "pai-mind: {}: the voice takes no more of it: {why}",
-                talk.id
-            );
+            eprintln!("pai-mind: {}: no more of it is taken: {why}", talk.id);
         }
         taken
+    }
+
+    /// The talk whose first piece was asked as `first` ends here: no more of it is written.
+    async fn take_back(&self, first: &str) {
+        let (actors, first) = (self.actors.clone(), first.to_owned());
+        let _ = tokio::task::spawn_blocking(move || actors.take_back(&first)).await;
     }
 
     /// How the words asked as `ask` went, once it is told; none when it isn't by the time they must
