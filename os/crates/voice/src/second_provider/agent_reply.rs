@@ -138,12 +138,14 @@ pub(super) async fn asked_ahead(shared: &Shared, request: u64) {
         if let Some(heard) = &shared.words_heard {
             heard(line.request, &line.words);
         }
+        // The answer to one before it, asked ahead too and never heard.
+        let (cut, unheard) = cut_before(shared, request);
         let chat = shared.services.agent_chat(AgentLine {
             request: line.request,
             words: line.words,
             why: line.why,
-            cut: shared.cut_heard.lock().ok().and_then(|cut| *cut),
-            unheard: false,
+            cut,
+            unheard,
             earlier: older,
             care: false,
         });
@@ -305,6 +307,16 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
     }
 }
 
+/// The answer cut before what is asked now, in `request`'s turn, and how much
+/// of it was heard; or one none of which was played
+/// ([`kept_round::unheard_ahead`]), and that it was so.
+fn cut_before(shared: &Shared, request: u64) -> (Option<(u64, u32)>, bool) {
+    match kept_round::unheard_ahead(shared, request) {
+        Some(of) => (Some((of, 0)), true),
+        None => (shared.cut_heard.lock().ok().and_then(|cut| *cut), false),
+    }
+}
+
 async fn stream_reply(
     playback: &Playback<'_>,
     scope: Option<&crate::memory_scope::ScopeLease>,
@@ -324,16 +336,14 @@ async fn stream_reply(
         return Err(Stop::Held);
     }
     shared.services.open_speech_ahead(request);
-    let unheard = kept_round::unheard_ahead(shared, request);
+    let (cut, unheard) = cut_before(shared, request);
     let why = called_why(playback, &said);
     let chat = shared.services.agent_chat(AgentLine {
         request,
         words: said,
         why,
-        cut: unheard
-            .map(|of| (of, 0))
-            .or_else(|| shared.cut_heard.lock().ok().and_then(|cut| *cut)),
-        unheard: unheard.is_some(),
+        cut,
+        unheard,
         earlier: shared.overtaken.beside(request),
         // Marked before the answer is asked, alone or for a line beside it.
         care: shared
@@ -345,7 +355,7 @@ async fn stream_reply(
     // hang up on the agent before it is known to have words. The playback's
     // own flag says when any of it was heard: then it is never said again
     // in another line's place.
-    let mut stream = kept_round::start_answer(shared, request, chat, spoke);
+    let mut stream = kept_round::start_answer(shared, (request, unheard), chat, spoke);
     let mut speech = JoinSet::new();
     let mut splitter = Pieces {
         first: shared.first_words,
