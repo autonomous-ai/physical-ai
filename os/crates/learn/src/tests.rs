@@ -37,6 +37,7 @@ fn left(at_us: u64) -> WorldEvent {
         kind: WorldEventKind::Left,
         at_us,
         r#ref: None,
+        since_us: None,
     }
 }
 
