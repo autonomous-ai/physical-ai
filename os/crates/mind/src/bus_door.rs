@@ -823,6 +823,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         id: decision.id.clone(),
         cause,
         cause_id: decision.cause_id.clone(),
+        also: decision.also.clone(),
         acts,
         said: decision.said,
         quiet: decision.quiet.clone(),

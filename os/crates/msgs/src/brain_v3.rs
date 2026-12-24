@@ -1227,6 +1227,9 @@ pub struct MindDecision {
     pub cause: MindCause,
     /// The line's, the moment's or the outcome's id.
     pub cause_id: String,
+    /// The earlier lines it answers too ([`crate::MindHearRequest::earlier`], contract 0.117).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
     #[serde(default)]
     pub acts: Vec<MindAct>,
     /// It said something.
@@ -1250,6 +1253,9 @@ impl MindDecision {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
         check_id("cause_id", &self.cause_id)?;
+        for line in &self.also {
+            check_id("also", line)?;
+        }
         if self.acts.len() > Self::ACTS_MOST {
             return invalid(format!(
                 "{} acts: at most {}",
