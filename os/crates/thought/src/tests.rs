@@ -4563,3 +4563,97 @@ async fn what_came_late_is_new_to_the_step_after_with_its_own_time() {
         "{history:?}"
     );
 }
+
+/// What a step asks to know goes to no part, in either kind, and each ask keeps its place in the
+/// record. One a person asked for is the talker's, as every act they ask for is.
+#[test]
+fn what_a_step_asks_to_know_is_no_act() {
+    use crate::lookup::{Where, asked};
+    use crate::stream::act_requests;
+    use pai_msgs::{ActionKind, ThoughtStep};
+    let record = record::parse(
+        "thought: what bird was that\nactions:\n- body: nod\n- search: small blue bird by rivers\n\
+         - recall: birds he likes\n",
+    )
+    .unwrap();
+    let step = |withheld| ThoughtStep {
+        id: "r1-7".into(),
+        at_us: 5,
+        seen_at_us: None,
+        last_saw: None,
+        felt: None,
+        attends: None,
+        withheld,
+        cause: Cause::Clock,
+        cause_id: None,
+        answers: record.answers.clone(),
+        actions: record.actions.clone(),
+    };
+    let free = step(None);
+    free.check().unwrap();
+    let acts = act_requests(&free, 9);
+    assert_eq!(acts.len(), 1);
+    for kind in [ActionKind::Search, ActionKind::Recall] {
+        let mut act = acts[0].clone();
+        act.action.kind = kind;
+        assert!(act.check().is_err(), "{kind:?}");
+    }
+    let asks = asked(&free);
+    let told: Vec<_> = (asks.iter())
+        .map(|ask| (ask.id.as_str(), ask.of, ask.words.as_str(), ask.withheld))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("r1-7-1", Where::Web, "small blue bird by rivers", false),
+            ("r1-7-2", Where::Memory, "birds he likes", false),
+        ]
+    );
+    for why in [Withheld::Care, Withheld::Forgot] {
+        assert!(asked(&step(Some(why))).iter().all(|ask| ask.withheld));
+    }
+}
+
+/// What came of a look-up is told in the next step, whole, and stands in the history after it. It
+/// starts no step. A fresh conversation, whose steps never asked, isn't told it.
+#[tokio::test]
+async fn what_was_looked_up_is_told_in_the_next_step_and_stays() {
+    use crate::lookup::{Ask, Found, Where};
+    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let page = format!(
+        "A web page (birds.example) says: \"Kingfisher: {}\"",
+        "x".repeat(500)
+    );
+    let found = |at_us| Fresh {
+        found: vec![Found {
+            at_us,
+            ask: Ask {
+                id: "1-0".into(),
+                of: Where::Web,
+                words: "small blue bird".into(),
+                withheld: false,
+            },
+            came: Ok(vec![page.clone()]),
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), found(1_000_000));
+    let out = until_said(&mut stream, 2_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(step.cause, Cause::Clock);
+    until_said(&mut stream, 3_000_000, &awake()).await;
+    let told = format!("you looked up \"small blue bird\" on the web. {page}");
+    let asked = model.asked();
+    assert!(asked[0].words.contains(&told), "{}", asked[0].words);
+    assert!(!asked[1].words.contains(&told), "{}", asked[1].words);
+    assert!(stream.history()[0].0.contains(&told));
+    stream.poll(4_000_000, &awake(), found(4_000_000));
+    stream.afresh("opening".into());
+    until_said(&mut stream, 5_000_000, &awake()).await;
+    until_said(&mut stream, 6_000_000, &awake()).await;
+    let newest = model.asked().last().unwrap().words.clone();
+    assert!(!newest.contains("looked up"), "{newest}");
+}

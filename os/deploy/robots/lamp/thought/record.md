@@ -24,6 +24,7 @@ Each action is one line, "- kind: what", one of these kinds:
 - intention: what you mean to do later, and when.
 - timer: its short label, then the seconds: tea {"seconds": 600}.
 - search: something about the world that you keep wondering about, and that looking or asking here won't tell you, in the few words you would look it up by. What the web says comes back in a later moment. Those words leave the house, so they are about the thing alone: whose it is, what anyone told you about themselves, and what you read on their screen stay here with you.
+- recall: something from before that you want to remember, in a few words: what someone told you, or what you kept. What you remember comes back in a later moment.
 At most one body, one light and one talk action in a step. They go together when they fit: a lean, a warmer light and a question in one step.
 Example of a whole record, when something is new:
 seeing: he holds up a photo

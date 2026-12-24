@@ -479,7 +479,7 @@ export type ActionCoverage = { version: number; server: ActionServer; producer_b
 export type ActionDone = { server: ActionServer; caller: ActionCaller; operation: string; outcome: ActionOutcome; reason?: ActionReason | null; elapsed_us: number; request_id: number };
 
 /** What kind of act an action is, and so which actor `pai-choice` asks. */
-export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer" | "call" | "withdraw";
+export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer" | "call" | "withdraw" | "search" | "recall";
 
 /** Done means the server's existing success receipt, not physical completion. */
 export type ActionOutcome = "done" | "refused" | "failed";

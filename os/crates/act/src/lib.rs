@@ -179,7 +179,11 @@ impl Ended {
                 (Actor::Actions, name.unwrap_or_else(|| "call".to_owned()))
             }
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
-            ActionKind::Note | ActionKind::Withdraw | ActionKind::Intention => return None,
+            ActionKind::Note
+            | ActionKind::Withdraw
+            | ActionKind::Intention
+            | ActionKind::Search
+            | ActionKind::Recall => return None,
         };
         Some(Self {
             ask: request.id.clone(),

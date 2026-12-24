@@ -109,6 +109,12 @@ pub enum ActionKind {
     /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
     /// that act's own id. Waiting, it leaves its queue; a move under way ends.
     Withdraw,
+    /// Something to look up on the web (0.176): `search/ask`. `what` is the words to look it up by.
+    /// A read: the stream asks for it itself, no part does, and is told what came of it later.
+    Search,
+    /// Something from before to remember (0.176): `memory/recall`. `what` is the words to find it by.
+    /// A read, as a search is.
+    Recall,
 }
 
 /// One action of a step.
@@ -772,8 +778,11 @@ impl ActRequest {
             }
             drawn.check()?;
         }
-        if self.action.kind == ActionKind::Intention {
-            return invalid("an intention stays in the stream".into());
+        if matches!(
+            self.action.kind,
+            ActionKind::Intention | ActionKind::Search | ActionKind::Recall
+        ) {
+            return invalid("an intention or a look-up stays in the stream".into());
         }
         self.action.check()
     }

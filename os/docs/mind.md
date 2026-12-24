@@ -323,15 +323,16 @@ care turn can still come by that, until the stream marks it.
 
 ## Quick web searches
 
-For current facts, only `pai-mind.service` (pai) and `pai-voice.service` (root) may ask `pai-search.service` (pai) over the private
+For current facts, only `pai-mind.service` (pai), `pai-voice.service` (root) and `pai-thought.service` (root, for the thinking itself) may ask `pai-search.service` (pai) over the private
 `search/ask` service. The unit uses a search-only credential from `pai-cloud`. Requests go to
 `127.0.0.1:7741/v1/search/search` with a bearer header. The proxy owns the relay key, DeepSeek
 request, rate limits and fallback. The service logs neither questions nor results.
 
-One lookup runs at a time. A second gets `busy`. The lookup has 1.4 s inside the 1.5 s reply
+One lookup runs at a time. A second gets `busy`. The talk's come first: one that comes while the thinking's
+own is looked up takes its place, and the thinking is told `busy` (0.176). The lookup has 1.4 s inside the 1.5 s reply
 budget, shortened by the caller's deadline. The answer contains at most three short results
 or a reason. See the [service contract](brain-v3-contract.md).
 
 To replace the search backend, implement `Provider` in `pai-search` and select it at
 startup in the binary. The implementation returns SearXNG-shaped JSON and must cancel
-when dropped. The service enforces the deadline and filters results for both callers.
+when dropped. The service enforces the deadline and filters results for every caller.

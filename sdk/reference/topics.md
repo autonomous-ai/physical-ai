@@ -7753,6 +7753,8 @@ What kind of act an action is, and so which actor `pai-choice` asks.
 | `timer` | A timer (0.51): `what` is its short label ("tea"), at most `ThoughtStep::TIMER_LABEL_MOST` bytes, and `args.seconds` whole seconds from now, 1 to `ThoughtStep::TIMER_SECONDS_MOST`. |
 | `call` | A setting, or another act of `pai-actions`' own (stage 1, seam 1): `actions/call`. |
 | `withdraw` | Its asker no longer wants an act it asked (stage 1, seam 1): `what` is that act's own id. |
+| `search` | Something to look up on the web (0.176): `search/ask`. |
+| `recall` | Something from before to remember (0.176): `memory/recall`. |
 
 <a id="type-actionreason"></a>
 
