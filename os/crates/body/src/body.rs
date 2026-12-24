@@ -11349,8 +11349,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     && playing.is_some_and(|(clip, _)| std::ptr::eq(clip, &clips::FACE_LOOK))
                 {
                     face_look_waits = false;
-                    // Followed from here on, also where the rise had the face out of view.
-                    gaze.look_asked();
                     if let Some(turn) = looking
                         .and_then(|lens| face_target.turn(now, lens, look))
                         .filter(|turn| {
