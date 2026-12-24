@@ -41,6 +41,8 @@ pub(crate) mod process_cuts;
 #[path = "round/setup_lifecycle.rs"]
 mod setup_lifecycle;
 
+#[path = "round/speaker_unit.rs"]
+mod speaker_unit;
 #[path = "round/start_retry.rs"]
 mod start_retry;
 
