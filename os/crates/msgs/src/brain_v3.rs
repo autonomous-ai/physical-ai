@@ -421,6 +421,8 @@ impl Actor {
             Self::Voice
         } else if Self::SCHEDULE_CALLS.contains(&name) {
             Self::Schedule
+        } else if name != "unknown" && crate::ActionServer::Light.operation(name).is_some() {
+            Self::Light
         } else {
             Self::Actions
         }

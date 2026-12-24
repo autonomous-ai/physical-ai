@@ -1592,6 +1592,11 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     };
     let output = match request.action.kind {
         ActionKind::Light => Output::Light,
+        ActionKind::Call
+            if pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light =>
+        {
+            Output::Light
+        }
         ActionKind::Talk => Output::Speak,
         _ => Output::Move,
     };
@@ -2701,6 +2706,25 @@ mod tests {
             "{taken:?}"
         );
         assert_eq!(turns.ahead_of(&volume), None);
+    }
+
+    /// A light asked for by name is the light's: a hold on the light holds one the lamp asks by
+    /// itself, a hold on moving doesn't, and neither holds a person's.
+    #[test]
+    fn a_light_by_name_is_held_as_a_light() {
+        let mut blue = req("c1", "l1", "thought", "call", "light_colour");
+        blue.action.args.insert("colour".into(), json!("blue"));
+        let holding = |scope: &str| Gate {
+            hold: Some(GateHold {
+                scopes: vec![scope.into()],
+                why: Some("asleep".into()),
+            }),
+            ..open()
+        };
+        assert_eq!(held(&blue, &holding("light")), Some("held"));
+        assert_eq!(held(&blue, &holding("move")), None);
+        blue.asked_by = Some("l1".into());
+        assert_eq!(held(&blue, &holding("light")), None);
     }
 
     /// A skill a person asked for in `line`.

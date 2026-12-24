@@ -53,12 +53,13 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | It answers | Asked by |
 |---|---|
-| `act/ask` | `pai-mind` |
+| `act/ask` | `pai-mind`, `pai-skills` |
 
 | It asks | Answered by |
 |---|---|
 | `actions/call` | `pai-actions` |
 | `body/move` | `pai-body` |
+| `light/call` | `pai-light` |
 | `memory/note` | `pai-memory` |
 | `mind/moment` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |
@@ -67,7 +68,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `tasks/run` | `pai-tasks` |
 | `tasks/status` | `pai-tasks` |
 | `voice/say` | `pai-voice` |
-| `volume/call` | – |
+| `volume/call` | `pai-voice` |
 
 ## Its code and tests
 

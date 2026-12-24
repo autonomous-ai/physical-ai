@@ -107,13 +107,14 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 
 | It asks | Answered by |
 |---|---|
+| `act/ask` | `pai-act` |
 | `body/move` (not yet) | `pai-body` |
 | `cloud/day_used` | `pai-cloud` |
 | `eyes/who` | `pai-eyes` |
 | `memory/person` | `pai-memory` |
 | `schedule/call` | `pai-schedule` |
 | `voice/say` | `pai-voice` |
-| `volume/call` | – |
+| `volume/call` | `pai-voice` |
 
 ## Its code and tests
 

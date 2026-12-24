@@ -9,8 +9,9 @@
 //! - `light`: `light/request`.
 //! - `talk`: `mind/moment`'s `talk`: the talker words it.
 //! - `skill`: `skills/run`.
-//! - `call`: the speaker's volume by `volume/call` (the voice's), a timer or reminder by
-//!   `schedule/call`, as `timer` is, any other by `actions/call` ([`pai_msgs::Actor::of_call`]).
+//! - `call`: the speaker's volume by `volume/call` (the voice's), a light by name by `light/call`,
+//!   a timer or reminder by `schedule/call`, as `timer` is, any other by `actions/call`
+//!   ([`pai_msgs::Actor::of_call`]).
 //! - `note`: `memory/note`.
 //! - `task`: `tasks/prepare`, which only offers the work, and `tasks/run` on a
 //!   person's yes ([`tasks`]).
@@ -65,6 +66,9 @@ pub const ACTIONS_CALL_SERVICE: &str = "actions/call";
 pub const ACTIONS_CALL_TYPE: &str = "pai_msgs/ActionsCall";
 pub const SCHEDULE_CALL_SERVICE: &str = "schedule/call";
 pub const SCHEDULE_CALL_TYPE: &str = "pai_msgs/ScheduleCall";
+/// `pai-light`'s private service: a light asked for by name (`docs/light.md`).
+pub const LIGHT_CALL_SERVICE: &str = "light/call";
+pub const LIGHT_CALL_TYPE: &str = "pai_msgs/LightCall";
 /// A line called for the talker is what the stream's next steps are about
 /// for this long: a step takes a few seconds, and one may wait behind another.
 const TALKERS_LINE_US: u64 = 15_000_000;
@@ -1561,6 +1565,7 @@ struct Parts {
     actions: Sender<turns::Ask>,
     volume: Sender<turns::Ask>,
     schedule: Sender<turns::Ask>,
+    light: Sender<turns::Ask>,
     memory: Sender<turns::Ask>,
     tasks: Sender<turns::Ask>,
     voice: Sender<turns::Ask>,
@@ -1576,13 +1581,15 @@ impl Parts {
             actions: part("act-actions"),
             volume: part("act-volume"),
             schedule: part("act-schedule"),
+            light: part("act-light"),
             memory: part("act-memory"),
             tasks: part("act-tasks"),
             voice: part("act-voice"),
         }
     }
 
-    /// `ask` to its part's thread. The light never comes here ([`Act::send`]).
+    /// `ask` to its part's thread. A light with a claim never comes here
+    /// ([`Act::send`]); one asked for by name does.
     fn send(&self, ask: turns::Ask) {
         let part = match &ask {
             turns::Ask::Skill { .. } => &self.skills,
@@ -1590,6 +1597,7 @@ impl Parts {
             turns::Ask::Timer { .. } => &self.schedule,
             turns::Ask::Call { name, .. } => match pai_msgs::Actor::of_call(name) {
                 pai_msgs::Actor::Voice => &self.volume,
+                pai_msgs::Actor::Light => &self.light,
                 pai_msgs::Actor::Schedule => &self.schedule,
                 _ => &self.actions,
             },
@@ -1617,6 +1625,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut actions = None::<Client>;
         let mut volume = None::<Client>;
         let mut schedule = None::<Client>;
+        let mut light = None::<Client>;
         let mut memory = None::<Client>;
         let mut tasks = None::<tasks::Work>;
         let mut voice = None::<voice::Voice>;
@@ -1656,6 +1665,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 actions: &mut actions,
                 volume: &mut volume,
                 schedule: &mut schedule,
+                light: &mut light,
                 memory: &mut memory,
                 tasks: &mut tasks,
                 voice: &mut voice,
@@ -1685,6 +1695,7 @@ struct Clients<'a> {
     actions: &'a mut Option<Client>,
     volume: &'a mut Option<Client>,
     schedule: &'a mut Option<Client>,
+    light: &'a mut Option<Client>,
     memory: &'a mut Option<Client>,
     /// `pai-tasks`, with the work it has prepared.
     tasks: &'a mut Option<tasks::Work>,
@@ -1852,6 +1863,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             let (slot, client): (_, fn(&Bus) -> io::Result<Client>) =
                 match pai_msgs::Actor::of_call(&name) {
                     pai_msgs::Actor::Voice => (clients.volume, volume_client),
+                    pai_msgs::Actor::Light => (clients.light, light_client),
                     pai_msgs::Actor::Schedule => (clients.schedule, schedule_client),
                     _ => (clients.actions, actions_client),
                 };
@@ -1977,6 +1989,12 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
 fn volume_client(bus: &Bus) -> io::Result<Client> {
     use pai_ipc::volume_call::{SERVER, TYPE, VOLUME_CALL};
     pai_ipc::private_call::client(bus, VOLUME_CALL, TYPE, BUS_NAME, SERVER)
+}
+
+/// `light/call` is private: on a lamp only pai-light's answer is taken.
+fn light_client(bus: &Bus) -> io::Result<Client> {
+    const LIGHT: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
+    pai_ipc::private_call::client(bus, LIGHT_CALL_SERVICE, LIGHT_CALL_TYPE, BUS_NAME, LIGHT)
 }
 
 /// `actions/call` is private: on a lamp only pai-actions' answer is taken.
@@ -2864,6 +2882,93 @@ mod tests {
         );
         memory.reply(call, Ok(json!({"taken": true}))).unwrap();
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A light a person asked for by name goes to `pai-light` on `light/call`, whole, and its answer
+    /// back to the asker. `pai-actions` is asked nothing of it.
+    #[test]
+    fn a_light_by_name_is_asked_of_the_light() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-lc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let part = |service: &str, stem: &str| {
+            Server::bind_private_for_test(
+                &bus,
+                service,
+                stem,
+                "part",
+                &[pai_bus::Writer::new("pai-act.service", "root")],
+                pai_bus::caller::Caller {
+                    pid: 1,
+                    uid: 0,
+                    unit: Some("pai-act.service".into()),
+                },
+            )
+            .unwrap()
+        };
+        let mut light = part(LIGHT_CALL_SERVICE, LIGHT_CALL_TYPE);
+        let mut actions = part(ACTIONS_CALL_SERVICE, ACTIONS_CALL_TYPE);
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let request: ActRequest = serde_json::from_value(json!({
+            "id": "c-1", "at_us": 5, "cause": "l-1", "asked_by": "l-1", "from": "talk",
+            "action": {"kind": "call", "what": "light_colour", "args": {"colour": "blue"}}
+        }))
+        .unwrap();
+        // An unheard gate holds everything, a person's too: here it is heard, and open.
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let taken = act.weigh(&request, &gate, 7);
+        act.taken(&request, taken, 7);
+        let call = light
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the light is asked");
+        assert_eq!(
+            (
+                &call.body["name"],
+                &call.body["args"],
+                &call.body["id"],
+                &call.body["cause"]
+            ),
+            (
+                &json!("light_colour"),
+                &json!({"colour": "blue"}),
+                &json!("c-1"),
+                &json!("l-1")
+            )
+        );
+        light.reply(call, Ok(json!({"ok": true}))).unwrap();
+        assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// One passed over ends as the light's own act, as `pai-light` would tell it.
+    #[test]
+    fn a_light_by_name_passed_over_ends_as_the_lights() {
+        let ended = |what: &str| {
+            let request: ActRequest = serde_json::from_value(json!({
+                "id": "c-1", "at_us": 5, "cause": "l-1", "from": "talk",
+                "action": {"kind": "call", "what": what}
+            }))
+            .unwrap();
+            let ended = Ended::of(&request).unwrap();
+            (ended.who, ended.what)
+        };
+        assert_eq!(
+            ended("light_off"),
+            (pai_msgs::Actor::Light, "light_off".to_owned())
+        );
+        assert_eq!(
+            ended("volume_up"),
+            (pai_msgs::Actor::Actions, "volume_up".to_owned())
+        );
     }
 
     /// Seam 3 (contract 0.115): an ask passed over ends with one `robot/outcome` under its id, so

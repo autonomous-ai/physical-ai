@@ -3339,7 +3339,9 @@ dependencies = [
  "nix 0.29.0",
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
+ "serde_json",
  "signal-hook",
  "tempfile",
 ]
@@ -3422,6 +3424,7 @@ dependencies = [
  "pai-bus",
  "pai-env",
  "pai-ipc",
+ "pai-light",
  "pai-local-time",
  "pai-model-standin",
  "pai-msgs",

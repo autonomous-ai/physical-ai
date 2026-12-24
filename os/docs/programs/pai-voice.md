@@ -150,6 +150,7 @@ To the hardware: the speaker.
 |---|---|
 | `voice/say` | `pai-act`, `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
 | `voice/talk` | no program |
+| `volume/call` | `pai-act`, `pai-cloud`, `pai-skills` |
 
 | It asks | Answered by |
 |---|---|

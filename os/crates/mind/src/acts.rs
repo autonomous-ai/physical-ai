@@ -25,7 +25,7 @@ use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
 use pai_msgs::{
-    ActAskReply, ActFrom, ActRequest, ActionKind, Claim, Priority, RobotOutcome, StepAction,
+    ActAskReply, ActFrom, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome, StepAction,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -588,10 +588,11 @@ pub fn act(
         }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();
-            let who = if pai_schedule::tools::is_tool(name) {
-                "schedule"
-            } else {
-                "actions"
+            let who = match Actor::of_call(name) {
+                Actor::Voice => "voice",
+                Actor::Light => "light",
+                _ if pai_schedule::tools::is_tool(name) => "schedule",
+                _ => "actions",
             };
             let act = Act::new(who, name, closed(&call.args));
             if name == pai_schedule::tools::LIST {
@@ -895,12 +896,13 @@ fn skills_file(folder: &Path) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// What a setting is, in the `tools.json` shape: the volume's functions, then the light's
-/// (`pai-actions`' whole catalog), then the timers' and reminders' (`pai-schedule`'s): a timer is a
-/// function of its own, never a skill (the main test lamp's A/B, 20 Dec).
+/// Every setting the model may ask for, in the `tools.json` shape: the volume's functions
+/// (`pai-voice`'s), then the light's (`pai-light`'s), then the timers' and reminders'
+/// (`pai-schedule`'s): a timer is a function of its own, never a skill (the main test lamp's A/B,
+/// 20 Dec).
 pub fn settings() -> Vec<Value> {
-    let own = [pai_volume::catalog(), pai_actions::catalog(true)].concat();
-    let mut functions = serde_json::from_str::<Value>(&pai_actions::catalog_file(&own))
+    let own = [pai_volume::catalog(), pai_light::jobs::catalog()].concat();
+    let mut functions = serde_json::from_str::<Value>(&pai_ipc::settled::catalog_file(&own))
         .ok()
         .and_then(|catalog| catalog["tools"].as_array().cloned())
         .unwrap_or_default();

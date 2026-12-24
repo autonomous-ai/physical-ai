@@ -7,12 +7,15 @@ first step of the ring's move out of the voice ([brain-v3.md](brain-v3.md)):
 
 | | Topic | What |
 |---|---|---|
-| in | `light/command` | the person's own light, from `pai-actions` and `pai-cloud` |
+| in | `light/call` (a private service) | a light asked for by name: on, off, a colour, a step; from `pai-act` alone |
+| in | `light/command` | the person's own light, from `pai-light` itself for a light asked for by name, `pai-actions` and `pai-cloud` |
+| in | `light/state`, `light/drawn` | the light the ring took, and the one it last drew: what a step starts from, and when it is done |
 | in | `light/request` | a light asked for that lapses: a skill's, a paired computer's, the app's preview |
 | in | `light/reached` | the voice's word that the ring showed a request's light |
+| out | `light/command` | the person's new light, from `light/call` |
 | out | `light/show` | the person's light and the one request shown over it, for the ring |
 | out | `light/outranked` | a request held but not shown, and what is over it |
-| out | `robot/outcome` | how each request with an `id` ended, once |
+| out | `robot/outcome` | how each request with an `id`, and each `light/call`, ended, once |
 
 It has no ring, motor, camera, microphone or speaker of its own, and it keeps
 nothing on disk.
@@ -139,7 +142,36 @@ nothing here.
 - **It takes `light/show` from `pai-light.service` alone.** The kernel names
   the sender, so no other program can light the ring through it.
 
+## A light asked for by name
+
+"Make your light blue", from the talk or from a skill, is a call: `pai-act`
+asks `light/call` with `{op: "call", name, args, id, cause, claim}`, and
+answers its asker with what comes back
+(`crates/light/src/calls.rs`).
+
+- **The seven functions** are `light_on`, `light_off`, `light_colour`,
+  `light_brighter`, `light_dimmer`, `light_warmer` and `light_cooler`
+  (`crates/light/src/jobs.rs`, whose `catalog` is what the model is told of
+  them). On and off keep the colour and the level, a colour switches the light
+  on, a step is one level or one shade and stops at the ends.
+- **"Done" is said only once the ring shows it.** The new light goes on
+  `light/command`, and the answer waits for `light/state` to say the ring took
+  it, at most 600 ms. After that the asker is told it could not be confirmed.
+  Other lights are settled meanwhile.
+- **One at a time:** a second ask is worked out from the light the first left,
+  so "brighter, brighter" is two steps.
+- **Nothing to change** ("it already is") is answered at once. With a skill's
+  light over the person's, nothing is "already" so: the person's light is
+  asked for anyway, which ends the other.
+- **The gate** is `pai-act`'s to weigh, once, as for every other act: a light
+  the lamp asks by itself is held under `light`, a person's never.
+- **Its end** is on `robot/outcome` under the ask's `id`, `who: light`, `what`
+  the function's name.
+
 ## When pai-light is not there
+
+A light asked for by name is then answered as not reached.
+
 
 The voice takes `light/command` itself while it has heard no `light/show` for
 3 s, or none ever, so a person can always turn their lamp on or off. It shows
@@ -159,8 +191,10 @@ nothing changes on the ring. Requests come back as their askers renew them.
 ## Tests
 
 - `crates/light/src/requests.rs`: the order, and how each ask ends.
+- `crates/light/src/jobs.rs`, `calls.rs`: each function's step and words, and
+  that "done" waits for the ring while the loop goes on.
 - `crates/light/tests/program.rs`: the real program on a bus, killed and
-  started again.
+  started again, and the time from a light asked for by name to the ring.
 - `crates/ring-loop/src/ring_light.rs`: the ring with `pai-light`, without it, and
   with one that dies while a request is shown.
 - `crates/cloud/tests/it/ring.rs`: the app's preview through both.
