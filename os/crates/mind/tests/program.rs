@@ -55,6 +55,20 @@ fn say(address: SocketAddr, words: &str) -> Option<String> {
     Some(answer)
 }
 
+/// The answer's words, joined from the pieces they came in.
+fn words(answer: &str) -> String {
+    answer
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .filter_map(|data| serde_json::from_str::<serde_json::Value>(data).ok())
+        .filter_map(|chunk| {
+            chunk["choices"][0]["delta"]["content"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
 #[test]
 fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
     let root = tempfile::Builder::new()
@@ -166,17 +180,7 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
         assert!(mind.0.try_wait().unwrap().is_none(), "pai-mind ended");
     }
     let answer = answer.expect("an answer from the chat door");
-    let words: String = answer
-        .lines()
-        .filter_map(|line| line.strip_prefix("data: "))
-        .filter_map(|data| serde_json::from_str::<serde_json::Value>(data).ok())
-        .filter_map(|chunk| {
-            chunk["choices"][0]["delta"]["content"]
-                .as_str()
-                .map(str::to_owned)
-        })
-        .collect();
-    assert_eq!(words, "I am standing.", "{answer}");
+    assert_eq!(words(&answer), "I am standing.", "{answer}");
 
     // The desk's moment reached the model: the mind took the scene's world view as this boot's.
     let asked = standin.asked();
@@ -320,4 +324,113 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
         "on the host's clock: {until} against {now}"
     );
     let _ = asker.join();
+}
+
+/// The thinking half ends (here a topic it can't open), and the lamp goes on answering; once it can
+/// think again it does, with nobody starting the program again (Reviewer 1's HOLD, c8035773412).
+#[test]
+fn a_line_is_answered_while_the_thinking_half_is_down_and_it_comes_back() {
+    let root = tempfile::Builder::new()
+        .prefix("pmd")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    // A file where the topic's folder goes: the rest thread has begun by then, and what it says
+    // on `mood/state` has one writer after the thinking begins again too.
+    let topic = root.path().join("bus/thought/attends");
+    std::fs::create_dir_all(topic.parent().unwrap()).unwrap();
+    std::fs::write(&topic, "").unwrap();
+    let record = "seeing: a man at the desk\nlistening: nothing\npeople: one\nmood: calm\n\
+awareness: he is busy\nthought: let him work\nhabits: none\naction selection: a glance\n\
+learning: none yet\nactions:\n- body: glance {\"at\": \"face\"}\n";
+    let script = pai_model_standin::Script::parse(
+        &serde_json::json!({"turns": [
+            {"when": "are you standing", "again": true, "first_ms": 10, "say": "I am standing."},
+            {"again": true, "first_ms": 10, "every_ms": 1, "say": record}]})
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let write = |name: &str, text: &str| {
+        let path = root.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        path
+    };
+    let key = write("key", standin.token());
+    let settings = serde_json::json!({"llm_base_url": standin.base_url(), "llm_model": "lamp-mind",
+        "llm_credential_file": key});
+    let settings = write("second.json", &settings.to_string());
+    let models = write("models", "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut steps = bus
+        .subscribe_typed("thought/step", "test", "pai_msgs/ThoughtStep")
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            "world/state",
+            &Declaration::new("pai_msgs/WorldState", 1, Kind::Latest),
+            "world",
+        )
+        .unwrap();
+    let listen = free_port();
+    let mut mind = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-mind"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .args(["--listen", &listen.to_string(), "--second-config"])
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
+            .arg("--login-callers")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_the_door(listen, &mut mind.0);
+    // The journal, read as it comes: why the thinking ended.
+    let journal = std::io::BufReader::new(mind.0.stderr.take().unwrap());
+    let (said, why) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        use std::io::BufRead;
+        for line in journal.lines().map_while(Result::ok) {
+            let _ = said.send(line);
+        }
+    });
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let line = why
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .expect("the journal says why the thinking ended");
+        if line.contains("its thinking ended") {
+            assert!(line.contains("thought/attends"), "{line}");
+            break;
+        }
+    }
+    let answer = say(listen, "are you standing?").expect("an answer");
+    assert_eq!(words(&answer), "I am standing.", "{answer}");
+    assert!(answer.contains("[DONE]"), "{answer}");
+    assert!(steps.recv(Duration::ZERO).unwrap().is_none(), "it stepped");
+
+    std::fs::remove_file(&topic).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let picture = serde_json::json!({"people_in_view": 1, "privacy": "unknown"});
+    while steps.recv(Duration::from_millis(100)).unwrap().is_none() {
+        assert!(mind.0.try_wait().unwrap().is_none(), "pai-mind ended");
+        assert!(
+            Instant::now() < deadline,
+            "it never thought again: {:#?}",
+            why.try_iter().collect::<Vec<_>>()
+        );
+        world
+            .publish_json(pai_bus::monotonic_us(), &picture)
+            .unwrap();
+    }
+    assert_eq!(
+        bus.publishers("mood/state").unwrap().len(),
+        1,
+        "the first thinking's rest thread ended with it"
+    );
 }

@@ -22,7 +22,6 @@ use serde_json::Value;
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 /// Its name on the bus, as a publisher and a subscriber (the bus takes `[a-z][a-z0-9_]`).
@@ -413,6 +412,48 @@ fn door_line(models: &Path) -> Result<(door::Line, String), String> {
     })
 }
 
+/// How long after the thinking ended it begins again: what systemd waits before it starts a program
+/// again (`RestartSec`), as it did for this one.
+pub const AGAIN: Duration = Duration::from_secs(5);
+
+/// Keeps the thinking going beside the talking: `begin` makes a thinker and `think` runs it until
+/// it ends, by an error or a panic, and then it begins again. The talking half never hears of it.
+/// `log` is told why each time it ended, and once why it can't begin while that stays the same.
+pub fn keep<T>(
+    mut begin: impl FnMut() -> Result<T, String>,
+    mut think: impl FnMut(T) -> Result<Infallible, String>,
+    again: Duration,
+    log: impl Fn(&str),
+) -> ! {
+    let mut cannot = None;
+    loop {
+        match caught(&mut begin) {
+            Ok(thinker) => {
+                cannot = None;
+                let Err(why) = caught(|| think(thinker));
+                log(&format!(
+                    "its thinking ended, it still answers, and thinks again in {} s: {why}",
+                    again.as_secs()
+                ));
+            }
+            Err(why) => {
+                if cannot.as_ref() != Some(&why) {
+                    log(&format!("it answers and doesn't think: {why}"));
+                    cannot = Some(why);
+                }
+            }
+        }
+        std::thread::sleep(again);
+    }
+}
+
+/// `work`, with a panic as an error. What it held is dropped as it unwinds, and nothing of it is
+/// used again.
+fn caught<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+        .unwrap_or_else(|_| Err("it panicked".to_owned()))
+}
+
 /// The thinking half, its opening read and its model known, not begun.
 pub struct Thinker {
     opening: String,
@@ -481,13 +522,7 @@ fn think(thinker: Thinker, bus: Bus, asks: Bus) -> Result<Infallible, String> {
     let skills = skills.ok().flatten();
     let on_a_scene = crate::clock::other();
     // The one sleep rule and the feeling held, before anything that may wait: they need no model.
-    let rest = Keeper::start(
-        &bus,
-        SOURCE,
-        on_a_scene,
-        crate::clock::now_us,
-        Arc::new(AtomicBool::new(false)),
-    )?;
+    let rest = Keeper::start(&bus, SOURCE, on_a_scene, crate::clock::now_us)?;
     // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
     // manners and the record. None is an opening without them.
     let mut base_opening = with_skills(&opening, skills.as_deref());
@@ -1250,5 +1285,42 @@ mod tests {
         );
         assert_eq!(skills_told(&serde_json::json!({"brief": null})), None);
         assert_eq!(skills_told(&serde_json::json!({"skills": []})), None);
+    }
+
+    /// A thinker that panics, or ends with an error, begins again, and why is said each time; one
+    /// that can't begin for the same reason is said once.
+    #[test]
+    fn thinking_that_ends_begins_again_and_says_why() {
+        let (tell, told) = std::sync::mpsc::channel::<String>();
+        let log = tell.clone();
+        std::thread::spawn(move || {
+            let mut n = 0;
+            keep(
+                move || {
+                    n += 1;
+                    match n {
+                        3 | 4 => Err("no line in the door".to_owned()),
+                        n => Ok(n),
+                    }
+                },
+                |n| match n {
+                    1 => panic!("a fault in the thinking"),
+                    2 => Err("the sleep rule stopped".to_owned()),
+                    _ => {
+                        tell.send("thinks".to_owned()).unwrap();
+                        loop {
+                            std::thread::park();
+                        }
+                    }
+                },
+                Duration::from_millis(1),
+                |line| log.send(line.to_owned()).unwrap(),
+            )
+        });
+        let next = || told.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(next().ends_with("it panicked"));
+        assert!(next().ends_with("the sleep rule stopped"));
+        assert_eq!(next(), "it answers and doesn't think: no line in the door");
+        assert_eq!(next(), "thinks");
     }
 }

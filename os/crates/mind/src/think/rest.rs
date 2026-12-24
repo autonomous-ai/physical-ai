@@ -228,7 +228,19 @@ pub fn named(answer: &str) -> Option<Option<FeltKind>> {
 pub struct Keeper {
     asleep: Arc<AtomicBool>,
     steps: mpsc::Sender<Option<FeltKind>>,
-    thread: std::thread::JoinHandle<()>,
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+/// It ends with the thinking it serves: the next one starts its own, and `mood/state` has one
+/// writer.
+impl Drop for Keeper {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl Keeper {
@@ -239,8 +251,9 @@ impl Keeper {
         source: &str,
         scene: bool,
         now_us: fn() -> u64,
-        stop: Arc<AtomicBool>,
     ) -> Result<Self, Failed> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
         let mut senses = Senses::on(bus, source)?;
         let mut says = Says::on(bus, source, scene)?;
         let asleep = Arc::new(AtomicBool::new(false));
@@ -252,7 +265,7 @@ impl Keeper {
         let thread = std::thread::Builder::new()
             .name("rest".into())
             .spawn(move || {
-                while !stop.load(Ordering::Relaxed) {
+                while !stopped.load(Ordering::Relaxed) {
                     std::thread::sleep(TICK);
                     let now = now_us();
                     // Before anything changes the pace.
@@ -273,7 +286,8 @@ impl Keeper {
         Ok(Self {
             asleep,
             steps,
-            thread,
+            stop,
+            thread: Some(thread),
         })
     }
 
@@ -281,10 +295,12 @@ impl Keeper {
         self.asleep.load(Ordering::Relaxed)
     }
 
-    /// Whether its thread ended: the program ends too, to be started again, rather than leave
-    /// the lamp awake or asleep for good.
+    /// Whether its thread ended: the thinking ends too and begins again, rather than leave the
+    /// lamp awake or asleep for good.
     pub fn ended(&self) -> bool {
-        self.thread.is_finished()
+        self.thread
+            .as_ref()
+            .is_none_or(|thread| thread.is_finished())
     }
 
     /// A step as it is published: only the feeling its mood answer names is taken.

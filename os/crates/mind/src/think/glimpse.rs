@@ -9,6 +9,7 @@ use pai_bus::service::Client;
 use pai_msgs::camera_glimpse::{Glimpse, MOST_BYTES, NONE, SERVER, SERVICE, TYPE};
 use serde_json::json;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,9 @@ pub const WAIT: Duration = Duration::from_millis(500);
 pub const AT_MOST_EVERY: Duration = Duration::from_millis(333);
 /// How often the journal says the counts.
 const SAID_EVERY: Duration = Duration::from_secs(60);
+
+/// The pictures this process has asked for, for each ask's id.
+static ASKED: AtomicU64 = AtomicU64::new(0);
 
 /// What one call gave.
 #[derive(Clone, PartialEq, Eq)]
@@ -66,7 +70,6 @@ impl Glimpses {
     pub fn start(root: PathBuf, source: &'static str) -> Self {
         Self::start_with(move |calls| {
             let mut client: Option<Client> = None;
-            let mut n = 0u64;
             calls.serve(|| {
                 if client.is_none() {
                     client = Bus::new(&root)
@@ -78,7 +81,10 @@ impl Glimpses {
                 let Some(open) = client.as_mut() else {
                     return Given::Failed;
                 };
-                n += 1;
+                // New for each ask, across a new start of the thinking and of the program: the eyes
+                // take an id they know as a retry, and give no picture for it.
+                let n = ASKED.fetch_add(1, Ordering::Relaxed);
+                let n = format!("{}-{n}", std::process::id());
                 let mut one = |id: String, longest: u32| {
                     open.call_attached(&id, &json!({ "longest": longest }), None, MOST_BYTES, WAIT)
                 };

@@ -14,7 +14,7 @@ use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{self, BusDecisions, BusSenses};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::own::OwnFirst;
-use pai_mind::think::run::{Options, Thinker};
+use pai_mind::think::run::{self, Options, Thinker};
 use pai_mind::think::{door, stream};
 use pai_mind::{Mind, http};
 use std::net::SocketAddr;
@@ -271,7 +271,7 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("call/verdict thread: {error}"))?;
     }
-    let thinking = think(&args, bus, asks.clone())?;
+    think(&args, bus, asks.clone())?;
     let hear = {
         let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()
@@ -282,7 +282,7 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("mind/hear thread: {error}"))?
     };
-    runtime.block_on(async {
+    until(runtime, async {
         tokio::select! {
             served = http::serve(listener, mind, login_callers) => served.map_err(|error| format!("chat door: {error}")),
             ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
@@ -290,56 +290,50 @@ fn run(args: Args) -> Result<(), String> {
                 Ok(Ok(Err(error))) => Err(format!("mind/hear: {error}")),
                 _ => Err("mind/hear stopped".to_owned()),
             },
-            why = thinking => Err(format!("the thinking half stopped: {why}")),
         }
     })
 }
 
-/// Starts the thinking half beside the talking one, on a thread and a runtime of its own, and gives
-/// why it ended, once it has. A setting it can't start with (a door that can't be read) leaves the
-/// lamp answering without it, and the journal says so.
-fn think(
-    args: &Args,
-    bus: pai_bus::Bus,
-    asks: pai_bus::Bus,
-) -> Result<impl Future<Output = String> + use<>, String> {
-    let (ended, why) = tokio::sync::oneshot::channel();
-    if args.thinking {
-        let (second_config, key_file) = match &args.think_config {
-            Some(own) => (Some(own.clone()), None),
-            None => (args.second_config.clone(), args.key_file.clone()),
-        };
-        match Thinker::new(Options {
-            bus_root: args.bus_root.clone(),
-            second_config,
-            key_file,
-            models: args.models.clone(),
-            openings: args.openings.clone(),
-            seen_dir: args.seen_dir.clone(),
-            pictures: args.pictures,
-        }) {
-            Ok(thinker) => {
-                std::thread::Builder::new()
-                    .name("mind-think".into())
-                    .spawn(move || {
-                        let Err(why) = thinker.run(bus, asks);
-                        let _ = ended.send(why);
-                    })
-                    .map_err(|error| format!("thinking thread: {error}"))?;
-                return Ok(over(Some(why)));
-            }
-            Err(why) => eprintln!("pai-mind: it answers and doesn't think: {why}"),
-        }
-    }
-    Ok(over(None))
+/// Runs `ended` to its end, and leaves then: what still waits on the runtime's other threads (the
+/// one that waits for `mind/hear`) isn't waited for, or the program would answer nobody and never
+/// end, and systemd would see nothing wrong.
+fn until<T>(runtime: tokio::runtime::Runtime, ended: impl Future<Output = T>) -> T {
+    let end = runtime.block_on(ended);
+    runtime.shutdown_background();
+    end
 }
 
-/// Why the thinking half ended: a panic too. With none running it is never over.
-async fn over(why: Option<tokio::sync::oneshot::Receiver<String>>) -> String {
-    match why {
-        Some(why) => why.await.unwrap_or_else(|_| "it panicked".to_owned()),
-        None => std::future::pending().await,
+/// Starts the thinking half beside the talking one, on a thread and a runtime of its own. However
+/// it ends, the lamp goes on answering, the journal says why, and it begins again (`run::keep`).
+fn think(args: &Args, bus: pai_bus::Bus, asks: pai_bus::Bus) -> Result<(), String> {
+    if !args.thinking {
+        return Ok(());
     }
+    let (second_config, key_file) = match &args.think_config {
+        Some(own) => (Some(own.clone()), None),
+        None => (args.second_config.clone(), args.key_file.clone()),
+    };
+    let options = Options {
+        bus_root: args.bus_root.clone(),
+        second_config,
+        key_file,
+        models: args.models.clone(),
+        openings: args.openings.clone(),
+        seen_dir: args.seen_dir.clone(),
+        pictures: args.pictures,
+    };
+    std::thread::Builder::new()
+        .name("mind-think".into())
+        .spawn(move || {
+            run::keep(
+                || Thinker::new(options.clone()),
+                |thinker| thinker.run(bus.clone(), asks.clone()),
+                run::AGAIN,
+                |line| eprintln!("pai-mind: {line}"),
+            )
+        })
+        .map(drop)
+        .map_err(|error| format!("thinking thread: {error}"))
 }
 
 /// Says how the person's own model is, once a second while they have one, for the lamp's health
@@ -494,6 +488,33 @@ mod tests {
         let again = tokio::time::timeout(LOOK_EVERY * 4, door.accept()).await;
         assert!(again.is_err(), "opened twice for one line");
         warming.abort();
+    }
+
+    /// The chat door's end is the program's: it leaves though the thread waiting for `mind/hear`
+    /// never comes back, so systemd starts it again (Core Loop's c8035972094).
+    #[test]
+    fn a_door_that_ends_ends_the_program_though_another_never_does() {
+        let (left, gone) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let why = until(runtime, async {
+                let hear = tokio::task::spawn_blocking(|| {
+                    loop {
+                        std::thread::park();
+                    }
+                });
+                tokio::select! {
+                    _ = hear => "mind/hear",
+                    () = tokio::time::sleep(std::time::Duration::from_millis(50)) => "the chat door",
+                }
+            });
+            left.send(why).unwrap();
+        });
+        let why = gone.recv_timeout(std::time::Duration::from_secs(10));
+        assert_eq!(why, Ok("the chat door"));
     }
 
     fn given(words: &[&str]) -> Result<Args, String> {

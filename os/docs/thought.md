@@ -12,8 +12,11 @@ and a runtime of its own, so neither waits for the other. Until then it was a pr
 its line in the door and on its day's folder, and this page uses it for the half.
 
 - **When it can't start** (a door that can't be read), the lamp still answers, and the journal says
-  `pai-mind: it answers and doesn't think: ` and why.
-- **When it ends later,** `pai-mind` ends with it and systemd starts both again.
+  `pai-mind: it answers and doesn't think: ` and why, once while the reason stays the same. It is
+  tried again every 5 s, so a door that is mended needs no restart.
+- **When it ends later,** by an error or a panic, the lamp goes on answering. The journal says
+  `pai-mind: its thinking ended, …` and why, and 5 s later it begins again (`run::keep`), its day's
+  conversation from its pages. Its rest thread ends with it, so `mood/state` keeps one writer.
 
 ## Command line
 
@@ -29,7 +32,8 @@ pai-mind … [--models FILE] [--opening FILE]... [--pictures N] [--seen-dir DIR]
   Without the file the stream runs, says once that it never steps, and never asks the model.
 - `--think-config`: a settings file of the stream's own, in place of those two. The virtual lamp
   gives it, as its two models are two stand-ins.
-- `--models`: the owner's door, `/etc/pai/models` by default ("The door", below). It names the
+- `--models`: the owner's door, `/etc/pai/models` by default ("The door", below), which the user
+  `pai` must be able to read: the lamp doesn't think with one only root can read. It names the
   stream's model and its base (https, or plain http on loopback).
 - `--no-thinking`: the talking half alone, for a host with no model to think with.
 
@@ -600,7 +604,7 @@ words. `pai-call` calls the line on a yes.
 
 `pai-thought` alone says whether the lamp is awake and what it feels, both on `mood/state`
 ([mood.md](mood.md)), from a thread of its own (`rest.rs`), so both hold with no model, with no network
-and while a step waits on its answer. If the thread ends, the program ends and systemd starts it
+and while a step waits on its answer. If the thread ends, the thinking ends and begins
 again.
 
 **The lamp stays awake and thinking.** Sleep is parked while the brain is built (the product owner's,

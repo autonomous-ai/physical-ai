@@ -4,3 +4,8 @@ mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one messa
 mind/bus_door.rs READ_EVERY	plumbing	how often a thread that waits on a topic looks whether anyone still needs it; a message wakes it at once
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
+mind/think/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
+mind/think/record.rs MOVES	plumbing	the body's moves by the names pai-body takes, to read one in a step; which one is the model's
+mind/think/run.rs AGAIN	plumbing	how long after the thinking ended it begins again: systemd's RestartSec, now that no unit starts it
+mind/think/run.rs LINES_KNOWN	plumbing	the most line ids kept, to know one said again
+mind/think/stream.rs SAID_ROOM	plumbing	the prompt's size limit for the moments it chose to keep, in characters

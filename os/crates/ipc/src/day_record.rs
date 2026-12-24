@@ -16,6 +16,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The most rows waiting to be handed over.
 const QUEUE: usize = 256;
+/// The rows this process has handed over, for each one's id.
+static HANDED: AtomicU64 = AtomicU64::new(0);
 /// How long memory has to take one.
 const TAKES: Duration = Duration::from_secs(2);
 /// Rows lost are said in the journal at most this often.
@@ -118,7 +120,9 @@ fn fields(value: Value) -> Map<String, Value> {
 fn hand(bus: &Bus, source: &str, rows: &Receiver<Row>, lost: &AtomicU64, log: fn(&str)) {
     let mut client = None::<Client>;
     let (mut told, mut said) = (0, None::<Instant>);
-    for (n, row) in rows.iter().enumerate() {
+    for row in rows.iter() {
+        // One count for the process: a hand opened again in it never gives an id a second time.
+        let n = HANDED.fetch_add(1, Ordering::Relaxed);
         let taken = hand_over(bus, source, &mut client, n, &row);
         if taken.is_err() {
             // In doubt after a failure: a new one for the next row.
@@ -142,7 +146,7 @@ fn hand_over(
     bus: &Bus,
     source: &str,
     client: &mut Option<Client>,
-    n: usize,
+    n: u64,
     row: &Row,
 ) -> io::Result<()> {
     if client.is_none() {
