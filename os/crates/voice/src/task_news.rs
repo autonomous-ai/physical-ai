@@ -3534,17 +3534,14 @@ mod tests {
     /// `InvalidConfiguration`, which ends the provider worker, as the voice
     /// ended 4 ms after committing news on lamp-4ace on 2026-10-15. Long answers
     /// and long tasks, in letters of one byte or of several, fit and are
-    /// taken by the transport; a note that fits is as it was.
+    /// taken as a note; a note that fits is as it was.
     #[test]
     fn every_note_fits_in_one_written_turn() {
         let english = "Here is what I found and changed, file by file. ".repeat(40);
         let vietnamese = "Đây là những gì tôi đã tìm thấy và sửa, từng tệp một. ".repeat(40);
-        // What the transport does with a note one byte over.
+        // One byte over is refused.
         let over = "x".repeat(pai_gemini::wire::MAX_NOTE_BYTES + 1);
-        assert!(matches!(
-            pai_gemini::wire::encode_written_turn(&over, None),
-            Err(pai_gemini::Error::InvalidConfiguration)
-        ));
+        assert!(!pai_gemini::wire::note_fits(&over));
         let asks = [
             "Suggest three names for a desk lamp".to_owned(),
             "Đề xuất ba cái tên thân thiện cho một chiếc đèn bàn. ".repeat(10),
@@ -3561,7 +3558,7 @@ mod tests {
                             "{state}: {} bytes",
                             told.len()
                         );
-                        pai_gemini::wire::encode_written_turn(&told, None).unwrap();
+                        assert!(pai_gemini::wire::note_fits(&told));
                         assert!(told.contains("(it goes on)"), "{told}");
                         assert!(told.ends_with(".)"), "{told}");
                     }
@@ -3582,7 +3579,7 @@ mod tests {
             0,
         )
         .unwrap();
-        pai_gemini::wire::encode_written_turn(&told, None).unwrap();
+        assert!(pai_gemini::wire::note_fits(&told));
         assert!(told.contains("(it goes on)"), "{told}");
         assert!(told.contains("\"Ask Claude Code on my office computer to look at why the build is slow and tell me what it finds\""));
         // A note that fits is exactly as before.
@@ -3687,7 +3684,7 @@ mod tests {
                     age_ms,
                 )
                 .unwrap();
-                pai_gemini::wire::encode_written_turn(&told, None).unwrap();
+                assert!(pai_gemini::wire::note_fits(&told));
                 // The gist first, in one line, then where the rest is.
                 assert!(
                     told.contains("then its gist in one plain line from that beginning")

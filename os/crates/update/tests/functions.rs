@@ -759,7 +759,7 @@ fn the_generic_voice_declares_the_clock_and_receives_time_and_session_context() 
         let session = pai_voice::session_fact::arguments_from_environment();
         let (enabled, rest) = pai_voice::session_fact::take(&session);
         assert!(enabled && rest.is_empty());
-        assert!(pai_gemini::wire::encode_context(pai_voice::session_fact::FACT).is_ok());
+        assert!(pai_gemini::wire::note_fits(pai_voice::session_fact::FACT));
         return;
     }
     let mut command = Command::new(std::env::current_exe().unwrap());

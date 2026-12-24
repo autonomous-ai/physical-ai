@@ -1270,19 +1270,19 @@ by the voice:
   refuses anything that does not match. `pai-voice.service` passes
   `--failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US`.
   It is read once at start; `failure_notice_capability` reports `wifi_lost`.
-- **Rendered** by `tools/render-wifi-line.sh PROVIDER.json NEW_FOLDER [production|test] [lost|recovering]`
+- **Rendered** by `tools/render-wifi-line.sh SECOND.json NEW_FOLDER [production|test] [lost|recovering]`
   (`lost` by default; `recovering` is the recovery hotspot's line, below):
-  the voice's own route, model and voice (`gemini-3.8-live`, `Kore`), the line
-  as one written turn, as the say service's `text` is
-  (`crates/gemini/examples/render_line.rs`), kept as 24 kHz mono 16-bit with
-  the silence at either end cut. The example itself hashes it and writes the
-  manifest beside it (the kind, the words, the provider file's voice and
-  model, the approval, the SHA-256 and the frames); the script only calls it
-  and then checks the folder with `pai-audio notices`. It needs the voice's key in its credential file; it
+  the voice's own route, model and voice, the line as one request to that
+  voice (`crates/voice/examples/render_line_second.rs`), kept as 24 kHz mono
+  16-bit with the silence at either end cut. The example itself hashes it and
+  writes the manifest beside it (the kind, the words, the voice and model, the
+  approval, the SHA-256 and the frames); the script only calls it and then
+  checks the folder with `pai-audio notices`. Until 24 Dec 2026 it rendered in
+  Gemini Live's voice. It needs the voice's key in its credential file; it
   never prints it. `test` unless `production` is given, after a person has
   listened to it.
   **The product's copy** of `wifi_lost` and `wifi_recovering` is this tool's
-  `production` render in Kore, retimed to 1.25x after a person's listen
+  earlier `production` render in Live's Kore, retimed to 1.25x after a person's listen
   (#3743), and comes with the other three lines from the
   `notices-2026-11-03` release ([failure-notices.md](failure-notices.md),
   "The product's recordings", #1844).

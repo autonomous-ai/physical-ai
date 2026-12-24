@@ -411,7 +411,7 @@ fn absolute_paths(setup: &Setup) -> io::Result<(PathBuf, PathBuf, PathBuf, KeyHo
     ))
 }
 
-/// A model name as `lamp_gemini` takes one: letters, digits, `.`, `_` and `-`, at most 128 (so not `models/...`).
+/// A model name as `pai_gemini` takes one: letters, digits, `.`, `_` and `-`, at most 128 (so not `models/...`).
 fn model_name_ok(model: &str) -> bool {
     !model.is_empty()
         && model.len() <= 128

@@ -4,16 +4,16 @@
 # turn, kept as 24 kHz mono WAV, and the failure-notice manifest that names it with its SHA-256
 # (os/docs/failure-notices.md). The folder it writes goes into the notices release, which install places in /opt/pai/voice/notices (#1844).
 #
-#   tools/render-wifi-line.sh /absolute/private/provider.json NEW_FOLDER [production|test] [lost|recovering]
+#   tools/render-wifi-line.sh /absolute/private/second.json NEW_FOLDER [production|test] [lost|recovering]
 #
-# PROVIDER is the voice's provider file (deploy/product/settings/voice-provider.json's fields) with its
-# credential file, both mode 0600. Nothing here reads, prints or copies the credential: only the
-# pai-gemini example opens it, as the voice does. NEW_FOLDER must not exist. The approval is `test`
+# SECOND is the voice's second-route file (deploy/product/settings/second.json's fields) with its
+# credential files, all mode 0600. Nothing here reads, prints or copies the credential: only the
+# pai-voice example opens it, as the voice does. NEW_FOLDER must not exist. The approval is `test`
 # unless `production` is given: a person listens to the WAV and compares the transcript printed with
 # the words before a production manifest goes into the image.
 set -eu
 
-[ $# -ge 2 ] && [ $# -le 4 ] || { echo "usage: $0 PROVIDER.json NEW_FOLDER [production|test] [lost|recovering]" >&2; exit 2; }
+[ $# -ge 2 ] && [ $# -le 4 ] || { echo "usage: $0 SECOND.json NEW_FOLDER [production|test] [lost|recovering]" >&2; exit 2; }
 provider=$1
 folder=$2
 approval=${3:-test}
@@ -38,7 +38,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 # The example renders the WAV and writes the manifest beside it, with the provider file's voice and
 # model, the approval and the WAV's SHA-256; it makes the folder.
 case $folder in /*) ;; *) folder=$(pwd)/$folder ;; esac
-(cd "$here" && cargo run -q --locked -p pai-gemini --example render_line -- \
+(cd "$here" && cargo run -q --locked -p pai-voice --example render_line_second -- \
     "$provider" "$folder" "$KIND" "$LINE" "$approval")
 
 # The loader's own check, as the voice will read the folder.
