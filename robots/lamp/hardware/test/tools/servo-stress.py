@@ -461,6 +461,8 @@ def sample(sid, dt):
     if over[sid] >= LOAD_SECS:
         events["s over load"] += 1; over[sid] = 0.0
         note(f"servo {sid}: load {load} for {LOAD_SECS:g} s")
+        if sid in FULL and not fatal[0]:   # a wide swing may meet a hand, a cable or the desk's things
+            fatal[0] = f"servo {sid}: load {load} for {LOAD_SECS:g} s on a full-range swing at {pos}"
     p, pt = prev_pos.get(sid, (None, 0.0))
     if p is not None and now - pt < 0.5 and abs(pos - p) > 400:
         events["position jumps"] += 1
@@ -641,20 +643,25 @@ if RING_ON:
 def swing(at):
     """Base yaw +-YAW_SWING, then wrist roll +-ROLL_SWING, back to where they stood; with
     SERVO_STRESS_FULL those servos, and the head's nod, over their whole range."""
+    def to(sid, g):
+        goal(sid, g)
+        if not watch({sid: g}, MOVE_TIMEOUT) and sid in FULL and not fatal[0]:
+            fatal[0] = f"servo {sid}: stopped at {last_pos.get(sid)} on its way to {g} on a full-range swing"
+
     lo, hi = SPAN.get(1, (at[1] - YAW_SWING, at[1] + YAW_SWING))
     for y in (hi, lo, at[1]):
-        goal(1, y); watch({1: y}, MOVE_TIMEOUT)
+        to(1, y)
     # wrist roll turns too (kyle-aus, 3 Dec): folded and standing share its goal,
     # so without this swing servo 4 only ever held still
     lo, hi = SPAN.get(4, (at[4] - ROLL_SWING, at[4] + ROLL_SWING))
     for r in (hi, lo, at[4]):
-        goal(4, r); watch({4: r}, MOVE_TIMEOUT)
+        to(4, r)
     if 5 in SPAN:
         lo, hi = SPAN[5]
         if at[3] - FOLD[3] < 300:   # the lower stand: the head would meet the lower arm
             hi = min(hi, FOLD[5] - LOW_NOD)
         for p in (hi, lo, at[5]):
-            goal(5, p); watch({5: p}, MOVE_TIMEOUT)
+            to(5, p)
 
 
 t0 = time.time(); cycles = 0
