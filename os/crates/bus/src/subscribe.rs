@@ -1937,9 +1937,16 @@ mod tests {
             .subscribe_typed_passing_callers("body/early", "body", "pai_msgs/BodyRequest")
             .unwrap();
         let faces = Declaration::new("pai_msgs/Faces", 1, Kind::Event);
-        let mut eyes = bus.publisher_declared("body/early", &faces, "eyes").unwrap();
+        let mut eyes = bus
+            .publisher_declared("body/early", &faces, "eyes")
+            .unwrap();
         eyes.publish_json(1, &1u64).unwrap();
-        assert!(early.recv_from(Duration::from_millis(200)).unwrap().is_none());
+        assert!(
+            early
+                .recv_from(Duration::from_millis(200))
+                .unwrap()
+                .is_none()
+        );
         assert_eq!(early.wrong_type(), 1);
     }
 }
