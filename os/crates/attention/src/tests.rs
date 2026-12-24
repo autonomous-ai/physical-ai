@@ -1180,7 +1180,9 @@ fn after_a_long_conversation_the_thing_has_a_place_in_a_picture_of_now() {
     let mut attention = Attention::new();
     let there = || vec![looking(face("a", 0.3, 0.3))];
     look(&mut attention, T0, there());
-    let mut say = |attention: &mut Attention, at: u64| {
+    // They are the focus before the stream turns to the thing.
+    attention.aim(T0);
+    let say = |attention: &mut Attention, at: u64| {
         let since = at - T0;
         let said: ThoughtAttends = serde_json::from_value(json!({
             "step": "s-1", "to": "thing", "since_us": 1, "said_at_us": since,
