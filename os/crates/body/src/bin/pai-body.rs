@@ -1936,6 +1936,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let gesture_replace = std::cell::Cell::new(false);
     let gesture_lively = std::cell::Cell::new(false);
     let gesture_program = std::cell::Cell::new(false);
+    let gesture_whole = std::cell::Cell::new(false);
     // The gesture kept was sent by `pai-bridge` for an app.
     let gesture_app = std::cell::Cell::new(false);
     // Kept still for someone until then (`{"quiet":true}`, #7689): renewed
@@ -2097,6 +2098,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     heard,
                     asker,
                     program,
+                    whole,
                     selection,
                     app,
                 }) => {
@@ -2150,6 +2152,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                                 gesture_replace.set(replace);
                                 gesture_lively.set(lively);
                                 gesture_program.set(program);
+                                gesture_whole.set(whole);
                                 gesture_app.set(app);
                             }
                         }
@@ -2917,7 +2920,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .filter(|(name, _)| *name == other.name)
                     .and_then(|(_, s)| pai_body::moves::Source::new(s));
                 let expired = deadlines.expired(Some(source));
-                let wins = !expired && rank > pai_body::claims::socket_rank(priority);
+                let wins =
+                    !expired && rank > pai_body::claims::must_beat(priority, gesture_whole.get());
                 let (name, why, loser, by) = if wins {
                     (
                         other.name,
@@ -2947,6 +2951,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let lively = gesture_lively.take() && gesture.is_some() && claimed.is_none();
             // No program asks at the claims' door (`claims::CALLERS`).
             let program = gesture_program.take() && gesture.is_some() && claimed.is_none();
+            let whole = gesture_whole.take() && gesture.is_some() && claimed.is_none();
             let app = gesture_app.take() && gesture.is_some() && claimed.is_none();
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
@@ -3004,6 +3009,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 stopped,
                 held_still,
                 program,
+                whole,
             };
             // Read all the same, so that nothing kept from before the pause
             // is acted on after it.
