@@ -8,9 +8,9 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, Bodies, BodyGesture, BodyMotors, CallVerdict, CameraPermit, ConsentState,
-    ControlGesture, ControlsState, Faces, FacesAged, Hand, Health, HearingLine, HumanDoingNow,
-    HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot, MemoryForgotOne,
+    ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict, CameraPermit,
+    ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, Health, HearingLine,
+    HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot, MemoryForgotOne,
     MicrophonePrivacy, MindState, MoodState, NameHeard, RoomPresence, RoomState, SaidLine,
     ScheduleDue, SoundClasses, Speech, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState,
     VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
@@ -53,6 +53,8 @@ pub enum Input {
     Camera,
     /// `light/command`: the light a person set.
     OwnLight,
+    /// `body/now`, from the body alone.
+    BodyNow,
     VoiceState,
     Heard,
     Said,
@@ -124,7 +126,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 51] = [
+    pub const ALL: [Input; 52] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -138,6 +140,7 @@ impl Input {
         Input::StopHeard,
         Input::Camera,
         Input::OwnLight,
+        Input::BodyNow,
         Input::VoiceState,
         Input::Heard,
         Input::Said,
@@ -189,6 +192,7 @@ impl Input {
             Input::LightShow if cfg!(target_os = "linux") => Some(LIGHT_SHOWN_BY),
             // One that says stop stops every motor: `pai-gate` takes it from here.
             Input::Verdict if cfg!(target_os = "linux") => Some(CallVerdict::WRITERS),
+            Input::BodyNow if cfg!(target_os = "linux") => Some(BodyNow::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
@@ -237,6 +241,7 @@ impl Input {
             Input::StopHeard => (StopHeard::TOPIC, StopHeard::TYPE),
             Input::Camera => (CameraPermit::TOPIC, CameraPermit::TYPE),
             Input::OwnLight => (Light::TOPICS[0], Light::TYPE),
+            Input::BodyNow => (BodyNow::TOPIC, BodyNow::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
             Input::Room => (RoomState::TOPIC, RoomState::TYPE),
@@ -374,7 +379,7 @@ pub fn feed(
             .map(|v| world.playout(&v, at)),
         Input::Turn => message.parse::<VoiceTurn>().map(|v| world.turn(&v, at)),
         Input::Mute => message.parse::<VoiceMute>().map(|v| {
-            world.signals.mute(&v);
+            world.signals.mute(&v, at);
             world.mute(&v, at);
         }),
         Input::Tasks => message.parse::<TaskStatus>().map(|v| world.tasks(&v)),
@@ -419,6 +424,11 @@ pub fn feed(
         Input::Camera => message
             .parse::<CameraPermit>()
             .map(|v| world.signals.camera(&v, at)),
+        Input::BodyNow => message.parse::<BodyNow>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.body_now(&v, at);
+            }
+        }),
         Input::OwnLight => message.parse::<Light>().map(|v| {
             if v.check().is_ok() {
                 world.signals.own_light(&v);
