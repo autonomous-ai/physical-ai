@@ -3,3 +3,4 @@ memory/day_record.rs HOUR_MS	plumbing	an hour in milliseconds; not a limit
 memory/day_record.rs LOOKS	plumbing	how often old files are looked for while no row comes
 memory/day_record.rs MOST_BYTES	plumbing	the record's room on the disk; the oldest hour goes first
 memory/day_record.rs QUEUE	plumbing	the most rows waiting for the disk
+memory/stays.rs LOOK	plumbing	how often a waiting read looks whether the program is stopping

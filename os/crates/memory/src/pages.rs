@@ -56,7 +56,7 @@ pub const MOST_LEARNED_ENTRY_CHARS: usize = 200;
 /// The name memory says its counts under on the bus.
 const NAME: &str = "memory";
 /// When someone came to the lamp and was gone ([`Pages::stay`]), a page for each day, in a
-/// directory of their own: the night's tidy reads them after the day's notes, and the opening
+/// directory of their own: the night's tidy reads them before the day's notes, and the opening
 /// never does.
 const STAYS: &str = "stays";
 /// The moments kept for good (contract 0.103), in a directory of their own:
@@ -317,8 +317,9 @@ impl Pages {
 
     /// Someone came to the lamp at `at_unix_ms`, or was gone from then (`crate::stays`): one line
     /// on that day's page of them, `- HH:MM someone came` or `- HH:MM nobody there`. It never says
-    /// who. Nothing is kept before the clock is set, nor from before the last forget. True if a
-    /// line was added.
+    /// who. Nothing is kept before the clock is set, nor from before the last forget, a restart in
+    /// between or not. A line that is there already isn't written again: the same coming read
+    /// twice. True if a line was added.
     pub fn stay(&self, at_unix_ms: u64, came: bool) -> io::Result<bool> {
         if at_unix_ms < CLOCK_SET_UNIX_MS {
             return Ok(false);
@@ -328,19 +329,26 @@ impl Pages {
             .people
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if at_unix_ms <= self.forgot_ms.load(Ordering::Relaxed) {
+        // The mark is the time of the last forget, in nanoseconds ([`new_mark`]).
+        let forgot_ns = u64::from_str_radix(&self.forgot(), 16).unwrap_or(u64::MAX);
+        if at_unix_ms <= forgot_ns / 1_000_000 {
             return Ok(false);
         }
         self.prune(now_unix_ms())?;
         let minute = self.local.minute_of_day(at_unix_ms);
         let what = if came { "someone came" } else { "nobody there" };
+        let line = format!("- {:02}:{:02} {what}", minute / 60, minute % 60);
+        let file = self.stays_file(&self.day_name(at_unix_ms));
+        if read_page(&file)?.lines().any(|kept| kept == line) {
+            return Ok(false);
+        }
         let mut out = OpenOptions::new()
             .create(true)
             .append(true)
             .mode(0o600)
             .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-            .open(self.stays_file(&self.day_name(at_unix_ms)))?;
-        out.write_all(format!("- {:02}:{:02} {what}\n", minute / 60, minute % 60).as_bytes())?;
+            .open(&file)?;
+        out.write_all(format!("{line}\n").as_bytes())?;
         out.sync_data()?;
         Ok(true)
     }
@@ -540,7 +548,8 @@ impl Pages {
     /// The night's tidy's read ([`routines::Read`]): `who`'s page and the pages of the last
     /// `days` days up to the day of `now_unix_ms` that have one, oldest first, each its newest
     /// whole lines within the read's bounds. A day's comings and goings ([`Self::stay`]) stand
-    /// after its notes, under [`routines::STAYS_HEADING`], and make a page of a day without notes.
+    /// before its notes, under [`routines::STAYS_HEADING`], so that they go first where a day is cut;
+    /// they make a page of a day without notes.
     pub fn tidy_read(&self, who: &str, days: u8, now_unix_ms: u64) -> io::Result<routines::Pages> {
         if !memory_page::person_id(who) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
@@ -560,7 +569,7 @@ impl Pages {
             let mut text = read_page(&self.day_file(&day))?;
             let stays = read_page(&self.stays_file(&day))?;
             if !stays.is_empty() {
-                text.push_str(&format!("\n{}\n{stays}", routines::STAYS_HEADING));
+                text = format!("{}\n{stays}\n{text}", routines::STAYS_HEADING);
             }
             if !text.trim().is_empty() {
                 pages.push(routines::DayPage {

@@ -650,7 +650,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `thought/listening` | event | none | `pai-thought` alone (contract 0.53; checked by the kernel, `ThoughtListening::WRITERS`) | `pai-call`: a line nothing faster called is called on a yes. Every line the stream is given gets one answer, yes or no. No words |
 | `mind/state` | latest | 1 s / 3 s | the program that thinks alone, `pai-thought` today (contract 0.152; checked by the kernel, `MindState::WRITERS`) | `pai-world`, which passes it on whole as `world/state`'s `signals.mind`: `pai-act` and `pai-attention` read it there. No words |
 | `world/state` (grown) | latest | at once on a change, and 1 s | `pai-world` (merged on the branch) | every program. Its `signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out before a skill sees it (contract 0.149) |
-| `world/events` | event | none | `pai-world` (merged on the branch) | `pai-thought`, `pai-memory` (`arrived` and `left`, for the night's tidy) |
+| `world/events` | event | none | `pai-world` (merged on the branch) | `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
 | `world/doing` | latest | 1 s, good for 3 s; cleared at once on a lapse | `pai-world` (merged on the branch) | `pai-mind` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `voice/level` | latest | 20 ms while a face shows, good for 250 ms | `pai-voice` (not yet: with `pai-light`, contract 0.23) | `pai-light` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |

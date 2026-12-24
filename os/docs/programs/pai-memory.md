@@ -26,7 +26,6 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 |---|---|---|
 | `hearing/line` | event | `pai-voice` |
 | `mind/thread` (not yet) | kept | not yet: `pai-mind` |
-| `world/events` | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes

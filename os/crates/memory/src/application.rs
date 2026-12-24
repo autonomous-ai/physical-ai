@@ -319,7 +319,7 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
         }
         // Who came and went, for the night's tidy to find routines in.
         if server.keeping_stays(root, clock, log).is_err() {
-            log("comings and goings are not kept: world/events could not be read");
+            log("comings and goings are not kept: world/state could not be read");
         }
         // Not said, a reader keeps what it has.
         if server.telling_pages(root, log).is_err() {

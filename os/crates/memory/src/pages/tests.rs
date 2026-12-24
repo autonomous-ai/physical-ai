@@ -693,7 +693,7 @@ fn the_tidy_reads_the_persons_page_and_their_last_days() {
     assert!(pages.tidy_read("../x", 14, now).is_err());
 }
 
-/// The tidy reads when someone came and left after the day's notes, in the lamp's local time, also
+/// The tidy reads when someone came and left before the day's notes, in the lamp's local time, also
 /// on a day without notes. The opening's pages never show it, a forget takes it and what is from
 /// before it, and it goes with the old days.
 #[test]
@@ -701,12 +701,13 @@ fn the_tidy_reads_when_someone_came_and_left() {
     let scratch = Scratch::new("stays");
     let pages = scratch.pages();
     let (minute, day) = (60_000, 86_400_000);
-    // 10:00 local, two days ago and one.
+    // 10:00 local, days from now: nothing from before the pages were made is kept.
     let now = now_unix_ms();
-    let today = now - (now + 7 * 60 * minute) % day + 10 * 60 * minute;
+    let today = now - (now + 7 * 60 * minute) % day + 10 * 60 * minute + 4 * day;
     let first = today - 2 * day;
     assert!(pages.note(first, "coffee").unwrap());
     assert!(pages.stay(first, true).unwrap());
+    assert!(!pages.stay(first, true).unwrap(), "read twice, kept once");
     assert!(pages.stay(first + 90 * minute, false).unwrap());
     assert!(pages.stay(first + day, true).unwrap());
     let texts = |pages: &Pages| -> Vec<String> {
@@ -715,15 +716,10 @@ fn the_tidy_reads_when_someone_came_and_left() {
     };
     let read = texts(&pages);
     assert_eq!(read.len(), 2, "{read:?}");
-    let stays = |lines: &str| format!("\n{}\n{lines}", routines::STAYS_HEADING);
-    assert!(
-        read[0].ends_with(&format!(
-            "- 10:00 coffee\n{}",
-            stays("- 10:00 someone came\n- 11:30 nobody there\n")
-        )),
-        "{}",
-        read[0]
-    );
+    let stays = |lines: &str| format!("{}\n{lines}\n", routines::STAYS_HEADING);
+    let came_and_left = stays("- 10:00 someone came\n- 11:30 nobody there\n");
+    let notes = format!("# {}\n\n- 10:00 coffee\n", pages.day_name(first));
+    assert_eq!(read[0], format!("{came_and_left}{notes}"));
     assert_eq!(read[1], stays("- 10:00 someone came\n"));
     let opening = pages.answer(&Page::Yesterday, first + day).unwrap();
     assert!(opening.text.contains("coffee") && !opening.text.contains("someone"));
@@ -741,7 +737,10 @@ fn the_tidy_reads_when_someone_came_and_left() {
         pages.stay(now_unix_ms() + minute, true).unwrap();
         forget(&pages, "owner").unwrap();
         assert_eq!(fs::read_dir(pages.root.join(STAYS)).unwrap().count(), 0);
-        assert!(!pages.stay(first, false).unwrap(), "from before the forget");
+        assert!(
+            !scratch.pages().stay(now, false).unwrap(),
+            "from before the forget, also after a restart"
+        );
     }
 }
 

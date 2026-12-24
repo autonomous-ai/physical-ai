@@ -14,7 +14,7 @@ use std::fmt;
 
 /// The section's heading on a person's page.
 pub const HEADING: &str = "## Routines";
-/// Heads a day's comings and goings in a [`Read`]'s answer, after that day's notes: a line
+/// Heads a day's comings and goings in a [`Read`]'s answer, before that day's notes: a line
 /// `- HH:MM someone came` or `- HH:MM nobody there` for each, as the world said it. Never who.
 pub const STAYS_HEADING: &str = "The lamp's place that day:";
 /// The most routines a person's page keeps.

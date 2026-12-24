@@ -162,9 +162,9 @@ They start with `--bus-root`.
   them. At 512 MiB one more is refused, and none kept is dropped. The page
   `moments` tells them a line each, never a picture.
 - **When someone came and left,** in `stays/YYYY-MM-DD.md` (`crate::stays`): a line
-  `- HH:MM someone came` or `- HH:MM nobody there` for each `arrived` and `left` on
-  `world/events`, a leaving as of the last sign of anyone. Never who. Only the night's tidy
-  reads them, after that day's notes; the opening never shows them. Kept as long as the
+  `- HH:MM someone came` or `- HH:MM nobody there` for each `arrived` and `left` in
+  `world/state`'s `happened`, a leaving as of the last sign of anyone. Never who. Only the night's
+  tidy reads them, before that day's notes, so that they go first where a day is cut; the opening never shows them. Kept as long as the
   days' pages, and removed by a forget of a person or of everything, since they can't be
   told apart by person. Nothing from before the last forget is kept.
 - **A person's routines** through the private ask `memory/routines` (contract
