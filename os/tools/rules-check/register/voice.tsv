@@ -1,1 +1,2 @@
+voice/hearing.rs FINALS_MOST	plumbing	how many requests' final lines are kept, to look one up by its request
 voice/settled.rs LOOK_EVERY	plumbing	the reader thread's longest wait for one message
