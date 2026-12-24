@@ -5381,6 +5381,15 @@ fn a_look_at_a_face_goes_there_once_and_stays_however_often_it_is_asked() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(30));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
+    // The pose it stands in: where a face is comes from the whole arm's.
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
     let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
     // The base's yaw at each step, and the person's place, 137 counts round.
     let yaws: Rc<std::cell::RefCell<Vec<(Duration, u16)>>> = Rc::default();
