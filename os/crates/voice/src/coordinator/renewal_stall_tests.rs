@@ -38,7 +38,8 @@ fn close(directory: &SessionDirectory, second: WorkerChannels) {
     let started = Instant::now();
     // Refused is the one answer that says so: one still open but connected to
     // the voice is told apart by another error.
-    while asks.connect(&still).map_err(|error| error.kind()) != Err(io::ErrorKind::ConnectionRefused)
+    while asks.connect(&still).map_err(|error| error.kind())
+        != Err(io::ErrorKind::ConnectionRefused)
     {
         assert!(
             started.elapsed() < Duration::from_secs(5),
