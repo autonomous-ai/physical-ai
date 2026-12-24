@@ -1228,6 +1228,29 @@ pub fn aim_from_home(aim: [f32; 2], home: [u16; 3], home_now: [f32; 3]) -> [f32;
 }
 
 impl Asked {
+    /// The same step while `pai-control`'s lease holds the body: the
+    /// holder's look, pose and limp base, no shift at rest or breath, and
+    /// nothing from Expression, its startle at a bang included.
+    pub fn under_hold(
+        self,
+        aim: Option<[f32; 2]>,
+        aim_from_home: bool,
+        pose: Option<[f32; 3]>,
+        limp: bool,
+    ) -> Asked {
+        Asked {
+            still: true,
+            expression: None,
+            breath: None,
+            held: true,
+            aim,
+            pose,
+            limp,
+            aim_from_home,
+            ..self
+        }
+    }
+
     /// What a paused lamp is asked: nothing, and it sees nobody. With no
     /// look at all, a face counted before the pause kept it standing for
     /// good (lamp-52e6, 2026-10-15, still up six minutes into a pause). A

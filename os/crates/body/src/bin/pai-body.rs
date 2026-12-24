@@ -3099,17 +3099,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                         }
                     }
                     if holds {
-                        pai_body::body::Asked {
-                            still: true,
-                            expression: None,
-                            breath: None,
-                            held: true,
-                            aim: door.aim(now),
-                            pose: door.pose(now),
-                            limp: door.limp(now),
-                            aim_from_home: door.looking.from_home(),
-                            ..asked
-                        }
+                        asked.under_hold(
+                            door.aim(now),
+                            door.looking.from_home(),
+                            door.pose(now),
+                            door.limp(now),
+                        )
                     } else {
                         asked
                     }
