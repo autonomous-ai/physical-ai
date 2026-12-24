@@ -2416,7 +2416,12 @@ order is kept. A written turn is the same from the chat on.
 - **A cut-in, a line that may follow on, and a bare call are told as on
   the Live route** (#1712, item 4 of the first builder's 20:15), each as a
   system message just before the person's words, after the stop's:
-  - **A cut-in** (`PAI_CUT_IN_TOLD=on`, the worker's `--cut-in-told`): a
+  - **A cut-in (removed in Brain v3):** no line is told it cut in now, and
+    no cut answer is marked in the history. `PAI_CUT_IN_TOLD` was read
+    through the simple call, which held it off; the switch, the worker's
+    `--cut-in-told`, `Marks::cut_in` and the notes' place last in the list
+    are gone, and `cut_in_told` keeps only the words for
+    `pai-voice probe-cut-in`. As it was: a
     line begun over the lamp's audible answer (`over_the_lamps_voice`),
     and not the first after a stop, which is told the stop instead, is
     told `cut_in_told::NOTE`, last among the notes, right before the
@@ -4007,8 +4012,8 @@ after a take-over, but now for every turn:
   part again?", said over the lamp's story, got `not_for_me` and silence.
   Two other people's talk over the lamp is left to `DECLINE_NOTE`'s
   "plainly people talking to each other". The busy-room holds are unchanged.
-  With `PAI_CUT_IN_TOLD=on` such a line is told `cut_in_told::NOTE` with
-  no note saying the opposite beside it. The journal adds `, only as the
+  With `PAI_CUT_IN_TOLD=on` (removed in Brain v3) such a line was told
+  `cut_in_told::NOTE` with no note saying the opposite beside it. The journal adds `, only as the
   conversation going on: the model is told so` to `its answer is played`,
   or `, only as the conversation going on, begun over the lamp's answer:
   the model is not told it may be people's talk`. Gemini Live hears who is talking to whom; this

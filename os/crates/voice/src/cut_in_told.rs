@@ -1,5 +1,9 @@
-//! A spoken cut-in, told to the model (#828, the first builder at 03:15 on
-//! 19 October), off unless `PAI_CUT_IN_TOLD=on`.
+//! A spoken cut-in, once told to the model (#828, the first builder at
+//! 03:15 on 19 October) with `PAI_CUT_IN_TOLD=on`. Neither route tells it
+//! now: the switch was read through the simple call (`PAI_SIMPLE_CALL=on`,
+//! the product's), which held it off, and Brain v3 removed it. The notes'
+//! words stay for the hand-run `pai-voice probe-cut-in`
+//! (`second_provider::probe::cut_in`), which asks a model with them.
 //!
 //! A touch or the stop button that stops the lamp tells the model that
 //! what it was saying is over (always,
@@ -40,14 +44,9 @@
 //!
 //! The second route keeps only the played words of a cut answer,
 //! with `said_as_heard::CUT` after a piece cut while it played
-//! (`crate::said_as_heard`, always on); with this switch such an answer is followed
-//! in the history by [`CUT_HERE`] ([`cut_here`]), so the line that asks it to go on, told no
-//! cut-in note of its own, knows where it stopped. The Live route's history is Gemini's own, which keeps this note.
-
-/// Where the coordinator reads the switch.
-pub const ENVIRONMENT: &str = "PAI_CUT_IN_TOLD";
-/// The provider worker's flag for it.
-pub const FLAG: &str = "--cut-in-told";
+//! (`crate::said_as_heard`, always on); with the switch such an answer was followed
+//! in the history by [`CUT_HERE`], so the line that asks it to go on, told no
+//! cut-in note of its own, knew where it stopped. The Live route's history is Gemini's own, which keeps this note.
 
 /// What the model is told beside a request that cut in over its answer.
 pub const NOTE: &str = "(They cut in: they spoke while you were speaking, and you stopped there. This time your first words are a short, natural sign that you heard them, such as \"Oh, sure —\", and then the answer to what they said: for this reply the rule against acknowledgments does not hold. For example, cut in with \"What's two plus two?\", say \"Oh, sure — it's four.\" If all they said is to stop or wait, such as \"stop\", \"pause\", \"wait\" or \"hold on\", with nothing else asked, say only a short \"Okay, I'll stop.\" in the language of the conversation, and nothing more. Never apologise at length. Go back to what you were saying only if they ask you to; then first say in a few words where you were, and go on from where you stopped, not from the start.)";
@@ -79,65 +78,13 @@ pub fn note(heard: &str) -> &'static str {
 }
 
 /// Told in the history right after an answer of the lamp's that was cut
-/// while it played and is kept as heard (`crate::said_as_heard`), with this
+/// while it played and is kept as heard (`crate::said_as_heard`), with the
 /// switch.
 pub const CUT_HERE: &str = "(Your answer just above was cut off where it ends: they never heard the rest. If they ask you to go on with it, first say in a few words where you were, such as \"Where was I… the keeper had just…\", then go on from there, not from the start.)";
-
-/// Whether the second route's worker marks cut answers in the history
-/// ([`cut_here`]): set once from `--cut-in-told` as the worker starts.
-static MARKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// The second route's worker with `--cut-in-told` marks cut answers.
-pub fn marking_cut_answers(on: bool) {
-    MARKING.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// [`CUT_HERE`] after an exchange's answer that was `cut` while it played
-/// and is kept as heard (`crate::thread::Recent::cut`), when the worker
-/// marks cut answers; `None` otherwise.
-pub fn cut_here(cut: bool) -> Option<&'static str> {
-    cut_here_when(MARKING.load(std::sync::atomic::Ordering::Relaxed), cut)
-}
-
-fn cut_here_when(on: bool, cut: bool) -> Option<&'static str> {
-    (on && cut).then_some(CUT_HERE)
-}
-
-/// The worker's flags for the switch, from the coordinator's environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref())
-}
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
-/// Take a leading [`FLAG`] off a worker's flags.
-pub fn take(flags: &[String]) -> (bool, &[String]) {
-    match flags {
-        [flag, rest @ ..] if flag == FLAG => (true, rest),
-        _ => (false, flags),
-    }
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_switch_is_on_only_for_on_and_its_flag_is_taken_first() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        for off in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert!(arguments(off).is_empty(), "{off:?}");
-        }
-        let flags = [FLAG.to_owned(), "x".to_owned()];
-        assert_eq!(take(&flags), (true, &flags[1..]));
-        assert_eq!(take(&flags[1..]), (false, &flags[1..]));
-    }
 
     #[test]
     fn the_note_asks_a_short_stop_a_few_words_first_and_a_clear_resume() {
@@ -216,10 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_cut_answer_is_marked_and_only_with_the_switch() {
-        assert_eq!(cut_here_when(true, true), Some(CUT_HERE));
-        assert_eq!(cut_here_when(false, true), None);
-        assert_eq!(cut_here_when(true, false), None);
+    fn the_cut_mark_says_where_to_go_on_from() {
         assert!(CUT_HERE.contains("where you were") && CUT_HERE.contains("not from the start"));
     }
 }

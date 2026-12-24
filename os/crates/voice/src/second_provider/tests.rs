@@ -14707,7 +14707,7 @@ const LATE_MAKE: &str = "Make a skill that tells me a joke every morning.";
 /// is kept in the thread as the worker keeps it, and the make's chat is
 /// given the history as the worker gives it (`worker::system_message`).
 /// The product unit's switches otherwise: `PAI_HISTORY_KEEPS_CALLS`,
-/// `PAI_SAID_AS_HEARD`, `PAI_CUT_IN_TOLD`, `PAI_JOIN_CUT_WORDS` (judged
+/// `PAI_SAID_AS_HEARD`, `PAI_JOIN_CUT_WORDS` (judged
 /// not joined: path A, the ask joined into the make line, is not this rig's)
 /// and `PAI_CUT_ASK_ANSWERED`, all on. Gives the make's chat, as asked,
 /// and what the make's turn said.
@@ -14756,7 +14756,6 @@ async fn holding_line_rig(answered: bool) -> (Vec<Message>, Vec<String>) {
     .announcing(false)
     .keeping_calls()
     .holding_hand_on(true)
-    .telling_cut_ins(true)
     // Not joined (path A is not what this rig is about): with `Same`, the
     // rig (no playback reported) joins the ask into the make line too.
     .joining_cut_words(Arc::new(|_, _| {
@@ -17240,154 +17239,6 @@ async fn a_spelled_name_at_setup_is_told_its_read_back_as_the_name() {
     }
 }
 
-#[tokio::test]
-async fn a_cut_in_keeps_its_note_beside_the_conversation_note() {
-    let cut_in = Message::system(crate::cut_in_told::NOTE);
-    let alone = Message::system(worker::CONVERSATION_ALONE);
-    let words = "Did you send the slides to Sam yet?";
-    let told = asked_with(
-        words,
-        move |engine| {
-            engine
-                .telling_cut_ins(true)
-                .noting_the_conversation_alone(Arc::new(|_| Some(worker::CONVERSATION_ALONE)))
-        },
-        start_marked(1, true, false, false),
-        false,
-        false,
-    )
-    .await;
-    assert!(told[0].contains(&cut_in));
-    assert!(told[0].contains(&alone));
-    assert_eq!(told[0].last(), Some(&Message::user(words)));
-}
-
-/// #7285: the core gate's w2, "Hold on, hey Lamp, make the light a little
-/// warmer" said over a story, was told the cut-in note's stop sentence right
-/// before its words and answered "Okay, I'll stop." with no call. Its
-/// request now tells the note without that sentence, still last before the
-/// words; a line that only says "Hold on." keeps it.
-#[tokio::test]
-async fn a_mid_story_hold_on_with_an_ask_is_not_told_to_only_stop() {
-    let w2 = "Hold on, hey Lamp, make the light a little warmer.";
-    let told = asked_with(
-        w2,
-        |engine| engine.telling_cut_ins(true),
-        start_marked(1, true, false, false),
-        false,
-        false,
-    )
-    .await;
-    let asked = &told[0];
-    assert_eq!(
-        asked[asked.len() - 2],
-        Message::system(crate::cut_in_told::ASKED_MORE),
-        "{asked:?}"
-    );
-    assert_eq!(asked.last(), Some(&Message::user(w2)));
-    assert!(
-        !asked.iter().any(|message| message
-            .words()
-            .is_some_and(|words| words.contains("I'll stop"))),
-        "{asked:?}"
-    );
-    let stop = asked_with(
-        "Hold on.",
-        |engine| engine.telling_cut_ins(true),
-        start_marked(1, true, false, false),
-        false,
-        false,
-    )
-    .await;
-    assert_eq!(
-        stop[0][stop[0].len() - 2],
-        Message::system(crate::cut_in_told::NOTE),
-        "{:?}",
-        stop[0]
-    );
-}
-
-/// #7285 w2: the same cut-in ask over a story went with no call about 35
-/// times in 146 core gate tries, the same ask with no cut-in about 3 in 131.
-/// Its request reads like a plain ask: the last note before the words is
-/// [`crate::cut_in_told::ASKED_MORE`], with no "first words" opener or
-/// spoken example, and the request forces no tool (no `tool_choice`).
-#[tokio::test]
-async fn a_cut_in_ask_over_a_story_reads_like_a_plain_ask() {
-    let w2 = "Hold on, hey Lamp, make the light a little warmer.";
-    let told = asked_with(
-        w2,
-        |engine| engine.telling_cut_ins(true),
-        start_marked(1, true, false, false),
-        false,
-        false,
-    )
-    .await;
-    let asked = &told[0];
-    assert_eq!(asked.last(), Some(&Message::user(w2)));
-    assert_eq!(
-        asked[asked.len() - 2],
-        Message::system(crate::cut_in_told::ASKED_MORE),
-        "{asked:?}"
-    );
-    assert!(
-        !asked.iter().any(|message| message
-            .words()
-            .is_some_and(|words| words.contains("your first words") || words.contains("Oh, sure"))),
-        "{asked:?}"
-    );
-    let chat = net::Chat::deepseek("deepseek-chat", "k", Arc::new(Vec::new), false).unwrap();
-    assert_eq!(chat.wire(asked).2.get("tool_choice"), None);
-}
-
-/// #1712, item 4 of the first builder's 20:15 (`PAI_CUT_IN_TOLD`): a line
-/// begun over the lamp's audible answer is told it cut in, beside its
-/// words, as the Live route tells it; not without the switch, and the
-/// first after a stop is told the stop instead.
-#[tokio::test]
-async fn a_line_begun_over_the_lamps_answer_is_told_it_cut_in() {
-    let cut_in = Message::system(crate::cut_in_told::NOTE);
-    let stopped = Message::system(crate::provider_worker::STOPPED_NOTE);
-    let told = asked_with(
-        "Okay, that is enough",
-        |engine| engine.telling_cut_ins(true),
-        start_marked(1, true, false, false),
-        false,
-        false,
-    )
-    .await;
-    assert_eq!(told[0][told[0].len() - 2], cut_in, "{:?}", told[0]);
-    assert_eq!(told[0].last(), Some(&Message::user("Okay, that is enough")));
-    let off = asked_with(
-        "Okay, that is enough",
-        |engine| engine,
-        start_marked(1, true, false, false),
-        false,
-        false,
-    )
-    .await;
-    assert!(!off[0].contains(&cut_in), "{:?}", off[0]);
-    let quiet = asked_with(
-        "Okay, that is enough",
-        |engine| engine.telling_cut_ins(true),
-        start_marked(1, false, false, false),
-        false,
-        false,
-    )
-    .await;
-    assert!(!quiet[0].contains(&cut_in), "{:?}", quiet[0]);
-    let after_stop = asked_with(
-        "Okay, that is enough",
-        |engine| engine.telling_cut_ins(true),
-        start_marked(1, true, true, false),
-        false,
-        false,
-    )
-    .await;
-    assert!(!after_stop[0].contains(&cut_in), "{:?}", after_stop[0]);
-    assert!(after_stop[0].contains(&stopped), "{:?}", after_stop[0]);
-}
-
 /// Holds the voice's process-wide thread for a test whose stop may close its
 /// conversation (`Thread::close_conversation_with`), and leaves it new when
 /// the test ends, so no other test reads it closed.
@@ -17422,7 +17273,7 @@ async fn a_stop_said_over_the_lamps_answer_is_answered_without_the_model() {
     ] {
         let asked = asked_with(
             stop,
-            |engine| engine.telling_cut_ins(true).ending_spoken_stops(true),
+            |engine| engine.ending_spoken_stops(true),
             start_marked(1, true, false, false),
             false,
             false,
@@ -17432,7 +17283,7 @@ async fn a_stop_said_over_the_lamps_answer_is_answered_without_the_model() {
     }
     let off = asked_with(
         "Stop them.",
-        |engine| engine.telling_cut_ins(true),
+        |engine| engine,
         start_marked(1, true, false, false),
         false,
         false,
@@ -17470,7 +17321,7 @@ async fn a_stop_said_over_the_lamps_answer_closes_the_conversation() {
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     let asked = asked_with(
         "Stop them.",
-        |engine| engine.telling_cut_ins(true).ending_spoken_stops(true),
+        |engine| engine.ending_spoken_stops(true),
         start_marked(1, true, false, false),
         false,
         false,
@@ -17481,7 +17332,7 @@ async fn a_stop_said_over_the_lamps_answer_closes_the_conversation() {
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     let off = asked_with(
         "Stop them.",
-        |engine| engine.telling_cut_ins(true),
+        |engine| engine,
         start_marked(1, true, false, false),
         false,
         false,
@@ -17508,7 +17359,6 @@ async fn a_stop_that_ends_a_run_is_answered_in_the_owners_language() {
     let (built, _, _) = scripted(script.clone());
     let mut engine = built
         .in_language(Some(Language::Japanese))
-        .telling_cut_ins(true)
         .ending_spoken_stops(true);
     crate::made_run::ran_here("photo-booth", std::time::Instant::now());
     engine.submit(start(1));
@@ -20311,53 +20161,6 @@ async fn a_called_line_with_more_words_than_the_name_is_not_told_it_was_only_the
     }
 }
 
-/// #1712, item 4, with `PAI_SECOND_PREPARED`: a chat begun on a cut-in's
-/// early words is asked with its note, so it is kept, not dropped as "a
-/// note goes beside the words"; a note known only at the End (`Called`)
-/// still drops it.
-#[tokio::test(start_paused = true)]
-async fn a_chat_begun_on_a_cut_ins_early_words_carries_its_note() {
-    for (called, asked) in [(false, 1), (true, 2)] {
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok("Okay, that is enough".to_owned())].into()),
-            early: Mutex::new([vec![net::Early::Words("okay that is enough".to_owned())]].into()),
-            finish_after: Some(Duration::from_millis(400)),
-            first_event_after: Some(Duration::from_millis(600)),
-            chats: Mutex::new(
-                [
-                    vec![text("Of course."), Ok(ChatEvent::Done)],
-                    vec![text("Of course."), Ok(ChatEvent::Done)],
-                ]
-                .into(),
-            ),
-            ..Script::default()
-        });
-        let (engine, _, _) = scripted(script.clone());
-        let mut engine = engine.preparing(true).telling_cut_ins(true);
-        engine.submit(start_marked(1, true, false, false));
-        engine.submit(audio(1, 1));
-        if called {
-            engine.submit(ProviderInput::Called {
-                request: 1,
-                privacy_generation: 1,
-            });
-        }
-        engine.submit(end(1));
-        loop {
-            let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
-                .await
-                .expect("the turn ends");
-            if matches!(event, ProviderOutput::TurnComplete { .. }) {
-                break;
-            }
-        }
-        let chats = script.asked.lock().unwrap();
-        assert_eq!(chats.len(), asked, "called {called}: {chats:?}");
-        let cut_in = Message::system(crate::cut_in_told::NOTE);
-        assert!(chats.iter().all(|chat| chat.contains(&cut_in)), "{chats:?}");
-    }
-}
-
 /// #1895 on the second route (the first builder, 19:49): B's first line,
 /// said just after A's while the eyes' count would still say A, reaches
 /// the memory as B's. Its memory call runs with B's admitted scope and its
@@ -21107,8 +20910,7 @@ async fn the_latest_answers_words_are_kept_for_the_count() {
 /// `PAI_SAID_AS_HEARD` (the first builder, 09:38 on #1722): a story cut in
 /// its second sentence is in the next request's history as what was played
 /// of it, its first sentence and the second's first words with the dash, and
-/// never its third; and the cut-in note still tells the model it was cut
-/// there. The thread is kept from the engine's output as the worker keeps it.
+/// never its third. The thread is kept from the engine's output as the worker keeps it.
 #[tokio::test]
 async fn a_line_that_cuts_the_story_is_asked_with_the_story_as_heard() {
     let script = Arc::new(Script {
@@ -21157,7 +20959,6 @@ async fn a_line_that_cuts_the_story_is_asked_with_the_story_as_heard() {
         tools,
         Arc::new(Instant::now),
     )
-    .telling_cut_ins(true)
     .announcing(false);
     // A turn to its end, its words kept in the thread as the worker keeps
     // them: each piece of the lamp's, and the person's words.
@@ -21220,12 +21021,6 @@ async fn a_line_that_cuts_the_story_is_asked_with_the_story_as_heard() {
         "{story:?}"
     );
     assert!(!story.contains("ship"), "{story:?}");
-    // "Wait, who was he?" asks more than a wait: no stop sentence (#7285).
-    assert!(
-        asked[1].contains(&Message::system(crate::cut_in_told::ASKED_MORE)),
-        "{:?}",
-        asked[1]
-    );
 }
 
 /// The reviewer's P3 on #2145: a call written as words mid-answer is left
@@ -22237,8 +22032,7 @@ async fn requested_audio_runner_preserves_news_until_engine_takes_out_its_key() 
 }
 
 /// A prepared chat may already contain the call, but final input admission
-/// still owns dispatch. Resumed, changed and attention-held lines discard it;
-/// a cut-in note known at Start is reusable, but a later Called note is not.
+/// still owns dispatch. Resumed, changed and attention-held lines discard it.
 #[tokio::test(start_paused = true)]
 async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching_words() {
     for mode in [
@@ -22247,15 +22041,12 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
         "resumed",
         "attention-held",
         "call-held",
-        "cut-in",
-        "cut-in-called",
         "scoped-face-changed",
         "scoped-context-changed",
         "scoped-revoked",
     ] {
-        let cut_in = matches!(mode, "cut-in" | "cut-in-called");
-        let accepted = matches!(mode, "kept" | "cut-in" | "scoped-face-changed");
-        let scoped_context = cut_in || mode.starts_with("scoped-");
+        let accepted = matches!(mode, "kept" | "scoped-face-changed");
+        let scoped_context = mode.starts_with("scoped-");
         let context_generation = Arc::new(AtomicUsize::new(0));
         let directory = crate::process::SessionDirectory::create().unwrap();
         let face = directory.path.join("face");
@@ -22268,14 +22059,6 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
             ));
         };
         let words = "Please play a quiet recording.";
-        // A Called mark on a whole line is no call ([`super::whole_already`]);
-        // on one heard without its sentence's end it still is, and its note,
-        // known only at the End, drops the prepared chat.
-        let heard_words = if mode == "cut-in-called" {
-            "Please play a quiet recording"
-        } else {
-            words
-        };
         let began = Arc::new(tokio::sync::Notify::new());
         let mut early = vec![net::Early::Words(words.into())];
         if mode == "resumed" {
@@ -22286,7 +22069,7 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
                 [Ok(if mode == "changed" {
                     "Never mind."
                 } else {
-                    heard_words
+                    words
                 }
                 .into())]
                 .into(),
@@ -22351,7 +22134,6 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
             .requesting_audio(boot, audio_runner)
             .announcing(false)
             .preparing(true)
-            .telling_cut_ins(true)
             .heeding(Arc::new(move |_, _, _, _, _| {
                 (mode == "attention-held").then_some("not said to the lamp")
             }))
@@ -22360,7 +22142,7 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
             engine.memory_camera(true, 1);
             observe("prepared-face");
         }
-        engine.submit(start_marked(7, cut_in, false, false));
+        engine.submit(start_marked(7, false, false, false));
         engine.submit(audio(7, 1));
         tokio::time::timeout(Duration::from_secs(1), began.notified())
             .await
@@ -22375,24 +22157,12 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
             0,
             "nothing dispatches before End and final words"
         );
-        assert_eq!(
-            script.asked.lock().unwrap()[0]
-                .contains(&Message::system(crate::cut_in_told::ASKED_MORE)),
-            cut_in,
-            "the early chat already has its cut-in note: {mode}"
-        );
         if mode == "scoped-face-changed" {
             observe("later-face");
         } else if mode == "scoped-context-changed" {
             context_generation.store(1, Ordering::Relaxed);
         } else if mode == "scoped-revoked" {
             engine.memory_camera(false, 2);
-        }
-        if mode == "cut-in-called" {
-            engine.submit(ProviderInput::Called {
-                request: 7,
-                privacy_generation: 1,
-            });
         }
         while let Some(output) = engine.try_output() {
             assert!(!matches!(
@@ -22458,34 +22228,6 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
                     .iter()
                     .any(|event| matches!(event, ProviderOutput::Audio { .. }))
             );
-        }
-        if cut_in {
-            assert!(
-                asked
-                    .iter()
-                    .all(|chat| chat.contains(&Message::system(crate::cut_in_told::ASKED_MORE)))
-            );
-            assert!(!asked[0].contains(&Message::system(crate::provider_worker::CALLED_NOTE)));
-            assert_eq!(
-                asked[1].contains(&Message::system(crate::provider_worker::CALLED_NOTE)),
-                mode == "cut-in-called"
-            );
-            if mode == "cut-in-called" {
-                assert_eq!(asked[1].last(), Some(&Message::user(heard_words)));
-                assert!(
-                    asked[1]
-                        .iter()
-                        .all(|message| message.tool_call_id.is_none())
-                );
-            } else {
-                assert_eq!(
-                    asked[1].last(),
-                    Some(&Message::tool(
-                        "prepared-music",
-                        json!({"next":"Confirm."}).to_string()
-                    ))
-                );
-            }
         }
     }
 }

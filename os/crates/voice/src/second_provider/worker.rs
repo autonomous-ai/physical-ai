@@ -3904,7 +3904,6 @@ pub fn serve(
     let routes_task = net.routes_task();
     // Forgets reach the account's history (`PAI_HISTORY_FORGET`, #7771).
     let history_forget_task = net.history_forget_task();
-    crate::cut_in_told::marking_cut_answers(files.cut_in_told);
     let mut engine = Engine::new(
         Arc::new(net),
         {
@@ -3916,7 +3915,6 @@ pub fn serve(
     .with_after_forget_instruction(forget_character)
     .with_memory_scope(boots.own, face_cache.clone(), scoped_runner, scoped_system)
     .checking_sounds(checked)
-    .telling_cut_ins(files.cut_in_told)
     .ending_spoken_stops(files.spoken_stop_ends)
     .offering_task_stops(task_stops)
     .holding_hand_on(files.said_as_heard)
@@ -13534,8 +13532,7 @@ fn messages(exchange: crate::thread::Recent) -> Vec<Message> {
 /// [`messages`], with the functions its turn ran told before the lamp's
 /// words ([`messages_marked`]).
 pub(super) fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
-    let cut = crate::cut_in_told::cut_here(exchange.cut);
-    messages_marked(exchange, cut)
+    messages_marked(exchange, None)
 }
 
 /// What a kept call is answered in the history: its result was not kept,
@@ -20300,8 +20297,6 @@ mod tests {
             ]
         );
         assert_eq!(messages_marked(story(true), None).len(), 2);
-        // Off by default: the switch sets it as the worker starts.
-        assert_eq!(crate::cut_in_told::cut_here(false), None);
     }
 
     /// Lamp build 9699 ("Lamp, you're a bit

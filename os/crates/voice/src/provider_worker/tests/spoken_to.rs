@@ -25,7 +25,6 @@ fn options(
         attention: Some(room),
         sounds_checked: false,
         name_in_passing_ignored: false,
-        cut_in_told: false,
         scoped_session: false,
         wait_for_room: false,
         staff_note: false,

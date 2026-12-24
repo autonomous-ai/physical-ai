@@ -4859,10 +4859,6 @@ struct Marks {
     /// The privacy generation the line began under: a listener kept for it
     /// must be of the same one ([`Kept`]).
     privacy: u64,
-    /// Begun over the lamp's audible answer, and not the first after a
-    /// stop, which is told that instead, with `--cut-in-told`
-    /// (`PAI_CUT_IN_TOLD`, [`crate::cut_in_told::NOTE`]).
-    cut_in: bool,
     /// Begun soon after the lamp's words finished playing (`Start`'s
     /// `follows_on`, follows on): told it may follow on from them
     /// ([`crate::follows_on::NOTE`]), unless its End marks a sound or it
@@ -5249,8 +5245,6 @@ pub struct Engine {
     /// `--sounds-checked`: a short sound is answered only when heard as a
     /// short word.
     sounds_checked: bool,
-    /// `--cut-in-told` ([`Engine::telling_cut_ins`]).
-    cut_in_told: bool,
     /// An answer's hand-on to memory is held until it is known how much of
     /// it was heard (`--said-as-heard`, [`crate::said_as_heard::HeldHandOn`]).
     holds_hand_on: bool,
@@ -5575,7 +5569,6 @@ impl Engine {
             superseded: None,
             heard_out: Vec::new(),
             sounds_checked: false,
-            cut_in_told: false,
             holds_hand_on: false,
             look: None,
             look_again: None,
@@ -6655,15 +6648,6 @@ impl Engine {
     /// Short sounds let through are checked (`--sounds-checked`, #800).
     pub fn checking_sounds(mut self, on: bool) -> Self {
         self.sounds_checked = on;
-        self
-    }
-
-    /// A spoken line begun over the lamp's audible answer, and not the
-    /// first after a stop, is told [`crate::cut_in_told::NOTE`] beside its
-    /// words (`--cut-in-told`, `PAI_CUT_IN_TOLD=on`), as the Live route
-    /// tells it.
-    pub fn telling_cut_ins(mut self, on: bool) -> Self {
-        self.cut_in_told = on;
         self
     }
 
@@ -9083,7 +9067,6 @@ impl Engine {
                 let sound = Arc::new(AtomicBool::new(false));
                 let checked = self.sounds_checked.then(|| sound.clone());
                 let marks = Arc::new(Marks {
-                    cut_in: self.cut_in_told && over_the_lamps_voice && !after_stop,
                     follows_on,
                     sound: sound.clone(),
                     called: AtomicBool::new(false),
@@ -11463,13 +11446,6 @@ async fn spoken(
     // neither a delayed callback nor a task first polled after forgetting
     // may adopt the new generation for this already-processing line.
     let request = turn.request;
-    // Known from its start, so a chat begun on its early words is asked
-    // with it too.
-    let cut_in: Vec<String> = marks
-        .cut_in
-        .then(|| crate::cut_in_told::NOTE.to_owned())
-        .into_iter()
-        .collect();
     let begun = Instant::now();
     // On the carry's clock: a held call's carry is judged from the line's
     // start, as the worker's carry after a call let out is.
@@ -11696,7 +11672,7 @@ async fn spoken(
                 }
             },
             Some(said) = next_early(&mut early) => {
-                prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, (&cut_in, &marks));
+                prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, &marks);
             }
         }
     }
@@ -11749,7 +11725,7 @@ async fn spoken(
             },
             // A line heard out for its words begins no chat ahead.
             Some(said) = next_early(&mut early) => if !marks.heard_out() {
-                prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, (&cut_in, &marks));
+                prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, &marks);
             }
         }
     };
@@ -11766,13 +11742,7 @@ async fn spoken(
         if marks.heard_out() {
             break;
         }
-        prepared = prepared_on(
-            &shared,
-            (request, scope.as_ref()),
-            prepared,
-            said,
-            (&cut_in, &marks),
-        );
+        prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, &marks);
     }
     // And the words that came while the final ones were asked for.
     while let Some(words) = words_said.as_mut().and_then(|said| said.try_recv().ok()) {
@@ -14581,30 +14551,6 @@ async fn spoken(
             "pai-voice second: request {request}: the first thing said after the lamp's own news: the model is told a new request in it is handed over as any other"
         );
     }
-    let cut_in: Vec<_> = {
-        // Its words choose the note: a stop word with an ask is not told
-        // the stop sentence (#7285).
-        cut_in
-            .iter()
-            .map(|_| crate::cut_in_told::note(&text).to_owned())
-            .collect()
-    };
-    // The coordinator's marks, told as the Live route tells them (#1712).
-    if !cut_in.is_empty() {
-        // The note's name at the line's end, so prefix greps still match
-        // and each journal shows which note was sent (#7285).
-        let name = if cut_in
-            .iter()
-            .any(|note| note == crate::cut_in_told::ASKED_MORE)
-        {
-            "ASKED_MORE"
-        } else {
-            "NOTE"
-        };
-        eprintln!(
-            "pai-voice second: request {request}: it began over the lamp's answer, and the model is told so ({name})"
-        );
-    }
     let follows_on = (marks.follows_on && !marks.sound.load(Ordering::Acquire))
         .then(|| {
             if shared.busy(request) {
@@ -14667,7 +14613,6 @@ async fn spoken(
         })
         .flatten()
         .map(str::to_owned);
-    let cut_in_told = cut_in.len();
     let mut notes: Vec<String> = stopped
         .into_iter()
         .chain(split)
@@ -14787,10 +14732,6 @@ async fn spoken(
         // on a line they were seen saying; never in the room's scope (the
         // Reviewer-lead's P2s on #5053).
         .chain(crate::keep_quietly::note_for(scope.as_ref(), request))
-        // Last, right before the person's words: an acknowledgement asked
-        // among the other notes was said only once in two on lamp-06c1
-        // (30 Oct, #3997's cut-in proposal).
-        .chain(cut_in)
         .collect();
     let (kept_cut, let_go) = match carried {
         Some(carried) if keep_cut => (Some(carried), None),
@@ -14827,14 +14768,13 @@ async fn spoken(
         },
     );
     // Joined with words whose write their go-ahead sent while a cut turn
-    // still awaited it (#5853): its result goes with them, its note before
-    // the cut-in's, which come last.
+    // still awaited it (#5853): its result goes with them.
     if joined_sent {
         match sent_with_words(&shared, &cut_from, request).await {
             SentWith::Cut => return,
             SentWith::Nothing | SentWith::Told(None) => {}
             SentWith::Told(Some(note)) => {
-                notes.insert(notes.len() - cut_in_told, note.to_owned());
+                notes.push(note.to_owned());
             }
         }
     }
@@ -14859,7 +14799,7 @@ async fn spoken(
             } else {
                 crate::care_line::NOTE_SAID
             };
-            notes.insert(notes.len() - cut_in_told, note.to_owned());
+            notes.push(note.to_owned());
             eprintln!(
                 "pai-voice second: request {request} is a care turn: the care line follows its answer, or the next one if this is cut (PAI_CARE_LINE)"
             );
@@ -14867,10 +14807,7 @@ async fn spoken(
             // A line owed by a care turn cut before it: this answer is
             // followed by it, so the model doesn't say it too (the safety
             // read's P2 on #7752).
-            notes.insert(
-                notes.len() - cut_in_told,
-                crate::care_line::OWED_NOTE.to_owned(),
-            );
+            notes.push(crate::care_line::OWED_NOTE.to_owned());
         }
     }
     if let Some(heard) = &shared.words_heard {
@@ -17008,7 +16945,7 @@ fn prepared_on(
     (request, scope): (u64, Option<&crate::memory_scope::ScopeLease>),
     prepared: Option<Prepared>,
     said: net::Early,
-    (notes, marks): (&[String], &Marks),
+    marks: &Marks,
 ) -> Option<Prepared> {
     // Onboarding's sentence is never asked of the model, early or late.
     if marks.count_only.load(Ordering::Acquire) {
@@ -17073,8 +17010,6 @@ fn prepared_on(
                 &words,
                 shared.name_led.as_ref().is_some_and(|led| led(request)),
             );
-            // Give the quiet note before the cut-in, as in round one.
-            // The cut-in's note as these words choose it (#7285).
             // The simple-call worker adds this fixed instruction on admission.
             // Its final note list must still match even for a tentative pause.
             let call = (provisional && shared.simple_call && shared.call_note.is_some())
@@ -17086,11 +17021,6 @@ fn prepared_on(
                     &words,
                 ))
                 .chain(crate::keep_quietly::note_for(scope, request))
-                .chain(
-                    notes
-                        .iter()
-                        .map(|_| crate::cut_in_told::note(&words).to_owned()),
-                )
                 .collect();
             Some(Prepared::begin(
                 shared,
