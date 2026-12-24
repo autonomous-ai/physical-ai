@@ -473,7 +473,7 @@ pub(crate) fn calls_the_lamp(text: &str) -> bool {
 }
 
 /// The person as the detectors see them now.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Person {
     in_view: bool,
     /// When they came into view, and when they sat, by the scene's monotonic clock (us).
@@ -489,6 +489,8 @@ struct Person {
     laughing_until_us: Option<u64>,
     /// Turned away from the lamp (`look away`), until `look back`.
     looking_away: bool,
+    /// When they were seen turned to the lamp, for a line's `faced`.
+    faced: pai_msgs::FacedLooks,
     /// Where the base pointed as they came in, for one with a place in the room.
     yaw_at_arrival: Option<f64>,
     /// Which id the eyes have for the face: one more at each `face new`.
@@ -1144,7 +1146,13 @@ pub fn play_with(
                             open: named,
                             why: named.then_some(CalledWhy::Name),
                         };
-                        let line = crate::brain::heard_line(id, text, called, now_us);
+                        let line = crate::brain::heard_line(
+                            id,
+                            text,
+                            called,
+                            person.faced.during(now_us, now_us),
+                            now_us,
+                        );
                         if let Some(hearing) = &mut out.hearing {
                             hearing.publish_json(now_us, &line)?;
                         }
@@ -1157,6 +1165,7 @@ pub fn play_with(
                             cut: None,
                             earlier: Vec::new(),
                             care: false,
+                            early: false,
                         };
                         match ask_mind(client, &request) {
                             Ok(true) => {
@@ -1326,6 +1335,7 @@ pub fn play_with(
             age_ms: Some(0),
         };
         out.faces.publish_json(now_us, &seen)?;
+        person.faced.look(&seen.faces, now_us);
         played.looks += 1;
         // While they talk, the ears hear speech in the window just ended; while
         // they laugh, laughter.

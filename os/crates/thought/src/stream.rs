@@ -1,21 +1,14 @@
 //! The stream: one conversation with the model, kept open all day, one step at a time.
 //!
 //! The conversation starts with a fixed opening (the character, the person, yesterday's page
-//! and the skills), then the day so far. Each step is asked with that and the new moment: the
-//! picture, the events and the lines heard since the last step, the frames, what was said by both
-//! sides, what the body did and the step's own notes. The model answers with a record
-//! ([`crate::record`]).
-//!
-//! **Its own old answers aren't sent back to it.** It copied them, whatever it was told: on a lamp
-//! 488 of 624 steps heard, noticed and thought word for word what the step before had, and after
-//! "I need to focus" it asked the same question for 48 s, with his words in front of it. Off the
-//! lamp, from that state, it asked again in 9 of 12 runs with them and in none of 12 without
-//! (core-loop-m2, #12831 c8028512954). tests-9674 found the same of rests (#12464 c7983432178).
-//!
+//! and the skills). Each step appends the new moment: the picture, the events and the lines heard
+//! since the last step, and the frames. The model answers with a record ([`crate::record`]).
 //! After each step the moment is kept in the history as one short line with the model's record,
-//! never a whole picture, for the day so far alone. A run of steps that end in rest (no action) is
-//! folded into one exchange, the newest rest's line marked "(N quiet moments like this)" and its
-//! own record, so a long quiet stays one exchange.
+//! never a whole picture. A run of steps that end in rest (no action) is folded into one
+//! exchange, the newest rest's line marked "(N quiet moments like this)" and its own record, so
+//! the history shows rest as often as it happened and a long quiet stays one exchange. Kept as
+//! a count alone, every answer in view was an action and the model copied them: 4% rest on the
+//! desk, against 99% with the rests kept (tests-9674, #12464 c7983432178).
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
@@ -494,8 +487,6 @@ pub struct Fresh {
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
-    /// The ids of lines said by someone turned to the lamp (`world/events`' `faced_line`).
-    pub faced: Vec<String>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
     /// The words of those that had any, each with when it was heard: told in every moment for
@@ -687,14 +678,12 @@ pub enum Out {
     EarlyYesUnanswered(u64),
 }
 
-/// The conversation: the opening, the day so far, and the exchanges the next page of it is written
-/// from.
+/// The conversation: the opening, the day so far, and the exchanges since.
 #[derive(Clone, Debug)]
 pub struct Conversation {
     opening: String,
     summary: Option<String>,
-    /// Each step's moment as one line, and the model's answer: for the day so far, never sent back
-    /// to a step.
+    /// Each step's moment as one line, and the model's answer.
     history: Vec<(String, String)>,
     /// How many plain quiet moments the newest exchange folds (0: it isn't a run of them).
     rests: usize,
@@ -728,25 +717,18 @@ impl Conversation {
         }
     }
 
-    /// The request for a step: the opening with the day so far, then the whole new moment. Never
-    /// its own old answers: it copies them over what it is told (the module's page).
+    /// The request for a step: the conversation so far, then the whole new moment.
     pub fn ask(&self, moment: &str) -> Ask {
+        let mut messages = vec![json!({"role": "system", "content": self.system()})];
+        for (line, answer) in &self.history {
+            messages.push(json!({"role": "user", "content": line}));
+            messages.push(json!({"role": "assistant", "content": answer}));
+        }
+        messages.push(json!({"role": "user", "content": moment}));
         Ask {
-            messages: vec![
-                json!({"role": "system", "content": self.system()}),
-                json!({"role": "user", "content": moment}),
-            ],
+            messages,
             tools: Vec::new(),
         }
-    }
-
-    /// The exchanges kept for the day so far, each line and its answer in turn.
-    #[cfg(test)]
-    pub(crate) fn kept(&self) -> Vec<&str> {
-        self.history
-            .iter()
-            .flat_map(|(line, answer)| [line.as_str(), answer.as_str()])
-            .collect()
     }
 
     /// The ask for `moment` with pictures: the moment's user message holds its words and then
@@ -769,7 +751,7 @@ impl Conversation {
     /// A step that ended in rest: kept like any other, but a run of plain ones (a moment with
     /// nothing new: no event, line heard or frame) folds into one exchange, the newest moment's
     /// line with how many quiet moments it stands for and the newest record, so the history
-    /// doesn't grow a line a second. A rest whose moment held something keeps its
+    /// shows rest without growing a line a second. A rest whose moment held something keeps its
     /// own exchange, so a muttered line or a buzz stays in view (tests-9674, #12641
     /// c7983976973).
     pub fn keep_rest(&mut self, line: String, answer: String, plain: bool) {
@@ -1042,8 +1024,6 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
-    /// The newest lines said by someone turned to the lamp ([`Fresh::faced`]).
-    faced: Vec<String>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
     /// next moment may show.
     recent: std::collections::VecDeque<Frame>,
@@ -1156,7 +1136,6 @@ impl Stream {
             lines: Vec::new(),
             line_ids: Vec::new(),
             called: Vec::new(),
-            faced: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
             images_refused: 0,
@@ -1207,27 +1186,22 @@ impl Stream {
         }
     }
 
-    /// The lines waiting, each with whether it called the lamp as `pai-call` last said it, and
-    /// whether whoever said it was turned to the lamp. One `pai-call` has said nothing of is told as
-    /// `hearing/line` had it: called by a name or a touch, or with no word on it.
+    /// The lines waiting, each with whether it called the lamp as `pai-call` last said it. One
+    /// `pai-call` has said nothing of is told as `hearing/line` had it: called by a name or a
+    /// touch, or with no word on it.
     fn lines_told(&self) -> Vec<(u64, String)> {
         self.lines
             .iter()
             .enumerate()
             .map(|(n, (at_us, line))| {
-                let id = self.line_ids.get(n);
-                let called = id
+                let called = self
+                    .line_ids
+                    .get(n)
                     .and_then(|id| self.called.iter().find(|(of, _)| of == id))
                     .and_then(|(_, called)| serde_json::to_value(called).ok());
-                let faced = id.is_some_and(|id| self.faced.contains(id));
-                let told = match serde_json::from_str::<Value>(line) {
-                    Ok(Value::Object(mut fields)) if faced || called.is_some() => {
-                        if let Some(called) = called {
-                            fields.insert("called".to_owned(), called);
-                        }
-                        if faced {
-                            fields.insert(TURNED_TO_YOU.to_owned(), true.into());
-                        }
+                let told = match (serde_json::from_str::<Value>(line), called) {
+                    (Ok(Value::Object(mut fields)), Some(called)) => {
+                        fields.insert("called".to_owned(), called);
                         Value::Object(fields).to_string()
                     }
                     _ => line.clone(),
@@ -1735,8 +1709,6 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
-        self.faced.append(&mut fresh.faced);
-        keep_newest(&mut self.faced, MOST_KEPT);
         for did in &fresh.did {
             self.acts.push_back((did.ask.clone(), did.what.clone()));
         }

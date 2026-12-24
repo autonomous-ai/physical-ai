@@ -265,20 +265,17 @@ the step without its picture is the usual one: its moment goes.
 
 At most 12 of each are told; older ones are counted. After a step that did something (one action
 or more) the moment stays in the history as one line, without the picture, with the model's
-record. **The history is for the day so far alone, and is never sent back to a step.** A step is asked
-with the opening, the day so far and its moment, which has what both sides said, what the body did and
-the stream's own notes. It copied its old answers over all of that: on a lamp 488 of 624 steps heard,
-noticed and thought word for word what the step before had, and after "I need to focus" it asked the same
-question for 48 s, his words in front of it. Off the lamp, from that state, it asked again in 9 of 12 runs
-with its old answers and in none of 12 without (#12831 c8028512954).
-
-**A step that ends in rest is kept too, a run of plain ones folded into one exchange**
+record. **A step that ends in rest is kept too, a run of plain ones folded into one exchange**
 (`Conversation::keep_rest`): the newest rest's line, marked `(N quiet moments like this)`, and its
 own record (`actions: none`). A plain rest is one whose moment held nothing new (no event, line
 heard or frame). A rest whose moment held something keeps its own exchange, so a muttered line or
 a buzz stays in view and the quiet after it starts a new run (tests-9674, #12641 c7983976973). An
-act ends the run and keeps its own exchange. A long quiet still stays one exchange: 300 quiet steps
-around an arrival are three exchanges, under 2,000 characters, and ask no summary.
+act ends the run and keeps its own exchange. The model copies the
+answers it sees, so rest has to be among them: kept as a count alone ("(N quiet steps since)", the
+PM's 08:01), every answer in view was an action, and on the desk in the lamp's exact moment shape
+the stream rested 4% of the time against 99% with the rests kept (tests-9674, #12464
+c7983432178). A long quiet still stays one exchange: 300 quiet steps around an arrival are three
+exchanges, under 2,000 characters, and ask no summary.
 
 **Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
 the next step starts as soon as the last one ends, about one a second, each carrying everything
@@ -296,7 +293,8 @@ moment, like a frame, and never makes a step a change.
 A line is told with `called` only once `pai-call` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
 before 24 Dec it carried the voice's own `open: false`, which reads as a no nobody had said.
-`said_turned_to_you: true` stands on a line said by someone turned to the lamp (`faced_line`);
+`said_turned_to_you: true` stands on a line said by someone turned to the lamp (the line's own
+`faced`, 0.141, so no step can judge the line before it knows);
 without it, nobody was seen turned to it.
 
 It runs only while awake (`stream::awake`): **the one sleep rule, and online**
@@ -460,8 +458,8 @@ first answer for each case.
 When the history passes 24,000 characters, a second call writes the day so far from all but the
 newest 4 exchanges, starting from the previous summary. It's swapped in at a quiet moment, with no
 step running and no change waiting. A failed summary is asked again only once the history has
-grown by another exchange. After that, the opening is followed by "The day so far". The newest
-exchanges are in it only once the next page is written.
+grown by another exchange. After that, the opening is followed by "The day so far" and
+the 4 newest exchanges.
 
 ## What it saw today
 
@@ -499,7 +497,7 @@ them on the lamp for a day. So a sentence out of the blue can be followed back, 
 the step was told. Nothing the stream does reads them, and no step waits for them.
 
 - **`facts`:** the `world/state` the moment was worded from, whole.
-- **`asked`:** the text as it was sent. The opening with the day so far is kept once an hour
+- **`asked`:** the text as it was sent. The opening, the day so far and the history are kept once an hour
   and named by a hash; the new moment is there in its own words. With it, what began the step, the model,
   and when each picture was taken, never a picture.
 - **`answered`:** all the model wrote, and how it ended.

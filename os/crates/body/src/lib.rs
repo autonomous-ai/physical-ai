@@ -73,6 +73,7 @@ pub mod protocol;
 #[cfg(any(unix, test))]
 pub mod reach_map;
 pub mod readback;
+pub mod rest;
 pub mod runtime;
 pub mod seat_say;
 pub mod targets;
