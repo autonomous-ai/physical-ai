@@ -1809,6 +1809,45 @@ fn a_refused_second_ask_of_the_clip_playing_leaves_it_doing() {
     );
 }
 
+/// The product's body says a cut move only as `dropped`, with no why
+/// (tests-9674, 24 Dec 2026: a dance cut by "stop" was "doing now" for ever).
+#[test]
+fn a_move_cut_short_is_no_longer_doing_once_the_body_says_so() {
+    let mut run = Replay::new();
+    let doing = |run: &mut Replay, at: u64| run.world.view(at, false).lamp.unwrap().doing.len();
+    let says = |state: &str| json!({ "name": "dance_jazz", "state": state });
+    let cut = |ask: &str, at: u64| {
+        let mut cut = told("body", ask, None, "move.dance_jazz", "cut", at);
+        cut["why"] = json!("stop");
+        cut
+    };
+    run.gesture(T0, says("began"));
+    run.gesture(T0 + S, says("dropped"));
+    assert_eq!(doing(&mut run, T0 + S), 1, "a second ask never begun?");
+    // Another's move cut, or a second ask of this one passed over: it plays on.
+    let other = told("body", "b-9", None, "move.nod", "cut", T0 + S);
+    run.feed(Input::Outcome, "body", T0 + S, other);
+    let mut passed = told("body", "b-8", None, "move.dance_jazz", "dropped", T0 + S);
+    passed["why"] = json!("busy");
+    run.feed(Input::Outcome, "body", T0 + S, passed);
+    assert_eq!(doing(&mut run, T0 + S), 1);
+    run.feed(Input::Outcome, "body", T0 + S, cut("b-1", T0 + S));
+    assert_eq!(doing(&mut run, T0 + S), 0);
+
+    // Handed on to its own second: the first's end leaves the second playing,
+    // whichever is told first.
+    run.gesture(T0 + 10 * S, says("began"));
+    run.gesture(T0 + 11 * S, says("dropped"));
+    run.gesture(T0 + 11 * S, says("began"));
+    run.feed(Input::Outcome, "body", T0 + 11 * S, cut("b-2", T0 + 11 * S));
+    assert_eq!(doing(&mut run, T0 + 11 * S), 1);
+    run.feed(Input::Outcome, "body", T0 + 12 * S, cut("b-3", T0 + 12 * S));
+    run.gesture(T0 + 12 * S, says("began"));
+    assert_eq!(doing(&mut run, T0 + 12 * S), 1);
+    run.feed(Input::Outcome, "body", T0 + 13 * S, cut("b-4", T0 + 13 * S));
+    assert_eq!(doing(&mut run, T0 + 13 * S), 0);
+}
+
 #[test]
 fn the_body_doors_malformed_move_and_failures_are_told_and_only_its_busy_refusals_left_to_it() {
     let mut run = Replay::new();

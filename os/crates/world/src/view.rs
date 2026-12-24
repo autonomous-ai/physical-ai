@@ -895,6 +895,7 @@ impl World {
 
     /// An actor's own `robot/outcome`.
     pub fn outcome(&mut self, outcome: &RobotOutcome) {
+        self.grown.outcomes.moved(outcome);
         self.grown.outcome(outcome);
     }
 

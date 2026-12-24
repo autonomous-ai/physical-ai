@@ -933,7 +933,13 @@ impl Door {
                     // Before the ends: the motor loop sends a move's end and only then lets go of it
                     // here, so an end that isn't in yet is of a move still said to play.
                     let (key, since) = plays.read();
-                    for mut end in ends.try_iter() {
+                    // Taken before the socket moves' ends and told after them: one that lost to an
+                    // ask ending in this same pass still finds that ask open, for `by_ask`.
+                    let ended: Vec<End> = ends.try_iter().collect();
+                    for end in events.try_iter().take(256) {
+                        publish(end, None, ask_of(&accepted, end.by));
+                    }
+                    for mut end in ended {
                         if let Some(active) = accepted.remove(&end.motion.ticket.unwrap()) {
                             end.why = active.why(end.why);
                             let by_ask = ask_of(&accepted, end.by);
@@ -969,9 +975,6 @@ impl Door {
                         );
                         false
                     });
-                    for end in events.try_iter().take(256) {
-                        publish(end, None, ask_of(&accepted, end.by));
-                    }
                     if stopping {
                         break;
                     }
