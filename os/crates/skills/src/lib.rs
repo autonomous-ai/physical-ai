@@ -3066,7 +3066,7 @@ impl Skill {
     }
 
     /// What its function takes, as [`arguments`] checks it, for the
-    /// stream's list (contract 0.117): its choice and its flag. None for a
+    /// stream's list (contract 0.118): its choice and its flag. None for a
     /// skill with no function. A search's [`FOUND`] is left out: it is an
     /// answer to a look, and refused as a run.
     pub fn takes(&self) -> Vec<pai_msgs::SkillTakes> {

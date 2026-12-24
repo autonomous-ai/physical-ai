@@ -2985,7 +2985,7 @@ fn step_of<'a>(engine: &'a Engine, run: &Run) -> Option<&'a str> {
 /// The stream's list (contract 0.36, `all`): every skill its owner hasn't
 /// turned off, what it does (its `SKILL.md` description, else its brief) in
 /// one line, its steps by name when it has several, for `args.on`, and what
-/// else it takes in `args` (contract 0.117).
+/// else it takes in `args` (contract 0.118).
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
     // A reminder is said when Schedule says it's due, never asked (`skills/run` refuses it).
@@ -3013,7 +3013,18 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             skill: skill.name.clone(),
             does,
             on,
-            takes: skill.takes(),
+            // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
+            // skill isn't left out for them.
+            takes: skill
+                .takes()
+                .into_iter()
+                .filter_map(|takes| {
+                    Some(pai_msgs::SkillTakes {
+                        about: one_line(&takes.about)?,
+                        ..takes
+                    })
+                })
+                .collect(),
         };
         // One the contract refuses (a name not in its shape) is left out, not the whole list.
         if listed.check().is_ok() {
@@ -14985,6 +14996,25 @@ mod tests {
         assert!(!place.one_of.iter().any(|one| one == "found"), "{place:?}");
         // Its steps go by `on`, and it takes nothing else.
         assert!(takes("posture").is_empty());
+
+        // A manifest may write what an argument means over several lines: the skill stays listed.
+        let dir = tempfile::tempdir().unwrap();
+        let skill = dir.path().join("pose");
+        std::fs::create_dir(&skill).unwrap();
+        std::fs::copy(root.join("pose/SKILL.md"), skill.join("SKILL.md")).unwrap();
+        let toml = std::fs::read_to_string(root.join("pose/skill.toml")).unwrap();
+        let broken = toml.replacen(
+            "about = \"How tall to stand",
+            "about = \"How tall\\nto stand",
+            1,
+        );
+        assert_ne!(broken, toml);
+        std::fs::write(skill.join("skill.toml"), broken).unwrap();
+        let list = listed(&Engine::new(vec![
+            pai_skills::load_with(&skill, true).unwrap(),
+        ]));
+        assert_eq!(list.len(), 1, "left out of the list");
+        assert!(list[0].takes[0].about.starts_with("How tall to stand"));
     }
 
     /// A function's run made for `skills/run` isn't marked as run until it starts: one refused
