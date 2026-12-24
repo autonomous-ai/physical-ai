@@ -16,20 +16,25 @@ h=$(on hostname) || { echo "lamp-$ID does not answer at $IP"; exit 1; }
 put() { on "cat > /home/orangepi/$(basename "$1").new && mv /home/orangepi/$(basename "$1").new /home/orangepi/$(basename "$1")" < "$1" || { echo "copy failed"; exit 1; }; }   # a running script keeps its own file
 root() { on "echo orangepi | sudo -S -p '' $*"; }
 B=/var/lib/lamp-test/servo-bench; R=~/.factory-lamp/records/lamp-$ID/servo-bench; mkdir -p "$R"
+# one program at a time on the servo wire: whatever of these is on (the same as remote/start.sh asks) ends a start here
+free() { local u; u=$(on "for u in $*; do systemctl is-active -q \$u && echo \$u; done"); [ -z "$u" ] || { echo "lamp-$ID: $(echo $u) is on already, nothing started"; exit 1; }; }
 pull() { on "cd $B && tar cz --exclude=trace.csv ." | tar xz -C "$R" 2>/dev/null; echo "logs: $R ($(tail -n +2 "$R/blocks.csv" 2>/dev/null | awk -F, '$3==1' | wc -l | tr -d ' ') blocks summed up)"; }
 case $MIN in
 loop)
-  on 'systemctl is-active -q servo-bench-loop && echo busy' | grep -q busy && { echo "the loop is already on"; exit 1; }
+  free servo-bench-loop wire-test factory-run lamp-burn-in   # a block that is on, it waits for
   for f in "$T/servo-stress.py" "$T/lamp-names.sh" "$T/servo-bench-sum.py" "$T/servo-temps.py" "$D/remote/servo-bench.sh" "$D/remote/servo-bench-loop.sh"; do put "$f"; done
   root "systemd-run --unit=servo-bench-loop --collect /bin/bash /home/orangepi/servo-bench-loop.sh $ID" || exit 1
   sleep 4; echo "$(on "cat $B/loop-status")"; exit ;;
 mode)
   case ${4:-} in one) m="ALL=0" ;; all) m="ALL=1 SPEED=${5:-600} ACCEL=${6:-40} TALL=1 STILL="; for w in "${@:7}"; do case $w in low) m="${m/TALL=1/TALL=0}" ;; still=[145]) m="${m%STILL=*}STILL=${w#still=}" ;; *) echo "not known: $w"; exit 1 ;; esac; done ;; *) echo "mode one, or mode all [SPEED] [ACCEL] [low] [still=N]"; exit 1 ;; esac
   if [ "${4:-}" = all ] && [ "${5:-600}" -gt 600 ] && [ "${CLAMPED:-}" != yes ]; then echo "over 600 the lamp can tip: clamp its base or put 3 kg on it, then CLAMPED=yes"; exit 1; fi
+  free factory-run   # its stress is this very program
   for f in "$T/servo-stress.py" "$T/lamp-names.sh" "$T/servo-bench-sum.py" "$D/remote/servo-bench.sh"; do put "$f"; done
-  on "echo $m | tr ' ' '\n' > /home/orangepi/servo-bench-mode" && root "sh -c 'install -m 644 /home/orangepi/servo-bench-mode $B/mode; touch $B/next'"
-  on 'pgrep -f "python3 /home/orangepi/servo-stress.py" >/dev/null' && root 'pkill -TERM -f "python3 /home/orangepi/servo-stress.py"'
-  sleep 25; on "cat $B/loop-status $B/status"; exit ;;
+  # the folder is not there before a lamp's first run; a mode that was not written would let the loop run another test, and not feel its way
+  on "echo $m | tr ' ' '\n' > /home/orangepi/servo-bench-mode" && root "sh -c 'mkdir -p $B && install -m 644 /home/orangepi/servo-bench-mode $B/mode && touch $B/next'" || { echo "the mode was NOT written on lamp-$ID: run this again before a loop"; exit 1; }
+  echo "lamp-$ID, from its next block on: $m"
+  on 'pgrep -f "python3 /home/orangepi/servo-stress.py" >/dev/null' && root 'pkill -TERM -f "python3 /home/orangepi/servo-stress.py"' && sleep 25
+  on "cat $B/loop-status $B/status 2>/dev/null"; exit 0 ;;
 stop)
   root "touch $B/stop"; on 'pgrep -f "python3 /home/orangepi/servo-stress.py" >/dev/null' && root 'pkill -TERM -f "python3 /home/orangepi/servo-stress.py"'
   for i in $(seq 40); do s=$(on "cat $B/loop-status"); case $s in ENDED*|PROBLEM*) break ;; esac; sleep 3; done; echo "$s"; pull; exit ;;
@@ -45,7 +50,7 @@ watch)
     sleep 60
   done ;;
 esac
-on 'systemctl is-active -q servo-bench servo-bench-loop factory-run && echo busy' | grep -q busy && { echo "a run is already on"; exit 1; }
+free servo-bench servo-bench-loop wire-test factory-run lamp-burn-in
 for f in "$T/servo-stress.py" "$T/lamp-names.sh" "$D/remote/servo-bench.sh"; do put "$f"; done
 on "echo orangepi | sudo -S -p '' systemd-run --unit=servo-bench --collect /bin/bash /home/orangepi/servo-bench.sh $ID $MIN" || exit 1
 last=; end=$(( $(date +%s) + MIN * 60 + 600 ))

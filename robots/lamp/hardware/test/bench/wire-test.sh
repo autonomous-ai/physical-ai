@@ -8,7 +8,7 @@ O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR
 on() { "$D/sshpass" -p orangepi ssh $O orangepi@"$IP" "$@"; }
 h=$(on hostname) || { echo "lamp-$ID does not answer at $IP"; exit 1; }
 [ "$h" = "lamp-$ID" ] || { echo "$IP is $h, not lamp-$ID: nothing done"; exit 1; }
-on 'systemctl is-active -q wire-test servo-bench servo-bench-loop factory-run && echo busy' | grep -q busy && { echo "a run is already on"; exit 1; }
+u=$(on 'for u in wire-test servo-bench servo-bench-loop factory-run lamp-burn-in; do systemctl is-active -q $u && echo $u; done'); [ -z "$u" ] || { echo "lamp-$ID: $(echo $u) is on already, nothing started"; exit 1; }
 for f in "$T/wire-slow.py" "$D/remote/wire-test.sh"; do on "cat > /home/orangepi/$(basename "$f")" < "$f" || { echo "copy failed"; exit 1; }; done
 on "echo orangepi | sudo -S -p '' systemd-run --unit=wire-test --collect /bin/bash /home/orangepi/wire-test.sh $ID $HOW" || exit 1
 B=/var/lib/lamp-test/wire-test; R=~/.factory-lamp/records/lamp-$ID/wire-test; mkdir -p "$R"; n=0; end=$(($(date +%s) + 2400)); sleep 4
