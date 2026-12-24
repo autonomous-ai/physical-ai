@@ -13,7 +13,7 @@
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
     AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, FacedLooks, Faces, HearingLine,
-    HearingTurn, LineBy, LineSource, MicrophonePrivacy, MindHearReply, MindHearRequest,
+    HearingTurn, LineBy, LineSource, LineWas, MicrophonePrivacy, MindHearReply, MindHearRequest,
     MindWordsReply, MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice,
     VoiceNow, VoicePhrase, VoiceState, WordMark,
 };
@@ -519,7 +519,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     // As the real voice: with the privacy slide closed nothing is heard, so a line said then is on no topic and answered by nobody.
     let mut shut = false;
     std::thread::scope(|scope| {
-        let (hand, handed) = std::sync::mpsc::channel::<(u64, HearingLine)>();
+        let (hand, handed) = std::sync::mpsc::channel::<(u64, HearingLine, LineWas)>();
         // The newest line handed over or stop heard: it ends the answer still on its way.
         let newest = std::sync::Arc::new(AtomicU64::new(0));
         let handed_over = std::sync::Arc::clone(&newest);
@@ -592,7 +592,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 };
                 if is_the_minds(&verdict) {
                     let n = newest.fetch_add(1, Ordering::Release) + 1;
-                    if hand.send((n, line)).is_err() {
+                    if hand.send((n, line, LineWas::from(&verdict))).is_err() {
                         return Err(io::Error::other("the hand-over's answers stopped"));
                     }
                 }
@@ -737,9 +737,9 @@ pub fn heard_line(
     }
 }
 
-/// The lines handed over, the newest one's number, and which line is answered now.
+/// The lines handed over, each with what `pai-call` settled of it, the newest one's number, and which line is answered now.
 type Handed<'a> = (
-    &'a std::sync::mpsc::Receiver<(u64, HearingLine)>,
+    &'a std::sync::mpsc::Receiver<(u64, HearingLine, LineWas)>,
     &'a AtomicU64,
     &'a Mutex<Option<String>>,
 );
@@ -792,7 +792,7 @@ fn answer_lines(
         let _ = lines.publish_json(now_us, &reply_line(of, words, request, !spoken));
         (!spoken).then(|| heard_of(words, now_us.saturating_sub(begun_us)))
     };
-    for (n, line) in handed {
+    for (n, line, was) in handed {
         // As in the real voice, a newer line or a stop takes the place of an answer not yet begun: none of it is said.
         let newer = || newest.load(Ordering::Acquire) > n;
         let asked = Instant::now();
@@ -801,11 +801,13 @@ fn answer_lines(
             line: line.line.clone(),
             words: words.to_owned(),
             who: None,
+            face: None,
             called: line.called,
             start_us: line.start_us.max(1),
             cut: cut.clone(),
             earlier: Vec::new(),
             care: false,
+            was: Some(was),
             early: false,
         };
         answers(Some(line.line.clone()));
@@ -1577,6 +1579,9 @@ mod tests {
                         kind,
                         unsure: false,
                         settled,
+                        over: Vec::new(),
+                        stop_sound: false,
+                        ended_us: None,
                     };
                     verdict.check().unwrap();
                     if call.publish_json(at_us, &verdict).is_err() {
@@ -1611,6 +1616,9 @@ mod tests {
             kind,
             unsure: false,
             settled: true,
+            over: Vec::new(),
+            stop_sound: false,
+            ended_us: None,
         };
         for why in [CalledWhy::Name, CalledWhy::Window, CalledWhy::Touch] {
             assert!(is_the_minds(&verdict(Some(why), None)), "{why:?}");
@@ -2095,11 +2103,13 @@ mod tests {
             line: line.into(),
             words: words.into(),
             who: None,
+            face: None,
             called: WINDOW,
             start_us,
             cut: None,
             earlier: Vec::new(),
             care: false,
+            was: None,
             early: false,
         }
     }

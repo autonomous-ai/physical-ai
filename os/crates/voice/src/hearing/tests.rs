@@ -579,26 +579,29 @@ fn a_line_placed_while_open_is_said_again_and_its_final_keeps_who() {
 #[test]
 fn the_minds_ask_reads_the_lines_last_placement() {
     let tag = format!("placed{}", std::process::id());
-    let said = |line: &str, who: Option<PersonSlot>| HearingLine {
-        line: line.to_owned(),
-        r#final: false,
-        called: not_called(),
-        who,
-        face: None,
-        faced: false,
-        start_us: 1,
-        words: None,
-        sound: None,
-        opened: None,
-        care: false,
+    let said = |line: &str, who: Option<Speaker>| {
+        let (who, face) = apart(who);
+        HearingLine {
+            line: line.to_owned(),
+            r#final: false,
+            called: not_called(),
+            who,
+            face,
+            faced: false,
+            start_us: 1,
+            words: None,
+            sound: None,
+            opened: None,
+            care: false,
+        }
     };
     let (one, two) = (format!("{tag}-line-1"), format!("{tag}-line-2"));
-    keep_placed(&said(&one, Some(0)));
-    keep_placed(&said(&two, Some(1)));
+    keep_placed(&said(&one, by(0, "f1")));
+    keep_placed(&said(&two, by(1, "f2")));
     keep_placed(&said(&one, None));
-    keep_placed(&said(&one, Some(2)));
-    assert_eq!(placed(&one), Some(2));
-    assert_eq!(placed(&two), Some(1));
+    keep_placed(&said(&one, by(2, "f1")));
+    assert_eq!(placed(&one), by(2, "f1"));
+    assert_eq!(placed(&two), by(1, "f2"));
     keep_placed(&said(&two, None));
     assert_eq!(placed(&two), None, "taken back");
     assert_eq!(placed(&format!("{tag}-line-3")), None);
@@ -690,7 +693,7 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         assert!(last.r#final && last.words.is_some(), "{lines:?}");
         assert_eq!(last.who, who, "{lines:?}");
         assert_eq!(last.face.is_some(), who.is_some(), "{lines:?}");
-        assert_eq!(placed(&last.line), who);
+        assert_eq!(placed(&last.line).map(|who| who.at), who);
         match who {
             // Placed while open: said again, not final, before the end.
             // And kept: the thread looks more often than the eyes do, and a
@@ -1531,4 +1534,55 @@ fn a_line_of_self_harm_says_it_is_one() {
         .map(|line| line.care)
         .collect();
     assert_eq!(care, [true, true, false], "{lines:?}");
+}
+
+/// The rest ends with what comes and never with a look at the clock: words
+/// told, a line to say again and a message on the bus each end one that
+/// would last a minute. With nothing, it lasts as long as it is given.
+#[test]
+fn the_rest_ends_as_something_comes() {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+    let root = std::path::PathBuf::from(format!("/tmp/vhr-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut heard = bus
+        .subscribe_typed(PersonActivity::TOPIC, "test_wakes", PersonActivity::TYPE)
+        .unwrap();
+    let told = Arc::new(Told::default());
+    let minute = Duration::from_secs(60);
+    type Comes = Box<dyn FnOnce() + Send>;
+    let (words, again, on_the_bus) = (told.clone(), told.clone(), bus.clone());
+    let comes: [Comes; 3] = [
+        Box::new(move || words.tell(1, "good morning")),
+        Box::new(move || again.say_again()),
+        Box::new(move || {
+            let mut activities = on_the_bus
+                .publisher_declared(
+                    PersonActivity::TOPIC,
+                    &PersonActivity::declaration(),
+                    "voice",
+                )
+                .unwrap();
+            let now = pai_bus::monotonic_us();
+            activities
+                .publish_json(now, &activity(1, true, now))
+                .unwrap();
+        }),
+    ];
+    for (at, come) in comes.into_iter().enumerate() {
+        let begun = Instant::now();
+        let comer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            come();
+        });
+        told.rest(&[&heard], minute);
+        assert!(begun.elapsed() < minute / 2, "case {at}");
+        comer.join().unwrap();
+        while heard.recv(Duration::ZERO).unwrap().is_some() {}
+    }
+    let begun = Instant::now();
+    told.rest(&[&heard], Duration::from_millis(30));
+    assert!(begun.elapsed() >= Duration::from_millis(30));
+    let _ = std::fs::remove_dir_all(&root);
 }

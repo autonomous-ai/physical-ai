@@ -77,6 +77,13 @@ MARKERS = {"subs", "pubs", "latest", "declaration"}
 # names them, and a topic added there is left alone here at once); and the mind's thread of the talk, the one
 # Brain v3 topic with words. Without the list the loop does not run.
 STAYS = {sys.argv[i + 1] for i, a in enumerate(sys.argv[:-1]) if a == "--stay"} | {"mind/thread"}
+
+
+def stays(name):
+    """A topic given as `--stay`, or one below a name given with a `/` at its end (each person's own topic)."""
+    return name in STAYS or any(name.startswith(x) for x in STAYS if x.endswith("/"))
+
+
 # --debug (serve.py always gives it): every message of every topic but the sound streams and private services' asks is
 # also sent whole, up to WHOLE_MOST bytes, in the batch's "w"; the topics that stay on the lamp too, in this mode only.
 # serve.py holds them in memory for 10 minutes, on loopback, and never writes them down. Without it none of that is sent.
@@ -698,14 +705,17 @@ def rules_for(topic, receipt):
     return RECEIPT if receipt else None
 
 
-def allowed(rules, payload):
-    """The allowed fields of one message's JSON payload, or None. Everything else is dropped here."""
+def parsed(payload):
+    """One message's JSON object, or None."""
     try:
         body = json.loads(payload)
     except ValueError:
         return None
-    if not isinstance(body, dict):
-        return None
+    return body if isinstance(body, dict) else None
+
+
+def allowed(rules, body):
+    """The allowed fields of one message, or None. Everything else is dropped here."""
     if rules is FORGOT:
         return {"forgot": True}
     return pick(rules, body)
@@ -739,7 +749,7 @@ class Listener:
     def skip_reason(self, name, tpath, decl):
         if name == PRIVATE_THREAD:
             return "private"                    # private to its two readers by name, in every mode
-        if name in STAYS and name != CURIOUS_TOPIC and not DEBUG:
+        if stays(name) and name != CURIOUS_TOPIC and not DEBUG:
             return "stays_on_the_lamp"
         if EXCLUDE and name.startswith(EXCLUDE):
             return "excluded"
@@ -900,15 +910,12 @@ class Listener:
                     if whole and n <= len(self.whole):
                         raw = bytes(self.whole[:n])
                         cut = raw.find(b"\n")
-                        f = allowed(rules, raw[cut + 1:]) if cut >= 0 and rules is not None else None
-                        if DEBUG and cut >= 0 and n - cut - 1 <= WHOLE_MOST:
-                            try:
-                                body = json.loads(raw[cut + 1:])
-                            except ValueError:
-                                body = None
-                            if isinstance(body, dict):
-                                self.wholes.append([topic, ms, body, pid])
-                        del raw
+                        sent = DEBUG and (n - cut - 1 <= WHOLE_MOST or topic == Happened.TOPIC)
+                        body = parsed(raw[cut + 1:]) if cut >= 0 and (sent or rules is not None) else None
+                        f = allowed(rules, body) if body is not None and rules is not None else None
+                        if sent and body is not None:
+                            self.wholes.append([topic, ms, body, pid])
+                        del raw, body
                         if f:
                             self.fields.append([topic, ms, f, pid])
                 if total:
@@ -933,6 +940,43 @@ class Listener:
                     pass
             for d in list(self.made):
                 self.rmdir(d)
+
+
+class Happened:
+    """world/state carries the whole list of what happened each time: every entry goes to the page once, by its number.
+    One from before a forget never goes: a list sent before pai-world let go of it may come after the forget. Of the
+    pages of memory beside it only their size goes: what a model was given of them is in the day's record. `signals` stays
+    behind: each of them is a message of its own, which goes to the page as it was said."""
+    TOPIC = "world/state"
+
+    def __init__(self):
+        self.last = self.forgot_us = 0
+
+    def once(self, wholes, mono_less_unix_ms):
+        """The batch's messages, each world with only the entries that are new in it, and with none when there are none."""
+        for topic, ms, _, _ in wholes:
+            if topic in ("memory/forgot", "memory/forgot_one"):
+                self.forgot_us = max(self.forgot_us, (ms + mono_less_unix_ms) * 1000)
+        out = []
+        for topic, ms, body, pid in wholes:
+            if topic == self.TOPIC and "signals" in body:
+                body = {k: v for k, v in body.items() if k != "signals"}
+            if topic == self.TOPIC and body.get("memory") is not None:
+                body = dict(body, memory={"bytes": len(json.dumps(body["memory"], ensure_ascii=False).encode())})
+            if topic == self.TOPIC and "happened" in body:
+                told = body["happened"] if isinstance(body["happened"], dict) else {}
+                all_ = [e for e in told.get("entries") or [] if isinstance(e, dict) and type(e.get("n")) is int]
+                # the list's own number is the last one given: the newest entry's falls when a forget takes entries out
+                newest = told["n"] if type(told.get("n")) is int else max((e["n"] for e in all_), default=self.last)
+                if newest < self.last:
+                    self.last = 0               # the robot started again, and its count with it
+                new = [e for e in all_ if e["n"] > self.last and not (type(e.get("at_us")) is int and e["at_us"] <= self.forgot_us)]
+                self.last = newest
+                body = {k: v for k, v in body.items() if k != "happened"}
+                if new:
+                    body["happened"] = {"n": newest, "entries": new}
+            out.append([topic, ms, body, pid])
+        return out
 
 
 def wire_most():
@@ -1267,6 +1311,7 @@ def main():
     units = Units()
     procs = Procs()
     status = Status()
+    happened = Happened()
     listener = Listener()
     LISTENER[0] = listener
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
@@ -1296,7 +1341,7 @@ def main():
                      "m": {t: [ms - base for ms in v] for t, v in times.items()},
                      "z": sizes, "s": senders, "f": fields}
             if DEBUG and listener.last_wholes:
-                batch["w"] = listener.last_wholes
+                batch["w"] = happened.once(listener.last_wholes, time.monotonic_ns() // 1000000 - int(time.time() * 1000))
             emit(batch)
             now_m = time.monotonic()
             for v in senders.values():

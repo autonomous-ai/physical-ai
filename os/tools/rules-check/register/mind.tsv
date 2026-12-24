@@ -3,4 +3,7 @@ mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the 
 mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/bus_door.rs READ_EVERY	plumbing	how often a thread that waits on a topic looks whether anyone still needs it; a message wakes it at once
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
+mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
+mind/reports.rs LOOK_EVERY	plumbing	how often pai-cloud's kept state is looked at while a stop of the reports is awaited
+mind/reports.rs STOPPED_WITHIN	plumbing	how long pai-cloud has to say the reports stopped; past it the lamp says it can't tell

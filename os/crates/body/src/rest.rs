@@ -4,7 +4,8 @@
 //! Before, a lamp came back from every move and feeling to one standing pose,
 //! and a clock moved it from there. Now something real is behind each change:
 //! a feeling, a move of the arm or an app takes it out of its posture, and
-//! when that is over it settles into another one. Nothing counts time. The
+//! when that is over it settles into another one. The lamp's own thinking can
+//! ask for another too (`body/move`'s `shift`). Nothing counts time. The
 //! breath (`crate::breath`) goes on in whichever it is in.
 //!
 //! Each posture lowers the arm a little along its own way to the fold, so
@@ -58,6 +59,9 @@ pub struct Rest {
     posture: usize,
     /// How far it has come in, 0 to 1, before easing.
     come: f32,
+    /// Another posture was asked for ([`Self::leave`]), and it isn't wholly
+    /// out of this one yet.
+    leaving: bool,
 }
 
 impl Rest {
@@ -66,15 +70,24 @@ impl Rest {
             draws: seed,
             posture: 0,
             come: 0.0,
+            leaving: false,
         }
+    }
+
+    /// It shifts (`body/move`'s `shift`): out of the posture it is in, and
+    /// then into another, as after a feeling. While something else has hold
+    /// of it, it does so once that is over.
+    pub fn leave(&mut self) {
+        self.leaving = self.come > 0.0;
     }
 
     /// `step` seconds on. `energy` is the lamp's own, 0 to 1, while nothing
     /// has hold of it; `None` as something takes it out of its posture. Once
     /// it is wholly out, the next one is another.
     pub fn step(&mut self, energy: Option<f32>, step: f32) {
-        let Some(energy) = energy else {
+        let Some(energy) = energy.filter(|_| !self.leaving) else {
             self.come = (self.come - step / EASE_SECONDS).max(0.0);
+            self.leaving &= self.come > 0.0;
             return;
         };
         if self.come == 0.0 {
@@ -100,11 +113,12 @@ impl Rest {
     /// It stands as asked at once: folded, or let go.
     pub fn forget(&mut self) {
         self.come = 0.0;
+        self.leaving = false;
     }
 
     /// The posture it is in, once it has settled.
     pub fn posture(&self) -> Option<&'static str> {
-        (self.come == 1.0).then(|| POSTURES[self.posture].name)
+        (self.come == 1.0 && !self.leaving).then(|| POSTURES[self.posture].name)
     }
 
     /// Another posture than the last, each as likely as it is close to how
@@ -203,6 +217,28 @@ mod tests {
     }
 
     #[test]
+    fn a_shift_takes_it_out_of_its_posture_and_into_another_once() {
+        let mut rest = Rest::new(11);
+        let mut last = settle(&mut rest, 0.5);
+        for _ in 0..100 {
+            rest.leave();
+            assert_eq!(rest.posture(), None);
+            let now = settle(&mut rest, 0.5);
+            assert_ne!(now, last, "it came back to the one it left");
+            let down = rest.down();
+            settle(&mut rest, 0.5);
+            assert_eq!(rest.down(), down, "it shifted again by itself");
+            last = now;
+        }
+        // Asked under a feeling, which had already taken it out: one shift, not two.
+        leave(&mut rest);
+        rest.leave();
+        let now = settle(&mut rest, 0.5);
+        settle(&mut rest, 0.5);
+        assert_eq!(rest.posture(), Some(now));
+    }
+
+    #[test]
     fn a_lively_lamp_sits_taller_than_a_tired_one_and_every_posture_comes() {
         let sits = |energy: f32| {
             let mut rest = Rest::new(3);
@@ -272,6 +308,7 @@ mod tests {
                 draws: 0,
                 posture: index,
                 come: 1.0,
+                leaving: false,
             };
             let mut breath = Breath::default();
             for step in 0..500 {

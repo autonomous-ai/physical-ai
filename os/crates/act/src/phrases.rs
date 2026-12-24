@@ -132,9 +132,13 @@ impl Phrases {
         self.waiting.remove(at).map(|(request, _)| request)
     }
 
-    /// Everything still waiting, let go at once (a person's stop).
-    pub fn clear(&mut self) -> Vec<ActRequest> {
-        self.waiting.drain(..).map(|(request, _)| request).collect()
+    /// What still waits and `ends`, let go at once (a person's stop).
+    pub fn let_go(&mut self, ends: impl Fn(&ActRequest) -> bool) -> Vec<ActRequest> {
+        let (gone, stay) = std::mem::take(&mut self.waiting)
+            .into_iter()
+            .partition::<VecDeque<_>, _>(|(request, _)| ends(request));
+        self.waiting = stay;
+        gone.into_iter().map(|(request, _)| request).collect()
     }
 }
 
@@ -223,7 +227,8 @@ mod tests {
         assert_eq!(phrases.wait(&marked("a3", "l-7", "m3"), 260_000), None);
         assert_eq!(told(&phrases.poll(260_000)), [("a3", "speech_over")]);
         // The other speech's move still waits.
-        assert_eq!(phrases.clear().len(), 1);
+        assert_eq!(phrases.let_go(|_| false).len(), 0);
+        assert_eq!(phrases.let_go(|_| true).len(), 1);
     }
 
     /// The two topics keep no order between them: a move asked just after its

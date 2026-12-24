@@ -10,7 +10,7 @@
 //! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
 //! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
 pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
-use pai_msgs::{MindTalk, ThoughtStep};
+use pai_msgs::{AttendsTo, MindTalk, ThoughtStep};
 use serde_json::{Map, Value};
 
 /// A step's record.
@@ -27,6 +27,40 @@ pub struct Record {
     /// The line of the model's text each of `actions` was read from, so one can be taken out of it
     /// ([`without`]).
     pub lines: Vec<usize>,
+    /// What the step attends to, when its `attending` line says ([`attending`]).
+    pub attending: Option<Attending>,
+}
+
+/// What a step's `attending` line says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Attending {
+    /// The same as before.
+    Still,
+    /// This, and which one: always named for a thing, never for nothing.
+    On(AttendsTo, Option<String>),
+}
+
+/// The `attending` line: its first word is `person`, `thing`, `nothing` or `still`, and the rest says
+/// which one. `None` for any other word and for a thing without its name: that changes nothing, as a
+/// mood that names no feeling does.
+fn attending(text: &str) -> Option<Attending> {
+    let text = cut(text);
+    let word = (text.find(|c: char| !c.is_ascii_alphabetic())).unwrap_or(text.len());
+    let (word, which) = text.split_at(word);
+    let which = which
+        .trim_start_matches([' ', ',', ':', '-'])
+        .trim_end_matches(['.', ' ']);
+    if which.chars().any(char::is_control) {
+        return None;
+    }
+    let which = (!which.is_empty()).then(|| which.to_owned());
+    match word.to_ascii_lowercase().as_str() {
+        "still" => Some(Attending::Still),
+        "person" => Some(Attending::On(AttendsTo::Person, which)),
+        "thing" if which.is_some() => Some(Attending::On(AttendsTo::Thing, which)),
+        "nothing" => Some(Attending::On(AttendsTo::Nothing, None)),
+        _ => None,
+    }
 }
 
 /// Why a record was refused: a short reason for the journal, never the model's words.
@@ -116,20 +150,21 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     let what = cut(what);
     // A note about the person themselves goes out typed, so `pai-memory` puts it on their page by
     // the field, never by matching words (the PM's 02:04 on #11876).
-    let what = match about_them(&what) {
-        Some(fact) if kind == Kind::Note => {
-            args.entry("about".to_owned())
-                .or_insert_with(|| Value::from("owner"));
-            cut(fact)
-        }
-        _ => match after(TO_KEEP, &what) {
-            // A moment kept for good goes out typed too: its picture goes to memory by the field.
-            Some(moment) if kind == Kind::Note => {
-                args.insert("keep".to_owned(), Value::from(true));
-                cut(moment)
-            }
-            _ => what,
-        },
+    let what = if kind != Kind::Note {
+        what
+    } else if let Some(fact) = after(ABOUT_THEM, &what) {
+        args.entry("about".to_owned())
+            .or_insert_with(|| Value::from("owner"));
+        cut(fact)
+    } else if let Some(moment) = after(TO_KEEP, &what) {
+        // A moment kept for good goes out typed too: its picture goes to memory by the field.
+        args.insert("keep".to_owned(), Value::from(true));
+        cut(moment)
+    } else if let Some(happened) = after(TODAY, &what) {
+        // The day's page is where a note goes by itself, so there is nothing to type.
+        cut(happened)
+    } else {
+        what
     };
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
@@ -162,10 +197,11 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
 
 /// The body's moves, as the opening names them (`record.md`): the five it had, then the curious
 /// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`), and how
-/// it stands (contract 0.119).
-pub const MOVES: [&str; 11] = [
+/// it stands (contract 0.119) and sits (0.148).
+pub const MOVES: [&str; 12] = [
     pai_msgs::BodyMoveRequest::STAND,
     pai_msgs::BodyMoveRequest::FOLD,
+    pai_msgs::BodyMoveRequest::SHIFT,
     "nod",
     "glance",
     "lean",
@@ -264,14 +300,12 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
 /// How the opening asks for a note about the person: `- note: about them: <one fact>`.
 pub const ABOUT_THEM: &str = "about them:";
 
-/// The fact after [`ABOUT_THEM`], in any case, or `None` when the text doesn't start with it.
-fn about_them(text: &str) -> Option<&str> {
-    after(ABOUT_THEM, text)
-}
-
 /// How the opening asks for a moment to be kept for good with its picture (`moment.rs`):
 /// `- note: to keep: <what happened>`.
 pub const TO_KEEP: &str = "to keep:";
+
+/// How the opening asks for what happened today, for the day's page: `- note: today: <what happened>`.
+pub const TODAY: &str = "today:";
 
 /// What follows `head` at the start of `text`, in any case.
 fn after<'a>(head: &str, text: &'a str) -> Option<&'a str> {
@@ -476,6 +510,11 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             "action selection" | "selection" => &mut record.answers.selection,
             "learning" => &mut record.answers.learning,
             "my notes" | "notes" => &mut record.answers.notes,
+            // No answer of the ten: a state the stream holds.
+            "attending" => {
+                record.attending = attending(rest);
+                continue;
+            }
             "actions" => {
                 in_actions = true;
                 any = true;

@@ -2651,6 +2651,8 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     // long as the service runs (`consent_out`): the voice is the consent
     // folder's one always-running writer.
     let _consent = crate::consent_out::ConsentOut::from_environment();
+    // And the one yes a person changes by asking `pai-mind`: whether the lamp looks at them.
+    let _consent_asks = crate::consent_ask::ConsentAsks::from_environment();
     let cues = options
         .cue_socket
         .as_deref()
@@ -7228,7 +7230,14 @@ fn conversation_with_gate_inner(
             // Noted even when the person's first sound had already cut it.
             crate::pause_in::judged_at(monotonic_us());
         }
-        let spoken_stop = heard_over || stop_heard || asked.stop && speaking;
+        let asked_stop = asked.stop.is_some_and(|stop| {
+            let line = reply
+                .as_ref()
+                .and_then(|current| crate::hearing::line_of(current.owner.turn()));
+            let began = line.as_deref().and_then(crate::hearing::began);
+            crate::pause_in::ends_answer(&stop, line.as_deref(), began)
+        });
+        let spoken_stop = heard_over || stop_heard || asked_stop && speaking;
         let spoken_pause = asked.pause && speaking && !spoken_stop;
         // A push on the body ends a skill's search for the voice too, as
         // pai-skills ends it for the body (#2904): its held look's picture

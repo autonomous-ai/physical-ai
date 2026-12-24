@@ -243,8 +243,11 @@ pub const ENDED_BY_HAND: &str = "ended: by a hand";
 /// to whom on `body/gesture` (#940). At most [`Source::MOST`] bytes and
 /// printable: a longer or empty one is not kept (the fifth on #940), since
 /// it comes off a socket anyone on the lamp may write to.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub struct Source {
+    /// When a person asked for what it asks, if it said (contract 0.122): what a person's stop is
+    /// compared with, and no part of who the asker is.
+    pub said_us: Option<u64>,
     // Only the authenticated move service can create this tag. A socket
     // source with the same spelling can never claim another ask's result.
     pub(crate) claim: Option<MoveTag>,
@@ -278,12 +281,23 @@ pub(crate) enum Instead {
 pub(crate) const TURN_TAKEN: &str = "dropped: the head is another ask's turn";
 /// Said of a move whose turn came while the lamp can't stand up for it.
 pub(crate) const CANT_STAND: &str = "dropped: the lamp can't stand up now";
+/// Said of a `shift` asked of a folded lamp: it has no way of sitting to change, and doesn't stand
+/// up for one.
+pub(crate) const FOLDED: &str = "dropped: the lamp is folded";
 /// Said of a move whose place an ask took by its [`Instead`], before its way home.
 pub(crate) const TURN_OVER: &str = "ended: its turn went to another ask";
 /// Said of a `fold` that a person ended by calling or speaking to the lamp: it stands up for them.
 pub(crate) const RAISED: &str = "ended: a person called it or spoke to it";
 /// The look on a call holds it, a reflex outside the turns.
 pub(crate) const REFLEX_PLAYS: &str = "dropped: the look on a call plays";
+
+impl PartialEq for Source {
+    fn eq(&self, other: &Self) -> bool {
+        (self.claim, self.bytes, self.len) == (other.claim, other.bytes, other.len)
+    }
+}
+
+impl Eq for Source {}
 
 impl Source {
     pub const MOST: usize = 64;
@@ -295,6 +309,7 @@ impl Source {
         let mut bytes = [0; Self::MOST];
         bytes[..text.len()].copy_from_slice(text.as_bytes());
         Some(Self {
+            said_us: None,
             bytes,
             claim: None,
             len: text.len() as u8,
@@ -328,6 +343,8 @@ pub struct Asker {
     /// dropped while pai-control holds the body
     /// ([`crate::body::Asked::lively`]). Absent, false.
     pub lively: bool,
+    /// `"said_us"`: when a person asked for it ([`Source::said_us`]).
+    pub said_us: Option<u64>,
 }
 
 impl Asker {
@@ -354,6 +371,7 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
         replace: bool,
         #[serde(default)]
         lively: bool,
+        said_us: Option<u64>,
     }
     let message: Message = serde_json::from_slice(datagram).ok()?;
     let asker = Asker {
@@ -361,6 +379,7 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
         priority: message.priority,
         replace: message.replace,
         lively: message.lively,
+        said_us: message.said_us,
     };
     Some((message.sent, asker))
 }

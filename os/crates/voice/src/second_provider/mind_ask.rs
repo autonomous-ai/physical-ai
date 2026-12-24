@@ -68,6 +68,8 @@ pub struct AgentLine {
     pub earlier: Vec<Overtook>,
     /// A care turn ([`crate::care_line::Care::is_turn`]).
     pub care: bool,
+    /// What `pai-call` settled of it beside its call.
+    pub was: Option<pai_msgs::LineWas>,
 }
 
 /// The mind's two asks, shared by the voice's answers one at a time.
@@ -203,10 +205,12 @@ fn request(
     let id = crate::hearing::line_of(line.request)
         .or_else(|| turn.as_ref().map(|turn| turn.line.clone()))
         .unwrap_or_else(own_id);
+    let (who, face) = crate::hearing::apart(crate::hearing::placed(&id));
     let request = MindHearRequest {
         // Who `hearing/line` placed the same line on: the person the eyes saw
         // saying it, or nobody (`crate::hearing::placed`).
-        who: crate::hearing::placed(&id),
+        who,
+        face,
         words: line.words.trim().to_owned(),
         called: Called {
             open: true,
@@ -228,9 +232,11 @@ fn request(
             .iter()
             .filter_map(|earlier| {
                 let id = crate::hearing::line_of(earlier.request)?;
+                let (who, face) = crate::hearing::apart(crate::hearing::placed(&id));
                 Some(EarlierLine {
                     words: earlier.words.trim().to_owned(),
-                    who: crate::hearing::placed(&id),
+                    who,
+                    face,
                     called: Called {
                         open: true,
                         why: Some(earlier.why),
@@ -241,6 +247,7 @@ fn request(
                 })
             })
             .collect(),
+        was: line.was.clone(),
     };
     request
         .check()

@@ -14,6 +14,7 @@ on:
       - 'monitor/**'
       - 'os/tools/program-pages/**'
       - 'os/tools/living-score/**'
+      - 'os/tools/motor-heat/**'
       - 'os/docs/brain-v3.md'
       - 'os/docs/brain-v3-contract.md'
       - 'os/crates/mind/src/outcomes.rs'
@@ -47,6 +48,8 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-bench/stop-run-test.py
       - name: desk trial 6's speech to text tools (scoring, the clock, Deepgram's stream on a stand-in)
         run: python3 -B -I os/tools/brain-v3-bench/stt-test.py
+      - name: the ways to end a line, timed (on a stand-in that is behind the speaker)
+        run: python3 -B -I os/tools/brain-v3-bench/stt-end-test.py
       - name: desk trial 6's speech to text server (the voice's socket, on a stand-in decoder)
         run: python3 -B -I os/tools/brain-v3-bench/stt-server-test.py
       - name: the reply hops' tests
@@ -69,3 +72,5 @@ jobs:
         run: python3 -B -I monitor/media-test.py
       - name: Robot Monitor's moments (what a step had, made and did)
         run: node monitor/moments-test.js
+      - name: what each posture costs the motors, from a recording
+        run: python3 -B -I os/tools/motor-heat/heat-test.py
