@@ -27,14 +27,25 @@
 #
 # A servo needs calibrating when base yaw, wrist roll or head pitch still has
 # the factory limits 0-4095 (new or replaced servos; every calibrated lamp has
-# them narrowed). Offsets: the rest pose reads 2048 (head pitch 2010, inside
+# them narrowed), or the shoulder or elbow offset 0. So does a lamp that has a
+# lamp.env, when one of its five joints, the arm folded, reads more than
+# REST_OFF counts (13 degrees) from the rest in it: an arm that was opened or
+# changed, whose servos all look calibrated (17-18 Dec: four lamps came back
+# with the shoulder a quarter turn off, and only a person who remembered
+# CALIBRATE=yes had them calibrated). A base or a head turned by hand asks
+# for it too. And so does a lamp whose last calibration was begun and did not
+# end well (CAL_BEGUN_FILE).
+# Offsets: the rest pose reads 2048 (head pitch 2010, inside
 # the body's home window 1740-2030). Limits: the moved range +-20 for yaw, roll
 # and pitch; shoulder and elbow keep 0-4095. Nothing is written unless the
 # rest was still and every limited joint moved through most of its range.
+# lamp.env is set aside (lamp.env.before-cal-<time>) before the first write to
+# a servo: its numbers count from the old offsets, and a calibration that is
+# cut half way must not leave a lamp that starts on them.
 # Prints RECORD KEY=value lines for factory-run.sh (check also records each
 # servo's register 85 and firmware). Run as root, with
 # lamp-body stopped (it owns the servo port otherwise).
-import importlib.util, json, os, select, subprocess, sys, termios, time
+import importlib.util, json, os, re, select, subprocess, sys, termios, time
 
 PROMPTS = os.environ.get("PROMPTS", "/var/lib/lamp-test/prompts")
 PORT = os.environ.get("SERVO_PORT", "/dev/ttyACM0")
@@ -48,9 +59,15 @@ NEW_BY_OFFSET = (2, 3)
 # 2250, pitch 1700 counts).
 MIN_MOVE = {1: 1800, 4: 1800, 5: 1200}
 REST_SPREAD = 30
+# How far a joint of the folded lamp may be from lamp.env's rest, in counts (4096 a turn). On the kept logs a rerun with
+# nothing changed is at most 77 off on any joint, and one whose arm was changed 295 or more on two.
+REST_OFF = 150
+ENV_FILE = os.environ.get("ENV_FILE", "/etc/lampOS/body/lamp.env")
 PINS = os.environ.get("PINS", "/etc/lampOS/controls/controls-pins.json")
 # The presses counted while calibrating, as input-check.py --touch-from reads them.
 TOUCH_FILE = os.environ.get("CAL_TOUCH_FILE", "/var/lib/lamp-test/cal-touch.json")
+# There from a calibration's first write until it is through: lamp.env is set aside by then, so the rest no longer tells.
+BEGUN_FILE = os.environ.get("CAL_BEGUN_FILE", "/var/lib/lamp-test/cal-begun")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 fd = os.open(PORT, os.O_RDWR | os.O_NOCTTY)
@@ -135,6 +152,43 @@ def limits():
     return {i: (read(i, 9, 2), read(i, 11, 2)) for i in range(1, 6)}
 
 
+def rest_of(env):
+    """The folded rest in lamp.env's text, by servo; None when there are no poses in it, {} when they name no rest."""
+    poses = re.findall(r"^BODY_POSES=(.*)", env, re.M)
+    if not poses:
+        return None
+    home = re.search(r"--home (\d+),(\d+),(\d+)(?!\d)", poses[-1])          # PITCH,ROLL,YAW
+    fold = re.search(r"--folded-arm (\d+),(\d+)(?!\d)", poses[-1])          # SHOULDER,ELBOW
+    if not home or not fold:
+        return {}
+    pitch, roll, yaw = map(int, home.groups())
+    shoulder, elbow = map(int, fold.groups())
+    return {1: yaw, 2: shoulder, 3: elbow, 4: roll, 5: pitch}
+
+
+def off_rest(rest, at):
+    """The joints, at the counts in `at`, that are more than REST_OFF from lamp.env's rest, each said."""
+    said = []
+    for i in range(1, 6):
+        off = (at[i] - rest[i] + 2048) % 4096 - 2048
+        if abs(off) > REST_OFF:
+            said.append(f"{NAMES[i]} at {at[i]}, {abs(off)} counts from lamp.env's {rest[i]}")
+    return said
+
+
+def position(i):
+    """Where servo i is, in lamp.env's counts: the middle of 5 good reads, as one alone is wrong now and then."""
+    good = []
+    for _ in range(25):
+        p = read(i, 56, 2)
+        if p is not None and p <= 4095:
+            good.append(p)
+            if len(good) == 5:
+                return sorted(good)[2]
+        time.sleep(0.01)
+    raise SystemExit(f"servo-calibrate: {NAMES[i]}'s position not read")
+
+
 def check():
     lim = limits()
     missing = [i for i, v in lim.items() if None in v]
@@ -150,6 +204,18 @@ def check():
             raise SystemExit(f"servo-calibrate: {NAMES[i]}'s offset not read")
         if sm_get(off) == 0:
             need.append(f"{NAMES[i]} offset 0, a new servo")
+    # What tells of an opened or changed arm: the folded lamp is not where lamp.env says it rests.
+    rest = None
+    if os.path.exists(ENV_FILE):
+        with open(ENV_FILE) as f:
+            rest = rest_of(f.read())
+    if rest is not None:
+        at = {i: position(i) for i in range(1, 6)}
+        print("servo-calibrate: at rest " + ", ".join(
+            f"{NAMES[i]} {at[i]} (lamp.env {rest.get(i, 'none')})" for i in range(1, 6)))
+        need += off_rest(rest, at) if rest else ["lamp.env names no rest"]
+    if os.path.exists(BEGUN_FILE):
+        need.append("the last calibration was not finished")
     print("servo-calibrate: limits " + ", ".join(f"{NAMES[i]} {a}-{b}" for i, (a, b) in lim.items()))
     # Kept for reference (#7946): each servo's maximum acceleration (register
     # 85, new servos ship 50 or 254) and its firmware (registers 0-1) and
@@ -233,6 +299,23 @@ def run(secs):
             subprocess.run(["systemctl", "start", u], check=False)
 
 
+def set_aside():
+    """The calibration marked as begun, then lamp.env under another name, for good. False when either cannot be done."""
+    to = f"{ENV_FILE}.before-cal-{time.strftime('%Y%m%d%H%M%S')}"
+    try:
+        with open(BEGUN_FILE, "w") as f:
+            f.write(time.strftime("%F %T %z\n"))
+        os.sync()
+        if os.path.lexists(ENV_FILE):
+            os.rename(ENV_FILE, to)
+            os.sync()
+            print(f"servo-calibrate: lamp.env set aside as {to}", flush=True)
+    except OSError as e:
+        print(f"servo-calibrate: {e}", flush=True)
+        return False
+    return True
+
+
 def calibrate(secs):
     inputs, end_press = open_inputs()
     # Per input, as input-check.py counts them: presses away from rest, every
@@ -241,6 +324,8 @@ def calibrate(secs):
     since = {k: None for k in inputs}
     numbers = input_check().pad_numbers(inputs)
     print("servo-calibrate: inputs " + ", ".join(inputs), flush=True)
+    if not set_aside():                        # before the first write to a servo
+        return fail("lamp.env could not be set aside: nothing was written to a servo")
     for i in range(1, 6):
         write(i, 40, [0])                      # torque off: the joints move by hand
     speak("factory_cal_needed")                # "...starts in ten seconds..."
@@ -299,6 +384,7 @@ def calibrate(secs):
     back = {i: (sm_get(read(i, 31, 2)), read(i, 9, 2), read(i, 11, 2)) for i in range(1, 6)}
     if back != out:
         return fail(f"read back {back}, wrote {out}")
+    os.remove(BEGUN_FILE)
     speak("factory_cal_done")                  # "Calibration saved..."
     print("RECORD SERVO_CAL=" + " ".join(f"{i}:{o}/{a}-{b}" for i, (o, a, b) in out.items())
           + f" ({time.strftime('%F %T %z')})")

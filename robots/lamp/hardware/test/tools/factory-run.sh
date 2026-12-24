@@ -726,8 +726,11 @@ speak factory_checks_done
 # Servo calibration, spoken (kyle-aus 6 Nov, a replaced servo on lamp-a0ae):
 # a servo still at the factory limits 0-4095 (new or replaced) is calibrated
 # here, before the inputs are read, so moving the joints by hand cannot open
-# the touch window. CALIBRATE=yes calibrates a calibrated lamp again. A new
-# calibration moves lamp.env aside so the stand is measured afresh.
+# the touch window. So is a lamp whose folded arm does not rest where its
+# lamp.env says (an arm that was opened or changed, 24 Dec), and one whose
+# last calibration was begun and not finished. CALIBRATE=yes calibrates a
+# calibrated lamp again. A new calibration sets lamp.env aside before it
+# writes to a servo, so the stand is measured afresh.
 status "RUNNING servo check"
 systemctl stop lamp-body 2>/dev/null; systemctl reset-failed lamp-body 2>/dev/null
 release_servos
@@ -740,11 +743,11 @@ if [[ $rc == 3 || ${CALIBRATE:-no} == yes ]]; then
   end_press="the reset button"; [[ $HAT == v2 ]] && end_press="BT_3"
   status "RUNNING servo calibration (press $end_press when done, ${CAL_SECONDS:-300} s at most)"
   speak_id
+  rec "SERVO_CAL=FAIL: begun, not finished"   # the numbers of the one before no longer hold, however this one ends
   out=$(python3 "$HOME_DIR/servo-calibrate.py" run "${CAL_SECONDS:-300}" 2>&1); rc=$?; echo "$out"
   speak_id
   mapfile -t cal < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${cal[@]}"
   [[ $rc == 0 ]] || fail "servo calibration: $(sed -n 's/^RECORD SERVO_CAL=FAIL //p' <<<"$out")"
-  [[ -f $ENV_FILE ]] && mv "$ENV_FILE" "$ENV_FILE.before-cal-$(date +%Y%m%d%H%M%S)"
   # The pads and buttons pressed while calibrating are the input test's
   # touches (kyle-aus 10 Nov): input-check.py then reads only its quiet window.
   [[ -s $DIR/cal-touch.json ]] && touch_args=(--touch-from "$DIR/cal-touch.json")
