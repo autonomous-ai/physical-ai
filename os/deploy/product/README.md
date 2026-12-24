@@ -1,9 +1,8 @@
 # The product units
 
 The units every PhysicalAI lamp runs, the same on every lamp
-([install.md](../../docs/install.md), task #811). Unlike
-[`deploy/units/`](../units/README.md) they have no `@NAME@` to fill: each
-part's binary is `/opt/pai/<part>/current/pai-<part>` (lamp-update keeps its original folder and name), `current` being
+([install.md](../../docs/install.md), task #811). They have nothing to fill
+in: each part's binary is `/opt/pai/<part>/current/pai-<part>` (lamp-update keeps its original folder and name), `current` being
 a link to the build's folder, so an update needs no edit of a unit.
 
 What is one lamp's own is outside them:
@@ -28,7 +27,7 @@ of cut words, which `PAI_JOIN_SAME_VOICE=on` lets read them (#8003).
 | File | What |
 |---|---|
 | `pai.target` | The lamp. Starts only once setup's marker `/var/lib/pai-setup/done` is there (#806) |
-| `pai-voice.slice`, `pai-parts.slice` | As in `deploy/units/`, and `MemoryMin=256M` on `pai-voice.slice` |
+| `pai-voice.slice`, `pai-parts.slice` | The parts' two slices ([keeper.md](../../docs/keeper.md), "Slices and priorities"), with `MemoryMin=256M` on `pai-voice.slice` |
 | `lampos.slice`, `lampos-parts.slice` | Original slices required by the updater and its fallback. Both stay installed as real files. |
 | `pai.slice` | Only `MemoryMin=256M`: with pai-voice's and its slice's, the voice's memory is kept from reclaim (#7383, `docs/keeper.md`, "Slices and priorities") |
 | `pai.conf` | `/etc/tmpfiles.d/pai.conf`: the bus root and the servo and camera locks |

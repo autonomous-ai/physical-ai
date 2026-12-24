@@ -1388,17 +1388,19 @@ folder, the lock folders' modes).
 
 ## A lamp moved from V1 (the generic package, #2937)
 
+**No longer offered.** The package's unit templates (`deploy/units/`) were
+removed on 24 December 2026, and no package is made from this repository now.
+This section is kept for a lamp already moved.
+
 A V1 lamp moved to V2's generic lamp-os package (#2163, #2396) gets setup
 as a product lamp has it, so a person who changes router can join the new
 Wi-Fi without a put-back to V1:
 
 - **The units** (`deploy/units/`): `pai-setup.service` and
   `pai-setup-recover.service`, the product's twins with the same commands,
-  conditions and hardening; no reset unit (below). A test
-  (`the_generic_package_sets_up_and_resets_as_the_product_does`,
-  `crates/update/src/unit.rs`) holds them to the product's, and names
-  setup's product units a moved lamp does not get yet (the app's Wi-Fi,
-  settings and own-key changes after setup, and the marker's path unit).
+  conditions and hardening; no reset unit (below). A moved lamp does not get
+  the app's Wi-Fi, settings and own-key changes after setup, nor the marker's
+  path unit.
 - **The settings** (`pai-keeper prepare`, [keeper.md](keeper.md)): where
   missing, `serve-own-page.json` and `reset-plan-product.json`, the pair
   `install --setup on` writes, and, with the plan, setup's marker. A moved

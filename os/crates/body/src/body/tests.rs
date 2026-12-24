@@ -14073,7 +14073,7 @@ fn a_pause_during_a_second_gesture_after_the_first_ended_still_folds() {
     );
 }
 
-/// lamp-4ace's standing pose and folded arm (`deploy/lamp-4ace/pai-body.service`).
+/// lamp-4ace's standing pose and folded arm.
 fn lamp_4ace_standing() -> Standing {
     Standing::new(
         [2_048, 2_047],

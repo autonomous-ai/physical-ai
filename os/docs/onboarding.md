@@ -873,9 +873,7 @@ rule that data between programs goes over topics:
   (`ConsentFollow::container_uid`), and says so once at start.
 - **Kept out of the folder**: the four readers' product units hide it
   (`InaccessiblePaths=-/var/lib/pai/consent`), so "never read" holds by
-  the unit, not only by the code. The product units only: a lamp's own
-  unit folder (`deploy/lamp-4ace`, `deploy/lamp-52e6`) and the templates in
-  `deploy/units` pin older builds whose readers still read the folder.
+  the unit, not only by the code.
 - **Still read from the folder** only by its writers, and by pai-cloud to
   answer the app (`consent.get` with each key's revision for the
   compare-and-set, and `desk_noticing.get`), which is why it stays 0750

@@ -23,8 +23,8 @@
 //! Which lamp is the product's: one whose lamp-update unit is a regular
 //! file starting `/opt/lampOS/update/current/lamp-update`, the link naming
 //! a build ([`product_lamp`]), the test a round makes before it writes the
-//! product's settings or adds its units. A builder's lamp on
-//! `deploy/units/` starts lamp-update from a build's own folder and is not.
+//! product's settings or adds its units. A lamp whose
+//! unit starts lamp-update from a build's own folder is not.
 //!
 //! What the environment of lamp-update's unit sets always wins, so a lamp's
 //! drop-in can turn the install off, or name another pin to fetch
@@ -362,7 +362,7 @@ mod tests {
         let units = |root: &tempfile::TempDir| root.path().join("etc/systemd/system");
         let product = lamp_with("/opt/lampOS/update/current/lamp-update", Some(BUILD));
         assert!(product_lamp(product.path(), &units(&product)));
-        // deploy/units/: a build's own folder, no `current`.
+        // A build's own folder, no `current`.
         let builder = lamp_with(&format!("/opt/lampOS/update/{BUILD}/lamp-update"), None);
         assert!(!product_lamp(builder.path(), &units(&builder)));
         // The link names no build.

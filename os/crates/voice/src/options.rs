@@ -2268,7 +2268,7 @@ mod early_end_tests {
         DirectedOptions::parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
     }
 
-    /// What lamp-4ace's unit passes today (`deploy/lamp-4ace/pai-voice.service`),
+    /// What lamp-4ace's unit passed (its own unit, removed 24 December 2026),
     /// less the provider configuration and the output directory.
     const LAMP: [&str; 18] = [
         "--noise-suppression",

@@ -8,7 +8,7 @@ its own settings in `/etc/lampOS/update.env`.
 ARM64 CI also rejects a new boolean `PAI_*` switch in product code,
 even if another disappears or the new one starts off (#10584). It compares
 the proposed merge with its first parent. The check reads literal keys in
-crate source and defaults in deploy/product and deploy/units. Paths, ports,
+crate source and defaults in deploy/product. Paths, ports,
 sizes and mind selection are values. For another value, describe its domain
 in a register row counted as **setting**. An explicit on/off test still
 fails. Reviewers check computed names and indirect uses that a text scan
@@ -67,16 +67,6 @@ Reserve `off` for diagnostics and `setting` for configuration values.
   `PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256`) and tuning numbers
   (speeds, poses, reaches) are left out: they configure, they don't turn a
   behaviour on.
-
-The generic voice template (`deploy/units/pai-voice.service`) also sets
-`PAI_TOOLS`, `PAI_CLOCK`, `PAI_TIME_PLACES`, `PAI_KERNEL_CLOCK` and
-`PAI_SESSION_FACT` to `on`, matching the product. The update unit census
-checks all five, and its function test reads the generic unit to check the
-clock declaration, time context and session fact. They need the system
-clock and zone files, not product-only configuration. A clock the kernel
-does not know to be synchronised is reported as unset; the local zone
-still needs to be correct. This is configuration and host-test evidence,
-not a moved-lamp spoken-time or latency result.
 
 ## Reserved repair controller name
 
@@ -1008,7 +998,7 @@ Gaps between the docs, the units and the code, for whoever owns each:
   (`--controls-mute`), #842 the full look (the voice's, with `pai-eyes
   --full-look`, since 16 Oct 03:17), #1242 `PAI_START_OFFLINE`, and
   second-voice.md the backup voice's config.
-  `deploy/lamp-4ace/pai-voice.service` sets none of them,
+  Its own voice unit (removed 24 December 2026) set none of them,
   so they live in drop-ins on the lamp that the repo doesn't have. Before
   switching groups on, the lamp's own drop-ins should be read and copied here.
 - **No repo policy unit passes `--act attention` or `--act progress`; the

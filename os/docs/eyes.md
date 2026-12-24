@@ -374,10 +374,8 @@ pai-eyes: --sight-from-look is no longer used: the eyes keep no sight file (#101
 ```
 
 Either one given twice is refused, as any option is ("unknown or duplicate
-option"). The product unit (`deploy/product/pai-eyes.service`) and the
-template (`deploy/units/pai-eyes.service`) pass neither. lamp-4ace's and
-lamp-52e6's units pin eyes builds from before #10152 and still pass
-`--sight-file /run/pai-eyes/sight.jpg`, so those builds still write it.
+option"). The product unit (`deploy/product/pai-eyes.service`) passes
+neither.
 
 An update switches the parts one at a time, so old and new builds meet. A
 new pai-control with old eyes works: old eyes say `camera/image` too. An
@@ -5695,7 +5693,7 @@ with the known face's id the eyes give with the name
     READ_RT=21, the voice's playback no worse (gaps 1.5 an answer against
     2.0, no underrun or xrun); 19 with the main thread kept on CPUs 6 and 7
     instead, the fast cores pai-name is kept on at Nice=5
-    (`deploy/units/pai-name.service`), so that way is not kept. Host tests:
+    (`CPUAffinity=6 7` in a unit since removed), so that way is not kept. Host tests:
     `read_rt::tests`.
   - **Each frame cut to its faces' rows (always; no switch, #10241).** The
     region decode below, given the whole frame, still entropy-decodes every
@@ -6855,8 +6853,7 @@ and no `--device` (#4074), and its helper the same ids, no port either
 lamp-4ace and lamp-52e6 but `3-1.3.4` on lamp-a63e and lamp-dbda, and the
 hardware can't change that. Every pai-eyes since 20 Oct (#2190) takes
 `--usb` with the ids alone, so an older binary beside this unit opens the
-camera too; a second camera with the same ids is refused, never guessed. The per-lamp units (`deploy/units/`, lamp-4ace,
-lamp-52e6) still give `--device` with the port, checked at open as before. The
+camera too; a second camera with the same ids is refused, never guessed. The
 lock directory must be private to the user it runs as. A camera that does not open, or fails, is tried again every five
 seconds while permission lasts. A start is given a 2 s budget (`OPEN_BUDGET_US`)
 and a close 250 ms, so a camera slow to answer after a close is opened rather
