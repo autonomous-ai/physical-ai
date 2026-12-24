@@ -4,9 +4,7 @@
 //! and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_learn::{Learn, PUBLISHER, SUBSCRIBER};
-use pai_msgs::{
-    CallVerdict, Diagnostic, HearingLine, LearnNote, Level, RobotOutcome, WorldEvent,
-};
+use pai_msgs::{CallVerdict, Diagnostic, HearingLine, LearnNote, Level, RobotOutcome, WorldEvent};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

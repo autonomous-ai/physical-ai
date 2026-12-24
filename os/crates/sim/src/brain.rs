@@ -730,7 +730,9 @@ fn answer_lines(
         };
         match ask_mind_unless(asks, &request, &newer) {
             Ok(_) if newer() => {
-                eprintln!("pai-sim: a newer line or a stop came before the answer began: it is not said");
+                eprintln!(
+                    "pai-sim: a newer line or a stop came before the answer began: it is not said"
+                );
             }
             Ok(answer) if answer.words.trim().is_empty() => {
                 eprintln!(

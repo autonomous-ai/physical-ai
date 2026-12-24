@@ -650,8 +650,6 @@ pub enum OpenedBy {
     Computer,
     /// A person typed it on the lamp itself.
     Typed,
-    /// The lamp began this turn itself.
-    Lamp,
 }
 
 impl HearingLine {
