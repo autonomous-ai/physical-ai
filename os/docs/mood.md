@@ -33,6 +33,25 @@ that someone is low.
 
 The head, the ring and the breath still go by the name.
 
+**A test can ask for a feeling** (`mood/feel`, `pai_msgs::FeelAsk`), so that how
+it shows can be filmed and scored. As root, signed in to the lamp:
+
+```
+pai-bus call mood/feel pai_msgs/MoodFeel '{"kind": "sad", "strength": "big"}' --private on
+```
+
+- It answers `{"step": "test.…"}` once the feeling is said, and `felt.step` is that
+  for as long as the test's feeling is held. `dials` may be given in place of the
+  name's own.
+- `{"kind": "calm"}` ends the feeling held at once.
+- It fails, and changes nothing, for a name or dials that don't fit, while the
+  lamp sleeps, and in the first 5 s of another feeling.
+- It is held as a step's own is. The stream goes on, and a feeling it names takes
+  the test's place by the same rule. The test's is in no step, so the day's
+  record has none of it.
+- No program may ask: only a person's own root shell (`Writer::by_hand`), and on
+  the virtual lamp the developer's own processes.
+
 **Who reads it:** the head and the ring (sleep, the feeling and the one breath,
 [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)),
 `pai-gate` (asleep holds the lamp's own acts), `pai-world` (`self.mood`), the

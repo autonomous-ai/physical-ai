@@ -251,6 +251,28 @@ impl Felt {
     }
 }
 
+/// A test asks the lamp to feel something ([`Self::SERVICE`], private, served by `pai-thought`), so
+/// that how it shows can be filmed and scored (#12872). It is held as a step's own feeling is, and
+/// its `felt.step` begins with [`Self::STEP`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeelAsk {
+    /// A feeling's name, or `calm`, which ends the one held at once.
+    pub kind: String,
+    /// In place of its name's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dials: Option<Dials>,
+    #[serde(default)]
+    pub strength: FeltStrength,
+}
+
+impl FeelAsk {
+    pub const SERVICE: &str = "mood/feel";
+    pub const STEM: &str = "pai_msgs/MoodFeel";
+    /// What a test's `felt.step` begins with. No step's own id does.
+    pub const STEP: &str = "test.";
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MoodState {
     pub stamp: ClockStamp,

@@ -7,11 +7,12 @@
 //! thread of its own, so it holds with no model and no network, and while the stream waits on an
 //! answer.
 use crate::Failed;
+use pai_bus::service::{Request, Server};
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
-    ClockStamp, Familiarity, Felt, FeltKind, HearingLine, MOOD_BREATH_US, MoodBreath, MoodState,
-    NameHeard, ScheduleDue, ThoughtStep, Voice, VoiceState, WorldEvent, WorldEventKind, WorldState,
-    mood_pace, plain_breath_phase,
+    ClockStamp, Dials, Familiarity, FeelAsk, Felt, FeltKind, FeltStrength, HearingLine,
+    MOOD_BREATH_US, MoodBreath, MoodState, NameHeard, ScheduleDue, ThoughtStep, Voice, VoiceState,
+    WorldEvent, WorldEventKind, WorldState, mood_pace, plain_breath_phase,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,9 +45,11 @@ const TICK: Duration = Duration::from_millis(50);
 const SAY_EVERY_US: u64 = 1_000_000;
 const MOST_AT_ONCE: usize = 64;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Held {
     kind: FeltKind,
+    dials: Dials,
+    strength: FeltStrength,
     /// The step that named it first.
     step: Option<String>,
     since_us: u64,
@@ -115,6 +118,8 @@ impl Rest {
             _ => {
                 self.held = Some(Held {
                     kind,
+                    dials: kind.dials(),
+                    strength: FeltStrength::Small,
                     step: step.map(str::to_owned),
                     since_us: now_us,
                     until_us,
@@ -132,6 +137,42 @@ impl Rest {
         {
             self.held = None;
         }
+    }
+
+    /// A test's ask ([`FeelAsk`]), as a step's own but that it may say the dials and the strength,
+    /// begins anew each time, and its `calm` waits for nothing. `Err`: why it wasn't taken.
+    pub fn asked(&mut self, ask: &FeelAsk, now_us: u64) -> Result<Option<String>, &'static str> {
+        let Some(kind) = named(&ask.kind) else {
+            return Err("no feeling has that name");
+        };
+        if self.asleep {
+            return Err("the lamp is asleep");
+        }
+        let Some(kind) = kind else {
+            self.held = None;
+            return Ok(None);
+        };
+        let dials = ask.dials.unwrap_or_else(|| kind.dials());
+        if dials.check().is_err() {
+            return Err("the dials are out of their bounds");
+        }
+        if self
+            .held
+            .as_ref()
+            .is_some_and(|held| now_us.saturating_sub(held.since_us) < FELT_STAYS_US)
+        {
+            return Err("another feeling has only just begun");
+        }
+        let step = format!("{}{now_us}", FeelAsk::STEP);
+        self.held = Some(Held {
+            kind,
+            dials,
+            strength: ask.strength,
+            step: Some(step.clone()),
+            since_us: now_us,
+            until_us: now_us.saturating_add(FELT_HOLD_US),
+        });
+        Ok(Some(step))
     }
 
     /// Time passes. `busy`: the lamp is thinking of an answer or speaking, which puts sleep off
@@ -152,6 +193,11 @@ impl Rest {
 
     pub fn felt(&self) -> Option<FeltKind> {
         self.held.as_ref().map(|held| held.kind)
+    }
+
+    /// Which feeling is held: its name and when it began.
+    fn which(&self) -> Option<(FeltKind, u64)> {
+        self.held.as_ref().map(|held| (held.kind, held.since_us))
     }
 
     /// `awake`, `energy` and `warmth`, which say the feeling as numbers.
@@ -195,9 +241,12 @@ impl Rest {
         let (awake, energy, warmth) = self.levels();
         MoodState {
             felt: self.held.as_ref().map(|held| Felt {
+                kind: held.kind,
+                until_us: held.until_us,
+                dials: Some(held.dials),
+                strength: held.strength,
                 since_us: Some(held.since_us),
                 step: held.step.clone(),
-                ..Felt::named(held.kind, held.until_us)
             }),
             breath: Some(MoodBreath {
                 // A phase that rounds up to 1 as f32 is the last below it.
@@ -249,6 +298,7 @@ impl Keeper {
     ) -> Result<Self, Failed> {
         let mut senses = Senses::on(bus, source)?;
         let mut says = Says::on(bus, source, scene)?;
+        let mut tests = Tests::on(bus, source);
         let asleep = Arc::new(AtomicBool::new(false));
         let told = Arc::clone(&asleep);
         let (steps, named) = mpsc::channel::<(Option<FeltKind>, String)>();
@@ -270,9 +320,14 @@ impl Keeper {
                             None => rest.calm(now),
                         }
                     }
+                    let test = tests.as_mut().and_then(|tests| tests.take(&mut rest, now));
                     rest.tick(now, senses.busy());
                     told.store(rest.asleep(), Ordering::Relaxed);
                     says.say(&mut rest, now);
+                    // Answered once it is said, so a yes is a feeling the lamp can show.
+                    if let (Some(tests), Some((request, answer))) = (&mut tests, test) {
+                        let _ = tests.0.reply(request, answer);
+                    }
                 }
             })
             .map_err(|error| format!("the rest thread: {error}"))?;
@@ -298,6 +353,43 @@ impl Keeper {
         if let Some(kind) = named(&step.answers.mood) {
             let _ = self.steps.send((kind, step.id.clone()));
         }
+    }
+}
+
+/// Who may ask for a feeling: a person's own root shell on the lamp, no program. The virtual lamp's
+/// builds, never a lamp's, take the developer's own processes too: nobody signs in to it.
+fn testers() -> Vec<pai_bus::Writer> {
+    let mut testers = vec![pai_bus::Writer::by_hand()];
+    if pai_bus::sim_units::SIM_PATHS {
+        testers.push(pai_bus::Writer::same_user());
+    }
+    testers
+}
+
+/// [`FeelAsk::SERVICE`]: a test's asks.
+struct Tests(Server);
+
+impl Tests {
+    /// None when it can't be served: the lamp goes on without it.
+    fn on(bus: &Bus, source: &str) -> Option<Self> {
+        let (name, stem) = (FeelAsk::SERVICE, FeelAsk::STEM);
+        Server::bind_private(bus, name, stem, source, &testers())
+            .map(Self)
+            .inspect_err(|error| eprintln!("pai-thought: {name} not served: {error}"))
+            .ok()
+    }
+
+    fn take(
+        &mut self,
+        rest: &mut Rest,
+        now_us: u64,
+    ) -> Option<(Request, Result<serde_json::Value, String>)> {
+        let request = self.0.recv(Duration::ZERO).ok()??;
+        let answer = serde_json::from_value::<FeelAsk>(request.body.clone())
+            .map_err(|error| error.to_string())
+            .and_then(|ask| rest.asked(&ask, now_us).map_err(str::to_owned))
+            .map(|step| serde_json::json!({ "step": step }));
+        Some((request, answer))
     }
 }
 
@@ -430,7 +522,7 @@ struct Says {
 #[derive(Clone, Copy)]
 struct Said {
     asleep: bool,
-    felt: Option<FeltKind>,
+    felt: Option<(FeltKind, u64)>,
     at_us: u64,
 }
 
@@ -457,7 +549,7 @@ impl Says {
         rest.breathe(now_us);
         let changed = self
             .said
-            .is_none_or(|said| said.asleep != rest.asleep() || said.felt != rest.felt());
+            .is_none_or(|said| said.asleep != rest.asleep() || said.felt != rest.which());
         if !changed
             && self
                 .said
@@ -482,7 +574,7 @@ impl Says {
                 self.sequence += 1;
                 self.said = Some(Said {
                     asleep: rest.asleep(),
-                    felt: rest.felt(),
+                    felt: rest.which(),
                     at_us: now_us,
                 });
                 self.failing = false;
@@ -690,6 +782,117 @@ mod tests {
             (felt.kind, felt.since_us, felt.step.as_deref()),
             (FeltKind::Sad, Some(20 * S), Some("t-3"))
         );
+    }
+
+    fn ask(body: serde_json::Value) -> FeelAsk {
+        serde_json::from_value(body).unwrap()
+    }
+
+    /// It is held as a step's own: it goes by itself, a step's other name takes its place after
+    /// the same five seconds, and it tells itself apart by its step.
+    #[test]
+    fn a_tests_feeling_is_held_as_a_steps_own_and_says_it_is_a_test() {
+        let mut rest = Rest::new(S, None);
+        let sad = ask(serde_json::json!({
+            "kind": "sad", "strength": "big",
+            "dials": {"energy": 0.5, "warmth": -0.5, "direction": 0.0}
+        }));
+        let step = rest.asked(&sad, 10 * S).unwrap().unwrap();
+        assert!(step.starts_with(FeelAsk::STEP) && pai_msgs::is_id(&step));
+        let held = rest.held.clone().unwrap();
+        assert_eq!(held.strength, FeltStrength::Big);
+        assert_eq!(held.dials.energy, 0.5);
+        assert_eq!(held.step, Some(step));
+        rest.named(FeltKind::Happy, Some("t-1"), 14 * S);
+        assert_eq!(rest.felt(), Some(FeltKind::Sad));
+        rest.named(FeltKind::Happy, Some("t-2"), 15 * S);
+        let held = rest.held.clone().unwrap();
+        assert_eq!(
+            (held.kind, held.strength),
+            (FeltKind::Happy, FeltStrength::Small)
+        );
+        assert_eq!(held.dials, FeltKind::Happy.dials());
+
+        rest.asked(&ask(serde_json::json!({"kind": "shy"})), 30 * S)
+            .unwrap();
+        assert_eq!(rest.held.as_ref().unwrap().dials, FeltKind::Shy.dials());
+        rest.tick(30 * S + FELT_HOLD_US, false);
+        assert_eq!(rest.felt(), None);
+    }
+
+    #[test]
+    fn a_tests_calm_ends_a_feeling_at_once() {
+        let mut rest = Rest::new(S, None);
+        rest.named(FeltKind::Happy, Some("t-1"), 10 * S);
+        let calm = ask(serde_json::json!({"kind": "calm"}));
+        assert_eq!(rest.asked(&calm, 11 * S), Ok(None));
+        assert_eq!(rest.felt(), None);
+        let shy = ask(serde_json::json!({"kind": "shy"}));
+        assert!(
+            rest.asked(&shy, 11 * S).is_ok(),
+            "nothing is left to wait for"
+        );
+    }
+
+    #[test]
+    fn a_tests_ask_that_is_not_taken_changes_nothing_and_says_why() {
+        let mut rest = Rest::new(S, None);
+        rest.named(FeltKind::Happy, Some("t-1"), 10 * S);
+        let held = rest.held.clone();
+        for body in [
+            serde_json::json!({"kind": "wistful"}),
+            serde_json::json!({"kind": "sad", "dials": {"energy": 2.0, "warmth": 0.0, "direction": 0.0}}),
+            // The one held began a second ago.
+            serde_json::json!({"kind": "sad"}),
+        ] {
+            assert!(rest.asked(&ask(body.clone()), 11 * S).is_err(), "{body}");
+            assert_eq!(rest.held, held);
+        }
+        let mut asleep = Rest::new(S, Some(SLEEP_AFTER_US));
+        asleep.tick(S + SLEEP_AFTER_US, false);
+        let sad = ask(serde_json::json!({"kind": "sad"}));
+        assert!(asleep.asked(&sad, 2 * S + SLEEP_AFTER_US).is_err());
+    }
+
+    /// Asked over the bus: root by hand is answered, a part of the lamp is refused.
+    #[test]
+    fn a_feeling_is_asked_for_by_hand_alone() {
+        use pai_bus::service::{Client, TEST_BY_HAND};
+        for (unit, taken) in [(TEST_BY_HAND, true), ("pai-skills.service", false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let bus = Bus::new(dir.path()).unwrap();
+            let caller = pai_bus::caller::Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(unit.into()),
+            };
+            let (name, stem) = (FeelAsk::SERVICE, FeelAsk::STEM);
+            let server = Server::bind_private_for_test(
+                &bus,
+                name,
+                stem,
+                "thought",
+                &[pai_bus::Writer::by_hand()],
+                caller,
+            )
+            .unwrap();
+            let mut tests = Tests(server);
+            let asking = std::thread::spawn(move || {
+                let mut client = Client::new_private(&bus, name, stem, "test").unwrap();
+                let body = serde_json::json!({"kind": "happy", "strength": "medium"});
+                client.call("a-1", &body, Duration::from_secs(5))
+            });
+            let mut rest = Rest::new(S, None);
+            while !asking.is_finished() {
+                if let Some((request, answer)) = tests.take(&mut rest, 10 * S) {
+                    tests.0.reply(request, answer).unwrap();
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let answer = asking.join().unwrap();
+            assert_eq!(answer.is_ok(), taken, "{unit}: {answer:?}");
+            assert_eq!(rest.felt().is_some(), taken, "{unit}");
+        }
     }
 
     /// Most steps say calm: a feeling is seen for twenty seconds first, then calm ends it.
