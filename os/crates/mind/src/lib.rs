@@ -903,10 +903,11 @@ impl Mind {
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
         let mut answering = line.also();
         answering.push(line.line.clone());
+        let words = line.all_words();
         let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
             timed(self.world()),
             timed(self.time()),
-            timed(self.recall(&line.line, &line.all_words())),
+            timed(self.recall(&line.line, &words)),
             timed(async { tokio::join!(self.settings(), self.skills(), self.apps_running()) }),
             timed(self.aware()),
             timed(self.last_lines(&answering)),
