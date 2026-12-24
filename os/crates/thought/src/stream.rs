@@ -960,6 +960,10 @@ pub struct Stream {
     /// The lines of self-harm (`care`, contract 0.121) that the conversation still holds: while
     /// there is one, a step's rows have ids and times and no words.
     care: Vec<String>,
+    /// When the conversation began, by the host's clock, once one thing was forgotten in it: it may
+    /// still say that thing, so no step of it leaves words in the record.
+    held_us: Option<u64>,
+    began_us: u64,
 }
 
 /// Lets the oldest go past [`MOST_KEPT`], and says how many, so a running step's count of what
@@ -1053,6 +1057,8 @@ impl Stream {
             answers: Vec::new(),
             record: None,
             care: Vec::new(),
+            held_us: None,
+            began_us: pai_ipc::monotonic_us(),
         }
     }
 
@@ -1167,6 +1173,8 @@ impl Stream {
         // Sleep ends a feeling, as `mood/state` has it (Reviewer 1).
         self.felt = None;
         self.conversation = Conversation::new(opening);
+        self.held_us = None;
+        self.began_us = pai_ipc::monotonic_us();
         // The history that told a line of self-harm is gone: only one still in what was said counts.
         let heard = &self.heard;
         self.care
@@ -1184,6 +1192,12 @@ impl Stream {
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
         self.care.clear();
+    }
+
+    /// Memory forgot one thing (`memory/forgot_one`): the conversation goes on, and may still hold it,
+    /// so the record has none of its words until a fresh one begins.
+    pub fn forgot_one(&mut self) {
+        self.held_us = Some(self.began_us);
     }
 
     /// Keeps what each step is given and answers in the day's record (contract 0.124), with the
@@ -1531,6 +1545,9 @@ impl Stream {
             let mut about = record.about(&step_id(&self.run, id));
             if !self.care.is_empty() {
                 about.care();
+            }
+            if let Some(began_us) = self.held_us {
+                about.since(began_us);
             }
             let given = crate::day_rows::Given {
                 cause: cause_name(cause),

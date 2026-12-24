@@ -3,9 +3,11 @@
 //! for it, and to the words, the facts and the time of the picture that step had in front of it.
 //! It decides nothing, and nothing the stream does reads it.
 //!
-//! The rows are people's words: they go to [`pai_ipc::day_record`] alone, never to the journal.
-use pai_ipc::day_record::{About, Part};
+//! The rows are people's words: they go to `pai-memory` alone ([`pai_ipc::day_record`]), never to the
+//! journal.
+use pai_ipc::day_record::{About, part};
 use pai_mind::model::Ask;
+use pai_msgs::memory_record::Part;
 use serde_json::{Value, json};
 
 /// What began a step, and the pictures it was shown, by when each was taken: never one itself.
@@ -42,15 +44,13 @@ fn messages(ask: &Ask) -> (Vec<Value>, Vec<Part>) {
     let Some((newest, before)) = ask.messages.split_last() else {
         return (Vec::new(), Vec::new());
     };
-    let parts: Vec<Part> = before
+    let (mut messages, parts): (Vec<Value>, Vec<Part>) = before
         .iter()
-        .map(|message| Part::of(message["content"].as_str().unwrap_or_default()))
-        .collect();
-    let mut messages: Vec<Value> = before
-        .iter()
-        .zip(&parts)
-        .map(|(message, part)| json!({"role": message["role"], "content": part.named()}))
-        .collect();
+        .map(|message| {
+            let (part, named) = part(message["content"].as_str().unwrap_or_default());
+            (json!({"role": message["role"], "content": named}), part)
+        })
+        .unzip();
     // With pictures its content is a list: the words first, then each picture.
     let words = match &newest["content"] {
         Value::Array(content) => &content[0]["text"],
@@ -97,7 +97,7 @@ mod tests {
         };
         let (messages, parts) = messages(&ask);
         assert_eq!(parts.len(), 3);
-        assert_eq!(messages[0]["content"], Part::of("you are a lamp").named());
+        assert_eq!(messages[0]["content"], part("you are a lamp").1);
         assert_eq!(
             messages[3],
             json!({"role": "user", "content": "A new moment"})

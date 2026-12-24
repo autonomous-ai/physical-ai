@@ -59,6 +59,14 @@ impl DayRecord {
         Ok(Self { to, lost })
     }
 
+    /// A hand on `rows` itself, for the tests of a program that hands them over.
+    pub fn onto(rows: SyncSender<Row>) -> Self {
+        Self {
+            to: rows,
+            lost: Arc::default(),
+        }
+    }
+
     /// The rows of the thing `id`, which begins now.
     pub fn about(&self, id: &str) -> About {
         About {
@@ -75,6 +83,12 @@ impl About {
     /// over from here on.
     pub fn care(&mut self) {
         self.care = true;
+    }
+
+    /// It holds words said since `began_us` (`crate::monotonic_us`), before the thing itself began: a
+    /// forget since then holds its words back too.
+    pub fn since(&mut self, began_us: u64) {
+        self.began_us = self.began_us.min(began_us);
     }
 
     /// Hands over a row at `at_us`, on the lamp's one clock. `facts` are ids, times and codes,
