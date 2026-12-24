@@ -7,7 +7,7 @@
 //! - **A person's:** the owner's spoken ask (`run_now`), a model's call in a
 //!   conversation, and a `skills/run` ask whose claim says `person` (the mind
 //!   for a line said to the lamp).
-//! - **Owed:** an owed impulse's run, or a run that says what is owed (a
+//! - **Owed:** a run that says what is owed (a
 //!   reminder due, a task's news, an onboarding invitation:
 //!   [`Call::SayFrom`]).
 //! - **The lamp's own** is every other run. `own` and `all` hold it; `speak`,
@@ -44,7 +44,7 @@ pub fn start(bus: &Bus) {
 }
 
 /// The skills whose runs are warnings, which the gate never holds. #11926's
-/// `impulses::direct(..).warning` says the same of the same skill; once it is
+/// `own_runs::direct(..).warning` says the same of the same skill; once it is
 /// in, this is that.
 pub const WARNINGS: &[&str] = &["smoky-air"];
 

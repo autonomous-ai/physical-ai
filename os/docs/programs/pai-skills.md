@@ -1,4 +1,4 @@
-# `pai-skills`: habits: an impulse, then a run
+# `pai-skills`: what the lamp can do, run when it is asked for
 
 ## What it owns
 
@@ -48,7 +48,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `light/reached` | – | `pai-voice` |
 | `light/state` | – | `pai-voice` |
 | `memory/rules` | – | `pai-voice` |
-| `mind/decision` | event | `pai-mind` |
+| `mind/decision` (the design's; not seen in the code) | event | `pai-mind` |
 | `mood/state` | kept | `pai-thought` |
 | `onboarding/pending` | – | `pai-voice` |
 | `ring/unplug_state` | – | `pai-voice` |
@@ -91,7 +91,6 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `skills/changed` | kept | `pai-mind`, `pai-thought` |
 | `skills/events` | – | `pai-call`, `pai-cloud`, `pai-peek`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
-| `skills/impulses` | kept | `pai-mind`, `pai-world` |
 | `skills/tasks` | – | `pai-peek` |
 | `skills/tools` | – | `pai-voice` |
 
@@ -161,5 +160,5 @@ The best acceptance scene is a skill the stream picks:
 - `skills/smoky-air/skill.toml`: one whole skill, with comments that say why. Read it before any code.
 - `os/crates/skills/src/main.rs`: `dispatch` first (what is offered, what starts alone), then `start` and `perform` (a run and its steps).
 - `os/crates/skills/src/lib.rs`: `Trigger` and `Engine`, which say when a skill's moment holds. Very long: search for those two names.
-- `os/crates/skills/src/impulses.rs`: `keeps_own_clock` and `direct`, the skills that start alone. The notes at its top describe the older path.
+- `os/crates/skills/src/own_runs.rs`: `keeps_own_clock` and `direct`, the skills that start alone.
 - The long pages: [skills.md](../skills.md) and [skill-format.md](../skill-format.md).

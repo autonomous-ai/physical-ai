@@ -1016,15 +1016,13 @@ Gaps between the docs, the units and the code, for whoever owns each:
   first builder, 30 Oct, on the launch testers' findings and on #4625), so
   Welcome back's hello, asked of the gate, is decided by the hard rules
   alone, one hello an hour to each person. On Brain v3 there is no gate:
-  `pai-policy` is removed (#11999), and `pai-choice` weighs the hello as an
-  impulse.
+  `pai-policy` is removed (#11999), and the mind picks the hello.
   The judge runs in shadow (skills.md, policy.md). With the repo units,
   `PAI_PROGRESS_NEWS=on` receives no progress decisions.
   `PAI_POLICY_HOLDS_ACTIONS` waits 2 s for a decision that never comes,
   then goes on (`policy_holds.rs`).
 - **Removed (Brain v3):** pai-skills' ask switch went with the Policy's gate;
-  every run a skill starts by itself is raised as an impulse on
-  `skills/impulses` and `pai-choice` decides the moment
+  a skill's own trigger only offers its run, and the stream asks for it
   ([skills.md](skills.md), "The ask").
 - **Removed (#2825):** `PAI_SPEAK_FIRST` and `PAI_HELLO_ASKS_POLICY` went
   with the voice's own hello; the hello on an arrival is the Welcome back

@@ -53,7 +53,7 @@
 //!   NOT_LINKED`, never one that couldn't be reached) says so once, as
 //!   exact words behind the same gate, kept per skill ([`Room::link_note`])
 //!   until a read of it succeeds again. Off, a refused read says nothing.
-use crate::impulses::RunWent;
+use crate::own_runs::RunWent;
 use pai_msgs::{SkillTask, SkillTaskStage, Went};
 use pai_services::{serve::NOT_LINKED, spoken};
 use serde::Deserialize;

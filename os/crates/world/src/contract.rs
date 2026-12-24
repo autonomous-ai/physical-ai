@@ -5,10 +5,10 @@
 //! names only: no word a person said, and no name. `happened` alone has the words
 //! (`happened.rs`).
 pub use pai_msgs::{
-    Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,
-    RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting, Went, WorldAir,
-    WorldEvent, WorldEventKind, WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson,
-    WorldPlace, WorldSeen, WorldSelf, WorldTouch, WorldTurn, WorldView,
+    Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, LastAct, MindDecision, RobotOutcome,
+    SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting, Went, WorldAir, WorldEvent,
+    WorldEventKind, WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace,
+    WorldSeen, WorldSelf, WorldTouch, WorldTurn, WorldView,
 };
 use serde::{Deserialize, Serialize};
 
@@ -103,5 +103,3 @@ pub const POSTURE_US: u64 = 3_000_000;
 pub const TURN_US: u64 = 500_000;
 /// `gate/hold` is republished each second: three periods old, not known.
 pub const HOLD_US: u64 = 3_000_000;
-/// `skills/impulses` not renewed for three periods mean nothing.
-pub const IMPULSES_US: u64 = 3_000_000;

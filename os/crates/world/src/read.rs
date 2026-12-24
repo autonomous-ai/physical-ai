@@ -3,8 +3,7 @@
 //! only it says.
 use crate::World;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision, MoodSeen,
-    RobotOutcome,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, LineSeen, MindDecision, MoodSeen, RobotOutcome,
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
@@ -99,8 +98,6 @@ pub enum Input {
     Mood,
     /// Brain v3: `robot/health`.
     Health,
-    /// Brain v3: `skills/impulses`, what the lamp waits on.
-    Impulses,
     /// Brain v3: `gate/hold`.
     GateHold,
     /// Brain v3: `attention/focus`, who the lamp attends to.
@@ -132,7 +129,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 55] = [
+    pub const ALL: [Input; 54] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -175,7 +172,6 @@ impl Input {
         Input::Decision,
         Input::Mood,
         Input::Health,
-        Input::Impulses,
         Input::GateHold,
         Input::Focus,
         Input::DoingNow,
@@ -223,7 +219,6 @@ impl Input {
             Input::Outcome => return (RobotOutcome::TOPIC, None),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
-            Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
             Input::Verdict => (CallVerdict::TOPIC, CallVerdict::TYPE),
             Input::Forgot => (MemoryForgot::TOPIC, MemoryForgot::TYPE),
@@ -511,7 +506,6 @@ pub fn feed(
             }
         }),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
-        Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
         Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
         Input::LightShow => message.parse::<LightShow>().map(|v| {
             if v.check().is_ok() {

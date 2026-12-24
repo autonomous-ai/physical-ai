@@ -1,6 +1,5 @@
-//! Brain v3's impulses, through the program: the shipped Reminders skill,
-//! with a reminder due and the room quiet, raises an owed impulse on
-//! `skills/impulses` and says nothing by itself: the choice lets it through.
+//! `skills/run` and `skills/brief`, through the program: a skill runs when it is
+//! asked for, and a reminder the person set is said when it's due.
 use pai_bus::{Bus, Kind};
 use pai_msgs::{ClockStamp, Faces, GateHold, ScheduleDue, ScheduleNotice, VoiceState};
 use serde_json::{Value, json};
@@ -65,9 +64,9 @@ fn hold(scope: &str) -> GateHold {
 
 /// The Dec 22 design: the stream picks when a skill runs, and a reminder the person set
 /// keeps its own clock. Said once when Schedule says it's due, in its own words (`from:
-/// schedule`), with no impulse raised, and never run on another part's word.
+/// schedule`), and never run on another part's word.
 #[test]
-fn a_due_reminder_is_said_when_due_and_raises_no_impulse() {
+fn a_due_reminder_is_said_when_due_and_never_on_anothers_word() {
     let dir = tempfile::Builder::new()
         .prefix("im")
         .tempdir_in("/tmp")
@@ -96,7 +95,6 @@ fn a_due_reminder_is_said_when_due_and_raises_no_impulse() {
     }
 
     let bus = Bus::new(root.join("bus")).unwrap();
-    let mut impulses = bus.subscribe("skills/impulses", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env_remove("PAI_LIGHT_REQUESTS");
     // As the virtual lamp's container says it: no unit names this test's
@@ -152,7 +150,6 @@ fn a_due_reminder_is_said_when_due_and_raises_no_impulse() {
         }),
     };
     let mut sequence = 0;
-    let mut raised = Vec::new();
     while Instant::now() < deadline && says.lock().unwrap().is_empty() {
         sequence += 1;
         let now = pai_bus::monotonic_us();
@@ -166,18 +163,7 @@ fn a_due_reminder_is_said_when_due_and_raises_no_impulse() {
             .publish_json(now, &json!({"state": "resting"}))
             .unwrap();
         due.publish_json(now, &report(sequence, now)).unwrap();
-        let wait_until = Instant::now() + Duration::from_millis(500);
-        while Instant::now() < wait_until {
-            if let Ok(Some(message)) = impulses.recv(Duration::from_millis(50)) {
-                let value: Value = serde_json::from_slice(&message.payload).unwrap();
-                if value["impulses"]
-                    .as_array()
-                    .is_some_and(|list| !list.is_empty())
-                {
-                    raised.push(value);
-                }
-            }
-        }
+        thread::sleep(Duration::from_millis(500));
     }
     // The same notice again starts nothing more: said once.
     for _ in 0..3 {
@@ -197,7 +183,6 @@ fn a_due_reminder_is_said_when_due_and_raises_no_impulse() {
         .collect();
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert_eq!(asked[0]["from"], "schedule");
-    assert!(raised.is_empty(), "an impulse raised: {raised:?}");
 
     // Never on another part's word: the stream's `skills/run` of it is refused.
     let mut client =

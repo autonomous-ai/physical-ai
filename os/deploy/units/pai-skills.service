@@ -1,7 +1,7 @@
 # lampOS skills: physical skills, each a folder in /var/lib/pai/skills (os/docs/skills.md).
 # Template: replace every @NAME@ (README.md here). Off unless installed and enabled.
-# What a skill starts by itself is raised as an impulse on skills/impulses, and the choice (pai-choice)
-# lets it through at a good moment, or not (docs/skills.md, "The ask"); nothing is done unweighed.
+# A skill's own trigger only offers its run: the mind asks for it by skills/run, or not (docs/skills.md,
+# "The ask"). A warning and a reminder the person set keep their own clock.
 # Type=simple until it calls the keeper's helper.
 [Unit]
 Description=lampOS skills (pai-skills)

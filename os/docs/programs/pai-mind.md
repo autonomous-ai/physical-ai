@@ -35,7 +35,6 @@ The lamp's words, and what it does because a person asked.
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `skills/changed` | kept | `pai-skills` |
-| `skills/impulses` | kept | `pai-skills` |
 | `thought/step` | event | `pai-thought` |
 | `voice/line` | – | `pai-voice` |
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
@@ -49,7 +48,7 @@ The lamp's words, and what it does because a person asked.
 |---|---|---|
 | `act/request` | event | `pai-act` |
 | `apps/call` | – | `pai-control` |
-| `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
+| `mind/decision` | event | `pai-act`, `pai-world`; by the design, not seen in the code: `pai-skills`; not yet: `pai-learn` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-learn`, `pai-world` |
 
