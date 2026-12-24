@@ -332,11 +332,12 @@ mod tests {
     #[test]
     fn an_older_builds_installer_service_is_ours_and_a_changed_one_is_not() {
         let older = [
-            &include_bytes!("../../../tests/fixtures/harness-units/64ce6e7f.service.fixture")[..],
-            include_bytes!("../../../tests/fixtures/harness-units/e8b3e831.service.fixture"),
-            include_bytes!("../../../tests/fixtures/harness-units/f6d29345.service.fixture"),
-            include_bytes!("../../../tests/fixtures/harness-units/f9c02c2e.service.fixture"),
-            include_bytes!("../../../tests/fixtures/harness-units/d372e0da.service.fixture"),
+            &include_bytes!("../../../tests/fixtures/21233/older-harness/64ce6e7f.service.fixture")
+                [..],
+            include_bytes!("../../../tests/fixtures/21233/older-harness/e8b3e831.service.fixture"),
+            include_bytes!("../../../tests/fixtures/21233/older-harness/f6d29345.service.fixture"),
+            include_bytes!("../../../tests/fixtures/21233/older-harness/f9c02c2e.service.fixture"),
+            include_bytes!("../../../tests/fixtures/21233/older-harness/d372e0da.service.fixture"),
         ];
         assert_eq!(older.map(manifest::sha256_hex), OLDER_HARNESS);
         for text in older {
@@ -372,7 +373,8 @@ mod tests {
             .path()
             .join(writer_unit::FOLDER)
             .join(harness_install::UNIT);
-        let old = include_bytes!("../../../tests/fixtures/harness-units/f9c02c2e.service.fixture");
+        let old =
+            include_bytes!("../../../tests/fixtures/21233/older-harness/f9c02c2e.service.fixture");
         records::write_whole(&unit, old, 0o644).unwrap();
         super::super::capture(tmp.path(), &state).unwrap();
         records::write_whole(&unit, b"edited", 0o644).unwrap();
