@@ -556,7 +556,8 @@ my desk. Is it raining?\"\n\
 );
 
 /// What the world view says of the moment that a model can't read from its numbers, in plain words:
-/// how long someone has been here (`here.since_us` is a clock's count) and how the lamp stands now
+/// how long someone has been here (`here.since_us` is a clock's count), or with nobody seen here
+/// how long ago a face was last seen and someone last heard, and how the lamp stands now
 /// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose), and what its light
 /// shows and whose it is ([`light_now`]). Facts only; nothing for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
@@ -576,6 +577,9 @@ pub fn now_note(world: &Value) -> String {
             ),
         });
     }
+    if here["someone"] == false {
+        text.push_str(&unseen_note(world));
+    }
     if let Some(share) = world["self"]["posture"]["share"].as_u64() {
         text.push_str(&if share >= FULL_SHARE {
             "\nYou are standing at your full height.".to_owned()
@@ -588,6 +592,31 @@ pub fn now_note(world: &Value) -> String {
     {
         text.push('\n');
         text.push_str(&light_now(&light, at_ms.saturating_mul(1_000)));
+    }
+    text
+}
+
+/// With nobody seen here: the last face, and the last words and touch, each with how long ago
+/// (contract 0.123). Never that nobody is here: a camera that is closed, or a person out of its
+/// sight, looks the same, and someone may be speaking to the lamp all along.
+fn unseen_note(world: &Value) -> String {
+    let past = |ms: &Value| ms.as_u64().map(|ms| ago(Duration::from_millis(ms)));
+    let mut text = match (
+        past(&world["seen"]["face_ms_ago"]),
+        world["watching_s"].as_u64(),
+    ) {
+        (Some(face), _) => format!("\nYou see no face now. The last one you saw was {face}."),
+        (None, Some(watching)) => format!(
+            "\nYou have seen no face since you began to watch, {}.",
+            ago(Duration::from_secs(watching))
+        ),
+        (None, None) => return String::new(),
+    };
+    if let Some(spoke) = past(&world["heard"]["spoke_ms_ago"]) {
+        text.push_str(&format!(" Someone last spoke here {spoke}."));
+    }
+    if let Some(touch) = past(&world["touch"]["ms_ago"]) {
+        text.push_str(&format!(" Someone last touched you {touch}."));
     }
     text
 }

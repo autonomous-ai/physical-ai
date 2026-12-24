@@ -5595,6 +5595,38 @@ fn the_light_is_told_in_words_with_whose_it_is_and_since_when() {
     assert_eq!(told(json!(null)), "");
 }
 
+/// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or
+/// touched it, so it neither says they are back nor that nobody is there (the PM's screen test, 24
+/// Dec: "back in their chair", to an empty chair).
+#[test]
+fn with_nobody_seen_the_talker_is_told_the_last_face_and_the_last_words() {
+    let told = |mut world: serde_json::Value| {
+        world["here"] = json!({"someone": false, "since_us": 1});
+        now_note(&world)
+    };
+    assert_eq!(
+        told(
+            json!({"seen": {"face_ms_ago": 185_000}, "heard": {"spoke_ms_ago": 2_000},
+            "touch": {"kind": "tap", "ms_ago": 9_000}, "watching_s": 4_000})
+        ),
+        "\nYou see no face now. The last one you saw was 3 min ago. Someone last spoke here 2 s \
+         ago. Someone last touched you 9 s ago."
+    );
+    assert_eq!(
+        told(json!({"watching_s": 300})),
+        "\nYou have seen no face since you began to watch, 5 min ago."
+    );
+    // An older `pai-world` says neither: nothing is told.
+    assert_eq!(told(json!({"heard": {"spoke_ms_ago": 5}})), "");
+    // With someone here, only how long.
+    let here = json!({"at_ms": 60_000, "here": {"someone": true, "since_us": 0},
+        "seen": {"face_ms_ago": 0}, "heard": {"spoke_ms_ago": 5}});
+    assert_eq!(
+        now_note(&here),
+        "\nSomeone has been here with you for 1 min."
+    );
+}
+
 /// A height the Pose skill doesn't have is refused before any ask.
 #[tokio::test]
 async fn a_height_pose_does_not_have_asks_nothing() {
