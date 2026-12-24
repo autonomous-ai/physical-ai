@@ -1723,7 +1723,11 @@ def record_scene():
 
 def record_kept():
     """Its rows, as `pai-memory` keeps them."""
-    row = lambda by, what, name, at_s, **more: {**more, "id": name, "what": what, "by": by, "at_ms": int(at_s * 1000), "at_us": int(at_s * S)}
+    def row(by, what, name, at_s, **more):
+        words = {k: more.pop(k) for k in ("messages", "text", "world") if k in more}
+        # An act's own `what` and `by` are its facts', never the row's.
+        return {"id": name, "what": what, "by": by, "at_ms": int(at_s * 1000), "at_us": int(at_s * S),
+                "facts": {**more, **({"what": "nod", "by": "stop"} if what == "did" else {})}, "words": words}
     return [{"what": "part", "by": "talker", "is": "ab12", "text": "You are the lamp."},
             row("stream", "facts", "40", 19, world={}), row("stream", "asked", "40", 19, round=1, messages=["a knock"]),
             row("stream", "answered", "40", 20, round=1, text="- body: nod", ended="whole"),

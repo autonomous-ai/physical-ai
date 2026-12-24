@@ -1543,7 +1543,8 @@ def record_rows(folder):
                     had.add(row.get("is"))
                     continue
                 bare |= set(re.findall(r'\{"part": "([0-9a-f]+)"\}', json.dumps(row))) - had
-                rows.append(row)
+                # What a row says of itself is apart from its facts and words, which may have fields of the same names.
+                rows.append({**(row.get("facts") or {}), **{k: v for k, v in row.items() if k not in ("facts", "words")}})
     return rows, bare
 
 
