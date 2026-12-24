@@ -308,6 +308,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-choice.service" => {
             Some("514ef1995e96cd75a89694dfb3bbedae11c0f6f1c86eb3b7150740d5954a7b97")
         }
+        // The shared action layer, moved from its crate (docs/act.md).
+        "product/pai-act.service" => {
+            Some("f6816a9c213bcc222ff920c943829f9128e663b10f8fae28fbdc85bed64337da")
+        }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain
         // v3's parts are.

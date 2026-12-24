@@ -15,9 +15,10 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 ## On the lamp
 
 - **Its unit, `pai-act.service`:** `pai-act --bus-root /run/pai-bus`, as the
-  lamp's user `pai`, on the bus alone (`crates/act/pai-act.service`, beside
-  its crate until it joins the product build; the trial arm adds it). The
-  parts take its asks from this unit and user.
+  lamp's user `pai`, on the bus alone (`deploy/product/pai-act.service`).
+  `pai-update` installs it with the product's other units, and the trial
+  arm adds it (`tools/brain-v3-arm`, in the same switch as `pai-choice`'s
+  exit). The parts take its asks from this unit and user.
 - **It reads:**
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and

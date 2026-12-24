@@ -622,8 +622,8 @@ class TheRepo(unittest.TestCase):
             self.assertIn("ExecStart=%s/%s" % (arm.BIN, name), arm.unit_text(arm.ROOT, name))
 
     def test_every_program_that_takes_an_added_parts_asks_runs_from_b(self):
-        """A program whose code names the unit of a part that asks (pai-mind.service or
-        pai-thought.service: a caller it admits) is swapped or added: today's build of it has no
+        """A program whose code names the unit of a part that asks (pai-mind.service,
+        pai-thought.service or pai-act.service: a caller it admits) is swapped or added: today's build of it has no
         such caller and refuses every ask, as pai-tasks did the mind's agent tasks (#11875). Only
         the askers: pai-cloud's crash reports name every part's unit, and take no ask. Only a
         lamp's programs count, those with a unit as the arm finds it: pai-sim's stand-ins take the
@@ -635,9 +635,12 @@ class TheRepo(unittest.TestCase):
                 for file in files:
                     if not file.endswith(".rs"):
                         continue
+                    # pai-cloud's crash reports list every product unit, and take no ask.
+                    if (crate, file) == ("cloud", "reports.rs"):
+                        continue
                     with open(os.path.join(top, file), encoding="utf-8") as f:
                         code = f.read()
-                    for part in ("pai-mind", "pai-thought"):
+                    for part in ("pai-mind", "pai-thought", "pai-act"):
                         if part != "pai-" + crate and '"%s.service"' % part in code:
                             takers.setdefault("pai-" + crate, set()).add(part)
         self.assertIn("pai-mind", takers.get("pai-actions", ()), "the search finds today's takers")
@@ -650,6 +653,14 @@ class TheRepo(unittest.TestCase):
 
         lamp = {name: sorted(parts) for name, parts in takers.items() if on_the_lamp(name)}
         self.assertEqual({n: p for n, p in lamp.items() if n not in arm.SWAP + arm.NEW}, {})
+
+    def test_the_action_layer_is_added_from_the_product(self):
+        """pai-act is added, from its product unit, as the lamp's user pai (docs/act.md): the parts
+        take its asks by that unit's name and user."""
+        self.assertIn("pai-act", arm.NEW)
+        unit = arm.unit_file(arm.ROOT, "pai-act")
+        self.assertEqual(os.path.relpath(unit, arm.ROOT), os.path.join("os", "deploy", "product", "pai-act.service"))
+        self.assertIn("User=pai", arm.unit_text(arm.ROOT, "pai-act").splitlines())
 
     def test_the_choice_runs_once_in_b(self):
         """pai-choice is added and today's pai-policy kept down, never swapped: two

@@ -41,8 +41,11 @@ SWAP = ["pai-world", "pai-mood", "pai-expression", "pai-skills", "pai-tasks",
 # hearing/line, and asks its model through the relay credential pai-mind uses.
 # pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that
 # answers a line is held as not for the lamp (the PM's 05:05, item 2).
+# pai-act is the shared action layer (docs/act.md): the one writer of what the lamp's minds ask the
+# parts, a turn at a time by rank (the PM's 12:49 on #12464, piece M). Its stack and pai-choice's
+# exit (#12548) are armed in the same switch.
 NEW = ["pai-posture", "pai-gate", "pai-choice", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-thought", "pai-call"]
+       "pai-thought", "pai-call", "pai-act"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), so
 # only pai-choice says `policy/decisions`.
 STOP = ["pai-policy"]

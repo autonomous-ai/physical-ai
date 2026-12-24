@@ -122,6 +122,12 @@ const PARTS: &[(&str, &str)] = &[
         "pai-thought",
         include_str!("../../thought/pai-thought.service"),
     ),
+    // The shared action layer (docs/act.md): the one writer of what the
+    // lamp's minds ask the parts, which take its asks by its unit's name.
+    (
+        "pai-act",
+        include_str!("../../../deploy/product/pai-act.service"),
+    ),
 ];
 
 /// The user a unit file runs its service as: its `User=`, or root without
@@ -253,6 +259,11 @@ mod tests {
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
         assert!(users.contains(&("pai-mind", "root")), "{users:?}");
         assert!(users.contains(&("pai-thought", "root")), "{users:?}");
+        // The action layer's row is what the parts name as its asks' writer.
+        assert_eq!(
+            part_of(&Command::new("/opt/bin/pai-act")),
+            Some(("pai-act.service".into(), "pai"))
+        );
         // The stream's row is what the bus names as `thought/step`'s writer.
         assert_eq!(
             part_of(&Command::new("/opt/bin/pai-thought")),

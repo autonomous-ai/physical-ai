@@ -2,8 +2,7 @@
 # own minds (the stream, the reflexes, the talker) say what they want done on act/request, and pai-act gives
 # each device one turn at a time by one fixed rank, as the one writer of what they ask the parts (body/move,
 # light/request, the talker's mind/moment, skills/run). It decides nothing about meaning. The parts take it
-# from this unit as user pai: the unit's name and user are the contract. Kept beside its crate until it joins
-# the product build.
+# from this unit as user pai: the unit's name and user are the contract.
 [Unit]
 Description=lampOS act (pai-act)
 PartOf=pai.target

@@ -110,6 +110,9 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-learn.service"),
     // Brain v3's choice: which impulse goes, when, and how (docs/brain-v3.md), split out of pai-policy.
     embedded!("pai-choice.service"),
+    // The shared action layer (Brain v3, docs/act.md): the one writer of what the lamp's minds
+    // ask the parts, a turn at a time by rank.
+    embedded!("pai-act.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
@@ -203,6 +206,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
 /// holds this list equal to `pai_cloud::reports::UNITS`, including the
 /// helpers installed by setup. No prefix drop-in reaches unlisted units.
 pub const EXIT_NOTE_UNITS: &[&str] = &[
+    "pai-act.service",
     "pai-actions.service",
     "pai-air-clock.service",
     "pai-air.service",
