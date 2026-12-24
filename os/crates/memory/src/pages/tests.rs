@@ -864,3 +864,111 @@ fn a_changed_page_is_told_on_the_bus() {
     stop.store(true, Ordering::Relaxed);
     telling.join().unwrap();
 }
+
+/// The wrong name of 24 Dec: four lines that say one thing become one, and the page never settles
+/// two that disagree by itself (contract 0.130).
+#[test]
+fn a_note_takes_the_place_of_the_lines_it_names() {
+    let scratch = Scratch::new("in-place");
+    let pages = scratch.pages();
+    let note = |text, who| assert!(pages.note_said("owner", MORNING, text, who).unwrap());
+    note("likes tea", Some(SaidBy::Known));
+    note("name is Dan", Some(SaidBy::Unknown));
+    note("name is Dan", Some(SaidBy::Unknown));
+    note("name is Tom", Some(SaidBy::Other));
+    let walk = routines::Routine::parse("- 18:00 sat-sun: a walk outside").unwrap();
+    assert!(pages.set_routines("owner", &[walk]).unwrap());
+    let read = || {
+        pages
+            .answer(&Page::Person("owner".into()), MORNING)
+            .unwrap()
+    };
+    let texts = || -> Vec<(String, Option<SaidBy>)> {
+        (read()
+            .lines
+            .into_iter()
+            .map(|line| (line.text, line.said_by)))
+        .collect()
+    };
+    let before = read();
+    assert_eq!(texts().len(), 4, "a routine is no note: {}", before.text);
+    let id = |text: &str| {
+        before
+            .lines
+            .iter()
+            .find(|l| l.text == text)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let (dan, tom) = (id("name is Dan"), id("name is Tom"));
+    let change = |text, ids: &[String]| {
+        pages
+            .note_in_place("owner", MORNING, text, Some(SaidBy::Known), ids)
+            .unwrap()
+    };
+    // Both of the lines that are the same go by their one id.
+    assert_eq!(change("has a dog", &[dan.clone(), tom.clone()]), Some(true));
+    let known = Some(SaidBy::Known);
+    assert_eq!(
+        texts(),
+        [
+            ("likes tea".to_owned(), known),
+            ("has a dog".to_owned(), known)
+        ]
+    );
+    assert!(read().text.contains("- 18:00 sat-sun: a walk outside"));
+    // One of them is gone already: nothing changes, not the other line either.
+    let now = read();
+    let tea = now.lines[0].id.clone();
+    assert_eq!(change("likes coffee", &[tea.clone(), dan]), None);
+    assert_eq!(read(), now);
+    // No words: the line only goes. An id is the line's own after a restart too.
+    let pages = scratch.pages();
+    assert_eq!(
+        pages
+            .note_in_place("owner", MORNING, "", None, &[tea])
+            .unwrap(),
+        Some(true)
+    );
+    let left = pages
+        .answer(&Page::Person("owner".into()), MORNING)
+        .unwrap()
+        .lines;
+    assert_eq!(
+        left.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(),
+        ["has a dog"]
+    );
+    // No other page has ids.
+    assert!(pages.note(now_unix_ms(), "they came in").unwrap());
+    let today = pages.answer(&Page::Today, now_unix_ms()).unwrap();
+    assert!(!today.text.is_empty() && today.lines.is_empty());
+}
+
+/// A forget goes by what was noted, never by the page's own words on who said it (Reviewer 4 on
+/// #12831): "forget what I said about the lamp" once took every line someone was seen saying.
+#[test]
+fn a_forget_never_goes_by_the_words_on_who_said_it() {
+    let scratch = Scratch::new("said-by-forget");
+    let pages = scratch.pages();
+    for (text, who) in [
+        ("likes tea", Some(SaidBy::Known)),
+        ("has a dog", Some(SaidBy::Other)),
+        ("works at night", Some(SaidBy::Unknown)),
+        ("reads by the window", Some(SaidBy::Nobody)),
+        ("plays chess", None),
+        ("the lamp is too bright", Some(SaidBy::Known)),
+    ] {
+        assert!(pages.note_said("owner", MORNING, text, who).unwrap());
+    }
+    let left = || {
+        let page = Page::Person("owner".into());
+        pages.answer(&page, MORNING).unwrap().lines.len()
+    };
+    for word in ["seen", "someone", "recognise", "own", "words"] {
+        let gone = pages.forget_about(&[vec![word.to_owned()]]).unwrap();
+        assert_eq!((gone, left()), (0, 6), "{word}");
+    }
+    assert_eq!(pages.forget_about(&[vec!["lamp".to_owned()]]).unwrap(), 1);
+    assert_eq!(left(), 5);
+}

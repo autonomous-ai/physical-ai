@@ -25,7 +25,7 @@ use pai_bus::Bus;
 use pai_local_time::{LocalTime, civil};
 use pai_msgs::memory_moment::{self, Moment};
 pub use pai_msgs::memory_note::one_line;
-use pai_msgs::memory_note::turns;
+use pai_msgs::memory_note::{SaidBy, turns};
 use pai_msgs::memory_page::{self, Answer, Page};
 use pai_msgs::routines;
 use pai_msgs::{MemoryPages, PageCounts};
@@ -311,9 +311,21 @@ impl Pages {
     /// its own. A person's page stops taking notes at [`MOST_PERSON_BYTES`],
     /// until the night's tidy makes room. True if a line was added.
     pub fn note_about(&self, who: &str, at_unix_ms: u64, text: &str) -> io::Result<bool> {
+        self.note_said(who, at_unix_ms, text, None)
+    }
+
+    /// [`Self::note_about`], with who was seen saying it at the line's end (contract 0.130).
+    pub fn note_said(
+        &self,
+        who: &str,
+        at_unix_ms: u64,
+        text: &str,
+        said_by: Option<SaidBy>,
+    ) -> io::Result<bool> {
         let Some(text) = one_line(&self.without_name(text)) else {
             return Ok(false);
         };
+        let text = memory_page::Line::text(&text, said_by);
         if !memory_page::person_id(who) || at_unix_ms < CLOCK_SET_UNIX_MS {
             return Ok(false);
         }
@@ -349,6 +361,53 @@ impl Pages {
         out.sync_data()?;
         self.changed(|n| n.person += 1);
         Ok(true)
+    }
+
+    /// The lines of `who`'s page named in `ids` go, and `text`, if it has words, is noted in their
+    /// place (contract 0.130). One change: a reader sees the page before it or after it. None, and
+    /// nothing changed, when one of the lines isn't on the page any more; else whether it was
+    /// written, as [`Self::note_about`].
+    pub fn note_in_place(
+        &self,
+        who: &str,
+        at_unix_ms: u64,
+        text: &str,
+        said_by: Option<SaidBy>,
+        ids: &[String],
+    ) -> io::Result<Option<bool>> {
+        if !memory_page::person_id(who) || at_unix_ms < CLOCK_SET_UNIX_MS {
+            return Ok(Some(false));
+        }
+        let text = one_line(&self.without_name(text));
+        // From the read to the rename, nothing else writes a person's page.
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let file = self.root.join("people").join(format!("{who}.md"));
+        let page = read_page(&file)?;
+        let id_of = |line: &str| memory_page::Line::of(line).map(|line| line.id);
+        if !ids
+            .iter()
+            .all(|id| page.lines().any(|line| id_of(line).as_ref() == Some(id)))
+        {
+            return Ok(None);
+        }
+        let mut new: String = page
+            .lines()
+            .filter(|line| !id_of(line).is_some_and(|id| ids.contains(&id)))
+            .flat_map(|line| [line, "\n"])
+            .collect();
+        if let Some(text) = text {
+            let text = memory_page::Line::text(&text, said_by);
+            new.push_str(&format!("- {} {text}\n", self.day_name(at_unix_ms)));
+        }
+        if new.len() as u64 > MOST_PERSON_BYTES && new.len() > page.len() {
+            return Ok(Some(false));
+        }
+        replace(&file, new.as_bytes())?;
+        self.changed(|n| n.person += 1);
+        Ok(Some(true))
     }
 
     /// A person's routines, written whole as their page's [`routines::HEADING`] section (the
@@ -475,6 +534,7 @@ impl Pages {
                     page: page.name().to_owned(),
                     day: None,
                     text: memory_page::newest(&self.moments()?),
+                    lines: Vec::new(),
                 });
             }
             Page::Person(who) => {
@@ -491,10 +551,16 @@ impl Pages {
             Some(file) => read_page(&file)?,
             None => String::new(),
         };
+        let text = memory_page::newest(&text);
+        let lines = match page {
+            Page::Person(_) => text.lines().filter_map(memory_page::Line::of).collect(),
+            _ => Vec::new(),
+        };
         Ok(Answer {
             page: page.name().to_owned(),
             day: day.filter(|_| !text.is_empty()),
-            text: memory_page::newest(&text),
+            text,
+            lines,
         })
     }
 
@@ -826,7 +892,10 @@ impl Pages {
             let kept: Vec<&str> = page
                 .lines()
                 .filter(|line| {
-                    !line.starts_with("- ") || !crate::service_records::about_any(subjects, line)
+                    // By a note's own words, never by the page's on who said it.
+                    let note = memory_page::Line::of(line);
+                    let words = note.as_ref().map_or(*line, |note| &note.text);
+                    !line.starts_with("- ") || !crate::service_records::about_any(subjects, words)
                 })
                 .collect();
             let went = page.lines().count() - kept.len();
