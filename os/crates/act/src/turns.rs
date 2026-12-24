@@ -147,9 +147,10 @@ pub enum Ask {
     /// `back`: the light given back to what the ring shows by itself (its
     /// claim asked again, already lapsed, with no id). `pattern` and
     /// `fade_ms` as `light/request` takes them; `lasts_us` the claim's
-    /// length.
+    /// length. `from` names whose light it is at the ring.
     Light {
         id: String,
+        from: ActFrom,
         cause: Option<String>,
         light: Map<String, Value>,
         pattern: Option<Value>,
@@ -1084,6 +1085,7 @@ impl Turns {
                 let (light, back) = self.light_of(request, now_us)?;
                 Some(Ask::Light {
                     id,
+                    from: request.from,
                     cause,
                     light,
                     pattern: action.args.get("pattern").cloned(),
@@ -1206,13 +1208,16 @@ impl Turns {
             }
             _ => return None,
         };
-        self.shown = (!back).then(|| Shown {
-            id: request.id.clone(),
-            on,
-            colour: colour.clone(),
-            level,
-            until_us: now_us.saturating_add(lasts_us(request)),
-        });
+        // `dim` and `lift` go from a light the mind asked, never from the mood's.
+        if request.from != ActFrom::Expression {
+            self.shown = (!back).then(|| Shown {
+                id: request.id.clone(),
+                on,
+                colour: colour.clone(),
+                level,
+                until_us: now_us.saturating_add(lasts_us(request)),
+            });
+        }
         let mut light = Map::new();
         light.insert("on".into(), Value::Bool(on));
         light.insert("colour".into(), Value::String(colour));
@@ -3062,6 +3067,53 @@ mod tests {
         assert!(!ask(&mut turns, "a1", "off", 0).0);
         let taken = turns.request(&dim, &open(), &unjudged, 1);
         assert_eq!(taken, Taken::Passed("empty"));
+    }
+
+    /// The mood's light is no light of the mind's to go down or up from.
+    #[test]
+    fn a_dim_never_goes_down_from_the_moods_light() {
+        let no = &unjudged;
+        let mut turns = Turns::new();
+        turns.person_light(pai_msgs::Light::new(true, "blue", 5).unwrap());
+        let mut glow = req("feeling-1", "feeling", "expression", "light", "yellow");
+        glow.action.args.insert("level".into(), json!(2));
+        assert!(matches!(
+            turns.request(&glow, &open(), no, 0),
+            Taken::Given(Ask::Light {
+                from: ActFrom::Expression,
+                ..
+            })
+        ));
+        // From the person's blue at 5, not from the feeling's yellow at 2.
+        let taken = turns.request(
+            &req("s1-1", "s1", "thought", "light", "dim"),
+            &open(),
+            no,
+            1,
+        );
+        let Taken::Given(Ask::Light { light, .. }) = taken else {
+            panic!("{taken:?}");
+        };
+        assert_eq!(light["colour"], "blue");
+        assert_eq!(light["level"], 5 - DIM_BY);
+        // Nor does a feeling renewed meanwhile change what the next goes from.
+        assert!(matches!(
+            turns.request(&glow, &open(), no, 2),
+            Taken::Renewed(Some(_))
+        ));
+        let taken = turns.request(
+            &req("s2-1", "s2", "thought", "light", "lift"),
+            &open(),
+            no,
+            3,
+        );
+        let Taken::Given(Ask::Light { light, .. }) = taken else {
+            panic!("{taken:?}");
+        };
+        assert_eq!(
+            (&light["colour"], &light["level"]),
+            (&json!("blue"), &json!(5 - DIM_BY + 1))
+        );
     }
 
     /// A light marked in the lamp's words is still there when they end: the speaking face covers it until then.
