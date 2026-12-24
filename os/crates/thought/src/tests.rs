@@ -140,7 +140,10 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
     // Several at once, and what happened goes on the day's page: a hint, with nothing to copy.
     assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk, Kind::Note]);
-    assert_eq!(example.actions[3].what, "(what happened here)");
+    assert_eq!(
+        example.actions[3].what,
+        "(what he showed you, in your own words)"
+    );
     assert_eq!(example.actions[0].what, "happy_wiggle");
     // Bad news is met by coming close and a dimmer light (the PM's 03:16, 24 Dec); the word is the
     // talker's.
@@ -151,7 +154,13 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         .iter()
         .map(|action| (action.kind, action.what.as_str()))
         .collect();
-    assert_eq!(acts, [(Kind::Body, "lean"), (Kind::Light, "dim")]);
+    assert_eq!(acts[..2], [(Kind::Body, "lean"), (Kind::Light, "dim")]);
+    // What they told it is kept on their page, not on the day's.
+    let [.., told] = &sad.actions[..] else {
+        panic!("no action");
+    };
+    assert_eq!((acts.len(), told.kind), (3, Kind::Note));
+    assert_eq!(told.args["about"], "owner");
     // A step where a curious kid would do nothing takes no action.
     let quiet = record::parse(examples[2]).unwrap();
     assert_eq!(quiet.answers.selection, "no action");
