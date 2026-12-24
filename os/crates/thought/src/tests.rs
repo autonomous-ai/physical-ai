@@ -1473,6 +1473,7 @@ fn a_step_told_of_self_harm_keeps_no_note_and_still_answers() {
         seen_at_us: None,
         last_saw: None,
         felt: None,
+        attends: None,
         withheld,
         cause: Cause::Clock,
         cause_id: None,
@@ -1516,6 +1517,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         seen_at_us: None,
         last_saw: None,
         felt: None,
+        attends: None,
         withheld: None,
         cause: Cause::Clock,
         cause_id: None,
@@ -1789,6 +1791,175 @@ async fn a_feeling_is_said_since_when_it_began_and_never_told_back() {
     for asked in model.asked() {
         assert!(!asked.words.contains("You feel"), "{}", asked.words);
     }
+}
+
+/// The `attending` line, as the model may write it. Anything else in it changes nothing.
+#[test]
+fn a_record_says_what_it_attends_to() {
+    use pai_msgs::AttendsTo::{Nothing, Person, Thing};
+    use record::Attending::{On, Still};
+    let read = |line: &str| {
+        let text = format!("thought: x\nattending: {line}\nactions: none");
+        record::parse(&text).unwrap().attending
+    };
+    let mug = Some("the mug by his hand".to_owned());
+    for line in [
+        "thing, the mug by his hand",
+        "Thing: the mug by his hand.",
+        "thing the mug by his hand",
+    ] {
+        assert_eq!(read(line), Some(On(Thing, mug.clone(), None)), "{line}");
+    }
+    assert_eq!(read("person"), Some(On(Person, None, None)));
+    let him = On(Person, Some("him, typing".into()), None);
+    assert_eq!(read("person, him, typing"), Some(him));
+    assert_eq!(read("nothing."), Some(On(Nothing, None, None)));
+    assert_eq!(read("still, the mug"), Some(Still));
+    for line in [
+        "",
+        "none",
+        "thing",
+        "things on the desk",
+        "(what you look at)",
+    ] {
+        assert_eq!(read(line), None, "{line}");
+    }
+    // Where the thing is, in thousandths of the picture; the word `thing` may be left out then.
+    let placed = |name: &str, x, y| {
+        let at = pai_msgs::Place { x, y };
+        Some(On(Thing, Some(name.to_owned()), Some(at)))
+    };
+    let mug = placed("the mug by his hand", 0.463, 0.804);
+    assert_eq!(read("thing, the mug by his hand, 463 804"), mug);
+    assert_eq!(read("the mug by his hand, 463, 804."), mug);
+    assert_eq!(read("the plant 0 1000"), placed("the plant", 0.0, 1.0));
+    // A person has their face, and no place; one named without the word `person` is no thing.
+    let him = Some(On(Person, Some("him".to_owned()), None));
+    assert_eq!(read("person, him, 500 300"), him);
+    for line in [
+        "him, typing",
+        "the mug, 463 1804",
+        "the mug, 463",
+        "463 804",
+        "thing, 463 804",
+    ] {
+        assert_eq!(read(line), None, "{line}");
+    }
+    // It is no answer of the ten, and a record without it reads as before.
+    assert_eq!(record::parse(RECORD).unwrap().attending, None);
+}
+
+/// What a step attends to goes on, with the time and the picture of the step that named it, until
+/// another names something else (contract 0.143). A wake or a forget starts with none.
+#[tokio::test]
+async fn what_it_attends_to_is_held_until_a_step_names_another() {
+    use pai_msgs::AttendsTo::{Nothing, Thing};
+    let lines = [
+        "still",
+        "thing, the mug",
+        "still",
+        "thing, the mug",
+        "",
+        "thing, the window",
+        "nothing",
+        "still",
+        "still",
+        "still",
+    ];
+    let records =
+        lines.map(|line| RECORD.replace("actions:", &format!("attending: {line}\nactions:")));
+    let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let (mut said, mut again) = (Vec::new(), Vec::new());
+    for at in 1..=8 {
+        let out = stream.poll(at * 1_000_000, &awake(), Fresh::default());
+        for out in &out {
+            let Out::Step(step, _) = out else { continue };
+            step.check().unwrap();
+            said.push(step.attends.clone().map(|on| (on.to, on.what, on.since_us)));
+            // The topic says the same, without the words.
+            let held = stream.attends().map(|held| (held.to, held.since_us));
+            again.push(stream.attends().and_then(|held| held.said_at_us));
+            let step = step.attends.as_ref().map(|on| (on.to, on.since_us));
+            assert_eq!(held, step);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let mug = Some((Thing, Some("the mug".to_owned()), 2_000_000));
+    let window = Some((Thing, Some("the window".to_owned()), 6_000_000));
+    assert_eq!(
+        said,
+        [
+            None,
+            mug.clone(),
+            mug.clone(),
+            mug.clone(),
+            mug,
+            window,
+            Some((Nothing, None, 7_000_000)),
+        ]
+    );
+    // When it was last said moves on with `still` and with the same one named again, and a step
+    // without the line leaves it.
+    let s = |at: u64| Some(at * 1_000_000);
+    assert_eq!(again, [None, None, s(3), s(4), s(4), None, None]);
+    stream.afresh("opening".into());
+    assert_eq!(stream.attends(), None);
+    // The model isn't told of it yet.
+    for asked in model.asked() {
+        assert!(!asked.words.contains("ttending"), "{}", asked.words);
+    }
+}
+
+/// A thing named again in the same words has its place in the newest picture, with that picture's
+/// time: it may have been moved, or the head called off it since. `still`, and a line with no
+/// place, leave the old place with its own picture (Reviewer 1's HOLD on #12887).
+#[tokio::test]
+async fn a_thing_named_again_has_its_newest_place() {
+    let lines = [
+        "thing, the mug",
+        "the mug, 400 500",
+        "still",
+        "thing, the mug",
+        "the mug, 700 500",
+        "still",
+    ];
+    let records =
+        lines.map(|line| RECORD.replace("actions:", &format!("attending: {line}\nactions:")));
+    let model = Scripted::new(records.iter().map(|record| Turn::says(&[record])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut held = Vec::new();
+    for at in 1..=6u64 {
+        let fresh = Fresh {
+            frames: vec![Frame {
+                at_us: at * 1_000_000 - 100_000,
+                jpeg: vec![at as u8],
+                changed_pct: None,
+            }],
+            ..Fresh::default()
+        };
+        stream.poll(at * 1_000_000, &awake(), fresh);
+        held.extend(stream.attends().cloned());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let of: Vec<_> = (held.iter())
+        .map(|held| {
+            held.check().unwrap();
+            let x = held.at.map(|at| (at.x * 1_000.0).round() as u32);
+            (x, held.seen_at_us.unwrap() / 100_000, held.since_us)
+        })
+        .collect();
+    let since = 1_000_000;
+    assert_eq!(
+        of,
+        [
+            (None, 9, since),
+            (Some(400), 19, since),
+            (Some(400), 19, since),
+            (Some(400), 19, since),
+            (Some(700), 49, since),
+        ]
+    );
 }
 
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so

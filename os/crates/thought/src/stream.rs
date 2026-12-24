@@ -999,6 +999,9 @@ pub struct Stream {
     /// The feeling its steps name, and when the first of them began: told in every moment and said
     /// with every step (contract 0.116). None while calm.
     felt: Option<pai_msgs::StepFelt>,
+    /// What its steps attend to, from the step that named it, and which one in its own words
+    /// (contract 0.143). None until a step names one.
+    attends: Option<(pai_msgs::ThoughtAttends, Option<String>)>,
     /// Its own running notes, as the last step that wrote any left them (contract 0.91): told
     /// in the next moment, so a curiosity, a boredom or something to bring up carries over. With
     /// when that step began.
@@ -1125,6 +1128,7 @@ impl Stream {
             last_seeing: None,
             running_notes: None,
             felt: None,
+            attends: None,
             recent: std::collections::VecDeque::new(),
             words_us: None,
             heard_us: None,
@@ -1262,10 +1266,17 @@ impl Stream {
         self.running_notes = None;
         // Sleep ends a feeling, as `mood/state` has it (Reviewer 1).
         self.felt = None;
+        // What it attended to was in the conversation that is gone.
+        self.attends = None;
         self.conversation = Conversation::new(opening);
         // The history is gone. What was said and noted may still be told ([`Self::forget_said`]).
         self.carried_us = Some(self.polled_us);
         cut
+    }
+
+    /// What it attends to (`thought/attends`): the last one a step named.
+    pub fn attends(&self) -> Option<&pai_msgs::ThoughtAttends> {
+        self.attends.as_ref().map(|(attends, _)| attends)
     }
 
     /// Lets go of what the lamp said, after a forget: a reply may hold what was forgotten. A wake
@@ -1919,6 +1930,41 @@ impl Stream {
                                 Some(None) => self.felt = None,
                                 _ => {}
                             }
+                            // So does what it attends to: `still`, or the same one named again.
+                            // Then only when it was last said moves on.
+                            let again = match (&record.attending, &self.attends) {
+                                (Some(record::Attending::Still), Some(_)) => Some(None),
+                                (Some(record::Attending::On(to, which, at)), Some((held, was)))
+                                    if held.to == *to && was == which =>
+                                {
+                                    Some(*at)
+                                }
+                                _ => None,
+                            };
+                            if let Some(at) = again {
+                                if let Some((held, _)) = &mut self.attends {
+                                    held.said_at_us = Some(running.at_us);
+                                    // Its place in a newer picture, with that picture: it may have
+                                    // been moved, or never had one. Without one the old two stay,
+                                    // together.
+                                    if at.is_some() && running.seen_at_us.is_some() {
+                                        (held.at, held.seen_at_us) = (at, running.seen_at_us);
+                                    }
+                                }
+                            } else if let Some(record::Attending::On(to, which, at)) =
+                                record.attending
+                            {
+                                let named = pai_msgs::ThoughtAttends {
+                                    step: step_id(&self.run, running.id),
+                                    to,
+                                    since_us: running.at_us,
+                                    said_at_us: None,
+                                    seen_at_us: running.seen_at_us,
+                                    // A place is one in the newest picture it was shown.
+                                    at: at.filter(|_| running.seen_at_us.is_some()),
+                                };
+                                self.attends = Some((named, which));
+                            }
                             // No part ever sees such an ask, so its end is told here, as every
                             // other's is (contract 0.115): once, in the next moment.
                             self.events
@@ -1936,6 +1982,13 @@ impl Stream {
                                         what: what.clone(),
                                     }),
                                 felt: self.felt,
+                                attends: self.attends.as_ref().map(|(held, which)| {
+                                    pai_msgs::StepAttends {
+                                        to: held.to,
+                                        what: which.clone(),
+                                        since_us: held.since_us,
+                                    }
+                                }),
                                 withheld: running.withheld,
                                 cause: running.cause,
                                 cause_id: running.cause_id,
