@@ -1964,6 +1964,42 @@ def repeat_test():
     expect("repeat-long: lost to the stream fails", run_long(stream=False), 1, "FAIL stream-has-it")
 
 
+def turns_test():
+    def run(lines=("l1", "l2"), end="done", ended=True, again=False, twice=False, begin=True, why=None, carried=False):
+        r = Recording().world(4.0)
+        # The times inside a turn are the host's, far from the scene's.
+        turn = lambda at, ident, began, **more: r.add(at, "mind/turn", {"id": ident, "at_us": int((9000 + at) * S), "began_us": int((9000 + began) * S), **more}, source="mind")
+        turn(9.0, "t0", 8.0, half="think", end="done", why="nothing_new")
+        for at, line, words in ((10.0, "l1", "Hey Lamp, what time is it?"), (20.0, "l2", "pass me the pen")):
+            r.add(at, "hearing/line", {"line": line, "final": True, "words": words}, source="voice")
+            if line not in lines:
+                continue
+            if line == "l1":
+                its = [{"line": "l1", "called": {"open": True, "why": "name"}, "took_ms": 5}]
+                if begin:
+                    turn(10.2, "t1", 10.1, half="talk", lines=its)
+                if ended:
+                    turn(12.0, "t1", 10.1, half="talk", lines=its, end=end, asked=["a1"], **({"why": why} if why else {}))
+                if again:
+                    turn(12.5, "t1", 10.1, half="talk", lines=its, end="done", asked=["a1"])
+                if twice or carried:
+                    turn(14.0, "t9", 13.0, half="talk", lines=its, end="done", asked=["a2"])
+            else:
+                turn(20.6, "t2", 20.1, lines=[{"line": "l2", "called": {"open": False, "why": "not_for_me"}, "took_ms": 480}], end="done", why="not_for_me")
+        _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
+        return int("FAIL turns-" in printed or "FAIL lines-" in printed), printed
+    expect("turns: a line for the lamp and one that wasn't, passes", run(), 0, "PASS lines-dealt-with: 2 line(s)")
+    expect("turns: each told to its end once, passes", run(), 0, "PASS turns-whole: 3 turn(s)")
+    expect("turns: how long the question took is told", run(), 0, "INFO for-me-took: whether a line was for the lamp was known in 480 ms")
+    expect("turns: a line nobody took up fails", run(lines=("l1",)), 1, "FAIL lines-dealt-with: 1 line(s) in no turn")
+    expect("turns: a line whose answer failed fails", run(end="failed", why="model_gone"), 1, "1 line(s) left at `failed` (model_gone)")
+    expect("turns: cut by a newer line that deals with it, passes", run(end="superseded", carried=True), 0, "PASS lines-dealt-with")
+    expect("turns: cut by a newer line and left fails", run(end="superseded"), 1, "1 line(s) left at `superseded`")
+    expect("turns: a line answered by two turns fails", run(twice=True), 1, "1 line(s) answered by 2 turns")
+    expect("turns: one that never ends fails", run(ended=False), 1, "FAIL turns-whole: 1 turn(s) never ended")
+    expect("turns: one said again after its end fails", run(again=True), 1, "1 turn(s) said again after its end")
+
+
 def signals_test():
     def run(lose=None, change=False, late=0.05, quick=False):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
@@ -2315,6 +2351,7 @@ def main():
     happened_test()
     looks_line_test()
     signals_test()
+    turns_test()
     idle_sitting_test()
     idle_feeling_test()
     learned_test()

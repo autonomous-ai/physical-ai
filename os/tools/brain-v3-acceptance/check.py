@@ -522,6 +522,48 @@ def signals_as_said(messages, report):
         report.say("INFO", "signals-took", f"half of them within {took[len(took) // 2]:.0f} ms, the slowest {took[-1]:.0f} ms")
 
 
+DEALT_WITH = ("done", "stopped")   # `MindTurn::dealt_with`
+TURN_ENDS_WITHIN_US = 20_000_000   # a line or a turn this near the recording's end may still go on
+
+
+def turns_whole(messages, report):
+    """The mind's one message for each thing it takes up (`mind/turn`, 0.155): every line heard is in one, and dealt with by one answer at most;
+    a turn is said once as it is over, and one with lines for the lamp also as it begins."""
+    said = on(messages, "mind/turn")
+    if not said:
+        return
+    until = max(m.at_us for m in messages) - TURN_ENDS_WITHIN_US
+    turns = {}
+    for m in said:
+        turns.setdefault(m.payload.get("id"), []).append(m)
+    wrong = []
+    for told in turns.values():
+        ends = [bool(m.payload.get("end")) for m in told]
+        if ends in ([True], [False, True]) or ends == [False] and told[0].at_us > until:
+            continue
+        wrong.append("never ended" if True not in ends else "said again after its end" if ends.index(True) < len(ends) - 1 else "said to begin twice")
+    report.check(not wrong, "turns-whole", f"{len(turns)} turn(s) of the mind, each told to its end once" if not wrong
+                 else "; ".join(f"{wrong.count(w)} turn(s) {w}" for w in sorted(set(wrong))))
+    last = [told[-1].payload for told in turns.values()]
+    lines = {m.payload.get("line"): m for m in on(messages, "hearing/line")
+             if m.payload.get("final") and (m.payload.get("words") or "").strip() and m.at_us <= until}
+    bad = []
+    for line in lines:
+        its = [t for t in last if any(x.get("line") == line for x in t.get("lines") or [])]
+        answers = [t for t in its if t.get("half") == "talk" and t.get("end") in DEALT_WITH]
+        if not its:
+            bad.append("in no turn")
+        elif not any(t.get("end") in DEALT_WITH for t in its):
+            bad.append(f"left at `{its[-1].get('end') or 'begun'}`" + (f" ({its[-1]['why']})" if its[-1].get("why") else ""))
+        elif len(answers) > 1:
+            bad.append(f"answered by {len(answers)} turns")
+    report.check(not bad, "lines-dealt-with", f"{len(lines)} line(s) heard, each taken up and dealt with once" if not bad
+                 else "; ".join(f"{bad.count(b)} line(s) {b}" for b in sorted(set(bad))))
+    took = sorted(x["took_ms"] for t in last for x in t.get("lines") or [] if x.get("called") and "took_ms" in x)
+    if took:
+        report.say("INFO", "for-me-took", f"whether a line was for the lamp was known in {took[len(took) // 2]} ms in the middle, {took[-1]} ms at most")
+
+
 def common(messages, report, speed=1.0):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
@@ -556,6 +598,7 @@ def common(messages, report, speed=1.0):
             report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
     happened_once(messages, report)
     signals_as_said(messages, report)
+    turns_whole(messages, report)
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")
