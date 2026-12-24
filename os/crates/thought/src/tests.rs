@@ -2466,6 +2466,24 @@ async fn a_long_quiet_with_someone_there_is_told() {
     assert!(!model.asked()[1].words.contains("Nothing has been said"));
 }
 
+/// A step whose moment heard something is kept even when a flood of lines, while it runs, pushes
+/// what it took out of the buffer (Reviewer 4, #12464, 24 Dec).
+#[tokio::test]
+async fn a_flood_while_a_step_runs_never_makes_its_moment_empty() {
+    let slow = Turn::says(&["x", RECORD]).every(Duration::from_millis(60));
+    let model = Scripted::new(vec![slow, Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model, "opening".into());
+    stream.poll(1_000, &awake(), heard("good morning"));
+    for _ in 0..2 * crate::stream::MOST_KEPT {
+        assert_eq!(stream.poll(2_000, &awake(), heard("mm")), []);
+    }
+    let out = until_said(&mut stream, 3_000, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
+    assert_eq!(stream.conversation().exchanges(), 1);
+    let kept = stream.conversation().ask("now").messages[1].to_string();
+    assert!(kept.contains("good morning"), "{kept}");
+}
+
 /// How long the body has been still is told once it is 10 s or more: its moves are told for a
 /// minute alone, so past that it couldn't tell (core-loop-m2, #12464, 24 Dec). A move dropped, or
 /// a light, is no move.

@@ -807,6 +807,9 @@ struct Running {
     line: String,
     /// How many of each buffer the moment took: the events and the lines.
     took: (usize, usize),
+    /// Whether the moment held anything new as the step began. `took` can't say: a flood while the
+    /// step runs pushes the old ones out and lowers it.
+    held: bool,
     /// Whether the ask carried a picture.
     seeing: bool,
     call: Call,
@@ -1293,6 +1296,7 @@ impl Stream {
             began: Instant::now(),
             line: self.line(cause, shown),
             took: (self.events.len(), self.lines.len()),
+            held: !self.events.is_empty() || !self.lines.is_empty(),
             seeing,
             call: Call::start(&self.model, ask, STEP_WITHIN),
         });
@@ -1501,7 +1505,7 @@ impl Stream {
                             // Only a step whose moment held something is kept: the model copies
                             // the answers it sees, and a quiet second has nothing to answer.
                             // A picture alone is no news: the camera streams, as eyes do.
-                            if running.took.0 > 0 || running.took.1 > 0 {
+                            if running.held {
                                 self.conversation.keep(running.line, text);
                             }
                         }
