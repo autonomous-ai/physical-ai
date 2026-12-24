@@ -2974,6 +2974,20 @@ async fn of_several_lines_only_the_named_ones_are_judged() {
     }
 }
 
+/// A record with no `listening` line judged nothing: its answer is nobody's, not the model's no
+/// (Reviewer 4 on #12824).
+#[tokio::test]
+async fn a_record_that_says_nothing_of_what_it_heard_judges_no_line() {
+    let model = Scripted::new(vec![Turn::says(&[
+        "seeing: a man\nactions:\n- body: nod\n",
+    ])]);
+    let mut stream = Stream::new(model, "opening".into());
+    stream.poll(1_000_000, &awake(), called("hello?"));
+    let (outs, heard) = outs_until_the_step(&mut stream, 1_000_001).await;
+    assert!(matches!(outs.last(), Some((_, Out::Step(..)))), "{outs:?}");
+    assert_eq!(told_of(&heard), [("line-3", false, false)]);
+}
+
 /// A talk answers the line the step says was for it, not the newest it was told.
 #[tokio::test]
 async fn a_talk_answers_the_line_named_for_the_lamp() {

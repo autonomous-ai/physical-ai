@@ -1946,8 +1946,9 @@ impl<'a> ForMe<'a> {
 }
 
 /// Whether a step took `line`, one of those it was `told`, as said to the lamp, from what its
-/// `listening` said and the lines its talks answer. None when it didn't say: of several lines, one
-/// its "for me" leaves out was not judged, and that is not a no.
+/// `listening` said and the lines its talks answer. None when it didn't say, and that is not a no: a
+/// record with no `listening` line judged none, and of several lines, a "for me" leaves out the ones
+/// it doesn't name.
 fn judged(
     line: &str,
     told: &[String],
@@ -1959,8 +1960,9 @@ fn judged(
     if told[..unseen].iter().any(|id| id == line) {
         return None;
     }
-    let Some(Listened::ForMe(named)) = said else {
-        return Some(false);
+    let named = match said? {
+        Listened::ForMe(named) => named,
+        Listened::NotForMe => return Some(false),
     };
     let talked = acts
         .iter()
