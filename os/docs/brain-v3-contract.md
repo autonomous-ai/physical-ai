@@ -125,6 +125,53 @@ Stage 1, seam 3 of the product owner's order of 24 December 2026 (#12464), witho
 
 **What stays:** `pai-skills` looking at its folders every 2 s, since a folder sends no message, and the time an ask waits for an answer. Both are plumbing. When `pai-learn` makes its list is a judgment, so it is stage 2's.
 
+
+## Whose light it is, and what the picture leaves out (proposed, not built)
+
+World's half of stage 1, seam 3 (#12464). The section above is Brain Loop's half. Nothing here adds a number that decides.
+
+**What is missing today, as read in the code:**
+
+| Who | What it does instead | What the lamp then does |
+|---|---|---|
+| `pai-skills` | asks for a skill's light with no `id` (`glow.rs`), so no outcome comes. Each run listens to `light/reached` and `light/outranked` itself and writes what it heard into its closing sentence | a dance whose light never showed can't say so as a fact |
+| `pai-mind` | reads nothing of the light: not on `light/show`, not in `world/state` | the talker can't say what light it shows, or that the person set it |
+| `pai-thought` | works out whose light it is from how the asker's name begins | is told "a skill's light", never which skill, or which of its own asks |
+| `pai-world` | says `here{someone}` from the camera alone | someone who talks to it unseen is "nobody", also while they talk |
+| `pai-world` | tells `left` about 80 s after the person was last seen, and a lone face's `face_gone` after 60 s, each stamped with the time it is told | `pai-learn` notes that they stayed; the stream reads that they have just left |
+| `pai-world` | drops a touch from the picture after 60 s, and never says when it last saw a face or heard its name | the model can't tell "a minute ago" from "never" |
+| `pai-attention`, `pai-body`, `pai-expression`, `pai-world` | each judges for itself that someone has arrived. The body and the light go by `room/presence`, which lets go after 20 s; `pai-world` after 80 s | someone who looked down for half a minute is met again by the head and the light, while the picture says they never left |
+
+**1. Every `light/request` carries an `id`,** and a `cause` when something led to it. Both exist since 0.23. What changes is that every asker sends them, a skill's run too: its light's `cause` is the run's ask. `pai-light` ends each with its one `robot/outcome`, as today, and `by` is the `id` of the ask that took its place, or `person` for the person's own light. A light that is only renewed is still one ask.
+
+**2. `world/state` `self.light`** (new; from `light/show`): `{on, colour, level, pattern: kind | absent, whose: "person" | "stream" | "talk" | "mood" | "skill" | "computer" | "app", skill: name | absent, ask: id | absent, since_us}`; absent while `pai-light` says nothing.
+
+- `whose` and `skill` come from the claim's `source`, read in this one place. `ask` lets a model know its own light again.
+- `since_us` is when it began to show this light for this asker; for the person's own, when they asked.
+- `pai-thought` and `pai-mind` both read it here, so the two never tell it differently.
+
+**3. `world/events` say when it happened, not only when it was told.** New field `since_us`: when it began to be so. For `left` and `face_gone`, when the person or the face was last seen. For the others it is `at_us`, or a little before.
+
+**4. The picture says when each sense last had someone.** Each is an age, kept however long it gets, and absent only when it hasn't happened since `pai-world` began, as `heard.spoke_ms_ago` already is (0.90).
+
+| Field | What it says |
+|---|---|
+| `seen.face_ms_ago` | how long ago a face was last in view; 0 while one is |
+| `seen.face_at` | `{x, y}`, each 0 to 1 of the picture from the top left, as `attention/focus` gives `aim`: where it was last; absent while one is in view |
+| `heard.called_ms_ago` | how long ago it last heard its name |
+| `heard.spoke_ms_ago` | as today |
+| `touch.ms_ago` | as today, but kept past 60 s |
+
+With these a model can read "you see nobody; you last saw someone 12 min ago; someone called you 2 s ago", and judge for itself.
+
+**5. `here`, `arrived` and `left` stay as they are for now.** Whether code should say at all that someone is here is with the product owner ([the page](https://github.com/autonomous-ai/physical-ai/blob/31f4fc64ea21179e35aea4df4679323adb706f91/os/docs/brain-v3-who-is-here.md)). Lines 3 and 4 are needed whichever way he chooses. Until then no new reader takes `here` as the whole truth.
+
+**6. One arrival, told once.** This is seam 1's to build. The turn to someone who comes is a reflex and stays quick, but one part should start it: `pai-attention`, through `pai-act`. `pai-body` and `pai-expression` then stop judging arrivals of their own.
+
+**What can then go, in code:** in `pai-skills`, both light subscriptions of each run, and the sentence built from them; in `pai-thought`, the reading of `light/show` and of askers' names; in `pai-world`, `TOUCH_US`; with seam 1, the arrival rules in `pai-body` and `pai-expression`. `light/outranked` and `light/reached` are then read by no part but `pai-light`, once apps no longer need them.
+
+**What stays:** `light/show` for the ring that draws it, and the 3 s after which a silent `pai-light` counts as gone. Both are plumbing.
+
 ## What a person is doing
 
 The vision owner's rule (#10529, 20 Dec), kept exactly:
