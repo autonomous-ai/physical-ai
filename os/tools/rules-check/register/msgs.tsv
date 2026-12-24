@@ -1,8 +1,14 @@
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
+msgs/brain_thought.rs ThoughtNow::EVERY	plumbing	how often the topic is said
+msgs/brain_thought.rs ThoughtNow::LASTS	plumbing	how long a message is good for once its writer is gone
+msgs/brain_thought.rs ThoughtNow::WHYS	plumbing	the contract's codes for what keeps the stream from thinking
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
+msgs/head_settle.rs CAMERA_TURN	signal	how far a turn moves the camera's picture, as measured on four lamps; it was `pai-body`'s `PRODUCT_TURN`, and the eyes use it too
+msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment
+msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said

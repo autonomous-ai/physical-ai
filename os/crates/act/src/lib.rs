@@ -22,8 +22,11 @@
 //! A person's own paths (the app's light, a paired computer's moves) keep
 //! their own ways to the parts, above the rank.
 
+pub mod fold;
 pub mod opening;
 pub mod phrases;
+mod record;
+mod talks;
 pub mod turns;
 
 use pai_bus::{
@@ -71,8 +74,6 @@ pub const TALK_WITHIN_MS: u64 = 3_000;
 const TALK_ANSWER_GRACE_MS: u64 = 1_500;
 /// The talker answered, and left the talk unsaid.
 const NOT_SAID: &str = "not_said";
-/// The most talks being said, and the most ends of the voice's, kept to match one with the other.
-const SAYS_KEPT: usize = 8;
 /// How long a part has to take or refuse an ask.
 const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// `gate/hold`'s one writer, as `gate/senses`' (`GateSenses::WRITERS`): what
@@ -95,7 +96,8 @@ struct Answer {
 /// How the talker answered a talk.
 #[derive(Debug, PartialEq)]
 enum Worded {
-    /// The voice took it: the `voice/say` ask that carries the words, when the talker named it.
+    /// The voice has it, or may: the `voice/say` ask that carries the first words, when the talker
+    /// named it.
     Said(Option<String>),
     Unsaid,
 }
@@ -192,8 +194,10 @@ impl Ended {
             why: Some(why.to_owned()),
             by: None,
             by_ask: None,
+            from: None,
             at_us: now_us,
             took_ms: 0,
+            undone: Vec::new(),
         }
     }
 }
@@ -219,6 +223,8 @@ pub struct Act {
     lease: Subscriber,
     /// `body/now`: the body's own look to someone who called has the head.
     plays: Subscriber,
+    /// `thought/now`: whether the stream can choose how the lamp stands.
+    thinks: Subscriber,
     spoken: Subscriber,
     /// `voice/now`: which person's line the voice answers now, and when that was last said.
     voice: Subscriber,
@@ -238,6 +244,9 @@ pub struct Act {
     senses_at: Option<(u64, bool)>,
     hold_at: Option<(u64, Vec<String>)>,
     world_at: Option<(u64, Vec<String>)>,
+    /// The newest `world/state`, for the fold of a lamp nobody can think for.
+    world_seen: Option<Value>,
+    folds: fold::Folds,
     /// The opening `world/state` last said, when it said one.
     opening_at: Option<(u64, pai_msgs::Opening)>,
     /// `body/lease`, when last read: whether a paired computer holds the head.
@@ -253,15 +262,19 @@ pub struct Act {
     /// The newest light asked at each claim, and when that claim ends: what a
     /// stop gives back.
     lit: Vec<Lit>,
-    /// The talks the voice is saying, each with the ask that carries its words, the newest last.
-    saying: VecDeque<(String, Ended)>,
-    /// The voice's newest ends, for a say that ended before the talker's answer named it.
-    voice_ends: VecDeque<pai_msgs::RobotOutcome>,
+    /// The talks being worded or said, whose end is told here.
+    talks: talks::Talks,
+    /// `mind/decision`: the voice's asks that carry a talk's words.
+    minds: Subscriber,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
     lines: VecDeque<(String, bool)>,
     /// The newest line called for the lamp: why, and when.
     called: Option<(pai_msgs::CalledWhy, u64)>,
     timers: Timers,
+    /// The day's record, and the two topics read for it alone.
+    record: record::Record,
+    lines_said: Subscriber,
+    light_shown: Subscriber,
 }
 
 impl Act {
@@ -332,6 +345,12 @@ impl Act {
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
             plays: one_writer(bus, BodyNow::TOPIC, BodyNow::TYPE, BodyNow::WRITERS)?,
+            thinks: one_writer(
+                bus,
+                pai_msgs::ThoughtNow::TOPIC,
+                pai_msgs::ThoughtNow::TYPE,
+                pai_msgs::ThoughtNow::WRITERS,
+            )?,
             // The phrases the lamp speaks, as they begin (`pai-voice` alone).
             spoken: one_writer(
                 bus,
@@ -377,18 +396,43 @@ impl Act {
             senses_at: None,
             hold_at: None,
             world_at: None,
+            world_seen: None,
+            folds: fold::Folds::default(),
             opening_at: None,
             lease_at: None,
             reflex_at: None,
             plays_at: None,
             stopped: None,
             lit: Vec::new(),
-            saying: VecDeque::new(),
-            voice_ends: VecDeque::new(),
+            talks: talks::Talks::default(),
+            minds: one_writer(
+                bus,
+                pai_msgs::MindDecision::TOPIC,
+                pai_msgs::MindDecision::TYPE,
+                pai_msgs::MindDecision::WRITERS,
+            )?,
             lines: VecDeque::new(),
             called: None,
             timers: Timers::default(),
+            record: record::Record::default(),
+            lines_said: one_writer(
+                bus,
+                pai_msgs::SaidLine::TOPIC,
+                pai_msgs::SaidLine::TYPE,
+                VOICE_PHRASE_WRITERS,
+            )?,
+            light_shown: one_writer(
+                bus,
+                pai_msgs::LightShow::TOPIC,
+                pai_msgs::LightShow::TYPE,
+                record::LIGHT_SHOW_WRITERS,
+            )?,
         })
+    }
+
+    /// Hands what becomes of each act to the day's record from now on (contract 0.124).
+    pub fn recording(&mut self, hand: pai_ipc::day_record::DayRecord) {
+        self.record.keep(hand);
     }
 
     /// On a scene's clock: what it says of its own (`act/turns`,
@@ -507,7 +551,40 @@ impl Act {
         for (request, why) in self.turns.passed_over() {
             self.taken(&request, turns::Taken::Passed(why), now_us);
         }
+        self.fold_alone(&gate, now_us);
         self.say_now(now_us);
+    }
+
+    /// Asks the lamp down when nobody can think for it and nobody is there ([`fold`]).
+    fn fold_alone(&mut self, gate: &turns::Gate, now_us: u64) {
+        let world = self
+            .world_at
+            .as_ref()
+            .filter(|(at, _)| now_us.saturating_sub(*at) <= STALE_US)
+            .and(self.world_seen.as_ref());
+        let act = self.turns.now();
+        let Some(request) = self.folds.why(now_us).map(|why| fold::ask(why, now_us)) else {
+            // It thinks again: the next time it can't is asked for anew.
+            self.folds.over();
+            return;
+        };
+        let others = act
+            .head
+            .now
+            .iter()
+            .chain(&act.head.waiting)
+            .map(|act| &act.id)
+            .chain(&gate.head_plays)
+            .any(|id| !self.folds.is(id));
+        let held = gate.head_reflex || gate.head_leased || turns::held(&request, gate).is_some();
+        if others || held {
+            self.folds.over();
+        } else if act.head.now.is_none() && self.folds.due(world, &act) {
+            self.folds.went(&request.id);
+            (self.note)("nobody can think for the lamp and nobody is there: asked down".into());
+            let taken = self.weigh(&request, gate, now_us);
+            self.taken(&request, taken, now_us);
+        }
     }
 
     /// `act/now` at `now_us`: said on a change, and again each
@@ -734,6 +811,9 @@ impl Act {
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
             }
             ask => {
+                if matches!(ask, turns::Ask::Talk { .. }) {
+                    self.talks.asked();
+                }
                 self.parts.send(ask);
             }
         }
@@ -742,38 +822,6 @@ impl Act {
     /// The one end of an act no part will tell: `robot/outcome` under its id.
     fn end(&mut self, ended: Ended, went: Went, why: &str, now_us: u64) {
         self.tell_end(&ended.outcome(went, why, now_us), now_us);
-    }
-
-    /// The voice took `talk`'s words by the ask `say`: the talk ends as that ask does.
-    fn say_takes(&mut self, say: String, talk: Ended, now_us: u64) {
-        if let Some(at) = self.voice_ends.iter().position(|end| end.ask == say)
-            && let Some(end) = self.voice_ends.remove(at)
-        {
-            self.tell_end(&talk.said_of(&end), now_us);
-            return;
-        }
-        self.saying.push_back((say, talk));
-        while self.saying.len() > SAYS_KEPT {
-            self.saying.pop_front();
-        }
-    }
-
-    /// The voice ended a say. The talk it carried ends with it; no talk's yet, it is kept, since
-    /// the talker's answer comes by another way and may be read after it.
-    fn voice_ended(&mut self, end: pai_msgs::RobotOutcome, now_us: u64) {
-        if end.who != pai_msgs::Actor::Voice {
-            return;
-        }
-        if let Some(at) = self.saying.iter().position(|(say, _)| *say == end.ask)
-            && let Some((_, talk)) = self.saying.remove(at)
-        {
-            self.tell_end(&talk.said_of(&end), now_us);
-            return;
-        }
-        self.voice_ends.push_back(end);
-        while self.voice_ends.len() > SAYS_KEPT {
-            self.voice_ends.pop_front();
-        }
     }
 
     fn tell_end(&mut self, outcome: &pai_msgs::RobotOutcome, now_us: u64) {
@@ -795,6 +843,7 @@ impl Act {
         {
             self.end(ended, Went::Dropped, why, now_us);
         }
+        self.record.turn(request, turn, why, now_us);
         let told = ActTurn {
             id: request.id.clone(),
             cause: request.cause.clone(),
@@ -897,6 +946,12 @@ impl Act {
         if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
             self.world_at = Some((now_us, world_holds(&world)));
             self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
+            let posture = &world["self"]["posture"];
+            if let Some(stand) = posture["stand"].as_str() {
+                let since = posture["since_us"].as_u64().unwrap_or_default();
+                self.turns.stands(stand, since);
+            }
+            self.world_seen = Some(world);
         }
         if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
             self.turns.person_light(light);
@@ -910,6 +965,11 @@ impl Act {
         if let Some(plays) = newest::<BodyNow>(&mut self.plays, &*self.note) {
             self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
             self.plays_at = Some((now_us, plays.ask));
+        }
+        if let Some(said) = newest::<pai_msgs::ThoughtNow>(&mut self.thinks, &*self.note)
+            && said.check().is_ok()
+        {
+            self.folds.thinks(&said, now_us);
         }
         if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
             && stop.check().is_ok()
@@ -928,6 +988,7 @@ impl Act {
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+                self.record.verdict(&verdict, now_us);
                 if let Some(why) = verdict.called.why {
                     self.called = Some((why, verdict.at_us));
                 }
@@ -962,11 +1023,28 @@ impl Act {
         let mut next = Vec::new();
         while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
             if let Ok(outcome) = message.parse::<pai_msgs::RobotOutcome>() {
+                self.turns.stood(&outcome, now_us);
                 next.extend(
                     self.turns
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
                 );
-                self.voice_ended(outcome, now_us);
+                self.record.did(&outcome, now_us);
+                self.talks.ended(&outcome);
+            }
+        }
+        while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
+            if let Ok(decision) = message.parse::<pai_msgs::MindDecision>() {
+                self.talks.decided(decision);
+            }
+        }
+        while let Ok(Some(message)) = self.lines_said.recv(Duration::ZERO) {
+            if let Ok(line) = message.parse::<Value>() {
+                self.record.said(&line, now_us);
+            }
+        }
+        while let Ok(Some(message)) = self.light_shown.recv(Duration::ZERO) {
+            if let Ok(show) = message.parse::<Value>() {
+                self.record.light(&show, now_us);
             }
         }
         while let Ok(Answer { id, replied, talk }) = self.answers.try_recv() {
@@ -975,20 +1053,25 @@ impl Act {
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
             }
-            match (talk, &replied.worded) {
-                (Some(talk), Some(Worded::Unsaid)) => {
-                    self.end(talk, Went::Dropped, &replied.why, now_us);
-                }
-                (Some(talk), Some(Worded::Said(Some(say)))) => {
-                    self.say_takes(say.clone(), talk, now_us);
-                }
+            if let Some(talk) = talk {
                 // No answer is not a no: the talk may still be said, so its end isn't known.
-                _ => {}
+                let say = match &replied.worded {
+                    Some(Worded::Said(say)) => say.clone(),
+                    Some(Worded::Unsaid) => {
+                        self.end(talk.clone(), Went::Dropped, &replied.why, now_us);
+                        None
+                    }
+                    None => None,
+                };
+                self.talks.answered(talk, say);
             }
             if let Some(at) = self.asking.iter().position(|(asked, _)| *asked == id) {
                 let (_, call) = self.asking.swap_remove(at);
                 self.reply(call, answered(replied));
             }
+        }
+        for end in self.talks.over(now_us) {
+            self.tell_end(&end, now_us);
         }
         for ask in next {
             (self.note)(format!("act/request {}: the next move goes", ask.id()));
@@ -1002,6 +1085,7 @@ impl Act {
     /// just after a stop.
     fn stop(&mut self, stop: &pai_msgs::GateStop, now_us: u64) {
         self.stopped = Some(stop.id.clone());
+        self.record.stop(stop, now_us);
         let mut dropped = self.turns.stop(stop.at_us);
         dropped.extend(self.phrases.clear());
         (self.note)(format!(
@@ -1134,8 +1218,8 @@ fn newest<T: serde::de::DeserializeOwned>(
 
 /// A topic read from its writers, as the kernel names them (Linux, every
 /// lamp). Off Linux no kernel names a sender, so the check can't be made:
-/// there it is read by its type alone.
-#[cfg(target_os = "linux")]
+/// there it is read by its type alone, as in the tests, which write as the other parts.
+#[cfg(all(target_os = "linux", not(test)))]
 fn one_writer(
     bus: &Bus,
     topic: &str,
@@ -1145,7 +1229,7 @@ fn one_writer(
     bus.subscribe_from(topic, BUS_NAME, type_name, writers)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", not(test))))]
 fn one_writer(
     bus: &Bus,
     topic: &str,
@@ -1476,6 +1560,12 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 Ok(reply) if taken_of(&reply).contains(&id) && reply["said"] == true => Replied {
                     worded: Some(Worded::Said(reply["say"].as_str().map(str::to_owned))),
                     ..Replied::taken()
+                },
+                // The voice was asked and gave no answer: not taken, and its end tells whether the
+                // words were said.
+                Ok(reply) if reply["say"].is_string() => Replied {
+                    worded: Some(Worded::Said(reply["say"].as_str().map(str::to_owned))),
+                    ..Replied::refused(reply["why"].as_str().unwrap_or(NOT_SAID))
                 },
                 Ok(reply) => Replied {
                     worded: Some(Worded::Unsaid),
@@ -2108,6 +2198,76 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// A lamp left standing with nobody there, and a stream that is gone: `fold` is asked, once.
+    /// Done, it is how the lamp stands, and the lamp's own.
+    #[test]
+    fn a_standing_lamp_is_asked_down_when_its_stream_is_gone() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-fo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let world = |someone: bool| {
+            json!({"here": {"someone": someone}, "people_in_view": 0,
+                "self": {"posture": {"stand": "standing", "share": 100, "since_us": 3}}})
+        };
+        let head = |act: &Act| act.turns.now().head.now;
+        act.world_at = Some((5, Vec::new()));
+        act.world_seen = Some(world(true));
+        act.fold_alone(&act.gate(5), 5);
+        assert_eq!(head(&act), None, "someone is there");
+        act.world_seen = Some(world(false));
+        act.fold_alone(&act.gate(6), 6);
+        assert_eq!(head(&act), None, "the gate unheard holds it, as any move");
+        act.senses_at = Some((7, true));
+        act.hold_at = Some((7, Vec::new()));
+        act.fold_alone(&act.gate(7), 7);
+        let asked = head(&act).unwrap();
+        assert_eq!(
+            (asked.what.as_deref(), asked.asked_by),
+            (Some("fold"), None)
+        );
+        assert_eq!(asked.cause.as_deref(), Some("nobody-can-choose-gone"));
+        let end = |ask: &str, what: &str| -> pai_msgs::RobotOutcome {
+            serde_json::from_value(json!({"ask": ask, "cause": "line-3", "who": "body",
+                "what": what, "outcome": "did", "at_us": 9, "took_ms": 1}))
+            .unwrap()
+        };
+        act.turns.stood(&end(&asked.id, "move.fold"), 9);
+        act.turns.outcome(&asked.id, &Went::Did, &act.gate(9), 9);
+        let now = act.turns.now();
+        assert_eq!(now.check(), Ok(()));
+        assert_eq!(now.posture.map(|posture| posture.since_us), Some(9));
+        act.fold_alone(&act.gate(10), 10);
+        assert_eq!(head(&act), None, "asked once for that stand");
+        // Dropped by a stop, it isn't lost: once the gate's hold is over, it is asked again.
+        act.hold_at = Some((11, vec!["all".into()]));
+        act.fold_alone(&act.gate(11), 11);
+        assert_eq!(head(&act), None, "held");
+        act.hold_at = Some((12, Vec::new()));
+        act.fold_alone(&act.gate(12), 12);
+        let again = head(&act).unwrap();
+        // The stream is back, and gone again with the lamp still up: asked anew.
+        act.turns
+            .outcome(&again.id, &Went::Failed, &act.gate(13), 13);
+        act.fold_alone(&act.gate(13), 13);
+        assert_eq!(head(&act), None);
+        let mut said = pai_msgs::ThoughtNow {
+            thinking: true,
+            why: None,
+            since_us: 1,
+        };
+        act.folds.thinks(&said, 14);
+        act.fold_alone(&act.gate(14), 14);
+        assert_eq!(head(&act), None);
+        (said.thinking, said.why) = (false, Some("offline".into()));
+        act.folds.thinks(&said, 15);
+        act.fold_alone(&act.gate(15), 15);
+        let cause = head(&act).unwrap().cause;
+        assert_eq!(cause.as_deref(), Some("nobody-can-choose-offline"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A note goes to memory on `memory/note` as it was asked, and nothing else tells it.
     #[test]
     fn a_note_is_asked_of_memory() {
@@ -2275,8 +2435,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A talk the voice took ends as the voice ends the say that carries its words, a stop's cut
-    /// too, whichever of that end and the talker's answer is read first.
+    /// A talk the voice took ends as the voice ends the asks that carry its words, a stop's cut too,
+    /// though that end is read before the talker's answer.
     #[test]
     fn a_said_talk_ends_as_its_say_does() {
         let root = std::path::PathBuf::from(format!("/tmp/pact-as-{}", std::process::id()));
@@ -2306,8 +2466,10 @@ mod tests {
             why: by.map(|_| "stop".to_owned()),
             by: by.map(str::to_owned),
             by_ask: None,
+            from: None,
             at_us: 5,
             took_ms: 2_400,
+            undone: Vec::new(),
         };
         let mut next = || {
             heard
@@ -2315,10 +2477,41 @@ mod tests {
                 .unwrap()
                 .map(|message| message.parse::<pai_msgs::RobotOutcome>().unwrap())
         };
-        act.say_takes("d-4-s1".to_owned(), talk("9-0"), 6);
-        act.voice_ended(said("d-3-s1", Went::Did, None), 7);
-        assert_eq!(next(), None, "another line's end");
-        act.voice_ended(said("d-4-s1", Went::Cut, Some("person")), 8);
+        let (answers_in, answers) = mpsc::channel();
+        act.answers = answers;
+        let mut voice = bus
+            .publisher_declared(
+                pai_msgs::RobotOutcome::TOPIC,
+                &pai_msgs::RobotOutcome::declaration(),
+                "voice",
+            )
+            .unwrap();
+        let mut mind = bus
+            .publisher_declared(
+                pai_msgs::MindDecision::TOPIC,
+                &pai_msgs::MindDecision::declaration(),
+                "mind",
+            )
+            .unwrap();
+        act.talks.asked();
+        let end = said("d-4-s1", Went::Cut, Some("person"));
+        voice.publish_json(5, &end).unwrap();
+        assert_eq!(next(), Some(end), "the voice's own");
+        let decided = json!({"id": "d-4", "cause": "moment", "cause_id": "9-0", "said": true,
+            "says": ["d-4-s1"]});
+        mind.publish_json(5, &decided).unwrap();
+        act.read(6);
+        assert_eq!(next(), None, "the talker hasn't answered");
+        let answer = Answer {
+            id: "9-0".to_owned(),
+            replied: Replied {
+                worded: Some(Worded::Said(Some("d-4-s1".to_owned()))),
+                ..Replied::taken()
+            },
+            talk: Some(talk("9-0")),
+        };
+        answers_in.send(answer).unwrap();
+        act.read(7);
         let end = next().expect("the talk ends");
         assert_eq!((end.ask.as_str(), end.what.as_str()), ("9-0", "talk"));
         assert_eq!(
@@ -2330,12 +2523,8 @@ mod tests {
             (Some("stop"), Some("person"))
         );
         assert_eq!((end.took_ms, end.at_us), (2_400, 5), "the say's own end");
+        act.read(8);
         assert_eq!(next(), None, "ended once");
-        act.voice_ended(said("d-5-s1", Went::Did, None), 9);
-        act.say_takes("d-5-s1".to_owned(), talk("9-1"), 10);
-        let end = next().expect("the talk whose say had ended");
-        assert_eq!((end.ask.as_str(), end.outcome), ("9-1", Went::Did));
-        assert_eq!(next(), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -28,6 +28,7 @@ pub mod actions_done;
 pub use pai_bus::caller;
 pub mod camera_authority;
 mod clock;
+pub mod day_record;
 pub mod eyes_who;
 pub mod log_relay;
 pub mod monitor;

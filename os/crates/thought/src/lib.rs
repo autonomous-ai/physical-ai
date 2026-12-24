@@ -3,6 +3,7 @@
 //! and on the clock while awake; each step's record published on `thought/step`
 //! (`docs/thought.md`).
 pub mod day;
+mod day_rows;
 pub mod describe;
 pub mod door;
 pub mod glimpse;
@@ -12,6 +13,7 @@ pub mod rest;
 pub mod route;
 pub mod seen;
 pub mod stream;
+pub mod thinking;
 
 /// Why the program can't go on, in words for its journal.
 pub type Failed = String;

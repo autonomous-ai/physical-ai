@@ -11,7 +11,7 @@ use crate::{
     attention::Verdict,
     second_provider::worker::{SIMPLE_CALLED, SIMPLE_GOING_ON},
 };
-use pai_bus::Bus;
+use pai_bus::{Bus, Subscriber};
 use pai_msgs::{CallKind, CallVerdict, CalledWhy, Diagnostic};
 use std::{
     collections::VecDeque,
@@ -136,26 +136,32 @@ impl Settled {
 }
 
 /// `pai-call`'s settled verdicts, kept by a thread of their own from the bus
-/// at `root`.
+/// at `root`. A bus that can't be read is tried again until it can: the lines
+/// wait for their verdict as while `pai-call` is not running, and nobody else
+/// judges them. An error only when `root` is no bus or no thread starts.
 pub fn start(root: &Path) -> io::Result<Arc<Settled>> {
     let bus = Bus::new(root)?;
-    #[cfg(all(target_os = "linux", not(test)))]
-    let mut verdicts = bus.subscribe_from(
-        CallVerdict::TOPIC,
-        SUBSCRIBER,
-        CallVerdict::TYPE,
-        CallVerdict::WRITERS,
-    )?;
-    // Off Linux no sender is named, and a test on Linux is no `pai-call`, so a
-    // writer list would take nothing.
-    #[cfg(not(all(target_os = "linux", not(test))))]
-    let mut verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
-    let mut health = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
     let settled = Arc::new(Settled::default());
     let kept = Arc::downgrade(&settled);
     std::thread::Builder::new()
         .name("pai-voice-call".into())
         .spawn(move || {
+            let mut told = false;
+            let (mut verdicts, mut health) = loop {
+                match listen(&bus) {
+                    Ok(both) => break both,
+                    Err(error) => {
+                        if !told {
+                            eprintln!("pai-voice second: pai-call's verdicts can't be read, so lines wait for them: {error}");
+                            told = true;
+                        }
+                    }
+                }
+                if kept.strong_count() == 0 {
+                    return;
+                }
+                std::thread::sleep(LOOK_EVERY);
+            };
             // The `pai-call` that runs, by its publisher's start.
             let mut runs: Option<String> = None;
             // Until the turns that read it are gone.
@@ -181,6 +187,23 @@ pub fn start(root: &Path) -> io::Result<Arc<Settled>> {
             }
         })?;
     Ok(settled)
+}
+
+/// The verdicts, and `pai-call`'s health, on `bus`.
+fn listen(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
+    #[cfg(all(target_os = "linux", not(test)))]
+    let verdicts = bus.subscribe_from(
+        CallVerdict::TOPIC,
+        SUBSCRIBER,
+        CallVerdict::TYPE,
+        CallVerdict::WRITERS,
+    )?;
+    // Off Linux no sender is named, and a test on Linux is no `pai-call`, so a
+    // writer list would take nothing.
+    #[cfg(not(all(target_os = "linux", not(test))))]
+    let verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
+    let health = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
+    Ok((verdicts, health))
 }
 
 #[cfg(test)]

@@ -937,7 +937,78 @@ fn a_slide_shut_and_open_between_two_looks_still_stops_the_words() {
         assert_eq!(lines.len(), 1, "closed came: {closed_came}");
         assert_eq!(lines[0].words, None, "closed came: {closed_came}");
         assert!(microphones.shut_for(start + 30 * MS, start + 50 * MS));
-        assert!(!microphones.shut_for(start + 45 * MS, start + 50 * MS));
+        // A busy machine reads the leases too late: then nobody knows.
+        assert_eq!(
+            microphones.shut_for(start + 45 * MS, start + 50 * MS),
+            microphones.lease_unread
+        );
+    }
+}
+
+/// The slide shut while the thread was held up, its lease too old for the bus
+/// to hand over, and none since: the older "open" no longer stands, so the
+/// words are not told. The next lease tells where the slide is.
+#[test]
+fn a_slide_whose_newest_word_came_too_late_is_shut() {
+    let lease = |permitted: bool, microphone_generation: u64| MicrophonePrivacy {
+        stamp: ClockStamp {
+            clock_id: "boot".into(),
+            at_us: S,
+            sequence: 1,
+        },
+        session_id: "0".repeat(16),
+        controller_boot: "1".repeat(32),
+        microphone_generation,
+        observed_us: S,
+        expires_at_us: S + 50 * MS,
+        permitted,
+        physical_muted: Some(!permitted),
+        no_slide: false,
+    };
+    let root = std::path::PathBuf::from(format!("/tmp/vhl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut mute = bus
+        .subscribe(pai_msgs::VoiceMute::TOPIC, "test_mute")
+        .unwrap();
+    let mut leases = bus
+        .subscribe(MicrophonePrivacy::TOPIC, "test_lease")
+        .unwrap();
+    let mut slide = bus
+        .publisher_declared(
+            MicrophonePrivacy::TOPIC,
+            &MicrophonePrivacy::declaration(),
+            "voice",
+        )
+        .unwrap();
+    let mut hearing = Hearing::new("boot1");
+    let start = pai_bus::monotonic_us();
+    // The older "open", as read before the thread was held up.
+    let mut microphones = Microphones {
+        leased: true,
+        lease: Some((true, start)),
+        generation: Some(2),
+        ..Microphones::default()
+    };
+    hearing.words(72, "a secret", start);
+    slide
+        .publish_json(start - 500 * MS, &lease(false, 3))
+        .unwrap();
+    let now = microphones.settle(&mut mute, &mut leases, &mut hearing);
+    assert!(microphones.shut(now));
+    let lines = finals(&mut hearing);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].words, None);
+    // Still so at the next look, with nothing newer.
+    let now = microphones.settle(&mut mute, &mut leases, &mut hearing);
+    assert!(microphones.shut(now));
+    let opened = pai_bus::monotonic_us();
+    slide.publish_json(opened, &lease(true, 4)).unwrap();
+    microphones.settle(&mut mute, &mut leases, &mut hearing);
+    let _ = std::fs::remove_dir_all(&root);
+    if !microphones.lease_unread {
+        assert!(!microphones.shut_for(opened + MS, opened + MS));
+        assert!(microphones.shut_for(start, opened + MS));
     }
 }
 

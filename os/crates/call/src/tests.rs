@@ -399,19 +399,39 @@ fn a_line_with_no_name_is_called_once_the_stream_says_it_is_for_the_lamp() {
     assert!(take(&mut call, yes_us).is_empty());
     call.thought(&heard(true, "l-1"));
     assert_eq!(why(&mut call, yes_us), Some(CalledWhy::ForMe));
-    // Not for it, or another line: not called.
-    for said in [heard(false, "l-1"), heard(true, "l-9")] {
-        let mut call = begun_and_ended();
-        call.thought(&said);
-        assert!(take(&mut call, 104 * S).is_empty());
-        assert_eq!(why(&mut call, 102 * S + STREAM_WITHIN_US), None, "{said:?}");
-    }
-    // The next step changes its mind: a yes still calls it.
+    // Another line's yes: it still waits.
     let mut call = begun_and_ended();
-    call.thought(&heard(false, "l-1"));
+    call.thought(&heard(true, "l-9"));
     assert!(take(&mut call, 104 * S).is_empty());
-    call.thought(&heard(true, "l-1"));
-    assert_eq!(why(&mut call, 106 * S), Some(CalledWhy::ForMe));
+    assert_eq!(why(&mut call, 102 * S + STREAM_WITHIN_US), None);
+}
+
+/// The stream answers for each line once, so its no ends the wait: on the test lamp on 24 Dec
+/// such lines were settled 15 s after their end, the answer long in. So too when no step judged
+/// the line. Its name, heard as well, still calls it.
+#[test]
+fn the_streams_no_is_not_waited_past() {
+    for step in [Some("s-1".to_owned()), None] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.turn("l-1", TurnState::Ended, 102 * S);
+        assert!(take(&mut call, 103 * S).is_empty());
+        let no = ThoughtListening {
+            step,
+            ..heard(false, "l-1")
+        };
+        call.thought(&no);
+        assert_eq!(why(&mut call, 103 * S), None, "{no:?}");
+        // Judged once: nothing later changes it.
+        call.thought(&heard(true, "l-1"));
+        assert!(take(&mut call, 104 * S).is_empty());
+    }
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.turn("l-1", TurnState::Ended, 102 * S);
+    call.thought(&heard(false, "l-1"));
+    call.heard(0.95, 100 * S);
+    assert_eq!(why(&mut call, 103 * S), Some(CalledWhy::Name));
 }
 
 #[test]

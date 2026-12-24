@@ -122,6 +122,10 @@ pub struct CutHeard {
     pub line: String,
     /// The characters of it played to their end, spaces left out.
     pub heard: u32,
+    /// None of it was played at all, as the line came first (0.131). `heard` 0 without it is an
+    /// answer cut in its first words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unheard: bool,
 }
 
 impl MindHearRequest {
@@ -402,8 +406,9 @@ pub struct MindMomentReply {
     /// Why nothing was said, by its short code; never when it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// The `voice/say` ask that carries the words, when something was said: its `robot/outcome` is
-    /// how a talk ended.
+    /// The `voice/say` ask that carries the first words; [`crate::MindDecision::says`] names every
+    /// one, and their ends are the talk's. Without `said`, the voice was asked and gave no answer:
+    /// that ask's own end tells whether they were said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub say: Option<String>,
 }
@@ -443,9 +448,6 @@ impl MindMomentReply {
         }
         if let Some(say) = &self.say {
             check_id("say", say)?;
-            if !self.said {
-                return invalid("a say of nothing said".into());
-            }
         }
         Ok(())
     }
@@ -634,6 +636,10 @@ impl BodyMoveRequest {
     pub const TOPIC: &str = "body/move/request";
     /// Why an ask was dropped that said its `instead`: another ask's move plays than the one it named.
     pub const PLAYING: &str = "playing";
+    /// Up to the height in force: the lamp's own, or the one a person asked.
+    pub const STAND: &str = "stand";
+    /// Down to the folded pose.
+    pub const FOLD: &str = "fold";
     /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
     /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
@@ -642,8 +648,11 @@ impl BodyMoveRequest {
     /// something new, a listener's `tilt`, a `perk_up` when someone comes and a playful `bob`,
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
-    /// of these is refused for its name.
-    pub const NAMED: [&str; 43] = [
+    /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
+    /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it.
+    pub const NAMED: [&str; 45] = [
+        Self::STAND,
+        Self::FOLD,
         "nod",
         "headshake",
         "look_left",

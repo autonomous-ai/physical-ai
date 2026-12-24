@@ -280,6 +280,8 @@ pub(crate) const TURN_TAKEN: &str = "dropped: the head is another ask's turn";
 pub(crate) const CANT_STAND: &str = "dropped: the lamp can't stand up now";
 /// Said of a move whose place an ask took by its [`Instead`], before its way home.
 pub(crate) const TURN_OVER: &str = "ended: its turn went to another ask";
+/// Said of a `fold` that a person ended by calling or speaking to the lamp: it stands up for them.
+pub(crate) const RAISED: &str = "ended: a person called it or spoke to it";
 /// The look on a call holds it, a reflex outside the turns.
 pub(crate) const REFLEX_PLAYS: &str = "dropped: the look on a call plays";
 
