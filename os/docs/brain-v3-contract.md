@@ -148,7 +148,7 @@ World's half of stage 1, seam 3 (#12464). The section above is Brain Loop's half
 | `pai-world` | says `here{someone}` from the camera alone | someone who talks to it unseen is "nobody", also while they talk |
 | `pai-world` | tells `left` about 80 s after the person was last seen, and a lone face's `face_gone` after 60 s, each stamped with the time it is told | `pai-learn` notes that they stayed; the stream reads that they have just left |
 | `pai-world` | drops a touch from the picture after 60 s, and never says when it last saw a face or heard its name | the model can't tell "a minute ago" from "never" |
-| `pai-attention`, `pai-body`, `pai-expression`, `pai-world` | each judges for itself that someone has arrived. The body and the light go by `room/presence`, which lets go after 20 s; `pai-world` after 80 s | someone who looked down for half a minute is met again by the head and the light, while the picture says they never left |
+| `pai-attention`, `pai-body`, `pai-expression`, `pai-world` | each judges for itself that someone has arrived, but `pai-expression`, whose light goes by `world/state`'s `here`. The body goes by `room/presence`, which lets go after 20 s; `pai-world` after 80 s | someone who looked down for half a minute is met again by the head, while the picture says they never left |
 
 **1. Every `light/request` carries an `id`,** and a `cause` when something led to it. Both exist since 0.23. What changes is that every asker sends them, a skill's run too: its light's `cause` is the run's ask. `pai-light` ends each with its one `robot/outcome`, as today. `by` still says who took its place, and seam 1's `by_ask` which ask. One light of one run keeps one `id` through all its renewals: another `id` is a new ask.
 

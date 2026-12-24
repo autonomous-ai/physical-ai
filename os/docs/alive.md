@@ -223,12 +223,13 @@ The sizes are authored. None has been looked at on a lamp. Tests:
 The Dec 22 design gives the first second to the body (#11876, piece 11), and
 the light answers first (`crates/expression/src/notice.rs`).
 
-- **An arrival:** `room/presence`'s `someone` turns from a fresh `false` to
-  `true` ([presence.md](presence.md)). Presence holds a person whose face
-  drops while they read, so someone at the desk isn't met again each time
-  they look up. `pai-body`'s turn to the person keys on the same rule, so the
-  light and the head answer the same arrival. With presence not known (stale,
-  or never said), there is no arrival. The ring lifts one level over the
+- **An arrival:** `world/state`'s `here.someone` turns from a fresh `false` to
+  `true`. The world keeps someone here until presence
+  ([presence.md](presence.md)) has said nobody for a minute, so a person at
+  the desk isn't met again when they look up from the page or come back from
+  the next room. `pai-body`'s turn still goes by presence itself, which lets
+  go after 20 s. With `here` not known (stale, or never said), there is no
+  arrival. The ring lifts one level over the
   person's light in that tick, with the ring's own quick ease (no `fade_ms`:
   the contract keeps those for a second or more), for 1.5 s.
 - **A look:** a person turning back to the lamp. A face that looks at it for
