@@ -303,7 +303,7 @@ HAT v1's pins file has to name the button, the reset and the privacy switch; one
 
 **lamp-controls is stopped** while the lines are read, so a reset held here resets nothing. It is started again however this ends, also when a run that failed or was stopped ends the reading.
 
-**The touches of a calibration** count for a run started within two hours, so nothing is pressed twice, but only in the same power-on and on the same board (25 Dec): a HAT, or a card, is not changed without switching the lamp off, and until then a new HAT passed with the touches of the old one.
+**The touches of a calibration** count for a run started within two hours, so nothing is pressed twice, also after a reboot, but only on the board they were made on (25 Dec; until then a new HAT passed with the touches of the old one). A HAT, or a card, is not changed without switching the lamp off, and the lamp's log tells a reboot from a power-off or a pulled plug. HAT v2 carries the servo adapter, whose USB serial number tells the same HAT after a power-off too. On HAT v1 it is a part of its own: after a power-off the inputs are touched again.
 
 ### HAT v1 and HAT v2
 

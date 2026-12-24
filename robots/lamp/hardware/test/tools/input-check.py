@@ -72,8 +72,8 @@
 # and the pins file go by the names lampOS has on this lamp (lamp-names.sh).
 #
 # Where the slide is left is recorded (PRIVACY_LEFT=open|closed): with it closed
-# the lamp is not reset. Touches count for the power-on and the board they were
-# made in only (made_here, factory-run.sh).
+# the lamp is not reset. Touches count only on the board they were made on
+# (made_here, factory-run.sh).
 # Exit 0 pass (pins written, or left as they are on v2), 1 fail (nothing
 # written), 2 could not run.
 # Python 3 standard library only.
@@ -258,15 +258,17 @@ def open_inputs(hat, profile):
 
 
 def made_here():
-    """The power-on and the board that touches are made in, kept with them. A HAT, or a card, is not changed without switching the
-    lamp off, and nobody has touched the pads and the slide of the new one."""
+    """The boot and the board that touches are made in, kept with them: nobody has touched the pads and the slide of another HAT, or
+    of the lamp that the card is in next (factory-run.sh, same_board). The servo adapter is a part of HAT v2, with its own serial number."""
     def read(path):
         try:
             with open(path) as f:
-                return f.read().strip()
+                return f.read().strip() or "-"
         except OSError:
-            return "not readable"
-    return {"boot_id": read("/proc/sys/kernel/random/boot_id"), "end0": read("/sys/class/net/end0/address")}
+            return "-"
+    port = os.path.basename(os.environ.get("SERVO_PORT", "/dev/ttyACM0"))
+    return {"boot_id": read("/proc/sys/kernel/random/boot_id"), "end0": read("/sys/class/net/end0/address"),
+            "adapter": read(f"/sys/class/tty/{port}/device/../serial")}
 
 
 def slide_state(pl9, pl4):

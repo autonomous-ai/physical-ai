@@ -71,7 +71,7 @@ REST_OFF = 150
 ENV_FILE = os.environ.get("ENV_FILE")          # this lamp's own when not given
 STAND_ENV = os.environ.get("STAND_ENV", "/opt/hw-first/body-v2/stand.env")   # tools/body-v2's, on the lamps that have it
 PINS = os.environ.get("PINS")
-# The presses counted while calibrating, as input-check.py --touch-from reads them, with the power-on and the board they were made in.
+# The presses counted while calibrating, as input-check.py --touch-from reads them, with the boot and the board they were made in.
 TOUCH_FILE = os.environ.get("CAL_TOUCH_FILE", "/var/lib/lamp-test/cal-touch.json")
 # There from a calibration's first write until it is through: lamp.env is set aside by then, so the rest no longer tells.
 BEGUN_FILE = os.environ.get("CAL_BEGUN_FILE", "/var/lib/lamp-test/cal-begun")

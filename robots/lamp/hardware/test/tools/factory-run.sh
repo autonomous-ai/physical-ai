@@ -269,6 +269,22 @@ body_may_start() { rm -f "$BODY_OFF"; }
 # dropped a standing arm half a second after the stop (a stand-in arm, 24 Dec). The unit is given 90 s to stop.
 SERVO_PORT=${SERVO_PORT:-/dev/ttyACM0}
 port_used() { [[ $(ls -l /proc/[0-9]*/fd 2>/dev/null) == *"-> $SERVO_PORT"* ]]; }
+# Whether touches made in boot $1, on the board with the end0 address $2 and the servo adapter $3, are this board's (input-check.py,
+# made_here). A HAT, or the card, is not changed without switching the lamp off. So a lamp that only rebooted since still has its own:
+# systemd-logind says "rebooting" at the end of such a boot, and says something else, or nothing, at a power-off or a pulled plug. The
+# servo adapter is a part of HAT v2: its serial number says, after a power-off too, that this is the HAT that was touched. On v1 it is not.
+same_board() {
+  local b up="" now; now=$(cat /proc/sys/kernel/random/boot_id)
+  [[ -n $end0 && ${2:-} == "$end0" ]] || return 1
+  [[ $HAT == v2 && $(cat "/sys/class/tty/${SERVO_PORT##*/}/device/../serial" 2>/dev/null) == "${3:--}" ]] && return 0
+  [[ $1 == "$now" ]] && return 0
+  while read -r _ b _; do
+    [[ $b != "${1//-/}" ]] || up=1
+    [[ -n $up && $b != "${now//-/}" ]] || continue
+    [[ $(journalctl -b "$b" -t systemd-logind -o cat --no-pager 2>/dev/null) == *"System is rebooting."* ]] || return 1
+  done < <(journalctl --list-boots --no-pager 2>/dev/null)
+  [[ -n $up ]]
+}
 release_servos() {
   local out st n
   st=$(systemctl is-active $PRE-body)        # every caller has just stopped it
@@ -888,12 +904,11 @@ else
   speak_id
   speak factory_cal_ok
   # A rerun soon after a calibration (a stand that stopped, the accel-50
-  # rerun) keeps the touches made while calibrating: nothing pressed twice.
-  # Only in the power-on and on the board they were made in (input-check.py,
-  # made_here): after the lamp was off it can have another HAT, or its card be
-  # in another lamp, whose pads and slide nobody has touched.
-  made=$(jq -r '"\(.made.boot_id) \(.made.end0)"' "$DIR/cal-touch.json" 2>/dev/null)
-  [[ -n $(find "$DIR/cal-touch.json" -mmin -120 -size +0 2>/dev/null) && $made == "$(cat /proc/sys/kernel/random/boot_id) $end0" ]] &&
+  # rerun, a reboot) keeps the touches made while calibrating: nothing pressed
+  # twice. Not with another HAT, or with the card in another lamp: nobody has
+  # touched the pads and the slide of that one.
+  read -r t_boot t_end0 t_adapter < <(jq -r '.made | "\(.boot_id) \(.end0) \(.adapter)"' "$DIR/cal-touch.json" 2>/dev/null)
+  [[ -n $(find "$DIR/cal-touch.json" -mmin -120 -size +0 2>/dev/null) ]] && same_board "${t_boot:-}" "${t_end0:-}" "${t_adapter:-}" &&
     touch_args=(--touch-from "$DIR/cal-touch.json")
 fi
 
