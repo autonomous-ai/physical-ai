@@ -1494,6 +1494,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (crate::VoiceNow::TOPIC, crate::VoiceNow::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
+        (crate::MindTurn::TOPIC, crate::MindTurn::declaration()),
     ];
     topics.extend(crate::brain_world_topics());
     topics.extend(crate::brain_ask_topics());
