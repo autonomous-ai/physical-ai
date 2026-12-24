@@ -5412,6 +5412,7 @@ Fields of `WorldEvent` (`crates/msgs/src/brain_world.rs`):
 | `kind` | string, see [`WorldEventKind`](#type-worldeventkind) | — | — |
 | `at_us` | integer | µs | — |
 | `ref` | string (may be absent) | — | What it is about: a track, an outcome's ask. |
+| `since_us` | integer (may be absent) | µs | When it began to be so, on the same clock as `at_us` and never after it (contract 0.115): some changes are told only once they have held a while, and `left` a minute and more after the last sign of… |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5419,7 +5420,8 @@ Example values (made up from the type, not from a lamp):
 {
   "kind": "arrived",
   "at_us": 1,
-  "ref": "example"
+  "ref": "example",
+  "since_us": 1
 }
 ```
 
@@ -6054,7 +6056,7 @@ Topics no group above takes.
 | [`hearing/line`](#topic-hearing-line) | `pai_msgs/HearingLine` | event | as it happens | not seen on the lamp read | A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `start_us`… |
 | [`hearing/turn`](#topic-hearing-turn) | `pai_msgs/HearingTurn` | latest | each good for 500 ms | not seen on the lamp read | Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. |
 | [`learn/notes`](#topic-learn-notes) | `pai_msgs/LearnNote` | event | as it happens | not seen on the lamp read | What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms` |
-| [`mind/decision`](#topic-mind-decision) | `pai_msgs/MindDecision` | event | as it happens | not seen on the lamp read | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says ``… |
+| [`mind/decision`](#topic-mind-decision) | `pai_msgs/MindDecision` | event | as it happens | not seen on the lamp read | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`,… |
 | [`mind/hear/reply`](#topic-mind-hear-reply) | `pai_msgs/MindHearReply` | event | as it happens | not seen on the lamp read | `accepted`, or not with `why` `busy` |
 | [`mind/hear/request`](#topic-mind-hear-request) | `pai_msgs/MindHearRequest` | event | as it happens | not seen on the lamp read | The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes; empty only with a `cut`, when a sound cut that answer and no words came of it, 0.1… |
 | [`mind/moment/reply`](#topic-mind-moment-reply) | `pai_msgs/MindMomentReply` | event | as it happens | not seen on the lamp read | `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken) |
@@ -6729,7 +6731,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindDecision` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says `accepted` or its refusal's code and never its target, contract 0.6), `said`, `quiet` (why it stayed quiet, never with `said`). No words
+What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), at most 8 `acts` (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `cancel`) says `accepted` or its refusal's code and never its target, contract 0.6), `said`, `quiet` (why it stayed quiet, never with `said`). No words
 
 Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 
@@ -6738,6 +6740,7 @@ Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 | `id` | string | — | — |
 | `cause` | one of `line`, `moment`, `repair` | — | — |
 | `cause_id` | string | — | The line's, the moment's or the outcome's id. |
+| `also` | list of string (may be absent) | — | The earlier lines it answers too (`crate::MindHearRequest::earlier`, contract 0.117). |
 | `acts` | list of object, see [`MindAct`](#type-mindact) (may be absent) | — | — |
 | `said` | boolean | — | It said something. |
 | `quiet` | string (may be absent) | — | Why it stayed quiet, as a short code: never with `said`. |
@@ -6749,6 +6752,9 @@ Example values (made up from the type, not from a lamp):
   "id": "example",
   "cause": "line",
   "cause_id": "example",
+  "also": [
+    "example"
+  ],
   "acts": [
     {
       "actor": "voice",
@@ -6791,7 +6797,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindHearRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes; empty only with a `cut`, when a sound cut that answer and no words came of it, 0.110), `who`, `called`, `start_us`, and `cut` (`CutHeard`) when an answer was cut. The one ask with a person's words: a private service, so no observer sees it. Answered within 100 ms
+The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes; empty only with a `cut`, when a sound cut that answer and no words came of it, 0.110), `who`, `called`, `start_us`, `cut` (`CutHeard`) when an answer was cut, and `earlier` (`EarlierLine`: `line`, `words`, `who`, `called`, `start_us`), the lines called before it and never asked, oldest first, absent when there is none (0.117). The one ask with a person's words: a private service, so no observer sees it. Answered within 100 ms
 
 Fields of `MindHearRequest` (`crates/msgs/src/brain_asks.rs`):
 
@@ -6803,6 +6809,7 @@ Fields of `MindHearRequest` (`crates/msgs/src/brain_asks.rs`):
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `start_us` | integer | µs | — |
 | `cut` | object, see [`CutHeard`](#type-cutheard) (may be absent) | — | The mind's answer that was cut last, and how much of it was heard, so the mind can go on with it. |
+| `earlier` | list of object, see [`EarlierLine`](#type-earlierline) (may be absent) | — | The lines called before this one and never asked, as this one began over them, oldest first: each a line of its own (contract 0.117). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6819,7 +6826,19 @@ Example values (made up from the type, not from a lamp):
   "cut": {
     "line": "example",
     "heard": 1
-  }
+  },
+  "earlier": [
+    {
+      "line": "example",
+      "words": "example",
+      "who": 1,
+      "called": {
+        "open": true,
+        "why": "name"
+      },
+      "start_us": 1
+    }
+  ]
 }
 ```
 
@@ -7461,6 +7480,20 @@ A move sent whole on `BodyMoveRequest`: how far each joint is from the lamp's po
 | `step_ms` | integer | ms | Between two frames. |
 | `frames` | list of list of 5 integer | — | — |
 | `hand_over_at_ms` | integer (may be absent) | ms | From here on, in ms, the move is on its way home and a newer one may take over. |
+
+<a id="type-earlierline"></a>
+
+### `EarlierLine`
+
+A line asked beside a newer one (`MindHearRequest::earlier`).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `line` | string | — | — |
+| `words` | string | — | — |
+| `who` | integer (may be absent) | — | — |
+| `called` | object, see [`Called`](#type-called) | — | — |
+| `start_us` | integer | µs | — |
 
 <a id="type-engineinstall"></a>
 
