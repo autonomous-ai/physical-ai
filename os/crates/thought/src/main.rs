@@ -6,8 +6,8 @@ use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, HearingLine, LearnNote, LightShow, Online, RobotOutcome, SaidLine,
-    ThoughtListening, ThoughtStep, WorldEvent, WorldState,
+    ActRequest, Actor, HearingLine, LearnNote, LightShow, MemoryPages, Online, RobotOutcome,
+    SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, WorldEvent, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -172,38 +172,6 @@ fn hand_over(bus: &Bus, ready: &moment::Ready) {
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
 const SKILLS_WAIT: Duration = Duration::from_secs(5);
 
-/// When to ask `pai-skills` for the list again: only while it has not answered, in the background,
-/// as soon as memory is asked again (`day::Refresh`). At a switch every program starts at once, and
-/// a `pai-skills` slower than [`SKILLS_WAIT`] must not leave the stream without its skills.
-#[derive(Clone, Copy, Debug)]
-struct SkillsAsk {
-    asked_at: std::time::Instant,
-    answered: bool,
-    /// How long after the last ask the next comes.
-    retry: Duration,
-}
-
-impl SkillsAsk {
-    fn new(answered: bool, now: std::time::Instant) -> Self {
-        Self {
-            asked_at: now,
-            answered,
-            retry: pai_thought::day::RETRY_FIRST,
-        }
-    }
-
-    fn due(&self, now: std::time::Instant) -> bool {
-        !self.answered && now.saturating_duration_since(self.asked_at) >= self.retry
-    }
-
-    /// An ask ended at `now`, answered or not.
-    fn ended(&mut self, answered: bool, now: std::time::Instant) {
-        self.asked_at = now;
-        self.answered = answered;
-        self.retry = pai_thought::day::longer(self.retry);
-    }
-}
-
 /// The opening with the skills' list closing it, after the record: none adds nothing.
 fn with_skills(opening: &str, skills: Option<&str>) -> String {
     match skills {
@@ -219,9 +187,7 @@ fn with_skills(opening: &str, skills: Option<&str>) -> String {
 fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
     let body = serde_json::json!({"skill": "", "all": true});
     let until = std::time::Instant::now() + wait;
-    let mut attempt = 0u32;
     let reply = loop {
-        attempt += 1;
         let asked = pai_bus::service::Client::new_private(
             bus,
             pai_msgs::SkillsBriefRequest::SERVICE,
@@ -230,7 +196,8 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
         )
         .and_then(|mut client| {
             client.call(
-                &format!("skills-list-{attempt}"),
+                // Its own each time: a server answers an id it knows with what it answered then.
+                &format!("skills-list-{}", pai_bus::monotonic_us()),
                 &body,
                 Duration::from_secs(1),
             )
@@ -460,9 +427,10 @@ fn run(args: Args) -> Result<(), String> {
     // clock is taken: it closes the opening, after the record, and a forget keeps it.
     let skills = skills_listed(&bus, SKILLS_WAIT);
     if let Err(why) = &skills {
-        eprintln!("pai-thought: the skills' list not given yet: {why}; asked again until it is");
+        eprintln!(
+            "pai-thought: the skills' list not given yet: {why}; asked once pai-skills is up"
+        );
     }
-    let mut skills_ask = SkillsAsk::new(skills.is_ok(), std::time::Instant::now());
     let skills = skills.ok().flatten();
     if let Some((file, boot)) = &args.clock {
         let reading =
@@ -496,7 +464,9 @@ fn run(args: Args) -> Result<(), String> {
     // The routines on the person's page (the night's tidy's `## Routines`), so each moment can say
     // which is due now; they follow the page as memory gives it again.
     let mut routines = pai_thought::day::routines(&first_day.person);
-    let mut skills_asking: Option<tokio::task::JoinHandle<Result<Option<String>, String>>> = None;
+    let mut skills_had = pai_thought::day::Follow::<(String, u64)>::new();
+    type Skills = Result<Option<String>, String>;
+    let mut skills_asking: Option<((String, u64), tokio::task::JoinHandle<Skills>)> = None;
     // The camera's newest picture, asked on a thread of its own while awake (the product owner:
     // stream images to Qwen 4 every few seconds; #12667's `camera/glimpse`).
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
@@ -506,11 +476,15 @@ fn run(args: Args) -> Result<(), String> {
     let mut permit = pai_thought::glimpse::Permit::default();
     let mut eyes_were_open = false;
     let mut seen_said = std::time::Instant::now();
-    // Memory is asked again in the background: until it answers (it may start after this does),
-    // then each hour, so the opening gets its pages late rather than never, and yesterday's page
-    // follows the day's turn (`day::Refresh`).
-    let mut refresh = pai_thought::day::Refresh::new(&first_day, std::time::Instant::now());
-    let mut asking: Option<tokio::task::JoinHandle<pai_thought::day::Day>> = None;
+    // Memory and the skills are asked again in the background when they say that what they gave
+    // changed (`memory/pages`, `skills/changed`, contract 0.115), which each says from its start,
+    // so an opening made before they were up gets its pages and its list too.
+    let (mut pages_said, mut skills_said) = pai_thought::day::counts(&asks, SOURCE)
+        .map_err(|error| format!("what changed: {error}"))?;
+    let mut pages_had = pai_thought::day::Follow::<pai_thought::day::PagesMark>::new();
+    let mut told_now = pai_thought::day::Told::new(&first_day);
+    type Asking = tokio::task::JoinHandle<pai_thought::day::Day>;
+    let mut asking: Option<(pai_thought::day::PagesMark, Asking)> = None;
     // A forget in memory (`memory/forgot`, from `pai-memory` alone): the pages are asked again,
     // which now finds none of what was forgotten, and the conversation starts afresh.
     let mut forgets = pai_thought::day::forgets(&bus, SOURCE)
@@ -699,11 +673,12 @@ fn run(args: Args) -> Result<(), String> {
                 while !take(&mut lines).is_empty() {}
                 while !take(&mut said).is_empty() {}
                 let (opening, day) = opening_with_day(&asks, &base_opening);
-                refresh.forgot(&day, std::time::Instant::now());
+                told_now = pai_thought::day::Told::new(&day);
+                pages_had = pai_thought::day::Follow::new();
                 day_told = day.told();
                 routines = pai_thought::day::routines(&day.person);
                 // An ask under way began before the forget: its answer is never used.
-                if let Some(old) = asking.take() {
+                if let Some((_, old)) = asking.take() {
                     old.abort();
                 }
                 if let Some(Out::Cut(id)) = stream.afresh(opening) {
@@ -725,24 +700,33 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: memory forgot: the day's descriptions go");
                 }
             }
-            let at = std::time::Instant::now();
-            if asking.is_none() && refresh.due(at) {
+            // The newest count heard: one that isn't had is asked for now.
+            let heard = take(&mut pages_said).into_iter().rev();
+            let heard = heard.filter_map(|said| said.parse::<MemoryPages>().ok()).next();
+            if let Some(mark) = heard.as_ref().map(pai_thought::day::pages_mark)
+                && asking.is_none()
+                && pages_had.moved(&mark)
+            {
                 let on = asks.clone();
-                asking = Some(tokio::task::spawn_blocking(move || {
+                let ask = tokio::task::spawn_blocking(move || {
                     pai_thought::day::ask(&on, SOURCE, &mut |line| eprintln!("pai-thought: {line}"))
-                }));
+                });
+                asking = Some((mark, ask));
             }
-            if asking.as_ref().is_some_and(|ask| ask.is_finished()) {
-                let finished = asking.take().expect("an ask was under way");
+            if asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
+                let (mark, finished) = asking.take().expect("an ask was under way");
                 if let Ok(day) = finished.await {
+                    if day.answered {
+                        pages_had.has(mark);
+                    }
                     // The first answer is said, pages or none, so a journal shows that memory
                     // answers once it has missed at the start (Pipeline, #12464).
-                    let first = day.answered && !refresh.answered();
+                    let first = day.answered && !told_now.answered();
                     if first {
                         eprintln!("pai-thought: memory/page answers now");
                         told_day(&day);
                     }
-                    if let Some(told) = refresh.took(&day, at) {
+                    if let Some(told) = told_now.took(&day) {
                         if !first {
                             told_day(&day);
                         }
@@ -756,24 +740,33 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 }
             }
-            if skills_asking.is_none() && skills_ask.due(at) {
+            let heard = take(&mut skills_said).into_iter().rev();
+            let heard = heard.filter_map(|said| said.parse::<SkillsChanged>().ok()).next();
+            if let Some(mark) = heard.map(|said| (said.run, said.n))
+                && skills_asking.is_none()
+                && skills_had.moved(&mark)
+            {
                 let on = asks.clone();
-                skills_asking = Some(tokio::task::spawn_blocking(move || {
-                    skills_listed(&on, Duration::ZERO)
-                }));
+                let ask = tokio::task::spawn_blocking(move || skills_listed(&on, Duration::ZERO));
+                skills_asking = Some((mark, ask));
             }
-            if skills_asking.as_ref().is_some_and(|ask| ask.is_finished()) {
-                let finished = skills_asking.take().expect("an ask was under way");
+            if skills_asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
+                let (mark, finished) = skills_asking.take().expect("an ask was under way");
                 let given = finished.await;
-                skills_ask.ended(matches!(given, Ok(Ok(_))), std::time::Instant::now());
-                if let Ok(Ok(skills)) = given {
-                    base_opening = with_skills(&opening_alone, skills.as_deref());
+                if matches!(given, Ok(Ok(_))) {
+                    skills_had.has(mark);
+                }
+                if let Ok(Ok(skills)) = given
+                    && let with = with_skills(&opening_alone, skills.as_deref())
+                    && with != base_opening
+                {
+                    base_opening = with;
                     stream.set_opening(pai_thought::day::with_day(
                         &base_opening,
                         day_told.as_deref(),
                     ));
                     eprintln!(
-                        "pai-thought: the opening takes the skills' list, given late: {} skills",
+                        "pai-thought: the opening takes the skills' newer list: {} skills",
                         skills.as_deref().map_or(0, |list| list.lines().count())
                     );
                 }
@@ -786,9 +779,10 @@ fn run(args: Args) -> Result<(), String> {
             if waking.saw(Some(asleep)) {
                 eprintln!("pai-thought: awake: the conversation starts afresh");
                 let (opening, day) = opening_with_day(&asks, &base_opening);
-                refresh.forgot(&day, std::time::Instant::now());
+                told_now = pai_thought::day::Told::new(&day);
+                pages_had = pai_thought::day::Follow::new();
                 day_told = day.told();
-                if let Some(old) = asking.take() {
+                if let Some((_, old)) = asking.take() {
                     old.abort();
                 }
                 // Nothing runs while asleep, so there is no step to cut.
@@ -1071,25 +1065,6 @@ mod tests {
         std::fs::write(&b, "  person  ").unwrap();
         assert_eq!(opening(&[a, b]).unwrap(), "character\n\nperson");
         assert!(opening(&[dir.path().join("none")]).is_err());
-    }
-
-    /// At a switch `pai-skills` may start after the stream: a list not given at start is asked
-    /// again every 30 s, and never once it has answered.
-    #[test]
-    fn a_skills_list_not_given_at_start_is_asked_again_until_it_answers() {
-        let start = std::time::Instant::now();
-        let mut ask = SkillsAsk::new(false, start);
-        let mut at = start;
-        for wait in [1, 2, 4, 8, 16, 30, 30] {
-            let wait = Duration::from_secs(wait);
-            assert!(!ask.due(at + wait - Duration::from_millis(1)));
-            at += wait;
-            assert!(ask.due(at), "{wait:?}");
-            ask.ended(false, at);
-        }
-        // Once answered, a list or none, it is never asked again.
-        ask.ended(true, at);
-        assert!(!ask.due(at + pai_thought::day::RETRY_EVERY * 10));
     }
 
     /// A list given late makes the same opening as one given at start, the day's parts kept.

@@ -1003,7 +1003,7 @@ impl Stream {
     }
 
     /// Put `opening` in the place of the conversation's opening, keeping its history and the day so
-    /// far: memory's pages came later, or changed (`day::Refresh`).
+    /// far: memory's pages came later, or changed (`day::Follow`).
     pub fn set_opening(&mut self, opening: String) {
         self.conversation.opening = opening;
     }

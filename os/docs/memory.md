@@ -421,6 +421,11 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   in the room, and memory can't tell. A
   moment whose picture is from before the last forget of any kind is refused
   (`forgotten`), as far back as this start of memory.
+- **A changed page** is told on `memory/pages` (`pai_msgs::MemoryPages`,
+  contract 0.115), on a change and each second: this start of memory (`run`)
+  and how often each page was written since, a forget and the day's turn
+  included. No word, and no name: `person` counts any person's page. A reader
+  asks `memory/page` when a count moved, never on a clock.
 - **A bus that can't be written to:** the journal says "a forget could not be
   told on the bus (memory/forgot)", and the publisher is made again at the
   next forget. Without `--bus-root`, nothing is told.

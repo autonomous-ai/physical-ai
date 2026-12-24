@@ -1706,6 +1706,13 @@ fn serve(
     let mut subscribers: Vec<Subscriber> = Vec::new();
     let mut seen = None;
     let mut looked: Option<Instant> = None;
+    let mut changed = match SkillsTold::on(&bus) {
+        Ok(changed) => Some(changed),
+        Err(error) => {
+            eprintln!("pai-skills: skills/changed is not said: {error}");
+            None
+        }
+    };
     // The skills whose read's order was said read as no query: said once
     // a skill for this run of the program, not at every reload (Thirteen's
     // P3 on #5402).
@@ -2036,6 +2043,12 @@ fn serve(
                 keep_tools(tools, &ask, &engine, &audio, &runner.bus)?;
             }
             let _ = out.alive();
+            if let Some(changed) = &mut changed {
+                changed.looked(briefed(&engine));
+            }
+        }
+        if let Some(changed) = &mut changed {
+            changed.say(Instant::now());
         }
         let now_us = clock::now_us();
         // Anchor the wall sample before reading it or checking trust. Slow
@@ -2980,6 +2993,76 @@ fn step_of<'a>(engine: &'a Engine, run: &Run) -> Option<&'a str> {
         .get(*index)?
         .name
         .as_deref()
+}
+
+/// All `skills/brief` would answer now: each skill with its brief, and the stream's list.
+type Briefed = (Vec<(String, Option<String>)>, Vec<pai_msgs::SkillListed>);
+
+fn briefed(engine: &Engine) -> Briefed {
+    let briefs = engine.skills().iter();
+    let briefs = briefs.map(|skill| {
+        (
+            skill.name.clone(),
+            engine.brief(&skill.name).map(str::to_owned),
+        )
+    });
+    (briefs.collect(), listed(engine))
+}
+
+/// Says on `skills/changed` (contract 0.115) when what `skills/brief` answers changed, and each
+/// second, so a reader asks again then and never on a clock.
+struct SkillsTold {
+    out: pai_bus::Publisher,
+    now: pai_msgs::SkillsChanged,
+    /// None before the first look: a count is said once the skills are loaded.
+    briefed: Option<Briefed>,
+    said: Option<Instant>,
+}
+
+impl SkillsTold {
+    fn on(bus: &Bus) -> io::Result<Self> {
+        use pai_msgs::SkillsChanged;
+        let started = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos() as u64);
+        Ok(Self {
+            out: bus.publisher_declared(
+                SkillsChanged::TOPIC,
+                &SkillsChanged::declaration(),
+                "skills",
+            )?,
+            now: SkillsChanged {
+                run: format!("{started:x}"),
+                n: 0,
+                at_us: 0,
+            },
+            briefed: None,
+            said: None,
+        })
+    }
+
+    /// The skills as they are now, looked at after each reload.
+    fn looked(&mut self, briefed: Briefed) {
+        if self.briefed.as_ref() == Some(&briefed) {
+            return;
+        }
+        self.briefed = Some(briefed);
+        self.now.n += 1;
+        self.now.at_us = pai_ipc::monotonic_us();
+        self.said = None;
+    }
+
+    /// Said at `at` when it changed, or a second after the last.
+    fn say(&mut self, at: Instant) {
+        let again = |said| at.saturating_duration_since(said) >= pai_msgs::SkillsChanged::EVERY;
+        if self.briefed.is_none() || !self.said.is_none_or(again) {
+            return;
+        }
+        self.said = Some(at);
+        if let Err(error) = self.out.publish_json(pai_ipc::monotonic_us(), &self.now) {
+            eprintln!("pai-skills: skills/changed not said: {error}");
+        }
+    }
 }
 
 /// The stream's list (contract 0.36, `all`): every skill its owner hasn't
@@ -9498,6 +9581,43 @@ mod tests {
             "its trigger still holds"
         );
         assert!(began.elapsed() < Duration::from_secs(1));
+    }
+
+    /// Contract 0.115: the count moves when what `skills/brief` answers does, and is said again
+    /// each second unmoved.
+    #[test]
+    fn a_changed_skill_moves_the_count_and_a_look_at_the_same_ones_does_not() {
+        let dir = tempfile::Builder::new()
+            .prefix("skc")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut heard = bus
+            .subscribe_typed("skills/changed", "test", pai_msgs::SkillsChanged::TYPE)
+            .unwrap();
+        let mut told = SkillsTold::on(&bus).unwrap();
+        let mut next = || {
+            let message = heard.recv(Duration::ZERO).unwrap()?;
+            Some(message.parse::<pai_msgs::SkillsChanged>().unwrap().n)
+        };
+        let at = Instant::now();
+        told.say(at);
+        assert_eq!(next(), None, "the skills aren't loaded yet");
+        let brief = |text: &str| (vec![("dance".to_owned(), Some(text.to_owned()))], vec![]);
+        told.looked(brief("slow"));
+        told.say(at);
+        assert_eq!(next(), Some(1));
+        told.looked(brief("slow"));
+        told.say(at + Duration::from_millis(900));
+        assert_eq!(next(), None);
+        told.say(at + Duration::from_secs(1));
+        assert_eq!(next(), Some(1), "again, for a reader that came late");
+        told.looked(brief("fast"));
+        told.say(at + Duration::from_millis(1_001));
+        assert_eq!(next(), Some(2), "at once");
+        told.looked((vec![], vec![]));
+        told.say(at + Duration::from_millis(1_002));
+        assert_eq!(next(), Some(3), "removed");
     }
 
     /// `skills/run` takes the action layer's asks and the mind's, each from
