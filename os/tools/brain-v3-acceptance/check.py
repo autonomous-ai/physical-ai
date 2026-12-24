@@ -462,7 +462,11 @@ def happened_once(messages, report):
     went = [ref for ref, _ in of("outcome", "went")]
     for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
         p, there = ask.payload, went.count(ask.payload.get("ask"))
-        by_words = str(p.get("what", "")).split(".")[0] == "say" and p.get("outcome") in ("did", "cut") and any(ref == p.get("ask") for ref, _ in said)
+        what = str(p.get("what", "")).split(".")[0]
+        # Words that were told are the entry; the end of the same words isn't a second thing. A reply and a fixed line have no
+        # ask on `voice/line` (Reviewer 1, #12831 c8031639007), so theirs is known by what it is.
+        by_words = p.get("outcome") in ("did", "cut") and (what in ("reply", "exact", "cached", "recording")
+                                                          or what == "say" and any(ref == p.get("ask") for ref, _ in said))
         if there + by_words != 1:
             wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
     counts = {w: wrong.count(w) for w in wrong}

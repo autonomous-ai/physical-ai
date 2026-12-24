@@ -1847,11 +1847,13 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists):
+    def run(*lists, reply=False):
         r = Recording().world(4.0).add(5.0, "world/happened", {"n": 10, "entries": []}, source="world")
         r.add(22.0, "hearing/line", {"line": "l1", "final": True, "words": "I need to focus"}, source="voice")
         r.add(23.0, "voice/line", {"ask": "a1", "text": "Okay.", "by": "lamp", "source": "reply"}, source="voice")
         r.outcome(23.5, "a1", "mind", who="voice", what="say", outcome="did").outcome(24.0, "b1", "thought", who="body", what="move.nod", outcome="did")
+        if reply:
+            r.outcome(24.2, "voice-7", "voice", who="voice", what="reply", outcome="did")
         for k, entries in enumerate(lists):
             r.add(25.0 + 5 * k, "world/happened", {"n": 20, "entries": entries}, source="world")
         _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
@@ -1862,6 +1864,10 @@ def happened_test():
     expect("happened: a say told by its words and by its end fails",
            run([line, said, nod, {"n": 15, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "did"}}], [nod]), 1,
            "FAIL happened-once: voice say did is there 2")
+    reply = {"n": 15, "kind": "outcome", "at_us": 4, "ref": "voice-7", "went": {"who": "voice", "what": "reply", "outcome": "did"}}
+    expect("happened: a reply told by its words and again by its end fails", run([line, said, nod], [reply], reply=True), 1,
+           "FAIL happened-once: voice reply did is there 2")
+    expect("happened: a reply told by its words alone passes", run([line, said, nod], [nod], reply=True), 0, "PASS happened-once")
     expect("happened: an entry whose words change fails", run([line, said, nod], [dict(line, heard={"words": "I need"}), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 
