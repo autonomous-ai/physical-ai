@@ -2589,6 +2589,28 @@ async fn what_the_thinking_may_not_keep_the_talk_does_not_either() {
     }
 }
 
+/// An act asked in a line whose words no record may have says so to `pai-act` (contract 0.162).
+#[tokio::test]
+async fn an_act_asked_in_words_no_record_may_have_says_so() {
+    for (care, withheld) in [(true, Some(Withheld::Care)), (false, None)] {
+        let (mind, _, _, stage) = acting(
+            vec![
+                Turn::says(&[]).calling("move", json!({"move": "headshake"})),
+                Turn::says(&[]),
+            ],
+            Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true}))),
+        );
+        let said = Line {
+            care,
+            ..line("l-1", "shake your head")
+        };
+        hear(&mind, said).await;
+        let asked = stage.asked();
+        let moved = asked.iter().find(|asked| asked.0 == BODY_MOVE.name);
+        assert_eq!(moved.unwrap().2["withheld"], json!(withheld));
+    }
+}
+
 /// "A big one" is an answer only beside what it answers: the lines said to the lamp before this
 /// one are told with the lamp's own, in order, this one only as the person's words, and a forget
 /// lets them go.

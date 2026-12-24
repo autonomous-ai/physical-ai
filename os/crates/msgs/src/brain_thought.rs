@@ -632,6 +632,9 @@ impl TalkState {
     pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
     /// Good for three periods: a talk that says nothing is gone.
     pub const LASTS: std::time::Duration = std::time::Duration::from_secs(3);
+    /// The most of an answer it carries, in bytes, from its beginning: the bus refuses a message that
+    /// is too long, and then `world/state`, which passes it on, would be missing whole.
+    pub const SAID_MOST: usize = 4_000;
     /// The program that talks.
     pub const WRITERS: &[pai_bus::Writer] = crate::MindDecision::WRITERS;
 
@@ -641,9 +644,18 @@ impl TalkState {
             .lasting(Self::LASTS)
     }
 
+    /// More of the answer, as far as there is room.
+    pub fn says(&mut self, text: &str) {
+        let room = Self::SAID_MOST.saturating_sub(self.said.len());
+        self.said.push_str(&text[..text.floor_char_boundary(room)]);
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
+        }
+        if self.said.len() > Self::SAID_MOST {
+            return invalid(format!("said is over {} bytes", Self::SAID_MOST));
         }
         match &self.answers {
             Some(line) => check_id("answers", line),

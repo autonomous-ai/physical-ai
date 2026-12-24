@@ -1086,7 +1086,7 @@ impl Mind {
     fn talk_says(&self, line: &str, text: &str) {
         self.talk(|_, state| {
             if state.answers.as_deref() == Some(line) {
-                state.said.push_str(text);
+                state.says(text);
                 state.withheld = self.withheld();
             }
         });

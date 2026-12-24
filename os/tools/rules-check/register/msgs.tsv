@@ -9,6 +9,7 @@ msgs/brain_thought.rs MindState::LASTS	plumbing	how long a message is good for o
 msgs/brain_thought.rs MindState::WHYS	plumbing	the contract's codes for what keeps the mind from thinking
 msgs/brain_thought.rs TalkState::EVERY	plumbing	how often the topic is said
 msgs/brain_thought.rs TalkState::LASTS	plumbing	how long a message is good for once its writer is gone
+msgs/brain_thought.rs TalkState::SAID_MOST	plumbing	a size limit: the bus refuses a longer message
 msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said

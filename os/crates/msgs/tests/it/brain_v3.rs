@@ -3225,8 +3225,16 @@ fn the_talk_says_which_line_it_answers_and_how_far_it_is() {
         answers: None,
         ..read.clone()
     };
+    // A long answer is told from its beginning, as far as there is room, and no letter is cut in two.
+    let mut long = read.clone();
+    long.says(&"é".repeat(TalkState::SAID_MOST));
+    assert!(long.said.starts_with("Once a fox é") && long.said.len() >= TalkState::SAID_MOST - 1);
+    assert_eq!(long.check(), Ok(()));
+    long.said.push_str("more");
     let at_no_time = TalkState { at_us: 0, ..read };
-    assert!(to_no_line.check().is_err() && at_no_time.check().is_err());
+    for wrong in [to_no_line, at_no_time, long] {
+        assert!(wrong.check().is_err());
+    }
     let _: WorldTalk = contract(
         json!({"line": "h-1.2-3", "since_us": 5, "said": "Once a fox ", "withheld": "care"}),
         &["line", "since_us"],
