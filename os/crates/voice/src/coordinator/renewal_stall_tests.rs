@@ -47,6 +47,7 @@ fn close(directory: &SessionDirectory, second: WorkerChannels) {
         );
         std::thread::sleep(Duration::from_millis(1));
     }
+    std::fs::remove_file(&still).unwrap();
 }
 
 /// Renewals published until the second worker's full socket has refused
