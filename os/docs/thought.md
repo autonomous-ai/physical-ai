@@ -185,17 +185,17 @@ room). A forget lets the notes go with its own lines; a wake keeps them.
 every few seconds... like human vision"; the PM's 15:15 and 15:17 on #12464). A `Frame` is a small
 JPEG (`Fresh::frames`; an empty one, or one over `FRAME_MOST_BYTES`, never). **A moment shows only
 pictures of now** (the PM's 23:49 on #12464, point 5): the stream asks for one every third of a
-second while awake and keeps the newest five. **When something moves in them, someone spoke, or
-a change began the step (a touch, someone arriving), the moment shows all five** (`PICTURES_SHOWN`, or `--pictures N`, 1 to 10), oldest first, so the model
+second while awake and keeps the newest ten. **When something moves in them, someone spoke, or
+a change began the step (a touch, someone arriving), the moment shows all ten** (`PICTURES_SHOWN`, by the PM's daytime test of 24 December, or `--pictures N`, 1 to 10), oldest first, so the model
 sees the movement; **when nothing changes, the newest alone** (`Stream::to_show`). Something moves
 when at least `MOVING_PCT` = 2% of a picture changed since the one before it, as `pai-eyes`
 measured it (`changed_pct`); the lamp's own turning head counts too. That number is a first one,
 not measured on a lamp yet. The moment's words say `Your camera's newest picture is attached (0 s
-ago).` or `Your camera's last 5 pictures are attached, oldest first, about a third of a second
+ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
 apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message
 as `image_url` parts (`data:image/jpeg;base64,…`, `Conversation::ask_seeing`). The history holds no
-picture, only `a picture` on the line. One older than `PICTURE_KEEPS` = 3 s is not shown (a mute
-closed the eyes, the camera stopped), and a forget starts with none. **Pictures come with what the
+picture, only `a picture` on the line. None is shown once the newest is older than `PICTURE_KEEPS` = 3 s (a mute
+closed the eyes, the camera stopped), nor one more than that before the newest, and a forget starts with none. **Pictures come with what the
 stream saw before:** beside them, the moment gives the last whole step's own `seeing` answer
 (`What you saw before, 3 s ago: "…"`, by when that step began), so what is new in front of it is
 what differs. A moment with a new picture never says "Nothing new". If nothing was heard or

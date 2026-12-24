@@ -1007,7 +1007,7 @@ mod tests {
         );
         assert!(given(&[]).unwrap_err().contains("--bus-root"));
         let pictures = |n: &str| given(&["--bus-root", "/b", "--pictures", n]).map(|a| a.pictures);
-        assert_eq!(given(&["--bus-root", "/b"]).unwrap().pictures, 5);
+        assert_eq!(given(&["--bus-root", "/b"]).unwrap().pictures, 10);
         assert_eq!(pictures("3"), Ok(3));
         for bad in ["0", "11", "many"] {
             assert!(pictures(bad).unwrap_err().contains("1 to 10"), "{bad}");

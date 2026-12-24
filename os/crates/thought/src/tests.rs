@@ -2086,19 +2086,19 @@ async fn each_moment_tells_the_light_now_and_since_when() {
     assert!(!told(3).contains("Your light now"), "{}", told(3));
 }
 
-/// A moment shows only pictures of now: the newest alone when nothing changes, the last five when
+/// A moment shows only pictures of now: the newest alone when nothing changes, the last ten when
 /// something moves in them or someone spoke; an empty or oversized one never, one past
 /// `PICTURE_KEEPS` never, and none stays in the history (the PM's 23:49 on #12464, point 5).
 #[tokio::test]
-async fn five_pictures_when_something_moves_or_someone_speaks_and_one_when_nothing_does() {
+async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothing_does() {
     let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
-    // Six pictures a third of a second apart, the last at `to_us`, each with what changed.
-    let six = |to_us: u64, changed: [u8; 6]| -> Vec<Frame> {
-        (0u64..6)
+    // Eleven pictures a third of a second apart, the last at `to_us`, each with what changed.
+    let eleven = |to_us: u64, changed: [u8; 11]| -> Vec<Frame> {
+        (0u64..11)
             .zip(changed)
             .map(|(n, pct)| Frame {
-                at_us: to_us - (5 - n) * 333_000,
+                at_us: to_us - (10 - n) * 333_000,
                 jpeg: format!("{to_us}-{n}").into_bytes(),
                 changed_pct: Some(pct),
             })
@@ -2109,9 +2109,9 @@ async fn five_pictures_when_something_moves_or_someone_speaks_and_one_when_nothi
         ..Fresh::default()
     };
     let settle = || tokio::time::sleep(Duration::from_millis(20));
-    let still = [0, 1, 0, 0, 1, 0];
+    let still = [0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0];
     // Step 1, nothing moving: the newest alone, the empty and the oversized one let go.
-    let mut first = six(4_000_000, still);
+    let mut first = eleven(4_000_000, still);
     for jpeg in [Vec::new(), vec![0; FRAME_MOST_BYTES + 1]] {
         first.push(Frame {
             at_us: 4_000_000,
@@ -2121,16 +2121,13 @@ async fn five_pictures_when_something_moves_or_someone_speaks_and_one_when_nothi
     }
     stream.poll(4_000_000, &awake(), pictures(first));
     settle().await;
-    // Step 2: a hand moved in one of them: the last five.
-    stream.poll(
-        8_000_000,
-        &awake(),
-        pictures(six(8_000_000, [0, 0, 0, 5, 0, 0])),
-    );
+    // Step 2, 0.3 s after the newest: a hand moved in one of them, and all ten are shown.
+    let moved = [0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0];
+    stream.poll(8_300_000, &awake(), pictures(eleven(8_000_000, moved)));
     settle().await;
-    // Step 3: nothing moves, and someone spoke: the last five too.
+    // Step 3: nothing moves, and someone spoke: the last ten too.
     let spoke = Fresh {
-        frames: six(12_000_000, still),
+        frames: eleven(12_000_000, still),
         ..heard("look at this")
     };
     stream.poll(12_000_000, &awake(), spoke);
@@ -2155,14 +2152,14 @@ async fn five_pictures_when_something_moves_or_someone_speaks_and_one_when_nothi
             .collect()
     };
     let urls = |to_us: u64, from: u64| -> Vec<String> {
-        (from..6)
+        (from..11)
             .map(|n| {
                 let jpeg = format!("{to_us}-{n}");
                 format!("data:image/jpeg;base64,{}", base64(jpeg.as_bytes()))
             })
             .collect()
     };
-    assert_eq!(pictured(0), urls(4_000_000, 5));
+    assert_eq!(pictured(0), urls(4_000_000, 10));
     assert!(
         asked[0]
             .words
@@ -2170,11 +2167,11 @@ async fn five_pictures_when_something_moves_or_someone_speaks_and_one_when_nothi
         "{}",
         asked[0].words
     );
-    let five = "Your camera's last 5 pictures are attached, oldest first, about a third of a \
+    let ten = "Your camera's last 10 pictures are attached, oldest first, about a third of a \
                 second apart; the last is the newest (0 s ago).\n";
     for (at, to_us) in [(1, 8_000_000), (2, 12_000_000)] {
         assert_eq!(pictured(at), urls(to_us, 1), "step {}", at + 1);
-        assert!(asked[at].words.contains(five), "{}", asked[at].words);
+        assert!(asked[at].words.contains(ten), "{}", asked[at].words);
     }
     assert!(pictured(3).is_empty());
     assert!(

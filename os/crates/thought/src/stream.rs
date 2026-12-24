@@ -54,15 +54,16 @@ pub const MOST_LINE_CHARS: usize = 300;
 pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
 /// How old a picture may be and still be shown: a moment shows the model only what is there now
 /// (the PM's 23:49 on #12464, point 5). Past it the camera has stopped, and the stream sees
-/// nothing.
+/// nothing. With the newest one current, those up to this long before it are shown with it.
 pub const PICTURE_KEEPS: Duration = Duration::from_secs(3);
 /// With someone there and no words heard or said for this long, the moment says so.
 pub const QUIET_TOLD_AFTER: Duration = Duration::from_secs(10);
 
 /// How many pictures a moment shows when something moves or someone speaks, a third of a second
 /// apart, unless `--pictures` says another number; with nothing changing it shows the newest
-/// alone (the PM's 23:49 on #12464: five for now, a daytime test decides).
-pub const PICTURES_SHOWN: usize = 5;
+/// alone. Ten by the daytime test (the PM's 11:18 on #12464, 24 Dec): the movement was named right
+/// in 18 of 40 calls, against 11 with five, for 0.11 s more, and in 19 with fifteen.
+pub const PICTURES_SHOWN: usize = 10;
 /// The most `--pictures` may ask.
 pub const PICTURES_MOST: usize = 10;
 /// How much of a picture has to change for something to be moving, in percent of its area: a
@@ -1350,8 +1351,13 @@ impl Stream {
             self.recent.clear();
         }
         let keeps = PICTURE_KEEPS.as_micros() as u64;
+        // Counted from the newest, so the run of pictures before it is whole.
+        let newest = self.recent.back().map_or(0, |frame| frame.at_us);
+        if now_us.saturating_sub(newest) > keeps {
+            self.recent.clear();
+        }
         self.recent
-            .retain(|frame| now_us.saturating_sub(frame.at_us) <= keeps);
+            .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
         let shown = self.to_show(cause);
         let urls: Vec<String> = self
             .recent
