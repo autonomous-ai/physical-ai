@@ -12,9 +12,11 @@ grep -E "^(HEAD_PAD_LINES|CAMERA_4B|SPEAKER_LEVEL|SERVO_ACCEL_CAP|RESULT_UNSET|B
 echo "set-up: $(test -e $SETUP_DONE && echo YES || echo no) wifi saved: $(grep -c ssid= /etc/wpa_supplicant/wpa_supplicant-wlan0.conf 2>/dev/null || echo 0)"
 echo "temp: $(( $(cat /sys/class/thermal/thermal_zone0/temp)/1000 ))C"
 # lamp-body held off while the servos are read: a runtime mask does not keep it stopped on these
-# lamps (its unit is in /etc), a drop-in whose condition is a hold file does; the hold goes after
+# lamps (its unit is in /etc), a drop-in whose condition is a hold file does; the file goes after.
+# The drop-in stays, till the next boot empties /run: a reload to be rid of it has systemd start
+# every stopped part of a set-up lamp, lamp-body too, with the arm in someone's hands
 BH=/run/systemd/system/$PRE-body.service.d/zz-bench-hold.conf; BF=/run/lamp-test/hold-body
-free_body(){ rm -f "$BH" "$BF"; rmdir "${BH%/*}" 2>/dev/null; systemctl daemon-reload; }
+free_body(){ rm -f "$BF"; }
 if [ ! -e /dev/ttyACM0 ]; then echo "NO /dev/ttyACM0"
 elif ! { mkdir -p "${BH%/*}" "${BF%/*}" && : >"$BF" && printf '[Unit]\nConditionPathExists=!%s\n' "$BF" >"$BH" &&
          systemctl daemon-reload && systemctl show -p DropInPaths --value $PRE-body | grep -q zz-bench-hold; }; then

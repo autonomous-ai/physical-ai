@@ -4,8 +4,10 @@
 #   { echo orangepi; cat ../tools/lamp-names.sh hw-check.sh; } | sshpass -p orangepi ssh orangepi@IP 'sudo -S -p "" bash -s -- ID'
 #   ... bash -s -- ID --restart-body   (start lamp-body again afterwards; only with hands off)
 # It plays no sound and moves nothing. The servo read stops lamp-body (the bus has one owner),
-# held off meanwhile by a drop-in on a hold file in /run, the only thing it writes; the hold goes
-# when the read is done, and lamp-body is left stopped unless --restart-body is given.
+# held off meanwhile by a drop-in on a hold file in /run, the only thing it writes; the file goes
+# when the read is done, and lamp-body is left stopped unless --restart-body is given. The drop-in
+# stays till the next boot: a reload to be rid of it has systemd start every stopped part of a
+# set-up lamp, lamp-body too, with the arm in someone's hands.
 # Exit 0 only when every check is OK; a FAIL line exits 1.
 ID=$1; [ "$(hostname)" = "lamp-$ID" ] || { echo "this is $(hostname), not lamp-$ID"; exit 1; }
 [ -n "${PRE:-}" ] || { echo "lamp-names.sh was not sent in front of this (the header says how): nothing checked"; exit 1; }
@@ -68,7 +70,7 @@ echo "-- Servos"
 BH=/run/systemd/system/$B.service.d/zz-bench-hold.conf; BF=/run/lamp-test/hold-body
 hold_body(){ mkdir -p "${BH%/*}" "${BF%/*}" && : >"$BF" && printf '[Unit]\nConditionPathExists=!%s\n' "$BF" >"$BH" &&
   systemctl daemon-reload && systemctl show -p DropInPaths --value $B | grep -q zz-bench-hold; }
-free_body(){ rm -f "$BH" "$BF"; rmdir "${BH%/*}" 2>/dev/null; systemctl daemon-reload; }
+free_body(){ rm -f "$BF"; }
 was=$(systemctl is-active $B)
 if [ ! -e /dev/ttyACM0 ]; then bad servo-bus "no /dev/ttyACM0"
 elif ! hold_body; then free_body; bad servo-bus "$B could not be held off: servos not read"
