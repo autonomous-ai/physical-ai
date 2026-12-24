@@ -1,5 +1,7 @@
 # Gemini setup for a matched-model comparison
 
+> **History.** The Gemini Live client this page describes, with its tests and probes in `crates/gemini`, was removed on 24 Dec 2026. The commands below no longer run.
+
 > The Gemini Live route this page describes was removed from `pai-voice` on
 > 23 December 2026 ([second-voice.md](second-voice.md), "Second only"). It is
 > kept as the record of that route.

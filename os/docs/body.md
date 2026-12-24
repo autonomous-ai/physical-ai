@@ -1269,6 +1269,38 @@ off. The pitch servo must store limits of its own with the stand inside
 them, less 20 counts (the V1 calibration writes them), or the measure
 refuses it, as the body would.
 
+A lamp with the v2 arm (its head pitch servo's own stored limits hold the low stand) left on the v1 stand gets the low stand by
+an update, once no return to 21233 can run ([updates.md](updates.md), "Lamp
+body v2's low stand for a lamp the factory left on the v1 stand (#12860)").
+
+### The arm's support (lamp body v2)
+
+Lamp body v2's arm folds down onto a support, and going lower breaks it (the
+Lead, 24 Dec 2026, Leo's word; the hardware lead confirmed it on #12860).
+With `--body v2` no shoulder or elbow goal is written under its folded count,
+`--folded-arm`'s two numbers, the lamp's own measurement; there is no other
+fixed number. Lowering onto the support is the counts going under the fold:
+on lamp-bde1 the fold is 1956,2051, the v1 stand's elbow 2587 and the v2 low
+stand's 2052. The direction is written in one place, `on_arm_support` in
+`crates/body/src/body.rs`.
+
+The guard sits where every goal goes out, the one sync write of all five
+(`Bus::write_goals`), and clamps the goals before any check that would end
+the run; readings are never clamped or refused, since a resting arm reads a
+few counts either way. So a stand, a settle or a sag at rest, a fold, the
+power-up recovery, a lease's look and every gesture (those cut from V1
+recordings too, whose nod asks the elbow 119 counts under the fold) have an
+arm goal under the fold written at the fold, and the journal says so each
+time that begins. The low stand's own rule, a gesture or a lean held at the
+fold on a stand pitched under 1670, stays as it was; this covers every other
+path. A move (a skill's, a `--moves` file's or a computer's) any frame of
+which, laid over the pose the lamp is in, would take the shoulder or the
+elbow under its fold is dropped whole before it plays, said as `dropped: it
+would lower the arm past its support`, as a move past the lamp's reach is. A
+goal by itself, a hold where a joint is read as it is taken hold of, is not
+motion and is written as before. No servo limit is written. Without
+`--body v2` nothing changes.
+
 ### Let go at rest (lamp body v2)
 
 A v2 body (`--body v2`, only with a `--stand`) lets go at rest; no product
@@ -1885,16 +1917,16 @@ offsets (the head's breath) go on; only its rest glances stop.
 A body built before it drops the datagram (`not a mood or a gesture this body has`) and keeps the mood.
 A mood datagram with `quiet` in it is refused whole, as any unknown field is.
 
-### A person's stop (`gate/stop`, contract 0.57)
+### A person's stop (on `act/request`; contracts 0.57 and 0.151)
 
 A person who says stop, or presses the button for it, is answered by the motors at once:
-`pai-gate` says it on `gate/stop` (from `pai-call`'s verdict of kind `stop`, or the press), and the
+`pai-gate` asks it on `act/request` (from `pai-call`'s verdict of kind `stop`, or the press), and the
 body takes it from `pai-gate.service` alone, by datagram, never from the kept value
 (`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
 (`Asked::stopped`):
 
 - **What plays ends now,** eased out, whoever asked it, unless it says a person asked for it
-  no earlier than the stop (its `said_us` against `gate/stop`'s, contract 0.122;
+  no earlier than the stop (its `said_us` against the stop's, contract 0.122;
   `claims::ended_by_stop`). `body/move` carries that, and so does a skill's gesture or move on the mood
   socket or `body/request`; a program's there isn't believed. So it ends a skill's, the body's own, the
   conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
@@ -1908,6 +1940,13 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 
 Each stop's `id` is acted on once. A body without the bus takes none and plays as before. On a virtual
 lamp's scene `pai-gate` runs on the scene's clock, so the body reads its stop and its hold on that clock.
+
+### `pai-act` gone (contract 0.151)
+
+What `pai-act` began, nobody else can end once it has died or hangs. So as `act/now` runs out (3 s,
+`act_in.rs`, `ActIn::left`), what plays ends as on a stop, and what waits goes: `robot/outcome` `cut` or
+`dropped`, why `act_gone`, by nobody (`body::ACT_GONE`). Safety's plays on. It happens once each time
+`pai-act` goes, never while it isn't there yet. The lamp stays alive, and stands or folds by its own clocks.
 
 ### Its moves held (`gate/hold`)
 
@@ -4010,8 +4049,8 @@ back let go.
 
 **The first stand of a moved lamp, confirmed at the lamp** (#2396; the
 first builder on #1711, 21 Oct). `pai-body-measure first-stand`
-(`crates/body/src/first_stand.rs`, run by `deploy/units/pai-first-stand.service`
-as root) is how a seated lamp gets its standing file without the factory:
+(`crates/body/src/first_stand.rs`, run as root by
+`pai-first-stand.service`, a template removed on 24 December 2026) is how a seated lamp gets its standing file without the factory:
 
 - **The ask.** Once a face at least 0.12 of the picture's height has been in
   `eyes/near` (the eyes' near face) for 5 s, the lamp says "I'd like to stretch for
@@ -5303,7 +5342,7 @@ says who sent it or not. The body's own small shifts at rest aren't told, as any
 way into another posture or held, and kept through a talk or a nod.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
-person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
+person's stop (the stop's `at_us`) is dropped as `stop`, though it reached the body after
 the stop, so nothing that was on its way plays once the lamp was told to stop. One that says when a person
 asked for it (`said_us`) goes by that instead, against the stop's own `said_us`.
 

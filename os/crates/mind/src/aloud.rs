@@ -280,7 +280,7 @@ impl Mind {
         }
     }
 
-    /// Whether the person said stop or "wait" (`call/verdict`), or pressed stop (`gate/stop`), after
+    /// Whether the person said stop or "wait" (`call/verdict`), or pressed stop (`act/request`), after
     /// a line asked at `said_us`. The stop's own line, which may ask more, is no older than the stop.
     /// The voice ends by it only what it is saying.
     fn stopped_since(&self, said_us: u64) -> bool {

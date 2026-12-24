@@ -50,7 +50,7 @@ kể cả hai lượt trong cùng một phút. Sau khi phát, tuyến thoại g�
 CI ARM64 từ chối công tắc `PAI_*` kiểu bật/tắt mới trong mã sản phẩm,
 kể cả khi bỏ một công tắc khác hoặc mặc định tắt (#10584). CI so sánh
 bản hợp nhất với nút cha đầu tiên, đọc tên biến trong mã nguồn các crate
-và giá trị mặc định trong deploy/product và deploy/units. Đường dẫn, cổng,
+và giá trị mặc định trong deploy/product. Đường dẫn, cổng,
 kích thước và lựa chọn bộ suy nghĩ là giá trị cấu hình. Với giá trị khác,
 ghi miền giá trị vào bảng tiếng Anh và đánh dấu **setting**. Phép thử
 bật/tắt trực tiếp vẫn bị chặn. Người duyệt kiểm tra tên ghép và cách dùng
@@ -79,8 +79,10 @@ Khi tắt chế độ giữ, đèn bỏ nhận diện ngay nếu không đọc �
 ## Trợ lý cục bộ (#10529)
 
 Chọn `PAI_SECOND_CHAT=agent` và đặt `PAI_SECOND_AGENT_URL` thành
-`bus:mind/hear`, giá trị duy nhất được nhận, so đúng từng chữ: giọng nói hỏi
-`pai-mind` trên bus của đèn qua lời hỏi riêng `mind/hear`. Dạng cũ
+`bus:mind/hear` hoặc `bus:voice/say`, so đúng từng chữ. Với `bus:mind/hear`,
+giọng nói hỏi `pai-mind` trên bus của đèn qua lời hỏi riêng `mind/hear`. Với
+`bus:voice/say`, mind tự nghe câu nói trên bus và trả lời từng đoạn qua
+`voice/say` (contract 0.153); giọng nói không hỏi gì. Dạng cũ
 `http://127.0.0.1:<cổng>/v1` hay `http://[::1]:<cổng>/v1` bị từ chối như mọi
 giá trị khác. Unit sản phẩm đặt sẵn hai dòng này từ quy định 1 ngày 23/12/2026:
 mind trả lời mọi câu. Tuyến này không dùng khóa mô hình cá nhân: nếu người dùng

@@ -235,7 +235,7 @@ fn a_look_up_is_made_by_the_arm() {
 /// way back. Its own end, when the look takes over, is not said again.
 #[test]
 fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let boot = pai_bus::kernel_boot_id().unwrap();
     let until = pai_bus::monotonic_us() + 10_000_000;
     let at = |step, gesture, source| crate::body::Glimpse {
@@ -294,7 +294,7 @@ fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
 
 #[test]
 fn every_named_move_plays_and_reports_once() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let boot = pai_bus::kernel_boot_id().unwrap();
     for (id, name) in Request::NAMED
         .into_iter()
@@ -398,7 +398,7 @@ fn an_asked_idle_is_told_under_the_energy_level_and_the_bodys_own_shift_is_not()
         energy: true,
         ..gesture_limits()
     };
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let boot = pai_bus::kernel_boot_id().unwrap();
     let until = pai_bus::monotonic_us() + 25_000_000;
     assert!(f.ask("calm", "idle", Priority::Conversation, boot, until));
@@ -447,7 +447,7 @@ fn an_asked_idle_is_told_under_the_energy_level_and_the_bodys_own_shift_is_not()
 /// takes that level's clip of it (`crate::curious`), and no level is level 1.
 #[test]
 fn a_curious_move_plays_at_the_level_asked() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let boot = pai_bus::kernel_boot_id().unwrap();
     for (id, level) in [
         ("perk-1", None),
@@ -475,7 +475,7 @@ fn a_curious_move_plays_at_the_level_asked() {
 /// recording, whatever list says so.
 #[test]
 fn a_nod_asked_with_no_level_plays_the_nod_it_always_did() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let boot = pai_bus::kernel_boot_id().unwrap();
     for (name, own) in [("nod", &clips::NOD), ("headshake", &clips::HEADSHAKE)] {
         let body = serde_json::json!({"id":name,"cause":"step-1","move":name,
@@ -628,10 +628,6 @@ fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
         assert_eq!(why(f.draw(&name, &name, &still, renews.clone())), "refused");
     }
     assert!(f.draw("last", "last", &still, json!({})).accepted);
-    // The mind asks by name only.
-    let mut f = Fixture::new("pai-mind.service");
-    assert_eq!(why(f.draw("mind", "wave", &still, json!({}))), "refused");
-    assert!(f.door.borrow().take().is_none());
 }
 
 #[test]
@@ -752,7 +748,7 @@ fn a_move_asked_before_a_stop_is_told_from_one_asked_after_it() {
 
 #[test]
 fn same_named_asks_get_distinct_results_and_the_person_wins() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let clock = pai_bus::kernel_boot_id().unwrap();
     let until = pai_bus::monotonic_us() + 20_000_000;
     for (id, priority) in [
@@ -964,7 +960,7 @@ fn pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face
 
 #[test]
 fn queued_expiry_and_shutdown_each_finish_an_accepted_ask_once() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let boot = pai_bus::kernel_boot_id().unwrap();
     let until = pai_bus::monotonic_us() + 20_000_000;
     for id in ["expires", "shutdown"] {
@@ -1041,7 +1037,7 @@ fn queued_expiry_and_shutdown_each_finish_an_accepted_ask_once() {
 #[test]
 fn waiting_and_unplugging_release_all_eight_tickets_without_moving() {
     for unplug in [false, true] {
-        let mut f = Fixture::new("pai-mind.service");
+        let mut f = Fixture::new("pai-act.service");
         let boot = pai_bus::kernel_boot_id().unwrap();
         let until = pai_bus::monotonic_us() + 20_000_000;
         for i in 0..8 {
@@ -1101,7 +1097,7 @@ fn waiting_and_unplugging_release_all_eight_tickets_without_moving() {
 
 #[test]
 fn a_socket_cannot_claim_person_and_a_stop_mid_move_is_a_cut() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     assert!(f.ask(
         "stretch",
         "stretching",
@@ -1176,7 +1172,7 @@ fn a_socket_cannot_claim_person_and_a_stop_mid_move_is_a_cut() {
 
 #[test]
 fn renewal_extends_the_original_even_at_capacity_without_replaying_it() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let boot = pai_bus::kernel_boot_id().unwrap();
     let until = pai_bus::monotonic_us() + 10_000_000;
     for i in 0..8 {
@@ -1460,7 +1456,7 @@ fn how_long_it_has_sat_so_is_said_beside_what_plays() {
 
 #[test]
 fn a_call_with_a_face_has_one_reflex_without_a_glance() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let (mut lamp, mut clock) = folded(Duration::from_secs(15));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -1515,7 +1511,7 @@ fn a_call_with_a_face_has_one_reflex_without_a_glance() {
 
 #[test]
 fn hand_yield_and_stalled_joint_are_not_successful_moves() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     for id in ["hand", "joint"] {
         assert!(f.ask(
             id,
@@ -1568,7 +1564,7 @@ fn hand_yield_and_stalled_joint_are_not_successful_moves() {
 
 #[test]
 fn lapsed_tickets_are_reaped_even_if_the_observer_missed_their_fates() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let boot = pai_bus::kernel_boot_id().unwrap();
     let until = pai_bus::monotonic_us() + 400_000;
     for i in 0..8 {
@@ -1636,7 +1632,7 @@ fn lapsed_tickets_are_reaped_even_if_the_observer_missed_their_fates() {
 
 #[test]
 fn the_ask_that_wakes_a_moved_rest_is_dropped_on_restart() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     assert!(f.ask(
         "wake",
         "nod",
@@ -1731,7 +1727,7 @@ fn a_missed_last_sample_preserves_the_clips_end() {
 
 #[test]
 fn limp_rest_reports_a_pending_slump_and_an_ask_from_a_missed_read_once() {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let boot = pai_bus::kernel_boot_id().unwrap();
     let until = pai_bus::monotonic_us() + 20_000_000;
     for id in ["pending", "blind"] {
@@ -1816,7 +1812,7 @@ fn played_on(
     limits: Limits,
     set: impl FnOnce(&mut Lamp),
 ) -> Vec<(Went, Option<String>, u16)> {
-    let mut f = Fixture::new("pai-mind.service");
+    let mut f = Fixture::new("pai-act.service");
     let mut waiting = Vec::new();
     for id in ["third", "second", "first"] {
         assert!(f.ask_at(

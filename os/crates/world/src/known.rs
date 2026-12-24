@@ -1,0 +1,127 @@
+//! Whose face is in view, by memory's id (contract 0.159): the eyes say it on `eyes/known`, never on
+//! a topic. One call is kept waiting there on a thread of its own, and answered as soon as it
+//! changes. No name is asked for or kept: the eyes give `pai-world` none, and one that came is let
+//! go here.
+use crate::World;
+use pai_msgs::known::{FRESH, KnownAnswer, is_person_id, known_answer};
+use std::io::{self, Read, Write};
+use std::os::fd::{AsFd, BorrowedFd};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+/// One face and whose it is, as the eyes last matched or renewed it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnownFace {
+    /// The eyes' passing id for the face.
+    pub face: String,
+    /// Memory's id for the person.
+    pub person: String,
+}
+
+impl KnownFace {
+    /// What `answer` says, and how old it is: nothing without a face to put it to, so it is never
+    /// guessed whose it is.
+    pub fn of(answer: KnownAnswer) -> Option<(Self, Duration)> {
+        let KnownAnswer {
+            id, face, age_ms, ..
+        } = answer.for_world();
+        let person = id.filter(|id| is_person_id(id))?;
+        Some((
+            Self {
+                face: face?,
+                person,
+            },
+            Duration::from_millis(age_ms?),
+        ))
+    }
+}
+
+/// What was last heard, and since when it holds.
+type Last = Arc<Mutex<Option<(KnownFace, Instant)>>>;
+
+/// The eyes, asked on a thread of their own from now until the program ends.
+pub struct Eyes {
+    last: Last,
+    news: UnixStream,
+}
+
+impl Eyes {
+    /// The eyes on the bus at `root`. After a call they did not answer it asks again each `again`.
+    pub fn ask(root: PathBuf, again: Duration) -> io::Result<Self> {
+        let (news, tell) = UnixStream::pair()?;
+        news.set_nonblocking(true)?;
+        tell.set_nonblocking(true)?;
+        let last = Last::default();
+        let kept = Arc::clone(&last);
+        std::thread::Builder::new()
+            .name("pai-world eyes known".into())
+            .spawn(move || {
+                let mut answers = None;
+                loop {
+                    let went = keep_asking(&root, &kept, &tell, &mut answers);
+                    // Eyes that don't answer know nobody.
+                    keep(&kept, &tell, None);
+                    if answers != Some(false) {
+                        answers = Some(false);
+                        eprintln!("pai-world: the eyes don't say whose a face is: {went}");
+                    }
+                    std::thread::sleep(again);
+                }
+            })?;
+        Ok(Self { last, news })
+    }
+
+    /// What wakes the loop: it has something to read once whose face it is has changed.
+    pub fn news(&self) -> BorrowedFd<'_> {
+        self.news.as_fd()
+    }
+
+    /// What was last heard, told to `world`.
+    pub fn tell(&mut self, world: &mut World) {
+        while matches!(self.news.read(&mut [0; 64]), Ok(read) if read > 0) {}
+        let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = last
+            .as_ref()
+            .filter(|(_, since)| since.elapsed() <= FRESH)
+            .map(|(known, _)| known.clone());
+        world.known_face(known);
+    }
+}
+
+/// Waits on the eyes again and again until a wait is not answered: why.
+fn keep_asking(root: &Path, last: &Last, tell: &UnixStream, answers: &mut Option<bool>) -> String {
+    let mut rev = None;
+    loop {
+        let within = pai_msgs::known::WAIT_WITHIN;
+        let said = match pai_ipc::eyes_who::wait(root, crate::PUBLISHER, rev, within) {
+            Ok(said) => said,
+            Err(error) => return error.kind().to_string(),
+        };
+        let Some(answer) = known_answer(&said.to_string()).filter(|said| said.rev.is_some()) else {
+            return "not an answer to a wait".into();
+        };
+        rev = answer.rev;
+        if *answers != Some(true) {
+            *answers = Some(true);
+            eprintln!("pai-world: the eyes say whose a face is");
+        }
+        keep(last, tell, KnownFace::of(answer));
+    }
+}
+
+/// Keeps what was heard, and wakes the loop when it is another face or person than before.
+fn keep(last: &Last, tell: &UnixStream, heard: Option<(KnownFace, Duration)>) {
+    let now = Instant::now();
+    let heard = heard.and_then(|(known, age)| Some((known, now.checked_sub(age)?)));
+    let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+    let another = last.as_ref().map(|(known, _)| known) != heard.as_ref().map(|(known, _)| known);
+    *last = heard;
+    drop(last);
+    if another {
+        // Full: the loop has a wake to read already.
+        let mut tell = tell;
+        let _ = tell.write(&[1]);
+    }
+}

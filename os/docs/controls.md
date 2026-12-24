@@ -1177,8 +1177,8 @@ reading failed, the longest step 0.5 ms, and all three inputs at rest
 throughout. `controls/state` was published.
 
 **Running on lamp-4ace since 11:03 the same day**, as its own unit
-(`deploy/lamp-4ace/pai-controls.service`), watching only then: no `--enable`, so
-its gestures said `enabled:false` and nothing acted on them. That unit now
+(removed 24 December 2026), watching only then: no `--enable`, so
+its gestures said `enabled:false` and nothing acted on them. The product's unit
 passes `--enable --touch`. Its two files sit
 beside its build in `/opt/pai/controls/<sha>/`, because `/etc/pai` is
 root's alone and the first start, with them there, failed on "Permission

@@ -219,12 +219,10 @@ fn a_clock_file_without_its_boot_id_is_refused() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("go together"));
 }
 
-/// On the desk's clock, a move the mind asks reaches the body with its claim on the host's clock
-/// (the kernel's boot id and the host's monotonic time), as `pai-body` judges a claim on its own
-/// clock and runs on the host's: never the scene's id, which the body would refuse (Reviewer 4's
-/// HOLD on #11948).
+/// On the desk's clock, a move a person asks for reaches the action layer dated on that clock, as
+/// the stops it is weighed against are: dated on the host's, every act after a stop would be old.
 #[test]
-fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
+fn on_the_desks_clock_a_move_is_asked_at_the_desks_time() {
     use pai_bus::service::{Caller, Server};
     let root = tempfile::Builder::new()
         .prefix("pmm")
@@ -237,13 +235,13 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
         format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
     )
     .unwrap();
-    // The body, as the kernel would name the mind (off Linux, a test names it).
+    // The action layer, as the kernel would name the mind (off Linux, a test names it).
     let host = Bus::new(root.path().join("bus")).unwrap();
-    let mut body = Server::bind_for_test(
+    let mut layer = Server::bind_private_for_test(
         &host,
-        "body/move",
-        "pai_msgs/BodyMove",
-        "body",
+        "act/ask",
+        "pai_msgs/ActAsk",
+        "act",
         &[pai_bus::Writer::new("pai-test.service", "root")],
         Caller {
             pid: 1,
@@ -304,20 +302,20 @@ fn on_the_desks_clock_a_move_is_claimed_on_the_hosts_clock() {
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut asked = None;
     while Instant::now() < deadline && asked.is_none() {
-        asked = body.recv(Duration::from_millis(100)).unwrap();
+        asked = layer.recv(Duration::from_millis(100)).unwrap();
         assert!(mind.0.try_wait().unwrap().is_none(), "pai-mind ended");
     }
-    let asked = asked.expect("the mind asked the body to move");
-    let claim = asked.body["claim"].clone();
-    body.reply(asked, Ok(serde_json::json!({"accepted": true})))
+    let asked = asked.expect("the mind asked for the move");
+    let request = asked.body.clone();
+    layer
+        .reply(asked, Ok(serde_json::json!({"turn": "given"})))
         .unwrap();
-    let host_boot = pai_bus::kernel_boot_id().unwrap_or("host");
-    assert_eq!(claim["clock_id"], host_boot, "{claim}");
-    let until = claim["until_us"].as_u64().unwrap();
-    let now = pai_bus::monotonic_us();
+    assert_eq!(request["action"]["what"], "nod", "{request}");
+    assert_eq!(request["asked_by"], request["cause"], "{request}");
+    let at_us = request["at_us"].as_u64().unwrap();
     assert!(
-        until > now && until < now + ahead,
-        "on the host's clock: {until} against {now}"
+        at_us > pai_bus::monotonic_us() + ahead / 2,
+        "on the desk's clock: {request}"
     );
     let _ = asker.join();
 }

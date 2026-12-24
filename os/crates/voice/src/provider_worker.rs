@@ -540,6 +540,14 @@ pub enum ProviderInput {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         typed: bool,
     },
+    /// A turn of its own for a talk sent in pieces (`voice/say`'s `talk`),
+    /// by the name its words are kept under. The second route's alone.
+    Talk {
+        request: u64,
+        session: u64,
+        privacy_generation: u64,
+        name: String,
+    },
     /// A due occurrence whose durable identity is owned by the coordinator's
     /// consumer. The provider receives data, never permission to run tools.
     Reminder {
@@ -1374,7 +1382,7 @@ pub(crate) mod tests {
         let checked = flags(&[
             "--attention",
             crate::first_output::FLAG,
-            "/run/pai-voice/first-output",
+            "/x/first-output",
             crate::not_speech::CHECKED_FLAG,
         ]);
         let (files, visual) = parse_flags(dir, &checked).unwrap();
@@ -1407,7 +1415,7 @@ pub(crate) mod tests {
             crate::attention::PASSING_FLAG,
             crate::attention::SPOKEN_TO_FLAG,
             crate::first_output::FLAG,
-            "/run/pai-voice/first-output",
+            "/x/first-output",
         ]
         .map(str::to_owned);
         let (files, visual) = parse_flags(dir, &flags).unwrap();
@@ -1424,7 +1432,7 @@ pub(crate) mod tests {
             crate::attention::SPOKEN_TO_FLAG,
             crate::attention::BY_DAY_FLAG,
             crate::first_output::FLAG,
-            "/run/pai-voice/first-output",
+            "/x/first-output",
         ]
         .map(str::to_owned);
         let (files, _) = parse_flags(dir, &by_day).unwrap();

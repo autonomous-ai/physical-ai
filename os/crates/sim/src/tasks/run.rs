@@ -1,6 +1,6 @@
 //! The stand-in's `tasks/run` for Brain v3's mind, as pai-tasks serves it
 //! (`crates/tasks/src/runtime/bus_tasks.rs`, `goal` and `tell`): a goal is a
-//! `confirm` of work the mind prepared, taken only from `pai-mind.service`.
+//! `confirm` of work the action layer prepared, taken only from `pai-act.service`.
 //! Each goal is an ask, and ends with one `robot/outcome` of the tasks
 //! (`what: run`): its `ask` the goal's call id, its `cause` the confirm's.
 //! A confirm the stand-in refuses is `dropped` with its code; a confirmed one
@@ -155,6 +155,7 @@ impl Door {
             at_us,
             took_ms: at_us.saturating_sub(ask.began_us) / 1_000,
             undone: Vec::new(),
+            heard: None,
         };
         if outcome.check().is_ok() && self.outcomes.publish_json(at_us, &outcome).is_err() {
             eprintln!("pai-sim: --tasks: a run's robot/outcome was not said");
