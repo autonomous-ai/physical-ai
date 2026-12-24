@@ -422,7 +422,7 @@ pub struct Said {
     pub cut: bool,
 }
 
-/// One act the body or the light ended, as `robot/outcome` gives it: no words.
+/// One act the body or the light began and ended, as `robot/outcome` gives it: no words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Did {
     pub at_us: u64,
@@ -430,7 +430,7 @@ pub struct Did {
     pub ask: String,
     /// The act by name, as the outcome's `what` says it (`move.look_at_face`, `light.warm`).
     pub what: String,
-    /// How it went: `did`, `dropped`, `failed` or `cut`.
+    /// How it went: `did`, `failed` or `cut`, then why and by whom where the outcome says.
     pub went: String,
 }
 
