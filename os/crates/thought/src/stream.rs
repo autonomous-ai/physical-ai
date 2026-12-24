@@ -1664,15 +1664,24 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         .iter()
         .enumerate()
         .filter(|(_, action)| action.kind != pai_msgs::ActionKind::Intention)
-        .map(|(n, action)| pai_msgs::ActRequest {
-            id: format!("{}-{n}", step.id),
-            at_us,
-            cause: Some(step.id.clone()),
-            asked_by: None,
-            from: pai_msgs::ActFrom::Thought,
-            action: action.clone(),
-            when: None,
-            drawn: None,
+        .map(|(n, action)| {
+            let mut action = action.clone();
+            // The line in which a person asked for it: a talk's is the line it answers, which
+            // stays in the act too, as `pai-act` waits for that line's verdict.
+            let asked_by = action.answers.clone();
+            if action.kind != ActionKind::Talk {
+                action.answers = None;
+            }
+            pai_msgs::ActRequest {
+                id: format!("{}-{n}", step.id),
+                at_us,
+                cause: Some(step.id.clone()),
+                from: pai_msgs::ActFrom::Thought,
+                action,
+                when: None,
+                asked_by,
+                drawn: None,
+            }
         })
         .collect()
 }
@@ -1705,8 +1714,13 @@ fn answered(
         (Cause::Change, Some(id)) if told.contains(id) => Some(id.clone()),
         _ => told.last().cloned(),
     };
-    for action in &mut record.actions {
+    for (n, action) in record.actions.iter_mut().enumerate() {
         if action.kind != record::Kind::Talk {
+            // Asked for by a person, in the line the step is about; with no line told, nobody
+            // asked, and it is the lamp's own.
+            if record.asked.contains(&n) {
+                action.answers = started_by_a_line.clone();
+            }
             continue;
         }
         match action.args.remove("answers") {

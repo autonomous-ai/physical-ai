@@ -117,9 +117,11 @@ pub struct StepAction {
     pub kind: ActionKind,
     /// What: a name, or short text, as [`ActionKind`] says for each kind.
     pub what: String,
-    /// For a [`ActionKind::Talk`] only: the line it answers (`hearing/line`'s
-    /// `line`). Such a talk goes only once `pai-call` says that line was for
-    /// the lamp; a talk with none is the lamp's own, answering nobody.
+    /// The line it answers (`hearing/line`'s `line`): for a
+    /// [`ActionKind::Talk`], the line spoken to, and such a talk goes only once
+    /// `pai-call` says that line was for the lamp; for any other act, the line
+    /// in which a person asked for it (stage 1, seam 1). None is the lamp's own
+    /// idea, answering nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
     /// The action's settings, by short code: what its actor's ask takes
@@ -132,9 +134,6 @@ impl StepAction {
     pub fn check(&self) -> Result<(), Invalid> {
         check_text("what", &self.what, ThoughtStep::TEXT_MOST, false)?;
         if let Some(line) = &self.answers {
-            if self.kind != ActionKind::Talk {
-                return invalid("only a talk answers a line".into());
-            }
             check_id("answers", line)?;
         }
         if self.kind == ActionKind::Withdraw {
