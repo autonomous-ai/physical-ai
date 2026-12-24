@@ -112,6 +112,9 @@ mod tests {
         fn ask(&self, _: Service, _: &str, _: &Value) -> Result<Value, String> {
             Err("not_there".to_owned())
         }
+        fn act(&self, _: &pai_msgs::ActRequest) -> Result<pai_msgs::ActAskReply, String> {
+            Err("not_there".to_owned())
+        }
         fn settings(&self) -> Vec<Value> {
             Vec::new()
         }
