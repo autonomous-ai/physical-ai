@@ -1042,6 +1042,8 @@ pub fn prepare_second(setup: &Setup, keys: &SecondKeys) -> io::Result<Launch> {
         // asks this one). A test ties it to pai-voice's `DEEPSEEK_MODEL`.
         "llm_model": DEEPSEEK_MODEL,
         "llm_credential_file": deepseek,
+        // The same address, so that pai-mind (`--brain`) asks it as DeepSeek, without its thinking, as on a lamp.
+        "deepseek_base_url": deepseek_base,
         "deepgram_credential_file": deepgram,
         "tts_provider": keys.speech.name(),
         "tts_base_url": keys.speech.base_url(),
@@ -2724,6 +2726,15 @@ mod tests {
                 .starts_with("https://deepseek.")
         );
         assert_eq!(second["tts_base_url"], "https://api.elevenlabs.io/v1");
+        // pai-mind reads the same file (`--brain`): the developer's own DeepSeek with their own key, its thinking off.
+        let mind = pai_mind::model::Settings::read(&home.path.join("second.json")).unwrap();
+        let route = mind.route().unwrap();
+        assert!(route.deepseek && route.url.starts_with("https://deepseek."));
+        assert_eq!(
+            route.extra["thinking"],
+            serde_json::json!({"type": "disabled"})
+        );
+        assert_eq!(mind.llm_credential_file, home.path.join(OWN_DEEPSEEK_KEY));
         let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
     }
 

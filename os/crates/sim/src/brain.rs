@@ -6,7 +6,7 @@
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
 //!   `pai-posture` (#11807). Each part takes its own action from the stream's step: there is no choice between them.
 //!
-//! With the real voice (`--real-voice=second` and the team's relay key) the voice hands each final line to `pai-mind`. With no
+//! With the real voice (`--real-voice=second`, on the team's relay key or the developer's own keys) the voice hands each final line to `pai-mind`. With no
 //! key, the stand-in voice does the same ([`hand_over`]), in a process of its own that the parts' table names as `pai-voice`, the
 //! one caller the mind takes; so `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-call` settles
 //! as called reaches the mind and its answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
@@ -236,8 +236,8 @@ pub struct Model {
     _standin: Option<pai_model_standin::Standin>,
 }
 
-/// The mind's model. With a real voice, the voice's own second-route settings (`voice_second_config`: the relay's chat and the
-/// voice's private copy of the key), so the mind asks what the voice would have asked. With none, the scripted model on a free
+/// The mind's model. With a real voice, the voice's own second-route settings (`voice_second_config`: the relay's chat or the
+/// developer's own DeepSeek, and the voice's private copy of the key), so the mind asks what the voice would have asked. With none, the scripted model on a free
 /// loopback port (`script`, else the stand-in's desk script), with its token in `DIR/brain/model.token` (0600), every request
 /// in `DIR/brain/model.asked.jsonl`, and a settings file for it in `DIR/brain/second.json`.
 pub fn model(
@@ -249,7 +249,7 @@ pub fn model(
     if let Some(path) = voice_second_config {
         return Ok(Model {
             second_config: path.to_owned(),
-            told: "the voice's own fast model, on the team's relay key".to_owned(),
+            told: "the voice's own fast model, on the voice's key".to_owned(),
             scripted: None,
             _standin: None,
         });

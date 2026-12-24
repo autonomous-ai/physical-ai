@@ -590,25 +590,21 @@ impl VoicePlan {
             home: &self.home,
         };
         let mut launch = if self.second {
-            match pai_sim::real_voice::second_route(&self.keys).map_err(std::io::Error::other)? {
+            let route = pai_sim::real_voice::second_route(&self.keys);
+            let mut launch = match route.map_err(std::io::Error::other)? {
                 pai_sim::real_voice::SecondRoute::Own(own) => {
-                    // The voice refuses a local agent beside a developer's own chat keys: the line stays with their chat.
-                    if self.mind.is_some() {
-                        eprintln!(
-                            "pai-sim: Brain v3: on your own keys the voice keeps its own chat; the team's relay key hands its lines to pai-mind"
-                        );
-                    }
                     pai_sim::real_voice::prepare_second(&setup, &own)?
                 }
                 pai_sim::real_voice::SecondRoute::Relay(relay) => {
-                    let mut launch = pai_sim::real_voice::prepare_second_relay(&setup, &relay)?;
-                    // `--brain`: the voice hands each final line to pai-mind instead of the relay's chat; speech stays the relay's.
-                    if self.mind.is_some() {
-                        pai_sim::brain::hand_voice_to_mind(&mut launch.set);
-                    }
-                    launch
+                    pai_sim::real_voice::prepare_second_relay(&setup, &relay)?
                 }
+            };
+            // `--brain`: the voice hands each final line to pai-mind instead of the route's own chat, on either's keys, as the
+            // product's units do; listening and speech stay the route's.
+            if self.mind.is_some() {
+                pai_sim::brain::hand_voice_to_mind(&mut launch.set);
             }
+            launch
         } else {
             let key = self
                 .keys
