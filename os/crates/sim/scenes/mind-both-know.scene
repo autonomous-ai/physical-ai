@@ -1,6 +1,6 @@
 # Talking and thinking are two programs that know the same facts (the PM's 21:26 on #12831, 24 Dec): what the thinking half
 # noticed, said and did, the talking half knows when he asks about it; and what he said and what he was answered, the thinking half
-# knows after. A bang; the thinking half has the lamp peek and say something of it; then he asks what it was. Run it with
+# knows after. A bang; the thinking half has the lamp peek, and in its next step say something of it; then he asks what it was. Run it with
 # `pai-sim run DIR --kit --full --brain --mind-script mind-both-know.model.json --thought-script mind-both-know.thought.json`.
 0:05 arrive
 0:08 sit
