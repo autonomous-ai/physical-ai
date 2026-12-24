@@ -75,7 +75,7 @@ pub fn serve(
         };
         let Some(id) = ours(&verdict) else {
             if verdict.settled {
-                mind.let_go(&verdict.line, "not_called");
+                mind.drop_begun(&verdict.line, "not_called");
             }
             continue;
         };
@@ -83,7 +83,7 @@ pub fn serve(
         let heard = mind.senses.heard_line(id);
         let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
             eprintln!("pai-mind: line {id}: for the lamp, and its words aren't here");
-            mind.let_go(id, "no_words");
+            mind.drop_begun(id, "no_words");
             continue;
         };
         let mind = Arc::clone(&mind);
@@ -91,7 +91,7 @@ pub fn serve(
             let id = line.line.clone();
             mind.hear_aloud(line).await;
             // Ended before it was asked about, by a stop, a forget or an answer it went along with.
-            mind.let_go(&id, "ended");
+            mind.drop_begun(&id, "ended");
         });
     }
     Ok(())

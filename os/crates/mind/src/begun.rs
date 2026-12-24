@@ -82,7 +82,7 @@ impl Drop for Beginning {
 
 impl Mind {
     /// Begins the talk for `line` on `runtime`, while somebody is asked whether it was said to the
-    /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::let_go`]).
+    /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or drops it ([`Self::drop_begun`]).
     pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
         let (mind, id) = (Arc::clone(self), line.line.clone());
         let task = runtime.spawn(async move { mind.begun(line).await });
@@ -121,7 +121,7 @@ impl Mind {
     }
 
     /// Drops the talk begun for `line`, if there is one: it won't be said, for `why`.
-    pub fn let_go(&self, line: &str, why: &str) {
+    pub fn drop_begun(&self, line: &str, why: &str) {
         if self.take_begun(line).is_some() {
             thrown_away(line, why);
         }

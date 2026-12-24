@@ -8757,7 +8757,7 @@ async fn a_talk_begun_for_a_line_that_was_not_for_the_lamp_leaves_nothing() {
     let salt = said_ago("h-1.2-3", "can you pass me the salt?", 2);
     mind.begin(salt, &tokio::runtime::Handle::current());
     asked_times(&model, 1).await;
-    mind.let_go("h-1.2-3", "not_called");
+    mind.drop_begun("h-1.2-3", "not_called");
     assert!(stage.said.lock().unwrap().is_empty());
     assert!(kept.0.lock().unwrap().is_empty());
     let time = said_ago("h-1.2-4", "what time is it?", 0);
