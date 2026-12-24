@@ -74,16 +74,19 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.110 | a cut that no words came of: the voice asks the talker, which goes on, asks or stays quiet | the 24 Dec build | Quiet 2, Hearing | #12818, #12825 | yes |
 | 0.111 | nobody reads a mood from the face any more: `pai-eyes`' `humans/seems` goes, and with it the planned `pai-eyes-seems` as a reader of `camera/decoded` and `humans/faces/marks` and a caller of `camera/ring` (the PM's 00:00, item 3) | the 24 Dec build | Scholes | its first number, 0.104, had landed with another change | no |
 | 0.112 | `mind/hear` may carry `goes_on`, the id of the line that comes first in its words, so a sentence with a pause in it is answered once | I | Hearing | waits for the product owner's review | no |
-| 0.113 | `pai-act` is the only one that gives turns, and it queues | stage 1, seam 1 | Core Loop, Quiet 2 | being read | no |
+| 0.113 | `pai-act` is the only one that gives turns, and it queues | stage 1, seam 1 | Core Loop, Quiet 2 | #12830; the parts that still ask for themselves: #12821 | in part |
 | 0.114 | `pai-call` alone judges "for me" and "stop", and settles every line once; a line's words go out before any verdict | stage 1, seam 2 | Hearing, Stop, first-hey | #12829 | yes |
-| 0.115 | the missing events and results: a page or the skills' list changed, whose light it is, how a talk or a skill went | stage 1, seam 3 | World, Brain Loop | the picture's ages: #12828; the rest: being read | in part |
-| 0.116 | facts reach the model with their age | stage 1, seam 4 | core-loop-m2, Mood | #12830 | no |
+| 0.115 | the missing events and results: a page or the skills' list changed, whose light it is, how a talk or a skill went | stage 1, seam 3 | World, Brain Loop | #12828, #12830 | yes |
+| 0.116 | facts reach the model with their age | stage 1, seam 4 | core-loop-m2, Mood | #12830 | yes |
 | 0.117 | a request whose words come back after a newer sound has begun is still asked, as itself: `earlier` on `mind/hear`, `also` on `mind/decision` | stage 1, seam 2 | Hearing | #12835 | yes |
 | 0.118 | the skills' list says what each skill takes, and which values | I | Quiet | #12832 | no |
 | 0.119 | `stand` and `fold` as moves the stream can ask for, and `thought/now`, whether the lamp can think | the idle life | Quiet | the lines are read; not built | no |
 | 0.120 | `voice/phrase` tells every answer's beginning and end, so `pai-act` knows when the voice is in use | stage 1, seam 1 | Quiet 2, Hearing | the lines are being read | no |
+| 0.121 | `care` on `mind/hear`: a turn with words of self-harm says so, and the mind doesn't journal it | stage 1, seam 2 | Hearing | #12830 | yes |
+| 0.122 | a stop in the words is the talker's to judge: an action `stop` | stage 2 | Stop | the lines are being read | no |
+| 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | the design is read | no |
 
-The next free number is 0.121: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+The next free number is 0.124: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
 ## The action list
 
@@ -115,7 +118,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 | `act/request` | event | `pai-thought`, `pai-attention`, `pai-expression`, `pai-talk`. These are the only topic's writers by design; `pai-act` reads it from those units alone | `pai-act` alone | `{id, at_us, cause, kind, what, args, answers, from}` (Core Loop-140c, 09:39). `id` is `<step>-<n>`, the id `robot/outcome` names. `kind` is one of the record's: `body`, `light`, `talk`, `skill`, `task`, `note`, `timer`. **The shape is #12568's** (PM 10:46 item 2): `{id, at_us, cause: id \| null, from, action}`, `action` being the record's own `StepAction` (`kind`, `what`, `args`, `answers`), one action type everywhere. `from` is `thought`, `attention`, `expression`, `talk` or `app` (for later: people's apps keep their direct paths, so `app` has no sender yet). `rank()` lives in `pai-msgs` beside it. `act/request` stays on the lamp |
 | `thought/state` | kept; at each change and each second, good for 2.5 s | `pai-thought` | `pai-expression` | `{at_us, asleep, since_us}` (Mood, 09:20). Asleep after 15 minutes with nobody seen or heard; someone coming, the name or a touch wakes it. **Gone with #12577**, into `mood/state` (PM 11:46) |
 | `thought/mood` | kept; only when it changes | `pai-thought` | `pai-expression` | `{at_us, felt: "glad" \| "lively" \| "low" \| null, since_us}` (Mood, 09:20). A feeling stays 30 s before another replaces it, and goes to null 90 s after a step last named it. **Gone with #12577**, into `mood/state` (PM 11:46) |
-| `thought/listening` | event; just before each step's record | `pai-thought` | `pai-call` alone, in place of `thought/step` | `{step, line, for_me, at_us}`, for each line a `talk` of that step answers, with no words (Hearing, 09:35, #12542) |
+| `thought/listening` | event; just before each step's record | `pai-thought` | `pai-call` alone, in place of `thought/step` | `{step, line, for_me, at_us}`, once for each line the stream was told, whether a `talk` answers it, an act was asked for in it, or neither, with no words (Hearing, 09:35, #12542; every line since #12830) |
 | `stop/heard` | event; once for each word heard | `pai-stop` | `pai-call` | `{score, ago_ms, word}`, `word` `stop` or `pause`, absent until the model can name it: "stop", "wait" or "hold on", from the stop model (#828), never one the lamp says itself. Until it reaches a lamp, after 500 played lines and an office hour, the words decide as now |
 
 ## Topics and services that change

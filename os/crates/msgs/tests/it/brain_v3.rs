@@ -2593,7 +2593,7 @@ fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
 fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
     let read: ThoughtListening = contract(
         json!({"step": "s-1", "line": "l-7", "for_me": true, "at_us": 5}),
-        &["step", "line", "for_me", "at_us"],
+        &["line", "for_me", "at_us"],
     );
     assert_eq!(read.check(), Ok(()));
     // A line no step will see gets its no without one.
