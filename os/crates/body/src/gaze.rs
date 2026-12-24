@@ -500,6 +500,24 @@ impl Gaze {
         self.owed.is_some() || self.arriving(now_us)
     }
 
+    /// Whether a turn to someone waits for the lamp to be still.
+    pub fn turn_due(&self, now_us: u64) -> bool {
+        self.arrival_due(now_us) || self.look_due(now_us)
+    }
+
+    /// Whether the face the stream asked to look at is still off to one
+    /// side, with room left to turn to it: the turn waits for stillness.
+    pub fn look_due(&self, now_us: u64) -> bool {
+        self.asked
+            && self
+                .face_at
+                .is_some_and(|at| now_us.saturating_sub(at) <= FRESH_US)
+            && self.face_x.is_some_and(|x| {
+                let to = self.looking.turn[0] * x;
+                x.abs() > NEAR[0] && self.offset[0] * to.signum() < self.looking.reach[0]
+            })
+    }
+
     /// Whether someone arrived within `within_us` of `now_us`.
     pub fn arrived_within(&self, now_us: u64, within_us: u64) -> bool {
         self.arrived_at
