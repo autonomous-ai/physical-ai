@@ -34,7 +34,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `memory/pages` | kept | `pai-memory` |
 | `name/heard` | – | `pai-name` |
 | `robot/online` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-lamps`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
 | `voice/camera_permit` | – | `pai-voice` |
@@ -46,7 +46,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-mind`, `pai-skills`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-lamps`, `pai-mind`, `pai-skills`, `pai-voice` |
 | `mind/state` | kept | `pai-world` |
 | `mood/state` | kept | `pai-body`, `pai-control`, `pai-expression`, `pai-gate`, `pai-skills`, `pai-tasks`, `pai-world` |
 | `thought/listening` | – | `pai-call` |

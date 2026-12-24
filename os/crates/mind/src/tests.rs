@@ -2106,7 +2106,9 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "remember",
             "forget",
             "volume_down",
-            search::NAME
+            search::NAME,
+            crate::lamps::TELL,
+            crate::lamps::TOGETHER
         ]
     );
     assert!(
@@ -3304,7 +3306,9 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "volume_down",
             "light_off",
             "set_timer",
-            search::NAME
+            search::NAME,
+            crate::lamps::TELL,
+            crate::lamps::TOGETHER
         ]
     );
     assert!(stage.asked().is_empty(), "{:?}", stage.asked());

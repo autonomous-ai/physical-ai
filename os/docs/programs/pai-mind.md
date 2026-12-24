@@ -33,7 +33,7 @@ The lamp's words, and what it does because a person asked.
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-lamps`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
 | `thought/step` | event | `pai-thought` |
@@ -47,7 +47,7 @@ The lamp's words, and what it does because a person asked.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-skills`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-lamps`, `pai-skills`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |

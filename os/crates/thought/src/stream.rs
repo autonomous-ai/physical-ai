@@ -518,6 +518,8 @@ pub struct Fresh {
     pub learned: Vec<Learned>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
+    /// What came of other lamps ([`crate::lamps::News`]): those for this lamp start a step.
+    pub lamps: Vec<pai_msgs::Happened>,
 }
 
 impl Fresh {
@@ -623,6 +625,8 @@ enum What {
     Act(Act),
     /// What people did after one of its acts.
     After(Learned),
+    /// What came of other lamps.
+    Lamps(Box<pai_msgs::Happened>),
 }
 
 /// What one line of a moment or of the history tells, and when it was.
@@ -679,6 +683,8 @@ impl Happening {
             What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
             What::After(learned) => learned.is_news(),
             What::World(_) | What::Heard(_) => true,
+            // Who has what it sent is how its own act went.
+            What::Lamps(entry) => entry.sent.is_none(),
         }
     }
 
@@ -691,6 +697,7 @@ impl Happening {
             What::Said(said) => size(&said.text),
             What::Act(act) => act.words().chars().count(),
             What::After(learned) => size(&learned.what),
+            What::Lamps(entry) => entry.words() + SAID_CHARS / 2,
         }
     }
 }
@@ -774,7 +781,7 @@ pub fn base64(bytes: &[u8]) -> String {
 
 impl Fresh {
     fn changed(&self) -> bool {
-        !self.events.is_empty()
+        !self.events.is_empty() || self.lamps.iter().any(crate::lamps::for_this_lamp)
     }
 }
 
@@ -1672,6 +1679,7 @@ impl Stream {
             let line = |what: String| Line::of(past.at_us, what);
             let told = match &past.what {
                 What::World(what) => line(what.clone()),
+                What::Lamps(entry) => line(pai_mind::lamps::told(entry).unwrap_or_default()),
                 What::Heard(heard) if self.line_ids.contains(&heard.line) => continue,
                 What::Heard(heard) => {
                     // `pai-call`'s word on it stands, whenever it came.
@@ -1848,7 +1856,15 @@ impl Stream {
         }
         // Said plainly when nothing came, so a quiet room reads as quiet (the PM's 13:46). A
         // picture alone is no news: the camera streams, as eyes do.
+        let from_lamps = self.past.iter().any(|past| {
+            matches!(past.what, What::Lamps(_))
+                && self
+                    .conversation
+                    .until_us()
+                    .is_none_or(|told| past.came_us > told)
+        });
         if self.events.is_empty()
+            && !from_lamps
             && self.lines.is_empty()
             && self.let_go == 0
             && let Some(last) = self.last_whole_us
@@ -1866,6 +1882,7 @@ impl Stream {
                 )
             });
         }
+        text.push_str(&crate::lamps::now(&view.world, now_us));
         // A long quiet with someone there is something to notice too.
         if view.people > 0
             && let Some(words) = self.words_us
@@ -2152,6 +2169,9 @@ impl Stream {
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events
             .extend(fresh.own.into_iter().map(|event| (now_us, event)));
+        for entry in fresh.lamps {
+            self.happens(now_us, entry.at_us, What::Lamps(Box::new(entry)));
+        }
         for heard in fresh.heard {
             self.happens(now_us, heard.at_us, What::Heard(heard));
         }
@@ -2389,8 +2409,10 @@ impl Stream {
                                 }
                             }
                             for (n, action) in step.actions.iter().enumerate() {
-                                let words =
-                                    format!("{} {}", record::name(action.kind), action.what);
+                                let words = match action.kind {
+                                    ActionKind::Lamps => crate::lamps::asked(action),
+                                    kind => format!("{} {}", record::name(kind), action.what),
+                                };
                                 self.asked.push_back((format!("{}-{n}", step.id), words));
                             }
                             while self.asked.len() > MOST_KEPT {

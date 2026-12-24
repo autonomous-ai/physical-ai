@@ -139,6 +139,9 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         return Ok(None);
     };
     let kind = kind(label.trim()).ok_or(Refused("an action of a kind not on the list"))?;
+    if kind == Kind::Lamps {
+        return crate::lamps::read(rest).map(Some);
+    }
     let (what, mut args): (&str, std::collections::BTreeMap<String, Value>) = match rest.find('{') {
         Some(open) => {
             let args = serde_json::from_str::<Map<String, Value>>(rest[open..].trim())
@@ -327,10 +330,10 @@ fn push(record: &mut Record, action: Action, asked: bool, line: usize) -> Result
 
 /// An action the record goes on without, with the code its ask ends with.
 fn leave_out(record: &mut Record, line: &str, why: &str) {
-    let why = if why == NOT_A_MOVE {
-        "unknown_move"
-    } else {
-        "no_seconds"
+    let why = match why {
+        NOT_A_MOVE => "unknown_move",
+        crate::lamps::NOT_FOR_LAMPS => "not_as_shown",
+        _ => "no_seconds",
     };
     let ask =
         labelled(line).map_or_else(|| line.to_owned(), |(kind, what)| format!("{kind} {what}"));
@@ -488,7 +491,9 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
         if in_actions {
             let (act, asked) = marked(line);
             match action(act) {
-                Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => leave_out(&mut record, act, why),
+                Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER | crate::lamps::NOT_FOR_LAMPS))) => {
+                    leave_out(&mut record, act, why)
+                }
                 Err(why) => return Err(why),
                 Ok(Some(action)) => push(&mut record, action, asked, n)?,
                 Ok(None) if empty(line) => {}
@@ -522,7 +527,9 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 if !empty(rest) {
                     let (act, asked) = marked(rest);
                     match action(act) {
-                        Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => {
+                        Err(Refused(
+                            why @ (NOT_A_MOVE | NOT_A_TIMER | crate::lamps::NOT_FOR_LAMPS),
+                        )) => {
                             leave_out(&mut record, act, why);
                         }
                         Err(why) => return Err(why),

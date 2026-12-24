@@ -113,6 +113,7 @@ struct MusicSeen {
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
+    pub(crate) lamps: crate::lamps::Lamps,
     pub(crate) outcomes: Outcomes,
     last: VecDeque<LastAct>,
     /// The asks that never began, apart from what the lamp did.
@@ -929,6 +930,27 @@ impl World {
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict) {
         self.grown.happened.judged(verdict);
         self.signals.verdict(verdict);
+    }
+
+    /// `lamps/heard`, `lamps/invited`, `lamps/sent` and `lamps/plan`, for `happened`.
+    pub fn lamp_said(&mut self, said: pai_msgs::LampsHeard, at_us: u64) {
+        self.grown
+            .lamps
+            .heard(&mut self.grown.happened, said, at_us);
+    }
+
+    pub fn lamp_invited(&mut self, asked: pai_msgs::LampsInvited, at_us: u64) {
+        self.grown
+            .lamps
+            .invited(&mut self.grown.happened, asked, at_us);
+    }
+
+    pub fn lamps_sent(&mut self, sent: pai_msgs::LampsSent, at_us: u64) {
+        self.grown.lamps.sent(&mut self.grown.happened, sent, at_us);
+    }
+
+    pub fn lamps_plan(&mut self, plan: pai_msgs::LampsPlan, at_us: u64) {
+        self.grown.lamps.plan(&mut self.grown.happened, plan, at_us);
     }
 
     /// Memory forgot at `at_us`: what was said before it goes.
