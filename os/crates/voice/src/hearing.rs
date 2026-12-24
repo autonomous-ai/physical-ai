@@ -665,10 +665,12 @@ const PLACED_MOST: usize = 16;
 /// lines push out the one a test still waits for.
 const FINALS_MOST: usize = if cfg!(test) { 4096 } else { PLACED_MOST };
 
-/// The newest lines said, who each was placed on, when it began and whether its words are early
-/// ones, for the voice's own ask of the mind ([`placed`]). Memory only, ids and slots.
-static PLACED: std::sync::Mutex<VecDeque<(String, Option<PersonSlot>, u64, bool)>> =
-    std::sync::Mutex::new(VecDeque::new());
+/// A line said: its id, who it was placed on, when it began and whether its words are early ones.
+type Placed = (String, Option<PersonSlot>, u64, bool);
+
+/// The newest lines said, for the voice's own ask of the mind ([`placed`]). Memory only, ids and
+/// slots.
+static PLACED: std::sync::Mutex<VecDeque<Placed>> = std::sync::Mutex::new(VecDeque::new());
 
 /// Who `hearing/line` last placed the line `line` on: what the voice's ask
 /// of the mind (`mind/hear`) says of the same line. None for a line not
