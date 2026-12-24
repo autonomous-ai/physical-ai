@@ -53,6 +53,18 @@ actions:
 - body: lean
 - light: dim
 - talk: tell him you are sorry, short and kind
+Example of a whole record, when you are still busy with what you found:
+seeing: the cable on the desk, just as before
+listening: nothing
+the people: no one here
+the mood: curious
+awareness: that cable, going somewhere
+thought: does it go behind the wall; one more moment, then I'll find out what is up there
+habits: nothing
+action selection: no action, I am still looking at it
+learning: nothing
+my notes: (what you are looking at now, since when, and where you haven't looked yet)
+actions: none
 Example of a whole record, when a curious kid would do nothing:
 seeing: him typing, just as before
 listening: nothing

@@ -4,11 +4,11 @@
 //! and the skills). Each step appends the new moment: the picture, the events and the lines heard
 //! since the last step, and the frames. The model answers with a record ([`crate::record`]).
 //! After each step the moment is kept in the history as one short line with the model's record,
-//! never a whole picture. A run of steps that end in rest (no action) is folded into one
-//! exchange, the newest rest's line marked "(N quiet moments like this)" and its own record, so
-//! the history shows rest as often as it happened and a long quiet stays one exchange. Kept as
-//! a count alone, every answer in view was an action and the model copied them: 4% rest on the
-//! desk, against 99% with the rests kept (tests-9674, #12464 c7983432178).
+//! never a whole picture. A step whose moment held nothing new (no event, no line heard) isn't
+//! kept, whether it acted or not: the model copies its own answers in view. With only acts there
+//! it rested 4% of the time on the desk (tests-9674, #12464 c7983432178); with its rests there it
+//! did one thing in 93 steps alone (24 Dec, c8012207926). What it did and noted in those steps
+//! comes in the moment itself.
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
@@ -376,6 +376,8 @@ pub struct Fresh {
     /// the next step, never a change.
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
+    /// Whether any of those lines had words: a sound that brought none answers nobody.
+    pub worded: bool,
     /// Pictures from the camera, about three a second: the newest few are shown to the model in
     /// the next moment, and none is kept in the history (the product owner: feed the image to
     /// Qwen, a VLM; the PM's 15:15 on #12464).
@@ -635,8 +637,6 @@ pub struct Conversation {
     summary: Option<String>,
     /// Each step's moment as one line, and the model's answer.
     history: Vec<(String, String)>,
-    /// How many plain quiet moments the newest exchange folds (0: it isn't a run of them).
-    rests: usize,
 }
 
 /// A user message's content with pictures: its words, then each as an `image_url` part
@@ -656,7 +656,6 @@ impl Conversation {
             opening,
             summary: None,
             history: Vec::new(),
-            rests: 0,
         }
     }
 
@@ -693,32 +692,9 @@ impl Conversation {
         ask
     }
 
+    /// Keeps a step's line and record. The step's own caller leaves out one whose moment held
+    /// nothing new.
     pub fn keep(&mut self, line: String, answer: String) {
-        self.history.push((line, answer));
-        self.rests = 0;
-    }
-
-    /// A step that ended in rest: kept like any other, but a run of plain ones (a moment with
-    /// nothing new: no event, line heard or frame) folds into one exchange, the newest moment's
-    /// line with how many quiet moments it stands for and the newest record, so the history
-    /// shows rest without growing a line a second. A rest whose moment held something keeps its
-    /// own exchange, so a muttered line or a buzz stays in view (tests-9674, #12641
-    /// c7983976973).
-    pub fn keep_rest(&mut self, line: String, answer: String, plain: bool) {
-        if !plain {
-            self.history.push((line, answer));
-            self.rests = 0;
-            return;
-        }
-        if self.rests > 0 {
-            self.history.pop();
-        }
-        self.rests += 1;
-        let line = if self.rests == 1 {
-            line
-        } else {
-            format!("({} quiet moments like this) {line}", self.rests)
-        };
         self.history.push((line, answer));
     }
 
@@ -764,9 +740,6 @@ impl Conversation {
     pub fn swap(&mut self, summary: String, older: usize) {
         let older = older.min(self.history.len());
         self.history.drain(..older);
-        if self.history.is_empty() {
-            self.rests = 0;
-        }
         self.summary = Some(summary);
     }
 }
@@ -835,6 +808,9 @@ struct Running {
     line: String,
     /// How many of each buffer the moment took: the events and the lines.
     took: (usize, usize),
+    /// Whether the moment held anything new as the step began. `took` can't say: a flood while the
+    /// step runs pushes the old ones out and lowers it.
+    held: bool,
     /// Whether the ask carried a picture.
     seeing: bool,
     call: Call,
@@ -885,6 +861,11 @@ pub struct Stream {
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
+    /// When a line with words was last heard, so the stream knows whether it spoke last.
+    heard_us: Option<u64>,
+    /// When the body last made a move, whole or cut, or the stream first woke: what it did is told
+    /// for [`DID_KEEPS`] alone, so past that a long stillness is told in words.
+    moved_us: Option<u64>,
     /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
     acts: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
@@ -952,6 +933,7 @@ impl Stream {
             failures: 0,
             said: std::collections::VecDeque::new(),
             did: std::collections::VecDeque::new(),
+            moved_us: None,
             lit: None,
             learned: std::collections::VecDeque::new(),
             notes: std::collections::VecDeque::new(),
@@ -960,6 +942,7 @@ impl Stream {
             running_notes: None,
             recent: std::collections::VecDeque::new(),
             words_us: None,
+            heard_us: None,
             acts: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
@@ -1163,6 +1146,17 @@ impl Stream {
                 for_how_long(now_us.saturating_sub(words))
             ));
         }
+        // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
+        // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
+        // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
+        if let Some(said) = self.said.iter().map(|said| said.at_us).max()
+            && self.heard_us.is_none_or(|heard| heard < said)
+        {
+            text.push_str(&format!(
+                "You spoke last, {}, and nobody has answered yet.\n",
+                ago(now_us.saturating_sub(said))
+            ));
+        }
         if let Some((lit, since_us)) = &self.lit {
             text.push_str(&format!(
                 "Your light now: {}, {}, since {}.\n",
@@ -1199,6 +1193,14 @@ impl Stream {
                     act
                 ));
             }
+        }
+        if let Some(moved) = self.moved_us
+            && now_us.saturating_sub(moved) >= QUIET_TOLD_AFTER.as_micros() as u64
+        {
+            text.push_str(&format!(
+                "Your body has been still for {}.\n",
+                for_how_long(now_us.saturating_sub(moved))
+            ));
         }
         if let Some(notes) = &self.running_notes {
             text.push_str(&format!(
@@ -1309,6 +1311,7 @@ impl Stream {
             began: Instant::now(),
             line: self.line(cause, shown),
             took: (self.events.len(), self.lines.len()),
+            held: !self.events.is_empty() || !self.lines.is_empty(),
             seeing,
             call: Call::start(&self.model, ask, STEP_WITHIN),
         });
@@ -1334,6 +1337,12 @@ impl Stream {
         }
         while self.acts.len() > 64 {
             self.acts.pop_front();
+        }
+        let moved = |did: &&Did| {
+            did.what.starts_with("move.") && matches!(did.went.as_str(), "did" | "cut")
+        };
+        if let Some(at) = fresh.did.iter().filter(moved).map(|did| did.at_us).max() {
+            self.moved_us = Some(self.moved_us.map_or(at, |before| before.max(at)));
         }
         self.did.extend(std::mem::take(&mut fresh.did));
         // The light as it shows now; since when only changes when what it shows or whose it is
@@ -1414,6 +1423,7 @@ impl Stream {
         {
             fresh.cause_id = Some(cause);
         }
+        self.moved_us.get_or_insert(now_us);
         let changed = fresh.changed();
         if changed && fresh.cause_id.is_some() {
             self.cause_id = fresh.cause_id;
@@ -1423,7 +1433,11 @@ impl Stream {
         if !fresh.lines.is_empty() {
             self.words_us = Some(now_us);
         }
-        if let Some(said) = fresh.said.iter().map(|said| said.at_us).max() {
+        if fresh.worded {
+            self.heard_us = Some(now_us);
+        }
+        // Its own words count too; they went to `self.said` above.
+        if let Some(said) = self.said.iter().map(|said| said.at_us).max() {
             self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
         }
         self.words_us.get_or_insert(now_us);
@@ -1479,7 +1493,6 @@ impl Stream {
                                 answers: record.answers,
                                 actions: record.actions,
                             };
-                            let rest = step.actions.is_empty();
                             self.last_whole_us = Some(now_us);
                             if !step.answers.seeing.trim().is_empty() {
                                 self.last_seeing = Some(step.answers.seeing.trim().to_owned());
@@ -1508,13 +1521,10 @@ impl Stream {
                                     Refused("a step the contract refuses"),
                                 )),
                             }
-                            // A rest is kept too, folded with the rests just before it: the model
-                            // copies the answers it sees, so rest must be among them.
+                            // Only a step whose moment held something is kept: the model copies
+                            // the answers it sees, and a quiet second has nothing to answer.
                             // A picture alone is no news: the camera streams, as eyes do.
-                            if rest {
-                                let plain = running.took.0 == 0 && running.took.1 == 0;
-                                self.conversation.keep_rest(running.line, text, plain);
-                            } else {
+                            if running.held {
                                 self.conversation.keep(running.line, text);
                             }
                         }
