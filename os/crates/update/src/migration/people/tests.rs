@@ -247,3 +247,21 @@ fn live_reopen_can_rewrite_the_search_index_but_not_a_person_or_face() {
             .is_err()
     );
 }
+
+/// A lamp that ran Brain v3 has the memory's own `Pages` and `Record` beside the people's folders:
+/// neither is a person's. Before, both returned the lamp to its old programs held.
+#[test]
+fn the_memorys_own_folders_are_nobodys_and_any_other_is_a_persons() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    memory(root);
+    gallery(root, FIRST, SECOND);
+    let without = inspect(root, root, SECRET).unwrap();
+    for own in MEMORY_FOLDERS {
+        fs::create_dir(root.join(own)).unwrap();
+    }
+    fs::write(root.join("Pages/lamp.md"), "a page").unwrap();
+    assert_eq!(without, inspect(root, root, SECRET).unwrap());
+    fs::create_dir(root.join("Someone")).unwrap();
+    assert!(inspect(root, root, SECRET).is_err());
+}
