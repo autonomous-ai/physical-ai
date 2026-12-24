@@ -1706,7 +1706,7 @@ const KEPT_IN_CODE: [(&str, &str); 16] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 12] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 13] = [
     ("/var/lib/pai-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/pai-hermes.old", "reset::forget_agents"),
@@ -1726,6 +1726,8 @@ const FORGOTTEN_IN_CODE: [(&str, &str); 12] = [
     // Codex's and Claude Code's folders, a tap's installs (#9646, #9647).
     ("/var/lib/pai-codex", "reset::forget_agents"),
     ("/var/lib/pai-claude", "reset::forget_agents"),
+    // OpenCode's folder, a tap's install (#10733).
+    ("/var/lib/pai-opencode", "reset::forget_agents"),
     // The kept Hermes session's id and counts; the session itself goes
     // with Hermes's sessions in reset::forget_agents.
     (
@@ -3897,6 +3899,8 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
             pai_update::codex_install::HOME,
             pai_update::claude_install::PLACE,
             pai_update::claude_install::HOME,
+            pai_update::opencode_install::PLACE,
+            pai_update::opencode_install::HOME,
         ]
     );
     // The agents' work folder (`hermes_install::WORK`) is the plan's, and
@@ -4068,6 +4072,18 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
         // A turn's folder in the work root (#9671): gone, the root kept.
         ("var/lib/pai-codex/work/turn-1/notes.md", false),
         ("var/lib/pai-claude/work/turn-1/CLAUDE.md", false),
+        // OpenCode's (#10733): its program and config kept, a person's
+        // sessions and a turn's folder gone.
+        (
+            "var/lib/pai-opencode/npm/node_modules/opencode-linux-arm64/bin/opencode",
+            true,
+        ),
+        ("var/lib/pai-opencode/home/opencode.json", true),
+        (
+            "var/lib/pai-opencode/home/.local/share/opencode/opencode.db",
+            false,
+        ),
+        ("var/lib/pai-opencode/work/turn-1/AGENTS.md", false),
     ];
     for (file, _) in files {
         let path = root.path(file);
@@ -4086,9 +4102,14 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
         fs::read_to_string(root.path("var/lib/pai-claude/home/.claude.json")).unwrap(),
         pai_update::claude_install::SEED_TEXT
     );
+    assert_eq!(
+        fs::read_to_string(root.path("var/lib/pai-opencode/home/opencode.json")).unwrap(),
+        pai_update::opencode_install::CONFIG_TEXT
+    );
     for work in [
         pai_update::codex_install::WORK,
         pai_update::claude_install::WORK,
+        pai_update::opencode_install::WORK,
     ] {
         let work = root.path(work.trim_start_matches('/'));
         assert!(work.is_dir(), "{}", work.display());
