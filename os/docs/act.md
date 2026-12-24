@@ -205,10 +205,13 @@ light and a paired computer's moves go as before.
     plays it.
   - A talk, by `voice` as `talk`. Left unsaid by the talker: `dropped`, with
     its `why` (`late`, `superseded`, `voice`), or `not_said` when it names
-    none. Said: as the voice ends the `voice/say` ask the talker's answer
-    names (`say`), so one cut by a stop is `cut`, by the `person`. Words that
-    came in two parts end with the first. One it gave no answer for may still
-    be said, so nothing is told.
+    none. Said: once the voice has ended every `voice/say` ask that carried
+    its words (`mind/decision`'s `says`; the talker's answer names the first,
+    `say`). `did` when each was, else as the first that wasn't, so one cut by
+    a stop is `cut`, by the `person`, and one whose rest was dropped is `cut`
+    too. The voice says one after the other: a talk before one that is over,
+    with no end of its own heard, is `failed`, `not_known`. One the talker
+    gave no answer for may still be said, so nothing is told.
   - A light that could not be sent: `failed`, `not_sent`.
   - A `task`: `dropped`, `not_carried`, until a part takes one by itself.
   - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
@@ -278,6 +281,13 @@ them into the parts' names. That is translation, not meaning:
   the lamp's words holds 25 s (`SAID_LIGHT_US`), not 10: the ring's speaking face covers it until the words end.
   `settle` (given back with no id, ending the light it gives back),
   `off`, or one of the ring's ten colours at `args.level`.
+
+## The day's record
+
+For the lamp's own record (contract 0.124, `act/src/record.rs`): `turn`, what became of each ask;
+`did`, every `robot/outcome`, whoever asked; `said`, each line of `voice/line`, with its words only
+when no model's answer has them; `light`, each change of `light/show`; `verdict` and `stop`, each `call/verdict` and `gate/stop`. It reads those two topics
+for this alone, and `pai-memory` keeps the rows for a day. It acts as well without them.
 
 ## `policy/decisions`, until 10 January 2027
 

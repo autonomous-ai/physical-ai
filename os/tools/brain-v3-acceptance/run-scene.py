@@ -152,6 +152,9 @@ SCENES = {
     # The lamp stands and folds because it chose to (contract 0.119), and folds when nobody can choose.
     "seam-stand-fold": dict(file="seam-stand-fold.scene", at="10:00", speed=1,
                             run=("--brain", "--thought-script", SEAM_FOLD_THOUGHT, "--mind-script", SEAM_FOLD_MIND)),
+    # The one record of what the lamp does and why (contract 0.124), read from memory's own folder.
+    "seam-record": dict(file="seam-record.scene", at="10:00", speed=1, record=True,
+                        run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     "seam-asks-end": dict(file="seam-asks-end.scene", at="10:00", speed=1,
                           run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Alone, the looks round the room its model chooses are seen: left, right, up and down.
@@ -475,6 +478,8 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
         command += ["--thought-asked", thought_asked]
     if SCENES[scene].get("pages"):
         command += ["--pages", os.path.join(folder, "memory", "Pages")]
+    if SCENES[scene].get("record"):
+        command += ["--record", os.path.join(folder, "memory", "Record")]
     done = subprocess.run(command, capture_output=True, text=True)
     report = done.stdout + done.stderr
     with open(os.path.join(folder, "check.log"), "w") as out:

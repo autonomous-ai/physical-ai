@@ -271,6 +271,13 @@ impl OwnFirst {
 }
 
 impl Model for OwnFirst {
+    fn name(&self) -> String {
+        match self.theirs() {
+            Some((_, theirs)) => theirs.name(),
+            None => self.lamps.name(),
+        }
+    }
+
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         let Some((id, theirs)) = self.theirs() else {
             return self.lamps.ask(ask);

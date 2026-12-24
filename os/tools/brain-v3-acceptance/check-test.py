@@ -658,7 +658,7 @@ def first_minute_test():
            "FAIL posture-known")
     expect("first-arrival, folded: a turn past the owed 10 s and grace fails", folded(rise_s=8.0, turn_s=17.5)
            .run("first-arrival"), 1, "FAIL head-after-the-rise")
-    def awake(stand="standing", head=True, turns_s=42.6, nods_s=None, aged=None):
+    def awake(stand="standing", head=True, turns_s=42.6, nods_s=None, aged=None, timeless=False):
         """He arrived at 5 s and left; he comes back at 42 s to a lamp that is `stand`, and the light and head answer."""
         r = Recording().world(4.0, stand=stand)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
@@ -674,6 +674,9 @@ def first_minute_test():
                                            "effort": [0.0] * 5})
             t = round(t + 0.1, 3)
         r.outcome(42.4, "l2", "s2", who="light", what="light.warm", took_ms=100)
+        if timeless:   # one look the camera gave no time, and its aim
+            r.add(42.3, "humans/faces/tracked", {"faces": [{"id": "f1"}]}, source="eyes")
+            r.add(42.31, "body/gaze_command", {"face": {"x": 0.4, "y": 0.0}}, source="attention")
         if aged is not None:   # the eyes say their picture's age, and the aim does or doesn't
             r.add(42.1, "humans/faces/tracked", {"faces": [{"id": "f1"}], "age_ms": 180}, source="eyes")
             r.add(42.11, "body/gaze_command", {"face": {"x": 0.4, "y": 0.0}, **({"age_ms": 184} if aged else {})},
@@ -685,6 +688,8 @@ def first_minute_test():
            "INFO aim-says-age")
     expect("first-arrival-awake: an aim with its picture's age passes", awake(aged=True).run("first-arrival-awake"), 0,
            "PASS aim-says-age")
+    expect("first-arrival-awake: a look with no time of its own owes its aim no age", awake(aged=True, timeless=True)
+           .run("first-arrival-awake"), 0, "PASS aim-says-age")
     expect("first-arrival-awake: an aim that drops the age the eyes said fails", awake(aged=False)
            .run("first-arrival-awake"), 1, "FAIL aim-says-age")
     expect("first-arrival-awake: a folded lamp at the return fails", awake(stand="folded").run("first-arrival-awake"), 1,
@@ -1708,6 +1713,68 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
     return r
 
 
+def record_scene():
+    """The stream's step 40 wants a nod; he asks the time and the talker answers with one call; and the bus shows it all."""
+    r = Recording().world(4.0)
+    r.add(20.0, "act/request", {"id": "40-0", "cause": "40", "from": "thought", "action": {"kind": "body", "what": "nod"}},
+          source="thought")
+    r.outcome(21.0, "40-0", "40", who="body", what="nod", took_ms=500)
+    r.add(30.0, "act/request", {"id": "d-1-2-a1", "cause": "d-1-2", "from": "talk", "action": {"kind": "light", "what": "warm"}},
+          source="mind")
+    r.outcome(31.0, "d-1-2-a1", "d-1-2", who="light", what="warm", took_ms=100)
+    r.add(32.0, "voice/line", {"text": "Ten.", "by": "lamp", "source": "reply", "answers": "line-7"}, source="voice")
+    return r.world(60.0)
+
+
+def record_kept():
+    """Its rows, as `pai-memory` keeps them."""
+    def row(by, what, name, at_s, **more):
+        words = {k: more.pop(k) for k in ("messages", "text", "world") if k in more}
+        # An act's own `what` and `by` are its facts', never the row's.
+        return {"id": name, "what": what, "by": by, "at_ms": int(at_s * 1000), "at_us": int(at_s * S),
+                "facts": {**more, **({"what": "nod", "by": "stop"} if what == "did" else {})}, "words": words}
+    return [{"what": "part", "by": "talker", "is": "ab12", "text": "You are the lamp."},
+            row("stream", "facts", "40", 19, world={}), row("stream", "asked", "40", 19, round=1, messages=["a knock"]),
+            row("stream", "answered", "40", 20, round=1, text="- body: nod", ended="whole"),
+            row("act", "turn", "40-0", 20, **{"from": "thought", "turn": "given"}), row("act", "did", "40-0", 21, outcome="did"),
+            row("talker", "facts", "d-1-2", 29, world={}),
+            row("talker", "asked", "d-1-2", 29, round=1, messages=[{"content": [{"part": "ab12"}, " Now."]}]),
+            row("talker", "answered", "d-1-2", 30, round=1, text="Ten.", ended="whole"),
+            row("act", "turn", "d-1-2-a1", 30, **{"from": "talk", "turn": "given"}), row("act", "did", "d-1-2-a1", 31, outcome="did"),
+            row("act", "said", "line-7", 32, elsewhere=True), row("act", "light", "light", 60)]
+
+
+def record_test():
+    def run(rows, folder_mode=0o700, file_mode=0o600):
+        with tempfile.TemporaryDirectory() as root:
+            folder = os.path.join(root, "Record")
+            os.mkdir(folder)
+            if rows is not None:
+                path = os.path.join(folder, "day.0000000001.jsonl")
+                with open(path, "w") as out:
+                    out.write("".join(json.dumps(row) + "\n" for row in rows) + '{"cut')
+                os.chmod(path, file_mode)
+            os.chmod(folder, folder_mode)
+            return record_scene().run("seam-record", "--thought-asked", os.path.join(root, "none"), "--record", folder)
+    without = lambda what, name=None: [row for row in record_kept() if row["what"] != what or name not in (None, row.get("id"))]
+    expect("seam-record: everything in it, and a last line cut, passes", run(record_kept()), 0, "PASS way-back")
+    early = [{**r, "id": "1", "at_us": int(2 * S), "at_ms": 2000} for r in record_kept() if r.get("id") == "40" and r["what"] != "facts"]
+    expect("seam-record: a step before any world has no facts, passes", run(early + record_kept()), 0, "PASS asked-with-facts")
+    expect("seam-record: no record fails", run(None), 1, "FAIL record-there")
+    expect("seam-record: the stream writes none, fails", run([r for r in record_kept() if r["by"] != "stream"]), 1, "FAIL record-stream")
+    expect("seam-record: a stream's nod with no step behind it fails", run([r for r in record_kept() if r["by"] != "stream"]), 1,
+           "1 of 2 lead nowhere: 40-0")
+    expect("seam-record: an ask with no turn row fails", run(without("turn", "40-0")), 1, "FAIL asks-in-record")
+    expect("seam-record: an end left out fails", run(without("did", "d-1-2-a1")), 1, "FAIL ends-in-record")
+    expect("seam-record: a line it said left out fails", run(without("said")), 1, "FAIL lines-in-record")
+    expect("seam-record: an ask with no answer fails", run(without("answered", "40")), 1, "FAIL asked-answered")
+    expect("seam-record: an answer with no facts fails", run(without("facts", "40")), 1, "FAIL asked-with-facts")
+    expect("seam-record: a long text named and not there fails", run(without("part")), 1, "FAIL parts-there")
+    expect("seam-record: a file others can read fails", run(record_kept(), file_mode=0o644), 1, "FAIL record-private")
+    status, printed = run(without("said"))
+    expect("seam-record: no word of it is printed", (int("knock" in printed or "You are" in printed), printed), 0, "")
+
+
 def nobody_test():
     run = lambda r: r.run("seam-nobody-told", "--asked", "{dir}/asked.jsonl")
     expect("seam-nobody-told: passes", run(nobody_scene()), 0, "PASS told-nobody-since")
@@ -1825,6 +1892,7 @@ def main():
     age_test()
     nobody_test()
     stand_test()
+    record_test()
     learned_test()
     note_test()
     first_minute_test()

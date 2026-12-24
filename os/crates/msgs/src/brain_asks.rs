@@ -402,8 +402,9 @@ pub struct MindMomentReply {
     /// Why nothing was said, by its short code; never when it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// The `voice/say` ask that carries the words, when something was said: its `robot/outcome` is
-    /// how a talk ended.
+    /// The `voice/say` ask that carries the first words; [`crate::MindDecision::says`] names every
+    /// one, and their ends are the talk's. Without `said`, the voice was asked and gave no answer:
+    /// that ask's own end tells whether they were said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub say: Option<String>,
 }
@@ -443,9 +444,6 @@ impl MindMomentReply {
         }
         if let Some(say) = &self.say {
             check_id("say", say)?;
-            if !self.said {
-                return invalid("a say of nothing said".into());
-            }
         }
         Ok(())
     }

@@ -187,6 +187,15 @@ pub struct StepFelt {
     pub since_us: u64,
 }
 
+/// What the stream last saw, in its own words, and when that picture was taken (0.123).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepSaw {
+    /// On the host's monotonic clock.
+    pub at_us: u64,
+    /// The `seeing` of the last step that was shown a picture.
+    pub what: String,
+}
+
 /// One step of the stream (`thought/step`). Written by `pai-thought` alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThoughtStep {
@@ -198,6 +207,11 @@ pub struct ThoughtStep {
     /// its `seeing` is. Absent when it was shown none, so its `seeing` is from no picture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_at_us: Option<u64>,
+    /// What it last saw, for a step that was shown no picture (0.123): the camera is shut, or gave
+    /// none for a while. Absent when it was shown one, and when it has seen nothing since it woke
+    /// or was told to forget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_saw: Option<StepSaw>,
     /// The feeling it holds after this step, and since when (0.116). Absent when it is calm. A
     /// step whose `mood` names none leaves the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -246,6 +260,17 @@ impl ThoughtStep {
         }
         if self.seen_at_us == Some(0) {
             return invalid("seen_at_us is 0".into());
+        }
+        if let Some(saw) = &self.last_saw {
+            if saw.at_us == 0 || saw.at_us > self.at_us || self.seen_at_us.is_some() {
+                return invalid("last_saw is at 0, after its step, or beside a picture".into());
+            }
+            if saw.what.trim().is_empty() || saw.what.len() > Self::TEXT_MOST {
+                return invalid(format!(
+                    "last_saw is empty or over {} bytes",
+                    Self::TEXT_MOST
+                ));
+            }
         }
         if (self.felt).is_some_and(|felt| felt.since_us == 0 || felt.since_us > self.at_us) {
             return invalid("felt began at 0, or after its step".into());

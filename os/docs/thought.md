@@ -142,7 +142,8 @@ conversation still knows what it said a minute ago.
 
 **What the body and the light did** in the last minute is told too, oldest first, each by name
 with how it went and how long ago: `What your body and light did in the last minute, oldest
-first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
+first:`, then `  - 4 s ago: move.look_at_face (did, your ask)`, or `light.pink (did)` when it can't
+be told that a step of this run asked it: a skill's, or the talker's (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
 = 12). They come from `robot/outcome`, the body's and the light's alone, with no words, so the
 stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
 on #12464: 192 looks at one still face in 7 minutes). They start no step. One cut or failed says
@@ -160,8 +161,10 @@ unknown_move)`.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
-or `Nobody has been here for 12 min.` (`here`, which `pai-world` holds 20 s so a turn away is no
-leaving), `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
+(`here`, which `pai-world` holds 20 s so a turn away is no leaving), or with nobody seen, `You see
+no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
+(`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
+contract 0.123): never that nobody is here, since someone out of its sight looks the same, `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
 move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
 "why is my lamp sitting down? Does it even know it's sitting?"): `Your body: standing, 30% up,
 for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`
@@ -174,17 +177,13 @@ along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464
 product owner heard "you're back" after he had been there a while).
 
 **What the light shows now** is told too, with whose it is and since when: `Your light now: warm at
-level 3, the light you asked for, since 40 s ago.` (`stream::Lit`, `lit_of`). It comes from
-`light/show`, which `pai-light` says each second: the request shown over the person's light if
-there is one, whose by its claim's source (`pai-choice` or `pai-act`: the light you asked for;
-`expression`: your mood's glow; `skill:…`: a skill's light; else another part's), with its
-pattern if it moves, else the person's own light. It is taken from `pai-light.service` alone, as
-the kernel names the sender (`stream::lights`, `LIGHT_SHOWN_BY`), and only what
-`LightShow::check` takes gives words, so a colour outside the ten never reaches the moment
-(Reviewer 1 on #12687). The since changes only when what shows or
-whose it is does, so the stream knows it already has the light it would ask for (the PM's 16:51
-on #12464: 686 light asks in 30 minutes, most of them for the light already showing). A light
-unsaid for `LIT_KEEPS` = 5 s is not told. It starts no step.
+level 3, the light you asked for, since 40 s ago.` It comes from `world/state`'s `self.light`
+(contract 0.115), and the words are `pai_mind::light_now`'s, which the talker is told too: the
+person's own light, the light you asked for, your mood's glow, the light of a skill by its name, of a
+paired computer, of the app, or of another part. A colour or a level there isn't gives no words. The
+since is the picture's: it changes only when the light or whose it is does, so the stream knows it
+already has the light it would ask for (the PM's 16:51 on #12464: 686 light asks in 30 minutes, most
+of them for the light already showing). It starts no step.
 
 **What people did just after its acts** in the last ten minutes is told too, each by the act it
 followed: `What people did just after your acts, in the last 10 minutes:`, then
@@ -218,8 +217,9 @@ apart; the last is the newest (0 s ago).`, and the pictures follow them in the s
 as `image_url` parts (`data:image/jpeg;base64,…`, `Conversation::ask_seeing`). The history holds no
 picture, only `a picture` on the line. None is shown once the newest is older than `PICTURE_KEEPS` = 3 s (a mute
 closed the eyes, the camera stopped), nor one more than that before the newest, and a forget starts with none. **Pictures come with what the
-stream saw before:** beside them, the moment gives the last whole step's own `seeing` answer
-(`What you saw before, 3 s ago: "…"`, by when that step began), so what is new in front of it is
+stream saw before:** beside them, the moment gives the `seeing` answer of the last whole step
+that was shown one (`What you saw before, 3 s ago: "…"`, by when that picture was taken; a step
+shown none says the same on `thought/step`, as `last_saw`, contract 0.123), so what is new in front of it is
 what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
 happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
@@ -465,6 +465,8 @@ the day.
   forgotten; so does
   a forget of one thing (`memory/forgot_one`, contract 0.108), which leaves the conversation. When the
   camera closes, the one under way and the picture held go. A factory reset wipes the folder.
+- **A forget it was down for:** the folder also keeps memory's mark of the last forget the day was let
+  go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
   written, 2 the same, 0 failed, the longest 3100 ms`, never their words.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look

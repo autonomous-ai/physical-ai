@@ -6,9 +6,9 @@ use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, LearnNote, LightShow, MemoryPages, Online,
-    RobotOutcome, SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent,
-    WorldEventKind, WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, LearnNote, MemoryPages, Online, RobotOutcome,
+    SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind,
+    WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -305,8 +305,21 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if let Some(by) = &outcome.by {
         went.push_str(&format!(", by {by}"));
     }
+    // Of a skill's run: what of it wasn't done, so "danced, without its light" isn't told as danced.
+    for step in &outcome.undone {
+        went.push_str(&format!(
+            "; its {} {}, {}",
+            step.what,
+            named(&step.outcome),
+            step.why
+        ));
+    }
     let what = outcome.what.clone();
+    let own = outcome.ask.starts_with(&format!("{run}-"));
     if matches!(outcome.who, Actor::Body | Actor::Light) && outcome.outcome != Went::Dropped {
+        if own {
+            went.push_str(", your ask");
+        }
         fresh.did.push(stream::Did {
             at_us: now_us,
             ask: outcome.ask.clone(),
@@ -315,7 +328,6 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         });
         return;
     }
-    let own = outcome.ask.starts_with(&format!("{run}-"));
     let whose = if own { "your ask: " } else { "" };
     fresh.own.push(format!("{whose}{what} ({went})"));
 }
@@ -588,10 +600,6 @@ fn run(args: Args) -> Result<(), String> {
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
     // What people did just after the lamp's acts (the PM's 13:35 on #12464, item 4).
     let mut notes = subscribe(LearnNote::TOPIC, LearnNote::TYPE)?;
-    // What the ring of light shows now, from `pai-light` (the PM's 16:51 on #12464, item 3).
-    // Taken from `pai-light.service` alone, as the kernel names the sender.
-    let mut lights =
-        stream::lights(&bus, SOURCE).map_err(|error| format!("{}: {error}", LightShow::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -727,14 +735,6 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.judged(verdict);
                 }
             }
-            if let Some(show) = take(&mut lights).iter().rev().find_map(|message| {
-                message
-                    .parse::<LightShow>()
-                    .ok()
-                    .filter(|show| show.check().is_ok())
-            }) {
-                fresh.light = stream::lit_of(&show, now);
-            }
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
                     && outcome.check().is_ok()
@@ -795,22 +795,32 @@ fn run(args: Args) -> Result<(), String> {
                 stream.forget_said();
                 mood = None;
             }
+            let heard = take(&mut pages_said).into_iter().rev();
+            let heard = heard.filter_map(|said| said.parse::<MemoryPages>().ok()).next();
             // What it saw goes with any forget, one thing's too (`memory/forgot_one`, 0.108): it
             // can't tell which description or picture shows what was forgotten. The conversation
-            // goes on after one thing's.
-            if all_forgotten || one_forgotten {
+            // goes on after one thing's. A forget this program was down for shows in memory's mark
+            // (`memory/pages`' `forgot`).
+            let missed = heard
+                .as_ref()
+                .map(|pages| &pages.forgot)
+                .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
+            if all_forgotten || one_forgotten || missed.is_some() {
                 glimpses.forget();
                 describer.let_go();
                 moments.forget();
-                if let Some(Err(error)) = seen.as_mut().map(SeenDay::forget) {
+                // The mark after the wipe: with neither written it is all done again.
+                let wiped = seen.as_mut().map(|seen| {
+                    seen.forget()?;
+                    missed.map_or(Ok(()), |mark| seen.forgotten(mark))
+                });
+                if let Some(Err(error)) = wiped {
                     eprintln!("pai-thought: the day's descriptions not wiped: {error}");
                 } else if seen.is_some() {
                     eprintln!("pai-thought: memory forgot: the day's descriptions go");
                 }
             }
             // The newest count heard: one that isn't had is asked for now.
-            let heard = take(&mut pages_said).into_iter().rev();
-            let heard = heard.filter_map(|said| said.parse::<MemoryPages>().ok()).next();
             if let Some(mark) = heard.as_ref().map(pai_thought::day::pages_mark)
                 && asking.is_none()
                 && pages_had.moved(&mark)
@@ -1250,6 +1260,8 @@ mod tests {
         let mut fresh = Fresh::default();
         for outcome in [
             ended("run-4-0", "body", "move.nod", "did", None),
+            ended("run-3", "light", "light.blue", "did", None),
+            ended("dance-7", "light", "light.pink", "did", None),
             ended(
                 "run-4-1",
                 "body",
@@ -1272,7 +1284,15 @@ mod tests {
         let did: Vec<_> = (fresh.did.iter())
             .map(|did| (did.what.as_str(), did.went.as_str()))
             .collect();
-        assert_eq!(did, [("move.nod", "did")]);
+        // A light a skill asked for isn't told as the model's own.
+        assert_eq!(
+            did,
+            [
+                ("move.nod", "did, your ask"),
+                ("light.blue", "did, your ask"),
+                ("light.pink", "did"),
+            ]
+        );
         assert_eq!(
             fresh.own,
             [
@@ -1284,6 +1304,19 @@ mod tests {
         );
         // None is among those that start a step.
         assert!(fresh.events.is_empty());
+        // A skill's run says what of it wasn't done.
+        let danced: RobotOutcome = serde_json::from_value(serde_json::json!({
+            "ask": "run-6-0", "who": "skills", "what": "run", "outcome": "did", "at_us": 5,
+            "took_ms": 1,
+            "undone": [{"what": "light", "outcome": "failed", "why": "not_reached"}],
+        }))
+        .unwrap();
+        danced.check().unwrap();
+        outcome_told(&danced, "run", 9, &mut fresh);
+        assert_eq!(
+            fresh.own.last().unwrap(),
+            "your ask: run (did; its light failed, not_reached)"
+        );
     }
 
     /// The skills' list closes the opening: one line a skill, its steps named, nothing for none.

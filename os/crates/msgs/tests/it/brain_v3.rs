@@ -299,6 +299,34 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         ..read.clone()
     };
     assert_eq!(outranked.check(), Ok(()));
+    // A run that was done, without one of its steps; and no step is undone by being done.
+    let light = Undone {
+        what: "light".into(),
+        outcome: Went::Failed,
+        why: "not_reached".into(),
+        by: None,
+    };
+    let danced = |step: Undone| RobotOutcome {
+        undone: vec![step],
+        ..read.clone()
+    };
+    assert_eq!(danced(light.clone()).check(), Ok(()));
+    for bad in [
+        Undone {
+            outcome: Went::Did,
+            ..light.clone()
+        },
+        Undone {
+            why: "The ring was away".into(),
+            ..light.clone()
+        },
+        Undone {
+            what: String::new(),
+            ..light
+        },
+    ] {
+        assert!(danced(bad).check().is_err());
+    }
     // `by_ask` is that one's ask, left out where there is none.
     assert!(
         serde_json::to_value(&outranked)
@@ -821,6 +849,12 @@ fn a_mind_decision_names_acts_and_never_words() {
     assert_eq!(quiet.check(), Ok(()));
     assert!(quiet.acts.is_empty());
     let act = read.acts[1].clone();
+    // All its acts, however many: a long story marks a move at many of its lines (hear-m2's, 24 Dec).
+    let story = MindDecision {
+        acts: vec![act.clone(); 19],
+        ..read.clone()
+    };
+    assert_eq!(story.check(), Ok(()));
     for bad in [
         MindDecision {
             quiet: Some("busy".into()),
@@ -832,10 +866,6 @@ fn a_mind_decision_names_acts_and_never_words() {
             ..read.clone()
         },
         MindDecision {
-            acts: vec![act.clone(); 9],
-            ..read.clone()
-        },
-        MindDecision {
             acts: vec![MindAct {
                 setting: Some("a little nod".into()),
                 ..act
@@ -844,6 +874,10 @@ fn a_mind_decision_names_acts_and_never_words() {
         },
         MindDecision {
             also: vec![String::new()],
+            ..read.clone()
+        },
+        MindDecision {
+            says: vec![String::new()],
             ..read.clone()
         },
         MindDecision {
@@ -1446,9 +1480,10 @@ fn a_moment_takes_only_what_it_was_asked() {
     };
     assert_eq!(said(true, None, Some("d-1-s1")).check(), Ok(()));
     assert_eq!(said(false, Some("late"), None).check(), Ok(()));
+    // The voice was asked and gave no answer.
+    assert_eq!(said(false, Some("late"), Some("d-1-s1")).check(), Ok(()));
     for bad in [
         said(true, Some("late"), None),
-        said(false, None, Some("d-1-s1")),
         said(false, Some("Too late!"), None),
         said(true, None, Some("")),
     ] {
@@ -2451,6 +2486,27 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
         ..seen
     };
     assert!(no_time.check().is_err());
+    // What it last saw, for a step shown no picture (0.123): never beside one, nor after the step.
+    let mut blind = step();
+    blind["last_saw"] = json!({"at_us": 4, "what": "a mug"});
+    let blind: ThoughtStep = serde_json::from_value(blind).unwrap();
+    assert!(blind.check().is_ok());
+    for (seen_at_us, at_us, what) in [
+        (Some(4), 4, "a mug"),
+        (None, 0, "a mug"),
+        (None, blind.at_us + 1, "a mug"),
+        (None, 4, " "),
+    ] {
+        let wrong = ThoughtStep {
+            seen_at_us,
+            last_saw: Some(pai_msgs::StepSaw {
+                at_us,
+                what: what.into(),
+            }),
+            ..blind.clone()
+        };
+        assert!(wrong.check().is_err(), "{seen_at_us:?} {at_us} {what}");
+    }
     // The feeling it holds, and since when (0.116): never after the step.
     let mut felt = step();
     felt["felt"] = json!({"kind": "happy", "since_us": 1_000_000});

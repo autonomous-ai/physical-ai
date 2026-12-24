@@ -1,0 +1,2 @@
+thought/main.rs LINES_KNOWN	plumbing	the most line ids kept, to know one said again
+thought/stream.rs SAID_ROOM	plumbing	the prompt's size limit for what was said, in characters

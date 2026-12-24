@@ -64,6 +64,11 @@ impl Ask {
 pub trait Model: Send + Sync + 'static {
     /// Starts the ask on the current runtime and gives its pieces.
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece>;
+
+    /// The model that would answer now, by its name, for the record of what was asked.
+    fn name(&self) -> String {
+        String::new()
+    }
 }
 
 /// The most the first piece of an answer is waited for, the request included. A ceiling, not the
@@ -601,6 +606,10 @@ impl Calls {
 }
 
 impl Model for ChatModel {
+    fn name(&self) -> String {
+        self.route.model.clone()
+    }
+
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         let (tx, rx) = mpsc::channel(64);
         let model = self.clone();

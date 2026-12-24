@@ -373,6 +373,8 @@ struct Wording<'a> {
     by: Instant,
     /// Whether they answer a person's line.
     answers: bool,
+    /// Its rows of the day's record.
+    telling: crate::record::Telling,
 }
 
 /// The id of the ask that says part `n` of decision `id`'s words.
@@ -387,7 +389,7 @@ pub struct Taken {
     pub said: bool,
     /// Why nothing was said ([`quiet`]).
     pub why: Option<String>,
-    /// The `voice/say` ask that carries the first words.
+    /// The `voice/say` ask that carries the first words, when they are or may be said.
     pub say: Option<String>,
 }
 
@@ -445,6 +447,7 @@ impl Mind {
             also: Vec::new(),
             acts: Vec::new(),
             said,
+            says: Vec::new(),
             quiet: quiet.map(str::to_owned),
         };
         let mut answer = Some(answer);
@@ -495,6 +498,10 @@ impl Mind {
             self.recall(&id, &words),
             self.learned()
         );
+        let cause = json!({"cause": "moment", "cause_id": cause_id});
+        let mut telling = self.telling(&id, cause, false);
+        let none = [world.is_none(), time.is_none(), recalled.is_empty()];
+        self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own));
@@ -508,6 +515,7 @@ impl Mind {
             before,
             by,
             answers: false,
+            telling,
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
         said.await.0
@@ -550,6 +558,7 @@ impl Mind {
             also: Vec::new(),
             acts: offered.get().cloned().into_iter().collect(),
             said,
+            says: Vec::new(),
             quiet: quiet.map(str::to_owned),
         };
         let mut answer = Some(answer);
@@ -616,6 +625,10 @@ impl Mind {
                 prepared
             }
         };
+        let cause = json!({"cause": cause, "cause_id": cause_id});
+        let mut telling = self.telling(&id, cause, false);
+        let none = [world.is_none(), time.is_none(), recalled.is_empty()];
+        self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own));
@@ -632,6 +645,7 @@ impl Mind {
             before: Vec::new(),
             by,
             answers: talk.answers.is_some(),
+            telling,
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
@@ -675,6 +689,7 @@ impl Mind {
             before,
             by,
             answers,
+            mut telling,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
@@ -682,7 +697,7 @@ impl Mind {
             said: false,
             ..Taken::default()
         };
-        let mut pieces = self.model.ask(Ask::line(&system, &ask, Vec::new()));
+        let mut pieces = telling.ask(self.model.as_ref(), Ask::line(&system, &ask, Vec::new()));
         let mut clauses = Clauses::default();
         // The first words: one clause, before the deadline, with the marks before it. Any more the
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
@@ -785,6 +800,7 @@ impl Mind {
             return (self.quiet(reply, kept, decision).await, false);
         }
         let within = by.saturating_duration_since(Instant::now());
+        let mut sent = words.clone();
         let said = self.say(id, 1, words, &marked, answers, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
@@ -802,9 +818,13 @@ impl Mind {
             if !unknown {
                 self.let_go(&ids);
             }
-            let decision = decide(false, Some(why));
+            let mut decision = decide(false, Some(why));
+            if unknown {
+                decision.says.push(say_id(id, 1));
+            }
             return (self.quiet(reply, nothing, decision).await, false);
         }
+        let mut says = vec![say_id(id, 1)];
         reply(Taken {
             taken: ids.iter().cloned().chain(before).collect(),
             said: true,
@@ -821,8 +841,26 @@ impl Mind {
         if current() {
             let within = Duration::from_secs(3);
             let worded = !words.is_empty();
+            let more = words.clone();
             let said = self.say(id, 2, words, &marked, answers, within);
-            if !worded || said.await.is_ok() {
+            let said = if worded {
+                said.await
+            } else {
+                Ok(String::new())
+            };
+            // Taken, or it may be: the talk isn't over before this ask is.
+            if worded
+                && said
+                    .as_ref()
+                    .map_or_else(|why| why == "no_answer", |_| true)
+            {
+                says.push(say_id(id, 2));
+            }
+            if said.is_ok() {
+                if worded {
+                    sent.push(' ');
+                    sent.push_str(&more);
+                }
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);
             } else {
                 whole = false;
@@ -832,6 +870,13 @@ impl Mind {
         }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);
+        decision.says = says;
+        let ended = if whole {
+            crate::ended::WHOLE
+        } else {
+            crate::quiet::CUT
+        };
+        self.told(&telling, &decision, ended, &sent);
         self.publish(decision.clone()).await;
         (decision, whole)
     }
@@ -843,6 +888,13 @@ impl Mind {
         decision: Decision,
     ) -> Decision {
         nothing.why.clone_from(&decision.quiet);
+        let cause = json!({"cause": decision.cause, "cause_id": decision.cause_id});
+        self.telling(&decision.id, cause, false).ended(
+            &decision,
+            decision.quiet.as_deref().unwrap_or_default(),
+            "",
+        );
+        nothing.say = decision.says.first().cloned();
         reply(nothing);
         self.publish(decision.clone()).await;
         decision

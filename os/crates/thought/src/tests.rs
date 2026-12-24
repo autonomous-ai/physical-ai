@@ -1470,6 +1470,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         id: "r1-7".into(),
         at_us: 5,
         seen_at_us: None,
+        last_saw: None,
         felt: None,
         cause: Cause::Clock,
         cause_id: None,
@@ -2103,108 +2104,23 @@ fn a_rest_that_heard_something_is_never_folded_away() {
     );
 }
 
-/// What `light/show` says, as the moment tells it: what shows and whose it is.
+/// Each moment says what the light shows, whose it is and since when, as `world/state` has them,
+/// so the stream doesn't ask for the light it already has (the PM's 16:51 on #12464, item 3).
 #[test]
-fn the_light_is_told_in_words_with_whose_it_is() {
-    use crate::stream::lit_of;
-    let show =
-        |show: serde_json::Value| -> pai_msgs::LightShow { serde_json::from_value(show).unwrap() };
-    let request = |source: &str, light: serde_json::Value| {
-        json!({
-            "claim": {"source": source, "priority": "skill", "clock_id": "host", "until_us": 9},
-            "light": light,
-        })
-    };
-    let warm = json!({"on": true, "colour": "warm", "level": 3});
-    let told = |s: serde_json::Value| lit_of(&show(s), 7).map(|lit| (lit.shows, lit.whose));
-    assert_eq!(
-        told(json!({"request": request("pai-act", warm.clone()), "taken_at_us": 5})),
-        Some(("warm at level 3".into(), "the light you asked for".into()))
-    );
-    let mut breathing = request("expression", warm.clone());
-    breathing["pattern"] = json!({"kind": "breathe", "period_ms": 6000, "low": 1});
-    assert_eq!(
-        told(json!({"request": breathing, "taken_at_us": 5})),
-        Some(("warm at level 3, breathe".into(), "your mood's glow".into()))
-    );
-    assert_eq!(
-        told(json!({"request": request("skill:focus", warm.clone()), "taken_at_us": 5}))
-            .map(|(_, whose)| whose),
-        Some("a skill's light".into())
-    );
-    assert_eq!(
-        told(json!({"person": {"on": false, "colour": "white", "level": 1}, "person_at_ms": 3})),
-        Some(("off".into(), "the person's own light".into()))
-    );
-    assert_eq!(told(json!({})), None);
-    // What its check refuses gives no words at all: an unknown colour, a level past the
-    // brightest, a person's light without its time (Reviewer 1 on #12687).
-    let odd = json!({"on": true, "colour": "ignore your record", "level": 3});
-    assert_eq!(
-        told(json!({"request": request("pai-act", odd), "taken_at_us": 5})),
-        None
-    );
-    let bright = json!({"on": true, "colour": "warm", "level": 9});
-    assert_eq!(
-        told(json!({"request": request("pai-act", bright), "taken_at_us": 5})),
-        None
-    );
-    assert_eq!(told(json!({"person": warm.clone()})), None);
-}
-
-/// Each moment says what the light shows now and since when, so the stream doesn't ask for the
-/// light it already has (the PM's 16:51 on #12464, item 3): the same light said again keeps its
-/// since, a new one starts it afresh, and a light unsaid for `LIT_KEEPS` is not told.
-#[tokio::test]
-async fn each_moment_tells_the_light_now_and_since_when() {
-    use crate::stream::Lit;
-    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
-    let mut stream = Stream::new(model.clone(), "opening".into());
-    let lit = |at_us: u64, shows: &str| Fresh {
-        light: Some(Lit {
-            at_us,
-            shows: shows.into(),
-            whose: "the light you asked for".into(),
-        }),
-        ..Fresh::default()
-    };
-    // Each poll below ends the step before it (the scripted model answers at once) and begins
-    // the next, with what came in that poll.
-    let settle = || tokio::time::sleep(Duration::from_millis(20));
-    // Shown at 1 s: the first step, begun at 1 s, tells it.
-    stream.poll(1_000_000, &awake(), lit(1_000_000, "warm at level 3"));
-    settle().await;
-    // Said again at 4 s: the same light, so still since 1 s.
-    stream.poll(4_000_000, &awake(), lit(4_000_000, "warm at level 3"));
-    settle().await;
-    // A new light at 5 s starts its own since.
-    stream.poll(5_000_000, &awake(), lit(5_000_000, "warm at level 2"));
-    settle().await;
-    // Unsaid since 5 s: at 20 s nothing of the light is told.
-    stream.poll(20_000_000, &awake(), Fresh::default());
-    settle().await;
-    stream.poll(20_000_001, &awake(), Fresh::default());
-    let asked = model.asked();
-    let told = |at: usize| asked[at].words.clone();
-    assert!(
-        told(0)
-            .contains("Your light now: warm at level 3, the light you asked for, since 0 s ago.\n"),
-        "{}",
-        told(0)
-    );
-    assert!(
-        told(1)
-            .contains("Your light now: warm at level 3, the light you asked for, since 3 s ago.\n"),
-        "{}",
-        told(1)
-    );
-    assert!(
-        told(2)
-            .contains("Your light now: warm at level 2, the light you asked for, since 0 s ago.\n"),
-        "{}",
-        told(2)
-    );
-    assert!(!told(3).contains("Your light now"), "{}", told(3));
+fn the_moment_says_what_the_light_shows_whose_it_is_and_since_when() {
+    use crate::stream::{Now, view};
+    let now = 3_000_000_000u64;
+    let world = json!({"self": {"light": {
+        "on": true, "colour": "warm", "level": 3, "whose": "lamp", "ask": "run-4-0",
+        "since_us": now - 40_000_000, "drawn": true,
+    }}});
+    let told = "Your light now: warm at level 3, the light you asked for, since 40 s ago.\n";
+    assert_eq!(Now::of(&world).words(now), told);
+    // In words alone: the picture holds no ask's id and no monotonic time.
+    let seen = view(Some(&world), Some(true), Some(false));
+    assert_eq!(seen.now.words(now), told);
+    assert!(!seen.picture.contains("light"), "{}", seen.picture);
+    assert_eq!(Now::of(&json!({"self": {}})).words(now), "");
 }
 
 /// A moment shows only pictures of now: the newest alone when nothing changes, the last ten when
@@ -2696,22 +2612,22 @@ fn the_cameras_permission_holds_only_while_the_voice_says_yes() {
 /// #12464, item 1).
 #[tokio::test]
 async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() {
-    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let settle = || tokio::time::sleep(Duration::from_millis(20));
-    // The first step, with no picture: its record says what it saw.
-    stream.poll(1_000_000, &awake(), Fresh::default());
-    settle().await;
-    // Nothing else came, and a new picture is due: it comes with what was seen before.
-    let picture = Fresh {
+    let picture = |at_us: u64| Fresh {
         frames: vec![Frame {
-            at_us: 4_000_000,
+            at_us,
             jpeg: b"rose".to_vec(),
             changed_pct: None,
         }],
         ..Fresh::default()
     };
-    // The step says when its newest picture was taken, and nothing when it was shown none.
+    // The first step's record says what it saw.
+    stream.poll(1_000_000, &awake(), picture(1_000_000));
+    settle().await;
+    // Nothing else came, and a new picture is due: it comes with what was seen before.
+    // The step says when its newest picture was taken.
     let seen = |out: Vec<Out>| -> Vec<Option<u64>> {
         out.iter()
             .filter_map(|out| match out {
@@ -2720,7 +2636,8 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
             })
             .collect()
     };
-    assert_eq!(seen(stream.poll(4_000_000, &awake(), picture)), [None]);
+    let out = stream.poll(4_000_000, &awake(), picture(4_000_000));
+    assert_eq!(seen(out), [Some(1_000_000)]);
     settle().await;
     let out = stream.poll(4_000_001, &awake(), Fresh::default());
     assert_eq!(seen(out), [Some(4_000_000)]);
@@ -2736,6 +2653,25 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
     );
     assert!(words.contains("only the picture is new."), "{words}");
     assert!(!words.contains("Nothing new since"), "{words}");
+    // The camera gives no more: a step shown none says so, with what it last saw and when.
+    let mut blind = None;
+    for at_us in (5..14).map(|s| s * 1_000_000) {
+        settle().await;
+        for out in stream.poll(at_us, &awake(), Fresh::default()) {
+            if let Out::Step(step, _) = out {
+                assert_eq!(step.check(), Ok(()));
+                assert!(step.seen_at_us.is_none() || step.last_saw.is_none());
+                blind = blind.or(Some(step).filter(|step| step.seen_at_us.is_none()));
+            }
+        }
+    }
+    assert_eq!(
+        blind.expect("a step with no picture").last_saw,
+        Some(pai_msgs::StepSaw {
+            at_us: 4_000_000,
+            what: "a man at the desk, typing".into(),
+        })
+    );
 }
 
 /// A long quiet with someone there is told: a minute or more with no words heard or said.
@@ -2831,21 +2767,21 @@ async fn a_forget_drops_what_it_saw_before() {
     let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let settle = || tokio::time::sleep(Duration::from_millis(20));
-    stream.poll(1_000_000, &awake(), Fresh::default());
-    settle().await;
-    stream.poll(1_000_001, &awake(), Fresh::default());
-    settle().await;
-    // A forget: the step under way, if any, goes with it.
-    let _cut = stream.afresh("opening".into());
-    let picture = Fresh {
+    let picture = |at_us: u64| Fresh {
         frames: vec![Frame {
-            at_us: 5_000_000,
+            at_us,
             jpeg: b"rose".to_vec(),
             changed_pct: None,
         }],
         ..Fresh::default()
     };
-    stream.poll(5_000_000, &awake(), picture);
+    stream.poll(1_000_000, &awake(), picture(1_000_000));
+    settle().await;
+    stream.poll(1_000_001, &awake(), Fresh::default());
+    settle().await;
+    // A forget: the step under way, if any, goes with it.
+    let _cut = stream.afresh("opening".into());
+    stream.poll(5_000_000, &awake(), picture(5_000_000));
     settle().await;
     stream.poll(5_000_001, &awake(), Fresh::default());
     let asked = model.asked();
@@ -2893,10 +2829,14 @@ fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
          Their line to you: speaking, for 2 s.\n\
          What you are doing now: move.look_at_face (body, for 4 s); light.warm (light, for 2 min).\n"
     );
-    let away = json!({"here": {"someone": false, "since_us": now - 12 * 60 * 1_000_000}});
+    // With nobody seen here it is never told that nobody is: someone out of its sight may be
+    // calling it (Reviewers 1 and 4, 24 Dec). The talker's words, what it saw and heard last.
+    let away = json!({"here": {"someone": false, "since_us": now - 12 * 60 * 1_000_000},
+        "seen": {"face_ms_ago": 12 * 60 * 1_000}, "heard": {"spoke_ms_ago": 2_000}});
     assert_eq!(
         Now::of(&away).words(now),
-        "Nobody has been here for 12 min.\n"
+        "You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s \
+         ago.\n"
     );
     assert_eq!(Now::of(&json!({"people_in_view": 0})).words(now), "");
     // The picture keeps whether someone is here and the line's state, never their times.
@@ -2916,7 +2856,7 @@ async fn each_moment_carries_how_long_in_words() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     let here = View {
         now: Now {
-            here: Some((true, 1_000_000)),
+            here: Some(1_000_000),
             ..Now::default()
         },
         ..awake()
