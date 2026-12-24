@@ -31,7 +31,7 @@ use pai_bus::{
     service::{Client, Request, Server},
 };
 use pai_msgs::{
-    ActAskReply, ActNow, ActRequest, ActTurn, ActionKind, BodyLease, GateHold, LeaseState,
+    ActAskReply, ActNow, ActRequest, ActTurn, ActionKind, BodyLease, BodyNow, GateHold, LeaseState,
     Priority, Went,
 };
 use serde_json::{Value, json};
@@ -192,6 +192,8 @@ pub struct Act {
     verdicts: Subscriber,
     outcomes: Subscriber,
     lease: Subscriber,
+    /// `body/now`: the body's own look to someone who called has the head.
+    plays: Subscriber,
     spoken: Subscriber,
     stops: Subscriber,
     lights: pai_bus::Publisher,
@@ -212,6 +214,8 @@ pub struct Act {
     opening_at: Option<(u64, pai_msgs::Opening)>,
     /// `body/lease`, when last read: whether a paired computer holds the head.
     lease_at: Option<(u64, bool)>,
+    /// `body/now`, when last read: whether a reflex of the body's plays.
+    reflex_at: Option<(u64, bool)>,
     /// The last person's stop read: each is acted on once. None until the
     /// first is read.
     stopped: Option<String>,
@@ -292,6 +296,7 @@ impl Act {
             // The body's lease (`pai-body` alone): while a paired computer
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
+            plays: one_writer(bus, BodyNow::TOPIC, BodyNow::TYPE, BodyNow::WRITERS)?,
             // The phrases the lamp speaks, as they begin (`pai-voice` alone).
             spoken: one_writer(
                 bus,
@@ -332,6 +337,7 @@ impl Act {
             world_at: None,
             opening_at: None,
             lease_at: None,
+            reflex_at: None,
             stopped: None,
             lit: Vec::new(),
             lines: VecDeque::new(),
@@ -784,6 +790,7 @@ impl Act {
                 .lease_at
                 .as_ref()
                 .is_some_and(|(at, held)| fresh(*at) && *held),
+            head_reflex: self.reflex_at.is_some_and(|(at, plays)| fresh(at) && plays),
         }
     }
 
@@ -813,6 +820,9 @@ impl Act {
             // (`suspended`): it ranks above speaking (the PM's 10:46).
             let held = lease.state != LeaseState::Free;
             self.lease_at = Some((now_us, held));
+        }
+        if let Some(plays) = newest::<BodyNow>(&mut self.plays, &*self.note) {
+            self.reflex_at = Some((now_us, plays.reflex.is_some()));
         }
         if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
             && stop.check().is_ok()

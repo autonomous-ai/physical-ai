@@ -215,9 +215,8 @@ impl BodyLease {
 }
 
 /// What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body`
-/// alone: on change, and once a second. `pai-act` checks its own turn against it, and sends again
-/// what the body refused as `held` once `reflex` goes back to null: a reflex has no ask, so no
-/// `robot/outcome` tells its end by an id. Both null: nothing asked by `body/move` plays, and no
+/// alone: on change, and once a second. While `reflex` plays the head isn't
+/// free, so `pai-act` keeps what a person asked in its queue until it is null again. Both null: nothing asked by `body/move` plays, and no
 /// reflex does. The body's own small shifts at rest, which any ask ends, and a move that still
 /// comes by the mood socket or `body/request`, aren't told here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

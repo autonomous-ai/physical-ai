@@ -112,6 +112,10 @@ pub struct Gate {
     pub world_holds: Vec<String>,
     /// `body/lease` says a paired computer holds the head.
     pub head_leased: bool,
+    /// Whether the body looks to someone who called, by its own reflex
+    /// (`body/now`): it refuses every ask until that ends, so the head isn't
+    /// free.
+    pub head_reflex: bool,
 }
 
 /// An ask for one part, with the request's id and cause.
@@ -394,6 +398,11 @@ impl Turns {
             return Taken::Passed("leased");
         }
         self.lapse(now_us);
+        // The body's look to someone who called has the head: what a person
+        // asks waits for its end, as "Hey Lamp, do a dance" does.
+        if device == Device::Head && gate.head_reflex && !reflex(request) {
+            return self.wait_or_pass(request);
+        }
         // A device just let go is the first waiting person's, not whoever
         // asks next.
         let promised = !self.held.contains_key(&device)
@@ -467,7 +476,10 @@ impl Turns {
         let mut done = Vec::new();
         for request in std::mem::take(&mut self.asked) {
             let device = device_of(request.action.kind);
-            if device.is_some_and(|device| self.held.contains_key(&device)) {
+            let taken = |device: Device| {
+                self.held.contains_key(&device) || (device == Device::Head && gate.head_reflex)
+            };
+            if device.is_some_and(taken) {
                 self.asked.push_back(request);
                 continue;
             }
@@ -619,12 +631,11 @@ impl Turns {
             let taken = self.give_settled(settled, gate, now_us);
             done.push((Some(request), taken));
         }
-        let head_lapsed = self
-            .held
-            .get(&Device::Head)
-            .is_some_and(|turn| turn.until_us <= now_us);
         self.lapse(now_us);
-        if head_lapsed && let Some(ask) = self.next_move(gate, now_us) {
+        // A step's next move goes as its last one ends ([`Self::outcome`]), or
+        // here: when that one's turn lapsed, or the body looked to a caller.
+        let head_free = !self.held.contains_key(&Device::Head);
+        if head_free && let Some(ask) = self.next_move(gate, now_us) {
             done.push((None, Taken::Given(ask)));
         }
         done.extend(self.asked_next(gate, now_us));
@@ -739,6 +750,10 @@ impl Turns {
     /// The step's next move, given the head, unless the gate, the world or
     /// the lease now holds it.
     fn next_move(&mut self, gate: &Gate, now_us: u64) -> Option<Ask> {
+        // It goes once the body's look to a caller has ended ([`Self::poll`]).
+        if gate.head_reflex {
+            return None;
+        }
         while let Some(request) = self.following.pop_front() {
             let why = held(&request, gate)
                 .or((gate.head_leased && rank(request.from) > 2).then_some("leased"));
@@ -1306,6 +1321,50 @@ mod tests {
             "{done:?}"
         );
         assert!(!turns.timer_waits("tea"));
+    }
+
+    /// While the body looks to someone who called, the head isn't free: the dance they ask for
+    /// waits and goes as the look ends, a step's next move with it, and the lamp's own new idea is
+    /// passed over.
+    #[test]
+    fn a_dance_asked_during_the_look_to_a_caller_goes_as_the_look_ends() {
+        let looking = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        let mut turns = Turns::new();
+        let mut dance = req("a1", "line-1", "talk", "body", "happy_wiggle");
+        dance.asked_by = Some("line-1".into());
+        assert_eq!(turns.request(&dance, &looking, &unjudged, 0), Taken::Waits);
+        let nod = req("s1-0", "s1", "thought", "body", "nod");
+        assert_eq!(
+            turns.request(&nod, &looking, &unjudged, 1),
+            Taken::Passed("busy")
+        );
+        assert!(turns.poll(&looking, &unjudged, 2).is_empty());
+        let done = turns.poll(&open(), &unjudged, 3);
+        assert!(
+            matches!(&done[..], [(Some(next), Taken::Given(_))] if next.id == "a1"),
+            "{done:?}"
+        );
+        // A step's second move, whose first ended just as someone called.
+        let mut turns = Turns::new();
+        for (id, taken) in [("s2-0", true), ("s2-1", false)] {
+            let next = turns.request(
+                &req(id, "s2", "thought", "body", "nod"),
+                &open(),
+                &unjudged,
+                4,
+            );
+            assert_eq!(matches!(next, Taken::Given(_)), taken, "{next:?}");
+        }
+        assert_eq!(turns.outcome("s2-0", &Went::Did, &looking, 5), None);
+        assert!(turns.poll(&looking, &unjudged, 6).is_empty());
+        let done = turns.poll(&open(), &unjudged, 7);
+        assert!(
+            matches!(&done[..], [(None, Taken::Given(ask))] if ask.id() == "s2-1"),
+            "{done:?}"
+        );
     }
 
     /// Two timers of one step are both asked, each its label and seconds: a

@@ -29,9 +29,10 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
     `pai-expression` (pai), and the talker (`pai-mind`, pai);
-  - `gate/senses`, `gate/hold` and `gate/stop`, from `pai-gate` alone, and `body/lease`,
-    from `pai-body` alone: what holds the lamp, and the head's lease, count
-    only from their one writer;
+  - `gate/senses`, `gate/hold` and `gate/stop`, from `pai-gate` alone, and `body/lease`
+    and `body/now`, from `pai-body` alone: what holds the lamp, the head's
+    lease, and the body's own look to someone who called, count only from their
+    one writer;
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
@@ -106,6 +107,9 @@ light and a paired computer's moves go as before.
 - **What the stream says a person asked for waits for that line's verdict**, as
   a talk that answers it does: the stream hears the whole room. Called, the act
   goes as the person's; not called, or never judged, it is the lamp's own idea.
+- **While the body looks to someone who called** (`body/now`'s `reflex`), the
+  head isn't free: what a person asks waits for the look to end, and the lamp's
+  own new idea is passed over as `busy`.
 - **Behind another person's ask it waits its turn** (`waits`). Several go in
   the order they came, each when its device is free, and before the lamp's own
   next idea. No `gate/hold` holds it (contract 0.9): only a stop ends it, or a
