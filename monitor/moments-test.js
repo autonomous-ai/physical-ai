@@ -118,6 +118,13 @@ test("the place of a face is shown, and only what a person would call a change i
   assert.deepEqual(m.facts(T + 1000, T)[0].values.map(v => [v.name, v.text, v.changed]), [["near", "yes", true], ["face at", "0.32, 0.2", false]]);
   assert.equal(m.latest("world/state", T + 1000)[1].happened, undefined);
 });
+test("when pai-world alone starts again, its new count is told and nothing of the old one stays", () => {
+  const list = (at, ...ns) => msg("world/state", at, { happened: { n: ns[ns.length - 1], entries: ns.map(n => ({ n, kind: "near", at_us: us(at) + n })) } });
+  const m = made([list(T, 1, 2, 300), list(T + 5000, 1), list(T + 6000, 2, 3)]);
+  assert.deepEqual(m.since({ at: T + 100 }, { at: T + 7000 }).entries.map(e => [e.n, e.came]), [[1, T + 5000], [2, T + 6000], [3, T + 6000]]);
+  assert.deepEqual(made([list(T, 1), list(T + 5000, 1)]).happened.map(e => e.came), [T + 5000]);                // it had come no further
+  assert.equal(made([list(T, 1, 2), list(T, 1, 2), list(T + 9, 3)]).happened.length, 3);                         // the same list again is no new count
+});
 test("ten minutes are kept, and a forget takes everything but the clocks", () => {
   const m = made([...LINE, step(1, T)]);
   m.add(step(2, T + 700000)); m.trim();
