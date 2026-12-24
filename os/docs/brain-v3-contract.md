@@ -254,6 +254,7 @@ Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A mod
   - begun while the lamp speaks;
   - or within 20 s of where its words ended, played to their end or cut: a stop keeps the window (the product owner, 27 Nov 2026: "any conversation has a 20s window");
   - or within 15 s of the end of a line called by its name or a tap, before the lamp has spoken. A stop ends this carry.
+  - not once the line is over with no word in it: a sound goes on with no talk, and its settled verdict is "not called" (24 Dec);
 - **by its name** (`name`): heard at 0.9 or more, begun no earlier than 1.5 s before the line and no later than 2.5 s into it.
 
 A tap or the window decides at once. The name decides as soon as its hearing is read. A line with neither is not called 3.3 s after its start: 2.5 s, and the 0.8 s `pai-name` may take to say a hearing. The numbers are the voice's own, except that 3.3 s wait, which is new: the real-person session sets it. A line first seen already ended is not judged. A turn a paired computer opened, and one the lamp opened itself, have no topic `pai-call` reads yet: the voice calls those lines itself.
