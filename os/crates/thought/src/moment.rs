@@ -126,7 +126,7 @@ impl Moments {
             messages: vec![
                 json!({"role": "system", "content": PROMPT.trim()}),
                 json!({"role": "user", "content": with_pictures(
-                    "You have no description yet. What you see now:",
+                    "What you see now:",
                     &[&seen.frame.data_url()],
                 )}),
             ],
@@ -157,8 +157,10 @@ impl Moments {
             jpeg,
             ..
         } = self.writing.take()?;
+        let seen = said.ok().and_then(|said| describe::read(&said).seen);
+        let seen = seen.unwrap_or_default();
         // What happened, then what the picture shows.
-        let mut text = format!("{}\n{}", moment.text, said.unwrap_or_default().trim());
+        let mut text = format!("{}\n{}", moment.text, seen);
         let mut end = text.len().min(MOST_TEXT);
         while !text.is_char_boundary(end) {
             end -= 1;
@@ -280,8 +282,8 @@ mod tests {
     #[tokio::test]
     async fn the_picture_of_the_step_is_kept_once() {
         let mut moments = moments(vec![
-            Turn::says(&["Mai laughs behind a cake."]),
-            Turn::says(&["A letter."]),
+            Turn::says(&["seen: Mai laughs behind a cake."]),
+            Turn::says(&["seen: A letter."]),
         ]);
         assert!(!moments.keep("s-0", S, "x", None), "no picture");
         assert_eq!(
@@ -345,7 +347,7 @@ mod tests {
     #[tokio::test]
     async fn a_failed_description_keeps_the_picture_and_a_forget_nothing() {
         let mut moments = moments(vec![
-            Turn::says(&["x"]).ending(End::Failed),
+            Turn::says(&["seen: x"]).ending(End::Failed),
             Turn::says(&["y"]),
         ]);
         moments.saw(frame(S, 1), 1000);
