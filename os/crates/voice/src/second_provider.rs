@@ -12043,7 +12043,7 @@ async fn spoken(
         && kept_round::coming_answer(&shared, request).is_some()
         && finished
             .as_ref()
-            .is_ok_and(|words| !words.trim().is_empty())
+            .is_ok_and(|words| !words.trim().is_empty() || !line_words.is_empty())
     {
         eprintln!(
             "pai-voice second: request {request}: its only words are the end of the request before it, which is asked already: taken as no words"
