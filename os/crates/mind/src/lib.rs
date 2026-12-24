@@ -203,6 +203,9 @@ pub struct Decision {
     pub acts: Vec<Act>,
     /// At least one clause went out.
     pub said: bool,
+    /// The voice's asks that carry a moment's words, in order (contract 0.115).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub says: Vec<String>,
     /// Why it said nothing: one of [`quiet`]'s codes, never with `said` (the contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
@@ -903,6 +906,7 @@ impl Mind {
             cause_id: line.line,
             acts: answer.acts,
             said: answer.said,
+            says: Vec::new(),
             quiet: quiet.map(str::to_owned),
         };
         // Said once its first words went: again, whole, only if it acted after them.
@@ -1277,6 +1281,7 @@ impl Mind {
                 also: answer.also.clone(),
                 acts: answer.acts.clone(),
                 said: true,
+                says: Vec::new(),
                 quiet: None,
             });
         }

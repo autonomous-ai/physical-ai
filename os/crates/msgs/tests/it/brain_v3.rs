@@ -833,6 +833,10 @@ fn a_mind_decision_names_acts_and_never_words() {
             ..read.clone()
         },
         MindDecision {
+            says: vec![String::new()],
+            ..read.clone()
+        },
+        MindDecision {
             cause_id: String::new(),
             ..read
         },
@@ -1432,9 +1436,10 @@ fn a_moment_takes_only_what_it_was_asked() {
     };
     assert_eq!(said(true, None, Some("d-1-s1")).check(), Ok(()));
     assert_eq!(said(false, Some("late"), None).check(), Ok(()));
+    // The voice was asked and gave no answer.
+    assert_eq!(said(false, Some("late"), Some("d-1-s1")).check(), Ok(()));
     for bad in [
         said(true, Some("late"), None),
-        said(false, None, Some("d-1-s1")),
         said(false, Some("Too late!"), None),
         said(true, None, Some("")),
     ] {

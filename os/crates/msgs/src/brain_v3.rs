@@ -1305,6 +1305,10 @@ pub struct MindDecision {
     pub acts: Vec<MindAct>,
     /// It said something.
     pub said: bool,
+    /// The `voice/say` asks that carry the words of a moment or a talk, in order: it is over when
+    /// each has ended (contract 0.115). None for a line's answer, which the voice says itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub says: Vec<String>,
     /// Why it stayed quiet, as a short code: never with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
@@ -1314,6 +1318,7 @@ impl MindDecision {
     pub const TYPE: &str = "pai_msgs/MindDecision";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mind/decision";
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
     /// The most acts in one decision.
     pub const ACTS_MOST: usize = 8;
 
@@ -1326,6 +1331,9 @@ impl MindDecision {
         check_id("cause_id", &self.cause_id)?;
         for line in &self.also {
             check_id("also", line)?;
+        }
+        for say in &self.says {
+            check_id("says", say)?;
         }
         if self.acts.len() > Self::ACTS_MOST {
             return invalid(format!(

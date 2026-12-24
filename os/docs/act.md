@@ -198,10 +198,13 @@ light and a paired computer's moves go as before.
     plays it.
   - A talk, by `voice` as `talk`. Left unsaid by the talker: `dropped`, with
     its `why` (`late`, `superseded`, `voice`), or `not_said` when it names
-    none. Said: as the voice ends the `voice/say` ask the talker's answer
-    names (`say`), so one cut by a stop is `cut`, by the `person`. Words that
-    came in two parts end with the first. One it gave no answer for may still
-    be said, so nothing is told.
+    none. Said: once the voice has ended every `voice/say` ask that carried
+    its words (`mind/decision`'s `says`; the talker's answer names the first,
+    `say`). `did` when each was, else as the first that wasn't, so one cut by
+    a stop is `cut`, by the `person`, and one whose rest was dropped is `cut`
+    too. The voice says one after the other: a talk before one that is over,
+    with no end of its own heard, is `failed`, `not_known`. One the talker
+    gave no answer for may still be said, so nothing is told.
   - A light that could not be sent: `failed`, `not_sent`.
   - A `task`: `dropped`, `not_carried`, until a part takes one by itself.
   - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:

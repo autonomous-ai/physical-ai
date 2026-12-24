@@ -685,6 +685,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             also: vec![],
             acts: vec![],
             said: true,
+            says: vec![],
             quiet: None,
         }
     );
@@ -2878,6 +2879,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         also: vec!["l-30".into()],
         acts: vec![Act::new("actions", "volume_down", Some("small".into()))],
         said: true,
+        says: vec![],
         quiet: None,
     };
     let said = bus_door::contract(&decision).unwrap();
@@ -3569,6 +3571,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             also: vec![],
             acts: vec![],
             said: true,
+            says: vec![],
             quiet: None,
         }]
     );
@@ -3636,6 +3639,12 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
     })
     .await;
     let came = rx.recv().unwrap();
+    // No answer from the voice is not a no: the ask is named, and its own end tells.
+    assert_eq!(
+        kept.all()[0].says,
+        came.say.iter().cloned().collect::<Vec<_>>()
+    );
+    assert!(came.say.is_some());
     assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::LATE));
     // The voice never had the words in time: nothing was said (Scholes' P1 on #11867).
@@ -3949,6 +3958,9 @@ async fn a_rest_not_written_soon_follows_the_first_words() {
             )
         ]
     );
+    // Both asks are named, in order: the talk isn't over with the first (contract 0.115).
+    let asks: Vec<String> = (1..=2).map(|n| format!("{}-s{n}", decision.id)).collect();
+    assert_eq!(decision.says, asks);
 }
 
 /// A person's line that comes while the words are written: the moment says nothing.
