@@ -76,8 +76,20 @@ export const topics = Object.freeze({
   body_unplug_request: new Topic("body/unplug_request"),
   /** body/unplug_state */
   body_unplug_state: new Topic("body/unplug_state"),
+  /** A call between the lamp and its brain, said once answered (#10724 steps 4, 6): `kind` (`skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines`), `caller` (… */
+  brain_calls: new Topic("brain/calls"),
+  /** The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`… */
+  brain_config: new Topic("brain/config"),
+  /** An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`… */
+  brain_cut: new Topic("brain/cut"),
   /** A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… */
   brain_events: new Topic("brain/events"),
+  /** A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… */
+  brain_reply: new Topic("brain/reply"),
+  /** A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… */
+  brain_run: new Topic("brain/run"),
+  /** A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t… */
+  brain_turn: new Topic("brain/turn"),
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
   camera_image: new Topic("camera/image"),
   /** The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). */
@@ -88,6 +100,8 @@ export const topics = Object.freeze({
   chat_in: new Topic("chat/in"),
   /** A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text */
   chat_out: new Topic("chat/out"),
+  /** A request pai-cloud's forwarder answered (#10724 step 5): `route` (`chat`, `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), `status` (the HTTP status written, 0 for… */
+  cloud_model_calls: new Topic("cloud/model_calls"),
   /** The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… */
   consent_state: new Topic("consent/state"),
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
@@ -268,6 +282,8 @@ export const topics = Object.freeze({
   speaker1_play: new Topic("speaker1/play"),
   /** Reserved. */
   stop_heard: new Topic("stop/heard"),
+  /** An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. */
+  tasks_approvals: new Topic("tasks/approvals"),
   /** The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… */
   tasks_engines: new Topic("tasks/engines"),
   /** How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… */

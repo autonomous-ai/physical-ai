@@ -71,8 +71,20 @@ export declare const topics: {
   readonly body_unplug_request: Topic<"body/unplug_request", unknown>;
   /** body/unplug_state */
   readonly body_unplug_state: Topic<"body/unplug_state", unknown>;
+  /** A call between the lamp and its brain, said once answered (#10724 steps 4, 6): `kind` (`skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines`), `caller` (… */
+  readonly brain_calls: Topic<"brain/calls", BrainCall>;
+  /** The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`… */
+  readonly brain_config: Topic<"brain/config", BrainConfig>;
+  /** An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`… */
+  readonly brain_cut: Topic<"brain/cut", BrainCut>;
   /** A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… */
   readonly brain_events: Topic<"brain/events", BrainEvent>;
+  /** A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… */
+  readonly brain_reply: Topic<"brain/reply", BrainReply>;
+  /** A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… */
+  readonly brain_run: Topic<"brain/run", BrainRun>;
+  /** A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t… */
+  readonly brain_turn: Topic<"brain/turn", BrainTurn>;
   /** The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. */
   readonly camera_image: Topic<"camera/image", ImageRef>;
   /** The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). */
@@ -83,6 +95,8 @@ export declare const topics: {
   readonly chat_in: Topic<"chat/in", ChatIn>;
   /** A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text */
   readonly chat_out: Topic<"chat/out", ChatOut>;
+  /** A request pai-cloud's forwarder answered (#10724 step 5): `route` (`chat`, `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), `status` (the HTTP status written, 0 for… */
+  readonly cloud_model_calls: Topic<"cloud/model_calls", ModelCall>;
   /** The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… */
   readonly consent_state: Topic<"consent/state", ConsentState>;
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
@@ -268,6 +282,8 @@ export declare const topics: {
   readonly speaker1_play: Topic<"speaker1/play", { audio: Audio; pcm_b64: string }>;
   /** Reserved. */
   readonly stop_heard: Topic<"stop/heard", StopHeard>;
+  /** An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. */
+  readonly tasks_approvals: Topic<"tasks/approvals", TaskApproval>;
   /** The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… */
   readonly tasks_engines: Topic<"tasks/engines", TaskEngines>;
   /** How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… */
@@ -510,8 +526,38 @@ export type BodyLimits = { joints: Array<JointLimits>; speed: number; accelerati
 /** Offsets in radians, not servo counts or absolute readback positions. */
 export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; head_roll: number; head_pitch: number };
 
+/** A call between the lamp and its brain, said once it answered (`brain/calls`): the service keeps its own transport, which checks its caller; this is its receipt. */
+export type BrainCall = { kind: BrainCallKind; caller: string; outcome: string; bytes_in: number; bytes_out: number; ms: number; at_unix_ms: number };
+
+/** Which call a `BrainCall` receipt is of (#10724 steps 4 and 6). */
+export type BrainCallKind = "skill_call" | "skill_start" | "harness_ps" | "harness_machines" | "harness_login" | "harness_engines";
+
+/** The brain's setup on the lamp, a kept value (`brain/config`, #10724 step 6): each engine's settings, guidance, skills and memory by their files, and pai-tasks' own evidence (its store, the mirrors'… */
+export type BrainConfig = { engines: Array<BrainSetup>; store: BrainFile; dropped: number; not_published: number };
+
+/** A brain's run cut by the lamp (`brain/cut`, #10724 step 5): the abort pai-tasks sent its engine (OpenClaw's `chat.abort`, Hermes' `/v1/runs/{id}/stop`, a Codex or Claude Code process group's signal… */
+export type BrainCut = { engine: string; agent?: string | null; reason: string; outcome: string; ms: number; at_unix_ms: number };
+
 /** A task handed to a brain changed (`brain/events`, #10724 step 2): its store revision moved (its hand-over, a new result kept, or anything else of it). */
 export type BrainEvent = { store_id: string; task: number; engine: string; revision: number; hand_over: HandOver; result?: TaskResult | null };
+
+/** A file or folder a brain is given or keeps, by its path: a topic names the file, never its content (the owner's rule, #10724). */
+export type BrainFile = { path: string; there: boolean; size: number; modified_unix_ms: number };
+
+/** Which hop a mirror is of: a turn of the lamp's own engine handed over directly (`pai-tasks`' `direct`: a spoken task, a skill's `do.task` run or a make), or one of pai-tasks' Harness calls (the Lea… */
+export type BrainHop = "spoken" | "skill_task" | "make" | "harness_new" | "harness_reply" | "harness_show" | "harness_wait" | "harness_watch" | "harness_close";
+
+/** A turn's end coming back from its engine (`brain/reply`), or a Harness read of an agent's result (`show`, `wait`). */
+export type BrainReply = { engine: string; agent?: string | null; hop: BrainHop; outcome: string; bytes: number; ms: number; tools_done: number; at_unix_ms: number };
+
+/** A run's step as it goes (`brain/run`): its phase changed, a tool started or finished; or a Harness `watch` event. */
+export type BrainRun = { engine: string; agent: string; hop: BrainHop; phase: string; tool?: string; running: boolean; tools_done: number; at_unix_ms: number };
+
+/** What one engine is given and keeps on the lamp. */
+export type BrainSetup = { engine: string; config: BrainFile; guidance?: BrainFile | null; skills: BrainFile; memory?: BrainFile | null };
+
+/** A turn handed to an engine (`brain/turn`): the hop, how many bytes of words went in, and how long the hand-over took. */
+export type BrainTurn = { engine: string; agent?: string | null; hop: BrainHop; outcome: string; bytes: number; ms: number; at_unix_ms: number };
 
 export type ButtonControlState = { name: string; pressed: boolean; armed: boolean; held_us?: number | null; tier: HoldTier };
 
@@ -717,8 +763,16 @@ export type HandTrack = { x: number; y: number; size: number; open: boolean; con
 /** Whether anyone wants a hand looked for (`humans/hands/wanted`): pai-control says `true` while a computer's `look` at `hand` stands, `false` when it ends. */
 export type HandsWanted = { wanted: boolean };
 
+/** Which hardware the lamp is, to be told (`system.info`, health reports) and nothing else: no update, hold or voice decision may read it. */
+export type Hardware = { hat: HardwareVersion; body: HardwareVersion; hat_from: HatFrom; sound_cards?: Array<SoundCard> | null };
+
+export type HardwareVersion = "v1" | "v2" | "unknown";
+
 /** Where Harness's install on the lamp is (#5197), as lamp-update's records keep it, in the app's snapshot form: `install` one of `HarnessInstall::INSTALL`, `error` (with `failed` only) one of `Harnes`… */
 export type HarnessInstall = { install: string; revision: number; at_unix_ms: number; version?: string | null; pinned?: boolean | null; error?: string | null; from_version?: string | null; message: string };
+
+/** What told the HAT's version: the board itself, or the factory's record. */
+export type HatFrom = "board" | "factory" | "none";
 
 /** A hand petting the head, the pads taking turns alone (#3997, Part of #4133): its own type on its own topic, `controls/pet`, so no reader of `controls/touch` or `controls/touch_state` sees a new mea… */
 export type HeadPet = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; contact_id: number; began_us: number; petted_us: number; observed_us: number; swaps: number; swaps_per_second: number; resting: boolean; ended: boolean };
@@ -826,6 +880,9 @@ export type MessageOut = { from: string; text: string; unnamed?: string | null; 
 
 /** Permission for an independent capture owner, renewed only by Voice while both its controller and the original physical observation remain valid (on a lamp with no slide, the Controls publication sa… */
 export type MicrophonePrivacy = { stamp: ClockStamp; session_id: string; controller_boot: string; microphone_generation: number; observed_us: number; expires_at_us: number; permitted: boolean; physical_muted?: boolean | null; no_slide?: boolean };
+
+/** A brain's model call or web search through pai-cloud's forwarder (`cloud/model_calls`, #10724 step 5), said once answered. */
+export type ModelCall = { route: string; status: number; bytes_in: number; ms: number; at_unix_ms: number };
 
 /** The lamp's one breath as Mood keeps it (#1670): where it is at the state's stamp, from 0 (out) through 0.5 (in) to 1, and its pace there. */
 export type MoodBreath = { phase: number; pace: number };
@@ -1000,6 +1057,9 @@ export type SlideState = "open" | "closed" | "unknown";
 /** Why an accounting snapshot was sent. */
 export type SnapshotReason = "periodic" | "stop";
 
+/** A sound card lampOS knows. */
+export type SoundCard = "c-media" | "respeaker-lite" | "basic-dac" | "usb-mic" | "unknown";
+
 export type SoundClasses = { status: "unavailable" } & { reason: SoundUnavailable } | { status: "scored" } & { model_id: string; window: SoundWindow; scores: SoundScores; own_voice: OwnVoiceEvidence };
 
 /** Independent model scores; their sum need not be one. */
@@ -1053,6 +1113,9 @@ export type SuddenSound = { peak_db: number; floor_db: number; loud_ms: number; 
 
 /** To whom the talking near the lamp is, as the voice's verdicts on its lines show it. */
 export type TalkingTo = "lamp" | "each_other" | "unknown";
+
+/** An engine's approval prompt answered (`tasks/approvals`, #10724 step 5): OpenClaw's `exec.approval.resolve` or Hermes' `/v1/runs/{id}/approval`, decided at once by pai-tasks' fence policy (allow on… */
+export type TaskApproval = { engine: string; decision: string; at_unix_ms: number };
 
 /** The lamp's own engines' health and readiness and the engine choice (`tasks/engines`, #10724 step 1): the lamp's default agent now and, for each engine with a session in pai-tasks, whether it is rea… */
 export type TaskEngines = { default?: string | null; engines: Array<EngineReadiness> };
@@ -1122,7 +1185,10 @@ export type UpdateRetry = { sequence: number; cause: string; attempts: number };
 export type UpdateRound = { started_at_unix_ms: number; step_started_at_unix_ms: number; target?: UpdateBuild | null; waiting?: string | null; asked?: string | null };
 
 /** What lamp-update is doing and last did (`update/status`, #2194), for the app's Lamp 2 page through pai-cloud. */
-export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null; retry?: UpdateRetry | null };
+export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null; retry?: UpdateRetry | null; updater?: UpdaterBuild | null; hardware?: Hardware | null };
+
+/** Which lamp-update is running: its `level`, the one a release's `min_updater` is checked against, and `sha12`, the first 12 hex of its own file's SHA-256 (the name its folder under `update/` has), w… */
+export type UpdaterBuild = { level: number; sha12?: string | null };
 
 /** What the check found for one part. */
 export type Verdict = "pass" | "not_fitted" | "not_checked" | "fail";

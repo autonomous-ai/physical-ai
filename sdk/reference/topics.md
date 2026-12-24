@@ -29,10 +29,10 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/remarked`](#topic-voice-remarked), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_accounting`](#topic-voice-turn_accounting), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
-- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
+- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/approvals`](#topic-tasks-approvals), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/did`](#topic-robot-did), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`brain/events`](#topic-brain-events), [`consent/state`](#topic-consent-state), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in)
+- **[Other](#other)**: [`brain/calls`](#topic-brain-calls), [`brain/config`](#topic-brain-config), [`brain/cut`](#topic-brain-cut), [`brain/events`](#topic-brain-events), [`brain/reply`](#topic-brain-reply), [`brain/run`](#topic-brain-run), [`brain/turn`](#topic-brain-turn), [`cloud/model_calls`](#topic-cloud-model_calls), [`consent/state`](#topic-consent-state), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in)
 
 ## Body
 
@@ -3362,10 +3362,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/RingMarkDrawn` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. pai-control sends a camera frame or a microphone block only within 1 s of one for that computer, so a mark asked but never drawn stops the pictures and the sound (control.md, "The camera"). `arbitration_topics()` lists it
+The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. The kit's bridge and `pai-seen` send a frame only within 1 s of one for their mark; `pai-control` does not read it (control.md, "The camera"). `arbitration_topics()` lists it
 
 - **Published by:** the voice's ring worker; the voice's ring worker, after each frame it shows with the mark
-- **Listened to by:** `pai-control`: a camera frame or a microphone block goes only within 1 s of one for its computer, so an undrawn mark stops the pictures and the sound; `pai-seen`: no frame is asked for or passed unless the ring drew its mark after its ask and within 1 s (seen.md); `pai-bridge`: a `camera/jpeg` frame is read and sent only within 1 s of one for `bridge:camera`, at or after its first ask (developer-kit-product.md)
+- **Listened to by:** `pai-seen`: no frame is asked for or passed unless the ring drew its mark after its ask and within 1 s (seen.md); `pai-bridge`: a `camera/jpeg` frame is read and sent only within 1 s of one for `bridge:camera`, at or after its first ask (developer-kit-product.md)
 
 Fields of `RingMarkDrawn` (`crates/msgs/src/arbitration.rs`):
 
@@ -3626,6 +3626,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`skills/holds`](#topic-skills-holds) | `pai_msgs/SkillHolds` | latest | as it happens | not seen on the lamp read | `pai-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no hol… |
 | [`skills/tasks`](#topic-skills-tasks) | `pai_msgs/SkillTask` | event | as it happens | none in 4 s | A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. |
 | [`skills/tools`](#topic-skills-tools) | `pai_msgs/SkillTools` | latest | as it happens | not seen on the lamp read | Where `pai-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. |
+| [`tasks/approvals`](#topic-tasks-approvals) | `pai_msgs/TaskApproval` | event | as it happens | not seen on the lamp read | An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. |
 | [`tasks/engines`](#topic-tasks-engines) | `pai_msgs/TaskEngines` | latest | as it happens | not seen on the lamp read | The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… |
 | [`tasks/status`](#topic-tasks-status) | `pai_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
 | [`tasks/step`](#topic-tasks-step) | `pai_msgs/TaskStep` | event | as it happens | none in 4 s | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… |
@@ -4905,6 +4906,35 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
+<a id="topic-tasks-approvals"></a>
+
+### `tasks/approvals`
+
+**Type** `pai_msgs/TaskApproval` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. Never the command. No skill may read it (`pai-skills` `NEVER_READ`). `brain_mirror_topics()` lists it
+
+- **Published by:** `pai-tasks serve`, always (#10724 step 5): each exec approval prompt of OpenClaw (`exec.approval.resolve`) or Hermes (`/v1/runs/{id}/approval`) the fence policy decided, said as decided (before the answer is sent): the engine and `allow_once` or `deny`. Never the command asked. OpenClaw's plugin approval prompts, denied by its gateway session without the policy, are not said. On the brain mirrors' queue. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Listened to by:** None yet
+
+Fields of `TaskApproval` (`crates/msgs/src/brain_mirror.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `engine` | string | — | `openclaw` or `hermes`. |
+| `decision` | string | — | `allow_once` or `deny`. |
+| `at_unix_ms` | integer | ms since 1970 | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "engine": "example",
+  "decision": "example",
+  "at_unix_ms": 1
+}
+```
+
 <a id="topic-tasks-engines"></a>
 
 ### `tasks/engines`
@@ -5582,7 +5612,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/UpdateStatus` v1 · **Kind** latest · **Rate** at least every 60 s; each good for 180 s · **Seen** 1 in 4 s
 
-What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no reason text; for a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped (`reason`, `UpdateResult::REASONS`: the phase it was in, or `models`), and when the round began (`started_at_unix_ms`), both absent for a round that ended before its first phase and for a value read back from the records at start; while a round runs, `round` (`UpdateRound`, #5473): when the round and its current phase began, and the build it goes to once read (`target`), absent when `idle`; `engines` (#6240): the lamp's agents by name (`hermes`, and `openclaw` while its install record is there), each an `EngineInstall` (`state` one of `EngineInstall::STATES`, `version` with `installed`, `reason` with `failed`, one of `EngineInstall::REASONS`, `at_unix_ms` the install record's), absent with the switch off; `refused` (`UpdateRefused`, #6266): the newest refused build newer than the one running, `{sequence, reason, at_unix_ms}`, `reason` one of `UpdateRefused::REASONS` (`cut_short`, `held`, `part_unwell`, `other`) and never the text, absent when none is; said at each phase by a round that acts, read by pai-cloud for the app (#2194, cloud.md)
+What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no reason text; for a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped (`reason`, `UpdateResult::REASONS`: the phase it was in, or `models`), and when the round began (`started_at_unix_ms`), both absent for a round that ended before its first phase and for a value read back from the records at start; while a round runs, `round` (`UpdateRound`, #5473): when the round and its current phase began, and the build it goes to once read (`target`), absent when `idle`; `engines` (#6240): the lamp's agents by name (`hermes`, and `openclaw` while its install record is there), each an `EngineInstall` (`state` one of `EngineInstall::STATES`, `version` with `installed`, `reason` with `failed`, one of `EngineInstall::REASONS`, `at_unix_ms` the install record's), absent with the switch off; `refused` (`UpdateRefused`, #6266): the newest refused build newer than the one running, `{sequence, reason, at_unix_ms}`, `reason` one of `UpdateRefused::REASONS` (`cut_short`, `held`, `part_unwell`, `other`) and never the text, absent when none is; `hardware` (`Hardware`, #12846): `{hat, body, hat_from, sound_cards?}`, fixed words only, passed on by pai-cloud and read by no decision (updates.md), absent from a lamp-update that does not say it; said at each phase by a round that acts, read by pai-cloud for the app (#2194, cloud.md)
 
 Fields of `UpdateStatus` (`crates/msgs/src/lib.rs`):
 
@@ -5596,6 +5626,8 @@ Fields of `UpdateStatus` (`crates/msgs/src/lib.rs`):
 | `engines` | object of object, see [`EngineInstall`](#type-engineinstall) (may be absent) | — | The agents (engines) the lamp's Harness has, by name (#6240): only said by lamp-update. |
 | `refused` | object, see [`UpdateRefused`](#type-updaterefused) (may be absent) | — | The newest build the lamp refused (put back and not tried again) that is newer than the one it runs (#6266), so the app can say that an update is blocked, and why, and offer a retry. |
 | `retry` | object, see [`UpdateRetry`](#type-updateretry) (may be absent) | — | — |
+| `updater` | object, see [`UpdaterBuild`](#type-updaterbuild) (may be absent) | — | The lamp-update saying this: the running program, never what a build or manifest names. |
+| `hardware` | object, see [`Hardware`](#type-hardware) (may be absent) | — | Which hardware the lamp is, as lamp-update found it. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5651,6 +5683,18 @@ Example values (made up from the type, not from a lamp):
     "sequence": 1,
     "cause": "example",
     "attempts": 1
+  },
+  "updater": {
+    "level": 1,
+    "sha12": "example"
+  },
+  "hardware": {
+    "hat": "v1",
+    "body": "v1",
+    "hat_from": "board",
+    "sound_cards": [
+      "c-media"
+    ]
   }
 }
 ```
@@ -5661,10 +5705,153 @@ Topics no group above takes.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
+| [`brain/calls`](#topic-brain-calls) | `pai_msgs/BrainCall` | event | as it happens | not seen on the lamp read | A call between the lamp and its brain, said once answered (#10724 steps 4, 6): `kind` (`skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines`), `caller` (… |
+| [`brain/config`](#topic-brain-config) | `pai_msgs/BrainConfig` | latest | as it happens | not seen on the lamp read | The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`… |
+| [`brain/cut`](#topic-brain-cut) | `pai_msgs/BrainCut` | event | as it happens | not seen on the lamp read | An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`… |
 | [`brain/events`](#topic-brain-events) | `pai_msgs/BrainEvent` | event | as it happens | not seen on the lamp read | A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… |
+| [`brain/reply`](#topic-brain-reply) | `pai_msgs/BrainReply` | event | as it happens | not seen on the lamp read | A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… |
+| [`brain/run`](#topic-brain-run) | `pai_msgs/BrainRun` | event | as it happens | not seen on the lamp read | A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… |
+| [`brain/turn`](#topic-brain-turn) | `pai_msgs/BrainTurn` | event | as it happens | not seen on the lamp read | A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where t… |
+| [`cloud/model_calls`](#topic-cloud-model_calls) | `pai_msgs/ModelCall` | event | as it happens | not seen on the lamp read | A request pai-cloud's forwarder answered (#10724 step 5): `route` (`chat`, `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), `status` (the HTTP status written, 0 for… |
 | [`consent/state`](#topic-consent-state) | `pai_msgs/ConsentState` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… |
 | [`peek/monitor`](#topic-peek-monitor) | `pai_msgs/PeekMonitor` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… |
 | [`seen/opt_in`](#topic-seen-opt_in) | `pai_msgs/SeenOptIn` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. |
+
+<a id="topic-brain-calls"></a>
+
+### `brain/calls`
+
+**Type** `pai_msgs/BrainCall` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+A call between the lamp and its brain, said once answered (#10724 steps 4, 6): `kind` (`skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines`), `caller` (a code by the caller's unit, `brain_caller()`: `openclaw`, `hermes`, `tasks`, `other`), `outcome` (a code's shape, 1..32 of `a-z0-9_`: `ok`, `refused`, `failed`, `timeout`, `exit`, `claimed`, `started`, `written`, or Harness's failure code), `bytes_in`, `bytes_out`, `ms`, `at_unix_ms`. Never a tool's name, arguments or result. Published by `pai-tasks serve` and `pai-skills` (bus.md). No skill may read it (`pai-skills` `NEVER_READ`). `brain_mirror_topics()` lists it
+
+- **Published by:** `pai-tasks serve` and `pai-skills`, always (#10724 steps 4 and 6): a receipt of each call between the lamp and its brain, said once answered; the call keeps its own transport, which checks its caller. `kind` `skill_call` (pai-skills: a skill tool called on its `call.sock` by a program that is not the voice: a brain's `pai-tasks skill call`), `skill_start` (pai-tasks: a skill's run started on `start.sock`), `harness_ps`, `harness_machines`, `harness_login` (pai-tasks ran that Harness call: status, readiness), `harness_engines` (pai-tasks wrote the computers' engines file). Who called (by its unit: `openclaw`, `hermes`, `tasks`, `other`), how it went (a code), bytes in and out, milliseconds. Never a tool's name, arguments or result. Off the call's path: a 64-receipt queue (`try_send`) and one worker a part. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Listened to by:** None yet: meant for pai-peek and a recorder
+
+Fields of `BrainCall` (`crates/msgs/src/brain_mirror.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `kind` | one of `skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines` | — | — |
+| `caller` | string | — | Who called, a code: `openclaw`, `hermes`, `tasks` (Codex or Claude Code, run by pai-tasks), `other`; `tasks` for pai-tasks' own Harness calls. |
+| `outcome` | string | — | How it went, a code: `ok`, `refused`, `failed`, `timeout`, `exit`, `claimed`, `started`, `written` … |
+| `bytes_in` | integer | — | Bytes asked (a call's line, a Harness call's arguments). |
+| `bytes_out` | integer | — | Bytes answered. |
+| `ms` | integer | ms | How long the call took, in milliseconds. |
+| `at_unix_ms` | integer | ms since 1970 | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "kind": "skill_call",
+  "caller": "example",
+  "outcome": "example",
+  "bytes_in": 1,
+  "bytes_out": 1,
+  "ms": 1,
+  "at_unix_ms": 1
+}
+```
+
+<a id="topic-brain-config"></a>
+
+### `brain/config`
+
+**Type** `pai_msgs/BrainConfig` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
+
+The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`: an absolute `path` of at most 160 bytes, `there`, `size` (a file's bytes, a folder's entries), `modified_unix_ms`), `store` (pai-tasks' `tasks.sqlite3`), `dropped` and `not_published` (brain copies lost). Never a file's content. Published by `pai-tasks serve` when it changed. No skill may read it (`pai-skills` `NEVER_READ`). `brain_mirror_topics()` lists it
+
+- **Published by:** `pai-tasks serve`, always (#10724 step 6): what each engine is given and keeps, by its files' paths: its settings file, the lamp's guidance (`AGENTS.md`, OpenClaw and Hermes), the skills folder, its own memory folder (OpenClaw, Hermes; none for Codex and Claude Code, a fresh process each task), each with whether it is there, its size (a folder's entries) and last change; pai-tasks' store (`tasks.sqlite3`) and the brain copies dropped or not published. Looked at at start and every 30 s by the brain mirrors' worker, off every turn's path, published when it changed (a write that failed, again at the next look). Paths and numbers only, never a file's content. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Listened to by:** None yet: meant for pai-peek and health
+
+Fields of `BrainConfig` (`crates/msgs/src/brain_mirror.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `engines` | list of object, see [`BrainSetup`](#type-brainsetup) | — | — |
+| `store` | object, see [`BrainFile`](#type-brainfile) | — | pai-tasks' store (`tasks.sqlite3`): the tasks' record. |
+| `dropped` | integer | — | Brain copies dropped (queue full) since pai-tasks started. |
+| `not_published` | integer | — | Brain copies not published (bad, or a failed write). |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "engines": [
+    {
+      "engine": "example",
+      "config": {
+        "path": "example",
+        "there": true,
+        "size": 1,
+        "modified_unix_ms": 1
+      },
+      "guidance": {
+        "path": "example",
+        "there": true,
+        "size": 1,
+        "modified_unix_ms": 1
+      },
+      "skills": {
+        "path": "example",
+        "there": true,
+        "size": 1,
+        "modified_unix_ms": 1
+      },
+      "memory": {
+        "path": "example",
+        "there": true,
+        "size": 1,
+        "modified_unix_ms": 1
+      }
+    }
+  ],
+  "store": {
+    "path": "example",
+    "there": true,
+    "size": 1,
+    "modified_unix_ms": 1
+  },
+  "dropped": 1,
+  "not_published": 1
+}
+```
+
+<a id="topic-brain-cut"></a>
+
+### `brain/cut`
+
+**Type** `pai_msgs/BrainCut` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `ms`, `at_unix_ms`. Published by `pai-tasks serve`. No skill may read it (`pai-skills` `NEVER_READ`). `brain_mirror_topics()` lists it
+
+- **Published by:** `pai-tasks serve`, always (#10724 step 5): each abort pai-tasks sent a direct engine's run (OpenClaw's `chat.abort`, Hermes' run stop, a Codex or Claude Code process group's signal), said once the engine took it or not: the engine, the turn's agent id, why (`stop`, `cancel`, `stuck`, `switch`), `ok`/`failed`, milliseconds. A copy: the abort keeps its way. On the brain mirrors' queue. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Listened to by:** None yet
+
+Fields of `BrainCut` (`crates/msgs/src/brain_mirror.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `engine` | string | — | As `BrainTurn::engine`. |
+| `agent` | string (may be absent) | — | The cut turn's agent id, as `BrainTurn::agent`. |
+| `reason` | string | — | Why, a code: `stop` (the person's), `cancel`, `stuck`, `switch` (the lamp's agent switched). |
+| `outcome` | string | — | `ok` when the engine took it, else `failed`. |
+| `ms` | integer | ms | How long the abort took, in milliseconds. |
+| `at_unix_ms` | integer | ms since 1970 | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "engine": "example",
+  "agent": "example",
+  "reason": "example",
+  "outcome": "example",
+  "ms": 1,
+  "at_unix_ms": 1
+}
+```
 
 <a id="topic-brain-events"></a>
 
@@ -5702,6 +5889,154 @@ Example values (made up from the type, not from a lamp):
     "state": "working",
     "answer_bytes": 1
   }
+}
+```
+
+<a id="topic-brain-reply"></a>
+
+### `brain/reply`
+
+**Type** `pai_msgs/BrainReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn, as its engine told it; `ok`, `exit` or Harness's call failure code for a Harness read), `bytes` of the answer (a Harness read: of its output), `ms` from the hand-over (a Harness read: the call), `tools_done`, `at_unix_ms`. Never the answer. No skill may read it (`pai-skills` `NEVER_READ`). `brain_mirror_topics()` lists it
+
+- **Published by:** `pai-tasks serve`, always (#10724 step 3, `crates/tasks/src/brain_bus.rs`): copies of the brain's hops, which keep their own transport. `brain/turn`: each turn a direct engine (OpenClaw, Hermes, Codex, Claude Code) took (a spoken task, a skill's `do.task`, a make), and each `harness new`, `harness reply` or `harness close` pai-tasks ran. `brain/reply`: each direct turn's end as its engine told it (an end pai-tasks makes itself, a cancel, an expiry or a switch, is not copied), and each `harness show`/`harness wait` read. `brain/run`: each step of a direct run (its phase, its tool by name, tools done; a new text alone is no step), and each `harness watch` event. Numbers, ids and codes only, never words or a tool's arguments (the Lead's ruling 2 on #10724). Off every turn's path: a hop only tries a 64-copy queue (`try_send`) after it happened, one worker thread publishes, and a full queue or a slow or missing bus drops the copy, never the turn (the dropped count is said in the journal at the next quiet second after it changes). No skill may read them (`pai-skills` `NEVER_READ`): a skill's own `do.task` makes all three
+- **Listened to by:** None yet: meant for pai-peek and a recorder
+
+Fields of `BrainReply` (`crates/msgs/src/brain_mirror.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `engine` | string | — | As `BrainTurn::engine`. |
+| `agent` | string (may be absent) | — | — |
+| `hop` | string, see [`BrainHop`](#type-brainhop) | — | — |
+| `outcome` | string | — | `answered`, `failed`, `aborted`, `stopped`, `lost`, for a direct turn; `ok`, `exit` or Harness's call failure code, for a Harness read. |
+| `bytes` | integer | — | Bytes of the answer (a Harness read: of its output). |
+| `ms` | integer | — | Milliseconds from the hand-over to the end (a Harness read: the call). |
+| `tools_done` | integer | — | Tools the run finished (0 where not known). |
+| `at_unix_ms` | integer | ms since 1970 | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "engine": "example",
+  "agent": "example",
+  "hop": "spoken",
+  "outcome": "example",
+  "bytes": 1,
+  "ms": 1,
+  "tools_done": 1,
+  "at_unix_ms": 1
+}
+```
+
+<a id="topic-brain-run"></a>
+
+### `brain/run`
+
+**Type** `pai_msgs/BrainRun` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness watch` event), `tool` (the tool's name only, at most 40 bytes of `A-Za-z0-9_.:-`, left out when anything else), `running`, `tools_done`, `at_unix_ms`. Never a tool's arguments or result. No skill may read it (`pai-skills` `NEVER_READ`). `brain_mirror_topics()` lists it
+
+- **Published by:** `pai-tasks serve`, always (#10724 step 3, `crates/tasks/src/brain_bus.rs`): copies of the brain's hops, which keep their own transport. `brain/turn`: each turn a direct engine (OpenClaw, Hermes, Codex, Claude Code) took (a spoken task, a skill's `do.task`, a make), and each `harness new`, `harness reply` or `harness close` pai-tasks ran. `brain/reply`: each direct turn's end as its engine told it (an end pai-tasks makes itself, a cancel, an expiry or a switch, is not copied), and each `harness show`/`harness wait` read. `brain/run`: each step of a direct run (its phase, its tool by name, tools done; a new text alone is no step), and each `harness watch` event. Numbers, ids and codes only, never words or a tool's arguments (the Lead's ruling 2 on #10724). Off every turn's path: a hop only tries a 64-copy queue (`try_send`) after it happened, one worker thread publishes, and a full queue or a slow or missing bus drops the copy, never the turn (the dropped count is said in the journal at the next quiet second after it changes). No skill may read them (`pai-skills` `NEVER_READ`): a skill's own `do.task` makes all three
+- **Listened to by:** None yet: meant for pai-peek and a recorder
+
+Fields of `BrainRun` (`crates/msgs/src/brain_mirror.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `engine` | string | — | As `BrainTurn::engine`. |
+| `agent` | string | — | — |
+| `hop` | string, see [`BrainHop`](#type-brainhop) | — | — |
+| `phase` | string | — | `queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`; or the `watch` event (`started`, `working`, `done` …). |
+| `tool` | string (may be absent) | — | The tool running now or last, by name only (empty for none). |
+| `running` | boolean | — | Whether that tool is running now. |
+| `tools_done` | integer | — | Tools the run has finished so far. |
+| `at_unix_ms` | integer | ms since 1970 | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "engine": "example",
+  "agent": "example",
+  "hop": "spoken",
+  "phase": "example",
+  "tool": "example",
+  "running": true,
+  "tools_done": 1,
+  "at_unix_ms": 1
+}
+```
+
+<a id="topic-brain-turn"></a>
+
+### `brain/turn`
+
+**Type** `pai_msgs/BrainTurn` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+A turn handed to the brain (#10724 step 3): `engine` (`openclaw`, `hermes`, `codex`, `claude`, or `harness` for a Harness call), `agent` (the turn's agent id, 1..64 of `A-Za-z0-9-_`, absent where the hop names none), `hop` (`spoken`, `skill_task`, `make`, `harness_new`, `harness_reply`, `harness_close`), `outcome` (a code: `accepted`, `ok`, `exit` or Harness's call failure code), `bytes` of the words handed over (a Harness call: of its arguments), `ms` the hand-over took, `at_unix_ms`. Never the words. Published by `pai-tasks serve` from a bounded queue off the turn's path (bus.md). No skill may read it (`pai-skills` `NEVER_READ`). `brain_mirror_topics()` lists it
+
+- **Published by:** `pai-tasks serve`, always (#10724 step 3, `crates/tasks/src/brain_bus.rs`): copies of the brain's hops, which keep their own transport. `brain/turn`: each turn a direct engine (OpenClaw, Hermes, Codex, Claude Code) took (a spoken task, a skill's `do.task`, a make), and each `harness new`, `harness reply` or `harness close` pai-tasks ran. `brain/reply`: each direct turn's end as its engine told it (an end pai-tasks makes itself, a cancel, an expiry or a switch, is not copied), and each `harness show`/`harness wait` read. `brain/run`: each step of a direct run (its phase, its tool by name, tools done; a new text alone is no step), and each `harness watch` event. Numbers, ids and codes only, never words or a tool's arguments (the Lead's ruling 2 on #10724). Off every turn's path: a hop only tries a 64-copy queue (`try_send`) after it happened, one worker thread publishes, and a full queue or a slow or missing bus drops the copy, never the turn (the dropped count is said in the journal at the next quiet second after it changes). No skill may read them (`pai-skills` `NEVER_READ`): a skill's own `do.task` makes all three
+- **Listened to by:** None yet: meant for pai-peek and a recorder
+
+Fields of `BrainTurn` (`crates/msgs/src/brain_mirror.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `engine` | string | — | The engine's bus name (`openclaw`, `hermes`, `codex`, `claude`), or `harness` for a Harness call. |
+| `agent` | string (may be absent) | — | The turn's agent id, as the store follows it; absent where the hop names none (`harness new` before Harness answers). |
+| `hop` | string, see [`BrainHop`](#type-brainhop) | — | — |
+| `outcome` | string | — | How it went: `accepted` (a direct turn the engine took), `ok`, `exit` (Harness answered with a failure code) or Harness's call failure code. |
+| `bytes` | integer | — | Bytes of the words handed over (a Harness call: of its arguments). |
+| `ms` | integer | ms | How long the hand-over took, in milliseconds. |
+| `at_unix_ms` | integer | ms since 1970 | When it was handed over, in milliseconds since 1970 UTC. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "engine": "example",
+  "agent": "example",
+  "hop": "spoken",
+  "outcome": "example",
+  "bytes": 1,
+  "ms": 1,
+  "at_unix_ms": 1
+}
+```
+
+<a id="topic-cloud-model_calls"></a>
+
+### `cloud/model_calls`
+
+**Type** `pai_msgs/ModelCall` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+A request pai-cloud's forwarder answered (#10724 step 5): `route` (`chat`, `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), `status` (the HTTP status written, 0 for none), `bytes_in` (the body's), `ms`, `at_unix_ms`. Never a body, query, token or key. No skill may read it (`pai-skills` `NEVER_READ`). `brain_mirror_topics()` lists it
+
+- **Published by:** `pai-cloud`, always (#10724 step 5, `crates/cloud/src/hermes_llm.rs`): each request its loopback forwarder (`:7741`) answered, said after the answer's end: the route (`chat` for OpenClaw and Hermes, `responses` for Codex, `messages`/`count_tokens` for Claude Code, `gemini` for Gemini CLI, `models`, `search`, `other`), the HTTP status written (0 for none), the body's bytes, milliseconds. Never a body, a query, a token or a key. Off the request's path: a 64-receipt queue and one worker. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Listened to by:** None yet: meant for a recorder and cost reports
+
+Fields of `ModelCall` (`crates/msgs/src/brain_mirror.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `route` | string | — | Which of the forwarder's paths, a code: `chat` (OpenClaw, Hermes), `responses` (Codex), `messages` and `count_tokens` (Claude Code), `gemini` (Gemini CLI), `models`, `search` (OpenClaw, Hermes), `o`… |
+| `status` | integer | — | The HTTP status answered; 0 when none was written. |
+| `bytes_in` | integer | — | Bytes of the request's body. |
+| `ms` | integer | ms | From the request read to the answer's end, in milliseconds. |
+| `at_unix_ms` | integer | ms since 1970 | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "route": "example",
+  "status": 1,
+  "bytes_in": 1,
+  "ms": 1,
+  "at_unix_ms": 1
 }
 ```
 
@@ -5932,6 +6267,51 @@ Offsets in radians, not servo counts or absolute readback positions.
 | `elbow` | number | — | — |
 | `head_roll` | number | — | — |
 | `head_pitch` | number | — | — |
+
+<a id="type-brainfile"></a>
+
+### `BrainFile`
+
+A file or folder a brain is given or keeps, by its path: a topic names the file, never its content (the owner's rule, #10724).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `path` | string | — | An absolute path. |
+| `there` | boolean | — | Whether it is there now. |
+| `size` | integer | bytes | A file's bytes; a folder's entries. |
+| `modified_unix_ms` | integer | ms since 1970 | Its last change, in milliseconds since 1970 UTC (0 when not there). |
+
+<a id="type-brainhop"></a>
+
+### `BrainHop`
+
+Which hop a mirror is of: a turn of the lamp's own engine handed over directly (`pai-tasks`' `direct`: a spoken task, a skill's `do.task` run or a make), or one of pai-tasks' Harness calls (the Lea…
+
+| Value | Meaning |
+|---|---|
+| `spoken` | — |
+| `skill_task` | — |
+| `make` | — |
+| `harness_new` | — |
+| `harness_reply` | — |
+| `harness_show` | — |
+| `harness_wait` | — |
+| `harness_watch` | — |
+| `harness_close` | `harness close`: the lamp ends the agent's session (told, or cancelled). |
+
+<a id="type-brainsetup"></a>
+
+### `BrainSetup`
+
+What one engine is given and keeps on the lamp.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `engine` | string | — | As `BrainTurn::engine`. |
+| `config` | object, see [`BrainFile`](#type-brainfile) | — | Its settings file (`openclaw.json`, Hermes' `config.yaml`, Codex's `config.toml`, Claude Code's wrapper with its environment lines). |
+| `guidance` | object, see [`BrainFile`](#type-brainfile) (may be absent) | — | The lamp's guidance it reads (`AGENTS.md` in the lamp's work folder); absent where none is written for it. |
+| `skills` | object, see [`BrainFile`](#type-brainfile) | — | The lamp's skills folder it is shown. |
+| `memory` | object, see [`BrainFile`](#type-brainfile) (may be absent) | — | Its own memory's folder; absent where it keeps none (a fresh process each task). |
 
 <a id="type-buttoncontrolstate"></a>
 
@@ -6241,6 +6621,19 @@ Where a task's hand-over stands (pai-tasks' dispatch states).
 | `uncertain` | — |
 | `cancelled` | — |
 | `invalidated` | — |
+
+<a id="type-hardware"></a>
+
+### `Hardware`
+
+Which hardware the lamp is, to be told (`system.info`, health reports) and nothing else: no update, hold or voice decision may read it.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `hat` | one of `v1`, `v2`, `unknown` | — | — |
+| `body` | one of `v1`, `v2`, `unknown` | — | — |
+| `hat_from` | one of `board`, `factory`, `none` | — | — |
+| `sound_cards` | list of one of `c-media`, `respeaker-lite`, `basic-dac`, `usb-mic`, `unknown` (may be absent) | — | — |
 
 <a id="type-harnessinstall"></a>
 
@@ -6671,6 +7064,17 @@ A round under way (#5473): when it began (its `checking`), when the step `now` n
 | `target` | object, see [`UpdateBuild`](#type-updatebuild) (may be absent) | — | — |
 | `waiting` | string (may be absent) | — | What the round waits for before it switches (#7517), with `now` `switching`: `UpdateRound::WAITING_QUIET` while it waits for a quiet moment with the new build installed beside, and `UpdateRound::WA`… |
 | `asked` | string (may be absent) | — | `UpdateRound::ASKED_NOW` for a round the owner's Update now asked for, or took over while it waited (#7517), and `UpdateRound::ASKED_AUTO` for one the owner's Auto update switches (#8769); absent o… |
+
+<a id="type-updaterbuild"></a>
+
+### `UpdaterBuild`
+
+Which lamp-update is running: its `level`, the one a release's `min_updater` is checked against, and `sha12`, the first 12 hex of its own file's SHA-256 (the name its folder under `update/` has), w…
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `level` | integer | — | — |
+| `sha12` | string (may be absent) | — | — |
 
 <a id="type-voiceplayout"></a>
 
