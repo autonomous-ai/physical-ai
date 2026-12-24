@@ -5115,10 +5115,7 @@ async fn an_offer_revoked_while_it_runs_does_not_come_back() {
         ("Make a game instead", offering("fail at a game").into()),
     ];
     for (revoking, revoker) in revokers {
-        let handed = Handed::slow(
-            Err("conflict".to_owned()),
-            Duration::from_millis(400),
-        );
+        let handed = Handed::slow(Err("conflict".to_owned()), Duration::from_millis(400));
         let script = turns(vec![
             offering("Build me a weather app").into(),
             vec![Turn::says(&[]).calling(CONFIRM_TASK, json!({}))],
@@ -5337,10 +5334,7 @@ async fn a_refusal_that_is_no_short_code_is_refused() {
             json!({"ok": false, "why": "refused"}).to_string()
         );
     }
-    assert_eq!(
-        tasks::short_code("conflict"),
-        "conflict"
-    );
+    assert_eq!(tasks::short_code("conflict"), "conflict");
 }
 
 /// An offer waits for a yes only after a whole answer that said something: one whose rounds
