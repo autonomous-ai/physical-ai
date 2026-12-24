@@ -658,6 +658,11 @@ pub fn who_said(speakers: &[String], faces: Option<&Faces>) -> Option<PersonSlot
 /// How many lines' placements [`placed`] keeps: more than wait for their words.
 const PLACED_MOST: usize = 16;
 
+/// How many requests' final lines [`final_of`] keeps: as many. The tests share
+/// one table and run side by side, so there it is larger: with 16, others'
+/// lines push out the one a test still waits for.
+const FINALS_MOST: usize = if cfg!(test) { 4096 } else { PLACED_MOST };
+
 /// The newest lines said, who each was placed on and when it began, for the voice's own
 /// ask of the mind ([`placed`]). Memory only, ids and slots.
 static PLACED: std::sync::Mutex<VecDeque<(String, Option<PersonSlot>, u64)>> =
@@ -983,7 +988,7 @@ pub(crate) fn line_is(request: u64, line: Option<&str>) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     kept.push_back((request, line.map(str::to_owned)));
-    while kept.len() > PLACED_MOST {
+    while kept.len() > FINALS_MOST {
         kept.pop_front();
     }
     drop(kept);
