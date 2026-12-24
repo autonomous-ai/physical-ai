@@ -19,7 +19,7 @@ pub fn description() -> &'static str {
     "The health and crash reports you send to Autonomous, only when the person asks about them. \
      \"tell\" says whether you send them, and who stopped them and when. \"stop\" stops them and \
      deletes what was waiting to be sent, when the person asks for that. You can't turn them on: \
-     that is done in the app. Never bring them up yourself."
+     that is done in the app."
 }
 
 pub fn parameters() -> Value {
@@ -67,7 +67,7 @@ fn state_told(state: &ReportsState, now_s: u64) -> Value {
         told["stopped"] = json!(match by {
             ReportsBy::Voice => "someone asked you to",
             ReportsBy::App => "in the app",
-            ReportsBy::Setup => "never turned on at setup",
+            ReportsBy::Setup => "left off at setup",
         });
     }
     // None from a clock that was not set yet.
