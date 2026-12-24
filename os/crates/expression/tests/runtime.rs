@@ -1554,7 +1554,8 @@ mod feeling_light {
             let mut timing = voice(self.now_us);
             timing.stamp = stamp;
             timing.state = self.state;
-            timing.accepting_input = false;
+            // It takes what someone says while they say it.
+            timing.accepting_input = self.line_since.is_some();
             if self.voice_says {
                 self.voice.publish_json(self.now_us, &timing).unwrap();
             }
