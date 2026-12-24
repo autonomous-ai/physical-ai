@@ -784,7 +784,7 @@ impl Mind {
         };
         // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
         let silent = answer.acts.is_empty()
-            && !wordless
+            && !(wordless && line.cut.is_some())
             && matches!(
                 quiet,
                 Some(quiet::MODEL_FAILED | quiet::MODEL_EMPTY | quiet::NO_WORDS)
