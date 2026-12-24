@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """What `build-table.py` and `live-check.py`'s `bar-restarts` say of made-up runs. `python3 -B -I tables-test.py`"""
 
+import base64
 import json
 import os
 import subprocess
@@ -75,6 +76,51 @@ class Restarts(unittest.TestCase):
         line = self.bar(*self.faces("a", 1, 60), (0.5, "home/state", "home", "x", False), (3600.0, "home/state", "home", "y", True))
         self.assertTrue(line.startswith("PASS"), line)
         self.assertIn("opening message, not judged (home 1)", line)
+
+
+
+class Seams(unittest.TestCase):
+    """`live-check.py`'s seams, on four asks of a lamp: a nod done, a glance passed over, and two answers to a person."""
+
+    def seams(self, *more, leave=()):
+        rows = [(1.0, "world/state", {"people": []}), (90.0, "world/state", {"people": []})]
+        for at, ident, kind, turn, why, outcome in ((10, "s1-0", "body", "given", None, "did"), (20, "s2-0", "body", "passed", "busy", None),
+                                                    (30, "s3-0", "talk", "passed", "busy", None), (40, "s4-0", "talk", "given", None, "did")):
+            action = dict({"kind": kind, "what": "x"}, **({"answers": f"line-{at}"} if kind == "talk" else {}))
+            rows.append((at, "act/request", {"id": ident, "cause": ident[:2], "from": "thought", "action": action}))
+            rows.append((at + 0.1, "act/turns", {"id": ident, "cause": ident[:2], "from": "thought", "kind": kind, "turn": turn, "why": why}))
+            if outcome and ident not in leave:
+                rows.append((at + 2, "robot/outcome", {"ask": ident, "cause": ident[:2], "who": "body", "what": "move.nod", "outcome": outcome}))
+        lines = []
+        for n, (second, topic, payload) in enumerate(sorted(rows + list(more), key=lambda r: r[0]), 1):
+            lines.append(json.dumps({"n": n, "recv_us": int(second * 1e6), "payload_b64": base64.b64encode(json.dumps(payload).encode()).decode(),
+                                     "header": {"topic": topic, "at_us": int(second * 1e6), "source": "x", "boot": "a"}}))
+        code, out = said("live-check.py", lines)
+        self.assertEqual(code, 0)
+        return {line.split()[1].rstrip(":"): line for line in out.splitlines() if " seam-" in line}
+
+    def test_an_answer_passed_over_is_counted(self):
+        self.assertIn("1 of 2 answers to a person's line never got a turn (busy 1)", self.seams()["seam-1-answers"])
+
+    def test_an_answer_that_waited_and_went_is_not(self):
+        went = (31.0, "act/turns", {"id": "s3-0", "from": "thought", "kind": "talk", "turn": "given", "why": None})
+        self.assertIn("0 of 2 answers", self.seams(went)["seam-1-answers"])
+
+    def test_an_act_with_no_turn_is_named(self):
+        out = self.seams((50.0, "robot/outcome", {"ask": "m-1", "cause": "l-1", "who": "voice", "what": "say", "outcome": "did"}))
+        self.assertIn("1 of 3 acts done with no turn from `pai-act`: voice say 1", out["seam-1-turns"])
+
+    def test_asks_nobody_ended_are_counted(self):
+        self.assertIn("3 of 4 asks", self.seams(leave=("s4-0",))["seam-3-ends"])
+        again = (45.0, "robot/outcome", {"ask": "s4-0", "cause": "s4", "who": "voice", "what": "talk", "outcome": "did"})
+        self.assertIn("1 ended more than once", self.seams(again)["seam-3-ends"])
+
+    def test_settled_verdicts_are_one_for_each_line(self):
+        line = lambda at, i: (at, "hearing/line", {"line": i, "final": True})
+        verdict = lambda at, i, settled=True: (at, "call/verdict", {"line": i, "called": {"open": False, "why": None}, "settled": settled})
+        self.assertIn("a build before 0.114", self.seams(line(50.0, "a"), verdict(50.1, "a", False))["seam-2-verdicts"])
+        out = self.seams(line(50.0, "a"), verdict(50.1, "a"), line(55.0, "b"), line(60.0, "c"), verdict(60.1, "c"), verdict(60.2, "c"))
+        self.assertIn("of 3 lines, 1 with no settled verdict, 1 with more than one", out["seam-2-verdicts"])
 
 
 if __name__ == "__main__":

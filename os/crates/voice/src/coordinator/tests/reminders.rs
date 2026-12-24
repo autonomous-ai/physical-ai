@@ -2089,13 +2089,17 @@ impl Test {
         self.snapshot = commit_offline_ring(
             &mut self.owner,
             &mut self.reply,
-            clip,
+            (clip, "You have a reminder.".into()),
             PlayoutStart::default(),
             &mut self.trace,
             |state| speaker.publish_speaker_snapshot(state),
         )
         .unwrap();
         let current = self.reply.as_mut().unwrap();
+        assert_eq!(
+            current.notice.own_line(),
+            Some((pai_msgs::OwnLine::Reminder, "You have a reminder."))
+        );
         let (receipt, probe) =
             receipt_for_test(current.owner, self.snapshot.microphone_generation(), 1);
         current.reminder = Some(receipt);

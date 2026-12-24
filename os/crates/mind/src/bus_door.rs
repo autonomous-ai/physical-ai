@@ -37,15 +37,38 @@ pub const CALLERS: &[Writer] = &[VOICE, Writer::same_user()];
 /// Memory's word that what it knows of the line's speaker is kept, recalled
 /// when the line opened (`docs/memory.md`, "Recall ahead of the turn").
 pub const AHEAD_TOPIC: &str = "memory/ahead";
-/// Each skill's brief as `pai-skills` answered it, with when.
-type Briefs = std::collections::HashMap<String, (Option<String>, std::time::Instant)>;
+/// The count `pai-skills` last said (`skills/changed`, contract 0.115), with its run.
+type SkillsMark = Option<(String, u64)>;
+/// Each skill's brief as `pai-skills` answered it, kept until the skills change. With no count
+/// heard nothing would say so, and none is kept.
+#[derive(Default)]
+struct Briefs {
+    at: SkillsMark,
+    kept: std::collections::HashMap<String, Option<String>>,
+}
+
+impl Briefs {
+    /// `skill`'s brief as kept, with the skills now at `mark`.
+    fn kept(&mut self, mark: &SkillsMark, skill: &str) -> Option<Option<String>> {
+        if mark.is_none() || self.at != *mark {
+            self.kept.clear();
+            self.at.clone_from(mark);
+        }
+        self.kept.get(skill).cloned()
+    }
+
+    /// `skill`'s `brief`, asked when the skills were at `mark`.
+    fn keep(&mut self, mark: &SkillsMark, skill: &str, brief: &Option<String>) {
+        if mark.is_some() && self.at == *mark {
+            self.kept.insert(skill.to_owned(), brief.clone());
+        }
+    }
+}
 
 /// `pai-skills`, the one server whose briefs are taken.
 pub const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// How long `pai-skills` has to give a brief: off the answer's path only by being kept.
 pub const BRIEF_LIMIT: Duration = Duration::from_millis(300);
-/// A skill's brief is kept this long: a skill's manifest changes rarely, and no topic says so.
-pub const BRIEF_KEPT: Duration = Duration::from_secs(600);
 /// The most bytes of a brief (contract 0.7).
 pub const BRIEF_MOST: usize = 300;
 
@@ -80,8 +103,10 @@ pub struct BusSenses {
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
     calls: AtomicU64,
-    /// `skills/brief`'s client, and each skill's brief as it answered, with when.
+    /// `skills/brief`'s client, and each skill's brief as it answered, kept until
+    /// `skills/changed` says another count.
     briefs: Mutex<(Option<Client>, Briefs)>,
+    skills_mark: Arc<Mutex<SkillsMark>>,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
     verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
     /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
@@ -112,6 +137,50 @@ fn subscribe_calls(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(CallVerdict::TOPIC, "mind_pause", CallVerdict::TYPE)
 }
 
+/// `skills/changed`, from its one writer, checked by the kernel on a lamp.
+#[cfg(target_os = "linux")]
+fn subscribe_skills(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::SkillsChanged;
+    let (topic, kind) = (SkillsChanged::TOPIC, SkillsChanged::TYPE);
+    bus.subscribe_from(topic, "mind", kind, SkillsChanged::WRITERS)
+}
+
+/// Off Linux no kernel names a writer: typed only.
+#[cfg(not(target_os = "linux"))]
+fn subscribe_skills(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::SkillsChanged;
+    bus.subscribe_typed(SkillsChanged::TOPIC, "mind", SkillsChanged::TYPE)
+}
+
+/// The skills' newest count, kept by a thread of its own for as long as anyone holds it.
+fn keep_skills_mark(bus: &Bus) -> Arc<Mutex<SkillsMark>> {
+    let mark = Arc::new(Mutex::new(None));
+    let held = Arc::downgrade(&mark);
+    let reading = subscribe_skills(bus).and_then(|mut said| {
+        std::thread::Builder::new()
+            .name("mind-skills".into())
+            .spawn(move || {
+                while let Some(mark) = held.upgrade() {
+                    match said.recv(pai_msgs::SkillsChanged::EVERY) {
+                        Ok(Some(message)) => {
+                            if let Ok(now) = message.parse::<pai_msgs::SkillsChanged>()
+                                && let Ok(mut mark) = mark.lock()
+                            {
+                                *mark = Some((now.run, now.n));
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(_) => std::thread::sleep(pai_msgs::SkillsChanged::EVERY),
+                    }
+                }
+            })
+    });
+    if let Err(error) = reading {
+        eprintln!("pai-mind: skills/changed is not read, and each brief is asked anew: {error}");
+    }
+    mark
+}
+
 /// Reads `verdicts` into `calls` for as long as anyone else holds it.
 fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     const READ_EVERY: Duration = Duration::from_millis(500);
@@ -124,7 +193,7 @@ fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>)
                         if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>()
                             && verdict.check().is_ok()
                         {
-                            calls.keep(verdict);
+                            calls.keep(&verdict);
                         }
                     }
                     Ok(None) => {}
@@ -290,11 +359,11 @@ fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
 }
 
-/// The stream's newest awareness, with its step's `at_us` (the host's monotonic clock).
-type Aware = (u64, String);
+/// The newest of the stream's steps that said what it is aware of.
+type Aware = pai_msgs::ThoughtStep;
 
-/// Whether a step that began at `at_us` is still current at `now_us`, both on the host's monotonic
-/// clock: younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
+/// Whether a step that began at `at_us` is still current at `now_us`, both on the mind's own
+/// clock ([`crate::clock`]): younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
 pub fn fresh(at_us: u64, now_us: u64) -> bool {
     u128::from(now_us.saturating_sub(at_us)) < AWARE_FRESH.as_micros()
 }
@@ -368,15 +437,16 @@ impl BusSenses {
         Self {
             said,
             bus,
-            asks,
             recall: Mutex::new(None),
             page: Mutex::new(None),
             search: Mutex::new(None),
             calls: AtomicU64::new(0),
-            briefs: Mutex::new((None, std::collections::HashMap::new())),
+            briefs: Mutex::new((None, Briefs::default())),
+            skills_mark: keep_skills_mark(&asks),
             verdicts: Mutex::new((verdicts, VecDeque::new())),
             steps: Mutex::new((steps, None)),
             judged,
+            asks,
         }
     }
 
@@ -666,18 +736,21 @@ impl Senses for BusSenses {
                     .parse::<pai_msgs::ThoughtStep>()
                     .ok()
                     .filter(|step| step.check().is_ok())
-                    && let Some(aware) = crate::awareness(&step)
+                    && crate::awareness(&step, step.at_us).is_some()
                 {
-                    *newest = Some((step.at_us, aware));
+                    *newest = Some(step);
                 }
             }
         }
         // Aged by the step's own time, not by when it was read: steps are read only as a line is
-        // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365).
+        // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365). On this
+        // process's clock, as the stream stamps it: the host's on a lamp, the scene's on the
+        // virtual lamp, where the host's told every step as 25 s old (24 Dec).
+        let now = crate::clock::now_us();
         newest
             .as_ref()
-            .filter(|(at_us, _)| fresh(*at_us, pai_bus::monotonic_us()))
-            .map(|(_, aware)| aware.clone())
+            .filter(|step| fresh(step.at_us, now))
+            .and_then(|step| crate::awareness(step, now))
     }
 
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
@@ -728,11 +801,10 @@ impl Senses for BusSenses {
         let Ok(mut held) = self.briefs.lock() else {
             return None;
         };
-        let (client, kept) = &mut *held;
-        if let Some((brief, at)) = kept.get(skill)
-            && at.elapsed() < BRIEF_KEPT
-        {
-            return brief.clone();
+        let (client, briefs) = &mut *held;
+        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
+        if let Some(brief) = briefs.kept(&mark, skill) {
+            return brief;
         }
         if client.is_none() {
             *client = self.brief_client().ok();
@@ -745,7 +817,7 @@ impl Senses for BusSenses {
         match asked {
             Ok(reply) => {
                 let brief = brief_of(&reply);
-                kept.insert(skill.to_owned(), (brief.clone(), std::time::Instant::now()));
+                briefs.keep(&mark, skill, &brief);
                 brief
             }
             // Not served, or late: none this time, and asked again next moment.
@@ -823,6 +895,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         id: decision.id.clone(),
         cause,
         cause_id: decision.cause_id.clone(),
+        also: decision.also.clone(),
         acts,
         said: decision.said,
         quiet: decision.quiet.clone(),
@@ -989,10 +1062,7 @@ impl Open {
 /// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.
 fn end_of(ended: &str) -> AnswerEnd {
     match ended {
-        crate::ended::WHOLE
-        | crate::quiet::NO_WORDS
-        | crate::quiet::PAUSED
-        | crate::quiet::STOPPED => AnswerEnd::Whole,
+        crate::ended::WHOLE | crate::quiet::NO_WORDS => AnswerEnd::Whole,
         crate::quiet::CUT | crate::quiet::SUPERSEDED => AnswerEnd::Cut,
         _ => AnswerEnd::Failed,
     }
@@ -1214,4 +1284,35 @@ fn take_words(server: &mut Server, request: Request, answers: &mut Vec<Open>) {
         from,
         until: Instant::now() + Duration::from_millis(MindWordsRequest::HOLD_MS.into()),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Contract 0.115: a brief is kept while the skills stay at the count it was asked at, and
+    /// never while no count is heard.
+    #[test]
+    fn a_brief_is_kept_until_the_skills_change() {
+        let at = |n| Some(("a".to_owned(), n));
+        let warm = Some("a warm hello".to_owned());
+        let mut briefs = Briefs::default();
+        assert_eq!(briefs.kept(&None, "hello"), None);
+        briefs.keep(&None, "hello", &warm);
+        assert_eq!(
+            briefs.kept(&None, "hello"),
+            None,
+            "nothing would say it changed"
+        );
+        assert_eq!(briefs.kept(&at(1), "hello"), None);
+        briefs.keep(&at(1), "hello", &warm);
+        briefs.keep(&at(1), "dance", &None);
+        assert_eq!(briefs.kept(&at(1), "hello"), Some(warm.clone()));
+        assert_eq!(briefs.kept(&at(1), "dance"), Some(None), "it has none");
+        assert_eq!(briefs.kept(&at(2), "hello"), None);
+        assert_eq!(briefs.kept(&at(2), "dance"), None);
+        // pai-skills started again: its count began again.
+        briefs.keep(&at(2), "hello", &warm);
+        assert_eq!(briefs.kept(&Some(("b".to_owned(), 2)), "hello"), None);
+    }
 }

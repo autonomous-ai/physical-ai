@@ -56,6 +56,7 @@ mod remove_words;
 mod round_one_forced;
 mod schedule_change;
 mod sent_write;
+mod settled_verdicts;
 mod setup_input;
 mod short_done;
 mod short_sound_name;
@@ -664,6 +665,8 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
                 finished: true,
             } if text.is_empty() => continue,
             ProviderOutput::Stages { .. } => continue,
+            // Which of the voice's own lines it is, for `voice/line` alone.
+            ProviderOutput::OwnLine { .. } => continue,
             ProviderOutput::Transcript {
                 request: Some(_),
                 text,
@@ -23448,7 +23451,8 @@ fn tool_text_tags_and_stage_directions_are_never_said() {
 /// lines mostly of the lamp's own words were answered. With the switch, its
 /// answer heard back over its voice is held, and its own words leading a
 /// person's line over it are not sent to the model; without, both are asked
-/// as heard, as before.
+/// as heard, as before. The hearing is told the same words, the person's
+/// alone (`Engine::telling_every_line`, contract 0.114).
 #[tokio::test(start_paused = true)]
 async fn the_lamps_own_words_heard_back_are_held_or_taken_out_only_with_the_switch() {
     for on in [false, true] {
@@ -23472,7 +23476,14 @@ async fn the_lamps_own_words_heard_back_are_held_or_taken_out_only_with_the_swit
             ..Script::default()
         });
         let (engine, _, _) = scripted(script.clone());
-        let mut engine = engine.holding_own_echo(on);
+        let told: Arc<Mutex<Vec<(u64, String)>>> = Arc::default();
+        let every = told.clone();
+        let mut engine =
+            engine
+                .holding_own_echo(on)
+                .telling_every_line(Arc::new(move |request, words| {
+                    every.lock().unwrap().push((request, words.to_owned()));
+                }));
         spoken_turn(&mut engine);
         turn(&mut engine).await;
         // Its own answer, heard back over its voice.
@@ -23507,6 +23518,20 @@ async fn the_lamps_own_words_heard_back_are_held_or_taken_out_only_with_the_swit
             } else {
                 "in the morning set an alarm for seven please"
             })),
+            "on {on}"
+        );
+        let (echo, mixed) = if on {
+            ("", "set an alarm for seven please")
+        } else {
+            (
+                "It's four in the morning.",
+                "in the morning set an alarm for seven please",
+            )
+        };
+        assert_eq!(
+            *told.lock().unwrap(),
+            [(1, "What time is it?"), (2, echo), (3, mixed)]
+                .map(|(request, words)| (request, words.to_owned())),
             "on {on}"
         );
     }
@@ -28513,12 +28538,19 @@ pub(crate) fn whole_turn_engine(
     if cut {
         lines.push(("Please stop talking.", "Okay."));
     }
+    let of_the_mind = marked.is_some();
     let mut marks = marked.unwrap_or_default();
-    for (words, reply) in &lines {
+    for (at, (words, reply)) in lines.iter().enumerate() {
         // The marks stand before the words they are in, as the mind gives them.
-        let mut events: Vec<_> = std::mem::take(&mut marks)
+        // First of all the mind's answer names its line.
+        let line = of_the_mind.then(|| Ok(ChatEvent::Line(format!("line-{}", at + 1))));
+        let mut events: Vec<_> = line
             .into_iter()
-            .map(|mark| Ok(ChatEvent::Mark("line-1".into(), mark)))
+            .chain(
+                std::mem::take(&mut marks)
+                    .into_iter()
+                    .map(|mark| Ok(ChatEvent::Mark("line-1".into(), mark))),
+            )
             .collect();
         events.extend([text(reply), Ok(ChatEvent::Done)]);
         script

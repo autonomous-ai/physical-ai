@@ -2827,6 +2827,7 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
                     at_us,
                     kind: Some(pai_msgs::CallKind::Pause),
                     unsure: false,
+                    settled: false,
                 };
                 call.publish_json(at_us, &verdict).unwrap();
             })

@@ -214,6 +214,66 @@ impl BodyLease {
     }
 }
 
+/// What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body`
+/// alone: on change, and once a second. While `reflex` plays the head isn't
+/// free, so `pai-act` keeps what a person asked in its queue until it is null again. Both null: nothing asked by `body/move` plays, and no
+/// reflex does. The body's own small shifts at rest, which any ask ends, aren't told here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BodyNow {
+    /// The ask on `body/move` whose move plays, by its id.
+    pub ask: Option<String>,
+    /// The body's own reflex that plays, by short code: [`BodyNow::CALLED`].
+    pub reflex: Option<String>,
+    /// A move plays that didn't come by `body/move`: the voice's nod, an app's or a computer's, by the
+    /// mood socket or `body/request`. No turn was given for it and no ask can name it, so the head
+    /// isn't free until it ends.
+    #[serde(default)]
+    pub other: bool,
+    /// Since when, on the lamp's one clock.
+    pub since_us: u64,
+}
+
+impl BodyNow {
+    pub const TYPE: &str = "pai_msgs/BodyNow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "body/now";
+    /// The look to someone who calls the lamp by its name.
+    pub const CALLED: &str = "called";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Good for three periods, as [`BodyLease::LASTS`]: a body gone plays nothing.
+    pub const LASTS: Duration = Duration::from_secs(3);
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = BodyLease::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(ask) = &self.ask {
+            check_id("ask", ask)?;
+        }
+        if let Some(reflex) = &self.reflex {
+            check_code("reflex", reflex)?;
+        }
+        if [self.ask.is_some(), self.reflex.is_some(), self.other]
+            .iter()
+            .filter(|&&is| is)
+            .count()
+            > 1
+        {
+            return invalid("one thing plays at a time".into());
+        }
+        if self.since_us == 0 {
+            return invalid("since_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// The stand a person asked of the body (`body/stand_asked`, kept by the
 /// bus) as `body/posture` tells it: the share, 1 to 100 of the stand as
 /// made, and when the ask was said, in Unix milliseconds. An ask outlives a
@@ -352,6 +412,11 @@ pub struct RobotOutcome {
     /// skill's as `skill:<name>`). Never for `did`.
     #[serde(default)]
     pub by: Option<String>,
+    /// Which ask of that one's (stage 1, seam 1): the ask that took this one's place, or that held it
+    /// so that this one was dropped. Absent when no ask did, as for a person's hand or a stop, or when
+    /// the actor doesn't know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_ask: Option<String>,
     /// When it ended.
     pub at_us: u64,
     /// From the ask to the end, in milliseconds.
@@ -412,6 +477,12 @@ impl RobotOutcome {
         }
         if let Some(by) = &self.by {
             check_code("by", by)?;
+        }
+        if let Some(by_ask) = &self.by_ask {
+            check_id("by_ask", by_ask)?;
+            if self.by.is_none() || *by_ask == self.ask {
+                return invalid("by_ask is another ask, of the one `by` names".into());
+            }
         }
         if self.outcome == Went::Did && self.by.is_some() {
             return invalid("an act that was done was cut or outranked by nobody".into());
@@ -632,6 +703,28 @@ pub struct HearingLine {
     /// the final line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
+    /// Who opened the line: a fact, not a judgment (contract 0.114). Absent
+    /// from a writer before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened: Option<OpenedBy>,
+    /// Its words say a person might harm themselves (contract 0.121): no
+    /// reader keeps them, or a note of them, past the moment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub care: bool,
+}
+
+/// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenedBy {
+    /// Someone began to speak.
+    Person,
+    /// A hand on the lamp.
+    Touch,
+    /// A paired computer.
+    Computer,
+    /// A person typed it on the lamp itself.
+    Typed,
 }
 
 impl HearingLine {
@@ -690,8 +783,8 @@ pub enum CallKind {
 /// head, or the conversation's window; or, with none of these, by the
 /// stream, which has read the words: that waits for its step. Written by `pai-call`, once for each
 /// line; read by `pai-voice`, which sends a line to be transcribed only
-/// once it is called, and by `pai-attention`. A paired computer's turn is
-/// no heard line, so `why` is never `computer` here.
+/// once it is called, and by `pai-attention`. A paired computer's turn has
+/// its settled verdict alone (contract 0.114).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CallVerdict {
     /// The line's id, as `hearing/turn` carries it. Absent (empty) only with
@@ -719,6 +812,11 @@ pub struct CallVerdict {
     /// verdict too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsure: bool,
+    /// What the line was, for good (contract 0.114): said once for every
+    /// line, after `pai-call` has read its words. One without it is an early
+    /// sign from the sound.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settled: bool,
 }
 
 impl CallVerdict {
@@ -743,8 +841,13 @@ impl CallVerdict {
             return invalid("only a stop or a pause comes with no line".into());
         }
         self.called.check()?;
-        if self.called.why == Some(CalledWhy::Computer) {
-            return invalid("a computer's turn is no heard line".into());
+        // A computer's turn has no sound to judge early: only its settled
+        // verdict says it (contract 0.114).
+        if self.called.why == Some(CalledWhy::Computer) && !self.settled {
+            return invalid("a computer's turn has a settled verdict alone".into());
+        }
+        if self.settled && (self.line.is_empty() || self.unsure) {
+            return invalid("a settled verdict names its line, and is sure".into());
         }
         if let Some(score) = self.score
             && !(0.0..=1.0).contains(&score)
@@ -1199,6 +1302,9 @@ pub struct MindDecision {
     pub cause: MindCause,
     /// The line's, the moment's or the outcome's id.
     pub cause_id: String,
+    /// The earlier lines it answers too ([`crate::MindHearRequest::earlier`], contract 0.117).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
     #[serde(default)]
     pub acts: Vec<MindAct>,
     /// It said something.
@@ -1222,6 +1328,9 @@ impl MindDecision {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
         check_id("cause_id", &self.cause_id)?;
+        for line in &self.also {
+            check_id("also", line)?;
+        }
         if self.acts.len() > Self::ACTS_MOST {
             return invalid(format!(
                 "{} acts: at most {}",
@@ -1247,12 +1356,14 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     let mut topics = vec![
         (BodyPosture::TOPIC, BodyPosture::declaration()),
         (BodyLease::TOPIC, BodyLease::declaration()),
+        (BodyNow::TOPIC, BodyNow::declaration()),
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
         (SttUse::TOPIC, SttUse::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
+        (crate::VoiceNow::TOPIC, crate::VoiceNow::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),
         (MindDecision::TOPIC, MindDecision::declaration()),
     ];

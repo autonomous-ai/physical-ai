@@ -2190,6 +2190,44 @@ impl change::Ears for Waiting {
     }
 }
 
+/// A mind with no key fails until systemd gives up on it. Its key coming is
+/// what it lacked, so it is started then, past its start limit. One that was
+/// stopped is left stopped, as before.
+#[test]
+fn a_key_starts_a_unit_that_gave_up_and_leaves_a_stopped_one_stopped() {
+    use pai_setup::keys;
+    struct One {
+        gave_up: bool,
+        calls: Vec<String>,
+    }
+    impl change::Systemd for One {
+        fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
+            self.calls.push(args.join(" "));
+            Ok(())
+        }
+        fn gave_up(&mut self, unit: &str) -> bool {
+            assert_eq!(unit, keys::MIND_UNIT);
+            self.gave_up
+        }
+    }
+    let calls = |gave_up| {
+        let mut systemd = One {
+            gave_up,
+            calls: Vec::new(),
+        };
+        assert_eq!(
+            keys::restart(keys::Unit::Mind, &mut systemd),
+            keys::Restart::Done
+        );
+        systemd.calls
+    };
+    assert_eq!(
+        calls(true),
+        ["reset-failed pai-mind.service", "restart pai-mind.service"]
+    );
+    assert_eq!(calls(false), ["try-restart pai-mind.service"]);
+}
+
 /// P2 2 on #9846, two helpers at once with mixed units: the first owes
 /// Phonon and the voice; a second request (a model key: the voice and
 /// pai-cloud) is kept and published while the first restarts the voice,

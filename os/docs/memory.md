@@ -124,15 +124,16 @@ memory's own directory (`days/YYYY-MM-DD.md`, `people/ID.md`, `place.md`,
 No store takes `Pages` for a person: a person's directory name is lowercase.
 They start with `--bus-root`.
 
-- **Written from the stream.** Each `note` action of a `thought/step`, taken
-  from its one writer alone (`ThoughtStep::WRITERS`, the kernel's name for the
-  sender; a step any other unit writes is never read; off Linux, where no
-  sender is named, it is read typed), adds one line to today's page, `- HH:MM what` at the lamp's local time
-  (`what`, then `args.text` after a colon if it has one). The line is one
-  line of at most 280 characters, with breaks, controls and direction marks
-  taken out. A step gives at most 8 notes. Nothing else in the step is kept.
-  A day's page stops taking notes at 256 KiB. No note is written before the
-  lamp's clock is set (before 2025).
+- **Written from the stream's notes.** Each `note` action comes through the
+  private ask `memory/note` (contract 0.58), from `pai-act.service` as `pai`
+  alone: `{id, cause, what, about?}` (`pai_msgs::memory_note`). Nothing else of
+  a step comes here. It adds one line to today's page, `- HH:MM what` at the
+  lamp's local time (`what`, then `args.text` after a colon if it has one). The
+  line is one line of at most 280 characters, with breaks, controls and
+  direction marks taken out. The answer is `{taken}`, or `{taken: false, why}`
+  with `full` (the page at its size), `none` (no pages kept) or `failed`; an ask
+  that isn't one line is a bad request. A day's page stops taking notes at
+  256 KiB. No note is written before the lamp's clock is set (before 2025).
 - **A note about a person** (`args.about`, a memory person id: `owner` for
   the owner, as the opening's `about them:` line and the stream's parser give
   it, the PM's 02:04 ruling 2) goes on that person's page instead, as
@@ -160,15 +161,6 @@ They start with `--bus-root`.
   description, the owner's name as "the person"). `--keep-days` never reaches
   them. At 512 MiB one more is refused, and none kept is dropped. The page
   `moments` tells them a line each, never a picture.
-- **A note from the shared action layer** through the private ask `memory/note`
-  (the Dec 22 build, piece I), from `pai-act.service` as `pai` alone:
-  `{id, cause, what, about?}`, the step's `note` action as `pai-act` carries it. The
-  line goes where a step's note goes (today's page, or the person's page when `about`
-  names them), and the answer is `{taken}`, or `{taken: false, why}` with `full`
-  (the page at its size), `none` (no pages kept) or `failed`; an ask that isn't one
-  line is a bad request. Until `pai-act` carries notes, memory goes on taking them
-  from `thought/step` as above; the switch that has `pai-act` carry them stops that
-  reading, so no note is written twice.
 - **A person's routines** through the private ask `memory/routines` (contract
   0.62), from `pai-tasks.service` as `pai` alone, for the night's tidy: at most 8
   lines in one form, `- HH:MM DAYS: what` (`pai_msgs::routines`), written whole as
@@ -421,6 +413,11 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   in the room, and memory can't tell. A
   moment whose picture is from before the last forget of any kind is refused
   (`forgotten`), as far back as this start of memory.
+- **A changed page** is told on `memory/pages` (`pai_msgs::MemoryPages`,
+  contract 0.115), on a change and each second: this start of memory (`run`)
+  and how often each page was written since, a forget and the day's turn
+  included. No word, and no name: `person` counts any person's page. A reader
+  asks `memory/page` when a count moved, never on a clock.
 - **A bus that can't be written to:** the journal says "a forget could not be
   told on the bus (memory/forgot)", and the publisher is made again at the
   next forget. Without `--bus-root`, nothing is told.

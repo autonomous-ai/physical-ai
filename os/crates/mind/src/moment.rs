@@ -375,11 +375,20 @@ struct Wording<'a> {
     answers: bool,
 }
 
+/// The id of the ask that says part `n` of decision `id`'s words.
+fn say_id(id: &str, n: u32) -> String {
+    format!("{id}-s{n}")
+}
+
 /// What a moment came to: the impulses taken, and whether anything was said.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Taken {
     pub taken: Vec<String>,
     pub said: bool,
+    /// Why nothing was said ([`quiet`]).
+    pub why: Option<String>,
+    /// The `voice/say` ask that carries the first words.
+    pub say: Option<String>,
 }
 
 impl Mind {
@@ -433,6 +442,7 @@ impl Mind {
             id: id.clone(),
             cause: "moment".to_owned(),
             cause_id: cause_id.clone(),
+            also: Vec::new(),
             acts: Vec::new(),
             said,
             quiet: quiet.map(str::to_owned),
@@ -446,12 +456,14 @@ impl Mind {
         let nothing = Taken {
             taken: Vec::new(),
             said: false,
+            ..Taken::default()
         };
         // Asked again for what it already said: answered as taken, so the choice never has its
         // skill say it plain, and nothing is said.
         let again = Taken {
             taken: before.clone(),
             said: false,
+            ..Taken::default()
         };
         if taken.is_empty() && !before.is_empty() {
             return self
@@ -459,10 +471,13 @@ impl Mind {
                 .await;
         }
         if taken.is_empty() {
-            reply(nothing);
-            let decision = decide(false, Some(quiet::NOTHING_TAKEN));
-            self.publish(decision.clone()).await;
-            return decision;
+            return self
+                .quiet(
+                    &mut reply,
+                    nothing,
+                    decide(false, Some(quiet::NOTHING_TAKEN)),
+                )
+                .await;
         }
         // What the person is doing, on the lamp only (contract 0.5): on a call, the lamp's own
         // words wait, as a person would not talk over someone's call. It never reaches the model.
@@ -475,7 +490,7 @@ impl Mind {
         let (world, time, own, briefed, recalled, learned) = tokio::join!(
             self.world(),
             self.time(),
-            self.last_lines(None),
+            self.last_lines(&[]),
             self.briefed(&taken),
             self.recall(&id, &words),
             self.learned()
@@ -532,6 +547,7 @@ impl Mind {
             id: id.clone(),
             cause: cause.to_owned(),
             cause_id: cause_id.clone(),
+            also: Vec::new(),
             acts: offered.get().cloned().into_iter().collect(),
             said,
             quiet: quiet.map(str::to_owned),
@@ -545,6 +561,7 @@ impl Mind {
         let nothing = Taken {
             taken: Vec::new(),
             said: false,
+            ..Taken::default()
         };
         // Said once by its id, and a line the talker heard by `mind/hear` was answered there: the
         // stream's talk answering it again would be a second answer to one line (one voice,
@@ -558,6 +575,7 @@ impl Mind {
             let again = Taken {
                 taken: vec![talk.id.clone()],
                 said: false,
+                ..Taken::default()
             };
             return self
                 .quiet(&mut reply, again, decide(false, Some(quiet::ALREADY_SAID)))
@@ -568,10 +586,15 @@ impl Mind {
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
+        let answering: Vec<String> = talk
+            .answers
+            .iter()
+            .map(|answers| answers.line.clone())
+            .collect();
         let (world, time, own, aware, recalled, learned, offer) = tokio::join!(
             self.world(),
             self.time(),
-            self.last_lines(talk.answers.as_ref().map(|answers| answers.line.as_str())),
+            self.last_lines(&answering),
             self.aware(),
             self.recall(&id, &talk.what),
             self.learned(),
@@ -657,6 +680,7 @@ impl Mind {
         let nothing = Taken {
             taken: Vec::new(),
             said: false,
+            ..Taken::default()
         };
         let mut pieces = self.model.ask(Ask::line(&system, &ask, Vec::new()));
         let mut clauses = Clauses::default();
@@ -739,6 +763,7 @@ impl Mind {
             let again = Taken {
                 taken: before.iter().cloned().chain(said).collect(),
                 said: false,
+                ..Taken::default()
             };
             let decision = decide(false, Some(quiet::ALREADY_SAID));
             return (self.quiet(reply, again, decision).await, false);
@@ -753,6 +778,7 @@ impl Mind {
             let kept = Taken {
                 taken: ids.iter().cloned().chain(before).collect(),
                 said: false,
+                ..Taken::default()
             };
             let mut decision = decide(false, Some(quiet::UNSAID));
             decision.acts.extend(acts);
@@ -782,6 +808,8 @@ impl Mind {
         reply(Taken {
             taken: ids.iter().cloned().chain(before).collect(),
             said: true,
+            why: None,
+            say: Some(say_id(id, 1)),
         });
         self.spoken.said(id);
         self.ask_marked_say(id, 1, &marked, true, &mut acts);
@@ -811,9 +839,10 @@ impl Mind {
     async fn quiet(
         &self,
         reply: &mut (impl FnMut(Taken) + Send),
-        nothing: Taken,
+        mut nothing: Taken,
         decision: Decision,
     ) -> Decision {
+        nothing.why.clone_from(&decision.quiet);
         reply(nothing);
         self.publish(decision.clone()).await;
         decision
@@ -832,7 +861,7 @@ impl Mind {
         within: Duration,
     ) -> Result<String, String> {
         let actors = self.actors.clone();
-        let (call_id, cause) = (format!("{id}-s{n}"), id.to_owned());
+        let (call_id, cause) = (say_id(id, n), id.to_owned());
         let marks: Vec<pai_msgs::WordMark> = marked
             .iter()
             .take(pai_msgs::WordMark::MOST)
@@ -862,7 +891,7 @@ impl Mind {
     ) {
         for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
             let Some(act) = mark.act() else { continue };
-            let (of, mark_id) = (format!("{id}-s{n}"), format!("m{}", nth + 1));
+            let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));
             let call_id = format!("{of}-{mark_id}");
             let when = worded.then_some(pai_msgs::ActWhen { of, mark: mark_id });
             if let Some(request) = mark.request(call_id, id, when) {
@@ -875,7 +904,7 @@ impl Mind {
     /// Words the voice took too late: stopped.
     async fn unsay(&self, id: &str, n: u32, goal: String) {
         let actors = self.actors.clone();
-        let call_id = format!("{id}-s{n}");
+        let call_id = say_id(id, n);
         let _ = tokio::task::spawn_blocking(move || actors.unsay(&call_id, &goal)).await;
     }
 
@@ -1030,7 +1059,12 @@ pub fn serve_on(
             let mut request = Some(request);
             let answer = move |taken: Taken| {
                 if let Some(request) = request.take() {
-                    let body = json!({"taken": taken.taken, "said": taken.said});
+                    let body = json!(pai_msgs::MindMomentReply {
+                        taken: taken.taken,
+                        said: taken.said,
+                        why: taken.why,
+                        say: taken.say,
+                    });
                     let _ = done.send((request, Ok(body)));
                 }
             };

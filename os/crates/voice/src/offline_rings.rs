@@ -77,6 +77,22 @@ pub(crate) enum Ring {
     Wait(&'static str),
 }
 
+/// The words the ring says: each item's `own`, else the generic line's.
+pub(crate) fn words(
+    offer: &crate::reminders::Offer,
+    own: bool,
+    owners: Option<crate::language::Language>,
+) -> String {
+    if !own {
+        return crate::language::ring_words(owners, offer.timer).to_owned();
+    }
+    std::iter::once(offer.text.as_str())
+        .chain(offer.also.iter().map(|joined| joined.text.as_str()))
+        .map(|text| crate::ring_clips::words(owners, text))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Why a reminder rung offline from the generic line is not rung again.
 pub(crate) const RUNG_WAITS: &str =
     "rung already from the generic line: its words wait for the link";
@@ -364,6 +380,11 @@ mod tests {
         );
         // Late ones joined: each clip in turn.
         let mut joined = offer(4, "Take your pills.", false);
+        assert_eq!(super::words(&joined, true, None), pills);
+        assert_eq!(
+            super::words(&joined, false, None),
+            crate::language::ring_words(None, false)
+        );
         joined.also.push(crate::reminders::Joined {
             token: offer(5, "Call mum.", false).token,
             text: "Call mum.".into(),
