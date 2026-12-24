@@ -276,6 +276,14 @@ def by_hand_problems(repo, program, crate, text):
 
 def index(shown):
     lines = ["# The programs, one short page each", "",
+             "## First, watch a lamp think", "",
+             "From a checkout, on your own computer:", "",
+             "```sh", "python3 os/tools/brain-dash/serve.py --lamp lamp-XXXX --debug", "```", "",
+             "Then open <http://127.0.0.1:8770/>. It shows, live, what the lamp sees and hears, what its programs make of that, each "
+             "thought, and what it did. Python 3 is all it needs, and it installs nothing on the lamp. `--debug` shows the camera and the "
+             "microphone, so use it only on a lamp you may watch that closely. How it reaches the lamp, and how a shared lamp is "
+             "taken in turns: [brain-dash](../../tools/brain-dash/README.md).", "",
+             "## The pages", "",
              "What a new owner of a program reads first. How they work together is [brain-v3.md](../brain-v3.md), the messages are "
              "[brain-v3-contract.md](../brain-v3-contract.md), who owns which is [brain-v3-owners.md](../brain-v3-owners.md), and the rules "
              "for changing any of them are [design-rules.md](../design-rules.md).", "",
