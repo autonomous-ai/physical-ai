@@ -2109,7 +2109,7 @@ between them:
   `here` going from a fresh nobody to someone (`Asked::someone`,
   `presence_in::someone_in`); not known (stale, no `pai-world`) is no arrival. A face lost for
   under a minute is no leaving there, so a person at the desk who looks down and up
-  is not met again. Expression's light still goes by `room/presence`, which lets go after 20 s. For 1.5 s after it (`gaze::ARRIVAL_US`) a lamp at rest
+  is not met again. Expression's light goes by the same `here`. For 1.5 s after it (`gaze::ARRIVAL_US`) a lamp at rest
   turns as it does for someone talking, once its three sights agree. With
   the eyes looking every 250 ms at a face the turn begins about 0.5 s
   after they come into view, after the light has lifted (tests

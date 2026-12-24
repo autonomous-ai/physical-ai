@@ -60,8 +60,11 @@ pub struct WorldSignals {
     /// The light a person set (`light/command`), also while a feeling or a skill has the ring.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own_light: Option<Light>,
+    /// Since when the body sits at rest the way it sits now (`body/now`, contract 0.148).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sits_since_us: Option<u64>,
     /// What the mind last said of itself, whole (contract 0.152). Once it has stopped speaking,
-    /// `gone`. Absent until it has spoken since pai-world began.
+    /// `gone`, also one never heard. Absent for pai-world's first 3 s, until it has spoken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mind: Option<MindState>,
 }
@@ -91,8 +94,9 @@ pub struct StopAsked {
     /// for a press.
     pub id: String,
     pub by: StopBy,
-    /// When the press or the line began: it ends what was asked before, never after.
-    pub began_us: u64,
+    /// It ends what was asked before this, and nothing asked after: when the press began, or when the
+    /// word was heard. Never when its line began, which can be long before.
+    pub said_us: u64,
     pub at_us: u64,
 }
 

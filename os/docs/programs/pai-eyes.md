@@ -54,15 +54,15 @@ From the hardware: the camera.
 | `eyes/camera_closed` | – | `pai-voice` |
 | `eyes/light` | – | no program |
 | `eyes/near` | – | `pai-body`, `pai-voice` |
-| `humans/bodies/tracked` | – | `pai-attention`, `pai-world` |
+| `humans/bodies/tracked` | – | `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-attention`, `pai-control`, `pai-expression`, `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
+| `humans/faces/tracked` | – | `pai-control`, `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `humans/familiar` | – | `pai-voice`, `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | `pai-control` |
 | `humans/seems` | – | no program |
 | `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice` |
-| `room/presence` | – | `pai-act`, `pai-expression`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
+| `room/presence` | – | `pai-act`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
 | `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills` |
 
 ## Asks

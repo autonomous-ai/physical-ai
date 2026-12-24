@@ -1,15 +1,11 @@
-//! pai-attention: reads the eyes' faces, the lamp's name rising and heard in a
-//! line, and whether a conversation is open, and says one focus on
-//! `attention/focus`, on change
-//! and once a second, and after each look of the eyes the head's aim on
+//! pai-attention: reads the lamp's one picture (`world/state`: the eyes' faces,
+//! the lamp's name, the line being said, what the mind attends to) and says one
+//! focus on `attention/focus`, on change and once a second, and after each look of the eyes the head's aim on
 //! `body/gaze_command` (`docs/attention-focus.md`). It runs until SIGTERM or
 //! SIGINT, and then says that it stops on purpose.
-use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
+use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER, WorldIn};
 use pai_bus::{Bus, Message, Subscriber, kernel_boot_id, monotonic_us};
-use pai_msgs::{
-    ActRequest, Actor, Bodies, CallKind, CallVerdict, Diagnostic, Faces, FacesAged, HearingTurn,
-    Level, NameHeard, ThoughtAttends, TurnState, WorldState, WorldView,
-};
+use pai_msgs::{ActRequest, Diagnostic, Level, WorldState, WorldView};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -24,10 +20,9 @@ const USAGE: &str = "usage: pai-attention [--bus-root ABSOLUTE_DIR] [--clock-fil
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
                 desk does (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): its\n\
                 (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id";
-/// Nothing waiting on any topic: rest this long before looking again. The
-/// eyes look about ten times a second.
+/// With no new picture, look at its own times again after this long.
 const REST: Duration = Duration::from_millis(20);
-/// The most messages taken from one topic before looking at the others.
+/// The most pictures taken before the head is aimed.
 const MOST_AT_ONCE: usize = 64;
 /// How often pai-attention says how it is on `diagnostics`.
 const DIAGNOSTIC_US: u64 = 1_000_000;
@@ -141,23 +136,8 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
-    let mut faces = bus.subscribe_typed(Faces::TOPIC, SUBSCRIBER, Faces::TYPE)?;
-    // A person's body points (`humans/bodies/tracked`): where the head of
-    // someone whose face is out of the picture must be, to look up at.
-    let mut bodies = bus.subscribe_typed(Bodies::TOPIC, SUBSCRIBER, Bodies::TYPE)?;
-    // A line called by the lamp's name, as `pai-call` judged it, at once when
-    // the name is heard in an open line (contract 0.114).
-    let mut verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
-    // The lamp's name rising (`name/rising`, pai-name's first sign while the
-    // name is still being said): the caller is glanced at before the line is.
-    let mut rising = bus.subscribe_typed(NameHeard::RISING_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
-    // A line as it begins (`hearing/turn`), before any word of it is known: who
-    // says it is looked at, which shows them the lamp heard.
-    let mut lines = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
+    // The lamp's one picture, and nothing else: no sense is read here.
     let mut world = bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)?;
-    // What the stream attends to when nothing asks for its head (contract 0.143).
-    let mut attends =
-        bus.subscribe_typed(ThoughtAttends::TOPIC, SUBSCRIBER, ThoughtAttends::TYPE)?;
     let mut out = bus.publisher_declared(Focus::TOPIC, &Focus::declaration(), PUBLISHER)?;
     // The head's aim: pai-body takes it from pai-attention.service as pai
     // (`pai_body::targets::GAZE`), within its 250 ms.
@@ -180,6 +160,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         diagnostics.stamp_monotonic_clock();
     }
     let mut attention = Attention::new();
+    let mut world_in = WorldIn::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut trouble_said = 0;
@@ -187,94 +168,17 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
         "pai-attention: started, attention/focus said on change and once a second, body/gaze_command after each look"
     );
     while !stop.load(Ordering::Relaxed) {
-        // Each message is timed by when it is read, on this part's clock: a
+        // Each picture is timed by when it is read, on this part's clock: a
         // publisher's stamp may be on another clock (the virtual lamp's), and
         // a message arrives within milliseconds of being said.
         let mut looked = false;
-        let mut any = take(&mut faces, &mut counts, |message| {
-            match message.parse::<FacesAged>() {
-                Ok(seen) => {
-                    attention.faces_aged(&seen, now());
-                    looked = true;
-                    true
-                }
-                Err(_) => false,
-            }
-        });
-        any |= take(&mut bodies, &mut counts, |message| {
-            match message.parse::<Bodies>() {
-                Ok(seen) if seen.check().is_ok() => {
-                    attention.bodies(&seen, now());
-                    true
-                }
-                _ => false,
-            }
-        });
-        any |= take(&mut verdicts, &mut counts, |message| {
-            match message.parse::<CallVerdict>() {
-                Ok(verdict) if verdict.check().is_ok() => {
-                    // A line called by the lamp's name: who called is the
-                    // face seen as the call is read (this part's own clock),
-                    // once per line.
-                    if verdict.kind == Some(CallKind::Start) {
-                        attention.line_called(&verdict.line, now());
-                    }
-                    if verdict.settled {
-                        attention.line_settled(&verdict.line);
-                    }
-                    true
-                }
-                _ => false,
-            }
-        });
-        any |= take(&mut rising, &mut counts, |message| {
-            match message.parse::<NameHeard>() {
-                Ok(heard) if heard.check().is_ok() => {
-                    attention.name_rising(heard.ago_ms, now());
-                    true
-                }
-                _ => false,
-            }
-        });
-        any |= take(&mut lines, &mut counts, |message| {
-            match message.parse::<HearingTurn>() {
-                Ok(turn) if turn.check().is_ok() => {
-                    if turn.state != TurnState::Ended {
-                        attention.line_heard(&turn.line, now());
-                    } else if turn.words == Some(false) {
-                        // Room sound, no words: nobody said a line.
-                        attention.line_settled(&turn.line);
-                    }
-                    true
-                }
-                _ => false,
-            }
-        });
-        any |= take(&mut world, &mut counts, |message| {
+        let any = take(&mut world, &mut counts, |message| {
             match message.parse::<WorldView>() {
                 Ok(view) => {
-                    attention.conversation(view.state.conversation_open);
-                    attention.lamp_speaks(view.lamp.as_ref().is_some_and(|lamp| {
-                        lamp.doing
-                            .iter()
-                            .any(|act| act.who == Actor::Voice && act.what == "speaking")
-                    }));
+                    looked |= world_in.feed(&mut attention, &view, now());
                     true
                 }
                 Err(_) => false,
-            }
-        });
-        any |= take(&mut attends, &mut counts, |message| {
-            match message.parse::<ThoughtAttends>() {
-                Ok(said) if said.check().is_ok() => {
-                    // Both on the stream's own clock, so the age is right on
-                    // any other.
-                    let ago = |at: u64| message.header.at_us.saturating_sub(at);
-                    let chosen = ago(said.said_at_us.unwrap_or(said.since_us));
-                    attention.attends_aged(&said, said.seen_at_us.map(ago), Some(chosen), now());
-                    true
-                }
-                _ => false,
             }
         });
         let now_us = now();
@@ -320,7 +224,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             let _ = diagnostics.publish_json(now_us, &diagnostic);
             said_at = Some(now_us);
         }
-        if !any {
+        // The next picture wakes it. With none it looks at its own times again:
+        // a call that is over, looks that have stopped, the focus each second.
+        if !any && pai_bus::wait([&world], REST).is_err() {
             thread::sleep(REST);
         }
     }
