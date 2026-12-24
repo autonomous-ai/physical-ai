@@ -293,6 +293,7 @@ mod tests {
             at_us: 1,
             kind,
             unsure: false,
+            settled: false,
         };
         let held = Held::default();
         for named in ["l-2", ""] {

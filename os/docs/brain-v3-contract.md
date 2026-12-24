@@ -112,10 +112,10 @@ A tap or the window decides at once. The name decides as soon as its hearing is 
 
 `pai-call` is the only program that judges either. Every other program gives it facts, or acts on what it said. Why there were two judges: a line's words reached `pai-call` only after the voice had judged the line, so the voice needed a rule of its own.
 
-1. **The words go out before anyone judges.** `pai-voice` says the final `hearing/line` as soon as the line's words are whole, and waits for no verdict. It carries facts only: `opened`, who opened the line (`"person"`, `"touch"`, `"computer"`, `"typed"`, or `"lamp"` for a turn the lamp began itself), and `own: true` when the words are the lamp's own, heard back. Its `called` goes once its last reader has moved.
+1. **The words go out before anyone judges.** `pai-voice` says the final `hearing/line` as soon as the line's words are whole, and waits for no verdict. It carries facts only: `opened`, who opened the line (`"person"`, `"touch"`, `"computer"`, `"typed"`, or `"lamp"` for a turn the lamp began itself). The lamp's own words, heard back, are taken out first, as now. Its `called` goes once its last reader has moved.
 2. **`pai-call` says one settled verdict for every line,** a computer's and the lamp's own turn included: `call/verdict` with `settled: true`, after it has read the words. What it says before that, from the sound, lets a reader act early: a stop or a pause cuts, and the lamp may turn to who called. The settled one is what the line was.
 3. **`pai-voice` acts on the settled verdict and has no rule of its own.** A line called by its name, the window, a touch, a computer or typing goes to the mind; a stop, a pause and a line not called do not; one called `for_me` is answered by the stream's own talk, as now.
-4. **`mind/hear` carries that verdict,** its `kind` too, so the mind waits for no second message about the line it was just given.
+4. **`mind/hear` comes only for a line settled as called,** so the mind waits for no second message about the line it was just given.
 5. **With `pai-call` gone, no other program judges.** The voice says so in its health, keeps the line, and says it again once `pai-call` is back; `start_us` tells how old it is. A press still stops the lamp, as it never passes `pai-call`.
 
 What a line asks beyond a bare stop or pause ("never mind", "stop that task") is a request, for the model.

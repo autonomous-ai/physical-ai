@@ -25,6 +25,7 @@ pub(super) fn verdict(line: &str, why: Option<CalledWhy>, kind: Option<CallKind>
         at_us: 10 * S,
         kind,
         unsure: false,
+        settled: false,
     }
 }
 

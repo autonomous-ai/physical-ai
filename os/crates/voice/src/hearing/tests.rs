@@ -654,6 +654,7 @@ fn the_minds_ask_reads_the_lines_last_placement() {
         start_us: 1,
         words: None,
         sound: None,
+        opened: None,
     };
     let (one, two) = (format!("{tag}-line-1"), format!("{tag}-line-2"));
     keep_placed(&said(&one, Some(0)));

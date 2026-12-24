@@ -747,6 +747,7 @@ pub fn heard_line(line: String, words: &str, called: Called, at_us: u64) -> Hear
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
         sound: None,
+        opened: None,
     }
 }
 
@@ -1861,6 +1862,7 @@ mod tests {
             at_us,
             kind: Some(CallKind::Pause),
             unsure: false,
+            settled: false,
         };
         call.publish_json(at_us, &verdict).unwrap();
         let cut = lines.recv(Duration::from_secs(10)).unwrap().unwrap();

@@ -632,6 +632,26 @@ pub struct HearingLine {
     /// the final line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
+    /// Who opened the line: a fact, not a judgment (contract 0.114). Absent
+    /// from a writer before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened: Option<OpenedBy>,
+}
+
+/// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenedBy {
+    /// Someone began to speak.
+    Person,
+    /// A hand on the lamp.
+    Touch,
+    /// A paired computer.
+    Computer,
+    /// A person typed it on the lamp itself.
+    Typed,
+    /// The lamp began this turn itself.
+    Lamp,
 }
 
 impl HearingLine {
@@ -719,6 +739,11 @@ pub struct CallVerdict {
     /// verdict too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsure: bool,
+    /// What the line was, for good (contract 0.114): said once for every
+    /// line, after `pai-call` has read its words. One without it is an early
+    /// sign from the sound.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settled: bool,
 }
 
 impl CallVerdict {
@@ -743,8 +768,13 @@ impl CallVerdict {
             return invalid("only a stop or a pause comes with no line".into());
         }
         self.called.check()?;
-        if self.called.why == Some(CalledWhy::Computer) {
-            return invalid("a computer's turn is no heard line".into());
+        // A computer's turn has no sound to judge early: only its settled
+        // verdict says it (contract 0.114).
+        if self.called.why == Some(CalledWhy::Computer) && !self.settled {
+            return invalid("a computer's turn has a settled verdict alone".into());
+        }
+        if self.settled && (self.line.is_empty() || self.unsure) {
+            return invalid("a settled verdict names its line, and is sure".into());
         }
         if let Some(score) = self.score
             && !(0.0..=1.0).contains(&score)

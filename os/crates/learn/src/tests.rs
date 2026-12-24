@@ -29,6 +29,7 @@ fn line(id: &str, start_us: u64, open: bool) -> HearingLine {
         start_us,
         words: None,
         sound: None,
+        opened: None,
     }
 }
 
