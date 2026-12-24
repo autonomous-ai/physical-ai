@@ -231,9 +231,9 @@ pub fn update_done(language: Option<Language>) -> &'static str {
 }
 
 /// A due timer's line when it rings with no link (`PAI_OFFLINE_RINGS`,
-/// #8632): the usage limit's words (`second_provider::LIMIT_TIMER_DONE`).
+/// #8632).
 pub const RING_TIMER_DONE: &str = "Your timer is done.";
-/// [`RING_TIMER_DONE`] for a reminder (`second_provider::LIMIT_REMINDER_DUE`).
+/// [`RING_TIMER_DONE`] for a reminder.
 pub const RING_REMINDER_DUE: &str = "You have a reminder.";
 
 /// [`RING_TIMER_DONE`] and [`RING_REMINDER_DUE`] in Vietnamese, Japanese,
@@ -1454,17 +1454,11 @@ mod tests {
 
     /// #4473 (c): every fixed line has its own words in each language, none
     /// left English; English keeps the English, byte for byte.
-    /// #8632: the offline ring's two lines, English as the usage limit's,
-    /// and each language's own words, none left English.
+    /// #8632: the offline ring's two lines, and each language's own words, none left English.
     #[test]
     fn the_offline_rings_lines_have_their_words_in_each_language() {
         assert_eq!(ring_words(None, true), RING_TIMER_DONE);
         assert_eq!(ring_words(None, false), RING_REMINDER_DUE);
-        assert_eq!(RING_TIMER_DONE, crate::second_provider::LIMIT_TIMER_DONE);
-        assert_eq!(
-            RING_REMINDER_DUE,
-            crate::second_provider::LIMIT_REMINDER_DUE
-        );
         for language in [
             Language::Vietnamese,
             Language::Japanese,

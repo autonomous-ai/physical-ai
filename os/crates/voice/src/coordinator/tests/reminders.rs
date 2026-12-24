@@ -1895,24 +1895,11 @@ fn four_overdue_reminders_as_the_microphones_open_mid_talk_are_one_line_at_a_pau
     assert!(!pause.may_begin(&offer, Some(talked), None, talked + 1_000_000));
     assert!(pause.may_begin(&offer, Some(talked), None, talked + TALK_PAUSE_US));
     let given = commit_owed(&mut fixture, offer.clone());
-    let ProviderInput::Reminder {
-        text,
-        also,
-        late,
-        late_by_ms,
-        ..
-    } = given
-    else {
+    let ProviderInput::Reminder { text, also, .. } = given else {
         panic!("{given:?}");
     };
+    assert_eq!(text, offer.text);
     assert_eq!(also, offer.also_texts());
-    let note =
-        crate::provider_worker::reminder_note(&text, &also, late, late_by_ms, false).unwrap();
-    assert_eq!(note.matches("Reminder data:").count(), 1, "{note}");
-    for said in std::iter::once(&offer.text).chain(&also) {
-        assert!(note.contains(said.as_str()), "{said}: {note}");
-    }
-    assert!(note.contains("once, in one short natural line"), "{note}");
 }
 
 /// Single-reminder mostly-heard completion remains the existing policy.

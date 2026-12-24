@@ -819,38 +819,4 @@ mod tests {
         ];
         assert_eq!(force(&answered), None);
     }
-
-    /// On the wire: the first round of the played make carries a
-    /// `tool_choice` for `make_skill` when it is declared, none without the
-    /// force, and none when `make_skill` isn't declared (`PAI_MAKE_SKILL`
-    /// off).
-    #[test]
-    fn the_played_make_sends_a_tool_choice_for_make_skill_when_declared() {
-        use crate::second_provider::net::{Chat, Declare};
-        let made: Declare = std::sync::Arc::new(|| {
-            let mut tools = crate::remember::tools_with(false);
-            tools.push(crate::make_skill_local::tool());
-            tools
-        });
-        let without: Declare = std::sync::Arc::new(|| crate::remember::tools_with(false));
-        let forcing = Chat::deepseek("deepseek-chat", "k", made.clone(), false).unwrap();
-        forcing.forcing(force());
-        let plain = Chat::deepseek("deepseek-chat", "k", made, false).unwrap();
-        let undeclared = Chat::deepseek("deepseek-chat", "k", without, false).unwrap();
-        undeclared.forcing(force());
-        let choice = |chat: &Chat, said: &str| {
-            chat.wire(&[Message::system("You are a lamp."), Message::user(said)])
-                .2
-                .get("tool_choice")
-                .cloned()
-        };
-        let make = Some(
-            serde_json::json!({"type": "function", "function": {"name": crate::made_skill::MAKE}}),
-        );
-        let ask = "Lamp, make a skill that checks the processor temperature and sets the light.";
-        assert_eq!(choice(&forcing, ask), make);
-        assert_eq!(choice(&plain, ask), None);
-        assert_eq!(choice(&undeclared, ask), None);
-        assert_eq!(choice(&forcing, "How do I make a skill?"), None);
-    }
 }

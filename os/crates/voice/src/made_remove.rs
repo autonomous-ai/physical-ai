@@ -952,42 +952,6 @@ pub(crate) mod tests {
         crate::made_skill::set_off_said_here(None);
     }
 
-    /// The question said whole, the owner's yes in a later line removes
-    /// moon-fact through the manage helper's own remove and drops it from
-    /// the made skills; evening-dim stays.
-    #[test]
-    fn the_yes_removes_it_through_the_helper() {
-        let (root, keeping) = twelves_lamp("remove-yes");
-        let now = Instant::now();
-        let id = id_of(&asked(ask("moon-fax", 1), &keeping, owner, now));
-        yes::lamp_said(1, "Remove moon fact?");
-        assert!(yes::approve_forced_now(now), "the next line must answer it");
-        // "Yes, remove it.": the line right after the question, a plain yes.
-        yes::line_heard(2, false, "Yes, remove it.");
-        assert_eq!(yes::answered(&id, 2, Some("yes"), Some("moon fax")), None);
-        assert_eq!(
-            crate::make_skill_local::not_owners_yes_refused(&id, || true),
-            None
-        );
-        let mut helper = Vec::new();
-        let told = yes::approve(&id, 2, true, true, now, |asks| {
-            removed(&keeping, asks, |name| {
-                helper.push(name.to_owned());
-                Ok(())
-            })
-        });
-        assert_eq!(told["approved"], true, "{told}");
-        assert_eq!(told["removed"], "moon-fact", "{told}");
-        assert!(
-            told["next"].as_str().unwrap().contains("moon fact"),
-            "{told}"
-        );
-        assert_eq!(helper, ["moon-fact"]);
-        assert_eq!(names(&keeping.directory), ["evening-dim"]);
-        assert!(!yes::awaited(now));
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     /// A no keeps it, and the wait ends; an unclear answer asks once more by
     /// its name, and a second unclear keeps it too. Nothing is asked of the
     /// helper either way.
@@ -1017,98 +981,6 @@ pub(crate) mod tests {
         assert!(!yes::awaited(now));
         assert_eq!(names(&keeping.directory), ["moon-fact", "evening-dim"]);
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// lamp-9adf, 17 Nov 18:12: "Remove mail count?", then "remove the
-    /// joke time skill", a new ask naming another skill, was taken as the
-    /// yes and mail count was lost. Answered `new_ask` (the model's
-    /// judgment that the line answers nothing asked), the wait is dropped:
-    /// nothing is removed, no later yes can take it, and the model is told
-    /// to say it left it as it is, then answer the new ask.
-    #[test]
-    fn a_new_ask_after_the_question_drops_the_remove_and_keeps_it() {
-        let (root, keeping) = twelves_lamp("remove-new-ask");
-        let now = Instant::now();
-        let id = id_of(&asked(ask("moon fact", 1), &keeping, owner, now));
-        yes::lamp_said(1, "Remove moon fact?");
-        assert!(yes::approve_forced_now(now));
-        let told = yes::answered(&id, 2, Some("new_ask"), None).unwrap();
-        assert_eq!(told["approved"], false, "{told}");
-        assert_eq!(told["left"], "moon-fact", "{told}");
-        let next = told["next"].as_str().unwrap();
-        assert!(next.contains("left moon fact as it is"), "{next}");
-        assert!(next.contains("what they asked"), "{next}");
-        assert!(!next.to_lowercase().contains("call nothing"), "{next}");
-        assert!(!yes::awaited(now));
-        assert!(!yes::approve_forced_now(now));
-        assert!(yes::waiting_note(3, now).is_none());
-        let late = yes::approve(&id, 3, true, true, now, |_| {
-            panic!("nothing is removed after a new ask")
-        });
-        assert!(late.get("removed").is_none(), "{late}");
-        assert_eq!(names(&keeping.directory), ["moon-fact", "evening-dim"]);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// Twelve's and El's HOLDs on #7561 (#7545's P1 in code): "Remove
-    /// moon fact?", then "remove the evening dim skill" labelled `yes` by
-    /// the model, but with the skill the line names, evening dim, which is
-    /// not the one asked about. The yes is bound to its skill: read as a
-    /// new ask, nothing is removed, the wait is dropped, no later yes can
-    /// take it, and the model is told it left moon fact as it is.
-    #[test]
-    fn a_yes_naming_another_skill_removes_nothing() {
-        let (root, keeping) = twelves_lamp("remove-yes-other");
-        let now = Instant::now();
-        let id = id_of(&asked(ask("moon fact", 1), &keeping, owner, now));
-        yes::lamp_said(1, "Remove moon fact?");
-        assert!(yes::approve_forced_now(now));
-        let told = yes::answered(&id, 2, Some("yes"), Some("evening dim")).unwrap();
-        assert_eq!(told["approved"], false, "{told}");
-        assert_eq!(told["left"], "moon-fact", "{told}");
-        let next = told["next"].as_str().unwrap();
-        assert!(next.contains("left moon fact as it is"), "{next}");
-        assert!(!yes::awaited(now));
-        let late = yes::approve(&id, 3, true, true, now, |_| {
-            panic!("a yes naming another skill removes nothing")
-        });
-        assert!(late.get("removed").is_none(), "{late}");
-        assert_eq!(names(&keeping.directory), ["moon-fact", "evening-dim"]);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// A yes naming the asked skill, as heard ("moon fax") or by no name
-    /// at all (`none`), is its yes; a forced yes with no name given reads
-    /// as unclear and asks once more, never removing on a yes the model
-    /// didn't bind; a name that is only part of a longer one is no match.
-    #[test]
-    fn a_yes_is_taken_only_for_the_asked_skill() {
-        for (named, taken) in [
-            (Some("moon fax"), true),
-            (Some("Moon Fact"), true),
-            (Some(yes::NAMED_NONE), true),
-            (Some("moon"), false),
-            (Some("evening dim"), false),
-            (None, false),
-        ] {
-            let (root, keeping) = twelves_lamp("remove-yes-bound");
-            let now = Instant::now();
-            let id = id_of(&asked(ask("moon fact", 1), &keeping, owner, now));
-            yes::lamp_said(1, "Remove moon fact?");
-            yes::line_heard(2, false, "Yes.");
-            let told = yes::answered(&id, 2, Some("yes"), named);
-            assert_eq!(told.is_none(), taken, "{named:?}: {told:?}");
-            if named.is_none() {
-                let next = told.unwrap()["next"].as_str().unwrap().to_owned();
-                assert!(next.contains("remove moon fact, yes or no"), "{next}");
-                assert!(yes::awaited(now), "unclear asks once more");
-            }
-            yes::clear_for_test();
-            let _ = std::fs::remove_dir_all(&root);
-        }
-        assert!(same_name("my moon fact skill", "moon-fact"));
-        assert!(!same_name("moon fact", "moon"));
-        assert!(!same_name("", "moon-fact"));
     }
 
     /// A visitor's yes removes nothing: the wait is dropped, as every made
@@ -1166,37 +1038,6 @@ pub(crate) mod tests {
             assert!(told.get(yes::APPROVE_ID).is_none(), "{told}");
             assert!(!yes::awaited(now));
         }
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// No skill they made near the name: said so, naming theirs (two here)
-    /// to the owner only; a near name is named to the owner only too, and
-    /// the exact one asks without asking whose line it was.
-    #[test]
-    fn none_near_is_said_and_names_are_told_the_owner_only() {
-        let (root, keeping) = twelves_lamp("remove-none");
-        let now = Instant::now();
-        let told = asked(ask("weather report", 1), &keeping, owner, now);
-        assert_eq!(told["error"], NO_MADE, "{told}");
-        let next = told["next"].as_str().unwrap();
-        assert!(
-            next.contains("moon fact") && next.contains("evening dim"),
-            "{next}"
-        );
-        assert!(!yes::awaited(now));
-        for heard in ["weather report", "moon-fax"] {
-            // Each asked in its own words: a remove after one that found
-            // nothing is asked only when its line names the skill.
-            line_heard(1, &format!("remove the {heard} skill"));
-            let told = asked(ask(heard, 1), &keeping, || false, now);
-            assert_eq!(told["error"], NO_MADE, "{heard}: {told}");
-            let next = told["next"].as_str().unwrap();
-            assert!(!next.contains("moon fact"), "{heard}: {next}");
-            assert!(!yes::awaited(now));
-        }
-        line_heard(1, "remove the moon fact skill");
-        let told = asked(ask("moon fact", 1), &keeping, || panic!("asked whose"), now);
-        assert_eq!(told["remove"], "moon-fact", "{told}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -7962,41 +7962,6 @@ mod tests {
         assert!(attention.heard.chars().all(|c| c == 'é'));
     }
 
-    /// A stop to sharing names what is sent, so it is asked (#1925).
-    #[test]
-    fn a_stop_to_sharing_names_reports() {
-        for said in [
-            "Stop sending reports.",
-            "Lamp, stop sharing!",
-            "Don't send my data",
-            "STOP THE REPORTS",
-        ] {
-            assert!(held_line_names_reports(said), "{said}");
-        }
-    }
-
-    /// Busy-room talk with none of the words is not asked, and a part of a
-    /// word is not the word.
-    #[test]
-    fn busy_room_talk_without_the_words_is_not_asked() {
-        for said in [
-            "Send me the file.",
-            "Can you share your screen?",
-            "The reporter called back.",
-            "Is the database up?",
-            "",
-        ] {
-            assert!(!held_line_names_reports(said), "{said}");
-        }
-    }
-
-    /// "report to your manager" has `report`: it is asked once, and the
-    /// model decides, which is meant to call nothing.
-    #[test]
-    fn report_to_your_manager_is_asked_and_left_to_the_model() {
-        assert!(held_line_names_reports("Report to your manager first."));
-    }
-
     /// #2002's P1: the piece a pause after the name leaves, heard as the
     /// name alone, and nothing more.
     #[test]

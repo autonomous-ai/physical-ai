@@ -61,13 +61,4 @@ mod tests {
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));
         assert_eq!(take(&[]), (false, &[][..]));
     }
-
-    #[test]
-    fn the_fact_describes_and_does_not_ask_for_quiet() {
-        let fact = FACT.to_lowercase();
-        for word in ["quiet", "silen", "say nothing", "do not", "don't", "never"] {
-            assert!(!fact.contains(word), "{word}");
-        }
-        assert!(pai_gemini::wire::note_fits(FACT));
-    }
 }

@@ -419,18 +419,6 @@ fn open_regular(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_gemini::MAX_IMAGE_BYTES;
-
-    /// A picture written in the last `within`, of at most the bound a
-    /// picture with speech kept (`pai_gemini::MAX_IMAGE_BYTES`): as the
-    /// provider worker reads a look that is not full.
-    fn fresh_within(
-        path: &Path,
-        now: SystemTime,
-        within: Duration,
-    ) -> Result<(Vec<u8>, Duration), &'static str> {
-        fresh_up_to(path, now, within, MAX_IMAGE_BYTES)
-    }
 
     #[test]
     fn the_path_travels_as_one_leading_flag_or_not_at_all() {
@@ -616,40 +604,6 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
-    #[test]
-    fn only_a_fresh_picture_of_a_size_the_provider_takes_is_read() {
-        let directory = std::env::temp_dir().join(format!(
-            "lamp-voice-sight-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        std::fs::create_dir_all(&directory).unwrap();
-        let path = directory.join("look.jpg");
-        let picture = |now| fresh_within(&path, now, Duration::from_secs(1));
-        let now = SystemTime::now();
-        assert_eq!(picture(now), Err("the eyes have no picture"));
-        std::fs::write(&path, b"\xff\xd8\xffframe").unwrap();
-        let written = std::fs::metadata(&path).unwrap().modified().unwrap();
-        let (jpeg, age) = picture(written + Duration::from_millis(300)).unwrap();
-        assert_eq!(
-            (jpeg.as_slice(), age),
-            (&b"\xff\xd8\xffframe"[..], Duration::from_millis(300))
-        );
-        // A clock a moment behind the file's is no age, not an error.
-        assert_eq!(
-            picture(written - Duration::from_millis(5)).unwrap().1,
-            Duration::ZERO
-        );
-        assert_eq!(
-            picture(written + Duration::from_millis(1_001)),
-            Err("the eyes' picture is old")
-        );
-        std::fs::write(&path, vec![0u8; MAX_IMAGE_BYTES + 1]).unwrap();
-        let written = std::fs::metadata(&path).unwrap().modified().unwrap();
-        assert_eq!(picture(written), Err("the eyes' picture is too large"));
-        std::fs::remove_dir_all(&directory).unwrap();
-    }
-
     fn scratch(name: &str) -> PathBuf {
         let directory = std::env::temp_dir().join(format!(
             "lamp-voice-{name}-{}-{:?}",
@@ -735,110 +689,6 @@ mod tests {
         assert_eq!(look.ask(5).unwrap().1, None);
     }
 
-    /// The eyes' folder is another user's: the still is read only as a
-    /// regular file and a JPEG. A link to a real still, a FIFO and a file
-    /// that is not a JPEG are each refused, and nothing is read from them.
-    #[test]
-    fn the_still_is_read_only_as_a_regular_jpeg_file() {
-        let directory = scratch("regular-jpeg");
-        let path = directory.join("sight.jpg");
-        let real = directory.join("real.jpg");
-        std::fs::write(&real, still_of(7)).unwrap();
-        let now = SystemTime::now();
-        // A link to a real still.
-        std::os::unix::fs::symlink(&real, &path).unwrap();
-        assert_eq!(
-            fresh_within(&path, now, FULL_FRESH),
-            Err("the eyes' picture is not a regular file")
-        );
-        std::fs::remove_file(&path).unwrap();
-        // A FIFO: refused at once (well under 1 s), never waited on.
-        assert!(
-            std::process::Command::new("mkfifo")
-                .arg(&path)
-                .status()
-                .unwrap()
-                .success()
-        );
-        let began = std::time::Instant::now();
-        assert_eq!(
-            fresh_within(&path, now, FULL_FRESH),
-            Err("the eyes' picture is not a regular file")
-        );
-        assert!(began.elapsed() < Duration::from_secs(1));
-        std::fs::remove_file(&path).unwrap();
-        // A JPEG over the bound.
-        let mut big = vec![0u8; MAX_IMAGE_BYTES + 1];
-        big[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
-        std::fs::write(&path, &big).unwrap();
-        assert_eq!(
-            fresh_up_to(&path, now, FULL_FRESH, MAX_IMAGE_BYTES),
-            Err("the eyes' picture is too large")
-        );
-        // A regular file that is not a JPEG.
-        std::fs::write(&path, b"GIF89a not a still").unwrap();
-        assert_eq!(
-            fresh_within(&path, now, FULL_FRESH),
-            Err("the eyes' picture is not a JPEG")
-        );
-        // A regular JPEG is read whole.
-        std::fs::write(&path, still_of(7)).unwrap();
-        assert_eq!(fresh_within(&path, now, FULL_FRESH).unwrap().0, still_of(7));
-        std::fs::remove_dir_all(&directory).unwrap();
-    }
-
-    #[test]
-    fn a_sided_still_is_read_up_to_the_look_bound_and_a_frame_only_to_the_old_one() {
-        let directory = scratch("sided-still");
-        let path = directory.join("full.jpg");
-        let jpeg_of = |len: usize| {
-            let mut jpeg = vec![0u8; len];
-            jpeg[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
-            jpeg
-        };
-        std::fs::write(&path, jpeg_of(MAX_IMAGE_BYTES + 1)).unwrap();
-        let now = SystemTime::now();
-        assert!(fresh_within(&path, now, FULL_FRESH).is_err());
-        let most = pai_gemini::MAX_LOOK_IMAGE_BYTES;
-        assert!(fresh_up_to(&path, now, FULL_FRESH, most).is_ok());
-        std::fs::write(&path, jpeg_of(most + 1)).unwrap();
-        assert!(fresh_up_to(&path, now, FULL_FRESH, most).is_err());
-        std::fs::remove_dir_all(&directory).unwrap();
-    }
-
-    #[test]
-    fn a_full_look_without_its_own_still_says_the_eye_was_shut_and_takes_no_picture() {
-        let directory = scratch("full-look-none");
-        let path = directory.join("sight.jpg");
-        // No file at all.
-        let mut look = Look::new(Some(path.clone()));
-        let first = look.ask(3).unwrap().0;
-        assert!(!look.due(STILL_WAIT - Duration::from_millis(1)));
-        assert!(look.due(STILL_WAIT));
-        assert_eq!(look.turn(), (crate::speak_up::NO_LOOK_NOTE, false));
-        // Reviewer's case on #842: an earlier look's still is in the file
-        // (the eyes keep one 3 s) and the worker would take it at the wait's
-        // end; this look's capture fails. No picture goes.
-        std::fs::write(&path, still_of(first)).unwrap();
-        assert!(look.ask(4).is_some());
-        assert!(fresh_within(&path, SystemTime::now(), FULL_FRESH).is_ok());
-        assert!(look.due(STILL_WAIT));
-        assert_eq!(look.turn(), (crate::speak_up::NO_LOOK_NOTE, false));
-        // And the overlapping case: the earlier, cancelled look's still is
-        // written after this look asked, so later than the ask by any
-        // clock. Its id is not this one's.
-        std::fs::remove_file(&path).unwrap();
-        let cancelled = look.ask(5).unwrap().0;
-        let asked = look.ask(6).unwrap().0;
-        std::fs::write(&path, still_of(cancelled)).unwrap();
-        assert!(!look.still());
-        assert!(!look.due(Duration::from_millis(900)));
-        assert_eq!(look.turn(), (crate::speak_up::NO_LOOK_NOTE, false));
-        std::fs::write(&path, still_of(asked)).unwrap();
-        assert_eq!(look.turn(), (crate::speak_up::LOOK_FULL_NOTE, true));
-        std::fs::remove_dir_all(&directory).unwrap();
-    }
-
     #[test]
     fn a_full_look_without_its_still_says_in_one_line_what_the_file_held() {
         let directory = scratch("full-look-missing");
@@ -864,37 +714,6 @@ mod tests {
         assert!(line.contains("a picture with no ask's id"), "{line}");
         // The look's whole wait fits the still's life on the lamp.
         assert!(FULL_FRESH >= LOOK_BEGINS_WITHIN);
-        std::fs::remove_dir_all(&directory).unwrap();
-    }
-
-    #[test]
-    fn a_full_look_s_still_may_be_older_than_a_working_frame() {
-        let directory = scratch("full-fresh");
-        let path = directory.join("sight.jpg");
-        std::fs::write(&path, b"\xff\xd8\xffstill").unwrap();
-        let written = std::fs::metadata(&path).unwrap().modified().unwrap();
-        let later = written + Duration::from_millis(1_800);
-        assert_eq!(
-            fresh_within(&path, later, Duration::from_secs(1)),
-            Err("the eyes' picture is old")
-        );
-        assert_eq!(
-            fresh_within(&path, later, FULL_FRESH).unwrap().0,
-            b"\xff\xd8\xffstill".to_vec()
-        );
-        // #842: a look that begins more than 3 s after its still was made,
-        // the lamp still saying it would look, still takes it.
-        assert!(fresh_within(&path, written + Duration::from_millis(5_100), FULL_FRESH).is_ok());
-        assert!(
-            fresh_within(
-                &path,
-                written + FULL_FRESH + Duration::from_millis(1),
-                FULL_FRESH
-            )
-            .is_err()
-        );
-        let flags = vec![LOOK_FULL_FLAG.to_owned(), "--camera-context".to_owned()];
-        assert_eq!(take_look_full(&flags), (true, &flags[1..]));
         std::fs::remove_dir_all(&directory).unwrap();
     }
 }

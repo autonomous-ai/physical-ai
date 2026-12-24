@@ -3,14 +3,14 @@
 use super::*;
 use crate::second_provider::ahead::{FIRST_WAIT, MOST_WAIT};
 
-/// The engine with the limit's own lines to make ahead, its voice refusing.
+/// The engine with a spoken stop's two lines to make ahead, its voice refusing.
 fn refused() -> (Engine, Arc<Script>) {
     let script = Arc::new(Script {
         refusing: AtomicBool::new(true),
         ..Script::default()
     });
-    let (built, _, _) = scripted(script.clone());
-    let engine = built.saying_when_down(true).for_limit_language(None);
+    let (built, _) = scripted(script.clone());
+    let engine = built.saying_when_down(true).ending_spoken_stops(true);
     (engine, script)
 }
 
@@ -78,10 +78,10 @@ async fn only_the_voice_answering_ends_the_wait() {
     engine.submit(start(3));
     asked(&script).await;
     let shared = &engine.shared;
-    for line in crate::action_claim::SAID_LINES
-        .into_iter()
-        .chain(crate::second_provider::limit_local::time_pieces())
-    {
+    for line in [
+        crate::spoken_stop::LINE,
+        crate::make_skill_local::WONT_MAKE_LINE,
+    ] {
         assert!(shared.fixed_clips.kept(line).is_some(), "{line}");
     }
     assert!(

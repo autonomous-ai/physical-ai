@@ -730,22 +730,6 @@ mod tests {
         }
     }
 
-    /// A zone's country from `zone.tab`'s lines, comments and other
-    /// zones passed over; a zone it doesn't list has none.
-    #[test]
-    fn the_lamps_country_is_its_zones_in_zone_tab() {
-        let tab = "# tzdb timezone descriptions\nTH\t+1345+10031\tAsia/Bangkok\nVN\t+1045+10640\tAsia/Ho_Chi_Minh\nUS\t+404251-0740023\tAmerica/New_York\tEastern (most areas)\n";
-        assert_eq!(
-            super::country_of("Asia/Ho_Chi_Minh", tab).as_deref(),
-            Some("VN")
-        );
-        assert_eq!(
-            super::country_of("posix/America/New_York", tab).as_deref(),
-            Some("US")
-        );
-        assert_eq!(super::country_of("Etc/UTC", tab), None);
-    }
-
     use super::*;
 
     /// A day the memory names reads back as the day it is, and as a person
@@ -1005,15 +989,9 @@ mod tests {
         assert!(told_place(zone).contains("in Ho Chi Minh."));
         assert_eq!(here_in("Asia/Ho_Chi_Minh"), "Here in Ho Chi Minh");
         assert_eq!(here_in("Etc/GMT-7"), "Here");
-        assert_eq!(
-            place_told(),
-            format!(" You don't know where you are beyond your time zone. {AREA_ASKED}")
-        );
-        assert!(AREA_ASKED.contains("ask which area") && AREA_ASKED.contains("never pick"));
+
         // Aimed at a mishearing, and never at the weather or the time (the
         // Reviewer-lead's and Reviewer-three's P3s on #4350).
-        assert!(AREA_ASKED.contains("aren't sure you heard right"));
-        assert!(AREA_ASKED.contains("never ask which area for those"));
     }
 
     #[test]

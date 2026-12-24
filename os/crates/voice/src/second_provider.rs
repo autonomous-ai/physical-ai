@@ -43,7 +43,7 @@
 //! `NotDelivered` is never used: `Started` always comes first. `Interrupted`
 //! and `Ended` are never sent.
 use crate::provider_flow::PACKET_SAMPLES;
-use crate::provider_worker::{FailedStage, Fault, ProviderInput, ProviderOutput};
+use crate::provider_worker::{FailedStage, Fault, ProviderInput, ProviderOutput, ReminderDeferral};
 use futures_util::{StreamExt, future::BoxFuture};
 use net::{ChatEvent, Message};
 use pai_ipc::monotonic_us;
@@ -61,7 +61,6 @@ use tokio::{
     task::{JoinHandle, JoinSet},
 };
 
-mod after_forget;
 mod agent_reply;
 mod ahead;
 
@@ -104,18 +103,7 @@ pub(crate) fn own_keep_undone_for_test() -> OwnKeepUndone {
     OwnKeepUndone(())
 }
 
-/// Tests: the status a turn keeps of a `make_skill` call answered as queued
-/// (`PAI_MAKE_QUEUE`, #7679), as `after_forget::status` keeps it.
-#[cfg(test)]
-pub(crate) fn queued_make_status_for_test() -> serde_json::Value {
-    after_forget::status(
-        crate::made_skill::MAKE,
-        &crate::make_queue::queued_told(1, "q1", "gold price"),
-    )
-}
-
 mod kept_round;
-pub mod limit_local;
 pub mod link;
 mod mind_ask;
 pub mod name_rule;
@@ -129,7 +117,6 @@ pub mod same_caller;
 mod services;
 pub mod speech_tags;
 mod stage_clocks;
-mod usage_limit;
 pub mod wordless_call;
 pub mod worker;
 
@@ -335,7 +322,6 @@ pub const FIRST_WORDS: usize = 6;
 /// goes once this many words have come (#1712, the first builder at 18:26:
 /// a 9-word first clause waited 2.8 s before it went to the voice).
 pub const CONFIGURED_FIRST_WORDS: usize = 4;
-
 /// How many words the answer's first piece waits for.
 pub fn first_words_for(gemini_speech: bool) -> usize {
     if gemini_speech {
@@ -367,11 +353,6 @@ pub const DOWN_LINE_CANNOT: &str = "Sorry, I can't answer just now.";
 /// `PhraseLLMLimit`. Once a run of 429s: said again only after a chat round
 /// begins or another status ends the run (V2's ruling on #7362's row).
 pub const DOWN_LINE_LIMIT: &str = "I've hit my usage limit.";
-/// A due timer's line at the usage limit, in
-/// place of the chat turn the limit refuses (#7642, V2's ruling A).
-pub const LIMIT_TIMER_DONE: &str = "Your timer is done.";
-/// [`LIMIT_TIMER_DONE`] for a reminder, its words being the chat's to say.
-pub const LIMIT_REMINDER_DUE: &str = "You have a reminder.";
 
 /// The down lines, in the order [`DownLine`] renders them at the start.
 pub(crate) const DOWN_LINES: [&str; 4] = [
@@ -411,18 +392,6 @@ const SENTENCE_PACKETS: usize = crate::provider_flow::MAX_REPLY_SAMPLES / PACKET
 /// Live route (`tools::run_call_routed`).
 pub type ToolRunner =
     Arc<dyn Fn(u64, bool, String, Value) -> BoxFuture<'static, Value> + Send + Sync>;
-
-/// [`OwnKeepUndone`] for a test of the scope's mark itself.
-#[cfg(test)]
-pub(crate) fn own_keep_undone_for_test() -> OwnKeepUndone {
-    OwnKeepUndone(())
-}
-
-/// [`EverythingShown`] for a test of the face step itself.
-#[cfg(test)]
-pub(crate) fn everything_shown_for_test() -> EverythingShown {
-    EverythingShown(())
-}
 
 #[derive(Clone, Copy)]
 struct SpokenTurn {
@@ -826,9 +795,6 @@ async fn ask_mind(
         }
     }
     shared.let_out_by_the_rule(request);
-    if let Some(heard) = &shared.words_heard {
-        heard(request, &words);
-    }
     answer(shared, context, words, Asker::Spoken, times).await;
 }
 
@@ -983,11 +949,7 @@ pub type NameSounded = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 /// Whether pai-name heard the name in a request's line, by its request
 /// ([`Engine::knowing_the_name_fired`]).
 pub type NameFired = Arc<dyn Fn(u64) -> bool + Send + Sync>;
-/// Told a spoken request's words once they are heard and it is to be
-/// answered, before its chat begins ([`Engine::hearing_words`]).
-pub type WordsHeard = Arc<dyn Fn(u64, &str) + Send + Sync>;
 
-mod moment;
 /// What every turn task shares.
 struct Shared {
     services: Arc<dyn Services>,
@@ -1073,9 +1035,6 @@ struct Shared {
     tool_cued: Mutex<Option<u64>>,
     /// [`DOWN_LINE`], when switched on.
     down: Option<Arc<DownLine>>,
-    /// At the usage limit, a plain light or volume ask is done without the
-    /// model (#7346, [`Engine::for_limit_language`]).
-    limit_local: bool,
     /// The owner's language, read at start (`None`: English): every fixed
     /// line this route says itself is said in it ([`Shared::fixed`], #4473).
     language: Option<crate::language::Language>,
@@ -1128,14 +1087,9 @@ struct Shared {
     name_led: Option<NameFired>,
     /// What the lamp did, told to the rule ([`Engine::telling_what_it_did`]).
     did: Option<LampDid>,
-    /// Told a spoken request's words before its chat ([`Engine::hearing_words`]).
-    words_heard: Option<WordsHeard>,
     /// The coordinator is told whether a line's words so far end unfinished
     /// ([`Engine::telling_unfinished_words`]).
     unfinished_words: bool,
-    /// A test's copy of each such line ([`Shared::turn_tools_said`]).
-    #[cfg(test)]
-    tools_journal: Option<Arc<Mutex<Vec<String>>>>,
     /// A listener is kept connected for the next line
     /// ([`Engine::keeping_a_listener_ready`]): the one kept, and how many
     /// have been opened, so an expiry takes only its own.
@@ -2366,7 +2320,6 @@ mod said_saying_tests {
         let part = |request| Part {
             request,
             text: "what do I like to drink".into(),
-            at: Instant::now(),
             lines: 1,
         };
         let (read, seen, unsettled, other) = (9_211, 9_212, 9_213, 9_214);
@@ -3355,6 +3308,8 @@ pub struct Engine {
     /// `--sounds-checked`: a short sound is answered only when heard as a
     /// short word.
     sounds_checked: bool,
+    /// A due reminder is said, not deferred ([`Engine::saying_reminders`]).
+    reminders: bool,
     /// An answer's hand-on to memory is held until it is known how much of
     /// it was heard (`--said-as-heard`, [`crate::said_as_heard::HeldHandOn`]).
     holds_hand_on: bool,
@@ -3438,7 +3393,6 @@ impl Engine {
                 cues: None,
                 tool_cued: Mutex::new(None),
                 down: None,
-                limit_local: false,
                 language: crate::language::at_start(),
                 spoken_stop_ends: false,
                 task_stops: false,
@@ -3457,10 +3411,7 @@ impl Engine {
                 name_sounded: None,
                 name_led: None,
                 did: None,
-                words_heard: None,
                 unfinished_words: false,
-                #[cfg(test)]
-                tools_journal: None,
                 keep_listener: false,
                 open_name: false,
                 name_carries: false,
@@ -3526,6 +3477,7 @@ impl Engine {
             superseded: None,
             heard_out: Vec::new(),
             sounds_checked: false,
+            reminders: false,
             holds_hand_on: false,
             kept: None,
             room_tick: None,
@@ -4092,24 +4044,6 @@ impl Engine {
         self
     }
 
-    /// Where a held setup save reads what was said ([`HeldSave`]), in
-    /// place of the thread's window.
-    #[cfg(test)]
-    pub(crate) fn reading_said_from(mut self, window: SaidWindow) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.said_window = Some(window);
-        self
-    }
-
-    /// Where a held rename reads what was played of a cut answer, in place
-    /// of the thread ([`CutWindow`]).
-    #[cfg(test)]
-    pub(crate) fn reading_cut_from(mut self, window: CutWindow) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.cut_window = Some(window);
-        self
-    }
-
     /// Opt-in enrollment uses only the face seen speaking the exact audio
     /// interval. Missing eyes leaves it enabled but unable to save a face.
     pub fn remembering_speaker(
@@ -4456,14 +4390,6 @@ impl Engine {
         self
     }
 
-    #[cfg(test)]
-    pub(crate) fn measuring_provider_stages(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.measure_stages = on;
-        }
-        self
-    }
-
     /// While a spoken line is heard, the coordinator is told whenever its
     /// words so far come to end on an unfinished word, or no longer do
     /// (`PAI_SECOND_UNFINISHED_WAIT=on`, `ProviderOutput::WordsEnd`,
@@ -4715,15 +4641,6 @@ impl Engine {
         self
     }
 
-    /// A test's copy of each turn's tools line, as it is said.
-    #[cfg(test)]
-    fn keeping_turn_tools_journal(mut self, journal: Arc<Mutex<Vec<String>>>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.tools_journal = Some(journal);
-        }
-        self
-    }
-
     /// The answer's first piece is said once `words` words have come whole,
     /// if no sentence or clause ended sooner: for a voice asked one request
     /// a piece (`PAI_SECOND_SPEECH=gemini`), whose first sound otherwise
@@ -4809,20 +4726,6 @@ impl Engine {
         self
     }
 
-    /// (#7346, done-when 4): while the chat is
-    /// refused with the usage limit, a heard line that plainly asks for a
-    /// light or volume change ([`limit_local::matched`]) runs that function
-    /// with no model and says its own short line, rendered ahead
-    /// ([`FixedClips`]), and a due timer or reminder is rung with its own
-    /// line ([`limit_ring`], #7642). Only with the down line, whose run of
-    /// refusals knows the limit. Before any turn only.
-    pub fn for_limit_language(mut self, language: Option<crate::language::Language>) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.limit_local = language.is_none();
-        }
-        self
-    }
-
     /// The owner's language in place of the one read at start (`None`:
     /// English), for its fixed lines: a test's, as the environment is read
     /// once per process.
@@ -4880,13 +4783,6 @@ impl Engine {
         ]
         .into_iter()
         .filter_map(|(on, line)| on.then_some(line))
-        // At the limit, the timer's and the reminder's own lines, rendered
-        // while the voice still answers (#7346).
-        .chain(
-            [LIMIT_TIMER_DONE, LIMIT_REMINDER_DUE]
-                .into_iter()
-                .filter(|_| shared.limit_local),
-        )
         .collect();
         shared
             .fixed_clips
@@ -5845,6 +5741,21 @@ impl Engine {
                 // A timer alone is rung at the usage limit with its own
                 // line; one said with others, as a reminder (#7642).
                 let timer = timer && also.is_empty();
+                // Deferred unless this route is the lamp's only voice and the
+                // lamp says its reminders.
+                let checked = if self.reminders {
+                    crate::provider_worker::reminder_checked(&text, &also)
+                } else {
+                    Err(ReminderDeferral::Disabled)
+                };
+                if let Err(reason) = checked {
+                    self.urgent.push_back(ProviderOutput::ReminderDeferred {
+                        request,
+                        session,
+                        reason,
+                    });
+                    return;
+                }
                 if !self.begin(request, session) {
                     return;
                 }
@@ -5904,6 +5815,23 @@ impl Engine {
                 });
             }
         }
+    }
+
+    /// `led` says whether pai-name heard the name as a request's line began.
+    /// Before any turn only.
+    pub fn knowing_the_name_led(mut self, led: NameFired) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.name_led = Some(led);
+        }
+        self
+    }
+
+    /// A due reminder is said rather than deferred: when this route is the
+    /// lamp's only voice (`PAI_VOICE_ROUTE=second`) and the lamp says its
+    /// reminders (`PAI_SCHEDULE_SPEAK`). Before any turn only.
+    pub fn saying_reminders(mut self, on: bool) -> Self {
+        self.reminders = on;
+        self
     }
 
     /// A new turn replaces any older one. False for a retired request.
@@ -11122,755 +11050,4 @@ fn start_speech(
         }
     });
     queued
-}
-
-#[cfg(test)]
-mod requested_audio_tests {
-    use super::*;
-    use futures_util::stream::{self, BoxStream};
-    use serde_json::json;
-
-    pub(super) struct RecordingScript {
-        pub(super) chats: Mutex<VecDeque<Vec<net::Result<ChatEvent>>>>,
-        pub(super) messages: Mutex<Vec<Vec<Message>>>,
-    }
-
-    struct RecordedWords;
-    impl Listener for RecordedWords {
-        fn send(&self, _samples: &[i16]) -> net::Result<()> {
-            Ok(())
-        }
-        fn finish(self: Box<Self>, _request: u64) -> BoxFuture<'static, net::Result<String>> {
-            Box::pin(async { Ok("Please play relaxing music.".into()) })
-        }
-    }
-
-    impl Services for RecordingScript {
-        fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
-            Box::pin(async { Ok(Box::new(RecordedWords) as Box<dyn Listener>) })
-        }
-        fn chat(&self, messages: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>> {
-            self.messages.lock().unwrap().push(messages);
-            stream::iter(self.chats.lock().unwrap().pop_front().unwrap()).boxed()
-        }
-        fn speak(&self, _text: String) -> BoxStream<'static, net::Result<Vec<i16>>> {
-            stream::iter([Ok(vec![1; PACKET_SAMPLES])]).boxed()
-        }
-    }
-
-    pub(super) fn offered(
-        context: pai_msgs::RequestedAudioContext,
-    ) -> pai_msgs::RequestedAudioOffer {
-        pai_msgs::RequestedAudioOffer {
-            skills_boot: "skills-test".into(),
-            definition_generation: 1,
-            offer_id: 1,
-            skill: "relaxing-music".into(),
-            asset: "/local/relaxing.wav".into(),
-            sha256: "a".repeat(64),
-            frames: 24_000,
-            issued_us: context.issued_us,
-            start_before_us: context.issued_us + pai_msgs::REQUESTED_AUDIO_START_US,
-            finish_before_us: context.issued_us + pai_msgs::REQUESTED_AUDIO_START_US + 1_000_000,
-            context,
-        }
-    }
-
-    #[tokio::test]
-    async fn requested_audio_switch_keeps_the_admitted_identity() {
-        for (requested_audio, written, scoped_context) in [false, true]
-            .into_iter()
-            .flat_map(|audio| [false, true].map(move |written| (audio, written)))
-            .flat_map(|(audio, written)| [false, true].map(move |scoped| (audio, written, scoped)))
-        {
-            let directory = crate::process::SessionDirectory::create().unwrap();
-            let face = directory.path.join("face");
-            let cache = Arc::new(crate::memory_scope::FaceCache::default());
-            let observe = |name: &str| {
-                crate::eyes_known::text(&face, name);
-                assert!(cache.replace(
-                    cache.begin_refresh(),
-                    crate::known_faces::FaceObservation::read(&face)
-                ));
-            };
-            let expected_person = (!written).then(|| crate::remember::person_id("admitted-face"));
-            let script = Arc::new(RecordingScript {
-                chats: Mutex::new(
-                    [
-                        vec![
-                            Ok(ChatEvent::ToolCalls(vec![net::ToolCall {
-                                extra: None,
-                                id: "original-scoped-call".into(),
-                                name: "play_relaxing_music".into(),
-                                args: json!({}),
-                            }])),
-                            Ok(ChatEvent::Done),
-                        ],
-                        vec![Ok(ChatEvent::Done)],
-                    ]
-                    .into(),
-                ),
-                messages: Mutex::default(),
-            });
-            let ordinary_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-            let scoped_runner: ScopedToolRunner = {
-                let calls = ordinary_calls.clone();
-                let expected_person = expected_person.clone();
-                Arc::new(move |request, heard, name, _, scope| {
-                    assert_eq!(request, 7);
-                    assert_eq!(heard, !written);
-                    assert_eq!(name, "play_relaxing_music");
-                    assert_eq!(scope.scope().unwrap().person(), expected_person.as_deref());
-                    calls.fetch_add(1, Ordering::Relaxed);
-                    Box::pin(async { json!({"next":"Confirm."}) })
-                })
-            };
-            let contexts: Arc<Mutex<Vec<pai_msgs::RequestedAudioContext>>> = Arc::default();
-            let audio_runner: RequestedAudioRunner = {
-                let contexts = contexts.clone();
-                let expected_person = expected_person.clone();
-                Arc::new(move |context, call, scope| {
-                    assert_eq!(call.id, "original-scoped-call");
-                    assert_eq!(call.name, "play_relaxing_music");
-                    assert_eq!(call.args, json!({}));
-                    assert!(audio_scope_current(&scope, &context));
-                    assert_eq!(scope.scope().unwrap().person(), expected_person.as_deref());
-                    contexts.lock().unwrap().push(context.clone());
-                    Box::pin(async move {
-                        crate::tools::ToolAnswer {
-                            sleep: false,
-                            told: json!({"next":"Confirm."}),
-                        }
-                    })
-                })
-            };
-            let boot = pai_turn_owner::BootId::new([9; 16]).unwrap();
-            let mut engine = Engine::new(
-                script.clone(),
-                || Told::from("legacy context".to_owned()),
-                Arc::new(|_, _, _, _| panic!("scope remains mandatory with either option off")),
-            )
-            .with_memory_scope(
-                boot,
-                cache.clone(),
-                scoped_runner,
-                scoped_context.then(|| {
-                    Arc::new(|lease: &crate::memory_scope::ScopeLease| {
-                        let scope = lease.scope().unwrap();
-                        Told {
-                            text: format!("context {:?}", scope.person()),
-                            history: vec![Message::assistant(format!(
-                                "history {:?}",
-                                scope.person()
-                            ))],
-                            after: None,
-                        }
-                    }) as ScopedSystem
-                }),
-            )
-            .announcing(false);
-            if requested_audio {
-                engine = engine.requesting_audio(boot, audio_runner);
-            }
-            engine.memory_camera(true, 1);
-            observe("admitted-face");
-            if written {
-                engine.submit(ProviderInput::Written {
-                    moment: false,
-                    request: 7,
-                    session: 3,
-                    privacy_generation: 5,
-                    text: "Please play relaxing music.".into(),
-                    search: false,
-                    quoted: false,
-                    news: false,
-                    look_of: None,
-                    typed: false,
-                });
-            } else {
-                engine.submit(ProviderInput::Start {
-                    request: 7,
-                    session: 3,
-                    privacy_generation: 5,
-                    continues: false,
-                    continues_cut_off: false,
-                    over_the_lamp: false,
-                    after_stop: false,
-                    follows_on: false,
-                    over_the_lamps_voice: false,
-                    heard_of_cut: None,
-                    soft_lead_us: 0,
-                });
-                engine.submit(ProviderInput::Audio {
-                    request: 7,
-                    privacy_generation: 5,
-                    sequence: 1,
-                    read_completed_at_us: monotonic_us(),
-                    samples: vec![1; 160],
-                });
-                // Context and the later tool must retain the identity admitted
-                // at Start, even though another face is present before End.
-                observe("later-face");
-                engine.submit(ProviderInput::End {
-                    request: 7,
-                    privacy_generation: 5,
-                    sound: false,
-                    cut_in: false,
-                });
-            }
-            let mut offers = Vec::new();
-            loop {
-                match tokio::time::timeout(Duration::from_secs(2), engine.next())
-                    .await
-                    .unwrap()
-                {
-                    ProviderOutput::RequestedAudio {
-                        request,
-                        session,
-                        offer,
-                    } => {
-                        assert_eq!((request, session), (7, 3));
-                        offers.push(offer);
-                    }
-                    ProviderOutput::TurnComplete { .. } => break,
-                    ProviderOutput::TurnFailed { .. } => panic!("the scripted turn failed"),
-                    _ => (),
-                }
-            }
-            let has_audio = requested_audio && !written;
-            assert_eq!(offers.len(), usize::from(has_audio));
-            assert_eq!(
-                ordinary_calls.load(Ordering::Relaxed),
-                usize::from(!has_audio)
-            );
-            let contexts = contexts.lock().unwrap();
-            assert_eq!(contexts.len(), usize::from(has_audio));
-            if let Some(context) = contexts.first() {
-                assert_eq!(context.worker_boot, crate::process::boot_text(boot));
-                assert_eq!(
-                    (
-                        context.request,
-                        context.provider_session,
-                        context.privacy_generation
-                    ),
-                    (7, 3, 5)
-                );
-                assert_eq!(context.call_id, "original-scoped-call");
-                assert!(context.issued_us > 0);
-                assert_eq!(offers[0].context, *context);
-            }
-            let messages = script.messages.lock().unwrap();
-            assert_eq!(messages.len(), 2);
-            if scoped_context {
-                let system = Message::system(format!("context {:?}", expected_person.as_deref()));
-                let history =
-                    Message::assistant(format!("history {:?}", expected_person.as_deref()));
-                assert!(
-                    messages
-                        .iter()
-                        .all(|round| round[0] == system && round[1] == history)
-                );
-                assert_eq!(messages[0].len(), 3);
-            } else {
-                assert_eq!(messages[0][0], Message::system("legacy context"));
-                assert_eq!(messages[0].len(), 2);
-            }
-            let sent = format!("{messages:?}");
-            assert!(!sent.contains(&crate::remember::person_id("later-face")));
-            assert!(!sent.contains("requested_audio"));
-            assert!(!sent.contains("/local/relaxing.wav"));
-            let lease = engine
-                .turn
-                .as_ref()
-                .unwrap()
-                .memory_scope
-                .as_ref()
-                .unwrap()
-                .lease();
-            assert!(
-                lease.is_current(),
-                "generation completion retains the admitted owner"
-            );
-            engine.retire_through(7);
-            assert!(!lease.is_current());
-        }
-    }
-
-    #[tokio::test]
-    async fn requested_audio_uses_only_the_spoken_runner_and_preserves_the_call_binding() {
-        for mode in [
-            "spoken",
-            "written",
-            "empty-input",
-            "off",
-            "changed-binding",
-            "missing-scope",
-            "wrong-worker",
-        ] {
-            let script = Arc::new(RecordingScript {
-                chats: Mutex::new(
-                    [
-                        vec![
-                            Ok(ChatEvent::ToolCalls(vec![net::ToolCall {
-                                extra: None,
-                                id: "call-original".into(),
-                                name: "play_relaxing_music".into(),
-                                args: json!({}),
-                            }])),
-                            Ok(ChatEvent::Done),
-                        ],
-                        vec![
-                            Ok(ChatEvent::Text("A quiet piece is ready.".into())),
-                            Ok(ChatEvent::Done),
-                        ],
-                    ]
-                    .into(),
-                ),
-                messages: Mutex::default(),
-            });
-            let runner: ToolRunner = Arc::new(|_, _, _, _| {
-                panic!("a configured request never falls back to unscoped tools")
-            });
-            let scoped: Arc<Mutex<Vec<(u64, bool)>>> = Arc::default();
-            let seen_scoped = scoped.clone();
-            let scoped_runner: ScopedToolRunner = Arc::new(move |request, heard, _, _, scope| {
-                assert_eq!(scope.key().request, request);
-                assert!(scope.is_current());
-                seen_scoped.lock().unwrap().push((request, heard));
-                Box::pin(async { json!({"next":"Confirm."}) })
-            });
-            let seen: Arc<Mutex<Vec<pai_msgs::RequestedAudioContext>>> = Arc::default();
-            let captured = seen.clone();
-            let typed: RequestedAudioRunner = Arc::new(move |context, call, scope| {
-                assert_eq!(context.call_id, call.id);
-                assert_eq!(scope.key().request, context.request);
-                assert_eq!(scope.key().session, context.provider_session);
-                assert_eq!(
-                    crate::process::boot_text(scope.key().worker),
-                    context.worker_boot
-                );
-                assert!(scope.is_current());
-                captured.lock().unwrap().push(context.clone());
-                Box::pin(async move {
-                    let mut offer = offered(context);
-                    if mode == "changed-binding" {
-                        offer.context.privacy_generation += 1;
-                    }
-                    crate::tools::ToolAnswer {
-                        sleep: false,
-                        told: json!({"next":"Confirm."}),
-                    }
-                })
-            });
-            let boot = pai_turn_owner::BootId::new([9; 16]).unwrap();
-            let memory_boot = if mode == "wrong-worker" {
-                pai_turn_owner::BootId::new([8; 16]).unwrap()
-            } else {
-                boot
-            };
-            let mut engine = Engine::new(script.clone(), Told::default, runner)
-                .with_memory_scope(memory_boot, Arc::default(), scoped_runner, None)
-                .announcing(false);
-            if mode == "missing-scope" {
-                engine.memory = None;
-            }
-            if mode != "off" {
-                engine = engine.requesting_audio(boot, typed);
-            }
-            if mode == "written" {
-                engine.submit(ProviderInput::Written {
-                    moment: false,
-                    request: 7,
-                    session: 3,
-                    privacy_generation: 5,
-                    text: "Please play relaxing music.".into(),
-                    search: false,
-                    quoted: false,
-                    news: false,
-                    look_of: None,
-                    typed: false,
-                });
-            } else {
-                engine.submit(ProviderInput::Start {
-                    request: 7,
-                    session: 3,
-                    privacy_generation: 5,
-                    continues: false,
-                    continues_cut_off: false,
-                    over_the_lamp: false,
-                    after_stop: false,
-                    follows_on: false,
-                    over_the_lamps_voice: false,
-                    heard_of_cut: None,
-                    soft_lead_us: 0,
-                });
-                if mode != "empty-input" {
-                    engine.submit(ProviderInput::Audio {
-                        request: 7,
-                        privacy_generation: 5,
-                        sequence: 1,
-                        read_completed_at_us: monotonic_us(),
-                        samples: vec![1; 160],
-                    });
-                }
-                engine.submit(ProviderInput::End {
-                    request: 7,
-                    privacy_generation: 5,
-                    sound: false,
-                    cut_in: false,
-                });
-            }
-            let mut offers = Vec::new();
-            loop {
-                let output = tokio::time::timeout(Duration::from_secs(2), engine.next())
-                    .await
-                    .unwrap();
-                match output {
-                    ProviderOutput::RequestedAudio {
-                        request: 7,
-                        session: 3,
-                        offer,
-                    } => offers.push(offer),
-                    ProviderOutput::TurnComplete { .. } => break,
-                    ProviderOutput::TurnFailed { .. } => panic!("the scripted turn failed"),
-                    _ => (),
-                }
-            }
-            assert_eq!(offers.len(), usize::from(mode == "spoken"), "{mode}");
-            if matches!(mode, "spoken" | "changed-binding") {
-                assert!(scoped.lock().unwrap().is_empty());
-                let contexts = seen.lock().unwrap();
-                assert_eq!(contexts.len(), 1);
-                let context = &contexts[0];
-                assert_eq!(context.worker_boot, crate::process::boot_text(boot));
-                assert_eq!(
-                    (
-                        context.request,
-                        context.provider_session,
-                        context.privacy_generation
-                    ),
-                    (7, 3, 5)
-                );
-                assert!(context.issued_us > 0);
-            } else {
-                assert!(seen.lock().unwrap().is_empty(), "{mode}");
-                if matches!(mode, "missing-scope" | "wrong-worker") {
-                    assert!(scoped.lock().unwrap().is_empty());
-                } else {
-                    assert_eq!(*scoped.lock().unwrap(), [(7, mode != "written")]);
-                }
-            }
-            let messages = script.messages.lock().unwrap();
-            let told = serde_json::to_string(&messages[1]).unwrap();
-            assert!(!told.contains("requested_audio") && !told.contains("relaxing.wav"));
-            if matches!(mode, "missing-scope" | "wrong-worker") {
-                let tool = Message::tool("call-original", crate::tools::unavailable().to_string());
-                assert_eq!(
-                    serde_json::to_value(messages[1].last().unwrap()).unwrap(),
-                    serde_json::to_value(tool).unwrap(),
-                    "{mode}",
-                );
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn requested_audio_scope_is_checked_after_the_runner_and_before_queued_delivery() {
-        for revoked in [false, true] {
-            let script = Arc::new(RecordingScript {
-                chats: Mutex::new(
-                    [
-                        vec![
-                            Ok(ChatEvent::ToolCalls(vec![net::ToolCall {
-                                extra: None,
-                                id: "call-original".into(),
-                                name: "play_relaxing_music".into(),
-                                args: json!({}),
-                            }])),
-                            Ok(ChatEvent::Done),
-                        ],
-                        vec![Ok(ChatEvent::Done)],
-                    ]
-                    .into(),
-                ),
-                messages: Mutex::default(),
-            });
-            let entered = Arc::new(tokio::sync::Notify::new());
-            let release = Arc::new(tokio::sync::Notify::new());
-            let typed: RequestedAudioRunner = {
-                let entered = entered.clone();
-                let release = release.clone();
-                Arc::new(move |context, call, scope| {
-                    let entered = entered.clone();
-                    let release = release.clone();
-                    assert_eq!(call.id, "call-original");
-                    assert!(audio_scope_current(&scope, &context));
-                    Box::pin(async move {
-                        entered.notify_one();
-                        release.notified().await;
-                        // Deliberately return even after revocation: the provider's
-                        // final fence, not a cooperative runner, must suppress it.
-                        crate::tools::ToolAnswer {
-                            sleep: false,
-                            told: json!({"next":"Confirm."}),
-                        }
-                    })
-                })
-            };
-            let legacy: ToolRunner = Arc::new(|_, _, _, _| panic!("unscoped fallback"));
-            let scoped: ScopedToolRunner = Arc::new(|_, _, _, _, _| panic!("lost audio context"));
-            let boot = pai_turn_owner::BootId::new([9; 16]).unwrap();
-            let mut engine = Engine::new(script.clone(), Told::default, legacy)
-                .with_memory_scope(boot, Arc::default(), scoped, None)
-                .requesting_audio(boot, typed)
-                .announcing(false);
-            engine.submit(ProviderInput::Start {
-                request: 7,
-                session: 3,
-                privacy_generation: 5,
-                continues: false,
-                continues_cut_off: false,
-                over_the_lamp: false,
-                after_stop: false,
-                follows_on: false,
-                over_the_lamps_voice: false,
-                heard_of_cut: None,
-                soft_lead_us: 0,
-            });
-            engine.submit(ProviderInput::Audio {
-                request: 7,
-                privacy_generation: 5,
-                sequence: 1,
-                read_completed_at_us: monotonic_us(),
-                samples: vec![1; 160],
-            });
-            engine.submit(ProviderInput::End {
-                request: 7,
-                privacy_generation: 5,
-                sound: false,
-                cut_in: false,
-            });
-            tokio::time::timeout(Duration::from_secs(2), entered.notified())
-                .await
-                .unwrap();
-            if revoked {
-                engine
-                    .turn
-                    .as_ref()
-                    .unwrap()
-                    .memory_scope
-                    .as_ref()
-                    .unwrap()
-                    .revoke();
-            }
-            release.notify_one();
-            if revoked {
-                tokio::time::timeout(
-                    Duration::from_secs(2),
-                    &mut engine.turn.as_mut().unwrap().task,
-                )
-                .await
-                .unwrap()
-                .unwrap();
-                assert_eq!(script.messages.lock().unwrap().len(), 1);
-                while let Some(event) = engine.try_output() {
-                    assert!(!matches!(event, ProviderOutput::RequestedAudio { .. }));
-                }
-            } else {
-                let mut offer = None;
-                loop {
-                    match tokio::time::timeout(Duration::from_secs(2), engine.next())
-                        .await
-                        .unwrap()
-                    {
-                        ProviderOutput::RequestedAudio { offer: got, .. } => {
-                            assert!(offer.replace(got).is_none(), "one private offer only");
-                        }
-                        ProviderOutput::TurnComplete { .. } => break,
-                        ProviderOutput::TurnFailed { .. } => panic!("the scripted turn failed"),
-                        _ => (),
-                    }
-                }
-                let offer = offer.expect("the valid scoped reply is handed on");
-                assert_eq!(offer.context.call_id, "call-original");
-                assert_eq!(script.messages.lock().unwrap().len(), 2);
-                let event = || ProviderOutput::RequestedAudio {
-                    request: 7,
-                    session: 3,
-                    offer: offer.clone(),
-                };
-                // Generation completion does not drop the request's owner. A
-                // still-queued offer can be delivered until that owner is revoked.
-                engine.shared.out.try_send(event()).unwrap();
-                assert!(matches!(
-                    engine.try_output(),
-                    Some(ProviderOutput::RequestedAudio { .. })
-                ));
-                engine.shared.out.try_send(event()).unwrap();
-                engine
-                    .turn
-                    .as_ref()
-                    .unwrap()
-                    .memory_scope
-                    .as_ref()
-                    .unwrap()
-                    .revoke();
-                assert!(engine.try_output().is_none());
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn requested_audio_queued_for_a_retired_or_replaced_turn_is_dropped() {
-        let script = Arc::new(RecordingScript {
-            chats: Mutex::default(),
-            messages: Mutex::default(),
-        });
-        let runner: ToolRunner = Arc::new(|_, _, _, _| Box::pin(async { json!({}) }));
-        let mut engine = Engine::new(script, Told::default, runner);
-        let event = || ProviderOutput::RequestedAudio {
-            request: 7,
-            session: 3,
-            offer: offered(pai_msgs::RequestedAudioContext {
-                worker_boot: "a".repeat(32),
-                provider_session: 3,
-                request: 7,
-                privacy_generation: 5,
-                call_id: "call-original".into(),
-                issued_us: monotonic_us(),
-            }),
-        };
-        engine.begin(7, 3);
-        engine.urgent.clear();
-        engine.shared.out.try_send(event()).unwrap();
-        assert!(matches!(
-            engine.try_output(),
-            Some(ProviderOutput::RequestedAudio { .. })
-        ));
-        engine.shared.out.try_send(event()).unwrap();
-        engine.begin(8, 3);
-        engine.urgent.clear();
-        assert!(engine.try_output().is_none());
-        engine.shared.out.try_send(event()).unwrap();
-        engine.begin(7, 4);
-        engine.urgent.clear();
-        assert!(engine.try_output().is_none());
-        engine.begin(7, 3);
-        engine.urgent.clear();
-        engine.shared.out.try_send(event()).unwrap();
-        engine.retire_through(7);
-        assert!(engine.try_output().is_none());
-    }
-}
-
-#[cfg(test)]
-mod carryover_reply_tests {
-    use super::walk_reply_piece;
-    use crate::onboarding::{
-        Step,
-        walk_v2::{self, StateLines},
-    };
-
-    #[test]
-    fn default_off_own_speech_keeps_existing_guards_and_model_rewriting() {
-        walk_v2::set_on_for_test(false);
-        crate::onboarding::set_under_way(true);
-        let text = "Lovely, Walter. Step three: I'd like to remember your face.";
-        let line = "Walter.";
-        assert!(!super::walk_owns_reply(line, text, true));
-        let expected = crate::onboarding::model_words(text.into(), line, true);
-        assert_ne!(expected, text, "the existing rewrite is exercised");
-        let mut closed = false;
-        assert_eq!(
-            walk_reply_piece(text.into(), line, "", true, &mut closed),
-            Some(expected.clone())
-        );
-        // The disabled path also ignores any residual new suppression flag.
-        closed = true;
-        assert_eq!(
-            walk_reply_piece(text.into(), line, "", true, &mut closed),
-            Some(expected)
-        );
-        crate::onboarding::set_under_way(false);
-        assert_eq!(
-            walk_reply_piece(text.into(), line, "", true, &mut closed),
-            Some(text.into())
-        );
-    }
-
-    #[test]
-    fn run_11_closed_number_stops_remaining_reply_but_own_ask_is_unchanged() {
-        walk_v2::set_on_for_test(true);
-        walk_v2::set_state(Some(StateLines {
-            step: Step::TrySkill.name().into(),
-            step_closed: true,
-            ..Default::default()
-        }));
-        let mut closed = false;
-        assert_eq!(
-            walk_reply_piece(
-                "Step 6 of 7: try a skill — say 'Hey Lamp, turn blue.'".into(),
-                "Turn blue.",
-                "",
-                false,
-                &mut closed
-            ),
-            None
-        );
-        assert!(closed);
-        assert_eq!(
-            walk_reply_piece(
-                "Blue, as asked.".into(),
-                "Turn blue.",
-                "",
-                false,
-                &mut closed
-            ),
-            None
-        );
-        let own = "Want to see something fun? Say 'Hey Lamp, turn blue.'";
-        assert_eq!(
-            walk_reply_piece(own.into(), "", "", true, &mut closed),
-            Some(own.into())
-        );
-        assert_eq!(
-            walk_reply_piece(own.into(), "", walk_v2::TRY_FIRST, false, &mut closed),
-            Some(own.into())
-        );
-        walk_v2::set_state(None);
-        walk_v2::set_on_for_test(false);
-    }
-
-    #[test]
-    fn runs_21_22_required_face_own_success_never_substitutes_next_ask() {
-        walk_v2::set_on_for_test(true);
-        let mut closed = false;
-        walk_v2::set_state(Some(StateLines {
-            step: Step::WhoYouAre.name().into(),
-            ..Default::default()
-        }));
-        let ack = "Got it, I'll know you now.";
-        assert_eq!(
-            walk_reply_piece(ack.into(), "", "", true, &mut closed),
-            Some(ack.into())
-        );
-        for (step, note) in [
-            (Step::Touch, walk_v2::TOUCH_FIRST),
-            (Step::HowYouSound, walk_v2::NEAR_FIRST),
-            (Step::TrySkill, walk_v2::TRY_FIRST),
-        ] {
-            walk_v2::set_state(Some(StateLines {
-                step: step.name().into(),
-                ..Default::default()
-            }));
-            let marked = crate::onboarding::own_line(note.to_owned());
-            let own = crate::onboarding::own_words(&marked).unwrap();
-            assert_eq!(
-                walk_reply_piece(own.into(), "", note, false, &mut closed),
-                Some(own.into())
-            );
-        }
-        walk_v2::set_state(None);
-        walk_v2::set_on_for_test(false);
-    }
 }

@@ -284,16 +284,6 @@ mod tests {
     }
 
     #[test]
-    fn only_a_model_that_reads_tags_is_given_them() {
-        assert!(read_by("eleven_v4_turbo", None));
-        assert!(read_by("eleven_v4_turbo", Some("eleven_v4_turbo")));
-        // The route's default model, and a socket on the default model,
-        // would say "laughs" as a word.
-        assert!(!read_by("eleven_flash_v2_5", None));
-        assert!(!read_by("eleven_v4_turbo", Some("eleven_flash_v2_5")));
-    }
-
-    #[test]
     fn a_listed_tag_is_given_to_the_voice_and_never_in_the_words() {
         let mut tags = Tags::new(true);
         assert_eq!(

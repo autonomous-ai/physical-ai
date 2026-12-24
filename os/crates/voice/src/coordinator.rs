@@ -19739,9 +19739,8 @@ mod tests {
                 vec![
                     ("PAI_VOICE_ROUTE", "second"),
                     ("PAI_VOICE_SECOND_CONFIG", "/nonexistent/second.json"),
-                    ("PAI_SECOND_CHAT", "gemini"),
                 ],
-                "PAI_SECOND_CHAT is deepseek, agent or nothing",
+                "PAI_SECOND_AGENT_URL must be bus:mind/hear: pai-mind alone answers",
             ),
         ] {
             let output = dir.path.join("session");

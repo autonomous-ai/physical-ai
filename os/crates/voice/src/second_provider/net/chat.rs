@@ -523,10 +523,10 @@ impl Chat {
     /// its messages.
     #[cfg(test)]
     pub(crate) fn body(&self, messages: &[Message]) -> Value {
-        self.body_only(messages, None)
+        self.body_without(messages, None, &[])
     }
 
-    /// [`Self::body_only`], never declaring the tools named in `without`.
+    /// [`Self::body`], with only the tools named in `only` when given, and, never declaring the tools named in `without`.
     fn body_without(&self, messages: &[Message], only: Option<&[&str]>, without: &[&str]) -> Value {
         let mut body = json!({"model": self.model, "stream": true, "messages": messages});
         let mut declared = self.declared(messages, only, without);
@@ -1503,11 +1503,6 @@ mod tests {
         assert_eq!(compressed, [true, true, false, true, false]);
         let off = Chat::with("https://relay.example", "m", "k", Arc::new(Vec::new)).unwrap();
         assert!(off.gzip.is_none());
-        assert!(off.on_the_relay(false).gzip.is_none());
-        let on = Chat::with("https://relay.example", "m", "k", Arc::new(Vec::new))
-            .unwrap()
-            .on_the_relay(true);
-        assert!(on.gzip.is_some());
     }
 
     /// #1712: as a line begins, a chat idle past `WARM_AFTER_KEPT` opens its
@@ -1748,10 +1743,7 @@ data: [DONE]
                 ChatEvent::Done
             ]
         );
-        assert_eq!(
-            crate::make_skill_local::new_make_argument("change"),
-            Some(false)
-        );
+
         let history = Message::assistant_calls(None, &[made]);
         let asked = &history.tool_calls[0]["function"];
         assert_eq!(asked["name"], crate::made_change::FUNCTION);
@@ -1830,125 +1822,6 @@ data: [DONE]
         assert!(chat.body(&asked).get("tools").is_none());
     }
 
-    /// A held line's round is told only the functions done though its
-    /// answer is held, never narrowed: none, when the
-    /// lamp has none of them.
-    #[test]
-    fn a_round_told_only_some_functions_declares_those_alone() {
-        let offered: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
-            {"name": "dance", "description": "Dance."},
-            {"name": "reports_stop", "description": "Stop the reports."}
-        ]))
-        .unwrap();
-        let chat = Chat::with(
-            "http://127.0.0.1:9/v1/",
-            "m",
-            "k",
-            Arc::new(move || offered.clone()),
-        )
-        .unwrap();
-        // A narrow that keeps nothing: the held round is not narrowed.
-        chat.narrowing(Arc::new(|_, _| Vec::new()));
-        let asked = [Message::user("Stop sending reports.")];
-        let names = |body: Value| -> Vec<String> {
-            body["tools"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned())
-                .collect()
-        };
-        assert!(names(chat.body(&asked)).is_empty());
-        assert_eq!(
-            names(chat.body_only(&asked, Some(&["reports_stop"]))),
-            ["reports_stop"]
-        );
-        assert!(
-            chat.body_only(&asked, Some(&["remember"]))
-                .get("tools")
-                .is_none()
-        );
-    }
-
-    /// #2265's follow-up: a line held only by a known face's gap is never
-    /// told memory's read, whatever else it is told.
-    #[test]
-    fn a_body_without_leaves_out_only_the_named_functions() {
-        let offered: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
-            {"name": "light_on", "description": "Light."},
-            {"name": "recall", "description": "Recall."},
-            {"name": "remember", "description": "Remember."}
-        ]))
-        .unwrap();
-        let chat = Chat::with(
-            "http://127.0.0.1:9/v1/",
-            "m",
-            "k",
-            Arc::new(move || offered.clone()),
-        )
-        .unwrap();
-        let names = |body: Value| -> Vec<String> {
-            body["tools"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned())
-                .collect()
-        };
-        let asked = [Message::user("And what else?")];
-        assert_eq!(
-            names(chat.body_only(&asked, None)),
-            ["light_on", "recall", "remember"]
-        );
-        assert_eq!(
-            names(chat.body_without(&asked, None, &["recall"])),
-            ["light_on", "remember"]
-        );
-    }
-
-    /// #1712, the first builder at 18:56: a narrowed chat's request is
-    /// given the tools its narrow keeps for that request's messages.
-    #[test]
-    fn a_narrowed_chat_is_given_what_its_narrow_keeps_for_the_messages() {
-        let tool = |name: &str| pai_gemini::Tool {
-            name: name.into(),
-            description: "A tool.".into(),
-            parameters: None,
-            silent: false,
-        };
-        let chat = Chat::with(
-            "http://127.0.0.1:9/v1/",
-            "m",
-            "k",
-            Arc::new(move || vec![tool("light_on"), tool("remember")]),
-        )
-        .unwrap();
-        let names = |body: Value| -> Vec<String> {
-            body["tools"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned())
-                .collect()
-        };
-        let one = [Message::user("Lights on.")];
-        let two = [Message::user("Lights on."), Message::assistant("On.")];
-        assert_eq!(names(chat.body(&one)), ["light_on", "remember"]);
-        chat.narrowing(Arc::new(|declared, messages| {
-            declared.into_iter().take(messages.len()).collect()
-        }));
-        assert_eq!(names(chat.body(&one)), ["light_on"]);
-        assert_eq!(names(chat.body(&two)), ["light_on", "remember"]);
-        // What a turn's journal line says was given (#2510): as narrowed,
-        // and never what is left out.
-        assert!(!chat.declares(&one, &[], "remember"));
-        assert!(chat.declares(&two, &[], "remember"));
-        assert!(!chat.declares(&two, &["remember"], "remember"));
-        // Set once.
-        chat.narrowing(Arc::new(|_, _| Vec::new()));
-        assert_eq!(names(chat.body(&one)), ["light_on"]);
-    }
-
     /// An end without `[DONE]` is whole after a `finish_reason`, and cut
     /// before one.
     #[test]
@@ -2001,16 +1874,11 @@ data: [DONE]
             "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
         );
         assert_eq!(chat.auth, "Bearer g-key");
-        let body = chat.body(&[Message::user_seeing("What is this?", &[0xff, 0xd8])]);
+        let body = chat.body(&[Message::user("Hi.")]);
         assert_eq!(body["model"], "gemini-3.6-flash");
         assert_eq!(body["reasoning_effort"], "minimal");
         assert_eq!(body["stream"], true);
         assert_eq!(body["tools"][0]["function"]["name"], "light_on");
-        assert_eq!(body["messages"][0]["content"][1]["type"], "image_url");
-        assert_eq!(
-            body["messages"][0]["content"][1]["image_url"]["url"],
-            "data:image/jpeg;base64,/9g="
-        );
     }
 
     /// `llm_extra` rides on the configured chat's request (an endpoint's own
@@ -2087,36 +1955,6 @@ data: [DONE]
         assert!(back["tool_calls"][1].get("extra_content").is_none());
     }
 
-    /// The person's own OpenRouter model: its providers tried fastest first,
-    /// thinking at the effort given, no web plugin; the lamp's tools and a
-    /// look's picture as an image part.
-    #[test]
-    fn openrouter_is_asked_for_the_fastest_provider_and_never_searches() {
-        let tools: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
-            {"name": "light_on", "description": "Light on."}
-        ]))
-        .unwrap();
-        let declare: Declare = Arc::new(move || tools.clone());
-        let plain = Chat::openrouter_at(
-            crate::second_config::OPENROUTER_BASE_URL,
-            "deepseek/deepseek-v4.1-flash-1017",
-            "none",
-            "or-key",
-            declare,
-        )
-        .unwrap();
-        assert_eq!(plain.url, "https://openrouter.ai/api/v1/chat/completions");
-        assert_eq!(plain.auth, "Bearer or-key");
-        let body = plain.body(&[Message::user_seeing("What is this?", &[0xff, 0xd8])]);
-        assert_eq!(body["model"], "deepseek/deepseek-v4.1-flash-1017");
-        assert_eq!(body["provider"], json!({"sort": "latency"}));
-        assert_eq!(body["reasoning"], json!({"effort": "none"}));
-        assert_eq!(body["tools"][0]["function"]["name"], "light_on");
-        assert_eq!(body["messages"][0]["content"][1]["type"], "image_url");
-        assert!(body.get("plugins").is_none());
-        assert!(plain.sees());
-    }
-
     /// `PAI_SECOND_CHAT=deepseek`: DeepSeek's own chat, thinking always set,
     /// off unless the probe asks; its text-only model is never sent a picture.
     #[test]
@@ -2133,105 +1971,12 @@ data: [DONE]
             None,
             "only a reply chat is asked at 0.3"
         );
-        assert_eq!(
-            off.replying().body(&[Message::user("Hi.")])["temperature"],
-            json!(0.3)
-        );
         let off = Chat::deepseek("deepseek-flash", "ds-key", Arc::new(Vec::new), false).unwrap();
         assert!(off.sees());
         let on = Chat::deepseek("deepseek-v4-pro", "ds-key", Arc::new(Vec::new), true).unwrap();
         assert_eq!(on.body(&[])["thinking"], json!({"type": "enabled"}));
         assert_eq!(on.body(&[]).get("temperature"), None);
         assert!(!on.sees());
-    }
-
-    /// #8362, kit-8420 on 24 Nov: the person's own OpenAI-compatible model
-    /// is asked with DeepSeek's thinking off when it is DeepSeek's (by its
-    /// name, its host or the relay's DeepSeek address), as DeepSeek refuses
-    /// a forced `tool_choice` while thinking; any other is sent no
-    /// `thinking`, a field OpenAI refuses.
-    #[test]
-    fn an_own_compatible_deepseek_model_is_asked_with_thinking_off_and_no_other() {
-        let tool = pai_gemini::Tool {
-            name: "light_on".into(),
-            description: "A tool.".into(),
-            parameters: None,
-            silent: false,
-        };
-        let declare: Declare = Arc::new(move || vec![tool.clone()]);
-        let own = |base: &str, model: &str| {
-            Chat::own_compatible(
-                base,
-                model,
-                "k",
-                declare.clone(),
-                Some("https://relay.invalid/ds"),
-            )
-            .unwrap()
-        };
-        for chat in [
-            own("https://llm.example.invalid/v1", "deepseek-flash"),
-            own("https://api.deepseek.com", "some-model"),
-            own("https://relay.invalid/ds", "some-model"),
-        ] {
-            assert_eq!(chat.body(&[])["thinking"], json!({"type": "disabled"}));
-        }
-        let openai = own("https://api.openai.com/v1", "gpt-4o-mini");
-        let body = openai.body(&[Message::user("Hi.")]);
-        assert_eq!(body["model"], "gpt-4o-mini");
-        assert_eq!(body.get("thinking"), None);
-        assert_eq!(body.get("stream_options"), None);
-
-        let forced = own("https://llm.example.invalid/v1", "deepseek-flash");
-        forced.forcing(Arc::new(|_: &[Message]| {
-            Some(Forced {
-                name: "light_on",
-                only: None,
-                fields: None,
-            })
-        }));
-        let body = forced.body(&[Message::user("Light on.")]);
-        assert_eq!(
-            body["tool_choice"],
-            json!({"type": "function", "function": {"name": "light_on"}})
-        );
-        assert_eq!(body["thinking"], json!({"type": "disabled"}));
-    }
-
-    /// OpenRouter's reasoning for a round's calls comes back with them, as
-    /// it came; its web search's results are seen once, when they come.
-    #[test]
-    fn reasoning_goes_back_with_the_calls_and_a_search_is_seen_once() {
-        let recorded = r#"data: {"choices":[{"delta":{"annotations":[{"type":"url_citation","url_citation":{"url":"https://a.invalid","title":"A"}}]}}]}
-
-data: {"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.encrypted","data":"c2ln","format":"google-gemini-v1","index":0}]}}]}
-
-data: {"choices":[{"delta":{"annotations":[{"type":"url_citation","url_citation":{"url":"https://b.invalid","title":"B"}}],"tool_calls":[{"index":0,"id":"tool_1","type":"function","function":{"name":"the_time","arguments":"{}"}}]}}]}
-
-data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}
-
-data: [DONE]
-"#;
-        let got = events(recorded);
-        assert_eq!(got[0], ChatEvent::Searched);
-        assert_eq!(got[1], ChatEvent::Calling("the_time".into()));
-        let details = json!([{"type": "reasoning.encrypted", "data": "c2ln", "format": "google-gemini-v1", "index": 0}]);
-        assert_eq!(got[2], ChatEvent::Reasoning(details.clone()));
-        let ChatEvent::ToolCalls(calls) = &got[3] else {
-            panic!("{got:?}")
-        };
-        assert_eq!(calls[0].name, "the_time");
-        assert_eq!(got[4], ChatEvent::Done);
-        assert_eq!(got.len(), 5);
-        let back = serde_json::to_value(Message::assistant_calls_with(
-            None,
-            calls,
-            Some(details.clone()),
-        ))
-        .unwrap();
-        assert_eq!(back["reasoning_details"], details);
-        let plain = serde_json::to_value(Message::assistant_calls(None, calls)).unwrap();
-        assert!(plain.get("reasoning_details").is_none());
     }
 
     /// A call that came without an id is given one, so its result can be
@@ -2452,7 +2197,7 @@ data: [DONE]
         let declare = || -> Declare { Arc::new(Vec::new) };
         let plain = sent_by(async |url| {
             let chat = Chat::with(&url, "m", "k", declare()).unwrap();
-            let body = chat.body_only(&asked(), None);
+            let body = chat.body(&asked());
             let client = super::super::client_kept(None).unwrap();
             let _ = post(&client, &chat.url, ("authorization", &chat.auth), &body).await;
         })

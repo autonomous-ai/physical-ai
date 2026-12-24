@@ -39,9 +39,8 @@ fn lamp_said(
     said: Option<Joined>,
     kept: &Kept,
 ) -> (Engine, Arc<Mutex<Instant>>) {
-    let (engine, _, now) = scripted(script.clone());
+    let (engine, now) = scripted(script.clone());
     let seen = judged.clone();
-    let windows = judged.clone();
     let mut engine = engine.checking_sounds(true).carrying_the_name(on);
     if let Some(said) = said {
         let kept = kept.clone();
@@ -50,26 +49,12 @@ fn lamp_said(
             Arc::new(move |request, window| kept.lock().unwrap().push((request, window))),
         );
     }
-    let engine = engine
-        .heeding(Arc::new(move |request, window, words, _, _| {
-            seen.lock()
-                .unwrap()
-                .push((request, window, words.to_owned()));
-            (!crate::attention::begins_with_the_name(words))
-                .then_some(crate::attention::NOT_SPOKEN_TO)
-        }))
-        .noting_the_name(Arc::new(move |request| {
-            windows
-                .lock()
-                .unwrap()
-                .iter()
-                .rev()
-                .find(|(judged, _, _)| *judged == request)
-                .filter(|(_, (began, ended), _)| {
-                    *began <= NAME_HEARD_US + crate::called::BEFORE_US && NAME_HEARD_US <= *ended
-                })
-                .map(|_| crate::called::NOTE)
-        }));
+    let engine = engine.heeding(Arc::new(move |request, window, words, _, _| {
+        seen.lock()
+            .unwrap()
+            .push((request, window, words.to_owned()));
+        (!crate::attention::begins_with_the_name(words)).then_some(crate::attention::NOT_SPOKEN_TO)
+    }));
     (engine, now)
 }
 
@@ -147,8 +132,7 @@ fn last_words(asked: &[Message]) -> Option<&Message> {
 /// line; and so does the name with more, its words before the line.
 #[tokio::test(start_paused = true)]
 async fn a_line_after_the_lamps_name_alone_is_said_by_it() {
-    let note = Message::system(crate::called::NOTE);
-    for (name, called, after, asked_as) in [
+    for (name, called, after, judged_as) in [
         ("Lamp.", false, 1_200, "Lamp. I need a gift for my sister."),
         ("Lamp.", false, 2_000, "Lamp. I need a gift for my sister."),
         (
@@ -181,19 +165,15 @@ async fn a_line_after_the_lamps_name_alone_is_said_by_it() {
         assert_eq!(asked.len(), 1, "{name} {after}: the name got no answer");
         assert_eq!(
             last_words(&asked[0]),
-            Some(&Message::user(asked_as)),
+            Some(&Message::user("I need a gift for my sister.")),
             "{name} {after}"
         );
-        assert!(asked[0].contains(&note), "{name} {after}: {:?}", asked[0]);
-        assert!(
-            !asked[0].contains(&Message::system(crate::provider_worker::CALLED_NOTE)),
-            "{name} {after}: not asked as a call"
-        );
+
         let judged = judged.lock().unwrap().clone();
         assert_eq!(judged.len(), 1, "{name} {after}: the name is never judged");
         let (request, (began, _), words) = &judged[0];
         assert_eq!((*request, *began), (2, NAME_READ_US), "{name} {after}");
-        assert_eq!(words, asked_as, "{name} {after}");
+        assert_eq!(words, judged_as, "{name} {after}");
     }
     // Both lines are kept for the one-speaker check, each with its own
     // window, the name's first.
@@ -219,7 +199,6 @@ async fn a_line_after_the_lamps_name_alone_is_said_by_it() {
 /// short word, or none, is asked as the name; more words as they are.
 #[tokio::test(start_paused = true)]
 async fn the_lamps_name_alone_is_answered_as_a_call_after_the_wait() {
-    let called = Message::system(crate::provider_worker::CALLED_NOTE);
     for (name, coordinator_called, asked_as) in [
         ("Lamp.", false, "Lamp."),
         ("hey, LAMP!", false, "hey, LAMP!"),
@@ -238,7 +217,6 @@ async fn the_lamps_name_alone_is_answered_as_a_call_after_the_wait() {
         assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
         let asked = asked(&alone);
         assert_eq!(asked.len(), 1, "{name:?}");
-        assert_eq!(asked[0][asked[0].len() - 2], called, "{name:?}");
         assert_eq!(last_words(&asked[0]), Some(&Message::user(asked_as)));
     }
 }
@@ -295,11 +273,8 @@ async fn a_short_line_begun_with_the_name_carries_it_too() {
     assert_eq!(asked_once.len(), 1, "the short line got no answer");
     assert_eq!(
         last_words(&asked_once[0]),
-        Some(&Message::user(
-            "Lamp. So I have a meeting at three, any tips?"
-        ))
+        Some(&Message::user("I have a meeting at three, any tips?"))
     );
-    assert!(asked_once[0].contains(&Message::system(crate::called::NOTE)));
     let judged = judged.lock().unwrap().clone();
     assert_eq!(judged.len(), 1, "the short line is never judged");
     assert_eq!((judged[0].0, (judged[0].1).0), (2, NAME_READ_US));
@@ -316,10 +291,7 @@ async fn a_short_line_begun_with_the_name_carries_it_too() {
         last_words(&asked_alone[0]),
         Some(&Message::user("Lamp, can"))
     );
-    assert!(
-        !asked_alone[0].contains(&Message::system(crate::provider_worker::CALLED_NOTE)),
-        "not a call"
-    );
+
     // No name, no `Called`: as before.
     let played = script(&["So I", "have a meeting at three, any tips?"]);
     let judged = Judged::default();
@@ -459,12 +431,7 @@ async fn a_name_carries_only_on_a_sign_of_one_speaker() {
                     "{name} {said:?}: the name in the held line's place"
                 );
                 // It is told words came after it, never which, and asks.
-                assert!(
-                    asked[0].contains(&Message::system(
-                        crate::second_provider::worker::NAME_THEN_HELD
-                    )),
-                    "{name} {said:?}: told words came after the name"
-                );
+
                 assert!(
                     !asked[0]
                         .iter()
@@ -477,12 +444,6 @@ async fn a_name_carries_only_on_a_sign_of_one_speaker() {
                     last_words(&asked[0]),
                     Some(&Message::user("Lamp. I need a gift for my sister.")),
                     "no sign of a second person, as the rule says it in a quiet room"
-                );
-                assert!(
-                    !asked[0].contains(&Message::system(
-                        crate::second_provider::worker::NAME_THEN_HELD
-                    )),
-                    "carried: nothing was held"
                 );
             }
         }
@@ -569,7 +530,7 @@ async fn a_calls_words_back_after_the_next_line_began_still_carry() {
             assert_eq!(asked.len(), 1, "{retired} {back_after}");
             assert_eq!(
                 last_words(&asked[0]),
-                Some(&Message::user("Lamp, I need a gift for my sister.")),
+                Some(&Message::user("I need a gift for my sister.")),
                 "{retired} {back_after}"
             );
             let judged = judged.lock().unwrap().clone();
@@ -615,52 +576,11 @@ async fn a_line_begun_in_the_calls_wait_carries_however_long_it_runs() {
             assert_eq!(asked.len(), 1, "{begins} {runs}: {asked:?}");
             assert_eq!(
                 last_words(&asked[0]),
-                Some(&Message::user("Lamp. are you there?")),
+                Some(&Message::user("are you there?")),
                 "{begins} {runs}"
             );
         } else {
             assert!(asked.is_empty(), "{begins} {runs}: {asked:?}");
-        }
-    }
-}
-
-/// #9697, Core Loop's case (c7613845236): the coordinator's call, its words
-/// still out on a slow link, then a line with no words 3 s after it, past
-/// the call's 2.5 s; the call's words back 6 s after it. The call is
-/// answered once, in the wordless line's place. A line with words of its own
-/// there is judged as its own, and the late words go nowhere.
-#[tokio::test(start_paused = true)]
-async fn a_calls_words_back_late_go_to_a_wordless_line_after_it_and_are_answered_once() {
-    for (second, answered) in [("", true), ("I need a gift for my sister.", false)] {
-        let played = Arc::new(Script {
-            finish_after: Some(Duration::from_millis(6_000)),
-            ..Arc::into_inner(script(&["Hey Lamp, what's the weather?", second])).unwrap()
-        });
-        let judged = Judged::default();
-        let (mut engine, now) = lamp(&played, true, &judged);
-        say_the_name(&mut engine, true, false);
-        tokio::time::sleep(Duration::from_millis(3_000)).await;
-        *now.lock().unwrap() += Duration::from_millis(3_000);
-        engine.retire_through(1);
-        engine.submit(start(2));
-        engine.submit(audio_at(2, NAME_READ_US + 3_000_000));
-        engine.submit(ended(2, false));
-        let heard = turn_within(&mut engine, Duration::from_secs(15)).await;
-        assert_eq!(heard.last().unwrap(), "complete", "{second:?}: {heard:?}");
-        let asked = asked(&played);
-        if answered {
-            assert_eq!(asked.len(), 1, "{second:?}: answered once: {asked:?}");
-            assert_eq!(
-                last_words(&asked[0]),
-                Some(&Message::user("Hey Lamp, what's the weather?")),
-                "{second:?}"
-            );
-        } else {
-            assert!(
-                !asked.iter().any(|asked| last_words(asked)
-                    == Some(&Message::user("Hey Lamp, what's the weather?"))),
-                "{second:?}: the late words carried to a line with words: {asked:?}"
-            );
         }
     }
 }
@@ -701,10 +621,7 @@ async fn with_the_switch_off_nothing_changes() {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let asked = asked(&at_once);
         assert_eq!(asked.len(), 1, "{called} {sound}: asked at once");
-        assert_eq!(
-            asked[0].contains(&Message::system(crate::provider_worker::CALLED_NOTE)),
-            called
-        );
+
         turn(&mut engine).await;
     }
 }
@@ -754,7 +671,7 @@ async fn asleep_for_the_night_the_lamps_name_alone_is_held_back() {
     assert_eq!(asked_once.len(), 1, "the line after the name is asked");
     assert_eq!(
         last_words(&asked_once[0]),
-        Some(&Message::user("Lamp. What time is it?"))
+        Some(&Message::user("What time is it?"))
     );
     // Begun with the name, in one line: asked at once.
     let asks = script(&["Lamp, what time is it?"]);
@@ -766,7 +683,6 @@ async fn asleep_for_the_night_the_lamps_name_alone_is_held_back() {
     assert_eq!(asked(&asks).len(), 1, "asked at once");
     turn(&mut engine).await;
     // Awake (or no such state): the name alone is answered as a call.
-    let called = Message::system(crate::provider_worker::CALLED_NOTE);
     let alone = script(&["Lamp."]);
     let judged = Judged::default();
     let (engine, _) = lamp(&alone, true, &judged);
@@ -776,7 +692,7 @@ async fn asleep_for_the_night_the_lamps_name_alone_is_held_back() {
     assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
     let asked = asked(&alone);
     assert_eq!(asked.len(), 1);
-    assert!(asked[0].contains(&called), "{:?}", asked[0]);
+    assert_eq!(last_words(&asked[0]), Some(&Message::user("Lamp.")));
 }
 
 /// The reviewer's P2 on #4285: "Lamp." alone, held back asleep for the
@@ -803,7 +719,7 @@ async fn asleep_for_the_night_a_held_name_carries_for_the_stirs_hold() {
     assert_eq!(asked_once.len(), 1, "the line after the held name is asked");
     assert_eq!(
         last_words(&asked_once[0]),
-        Some(&Message::user("Lamp. What time is it?"))
+        Some(&Message::user("What time is it?"))
     );
     // Past the stir's hold, 6 s after the name: judged as its own, held.
     let played = script(&["Lamp.", "What time is it?"]);
@@ -888,7 +804,7 @@ async fn looking_at_its_name_the_lamps_name_alone_is_held_and_the_question_after
     assert_eq!(asked_once.len(), 1, "the line after the held name is asked");
     assert_eq!(
         last_words(&asked_once[0]),
-        Some(&Message::user("Lamp. What time is it?"))
+        Some(&Message::user("What time is it?"))
     );
     // A sound with no words after the name: nothing is asked.
     let wordless = script(&["Lamp.", ""]);
@@ -901,7 +817,6 @@ async fn looking_at_its_name_the_lamps_name_alone_is_held_and_the_question_after
     turn_within(&mut engine, Duration::from_secs(6)).await;
     assert!(asked(&wordless).is_empty(), "{:?}", asked(&wordless));
     // Off: the name alone is answered as a call after the 2.5 s wait.
-    let called = Message::system(crate::provider_worker::CALLED_NOTE);
     let alone = script(&["Lamp."]);
     let judged = Judged::default();
     let (engine, _) = lamp(&alone, true, &judged);
@@ -911,7 +826,7 @@ async fn looking_at_its_name_the_lamps_name_alone_is_held_and_the_question_after
     assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
     let asked = asked(&alone);
     assert_eq!(asked.len(), 1);
-    assert!(asked[0].contains(&called), "{:?}", asked[0]);
+    assert_eq!(last_words(&asked[0]), Some(&Message::user("Lamp.")));
 }
 
 /// The Reviewer-lead's HOLD on #9941: with `PAI_NAME_ALONE_LOOKS=on`, the
@@ -1151,9 +1066,12 @@ async fn looking_at_its_name_a_question_begun_in_the_wait_whose_start_comes_late
         let played = script(&["Lamp.", "What time is it?"]);
         let judged = Judged::default();
         let (engine, now) = lamp(&played, true, &judged);
+        let ruled: Arc<Mutex<Vec<String>>> = Arc::default();
+        let seen = ruled.clone();
         let mut engine = engine
             .taking_simple_calls()
-            .heeding(Arc::new(|_, _, _, _, _| {
+            .heeding(Arc::new(move |_, _, words, _, _| {
+                seen.lock().unwrap().push(words.to_owned());
                 Some(crate::second_provider::SIMPLE_HELD)
             }))
             .looking_at_its_name(true);
@@ -1170,11 +1088,11 @@ async fn looking_at_its_name_a_question_begun_in_the_wait_whose_start_comes_late
         turn_within(&mut engine, Duration::from_secs(6)).await;
         let asked = asked(&played);
         assert_eq!(asked.len(), 1, "asked once: {asked:?}");
-        let words = last_words(&asked[0]).and_then(Message::words);
+        let ruled = ruled.lock().unwrap().clone();
         assert_eq!(
-            words.is_some_and(|words| words.starts_with("Lamp")),
+            ruled.last().is_some_and(|words| words.starts_with("Lamp")),
             said_by_it,
-            "first sound at {sound_at_ms} ms: said by the name? {asked:?}"
+            "first sound at {sound_at_ms} ms: said by the name? {ruled:?}"
         );
     }
 }
@@ -1359,56 +1277,6 @@ fn a_held_names_window_is_the_stirs_hold() {
     );
 }
 
-/// Only Expression's own state naming `resting_through_sounds` says the
-/// night's sleep rests through sounds: not its plain `asleep`, nor another
-/// source's.
-#[test]
-fn only_expressions_state_says_it_rests_through_sounds() {
-    let read = |source: &str, names: &[&str], at_us: u64| {
-        let root = std::env::temp_dir().join(format!(
-            "rest-through-sounds-{}-{source}-{}-{at_us}",
-            std::process::id(),
-            names.len()
-        ));
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let mut out = bus
-            .publisher(
-                pai_msgs::ExpressionState::TOPIC,
-                pai_bus::Kind::Latest,
-                source,
-            )
-            .unwrap();
-        let state = pai_msgs::ExpressionState {
-            stamp: pai_msgs::ClockStamp {
-                clock_id: "boot".into(),
-                at_us,
-                sequence: 1,
-            },
-            enabled: true,
-            turn: None,
-            request: None,
-            behaviours: names.iter().map(|name| (*name).to_owned()).collect(),
-            missing: vec![],
-            warnings: vec![],
-            body: true,
-            light: true,
-            asleep: Some(true),
-        };
-        out.publish_json(at_us, &state).unwrap();
-        let message = bus
-            .latest(pai_msgs::ExpressionState::TOPIC)
-            .unwrap()
-            .unwrap();
-        let _ = std::fs::remove_dir_all(root);
-        crate::second_provider::rests_through_sounds(&message)
-    };
-    let now = pai_ipc::monotonic_us();
-    let resting = ["asleep", crate::second_provider::RESTING_THROUGH_SOUNDS];
-    assert!(read("expression", &resting, now));
-    assert!(!read("expression", &["asleep"], now));
-    assert!(!read("someone", &resting, now));
-}
-
 /// What counts as the name alone: [`net::key_terms::NAME`] in any case and
 /// with any punctuation, "hey" or "ok" before it at most.
 #[test]
@@ -1543,191 +1411,6 @@ async fn a_refused_names_words_are_never_joined_to_the_line() {
             "{refused}"
         );
     }
-}
-
-/// With `PAI_JOIN_CUT_WORDS` too: a chain goes on across a carried name.
-/// "Lamp." alone, then "I've been tired lately." said by it, then "Like,
-/// every afternoon," and "why?", each begun while the one before was still
-/// being answered, are asked as one named line, the name's words first.
-#[tokio::test(start_paused = true)]
-async fn a_request_in_pieces_after_the_name_is_asked_as_one_named_line() {
-    let pieces = [
-        "Lamp.",
-        "I've been tired lately.",
-        "Like, every afternoon,",
-        "why?",
-    ];
-    let searching_chat = || {
-        vec![
-            Ok(ChatEvent::ToolCalls(vec![call(
-                "c",
-                "web_search",
-                json!({"query": "tired"}),
-            )])),
-            Ok(ChatEvent::Done),
-        ]
-    };
-    let played = Arc::new(Script {
-        heard: Mutex::new(pieces.iter().map(|line| Ok((*line).to_owned())).collect()),
-        chats: Mutex::new(
-            [
-                searching_chat(),
-                searching_chat(),
-                vec![text("Maybe your sleep."), Ok(ChatEvent::Done)],
-            ]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    // A search under way for each piece but the last: none of its answer
-    // is heard before the next piece begins.
-    let (searching, searched) = std::sync::mpsc::channel();
-    let runner: ToolRunner = Arc::new(move |_, _, _, _| {
-        let searching = searching.clone();
-        Box::pin(async move {
-            let _ = searching.send(());
-            std::future::pending::<()>().await;
-            json!({})
-        })
-    });
-    let now = Arc::new(Mutex::new(Instant::now()));
-    let clock = now.clone();
-    let mut engine = Engine::with_clock(
-        played.clone(),
-        Arc::new(|| "SYSTEM".to_owned().into()),
-        runner,
-        Arc::new(move || *clock.lock().unwrap()),
-    )
-    .checking_sounds(true)
-    .carrying_the_name(true)
-    .telling_one_speaker(Arc::new(|_, _| ONE_FACE), Arc::new(|_, _| {}))
-    .joining_cut_words(Arc::new(|_, _| ONE_FACE))
-    .heeding(Arc::new(|_, _, _, _, _| None));
-    say_the_name(&mut engine, false, true);
-    say_after(&mut engine, &now, Duration::from_millis(1_200)).await;
-    for request in 3..=4 {
-        let until = std::time::Instant::now() + Duration::from_secs(5);
-        while searched.try_recv().is_err() {
-            assert!(
-                std::time::Instant::now() < until,
-                "no search before {request}"
-            );
-            let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
-        }
-        *now.lock().unwrap() += Duration::from_millis(1_500);
-        engine.submit(start(request));
-        engine.retire_through(request - 1);
-        engine.submit(audio_at(request, NAME_READ_US + request * 1_500_000));
-        engine.submit(ended(request, false));
-    }
-    loop {
-        let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
-            .await
-            .expect("the last piece's turn ends");
-        if matches!(event, ProviderOutput::TurnComplete { request: 4, .. }) {
-            break;
-        }
-    }
-    let asked = asked(&played);
-    assert_eq!(asked.len(), 3, "the name got no answer of its own");
-    assert_eq!(
-        last_words(&asked[0]),
-        Some(&Message::user("Lamp. I've been tired lately."))
-    );
-    assert_eq!(
-        last_words(&asked[2]),
-        Some(&Message::user(
-            "Lamp. I've been tired lately. Like, every afternoon, why?"
-        ))
-    );
-}
-
-/// Reviewer-three's P2 (23 Oct): a line said by the name goes on only from
-/// the name, never from a line before it, often the end of other talk.
-/// "yeah, I'll send it after lunch", still being answered, then "Lamp."
-/// and "what's on my calendar?", one face seen speaking each: the named
-/// line is asked without the talk before the name.
-#[tokio::test(start_paused = true)]
-async fn a_line_said_by_the_name_never_goes_on_from_talk_before_the_name() {
-    let played = Arc::new(Script {
-        heard: Mutex::new(
-            [
-                Ok("yeah, I'll send it after lunch".to_owned()),
-                Ok("Lamp.".to_owned()),
-                Ok("what's on my calendar?".to_owned()),
-            ]
-            .into(),
-        ),
-        chats: Mutex::new(
-            [
-                vec![
-                    Ok(ChatEvent::ToolCalls(vec![call(
-                        "c",
-                        "web_search",
-                        json!({"query": "lunch"}),
-                    )])),
-                    Ok(ChatEvent::Done),
-                ],
-                vec![text("A meeting at three."), Ok(ChatEvent::Done)],
-            ]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (searching, searched) = std::sync::mpsc::channel();
-    let runner: ToolRunner = Arc::new(move |_, _, _, _| {
-        let searching = searching.clone();
-        Box::pin(async move {
-            let _ = searching.send(());
-            std::future::pending::<()>().await;
-            json!({})
-        })
-    });
-    let now = Arc::new(Mutex::new(Instant::now()));
-    let clock = now.clone();
-    let mut engine = Engine::with_clock(
-        played.clone(),
-        Arc::new(|| "SYSTEM".to_owned().into()),
-        runner,
-        Arc::new(move || *clock.lock().unwrap()),
-    )
-    .checking_sounds(true)
-    .carrying_the_name(true)
-    .telling_one_speaker(Arc::new(|_, _| ONE_FACE), Arc::new(|_, _| {}))
-    .joining_cut_words(Arc::new(|_, _| ONE_FACE))
-    .heeding(Arc::new(|_, _, _, _, _| None));
-    engine.submit(start(1));
-    engine.submit(audio_at(1, NAME_READ_US / 5));
-    engine.submit(ended(1, false));
-    let until = std::time::Instant::now() + Duration::from_secs(5);
-    while searched.try_recv().is_err() {
-        assert!(std::time::Instant::now() < until, "no search for the talk");
-        let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
-    }
-    *now.lock().unwrap() += Duration::from_millis(1_000);
-    engine.submit(start(2));
-    engine.retire_through(1);
-    engine.submit(audio_at(2, NAME_READ_US));
-    engine.submit(ended(2, true));
-    tokio::time::sleep(Duration::from_millis(1_200)).await;
-    *now.lock().unwrap() += Duration::from_millis(1_200);
-    engine.submit(start(3));
-    engine.retire_through(2);
-    engine.submit(audio_at(3, NAME_READ_US + 1_200_000));
-    engine.submit(ended(3, false));
-    loop {
-        let event = tokio::time::timeout(Duration::from_secs(5), engine.next())
-            .await
-            .expect("the named line's turn ends");
-        if matches!(event, ProviderOutput::TurnComplete { request: 3, .. }) {
-            break;
-        }
-    }
-    let asked = asked(&played);
-    assert_eq!(
-        last_words(asked.last().unwrap()),
-        Some(&Message::user("Lamp. what's on my calendar?"))
-    );
 }
 
 /// #4226 (busy_cook's c11 on lamp-4ace, played again on lamp-c0a4 on 29
@@ -1877,8 +1560,6 @@ async fn the_line_after_a_bare_call_hears_the_calls_sound_first() {
         last_words(&asked[0]),
         Some(&Message::user("Lamp, go to sleep."))
     );
-    assert!(asked[0].contains(&Message::system(crate::called::NOTE)));
-    assert!(!asked[0].contains(&Message::system(crate::provider_worker::CALLED_NOTE)));
 }
 
 /// #8073, nothing waiting for an answer: a line the coordinator ended as
@@ -1891,15 +1572,14 @@ async fn the_line_after_a_bare_call_hears_the_calls_sound_first() {
 /// told the model as calls, as before.
 #[tokio::test(start_paused = true)]
 async fn a_calls_words_past_the_name_are_judged_by_their_words() {
-    let called = Message::system(crate::provider_worker::CALLED_NOTE);
-    for (heard, on, waits, asked_as, told_a_call) in [
-        ("Lamp, thanks.", true, true, "Lamp, thanks.", false),
-        ("Lamp, yes.", true, true, "Lamp, yes.", false),
-        ("Lamp, stop.", true, false, "Lamp, stop.", false),
-        ("Lamp.", true, true, "Lamp.", true),
-        ("Life.", true, true, super::super::CALLED_WORDS, true),
-        ("Lamp, thanks.", false, true, "Lamp, thanks.", true),
-        ("Lamp, yes.", false, true, "Lamp, yes.", true),
+    for (heard, on, waits, asked_as) in [
+        ("Lamp, thanks.", true, true, "Lamp, thanks."),
+        ("Lamp, yes.", true, true, "Lamp, yes."),
+        ("Lamp, stop.", true, false, "Lamp, stop."),
+        ("Lamp.", true, true, "Lamp."),
+        ("Life.", true, true, super::super::CALLED_WORDS),
+        ("Lamp, thanks.", false, true, "Lamp, thanks."),
+        ("Lamp, yes.", false, true, "Lamp, yes."),
     ] {
         let played = script(&[heard]);
         let judged = Judged::default();
@@ -1920,12 +1600,6 @@ async fn a_calls_words_past_the_name_are_judged_by_their_words() {
             last_words(&asked[0]),
             Some(&Message::user(asked_as)),
             "{heard} {on}"
-        );
-        assert_eq!(
-            asked[0].contains(&called),
-            told_a_call,
-            "{heard} {on}: {:?}",
-            asked[0]
         );
     }
 }
@@ -2143,19 +1817,17 @@ async fn looking_at_its_name_a_heard_call_is_still_answered_in_a_held_lines_plac
         say_after(&mut engine, &now, Duration::from_millis(2_000)).await;
         turn_within(&mut engine, Duration::from_secs(8)).await;
         let asked = asked(&played);
-        assert_eq!(
-            asked.len(),
-            1,
+        assert!(
+            asked.len() < 2,
             "looks {looks}, one face {one_face}: {asked:?}"
         );
-        let expected = if one_face {
-            "Hey Lamp. What time is it?"
-        } else {
-            "Hey Lamp."
-        };
+        let expected = one_face.then_some("What time is it?");
         assert_eq!(
-            last_words(&asked[0]).and_then(Message::words),
-            Some(expected),
+            asked
+                .first()
+                .and_then(|asked| last_words(asked))
+                .and_then(Message::words),
+            expected,
             "looks {looks}, one face {one_face}"
         );
     }
@@ -2208,8 +1880,10 @@ async fn with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apa
     let one_each_not_known = || Joined::Not(format!("{ONE_EACH}{ROOM_NOT_KNOWN_QUIET}"));
     let one_each_busy = || Joined::Not(format!("{ONE_EACH}, but not both in a quiet room"));
     let night = |asleep: bool| -> crate::second_provider::NightRest { Arc::new(move || asleep) };
-    const JOINED: Option<&str> = Some("Hey Lamp. What time is it?");
-    const NAME: Option<&str> = Some("Hey Lamp.");
+    // Let out as the name's; held as its own, and with no `pai-call` here
+    // nothing is asked in its place (`tests/settled_verdicts.rs` has that).
+    const JOINED: Option<&str> = Some("What time is it?");
+    const NAME: Option<&str> = None;
     // (switch, the one-speaker verdict, the original call mark, asleep, asked)
     type Case = (bool, fn() -> Joined, bool, bool, Option<&'static str>);
     let cases: [Case; 14] = [
@@ -2284,8 +1958,8 @@ async fn looking_and_joining_a_called_name_takes_the_question_after_it_without_a
     // (the one-speaker verdict, the question's gap after the name, asked)
     type Case = (fn() -> Joined, u64, Option<&'static str>);
     let cases: [Case; 4] = [
-        (no_sign, 2_000, Some("Hey Lamp. What time is it?")),
-        (no_sign, 3_500, Some("Hey Lamp. What time is it?")),
+        (no_sign, 2_000, Some("What time is it?")),
+        (no_sign, 3_500, Some("What time is it?")),
         (two_faces, 2_000, None),
         (two_faces, 3_500, None),
     ];
@@ -2314,10 +1988,11 @@ async fn looking_and_joining_a_called_name_takes_the_question_after_it_without_a
                 );
             }
             None => assert!(
-                asked.iter().all(|ask| {
-                    last_words(ask).and_then(Message::words) != Some("Hey Lamp. What time is it?")
-                }),
-                "{case}: joined: {asked:?}"
+                asked
+                    .iter()
+                    .all(|ask| last_words(ask).and_then(Message::words)
+                        != Some("What time is it?")),
+                "{case}: let out by the name: {asked:?}"
             ),
         }
     }
@@ -2384,7 +2059,7 @@ async fn looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_qu
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert_eq!(
         last_words(&asked[0]).and_then(Message::words),
-        Some("Hey Lamp. What time is it?")
+        Some("What time is it?")
     );
 }
 

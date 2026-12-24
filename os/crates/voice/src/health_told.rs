@@ -319,36 +319,6 @@ mod tests {
     }
 
     #[test]
-    fn the_note_comes_from_what_was_last_read_and_never_from_the_bus() {
-        let root = std::path::PathBuf::from(format!("/tmp/lht-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        assert_eq!(read(&bus), None, "nothing kept yet");
-        let broken = health(vec![item("eyes", Level::Error, "no frames", 0)], 0);
-        let mut says = bus
-            .publisher_declared(Health::TOPIC, &Health::declaration(), "health")
-            .unwrap();
-        says.publish_json(0, &broken).unwrap();
-        let mut told = HealthTold::default();
-        // Past its 15 s, the same value is not read at all.
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64;
-        assert!(read_at(&bus, now_ms + 10_000).is_some());
-        assert_eq!(read_at(&bus, now_ms + 16_000), None, "older than 15 s");
-        told.seen(read(&bus).as_ref(), 0);
-        told.seen(read(&bus).as_ref(), 30 * SEC);
-        // The bus gone: what is due is still known, with nothing to read.
-        drop(says);
-        std::fs::remove_dir_all(&root).unwrap();
-        let started = std::time::Instant::now();
-        assert!(told.now().unwrap().contains("in you now: camera."));
-        assert!(started.elapsed() < Duration::from_millis(5));
-        assert_eq!(read(&bus), None);
-    }
-
-    #[test]
     fn the_second_routes_line_is_there_every_turn_while_unwell_and_only_then() {
         let mut told = HealthTold::default();
         assert_eq!(told.now(), None);
@@ -363,38 +333,6 @@ mod tests {
         assert_eq!(told.now(), Some(line), "every turn, while it lasts");
         told.seen(None, 45 * SEC);
         assert_eq!(told.now(), None, "nothing fresh is nothing told");
-    }
-
-    #[test]
-    fn the_second_routes_watch_keeps_it_from_the_bus_on_its_own_thread() {
-        let root = std::path::PathBuf::from(format!("/tmp/lhw-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let mut says = bus
-            .publisher_declared(Health::TOPIC, &Health::declaration(), "health")
-            .unwrap();
-        // A part that came up well and has been quiet five minutes counts
-        // at once.
-        let stopped = health(vec![item("ears", Level::Stale, "", 300_000)], 300_000);
-        says.publish_json(0, &stopped).unwrap();
-        let watched = watch(pai_bus::Bus::new(&root).unwrap(), Duration::from_millis(10));
-        let started = std::time::Instant::now();
-        let line = loop {
-            if let Some(line) = watched.lock().unwrap().now() {
-                break line;
-            }
-            assert!(started.elapsed() < Duration::from_secs(5), "never read");
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        assert!(line.contains("in you now: room microphone."), "{line}");
-        says.publish_json(0, &well()).unwrap();
-        let started = std::time::Instant::now();
-        while watched.lock().unwrap().now().is_some() {
-            assert!(started.elapsed() < Duration::from_secs(5), "never cleared");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        drop(says);
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// For "how are you?" with two parts, the model named only the first

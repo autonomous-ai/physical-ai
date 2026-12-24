@@ -1203,22 +1203,13 @@ fn an_answer_that_arrives_before_the_lamp_is_sure_begins_at_that_moment() {
 #[test]
 fn only_the_active_agent_keeps_literal_answers_even_before_confirmation() {
     let _one = one_session();
-    for (chat, role, early, words, agent) in [
-        ("agent", "second", None, "snake_case is valid.", true),
-        ("agent", "second", Some(200), "snake_case is valid.", true),
-        ("agent", "second", Some(200), "...", true),
-        ("agent", "second", None, "Let me look.", true),
-        (
-            "agent",
-            "provider",
-            Some(200),
-            "snake_case is valid.",
-            false,
-        ),
-        ("deepseek", "second", None, "snake_case is valid.", false),
+    for (role, early, words, agent) in [
+        ("second", None, "snake_case is valid.", true),
+        ("second", Some(200), "snake_case is valid.", true),
+        ("second", Some(200), "...", true),
+        ("second", None, "Let me look.", true),
+        ("provider", Some(200), "snake_case is valid.", false),
     ] {
-        let previous =
-            second::TEST_ENVIRONMENT.replace(Some(vec![("PAI_SECOND_CHAT", chat.into())]));
         let look = TEST_FULL_LOOK.replace(Some("unused-agent-still".into()));
         let session = Setup::lamp(
             early,
@@ -1231,7 +1222,6 @@ fn only_the_active_agent_keeps_literal_answers_even_before_confirmation() {
         )
         .run_for_role(role);
         TEST_FULL_LOOK.replace(look);
-        second::TEST_ENVIRONMENT.replace(previous);
         session.ok();
         if agent {
             assert_eq!(session.seen.played(FIRST_ANSWER), 48, "{words}");

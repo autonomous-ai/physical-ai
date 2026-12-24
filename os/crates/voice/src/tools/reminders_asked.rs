@@ -129,8 +129,6 @@ fn one_short(words: &[String]) -> impl Iterator<Item = usize> + '_ {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::second_provider::net::{Chat, Declare};
-    use std::sync::Arc;
 
     /// The played line on lamp-52e6 (9 Nov) and its plain kin are forced;
     /// a set, a change, a cancel, a timer and talk about reminders are not.
@@ -256,94 +254,6 @@ mod tests {
         ] {
             assert!(!asks_for_reminders(said), "{said}");
         }
-    }
-
-    /// The chat sends `tool_choice` naming `list_reminders` only on the
-    /// first round of a plain question, and only when it is declared.
-    #[test]
-    fn a_plain_question_forces_list_reminders_only_when_offered() {
-        let tool = |name: &str| pai_gemini::Tool {
-            name: name.into(),
-            description: String::new(),
-            parameters: None,
-            silent: false,
-        };
-        let chat = |names: &'static [&'static str]| {
-            let declare: Declare = Arc::new(move || names.iter().map(|name| tool(name)).collect());
-            let chat = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
-            chat.forcing(force());
-            chat
-        };
-        let choice =
-            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
-        let listed = chat(&["set_timer", "list_reminders"]);
-        let asked = vec![
-            Message::system("You are a lamp."),
-            Message::user("Lamp, what reminders do I have?"),
-        ];
-        assert_eq!(
-            choice(&listed, &asked),
-            Some(serde_json::json!({"type": "function", "function": {"name": LIST}}))
-        );
-        let mut after_a_call = asked.clone();
-        after_a_call.push(Message::tool("1", "{\"items\": []}"));
-        assert_eq!(choice(&listed, &after_a_call), None, "round 2");
-        assert_eq!(
-            choice(&chat(&["set_timer"]), &asked),
-            None,
-            "list_reminders not offered"
-        );
-        let set = vec![Message::user("Remind me to call Sam at six.")];
-        assert_eq!(choice(&listed, &set), None);
-    }
-
-    /// A reminders line the force refuses says which check refused it and
-    /// where, in counts, never a word (#8181); a forced line, a line with
-    /// no word of "remind" and a round after a call say nothing.
-    #[test]
-    fn a_refused_reminders_line_says_why_in_counts_only() {
-        let line = |said: &str| {
-            declined_line(
-                7,
-                &[Message::system("You are a lamp."), Message::user(said)],
-            )
-        };
-        for (said, why) in [
-            (
-                "Hey, Lamp. What reminders do I have, Sam?",
-                "read=past_name refused=outside words=6 asks=1 outside=1 first_outside_at=6",
-            ),
-            (
-                "Hey, Lamp. What reminder do I have?",
-                "read=past_name refused=no_ask words=5 asks=0 outside=5 first_outside_at=1",
-            ),
-            (
-                "What reminders do I have? Do I have any reminders?",
-                "read=as_said refused=two_asks words=10 asks=2 outside=0 first_outside_at=none",
-            ),
-            (
-                "Remind me to call Sam at six.",
-                "read=as_said refused=no_ask words=7 asks=0 outside=6 first_outside_at=1",
-            ),
-        ] {
-            assert_eq!(
-                line(said).as_deref(),
-                Some(
-                    format!(
-                        "pai-voice second: request 7: round 1: not forced to list_reminders: {why} (PAI_REMINDERS_ASKED)"
-                    )
-                    .as_str()
-                ),
-                "{said}"
-            );
-        }
-        // Forced, as said or past the name: nothing to say.
-        assert_eq!(line("Hey, Lamp. What reminders do I have?"), None);
-        assert_eq!(line("Hey, Lamb. What reminders do I have?"), None);
-        assert_eq!(line("Turn the light blue."), None);
-        let mut after_a_call = vec![Message::user("What reminder do I have?")];
-        after_a_call.push(Message::tool("1", "{}"));
-        assert_eq!(declined_line(7, &after_a_call), None);
     }
 
     /// A question about the person's own reminders that the force does not

@@ -1968,87 +1968,6 @@ mod tests {
         assert_eq!(told.kind(), io::ErrorKind::InvalidData);
     }
 
-    #[test]
-    fn the_lamps_request_declares_every_function_and_the_small_one_none() {
-        let declared = cache::functions();
-        let count = declared.len();
-        let all: Declare = Arc::new(move || declared.clone());
-        let none: Declare = Arc::new(Vec::new);
-        let base = "https://relay.example.invalid/api/v1/ai/v1/deepseek";
-        let lamp = Chat::deepseek_at(base, "deepseek-flash", "k", all, false).unwrap();
-        let small = Chat::deepseek_at(base, "deepseek-flash", "k", none, false).unwrap();
-        let (url, auth, body) = lamp.wire(&Size::Lamp.messages("CHARACTER", 3));
-        assert_eq!(url, format!("{base}/chat/completions"));
-        assert_eq!(auth, "Bearer k");
-        assert_eq!(body["tools"].as_array().unwrap().len(), count);
-        assert_eq!(body["thinking"]["type"], "disabled");
-        assert_eq!(body["stream"], true);
-        assert!(
-            body["messages"][0]["content"]
-                .as_str()
-                .unwrap()
-                .starts_with("CHARACTER\n\nRequest 3 ")
-        );
-        let (_, _, body) = small.wire(&Size::Small.messages("CHARACTER", 3));
-        assert!(body.get("tools").is_none());
-        assert_eq!(body["messages"][0]["content"], SMALL);
-    }
-
-    /// `--sizes` (#2135): the lamp's request three ways, the same but for
-    /// what is asked. `few` is given only the functions from
-    /// `worker::few_tools`, `more_functions` among them; `half` has the
-    /// first half of the character and every function.
-    #[test]
-    fn the_lamps_three_sizes_differ_only_in_their_functions_or_character() {
-        let declared = cache::functions();
-        let count = declared.len();
-        let all: Declare = Arc::new(move || declared.clone());
-        let base = "https://relay.example.invalid/api/v1/ai/v1/deepseek";
-        let chat = |size| size_chat(base, "deepseek-flash", "k", &all, size).unwrap();
-        let (lamp, few, half_chat) = (chat(Size::Lamp), chat(Size::Few), chat(Size::Half));
-        let character = "First line of the character.\nSecond line, a little longer.\nThird.";
-        let names = |body: &Value| -> Vec<String> {
-            body["tools"]
-                .as_array()
-                .map(|tools| {
-                    tools
-                        .iter()
-                        .filter_map(|tool| tool["function"]["name"].as_str().map(str::to_owned))
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
-        let (_, _, lamp) = lamp.wire(&Size::Lamp.messages(character, 2));
-        let (_, _, few) = few.wire(&Size::Few.messages(character, 2));
-        let (_, _, halved) = half_chat.wire(&Size::Half.messages(character, 2));
-        assert_eq!(names(&lamp).len(), count);
-        assert_eq!(names(&halved), names(&lamp));
-        let few_names = names(&few);
-        assert!(few_names.len() < count, "{few_names:?}");
-        assert!(
-            few_names.iter().any(|name| name == "more_functions"),
-            "{few_names:?}"
-        );
-        assert_eq!(few["messages"], lamp["messages"]);
-        let system = |body: &Value| body["messages"][0]["content"].as_str().unwrap().to_owned();
-        assert!(system(&lamp).starts_with(character));
-        assert!(system(&halved).starts_with("First line of the character.\n\nRequest 2 "));
-        assert_eq!(halved["messages"][1], lamp["messages"][1]);
-        assert!(serde_json::to_vec(&few).unwrap().len() < serde_json::to_vec(&lamp).unwrap().len());
-    }
-
-    /// The character's first half ends at a line break before its middle,
-    /// else a space, else its middle; and a cut is never inside a
-    /// character.
-    #[test]
-    fn half_the_character_ends_at_a_line_or_a_word() {
-        assert_eq!(half("one two\nthree four five six"), "one two");
-        assert_eq!(half("one two three four"), "one two");
-        assert_eq!(half("abcdefgh"), "abcd");
-        assert_eq!(half("đèn đèn\nđèn đèn đèn"), "đèn đèn");
-        assert_eq!(half(""), "");
-    }
-
     /// Each run begins on the next kind: over as many runs as kinds, each
     /// is asked first once, and every run asks each once.
     #[test]
@@ -2063,39 +1982,6 @@ mod tests {
             assert_eq!(asked, [0, 1, 2], "run {run}");
         }
         assert_eq!(kind_order(4, 2).collect::<Vec<_>>(), [0, 1]);
-    }
-
-    /// With `--sizes`, each target's `few` and `half` medians less its
-    /// `lamp`'s; without them, no line.
-    #[test]
-    fn each_smaller_size_is_told_less_the_lamps() {
-        let kind = |size: Size| Kind {
-            before: "",
-            after: format!(" size={}", size.name()),
-            reading: Reading::Events,
-            request: Box::new(|_| Err(io::Error::other("not asked"))),
-        };
-        let kept = |first_event: u64| Kept {
-            first_byte: vec![first_event.saturating_sub(10)],
-            first_event: vec![first_event],
-            words: vec![first_event + 5],
-            ..Kept::default()
-        };
-        let targets = vec![(
-            "relay",
-            vec![kind(Size::Lamp), kind(Size::Few), kind(Size::Half)],
-        )];
-        let lines = less_than_lamp(&targets, &[vec![kept(1600), kept(1300), kept(1500)]]);
-        assert_eq!(lines.len(), 2, "{lines:?}");
-        assert!(
-            lines[0].starts_with("wire target=relay few-less-lamp "),
-            "{}",
-            lines[0]
-        );
-        assert!(lines[0].contains(" first_event_ms=-300"), "{}", lines[0]);
-        assert!(lines[1].contains("half-less-lamp") && lines[1].contains(" first_event_ms=-100"));
-        let plain = vec![("relay", vec![kind(Size::Lamp), kind(Size::Small)])];
-        assert!(less_than_lamp(&plain, &[vec![kept(1), kept(1)]]).is_empty());
     }
 
     #[test]

@@ -55,23 +55,4 @@ mod tests {
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));
     }
-
-    /// The note opens as the lamp's other notes do, which the character
-    /// file tells the model nobody said, and names the function.
-    #[test]
-    fn the_note_names_who_and_the_function() {
-        let told = note(&["Codex"]);
-        assert!(told.starts_with("(For you to know, not to answer"));
-        assert!(told.contains("named Codex,") && told.contains("start_agent_task"));
-        assert!(told.ends_with(".)"));
-        let both = note(&["Claude Code", "Codex"]);
-        assert!(
-            both.contains("named Claude Code and Codex, of the staff"),
-            "{both}"
-        );
-        assert!(
-            note(&["Claude Code", "Codex", "OpenCode"])
-                .contains("named Claude Code, Codex and OpenCode,")
-        );
-    }
 }

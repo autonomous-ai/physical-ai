@@ -824,56 +824,6 @@ mod tests {
         assert_eq!(read(second).await, vec![text("Two.")]);
     }
 
-    /// A kept round in a held line's place fits with the held line's notes
-    /// among the cut line's, fewer or the same; one it wasn't asked with
-    /// asks again. The words and the conversation are judged as before.
-    #[test]
-    fn in_a_held_lines_place_a_kept_round_fits_with_no_note_it_wasnt_asked_with() {
-        let base = vec![Message::system("You are a lamp.")];
-        let notes = vec![
-            "(the cut line was a call)".to_owned(),
-            "(said to you)".to_owned(),
-        ];
-        let mut messages = base.clone();
-        messages.extend(notes.iter().cloned().map(Message::system));
-        messages.push(Message::user("What time is it?"));
-        let kept = Prepared {
-            words: "What time is it?".to_owned(),
-            exact_user_text: false,
-            notes: notes.clone(),
-            remembered: None,
-            messages,
-            events: mpsc::unbounded_channel().1,
-            wire: None,
-            at: Instant::now(),
-            task: None,
-            in_place: true,
-            example: false,
-        };
-        assert_eq!(kept.misfit(&base, &[], "What time is it?"), None);
-        assert_eq!(kept.misfit(&base, &notes[..1], "what time is it"), None);
-        assert_eq!(
-            kept.misfit(
-                &base,
-                &["(another person said first)".to_owned()],
-                "What time is it?"
-            ),
-            Some("a note goes beside the words it wasn't asked with")
-        );
-        assert_eq!(
-            kept.misfit(&base, &[], "What day is it?"),
-            Some("the final words are not the early ones")
-        );
-        assert_eq!(
-            kept.misfit(
-                &[Message::system("Another conversation.")],
-                &[],
-                "What time is it?"
-            ),
-            Some("the conversation changed")
-        );
-    }
-
     /// A round is over at its Done, as the answer reading it stops there:
     /// its task ends and lets the stream go even when the stream itself would
     /// never end (a connection held open), so a reader ends too.
@@ -893,13 +843,5 @@ mod tests {
             .await
             .expect("its task ends")
             .unwrap();
-    }
-
-    #[test]
-    fn a_call_or_a_called_name_is_a_function_asked() {
-        assert!(calls(&Ok(ChatEvent::Calling("volume_step".to_owned()))));
-        assert!(calls(&Ok(ChatEvent::ToolCalls(Vec::new()))));
-        assert!(!calls(&text("Sure.")));
-        assert!(!calls(&Ok(ChatEvent::Done)));
     }
 }

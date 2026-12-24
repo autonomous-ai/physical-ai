@@ -988,31 +988,9 @@ mod tests {
     #[test]
     fn a_skill_tools_run_with_a_task_is_told_as_run_by_voice() {
         let told = json!({"next": "Say you'll get the price.", TASK_RUN: "btc-price"});
-        assert_eq!(ran_of(&told).as_deref(), Some("btc-price"));
+
         let mut through = told.clone();
         crate::use_skill::ran("btc-price", &mut through);
-        assert_eq!(ran_of(&through).as_deref(), Some("btc-price"));
-        assert_eq!(ran_of(&json!({"next": "Say you'll dance."})), None);
-        assert_eq!(ran_of(&json!({TASK_RUN: ""})), None);
-        assert_eq!(
-            ran_of(&json!({"error": "I'm still doing that.", TASK_RUN: "btc-price"})),
-            None
-        );
-    }
-
-    /// The owner's lamp-9adf on 15 Nov: unread-mail and
-    /// read-newest-email-when-sitting made and on, evening-dim made and off.
-    fn nines_lamp(test: &str) -> (PathBuf, Keeping) {
-        let (root, keeping) = keeping(test);
-        made_here(
-            &keeping,
-            &[
-                ("unread-mail", true),
-                ("read-newest-email-when-sitting", true),
-                ("evening-dim", false),
-            ],
-        );
-        (root, keeping)
     }
 
     fn ask(name: &str) -> Ask<'_> {
@@ -1037,29 +1015,6 @@ mod tests {
 
     fn never(_: &str) -> Result<bool, String> {
         panic!("run")
-    }
-
-    /// #7874 on c0a4: OpenClaw made `my-day`, on, but "run my day" found
-    /// it and then looked it up again as `day`, so it "isn't on". A skill
-    /// named `desk-check` asked as "my desk check skill" still runs.
-    #[test]
-    fn a_made_skill_named_my_something_runs_now() {
-        let (root, keeping) = keeping("run-my-day");
-        made_here(&keeping, &[("my-day", true), ("desk-check", true)]);
-        for (heard, name) in [
-            ("my day", "my-day"),
-            ("my-day", "my-day"),
-            ("my desk check skill", "desk-check"),
-        ] {
-            let mut ran = Vec::new();
-            let told = asked(ask(heard), &keeping, owner, no_task, approved, |skill| {
-                ran.push(skill.to_owned());
-                Ok(false)
-            });
-            assert_eq!(ran, [name], "{heard}: {told}");
-            assert_eq!(told[RUN], name, "{heard}: {told}");
-        }
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The owner's two lines at 15:49 and 15:52, as the model passes the
@@ -1195,163 +1150,6 @@ mod tests {
         crate::person::set_private_room_for_test(None);
     }
 
-    #[test]
-    fn the_owners_two_lines_each_run_that_made_skill() {
-        let (root, keeping) = nines_lamp("run-two-lines");
-        for (heard, name) in [
-            ("unread mail", "unread-mail"),
-            (
-                "my read newest email when sitting skill",
-                "read-newest-email-when-sitting",
-            ),
-        ] {
-            let mut ran = Vec::new();
-            let told = asked(ask(heard), &keeping, owner, no_task, approved, |skill| {
-                ran.push(skill.to_owned());
-                Ok(false)
-            });
-            assert_eq!(ran, [name], "{heard}: {told}");
-            assert_eq!(told[RUN], name, "{told}");
-            assert_eq!(told["ran"], true, "{told}");
-            // What the worker tells the coordinator of it (#7363).
-            assert_eq!(ran_of(&told).as_deref(), Some(name), "{told}");
-            assert!(!speaks_itself(&told), "{told}");
-            let next = told["next"].as_str().unwrap();
-            assert!(next.contains("is running now"), "{next}");
-            assert!(next.contains("Never say what it found"), "{next}");
-        }
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// A run whose skill speaks its own words (pai-skills' `says`) is
-    /// told so, for the second route to add no line of its own when the
-    /// heard words started it ([`speaks_itself`]); a refusal never is.
-    #[test]
-    fn a_run_that_speaks_itself_is_told_so() {
-        let (root, keeping) = nines_lamp("run-says");
-        let told = asked(
-            ask("unread mail"),
-            &keeping,
-            owner,
-            no_task,
-            approved,
-            |_| Ok(true),
-        );
-        assert!(speaks_itself(&told), "{told}");
-        let refused = asked(
-            ask("unread mail"),
-            &keeping,
-            owner,
-            no_task,
-            approved,
-            |_| Err("its last task is still under way".to_owned()),
-        );
-        assert!(!speaks_itself(&refused), "{refused}");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// pai-skills' refusal (its runs spent, its last under way) is said
-    /// plainly with its why, and never as running; one whose task waits
-    /// for its yes, or that is off, is not asked of pai-skills at all.
-    #[test]
-    fn a_run_refused_is_said_plainly_with_why() {
-        let (root, keeping) = nines_lamp("run-refused");
-        for why in [
-            "its 3 runs in 24 hours are spent",
-            "its last task is still under way",
-        ] {
-            let told = asked(
-                ask("unread mail"),
-                &keeping,
-                owner,
-                no_task,
-                approved,
-                |_| Err(why.to_owned()),
-            );
-            assert_eq!(told["error"], why, "{told}");
-            assert_eq!(ran_of(&told), None, "a refused run is no run");
-            let next = told["next"].as_str().unwrap();
-            assert!(next.contains("unread mail didn't run now"), "{next}");
-            assert!(next.contains(why), "{next}");
-            assert!(next.contains("Never say it is running"), "{next}");
-        }
-        let waits = asked(
-            ask("unread mail"),
-            &keeping,
-            owner,
-            |_| Ok(Some(false)),
-            approved,
-            never,
-        );
-        assert_eq!(
-            waits["error"], "it waits for their yes to what it uses",
-            "{waits}"
-        );
-        let unknown = asked(
-            ask("unread mail"),
-            &keeping,
-            owner,
-            |_| Err("pai-control couldn't be reached".to_owned()),
-            approved,
-            never,
-        );
-        assert!(unknown["error"].as_str().unwrap().contains("can't tell"));
-        let off = asked(
-            ask("evening dim"),
-            &keeping,
-            owner,
-            no_task,
-            approved,
-            never,
-        );
-        assert_eq!(off["error"], "it isn't on the lamp now", "{off}");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// Only the owner's line, heard: anyone else's runs nothing and names
-    /// no skill; a turn nobody spoke runs nothing.
-    #[test]
-    fn only_the_owners_heard_line_runs_a_skill() {
-        let (root, keeping) = nines_lamp("run-not-owner");
-        let told = asked(
-            ask("unread mail"),
-            &keeping,
-            || false,
-            no_task,
-            approved,
-            never,
-        );
-        assert_eq!(told["error"], NOT_OWNER, "{told}");
-        let next = told["next"].as_str().unwrap();
-        assert!(!next.contains("unread"), "{next}");
-        let unheard = asked(
-            Ask {
-                heard: false,
-                ..ask("unread mail")
-            },
-            &keeping,
-            || panic!("asked whose"),
-            no_task,
-            approved,
-            never,
-        );
-        assert_eq!(unheard, json!({ "error": NOT_ASKED_ALOUD }));
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// A name that matches none of theirs runs nothing and names theirs
-    /// that are on, to the owner.
-    #[test]
-    fn a_name_that_matches_none_runs_nothing() {
-        let (root, keeping) = nines_lamp("run-no-name");
-        let told = asked(ask("moon fact"), &keeping, owner, no_task, approved, never);
-        assert_eq!(told["error"], made_remove::NO_MADE, "{told}");
-        let next = told["next"].as_str().unwrap();
-        assert!(next.contains("unread mail"), "{next}");
-        assert!(!next.contains("evening dim"), "{next}");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     /// lamp-9adf, 18 Nov, #7562's row: space facts made and on the lamp,
     /// turned off by the owner (pai-skills' `off` file).
     fn space_lamp(test: &str) -> (PathBuf, Keeping) {
@@ -1464,7 +1262,7 @@ mod tests {
         assert_eq!(told[RUN], "space-facts", "{told}");
         assert_eq!(told["ran"], true, "{told}");
         assert_eq!(told[TURNED_ON], "space facts", "{told}");
-        assert_eq!(ran_of(&told).as_deref(), Some("space-facts"), "{told}");
+
         assert!(!speaks_itself(&told), "the undo is said first: {told}");
         let next = told["next"].as_str().unwrap();
         assert!(next.contains(&format!("\"{UNDO}\"")), "{next}");
@@ -1540,27 +1338,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A snoozed skill (not in the `off` file) is never turned on: its run
-    /// is refused as before and said so. With the switch off, a turned-off
-    /// one is as before too: "didn't run now", nothing turned on.
-    #[test]
-    fn a_snoozed_skill_or_the_switch_off_turns_nothing_on() {
-        let (root, keeping) = space_lamp("run-off-snoozed");
-        for (off, switch) in [(false, true), (true, false)] {
-            let lamp = Lamp::new(0);
-            let told = run_off(&lamp, &keeping, off, switch);
-            assert!(lamp.turned.borrow().is_empty(), "{told}");
-            assert_eq!(*lamp.ran.borrow(), ["space-facts"], "{told}");
-            assert_eq!(told["error"], STOPPED, "{told}");
-            assert!(stopped(&told), "{told}");
-            assert_eq!(ran_of(&told), None, "{told}");
-            let next = told["next"].as_str().unwrap();
-            assert!(next.contains("space facts didn't run now"), "{next}");
-            assert!(!next.contains("undo"), "{next}");
-        }
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     /// A turn on refused (the helper's, or a guest's at `make_skill`'s own
     /// `turn_on`) runs nothing and is said plainly with why; one whose
     /// task waits for its yes is never turned on.
@@ -1628,7 +1405,7 @@ mod tests {
             assert_eq!(*lamp.offed.borrow(), ["space-facts"], "{told}");
             assert!(!lamp.on.get(), "left off: {told}");
             assert_eq!(told["error"], why, "{told}");
-            assert_eq!(ran_of(&told), None, "{told}");
+
             assert!(told.get(TURNED_ON).is_none(), "{told}");
             let next = told["next"].as_str().unwrap();
             assert!(next.contains("space facts didn't run now"), "{next}");

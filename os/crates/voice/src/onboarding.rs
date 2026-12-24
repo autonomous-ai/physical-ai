@@ -1815,72 +1815,6 @@ pub(crate) fn under_way_now() -> bool {
     UNDER_WAY.get()
 }
 
-#[cfg(test)]
-mod model_words_tests {
-    use super::model_words;
-
-    const NOTE: &str =
-        "(Say only this, nothing before or after it: \"Step three: Pet the top of my head.\")";
-
-    #[test]
-    fn a_model_reply_in_the_walk_drops_a_step_word_its_line_does_not_say() {
-        let reply = "Lovely, Walter. Step three: I'd like to remember your face.";
-        assert_eq!(
-            model_words(reply.into(), "Walter.", true),
-            "Lovely, Walter. I'd like to remember your face."
-        );
-        // In the owner's language, and cut off at a piece's end.
-        assert_eq!(
-            model_words("Bước ba: chạm vào đầu mình.".into(), "Walter.", true),
-            "chạm vào đầu mình."
-        );
-        assert_eq!(
-            model_words("Lovely. Last step:".into(), "Walter.", true),
-            "Lovely."
-        );
-    }
-
-    #[test]
-    fn the_walks_own_line_keeps_its_step_word() {
-        let words = "Step three: Pet the top of my head.";
-        assert_eq!(model_words(words.into(), NOTE, true), words);
-    }
-
-    /// Tonight's B on 11091 (lamp-52e6, 9 Nov 21:46:42): the face yes's
-    /// reply made up a step three, 12 s before the walk's own.
-    #[test]
-    fn a_made_up_ask_under_the_walks_next_step_word_is_dropped_with_it() {
-        let line = format!("Yes, please. {NOTE}");
-        assert_eq!(
-            model_words(
-                "Step three: tell me one thing you'd like me to keep in mind for you.".into(),
-                &line,
-                true
-            ),
-            ""
-        );
-        assert_eq!(
-            model_words(
-                "I'll know you now, Walter. Step three: tell me one thing you'd like me to keep in mind for you.".into(),
-                &line,
-                true
-            ),
-            "I'll know you now, Walter."
-        );
-        // The walk's ask in the model's own words keeps its step word.
-        let words = "Step three: gently pet the top of my head.";
-        assert_eq!(model_words(words.into(), NOTE, true), words);
-        let words = "Step three: Pet the top of my head. Go ahead.";
-        assert_eq!(model_words(words.into(), NOTE, true), words);
-    }
-
-    #[test]
-    fn outside_the_walk_nothing_is_dropped() {
-        let reply = "Step three: add the eggs.";
-        assert_eq!(model_words(reply.into(), "How do I bake it?", false), reply);
-    }
-}
-
 pub fn mailbox_of(file: &Path) -> PathBuf {
     let mut name = file.as_os_str().to_owned();
     name.push(".told");
@@ -9306,79 +9240,6 @@ mod tests {
         assert_eq!(name_in("Jane"), Some("Jane".into()));
     }
 
-    /// #5580 row 2 (a real lamp, product settings, the nudge off): after
-    /// "Walter, did I get that right?", "That's not right." and "W a l t e
-    /// r.", the model said "spelled out: W-A-L-T-E-R". With the nudge off and
-    /// a face to keep, while "who you are" is open, a line that spells the
-    /// name is told the read-back to say, the name as a word and no letters;
-    /// a name said plainly, a line in another language, the nudge on or the
-    /// step over are told nothing.
-    #[test]
-    fn with_the_nudge_off_a_spelled_name_is_told_its_read_back_as_the_name() {
-        let mut room = Room::new("spelled-read-back");
-        room.walk.face_kept = true;
-        assert_eq!(room.wait(8 * S, Some(NEAR_MIDDLE)), [SIT_NOTE, SIT_DONE]);
-        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [WHO_NOTE]);
-        let file = room.walk.file.clone();
-        let note = |room: &Room, line: &str| {
-            spelled_name_note(line, room.walk.nudge, room.walk.language, || {
-                who_you_are_asked(&file, Some(&room.walk.definition.order))
-            })
-        };
-        room.walk.heard("My name is Walter.", room.at);
-        assert_eq!(note(&room, "My name is Walter."), None);
-        room.walk.lamp_said(room.at);
-        room.walk.heard("That's not right.", room.at);
-        room.walk.lamp_said(room.at);
-        let told = note(&room, "W a l t e r.").expect("a spelled name is told its read-back");
-        assert!(told.contains("\"Walter, did I get that right?\""), "{told}");
-        assert!(!told.contains("W-A") && !told.contains("W A"), "{told}");
-        for line in [
-            "W A L T E R.",
-            "W-A-L-T-E-R",
-            "It's W, A, L, T, E, R.",
-            "Walter, W A L T E R.",
-            "My name is Walter, W-A-L-T-E-R.",
-            "It's spelled W A L T E R.",
-            "That's spelled W, A, L, T, E, R.",
-        ] {
-            assert_eq!(note(&room, line), Some(told.clone()), "{line}");
-        }
-        // The letters win over the word speech-to-text wrote.
-        let jayne = note(&room, "Jane, J A Y N E.").expect("a spelling after a word");
-        assert!(
-            jayne.contains("\"Jayne, did I get that right?\""),
-            "{jayne}"
-        );
-        // A name said plainly, initials, a question: no note.
-        for line in [
-            "Walter.",
-            "It's Walter.",
-            "A J",
-            "Is it W A L T E R?",
-            "No.",
-        ] {
-            assert_eq!(note(&room, line), None, "{line}");
-        }
-        // Another language: no name is read from the line, as in
-        // `heard_line`; the nudge on asks the name back itself.
-        room.walk.language = Some(crate::language::Language::Vietnamese);
-        assert_eq!(note(&room, "W a l t e r."), None);
-        room.walk.language = None;
-        room.walk.nudge = true;
-        assert_eq!(note(&room, "W a l t e r."), None);
-        room.walk.nudge = false;
-        // The step over: nothing is told. A plain line never reads the file.
-        room.walk
-            .finish(Step::WhoYouAre, Outcome::Done, None, room.at);
-        room.wait(S, Some(NEAR_MIDDLE));
-        assert_eq!(note(&room, "W a l t e r."), None);
-        assert_eq!(
-            spelled_name_note("Walter.", false, None, || unreachable!("read")),
-            None
-        );
-    }
-
     /// A reviewer's P2 on #5695: 54 letters spelled were dictated as one
     /// word. Past 20 letters a spelling is no name.
     #[test]
@@ -9499,43 +9360,6 @@ mod tests {
             spelled_name_in("\u{301} W A L T E R").as_deref(),
             Some("Walter")
         );
-    }
-
-    /// A reviewer's P3 on #5695: the note was given whenever "who you are"
-    /// had no outcome, "where you sit" too. Only while it is the step led:
-    /// the first of the order with no outcome.
-    #[test]
-    fn a_spelled_name_is_told_only_while_who_you_are_is_led() {
-        let dir = std::env::temp_dir().join(format!("lamp-who-asked-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("progress.json");
-        let order = [Step::WhereYouSit, Step::Touch, Step::WhoYouAre];
-        assert!(!who_you_are_asked(&file, Some(&order)), "no file");
-        let done = json!({"outcome":"done","at_unix_s":1});
-        for (steps, asked) in [
-            (json!({}), false),
-            (json!({"where_you_sit": done}), false),
-            (json!({"where_you_sit": done, "touch": done}), true),
-            (
-                json!({"where_you_sit": done, "touch": done, "who_you_are": done}),
-                false,
-            ),
-        ] {
-            std::fs::write(&file, json!({"steps": steps}).to_string()).unwrap();
-            assert_eq!(who_you_are_asked(&file, Some(&order)), asked, "{steps}");
-            assert_eq!(
-                spelled_name_note("W a l t e r.", false, None, || {
-                    who_you_are_asked(&file, Some(&order))
-                })
-                .is_some(),
-                asked,
-                "{steps}"
-            );
-        }
-        // No order read: nothing on a guess.
-        assert!(!who_you_are_asked(&file, None));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -11443,173 +11267,6 @@ mod tests {
         assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
     }
 
-    /// The Reviewer-lead's P1 on #5415, as Fifth's run A traced it (5 Nov):
-    /// "Yes, please." to the face question, the save refused for the
-    /// read-back and held, the lamp's read-back, and its yes 28 s on, past
-    /// the face wait. The step stays open while the save is held, so that
-    /// yes still saves at setup; held with no yes, it ends done with the
-    /// name only once the hold is over.
-    #[test]
-    fn a_held_face_save_keeps_who_you_are_open_for_the_read_backs_yes() {
-        let mut room = named_with_a_face("face-held");
-        room.walk.heard("Yes, please.", room.at);
-        room.wait(2 * S, Some(NEAR_MIDDLE));
-        face_save_held(&room.walk.file);
-        // "Your name is Marie. Have I got that right?"
-        room.walk.lamp_said(room.at);
-        room.wait(
-            FACE_SAVE_WAIT_US + START_QUIET_US + 2 * S,
-            Some(NEAR_MIDDLE),
-        );
-        assert_eq!(room.outcome(Step::WhoYouAre), None, "held: still open");
-        room.walk.heard("Yes.", room.at);
-        room.wait(2 * S, Some(NEAR_MIDDLE));
-        face_saved(&room.walk.file, Some("Marie"));
-        room.wait(S, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
-        assert_eq!(room.walk.kept().owner.as_deref(), Some("Marie"));
-        assert!(!room.walk.kept().face_again);
-
-        // Held and never answered: the hold bounds it, the name only.
-        let mut room = named_with_a_face("face-held-unanswered");
-        room.walk.heard("Yes, please.", room.at);
-        room.wait(2 * S, Some(NEAR_MIDDLE));
-        face_save_held(&room.walk.file);
-        room.walk.lamp_said(room.at);
-        room.wait(FACE_SAVE_HELD_US - 4 * S, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), None);
-        room.wait(FACE_SAVE_WAIT_US, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
-        assert!(room.walk.kept().owner.is_none());
-
-        // Let go before its yes (a correction, the hold run out in the
-        // voice): the face wait ends it again (the Reviewer-lead's P3).
-        let mut room = named_with_a_face("face-held-let-go");
-        room.walk.heard("Yes, please.", room.at);
-        room.wait(2 * S, Some(NEAR_MIDDLE));
-        face_save_held(&room.walk.file);
-        room.walk.lamp_said(room.at);
-        room.wait(2 * S, Some(NEAR_MIDDLE));
-        face_save_let_go(&room.walk.file);
-        room.wait(
-            FACE_SAVE_WAIT_US + START_QUIET_US + 2 * S,
-            Some(NEAR_MIDDLE),
-        );
-        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
-
-        // The model's own done while the save is held waits for it: the
-        // yes still saves the face, and the owner is kept (the
-        // Reviewer-lead's P3).
-        let mut room = named_with_a_face("face-held-model-done");
-        room.walk.heard("Yes, please.", room.at);
-        room.wait(2 * S, Some(NEAR_MIDDLE));
-        face_save_held(&room.walk.file);
-        room.walk.lamp_said(room.at);
-        post(
-            &room.walk.file,
-            &json!({"step": "who_you_are", "outcome": "done"}),
-        )
-        .unwrap();
-        room.wait(
-            FACE_SAVE_WAIT_US + START_QUIET_US + 2 * S,
-            Some(NEAR_MIDDLE),
-        );
-        assert_eq!(room.outcome(Step::WhoYouAre), None, "the done waits");
-        face_saved(&room.walk.file, Some("Marie"));
-        room.wait(S, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
-        assert_eq!(room.walk.kept().owner.as_deref(), Some("Marie"));
-        // ...and with no yes, it ends done once the hold is over.
-        let mut room = named_with_a_face("face-held-model-done-unanswered");
-        room.walk.heard("Yes, please.", room.at);
-        room.wait(2 * S, Some(NEAR_MIDDLE));
-        face_save_held(&room.walk.file);
-        post(
-            &room.walk.file,
-            &json!({"step": "who_you_are", "outcome": "done"}),
-        )
-        .unwrap();
-        room.wait(FACE_SAVE_HELD_US - 4 * S, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), None);
-        room.wait(6 * S, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
-
-        // Without the hold, the same wait ends it before the yes (the
-        // failure Fifth traced).
-        let mut room = named_with_a_face("face-not-held");
-        room.walk.heard("Yes, please.", room.at);
-        room.wait(2 * S, Some(NEAR_MIDDLE));
-        room.walk.lamp_said(room.at);
-        room.wait(
-            FACE_SAVE_WAIT_US + START_QUIET_US + 2 * S,
-            Some(NEAR_MIDDLE),
-        );
-        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
-    }
-
-    /// #5139 (b), Fifth's row 6 on 10441 (Queue #5385): hold at 08:02:29,
-    /// let go at 08:02:39, the lamp's "Look toward me and say it again" ten
-    /// seconds on, and the step closed 08:02:49 + 15 s, about 25 s after the
-    /// let-go. It closes within [`LET_GO_CLOSE_US`] of the let-go, still
-    /// only once the room is quiet; a yes to the retry gets its full wait.
-    #[test]
-    fn a_let_go_face_save_closes_who_you_are_within_20_s() {
-        let fifths = |name: &str| {
-            let mut room = named_with_a_face(name);
-            room.walk.heard("Yes, please.", room.at);
-            room.wait(2 * S, Some(NEAR_MIDDLE));
-            face_save_held(&room.walk.file);
-            room.walk.lamp_said(room.at);
-            room.wait(10 * S, Some(NEAR_MIDDLE));
-            // The hold let go as the lamp answers a correction.
-            face_save_let_go(&room.walk.file);
-            room.walk.lamp_said(room.at);
-            room.said = room.at;
-            let dropped = room.at;
-            room.wait(10 * S, Some(NEAR_MIDDLE));
-            // "Look toward me and say it again", about 3 s long.
-            for _ in 0..3 {
-                room.walk.lamp_said(room.at);
-                room.said = room.at;
-                room.wait(S, Some(NEAR_MIDDLE));
-            }
-            (room, dropped)
-        };
-
-        // Nobody answers: done, the name only, by the drop + 20 s.
-        let (mut room, dropped) = fifths("face-let-go-fifth");
-        room.wait(dropped + 20 * S - room.at - S, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), None, "the retry is real");
-        room.wait(S + S / 4, Some(NEAR_MIDDLE));
-        assert_eq!(
-            room.outcome(Step::WhoYouAre),
-            Some(Outcome::Done),
-            "closed by the drop + 20 s"
-        );
-        assert!(room.walk.kept().owner.is_none());
-
-        // Someone talking at the bound is not cut off: it closes once
-        // the room has been quiet for the short bar.
-        let (mut room, dropped) = fifths("face-let-go-talking");
-        room.wait(dropped + 19 * S - room.at, Some(NEAR_MIDDLE));
-        room.said = room.at;
-        room.wait(2 * S, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), None, "mid-sentence");
-        room.wait(START_QUIET_US, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
-
-        // A yes to the retry is answered: the face wait runs from it, and
-        // the save it brings is kept.
-        let (mut room, dropped) = fifths("face-let-go-yes");
-        room.walk.heard("Yes.", room.at);
-        room.wait(dropped + 20 * S - room.at + 2 * S, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), None, "the yes waits");
-        face_saved(&room.walk.file, Some("Marie"));
-        room.wait(S, Some(NEAR_MIDDLE));
-        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
-        assert_eq!(room.walk.kept().owner.as_deref(), Some("Marie"));
-    }
-
     /// #5139 fix 3 (a tester's lamp-0c4e, 3 Nov): "who you are" done with
     /// the name only, by the wait, the give-up or the model's report, says
     /// that what the lamp remembers waits for a face; on a lamp that keeps
@@ -12119,76 +11776,6 @@ mod tests {
                 room.walk.kept().face_again_names,
                 [pai_msgs::known::person_id("walter")],
                 "{name}"
-            );
-        }
-    }
-
-    /// #5580 with #5669 (Jarvis's P1 on #5695): the spelled-name note and
-    /// the read-back read a spelled name with one reader
-    /// ([`spelled_name_in`]), so they never disagree. His seven lines and
-    /// the "Sorry, it's" / "No, it's" leads, each played as "My name is
-    /// Water." → the read-back → "No." → "Could you spell it?" → the line →
-    /// the note's own read-back → "Yes." → "No thanks.": the step ends done
-    /// with the name the note dictated, and only its ids.
-    #[test]
-    fn the_note_and_the_read_back_read_one_spelled_name() {
-        for (at, line, name) in [
-            (0, "W a l t e r.", "Walter"),
-            (1, "It's W, A, L, T, E, R.", "Walter"),
-            (2, "It's spelled W A L T E R.", "Walter"),
-            (3, "My name is Walter, W-A-L-T-E-R.", "Walter"),
-            (4, "Walter, W A L T E R.", "Walter"),
-            (5, "That's spelled W, A, L, T, E, R.", "Walter"),
-            (6, "Jane, J A Y N E.", "Jayne"),
-            (7, "Sorry, it's W A L T E R.", "Walter"),
-            (8, "No, it's W A L T E R.", "Walter"),
-        ] {
-            let note = spelled_name_note(line, false, None, || true)
-                .unwrap_or_else(|| panic!("no note: {line}"));
-            let read_back = note
-                .split_once("only this: \"")
-                .and_then(|(_, rest)| rest.split_once("\" Never"))
-                .map(|(read_back, _)| read_back.to_owned())
-                .unwrap_or_else(|| panic!("{note}"));
-            assert_eq!(
-                read_back,
-                format!("{name}, did I get that right?"),
-                "{line}"
-            );
-            let mut room = Room::new(&format!("pair-{at}"));
-            room.walk.face_kept = true;
-            assert_eq!(room.wait(7 * S, Some(NEAR_MIDDLE)), [SIT_NOTE, SIT_DONE]);
-            assert_eq!(room.wait(20 * S, Some(NEAR_MIDDLE)), [WHO_NOTE]);
-            room.walk.heard("My name is Water.", room.at);
-            room.wait(2 * S, Some(NEAR_MIDDLE));
-            room.walk.lamp_words("Water, did I get that right?");
-            room.walk.lamp_said(room.at);
-            room.wait(2 * S, Some(NEAR_MIDDLE));
-            room.walk.heard("No.", room.at);
-            room.wait(2 * S, Some(NEAR_MIDDLE));
-            room.walk.lamp_words("Sorry! Could you spell it?");
-            room.walk.lamp_said(room.at);
-            room.wait(2 * S, Some(NEAR_MIDDLE));
-            room.walk.heard(line, room.at);
-            room.wait(2 * S, Some(NEAR_MIDDLE));
-            room.walk.lamp_words(&read_back);
-            room.walk.lamp_said(room.at);
-            room.wait(2 * S, Some(NEAR_MIDDLE));
-            room.walk.heard("Yes.", room.at);
-            room.wait(2 * S, Some(NEAR_MIDDLE));
-            room.walk
-                .lamp_words("May I remember your face, so I know you next time?");
-            room.walk.lamp_said(room.at);
-            room.wait(2 * S, Some(NEAR_MIDDLE));
-            room.walk.heard("No thanks.", room.at);
-            report(&room.walk, "who_you_are", "done");
-            let notes = room.wait(4 * S, Some(NEAR_MIDDLE));
-            assert_eq!(notes, [skill::NAME_ONLY, PREFERENCES_NOTE], "{line}");
-            assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done), "{line}");
-            assert_eq!(
-                room.walk.kept().face_again_names,
-                [pai_msgs::known::person_id(&name.to_lowercase())],
-                "{line}"
             );
         }
     }
@@ -12768,47 +12355,6 @@ mod tests {
             [SIT_NOTE, SIT_DONE, WHO_NOTE]
         );
         assert!(file.exists());
-    }
-
-    /// #6284, the owner's ask on 12 Nov: while the first update holds the
-    /// walk, a person who talks to the lamp is answered with the waiting
-    /// line, and with nothing of it once the walk is let go.
-    #[test]
-    fn a_person_heard_while_the_first_update_holds_is_told_to_wait() {
-        let (mut room, file, mut says) = first_update_room("fu-wait");
-        assert_eq!(updating_words(), None);
-        let at = unix_ms();
-        first_update_written(&file, at);
-        assert_eq!(room.wait(3 * S, Some(NEAR_MIDDLE)), NONE);
-        assert_eq!(
-            updating_words().as_deref(),
-            Some("I'm still updating my software. Please wait a moment, I'll be ready soon.")
-        );
-        let status = pai_msgs::UpdateStatus {
-            updater: None,
-            hardware: None,
-            running: None,
-            now: "idle".into(),
-            last: Some(pai_msgs::UpdateResult {
-                cause: None,
-                outcome: "up-to-date".into(),
-                sequence: Some(2),
-                at_unix_ms: at + 2_000,
-                reason: None,
-                started_at_unix_ms: Some(at + 1_000),
-            }),
-            harness: None,
-            engines: None,
-            retry: None,
-            refused: None,
-            round: None,
-        };
-        says.publish_json(room.at + 1, &status).unwrap();
-        assert_eq!(
-            room.wait(7 * S, Some(NEAR_MIDDLE)),
-            [SIT_NOTE, SIT_DONE, WHO_NOTE]
-        );
-        assert_eq!(updating_words(), None);
     }
 
     /// #6284: a file past its 20 minutes (lamp-update failed to remove it)
@@ -16028,14 +15574,6 @@ mod tests {
         room.walk.set_near_available(true);
         assert_eq!(room.wait(4 * S, Some(SIDE)), [walk_v2::SIT_FIRST]);
         assert_eq!(room.walk.pending().walk_steps.len(), 6);
-        for words in ["Which step are we on?", "Is setup done?", "How many more?"] {
-            let line = walk_v2::state_words(words).unwrap();
-            assert!(line.contains("Where you sit"), "{line}");
-            assert!(
-                !line.contains("step 2") && !line.contains("of 6") && !line.contains("Wi-Fi"),
-                "{line}"
-            );
-        }
         assert!(walk_v2::state().is_some_and(|lines| lines.waits));
         room.wait(GONE_US + S, None);
         assert!(walk_v2::state().is_some_and(|lines| !lines.waits));
@@ -16268,41 +15806,6 @@ mod tests {
         room.walk
             .apply_mailbox(&v2_control(&room, "resume"), room.at);
         assert_eq!(room.wait(6 * S, Some(NEAR_MIDDLE)), [walk_v2::TRY_FIRST]);
-    }
-
-    /// lamp-9adf at 16443: "Hey Lamp, redo the whole setup, from the
-    /// start." reached `redo_setup` with no step, refused twice. With the
-    /// walk Lamp leads by voice, the whole walk's words redo it, and a
-    /// second ask with no step is never refused; without it, as before.
-    #[test]
-    fn a_whole_setup_redo_requires_a_fresh_confirmation_for_this_walk() {
-        let mut room = walk_v2_room("v2-redo");
-        walked_to_try(&mut room, Outcome::Done);
-        room.wait(4 * S, Some(NEAR_MIDDLE));
-        let redo = ToolCall {
-            id: "r".into(),
-            name: REDO.into(),
-            args: json!({"step":"the whole setup"}),
-        };
-        for _ in 0..2 {
-            let (answer, _) = run_in(&room.walk.file, &redo, None);
-            assert!(answer.get("error").is_some(), "{answer}");
-        }
-        room.walk.apply_mailbox("{\"redo\":true}", room.at);
-        assert!(!room.walk.desired.steps.contains_key(Step::TrySkill.name()));
-        assert!(room.walk.desired.steps.contains_key(Step::WhoYouAre.name()));
-        let mut rows = Vec::new();
-        assert!(walk_v2::talk_words("start over", |row| rows.push(row.clone())).is_some());
-        assert!(rows.is_empty());
-        assert!(walk_v2::talk_words("yes", |row| rows.push(row.clone())).is_some());
-        assert_eq!(rows.len(), 1);
-        room.walk.apply_mailbox(&rows[0].to_string(), room.at);
-        assert!(!room.walk.desired.steps.contains_key(Step::WhoYouAre.name()));
-        assert!(room.walk.desired.walk_v2_face_receipt.is_none());
-        // Replaying the old confirmation cannot reset the new walk.
-        let generation = room.walk.desired.walk_v2_evidence_generation;
-        room.walk.apply_mailbox(&rows[0].to_string(), room.at);
-        assert_eq!(room.walk.desired.walk_v2_evidence_generation, generation);
     }
 
     /// With the switch off nothing changes: no new steps, no state lines,

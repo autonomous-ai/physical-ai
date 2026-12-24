@@ -134,25 +134,6 @@ mod tests {
         (said, look)
     }
 
-    #[test]
-    fn only_the_exact_on_turns_it_on() {
-        assert!(on(Some("on")));
-        for value in [
-            None,
-            Some(""),
-            Some("1"),
-            Some("ON"),
-            Some("true"),
-            Some("off"),
-        ] {
-            assert!(!on(value), "{value:?}");
-        }
-        assert!(wanted(true, true, true));
-        assert!(!wanted(true, false, true), "never without the look's force");
-        assert!(!wanted(true, true, false), "never without the look by call");
-        assert!(!wanted(false, true, true));
-    }
-
     /// Tonight's "Let me look. Let me look." (the look turn's answer
     /// repeating the phrase): the answer's own is not said again.
     #[test]

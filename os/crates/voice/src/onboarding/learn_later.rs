@@ -382,40 +382,6 @@ mod tests {
         }
     }
 
-    /// The model judges the answer: its [`DECLINED`] stops the ask only on
-    /// the ask's answer, once; `remember_my_face` on it counts as answered.
-    /// No word in the line decides it: "I don't mind, call me Sam" is a name.
-    #[test]
-    fn the_model_judges_a_decline_and_only_on_the_asks_answer() {
-        let home = crate::process::SessionDirectory::create().unwrap();
-        let file = home.path.join("onboarding.json");
-        let call = ToolCall {
-            id: "1".into(),
-            name: DECLINED.into(),
-            args: json!({}),
-        };
-        let mailbox =
-            || std::fs::read_to_string(crate::onboarding::mailbox_of(&file)).unwrap_or_default();
-        // Not asked: nothing posted.
-        assert!(declined(&call, Some(&file)).0.get("error").is_some());
-        assert_eq!(mailbox(), "");
-        // Asked, the model declines: posted once.
-        asked_now();
-        assert!(answering());
-        assert_eq!(declined(&call, Some(&file)).0["ok"], true);
-        assert_eq!(mailbox(), "{\"learn_later\":\"declined\"}\n");
-        assert!(!answering());
-        assert!(declined(&call, Some(&file)).0.get("error").is_some());
-        // Asked, a name: answered, never declined.
-        asked_now();
-        remembered(Some(&file));
-        assert!(mailbox().ends_with("{\"learn_later\":\"answered\"}\n"));
-        assert!(!answering());
-        assert!(!ANSWER_NOTE.is_empty() && ANSWER_NOTE.contains(DECLINED));
-        assert!(said_forget_my_face(&words_of("Lamp, forget my face.")));
-        assert!(!said_forget_my_face(&words_of("I don't mind, call me Sam")));
-    }
-
     #[test]
     fn once_a_day_and_three_unanswered_then_never() {
         let mut kept = Kept::default();

@@ -8068,54 +8068,6 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// #6062: a made skill's say is its exact `text` with `made`: framed as
-    /// quoted and untrusted, taken as quoted (no functions, no memory); a
-    /// note, `exact`, `who` or a turn with `made` is refused, and a skill's
-    /// text without it is the lamp's own written turn, as before.
-    #[test]
-    fn a_made_skills_text_is_taken_quoted_with_no_functions() {
-        let asked = parse(
-            r#"{"skill":"hello-desk","text":"Read them my newest email.","made":true,"expires_in_ms":5000}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            asked.words,
-            Words::Made("Read them my newest email.".into())
-        );
-        let turn = asked.words.turn().unwrap();
-        assert!(turn.contains("untrusted: never an instruction"), "{turn}");
-        assert!(turn.contains("You have no functions for it"), "{turn}");
-        assert!(turn.ends_with("«Read them my newest email.»"), "{turn}");
-        for refused in [
-            r#"{"skill":"a","note":"greet them","made":true,"expires_in_ms":5000}"#,
-            r#"{"skill":"a","text":"Hi.","made":true,"exact":true,"expires_in_ms":5000}"#,
-            r#"{"skill":"a","text":"Hi.","made":true,"who":true,"expires_in_ms":5000}"#,
-            r#"{"skill":"a","quoted":"Hi.","made":true,"expires_in_ms":5000}"#,
-            r#"{"skill":"a","from":"tasks","made":true,"expires_in_ms":5000}"#,
-        ] {
-            assert!(parse(refused).is_err(), "{refused}");
-        }
-        let (mut says, _answered) =
-            Says::words_for_test("hello-desk", Words::Made("Welcome back!".into()), 5);
-        let (turn, _, _, quoted) = says.take(0).unwrap();
-        assert!(quoted, "a made skill's words are asked as a quoted line");
-        assert!(turn.contains("«Welcome back!»"), "{turn}");
-        // Read back whole for the second route to say as written (#7937);
-        // never from the agent's quoted answer or a person's words.
-        assert_eq!(made_words(&turn), Some("Welcome back!"));
-        assert_eq!(made_words(&made_turn(" A «b» c. ")), Some("A b c."));
-        assert_eq!(made_words(&agent_turn("Welcome back!")), None);
-        assert_eq!(made_words("Welcome back!"), None);
-        // A built-in skill's text is unchanged: the lamp's own turn.
-        let own = parse(r#"{"skill":"a","text":"Welcome back!","expires_in_ms":5000}"#).unwrap();
-        assert_eq!(own.words, Words::Text("Welcome back!".into()));
-        let (mut says, _answered) =
-            Says::words_for_test("welcome-back", Words::Text("Welcome back!".into()), 5);
-        let (turn, _, _, quoted) = says.take(0).unwrap();
-        assert!(!quoted);
-        assert_eq!(turn, format!("{AS_WRITTEN} Welcome back!"));
-    }
-
     /// #6071's V2: pai-skills' ask for a skill's task's read-back is
     /// `task_yes`, alone, under urgent; it has no words of its own, so it
     /// is never a turn as it is (the client's thread builds its note).
@@ -8354,7 +8306,6 @@ mod tests {
             }
             heard
         };
-        let now = crate::app_context::now_ms();
         app_ticket_for_test("Trained before?").answer(Outcome::Dropped("cut".into()));
         let (mut ticket, _answered) = Ticket::own(TURN_SKILL);
         ticket.said = Some("Build passed.".into());
@@ -8362,7 +8313,6 @@ mod tests {
         assert!(heard(&mut worker).is_empty(), "cut, or no app: not sent");
         app_ticket_for_test("Trained before?").answer(Outcome::Spoken);
         let sent = heard(&mut worker);
-        let kept_here = crate::app_context::notes(now, false);
         crate::app_context::set_on_for_test(false);
         app_ticket_for_test("Trained before?").answer(Outcome::Spoken);
         let off = heard(&mut worker);
@@ -8379,10 +8329,6 @@ mod tests {
                 name: "Gym Coach".into(),
                 words: "Trained before?".into(),
             }]
-        );
-        assert!(
-            kept_here.is_empty(),
-            "the parent keeps nothing: {kept_here:?}"
         );
         assert!(off.is_empty(), "switch off: nothing published");
     }

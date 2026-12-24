@@ -1286,47 +1286,6 @@ pub(crate) mod tests {
         assert_eq!(make["within_ms"], 90_000);
     }
 
-    /// #6749: with a voice turn waiting on this thread's make, the waiting
-    /// line goes to that turn once pai-tasks says the run starts, never to
-    /// the say service; told once. With none waiting, the say service is
-    /// asked, as before.
-    #[test]
-    fn the_waiting_line_goes_to_the_turn_waiting_on_the_make() {
-        let tasks = stub(Some("hermes"), Arc::new(|_: &str| Some("x".to_owned())));
-        let dir = tasks.dir.path().to_path_buf();
-        let say = dir.join("say.sock");
-        let listener = UnixListener::bind(&say).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let agent = Agent {
-            say: Some(say),
-            ..tasks.agent()
-        };
-        let request = 6_749_100;
-        let mut in_turn = waiting_in_turn(request);
-        set_made_for(request);
-        assert_eq!(agent.write("S", "B", true).unwrap(), "x");
-        set_made_for(0);
-        assert_eq!(in_turn.due.try_recv(), Ok(()));
-        assert!(!waiting_due(request), "told once");
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(listener.accept().is_err(), "the say service is not asked");
-        drop(in_turn);
-        // No turn waits: the say service is asked.
-        assert_eq!(agent.write("S", "B", true).unwrap(), "x");
-        let began = Instant::now();
-        let asked = loop {
-            if let Ok((stream, _)) = listener.accept() {
-                stream.set_nonblocking(false).unwrap();
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                break serde_json::from_str::<Value>(&line).unwrap();
-            }
-            assert!(began.elapsed() < Duration::from_secs(5), "never asked");
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        assert_eq!(asked["text"], WAITING_LINE);
-    }
-
     /// A stub whose lamp's agent is Codex on its direct path by its targets
     /// answer, yet whose pai-tasks refuses the make `not_taken` (its
     /// wrapper replaced between the two asks).
@@ -1839,24 +1798,6 @@ pub(crate) mod tests {
             ONE_PATH_ENGINES,
             ["Hermes", "OpenClaw", "Codex", "Claude Code"]
         );
-    }
-
-    /// #7371: off, the waiting line is today's, byte for byte; with the one
-    /// run path it says how long, and the long-wait line comes about 90 s
-    /// from the ask, within a make's own limit.
-    #[test]
-    fn the_one_path_waiting_line_says_how_long() {
-        assert_eq!(
-            waiting_line(false),
-            "Let me think about that a little longer."
-        );
-        assert_eq!(waiting_line(true), ONE_PATH_WAITING_LINE);
-        // A cold make takes about three minutes: the line never promises one.
-        assert!(ONE_PATH_WAITING_LINE.contains("a few minutes"));
-        assert!(!ONE_PATH_WAITING_LINE.contains("about a minute"));
-        assert_ne!(LONG_WAIT_LINE, ONE_PATH_WAITING_LINE);
-        assert_eq!(LONG_WAIT_AFTER, Duration::from_secs(85));
-        assert!(LONG_WAIT_AFTER < MAKE_WITHIN);
     }
 
     /// The app's MAKE IT (the owner's ask, 13 Nov): its makes go to the

@@ -13,7 +13,6 @@ mod pcm_tts;
 mod phonon_tts;
 pub(crate) mod race;
 pub mod routes;
-mod sentences;
 mod stt;
 mod tts;
 mod watch;

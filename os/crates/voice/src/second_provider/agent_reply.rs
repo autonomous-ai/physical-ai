@@ -137,9 +137,6 @@ pub(super) async fn asked_ahead(
             line.request
         );
         shared.let_out_by_the_rule(line.request);
-        if let Some(heard) = &shared.words_heard {
-            heard(line.request, &line.words);
-        }
         // The answer to one before it, asked ahead too and never heard.
         let (cut, unheard) = cut_before(shared, request);
         let chat = shared.services.agent_chat(AgentLine {
@@ -517,18 +514,10 @@ mod tests {
     }
 
     impl Services for Adapter {
-        fn agent_route(&self) -> bool {
-            true
-        }
-
         fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
             self.inputs.lock().unwrap().push(line.words);
             self.whys.lock().unwrap().push(line.why);
             self.replies.lock().unwrap().take().expect("no retry")
-        }
-
-        fn chat(&self, _: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>> {
-            panic!("no local round")
         }
 
         fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
@@ -548,11 +537,7 @@ mod tests {
             whys: Mutex::default(),
             speech: Mutex::default(),
         });
-        let tools: ToolRunner = Arc::new(|_, _, _, _| panic!("no local tools"));
-        let mut engine = Engine::new(adapter.clone(), Told::default, tools)
-            .holding_answers(true)
-            .speaking_tags(Some(true))
-            .checking_live_facts(true);
+        let mut engine = Engine::new(adapter.clone());
         engine.begin(7, 3);
         (adapter, engine)
     }
@@ -573,12 +558,7 @@ mod tests {
             (7, lease),
             line.into(),
             asked,
-            None,
-            None,
-            vec!["local note".into()],
             Times::new(Instant::now(), false),
-            None,
-            None,
         );
         let collect = async {
             let mut events = Vec::new();
@@ -599,33 +579,6 @@ mod tests {
         })
         .await
         .unwrap()
-    }
-
-    #[test]
-    fn quoted_text_and_due_reminders_never_authorize_an_agent_request() {
-        let (_, engine) = fixture(stream::empty().boxed());
-        let services = engine.shared.services.as_ref();
-        assert!(handles(services, Asker::Spoken));
-        assert!(!handles(
-            services,
-            Asker::Written {
-                looking: false,
-                search: false,
-                quoted: true,
-                news: false,
-                moment: false,
-                typed: false,
-            }
-        ));
-        for timer in [false, true] {
-            assert!(!handles(
-                services,
-                Asker::Reminder {
-                    timer,
-                    moment: !timer
-                }
-            ));
-        }
     }
 
     #[test]
@@ -900,12 +853,7 @@ mod tests {
                 (7, None),
                 "Hi".into(),
                 Asker::Spoken,
-                None,
-                None,
-                vec![],
                 Times::new(Instant::now(), false),
-                None,
-                None,
             )
             .await;
         });

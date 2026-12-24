@@ -1123,24 +1123,5 @@ pub(crate) fn summarize_now_folding(
     );
 }
 
-/// [`summarize_now_folding`] on this process's notes and thread: for the
-/// worker's tests.
-#[cfg(test)]
-pub(crate) fn summarize_now_here(
-    whose: Option<String>,
-    exchanges: Exchanges,
-    with: &(dyn Fn(&str) -> Option<String> + Send + Sync),
-    now: Instant,
-) {
-    summarize_now_folding(
-        &SUMMARIES,
-        &crate::thread::THREAD,
-        whose,
-        exchanges,
-        with,
-        now,
-    );
-}
-
 #[cfg(test)]
 mod tests;

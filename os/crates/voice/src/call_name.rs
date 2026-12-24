@@ -188,17 +188,11 @@ name = "Autonomous Lamp"
     #[test]
     fn call_notes_and_commands_use_the_same_name() {
         reachy();
-        for note in [
-            crate::called::note(false),
-            crate::called::note(true),
-            crate::provider_worker::called_note(),
-        ] {
+        for note in [crate::called::note(false), crate::called::note(true)] {
             assert!(note.contains("Reachy Mini"));
             assert!(!note.contains("Lamp"));
         }
-        assert!(crate::look_asked::asks_to_look(
-            "Hey Reachy Mini, what is this?"
-        ));
+
         assert!(crate::not_speech::short_word("Hello Reachy Mini!"));
         assert!(!crate::not_speech::short_word("Hey Lamp"));
     }

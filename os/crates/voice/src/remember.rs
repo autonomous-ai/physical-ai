@@ -20981,12 +20981,6 @@ fn unconnected() -> Option<UnixStream> {
     Some(stream)
 }
 
-/// A Days client with a dated follow-up to offer, for the second route's
-/// tests (reviewer-two's P2 on #3059); the test module stays private, as
-/// the switch census reads it as one (reviewer-two on #3059, 23:17).
-#[cfg(test)]
-pub(crate) use tests::event_memory;
-
 /// The Days writer run over a fake memory, for `history_send`'s tests.
 #[cfg(test)]
 pub(crate) use tests::{
@@ -43522,65 +43516,6 @@ mod tests {
             }
         });
         (socket, opened)
-    }
-
-    /// Friday's P1 and P3s on #2226, through the calls a voice route makes,
-    /// with the Days client as its worker starts it (in a child): a session
-    /// told and a forget run as a tool call; then the second route's turn
-    /// opens anew (`opens_anew`); the next session opened fresh resumes
-    /// journalling. A lost write alone opens it anew too.
-    #[test]
-    fn after_a_forget_the_next_session_is_asked_fresh_and_resumes_journalling() {
-        if !in_resumes_child(
-            "after_a_forget_the_next_session_is_asked_fresh_and_resumes_journalling",
-            "on",
-        ) {
-            return;
-        }
-        let (socket, opened) = resumes_child_memory("resumes-on");
-        let opens_anew = crate::second_provider::worker::opens_anew;
-        start(socket.clone(), None);
-        assert!(!told_for_fresh_session(&socket, 1, None, true).contains("No memory note"));
-        assert!(!opens_anew(false), "nothing stopped yet");
-        let (told, answered) = run(
-            &socket,
-            &call(FORGET, json!({"source_id":7})),
-            Duration::from_secs(2),
-        );
-        assert!(answered && told["forgotten"] == true, "{told}");
-        assert!(opens_anew(false), "the second route's next turn opens anew");
-        assert!(!told_for_fresh_session(&socket, 2, None, true).contains("No memory note"));
-        assert!(!opens_anew(false), "resumed");
-        // A write whose answer is lost: the next turn opens anew.
-        let (_, answered) = run(
-            &socket,
-            &call(REMEMBER, json!({"text":"the umbrella is in the car"})),
-            Duration::from_secs(2),
-        );
-        assert!(!answered);
-        assert!(opens_anew(false));
-        assert!(!told_for_fresh_session(&socket, 3, None, true).contains("No memory note"));
-        assert!(!opens_anew(false));
-        assert_eq!(opened.load(Ordering::Acquire), 3);
-    }
-
-    /// Off, a forget opens no turn anew.
-    #[test]
-    fn with_the_switch_off_a_forget_opens_no_turn_anew() {
-        if !in_resumes_child("with_the_switch_off_a_forget_opens_no_turn_anew", "") {
-            return;
-        }
-        let (socket, _) = resumes_child_memory("resumes-off");
-        start(socket.clone(), None);
-        assert!(!told_for_fresh_session(&socket, 1, None, true).contains("No memory note"));
-        let (told, _) = run(
-            &socket,
-            &call(FORGET, json!({"source_id":7})),
-            Duration::from_secs(2),
-        );
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert!(!crate::second_provider::worker::opens_anew(false));
-        assert!(crate::second_provider::worker::opens_anew(true));
     }
 
     /// Friday's N13 on #3504: a forget stops the journal (the privacy

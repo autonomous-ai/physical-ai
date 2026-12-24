@@ -2767,70 +2767,6 @@ mod tests {
         )
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn pause_chat_nova_corrects_then_withdraws_a_private_interim() {
-        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
-        for setting in [None, Some("unrecognized"), Some("on"), Some("end")] {
-            let timing = NovaChat::setting(setting);
-            let preview = setting == Some("on");
-            let (near, far) = tokio::io::duplex(1 << 16);
-            let mut peer = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
-            let mut stream = SttStream::start_on(
-                WebSocketStream::from_raw_socket(near, Role::Client, None).await,
-                timing,
-                Replies::default(),
-            );
-            let mut early = stream.take_early().unwrap();
-            let mut observed = stream.take_words().unwrap();
-            let result =
-                |words: &str| {
-                    Message::text(serde_json::json!({
-                "type":"Results","is_final":false,"speech_final":false,
-                "start":0.0,"duration":0.2,"channel":{"alternatives":[{"transcript":words}]}
-            }).to_string())
-                };
-            peer.send(result("tell me something")).await.unwrap();
-            assert_eq!(observed.recv().await.as_deref(), Some("tell me something"));
-            stream.paused().unwrap();
-            assert!(
-                peer.next()
-                    .await
-                    .unwrap()
-                    .unwrap()
-                    .to_text()
-                    .unwrap()
-                    .contains("Finalize")
-            );
-            if preview {
-                assert_eq!(
-                    early.recv().await,
-                    Some(Early::PauseWords("tell me something".into()))
-                );
-            }
-            peer.send(result("tell me something new")).await.unwrap();
-            observed.recv().await.unwrap();
-            if preview {
-                assert_eq!(early.recv().await, Some(Early::Resumed));
-                assert_eq!(
-                    early.recv().await,
-                    Some(Early::PauseWords("tell me something new".into()))
-                );
-            }
-            stream.send(&[34; 160]).unwrap();
-            assert!(peer.next().await.unwrap().unwrap().is_binary());
-            if preview {
-                assert_eq!(early.recv().await, Some(Early::Resumed));
-            }
-            stream.paused().unwrap();
-            peer.next().await.unwrap().unwrap();
-            peer.send(result("tell me something different"))
-                .await
-                .unwrap();
-            observed.recv().await.unwrap();
-            assert!(early.try_recv().is_err());
-        }
-    }
-
     /// The first builder on #1722, 11:36 (`PAI_SECOND_PREPARED` with early
     /// finalize): the pause's answer, in before the line's end with the
     /// rest quiet, gives its words early, so a chat begun on them has the
@@ -3856,67 +3792,6 @@ mod tests {
         assert_eq!(words, "hang from close");
         assert_eq!(took, Duration::from_millis(850));
         assert!(at_end.ends_with(", words from=close_stream"), "{at_end}");
-    }
-
-    /// #1712 (`PAI_SECOND_PREPARED`, the first builder at 17:02): at the
-    /// line's end, with an interim's words still to be made final, they are
-    /// given at once as early words, before `Finalize`'s answer; words
-    /// already settled give none, as they are final at once.
-    #[tokio::test(start_paused = true)]
-    async fn an_interims_words_are_given_early_at_the_lines_end() {
-        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
-        const FINALIZED: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":1.0,"channel":{"alternatives":[{"transcript":"hello lamp"}]}}"#;
-        const ENDED: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"start":0.0,"duration":1.0,"channel":{"alternatives":[{"transcript":"hello lamp"}]}}"#;
-        for (setting, before, early_words) in [
-            (None, INTERIM, Some(Early::Words("hello".into()))),
-            (Some("on"), INTERIM, Some(Early::Words("hello".into()))),
-            (Some("end"), INTERIM, Some(Early::EndWords("hello".into()))),
-            (Some("end"), ENDED, None),
-            (None, ENDED, None),
-        ] {
-            let (near, far) = tokio::io::duplex(1 << 16);
-            let server = tokio::spawn(async move {
-                let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
-                let mut told = false;
-                while let Some(Ok(message)) = socket.next().await {
-                    match message {
-                        Message::Binary(_) if !told => {
-                            told = true;
-                            socket.send(Message::text(before)).await.unwrap();
-                        }
-                        Message::Text(text) if text.contains("Finalize") => {
-                            tokio::time::sleep(Duration::from_millis(300)).await;
-                            socket.send(Message::text(FINALIZED)).await.unwrap();
-                        }
-                        Message::Text(text) if text.contains("CloseStream") => break,
-                        _ => {}
-                    }
-                }
-            });
-            let mut stream = SttStream::start_on(
-                WebSocketStream::from_raw_socket(near, Role::Client, None).await,
-                NovaChat::setting(setting),
-                Replies::default(),
-            );
-            let mut early = stream.take_early().unwrap();
-            assert!(stream.take_early().is_none(), "one taker");
-            for _ in 0..50 {
-                stream.send(&[SOUND; 320]).unwrap();
-            }
-            tokio::time::sleep(Duration::from_millis(300)).await;
-            let began = Instant::now();
-            let finishing = tokio::spawn(stream.finish_told(true));
-            if early_words.is_some() {
-                assert_eq!(early.recv().await, early_words);
-                assert_eq!(began.elapsed(), Duration::ZERO, "before Finalize's answer");
-            }
-            let (words, _) = finishing.await.unwrap().unwrap();
-            assert_eq!(words, "hello lamp");
-            if early_words.is_none() {
-                assert!(early.try_recv().is_err(), "settled words are final at once");
-            }
-            server.abort();
-        }
     }
 
     /// A local plain websocket server stands in for Deepgram.

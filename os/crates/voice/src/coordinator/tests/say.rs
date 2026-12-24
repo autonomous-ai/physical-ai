@@ -1310,7 +1310,7 @@ fn an_exact_line_waits_for_the_person_then_is_played_to_spoken() {
 /// model's own last words ("I'm preparing to fold") with no call. Once
 /// spoken, the line is the lamp's own in the next chat request's history.
 #[test]
-fn an_exact_skill_line_said_is_in_the_next_chat_requests_history() {
+fn an_exact_skill_line_said_is_kept_in_the_thread() {
     let line = "My arm is folded. Shall I turn myself off now? Say yes, and I will.";
     let (mut says, answered) = crate::say::Says::words_for_test(
         "unplug",
@@ -1367,14 +1367,15 @@ fn an_exact_skill_line_said_is_in_the_next_chat_requests_history() {
     // looked for among the room's history, not as the whole of it.
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     current.answer_say(&pending, snapshot);
-    let (_, history) = crate::second_provider::worker::thread_and_history(0, None, None, None);
     assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-    assert!(
-        history.contains(&crate::second_provider::net::Message::assistant(line)),
-        "{history:?}"
+    let kept = crate::thread::THREAD.lock().unwrap().recent_for(
+        None,
+        std::time::Instant::now(),
+        std::time::Duration::from_secs(600),
+        12,
     );
+    assert!(kept.iter().any(|said| said.lamp == line), "{kept:?}");
 }
-
 /// Waits up to 2 s for `what`.
 fn until(what: impl Fn() -> bool) {
     for _ in 0..400 {
@@ -1731,10 +1732,9 @@ fn a_run_made_in_the_worker_lets_its_failure_answer_the_conversation() {
     assert!(answered.try_recv().is_err(), "still waiting");
     // The worker's side: the run's own answer to the model, as `made_run`
     // makes it, told the coordinator over the worker's channel.
-    let told = json!({crate::made_run::RUN: skill, "ran": true, "says": false});
     let output = ProviderOutput::MadeRunNow {
         request: 40,
-        skill: crate::made_run::ran_of(&told).unwrap(),
+        skill: skill.into(),
     };
     let wire = serde_json::to_string(&output).unwrap();
     let ProviderOutput::MadeRunNow {

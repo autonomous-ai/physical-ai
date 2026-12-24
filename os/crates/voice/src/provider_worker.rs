@@ -933,8 +933,14 @@ pub enum ProviderOutput {
         attempts: u32,
     },
 }
-/// Whether a due item is said on time, alone and not again
-/// (`PAI_REMINDER_SAID_FIXED`, #9784).
+/// Whether a due item's `text`, and the others said with it, can be said.
+pub(crate) fn reminder_checked(
+    text: &str,
+    also: &[String],
+) -> std::result::Result<(), ReminderDeferral> {
+    reminder_policy::checked(text, also)
+}
+/// Whether a due item is said on time, alone and not again.
 pub(crate) fn reminder_plain(
     also: &[String],
     late: bool,
@@ -1232,41 +1238,6 @@ pub(crate) mod tests {
         fn drop(&mut self) {
             HELD.with(|held| held.set(held.get().saturating_sub(1)));
         }
-    }
-
-    /// `--staff-note` is read after the tasks part's flag, and sets the
-    /// tasks part's switch too, so `start_agent_task` says what the note
-    /// asks; out of its place it is refused; without it, both are off.
-    #[test]
-    fn the_staff_note_is_read_after_the_tasks_flag_and_reaches_the_tasks_part() {
-        let dir = std::path::Path::new("/run/test");
-        let flags =
-            |list: &[&str]| -> Vec<String> { list.iter().map(|flag| (*flag).to_owned()).collect() };
-        let (files, _) = parse_flags(
-            dir,
-            &flags(&[
-                crate::agent_tasks::FLAG,
-                "/run/tasks",
-                crate::staff_note::FLAG,
-            ]),
-        )
-        .unwrap();
-        assert!(files.staff_note);
-        assert!(files.tools.tasks.as_ref().unwrap().staff_note);
-        let (files, _) =
-            parse_flags(dir, &flags(&[crate::agent_tasks::FLAG, "/run/tasks"])).unwrap();
-        assert!(!files.staff_note && !files.tools.tasks.as_ref().unwrap().staff_note);
-        assert!(
-            parse_flags(
-                dir,
-                &flags(&[
-                    crate::staff_note::FLAG,
-                    crate::agent_tasks::FLAG,
-                    "/run/tasks"
-                ])
-            )
-            .is_err()
-        );
     }
 
     /// A `Started` names its source session, and one without it is refused:

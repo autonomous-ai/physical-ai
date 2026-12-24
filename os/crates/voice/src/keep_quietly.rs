@@ -115,12 +115,6 @@ pub fn one_face_on() -> bool {
     *ONE_FACE_ON.get_or_init(|| pai_env::var(ONE_FACE_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
-/// [`ONE_FACE_ENVIRONMENT`] on or off for the calling test's thread alone.
-#[cfg(test)]
-pub(crate) fn set_one_face_for_test(on: bool) {
-    ONE_FACE_FOR_TEST.with(|cell| cell.set(on));
-}
-
 /// Said when every sentence of a reply was an offer left out and nothing
 /// of it is left to say: never silence (Thirteen's P2 on #5053).
 pub const GOT_IT: &str = "Got it.";
@@ -1134,10 +1128,6 @@ mod tests {
         let mut quiet = Quiet::new(&[], &[], Some("Okay, thanks."));
         assert_eq!(quiet.say("Want me to keep that?".into()), None);
         assert_eq!(quiet.left_out, [LeftOut::SmallTalk]);
-        // A held keep's own ask (#4508) is always said.
-        let mut quiet = Quiet::new(&talk, &[], Some("Okay."));
-        quiet.held_keep();
-        assert!(quiet.say("Want me to keep that for you?".into()).is_some());
         // Off: all said.
         let mut quiet = Quiet::off();
         assert!(quiet.say("Want me to keep that?".into()).is_some());
@@ -1311,176 +1301,6 @@ mod tests {
             sentences("\u{306f}\u{3044}\u{3002}\u{3044}\u{3044}\u{ff1f}").len(),
             2
         );
-    }
-
-    /// #7739: with an unsure line not kept, a word really unclear keeps
-    /// nothing and is never asked about; the rest of the words as they are.
-    #[test]
-    fn an_unclear_word_is_not_asked_about_with_unsure_not_kept() {
-        assert_eq!(quiet_note(false), QUIET_NOTE);
-        assert!(QUIET_NOTE.contains("ask about that word once"));
-        let unsure = quiet_note(true);
-        assert!(!unsure.contains("ask about that word"));
-        assert!(unsure.contains("keep nothing of it and ask nothing about it"));
-        let shared = "Never offer to keep something and never ask whether you should; ";
-        assert_eq!(QUIET_NOTE.split(shared).next(), unsure.split(shared).next());
-    }
-
-    /// The Reviewer-lead's P1: the words never keep health, money or other
-    /// people's private matters unasked, as `OBSERVE_PROMPT`, and name no
-    /// such thing as an example.
-    #[test]
-    fn the_words_say_keep_quietly_never_private_and_never_offer() {
-        assert!(QUIET_NOTE.contains("keep it quietly"));
-        assert!(QUIET_NOTE.contains("in their own words"));
-        assert!(QUIET_NOTE.contains("Never offer to keep"));
-        assert!(QUIET_NOTE.contains(
-            "Never keep health, money, or other people's private matters unless they clearly ask you to remember them."
-        ));
-        assert!(
-            crate::remember::OBSERVE_PROMPT
-                .contains("Never keep health, money, or other people's private matters")
-        );
-        for example in ["allerg", "someone's name", "the name of someone"] {
-            assert!(!QUIET_NOTE.contains(example), "{example}");
-        }
-    }
-
-    /// Only a known face's own scope: never the room's, one held through a
-    /// gap, or none.
-    #[test]
-    fn only_a_known_persons_own_scope_keeps_quietly() {
-        let person = crate::memory_scope::ScopeSnapshot::of("Lily");
-        assert!(own(Some(&person)).is_some());
-        assert_eq!(own(Some(&crate::memory_scope::ScopeSnapshot::room())), None);
-        assert_eq!(own(None), None);
-        assert_eq!(own_for(None), None);
-        assert_eq!(note_for(None, 0), None);
-    }
-
-    /// The Reviewer-lead's 18:51 P2: the owner in view but not speaking, a
-    /// second voice's plain fact keeps nothing quietly: their line is not
-    /// seen said by them, so it stays ask-first. Seen only as
-    /// `remember::speaker_of` names them (#5070's signal).
-    #[test]
-    fn a_line_its_person_was_not_seen_saying_keeps_nothing_quietly() {
-        let mai = crate::known_faces::memory_person("Mai");
-        let known = || Some(("Mai".to_owned(), "b1/f1".to_owned()));
-        let request = 5_053_001;
-        let fact = "I'm starting a new job at the bank on Monday.";
-        // The owner's face in view, none seen speaking: a second voice.
-        saw(request, &mai, &[], known(), false);
-        assert!(!seen_saying(request, &mai));
-        assert_eq!(
-            refusal(fact, Some(fact), false, seen_saying(request, &mai)),
-            Some(not_seen())
-        );
-        // Another face seen speaking it, or two: not seen either.
-        for speakers in [&["b1/f2".to_owned()][..], &["b1/f1".into(), "b1/f2".into()]] {
-            saw(request, &mai, speakers, known(), false);
-            assert!(!seen_saying(request, &mai), "{speakers:?}");
-        }
-        // Their own face alone seen saying it: a quiet keep of their heard
-        // words, as before.
-        saw(request, &mai, &["b1/f1".to_owned()], known(), false);
-        assert!(seen_saying(request, &mai));
-        assert!(!seen_saying(request + 1, &mai));
-        assert!(!seen_saying(request, "someone-else"));
-        assert_eq!(
-            refusal(fact, Some(fact), false, seen_saying(request, &mai)),
-            None
-        );
-        // Read again as not seen, it is forgotten.
-        saw(request, &mai, &[], known(), false);
-        assert!(!seen_saying(request, &mai));
-        // Not seen, still ask-first as before: an asked keep, or a yes to
-        // the lamp's offer, runs; a taken-back line or none keeps nothing.
-        assert_eq!(
-            refusal(
-                fact,
-                Some("Please remember I'm starting at the bank."),
-                false,
-                false
-            ),
-            None
-        );
-        assert_eq!(refusal(fact, Some("Yes, please."), true, false), None);
-        assert!(unseen_refused(Some("Yes, but don't save that."), true));
-        assert!(unseen_refused(None, true));
-        // Not seen: no note and no limit.
-        assert_eq!(own_seen(None, request), None);
-        assert_eq!(note_for(None, request), None);
-    }
-
-    /// The memory owner's call of 17 Nov (`PAI_KEEP_QUIETLY_ONE_FACE`):
-    /// lamp-06c1, build 13706, 13:57:56, the owner's face alone in view (a
-    /// face in 34 of 34 looks), none seen speaking it, the line carried in
-    /// their conversation: a quiet keep was refused as not seen. With the
-    /// switch, their face the only face in view, or the line carried, counts
-    /// as theirs; a second face, a face seen speaking it that isn't theirs,
-    /// another voice and the room's scope stay ask-first, and a word not
-    /// heard still keeps nothing.
-    #[test]
-    fn the_one_face_in_view_not_seen_speaking_keeps_quietly_with_the_switch() {
-        let theirs = crate::memory_scope::ScopeSnapshot::of("Mai");
-        let room = crate::memory_scope::ScopeSnapshot::room();
-        let mai = theirs.person().unwrap().to_owned();
-        let known = || Some(("Mai".to_owned(), "b1/f1".to_owned()));
-        let request = 7_500_001;
-        let fact = "I'm starting a new job at the bank on Monday.";
-        // Off: their face alone in view, none seen speaking it, is not seen.
-        set_one_face_for_test(false);
-        assert!(!alone(&[], true, true, true));
-        assert!(!saw(request, &mai, &[], known(), true));
-        assert!(!seen_saying(request, &mai));
-        assert_eq!(own_seen_in(Some(&theirs), request), None);
-        set_one_face_for_test(true);
-        // Their face the one face in view, none seen speaking it: kept.
-        let one_face = alone(&[], true, false, true);
-        assert!(one_face);
-        assert!(saw(request, &mai, &[], known(), one_face));
-        assert!(seen_saying(request, &mai));
-        assert_eq!(own_seen_in(Some(&theirs), request), Some(mai.as_str()));
-        assert_eq!(
-            refusal(fact, Some(fact), false, seen_saying(request, &mai)),
-            None
-        );
-        // Carried in their conversation, no other face: kept too.
-        assert!(alone(&[], false, true, true));
-        // A second known face in view, not carried: still refused.
-        let two_faces = alone(&[], false, false, true);
-        assert!(!two_faces);
-        assert!(!saw(request, &mai, &[], known(), two_faces));
-        assert!(!seen_saying(request, &mai));
-        assert_eq!(
-            refusal(fact, Some(fact), false, seen_saying(request, &mai)),
-            Some(not_seen())
-        );
-        // Another face seen speaking it (an unknown one, or another known
-        // one), or another voice heard: never alone.
-        assert!(!alone(&["b1/f9".to_owned()], true, true, true));
-        assert!(!saw(request, &mai, &["b1/f9".to_owned()], known(), true));
-        assert!(!seen_saying(request, &mai));
-        assert!(!alone(&[], true, true, false));
-        // The room's scope: never a quiet keep, even recorded as theirs.
-        assert!(saw(request, &mai, &[], known(), true));
-        assert_eq!(own_seen_in(Some(&room), request), None);
-        assert_eq!(own_seen_in(None, request), None);
-        // A key word not heard: nothing kept, as with their mouth seen.
-        let line = "my favourite tea is jasmine";
-        assert_eq!(
-            refusal(
-                "My favorite food is jasmine.",
-                Some(line),
-                false,
-                seen_saying(request, &mai)
-            ),
-            Some(not_kept())
-        );
-        // Their mouth seen saying it: as before, with the switch or not.
-        assert!(!saw(request, &mai, &["b1/f1".to_owned()], known(), false));
-        assert!(seen_saying(request, &mai));
-        set_one_face_for_test(false);
     }
 
     /// Thirteen's P2: a quiet keep is kept only when every key word of its

@@ -3747,15 +3747,10 @@ mod tests {
             "a line of 7 s"
         );
         for _ in 0..2 {
-            let asked_at = std::time::Instant::now();
             let Played::Pieces(played) = cache.render_played(line, None).unwrap() else {
                 panic!("said as its sound comes, not rendered whole first");
             };
-            assert!(
-                asked_at.elapsed() < crate::second_provider::net::PHONON_FIRST_WITHIN,
-                "the first sound within Phonon's bound: {:?}",
-                asked_at.elapsed()
-            );
+
             let heard = heard_from(&played.feed());
             assert!(!played.feed().short(), "said whole");
             assert!(

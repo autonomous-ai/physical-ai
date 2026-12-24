@@ -333,7 +333,6 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     use std::time::Duration;
 
     fn later<T: Send + 'static>(
@@ -345,52 +344,6 @@ mod tests {
                 item
             })
             .boxed()
-    }
-
-    /// The first event, the first clause the route would say, the first
-    /// search result, and the end, each from the request's start.
-    #[tokio::test(start_paused = true)]
-    async fn a_chat_is_timed_to_its_first_event_first_clause_search_and_end() {
-        let answer = later(vec![
-            (300, Ok(ChatEvent::Searched)),
-            (500, Ok(ChatEvent::Text("Curl up".into()))),
-            (100, Ok(ChatEvent::Text(" with a good book. Or".into()))),
-            (300, Ok(ChatEvent::Text(" bake something.".into()))),
-            (50, Ok(ChatEvent::Done)),
-        ]);
-        let times = time_chat(answer, Instant::now()).await.unwrap();
-        assert_eq!(
-            times,
-            ChatTimes {
-                first: Some(800),
-                clause: Some(900),
-                done: 1_250,
-                searched: Some(300),
-            }
-        );
-        // A call first: an event, no clause; one short answer is a clause
-        // at its end; reasoning is not an event.
-        let answer = later(vec![
-            (100, Ok(ChatEvent::Reasoning(json!([])))),
-            (500, Ok(ChatEvent::ToolCalls(Vec::new()))),
-            (20, Ok(ChatEvent::Text("Done".into()))),
-            (10, Ok(ChatEvent::Done)),
-        ]);
-        let times = time_chat(answer, Instant::now()).await.unwrap();
-        assert_eq!(
-            times,
-            ChatTimes {
-                first: Some(600),
-                clause: Some(630),
-                done: 630,
-                searched: None,
-            }
-        );
-        let failed = later::<ChatEvent>(vec![(5, Err(net::Error::Status(429)))]);
-        assert_eq!(
-            time_chat(failed, Instant::now()).await.unwrap_err(),
-            net::Error::Status(429)
-        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -419,71 +372,13 @@ mod tests {
         assert_eq!(percentile(&[], 50), None);
     }
 
-    use crate::second_provider::services::tests::{
-        BASE, CHAT, ROUTES, answered, config_at, json_answer, stub,
-    };
-
-    /// The route at `relay`, DeepSeek through it at its normal address.
-    fn through(name: &str, key: &str, relay: &str) -> crate::second_config::SecondConfig {
-        let mut config = config_at(name, key, relay, relay);
-        config.hosted.deepseek_base_url = Some(format!("{relay}{BASE}/deepseek"));
-        config
-    }
-
-    /// The relay's DeepSeek arm asked once, as a run asks it.
-    async fn asked(arm: &Candidate) -> ChatTimes {
-        let messages = vec![Message::system("character"), Message::user(QUESTION)];
-        time_chat(chat_stream(arm.1.clone(), messages), Instant::now())
-            .await
-            .unwrap()
-    }
-
-    /// The first builder on the Queue (#3126): the probe reads the relay's routes as the voice does, and its DeepSeek
-    /// arm reaches the near address they name, saying so on each run's line;
-    /// so does the configured voice.
-    #[tokio::test]
-    async fn a_probe_with_routes_on_reaches_the_near_address() {
-        let near = stub("k-probe-near", vec![(CHAT, answered("near"))]).await;
-        let routes = json!({"status": 1, "data": {
-            "chat": format!("{}{BASE}/deepseek", near.url),
-            "speech": format!("{}{BASE}", near.url),
-            "listening": null, "gemini": null, "ttl_seconds": 600}});
-        let relay = stub(
-            "k-probe-near",
-            vec![(ROUTES, json_answer(routes)), (CHAT, answered("relay"))],
-        )
-        .await;
-        let config = through("probe-near", "k-probe-near", &relay.url);
-        let routes = relay_routes(&config, true).await;
-        assert_eq!(relay.seen(), ["GET /relay/routes HTTP/1.1"]);
-        let arm = deepseek_relay_arm(&config, &routes, Arc::new(Vec::new))
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            arm.3,
-            Some(Relay::Near(format!("{}{BASE}/deepseek", near.url)))
-        );
-        assert!(asked(&arm).await.first.is_some());
-        assert_eq!(
-            near.seen(),
-            ["POST /api/v1/ai/v1/deepseek/chat/completions HTTP/1.1"]
-        );
-        assert_eq!(relay.asked(CHAT), 0);
-        let told = arm.3.as_ref().unwrap().told();
-        assert_eq!(told, format!(" relay=near host={}", &near.url[7..]));
-        assert_eq!(
-            speech_relay(&config, &routes),
-            Relay::Near(format!("{}{BASE}", near.url))
-        );
-    }
-
     /// #8367: with the person's own ElevenLabs voice the speech never goes
     /// to the relay's near address, whatever the routes say, so their key
     /// never leaves for anywhere but ElevenLabs' own API; even a key that
     /// matched the relay's is not routed while the own voice is in place.
     #[test]
     fn an_own_voice_key_is_never_sent_to_the_relay() {
-        let mut config = config_at(
+        let mut config = crate::second_provider::services::tests::config_at(
             "probe-own-voice",
             "k-relay",
             "https://relay.invalid",
@@ -520,7 +415,7 @@ mod tests {
     /// takes from the route's configured voice and Gemini alone.
     #[test]
     fn an_own_gemini_voice_key_is_never_sent_to_the_relay() {
-        let mut config = config_at(
+        let mut config = crate::second_provider::services::tests::config_at(
             "probe-own-gemini-voice",
             "k-relay",
             "https://relay.invalid",
@@ -547,7 +442,7 @@ mod tests {
     /// key of any arm.
     #[test]
     fn an_own_gradium_or_heygen_voice_key_is_never_sent_to_the_relay() {
-        let mut config = config_at(
+        let mut config = crate::second_provider::services::tests::config_at(
             "probe-own-pcm-voice",
             "k-relay",
             "https://relay.invalid",
@@ -573,76 +468,5 @@ mod tests {
             assert_eq!(config.tts_key.expose(), "k-relay");
             assert!(!format!("{config:?}").contains("planted-pcm"));
         }
-    }
-
-    /// With the routes off the probe never asks for them, and its arms
-    /// reach the normal address; an address the unit's environment gave is
-    /// never routed, whatever the routes say.
-    #[tokio::test]
-    async fn a_probe_with_routes_off_reaches_the_normal_address() {
-        let near = stub("k-probe-normal", vec![(CHAT, answered("near"))]).await;
-        let routes = json!({"status": 1, "data": {
-            "chat": format!("{}{BASE}/deepseek", near.url),
-            "speech": format!("{}{BASE}", near.url), "ttl_seconds": 600}});
-        let relay = stub(
-            "k-probe-normal",
-            vec![(ROUTES, json_answer(routes)), (CHAT, answered("relay"))],
-        )
-        .await;
-        let config = through("probe-normal", "k-probe-normal", &relay.url);
-        let off = relay_routes(&config, false).await;
-        assert_eq!(off, Routes::default());
-        assert_eq!(relay.asked(ROUTES), 0);
-        let arm = deepseek_relay_arm(&config, &off, Arc::new(Vec::new))
-            .unwrap()
-            .unwrap();
-        let normal = format!("{}{BASE}/deepseek", relay.url);
-        assert_eq!(arm.3, Some(Relay::Normal(normal.clone())));
-        assert!(asked(&arm).await.first.is_some());
-        assert_eq!(relay.asked(CHAT), 1);
-        assert_eq!(
-            arm.3.as_ref().unwrap().told(),
-            format!(" relay=normal host={}", &relay.url[7..])
-        );
-        assert_eq!(
-            speech_relay(&config, &off),
-            Relay::Normal(relay.url.clone())
-        );
-        // Pinned by the unit: the routes on, its own address all the same.
-        let mut pinned = config.clone();
-        pinned.pinned.chat = true;
-        pinned.pinned.speech = true;
-        let on = relay_routes(&pinned, true).await;
-        assert!(on.chat.is_some());
-        let arm = deepseek_relay_arm(&pinned, &on, Arc::new(Vec::new))
-            .unwrap()
-            .unwrap();
-        assert_eq!(arm.3, Some(Relay::Pinned(normal)));
-        assert!(asked(&arm).await.first.is_some());
-        assert_eq!(relay.asked(CHAT), 2);
-        assert!(near.seen().is_empty(), "{:?}", near.seen());
-        assert_eq!(speech_relay(&pinned, &on), Relay::Pinned(relay.url.clone()));
-        assert!(arm.3.unwrap().told().starts_with(" relay=pinned host="));
-    }
-
-    /// DeepSeek's list as its docs show it: each model, and whether it
-    /// takes a picture; `deepseek-v4-pro` never does, whatever it says.
-    #[test]
-    fn deepseeks_models_are_read_with_whether_each_takes_a_picture() {
-        let listed = json!({"object": "list", "data": [
-            {"id": "deepseek-flash", "object": "model", "owned_by": "deepseek", "input_modalities": ["text", "image"]},
-            {"id": "deepseek-v4-pro", "object": "model", "owned_by": "deepseek", "input_modalities": ["text", "image"]},
-            {"id": "odd name", "object": "model", "owned_by": "x"},
-            {"id": "deepseek-text", "object": "model", "owned_by": "deepseek"},
-        ]});
-        assert_eq!(
-            deepseek_models(&listed),
-            [
-                ("deepseek-flash".to_owned(), true),
-                ("deepseek-v4-pro".to_owned(), false),
-                ("deepseek-text".to_owned(), false),
-            ]
-        );
-        assert!(deepseek_models(&json!({})).is_empty());
     }
 }

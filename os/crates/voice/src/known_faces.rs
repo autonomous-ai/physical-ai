@@ -6820,7 +6820,6 @@ mod tests {
             ..desk_face(id, width, confidence)
         };
         let look = |faces: Vec<pai_msgs::Face>| pai_msgs::Faces { faces };
-        let owners = ["Ann".to_owned()];
         let far = look(vec![
             face("f1", 0.07, 0.13, 0.90),
             face("f2", 0.05, 0.08, 0.81),
@@ -6828,29 +6827,18 @@ mod tests {
         for desk_only in [false, true] {
             assert_eq!(count_near_at_desk(&far, desk_only), 1, "{desk_only}");
         }
-        let near = count_near_at_desk(&far, false);
-        assert_eq!(
-            crate::person::someone_else_now(&owners, Some(near), Some("Ann"), false, false, None),
-            None,
-            "the owner named"
-        );
+
         // Off the sticky switch, every face: held back, as before.
         let all = count_at_desk(&far, false);
         assert_eq!(all, 2);
-        assert_eq!(
-            crate::person::someone_else_now(&owners, Some(all), Some("Ann"), false, false, None),
-            Some("more than one face in view")
-        );
+
         // Two near faces: not named.
         let two = look(vec![
             face("f1", 0.07, 0.13, 0.90),
             face("f2", 0.08, 0.11, 0.85),
         ]);
         assert_eq!(count_near_at_desk(&two, false), 2);
-        assert_eq!(
-            crate::person::someone_else_now(&owners, Some(2), Some("Ann"), false, false, None),
-            Some("more than one face in view")
-        );
+
         // The alone read-back counts every face (`most_faces_lately`): the
         // far face blocks it.
         let mut every = FacesLately::default();
@@ -6934,19 +6922,7 @@ mod tests {
         }
         let now = at + Duration::from_millis(2_900);
         assert_eq!(lately.most(now), Some(1));
-        let owner = vec!["Lan".to_owned()];
-        assert_eq!(
-            crate::person::someone_else_now(
-                &owner,
-                lately.most(now),
-                Some("Lan"),
-                false,
-                false,
-                None
-            ),
-            None,
-            "named by default beside the far faces"
-        );
+
         // Off, as before: the same looks are two people, and the name held.
         let mut before = FacesLately::default();
         for (k, look) in a0ae.iter().cycle().take(12).enumerate() {
@@ -6956,17 +6932,7 @@ mod tests {
             );
         }
         assert_eq!(before.most(now), Some(3));
-        assert_eq!(
-            crate::person::someone_else_now(
-                &owner,
-                before.most(now),
-                Some("Lan"),
-                false,
-                false,
-                None
-            ),
-            Some("more than one face in view")
-        );
+
         // A guest far behind the owner who is the only voice: their face,
         // not counted, read speaking holds the name back (the
         // Reviewer-lead's P2 on #4987); the owner speaking, or a far face
@@ -7007,17 +6973,7 @@ mod tests {
         let reply = at + Duration::from_secs(4);
         assert_eq!(heard.most(reply), None, "past the count's 3 s");
         assert!(heard.spoke_not_at_desk_since(reply));
-        assert_eq!(
-            crate::person::someone_else_now(
-                &owner,
-                Some(1),
-                Some("Lan"),
-                false,
-                heard.spoke_not_at_desk_since(reply),
-                None
-            ),
-            Some("a face not at the desk seen speaking")
-        );
+
         assert!(
             !heard
                 .spoke_not_at_desk_since(at + SPOKE_NOT_AT_DESK_WITHIN + Duration::from_millis(1))
