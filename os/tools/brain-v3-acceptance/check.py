@@ -2689,8 +2689,12 @@ def scene_thought_look_stays(messages, report, args, requests):
 
 
 # Each look alone: the joint it turns (yaw 0, pitch 1 of `head_joints`), the way it goes, and at least how far, half of
-# what the body's own clip goes (`clips::LOOKS_AT`: 200 to a side, 100 down; `clips::LOOKS`: 40 up).
-LOOKS_ALONE = {"look left": (0, -1, 100), "look right": (0, 1, 100), "look up": (1, -1, 20), "look down": (1, 1, 50)}
+# what the body's own clip goes (`clips::LOOKS_AT`: 200 to a side, 100 down; the look up by the arm and
+# what the head has left: 135). Up and down are where the camera points, whichever joint makes it: a standing head has no room
+# above it, and the elbow tilts the camera as the head's pitch does (`aim::camera`: at the stand 100 counts of the elbow tilt it
+# 8.4 degrees up, of the shoulder or the head's pitch 8.4 down).
+LOOKS_ALONE = {"look left": (0, -1, 100), "look right": (0, 1, 100), "look up": (1, -1, 60), "look down": (1, 1, 50)}
+TILTS_DOWN = {"head_pitch": 1, "shoulder": 1, "elbow": -1}
 LOOKS_BACK_US = (1_000_000, 3_000_000)   # judged this long after the look is done
 LOOKS_LEFT_SHARE = 0.5                   # and no more than this share of the look is left
 
@@ -2709,7 +2713,9 @@ def scene_thought_looks_alone(messages, report, args, requests):
     for m in sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us):
         now, where = m.payload.get("position") or [], head_joints(m.payload)
         if len(now) > max(where):
-            joints.append((m.recv_us, [now[joint] * COUNTS_A_RADIAN for joint in where]))
+            named = dict(zip(m.payload.get("name") or [], now))
+            down = sum(way * named.get(joint, 0.0) for joint, way in TILTS_DOWN.items()) if "head_pitch" in named else now[where[1]]
+            joints.append((m.recv_us, [now[where[0]] * COUNTS_A_RADIAN, down * COUNTS_A_RADIAN]))
     for look, (joint, way, least) in LOOKS_ALONE.items():
         name = look.replace(" ", "-")
         ask = asks.get(look)
@@ -2726,7 +2732,7 @@ def scene_thought_looks_alone(messages, report, args, requests):
             continue
         out = max((at - before[0]) * way for at in during)
         left = (after[len(after) // 2] - before[0]) * way
-        report.check(out >= least, f"{name}-seen", f"the head went {out:.0f} counts that way (want {least})")
+        report.check(out >= least, f"{name}-seen", f"the camera went {out:.0f} counts that way (want {least})")
         report.check(left <= max(out, 0) * LOOKS_LEFT_SHARE, f"{name}-back", f"{left:.0f} counts of it left 1 to 3 s after")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us >= went[-1].at_us]
     report.check(not said, "says-nothing", "nothing said to nobody" if not said else f"it spoke {len(said)} time(s) with nobody there")
@@ -2979,8 +2985,11 @@ def scene_seam_nobody_told(messages, report, args, requests):
     if not (need(report, went, "case-left", "`world/events` left") and need(report, lines, "the-line", "the question")):
         return
     line = lines[0]
-    came = [m for m in events(messages, "arrived") if went[-1].at_us < m.at_us <= line.at_us]
-    if not report.check(went[-1].at_us < line.at_us and not came, "case-alone", "nobody was there when it was asked"):
+    # The voice that asks is itself an arrival to `pai-world`, so the case is that no face was seen from his leaving to the line.
+    back = [m for m in on(messages, "humans/faces/tracked") if (m.payload.get("faces") or m.payload.get("tracks"))
+            and went[-1].at_us < m.at_us <= line.at_us]
+    if not report.check(went[-1].at_us < line.at_us and not back, "case-alone", "no face from his leaving to the question"
+                        if not back else f"a face was seen before the question, first at {ns(back)}"):
         return
     sent = [r for r in requests or [] if any("who is at the desk" in t for t in texts(r))]
     if not report.check(bool(sent), "talker-asked", f"the talker's model was asked on the line {len(sent)} time(s)"):
