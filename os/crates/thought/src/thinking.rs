@@ -33,7 +33,8 @@ impl Thinking {
         self.why(known).is_none()
     }
 
-    fn why(&self, known: Known) -> Option<&'static str> {
+    /// What keeps it from thinking now.
+    pub fn why(&self, known: Known) -> Option<&'static str> {
         if !known.model {
             Some(ThoughtNow::NO_MODEL)
         } else if known.asleep {

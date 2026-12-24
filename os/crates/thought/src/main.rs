@@ -665,8 +665,18 @@ fn run(args: Args) -> Result<(), String> {
             SOURCE,
         )
         .map_err(|error| format!("{}: {error}", pai_msgs::ThoughtAttends::TOPIC))?;
+    // Both of those, said back to the world (contract 0.152). They stay beside it until `pai-act` and
+    // `pai-attention` read `world/state`.
+    let mut back = bus
+        .publisher_declared(
+            pai_msgs::MindState::TOPIC,
+            &pai_msgs::MindState::declaration(),
+            SOURCE,
+        )
+        .map_err(|error| format!("{}: {error}", pai_msgs::MindState::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
+        back.stamp_monotonic_clock();
         listening.stamp_monotonic_clock();
         thinks.stamp_monotonic_clock();
         attends.stamp_monotonic_clock();
@@ -680,6 +690,7 @@ fn run(args: Args) -> Result<(), String> {
     runtime.block_on(async {
         let mut thinking = Thinking::default();
         let mut attending = pai_thought::attends::Attending::default();
+        let mut told_back = pai_thought::back::Back::default();
         if let Some(chat) = &chat {
             // A real chat on the stream's own route, not the service's model list: a route or
             // a field it refuses shows here, before any step (#11876 c7968944048).
@@ -1126,6 +1137,11 @@ fn run(args: Args) -> Result<(), String> {
                          without, and pictures rest 10 min"
                     ),
                 }
+            }
+            if let Some(state) = told_back.say(thinking.why(known), stream.attends(), now)
+                && let Err(error) = back.publish_json(now, &state)
+            {
+                eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
             }
             if let Some(now_said) = thinking.say(known, now)
                 && let Err(error) = thinks.publish_json(now, &now_said)

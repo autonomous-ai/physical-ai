@@ -1,0 +1,269 @@
+//! `world/state`'s `happened` (#12831): what happened, each once and in order, with the words.
+//! It is put together here and judged nowhere. The entries are in memory alone; a forget takes out
+//! what was said before it.
+use pai_msgs::{
+    Actor, CallVerdict, Called, Happened, HappenedAct, HappenedLine, HappenedSaid, HearingLine,
+    LineSource, OwnLine, RobotOutcome, SaidLine, Went, WorldEventKind, WorldHappened, WorldPicture,
+};
+use std::collections::VecDeque;
+
+/// The lines remembered by their ids, without a word: to tell one once, and to know its judgment
+/// and whether an answer to it may still be told. More than the entries kept.
+const LINES_KEPT: usize = 128;
+
+/// What is known of a line beside its words.
+#[derive(Debug, Default)]
+struct Line {
+    id: String,
+    /// When it was over, once it was read.
+    heard_us: Option<u64>,
+    care: bool,
+    /// `pai-call`'s settled word, and whether an entry has told it.
+    called: Option<Called>,
+}
+
+/// The list, and what came since it was last told.
+#[derive(Debug, Default)]
+pub(crate) struct List {
+    n: u64,
+    entries: VecDeque<Happened>,
+    /// Read since [`Self::told`], not numbered yet: the topics are read one after another, so what
+    /// came first may be read last.
+    new: Vec<Happened>,
+    lines: VecDeque<Line>,
+    /// The asks whose words were told as cut short.
+    cut: VecDeque<String>,
+    forgot_us: u64,
+    picture: Option<WorldPicture>,
+}
+
+fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<String>) -> Happened {
+    Happened {
+        n: 0,
+        kind,
+        at_us,
+        since_us: since_us.min(at_us),
+        r#ref: reference,
+        heard: None,
+        judged: None,
+        said: None,
+        went: None,
+    }
+}
+
+impl List {
+    /// The numbers go on from `n`.
+    pub(crate) fn after(&mut self, n: u64) {
+        self.n = self.n.max(n);
+    }
+
+    pub(crate) fn picture(&mut self, at_us: u64) {
+        self.picture = Some(WorldPicture { at_us });
+    }
+
+    fn line(&mut self, id: &str) -> &mut Line {
+        let at = self.lines.iter().position(|line| line.id == id);
+        let at = at.unwrap_or_else(|| {
+            if self.lines.len() == LINES_KEPT {
+                self.lines.pop_front();
+            }
+            self.lines.push_back(Line {
+                id: id.to_owned(),
+                ..Line::default()
+            });
+            self.lines.len() - 1
+        });
+        &mut self.lines[at]
+    }
+
+    /// A change in the room or in the lamp, as `world/events` tells it.
+    pub(crate) fn room(
+        &mut self,
+        kind: WorldEventKind,
+        at_us: u64,
+        reference: Option<String>,
+        since_us: u64,
+    ) {
+        self.new.push(entry(kind, at_us, since_us, reference));
+    }
+
+    /// A line that is over. The voice says one again when `pai-call` comes back: it was said once.
+    pub(crate) fn heard(&mut self, line: &HearingLine, at_us: u64) {
+        let known = self.line(&line.line);
+        if known.heard_us.is_some() {
+            return;
+        }
+        known.heard_us = Some(at_us);
+        known.care = line.care;
+        let heard = HappenedLine {
+            words: line.words.clone(),
+            who: line.who,
+            face: line.face.clone(),
+            faced: line.faced,
+            called: known.called,
+            opened: line.opened,
+            sound: line.sound,
+            care: line.care,
+        };
+        self.new.push(Happened {
+            heard: Some(heard),
+            ..entry(
+                WorldEventKind::Heard,
+                at_us,
+                line.start_us,
+                Some(line.line.clone()),
+            )
+        });
+    }
+
+    /// `pai-call`'s last word on a line: in the line's own entry while that isn't told yet.
+    pub(crate) fn judged(&mut self, verdict: &CallVerdict) {
+        if !verdict.settled {
+            return;
+        }
+        let known = self.line(&verdict.line);
+        let told = known.called.replace(verdict.called).is_some();
+        if told || known.heard_us.is_none() {
+            return;
+        }
+        let its = self
+            .new
+            .iter_mut()
+            .filter(|new| new.r#ref.as_deref() == Some(&verdict.line))
+            .find_map(|new| new.heard.as_mut());
+        if let Some(heard) = its {
+            heard.called = Some(verdict.called);
+            return;
+        }
+        self.new.push(Happened {
+            judged: Some(verdict.called),
+            ..entry(
+                WorldEventKind::Judged,
+                verdict.at_us,
+                verdict.at_us,
+                Some(verdict.line.clone()),
+            )
+        });
+    }
+
+    /// The lamp's words, as `voice/line` says them.
+    pub(crate) fn said(&mut self, line: &SaidLine, at_us: u64) {
+        let own_care = line.own == Some(OwnLine::Care);
+        let text = if own_care { "" } else { line.text.trim() };
+        if text.is_empty() && !own_care {
+            return;
+        }
+        let said = HappenedSaid {
+            text: text.to_owned(),
+            answers: line.answers.clone(),
+            cut: line.cut,
+            by: line.by,
+            app: line.app.clone(),
+            own: line.own,
+            care: own_care,
+        };
+        if line.cut
+            && let Some(ask) = &line.ask
+        {
+            if self.cut.len() == LINES_KEPT {
+                self.cut.pop_front();
+            }
+            self.cut.push_back(ask.clone());
+        }
+        self.new.push(Happened {
+            said: Some(said),
+            ..entry(WorldEventKind::Said, at_us, at_us, line.ask.clone())
+        });
+    }
+
+    /// What an act came to.
+    pub(crate) fn outcome(&mut self, outcome: &RobotOutcome) {
+        self.new.push(Happened {
+            went: Some(HappenedAct::from(outcome)),
+            ..entry(
+                WorldEventKind::Outcome,
+                outcome.at_us,
+                outcome.at_us,
+                Some(outcome.ask.clone()),
+            )
+        });
+    }
+
+    /// Memory forgot something at `at_us`. It doesn't say what, so every line and every word of the
+    /// lamp's from before goes, and an answer to such a line when it comes.
+    pub(crate) fn forget(&mut self, at_us: u64) {
+        self.forgot_us = self.forgot_us.max(at_us);
+    }
+
+    fn known(&self, id: Option<&String>) -> Option<&Line> {
+        self.lines.iter().find(|line| Some(&line.id) == id)
+    }
+
+    /// Said before the last forget, or about a line that was.
+    fn is_forgotten(&self, told: &Happened) -> bool {
+        let line = match (&told.said, told.kind) {
+            (Some(said), _) => said.answers.as_ref(),
+            (None, WorldEventKind::Heard | WorldEventKind::Judged) => told.r#ref.as_ref(),
+            _ => return false,
+        };
+        let line_us = self.known(line).and_then(|line| line.heard_us);
+        told.at_us <= self.forgot_us || line_us.is_some_and(|at| at <= self.forgot_us)
+    }
+
+    /// The words of this say were told by its `said`: its end adds nothing. An act named after a
+    /// line's source is `outcome.rs`' own, made from the `voice/line` that told the words.
+    fn told_by_its_words(&self, told: &Happened) -> bool {
+        let Some(went) = &told.went else { return false };
+        let of_a_line = || {
+            went.who == Actor::Voice
+                && serde_json::from_value::<LineSource>(went.what.as_str().into()).is_ok()
+        };
+        if matches!(went.outcome, Went::Did | Went::Cut) && of_a_line() {
+            return true;
+        }
+        let say = went.what == "say" || went.what.starts_with("say.");
+        let cut = || {
+            told.r#ref
+                .as_ref()
+                .is_some_and(|ask| self.cut.contains(ask))
+        };
+        say && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
+    }
+
+    /// The list now: what is new is numbered in the order of its time.
+    pub(crate) fn told(&mut self) -> WorldHappened {
+        let mut entries = std::mem::take(&mut self.entries);
+        entries.retain(|told| !self.is_forgotten(told));
+        self.entries = entries;
+        let mut new = std::mem::take(&mut self.new);
+        new.retain(|told| !self.is_forgotten(told) && !self.told_by_its_words(told));
+        new.sort_by_key(|told| told.at_us);
+        for mut told in new {
+            if let Some(said) = &mut told.said {
+                let of = self.known(said.answers.as_ref());
+                said.care |= of.is_some_and(|line| line.care);
+            }
+            let told = Happened {
+                n: self.n + 1,
+                ..told
+            };
+            // One that is no entry is left out by itself: the list's reader refuses a list with it.
+            if told.check().is_ok() {
+                self.n = told.n;
+                self.entries.push_back(told);
+            }
+        }
+        let words =
+            |entries: &VecDeque<Happened>| entries.iter().map(Happened::words).sum::<usize>();
+        while self.entries.len() > WorldHappened::ENTRIES_MOST
+            || (self.entries.len() > 1 && words(&self.entries) > WorldHappened::WORDS_MOST)
+        {
+            self.entries.pop_front();
+        }
+        WorldHappened {
+            picture: self.picture,
+            n: self.n,
+            entries: self.entries.iter().cloned().collect(),
+        }
+    }
+}

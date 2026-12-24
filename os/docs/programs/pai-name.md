@@ -37,7 +37,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 |---|---|---|
 | `name/heard` | – | `pai-body`, `pai-call`, `pai-control`, `pai-expression`, `pai-skills`, `pai-thought`, `pai-voice`, `pai-world`; not yet: `pai-attention` |
 | `name/near` | – | `pai-call`, `pai-voice` |
-| `name/rising` | – | `pai-attention`, `pai-voice` |
+| `name/rising` | – | `pai-attention`, `pai-voice`, `pai-world` |
 | `name/step` | – | `pai-voice` |
 
 ## Its code and tests

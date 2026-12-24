@@ -357,11 +357,13 @@ def goes_fit_the_opening(messages, report):
 
 
 def without_its_words(message):
-    """A message's payload, less the one field of the contract's topics that carries a line's words: `words` on a final
-    `hearing/line` (contract 0.42)."""
+    """A message's payload, less the two fields of the contract's topics that carry a line's words: `words` on a final
+    `hearing/line` (contract 0.42), and `happened` on `world/state` (0.149)."""
     payload = message.payload
     if message.topic == "hearing/line" and isinstance(payload, dict) and payload.get("final") is True:
         return {key: value for key, value in payload.items() if key != "words"}
+    if message.topic == "world/state" and isinstance(payload, dict):
+        return {key: value for key, value in payload.items() if key != "happened"}
     return payload
 
 
@@ -466,6 +468,9 @@ def happened_once(messages, report):
             wrong.append(f"what the lamp said {times} time(s) is there {there}")
     went = [ref for ref, _ in of("outcome", "went")]
     for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
+        # The body's own moves at rest, which nobody asked for, are no entry (World, #12831 c8034591135).
+        if ask.payload.get("who") == "body" and not ask.payload.get("cause"):
+            continue
         p, there = ask.payload, went.count(ask.payload.get("ask"))
         what = str(p.get("what", "")).split(".")[0]
         # Words that were told are the entry; the end of the same words isn't a second thing. A reply and a fixed line have no
@@ -481,7 +486,8 @@ def happened_once(messages, report):
 
 # What `world/state`'s `signals` holds just as a sense said it, and the topic it was said on (World, #12831 c8033350420).
 SIGNALS = {"turn": "hearing/turn", "verdict": "call/verdict", "mute": "voice/mute", "touch": "controls/touch", "press": "controls/gesture",
-           "faces": "humans/faces/tracked"}
+           "mind": "mind/state", "stop_heard": "stop/heard", "sudden": "ears/sudden", "faces": "humans/faces/tracked"}
+SAID_AT = ("stop_heard", "sudden", "faces")   # has no time of its own, so `pai-world` puts one beside it (`SaidAt`)
 SAID_AGAIN_US = 250_000   # one more of its kind this soon: the newer one stands for both
 
 
@@ -493,8 +499,8 @@ def signals_as_said(messages, report):
     until = views[-1].at_us - HAPPENED_WITHIN_US
     lost, took, soon = [], [], 0
     for name, topic in SIGNALS.items():
-        # A look at faces comes with its own time beside it, so the faces alone are compared.
-        what = (lambda p: p.get("faces") or []) if name == "faces" else (lambda p: p)
+        timed = name in SAID_AT
+        what = lambda p: {k: v for k, v in p.items() if v is not None and not (timed and k == "at_us")}
         said = [m for m in on(messages, topic) if views[0].at_us <= m.at_us <= until]
         k = 0
         for i, m in enumerate(said):
@@ -3294,7 +3300,10 @@ def scene_mind_arrives(messages, report, args, requests):
     report.check(bool(told), "told-at-once", f"the thinking half was told {(request_us(told[0]) - came[0].at_us) / 1e6:.1f} s after they came in, during the answer"
                  if told else "the thinking half wasn't told who came in until the answer was over")
     after = said_beside(messages, report, answer)
-    report.check(len(after) == 1, "then-says-so", f"after the answer the lamp said {len(after)} more thing(s); its script asks one hello")
+    ends = sorted({f"{m.payload.get('outcome')}, {m.payload.get('why') or 'no why'}" for m in on(messages, "robot/outcome")
+                   if m.at_us >= came[0].at_us and m.payload.get("who") != "body" and str(m.payload.get("what", "")).split(".")[0] in ("say", "talk")})
+    report.check(len(after) == 1, "then-says-so", f"after the answer the lamp said {len(after)} more thing(s); its script asks one hello"
+                 + (f", which ended {'; '.join(ends)}" if ends and not after else ""))
 
 
 def scene_mind_quiet_talk(messages, report, args, requests):

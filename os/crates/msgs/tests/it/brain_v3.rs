@@ -2995,3 +2995,111 @@ fn only_a_move_or_a_light_goes_with_a_phrase() {
     assert!(plain.check().is_ok());
     assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
 }
+
+/// `world/state`'s `happened`: an entry carries what its kind says and nothing else, its numbers grow, and
+/// how a line was spoken is never in it. Its own three kinds are never on `world/events`.
+#[test]
+fn what_happened_carries_what_its_kind_says() {
+    use pai_msgs::WorldHappened;
+    let wire = serde_json::json!({"picture": {"at_us": 5}, "n": 814, "entries": [
+        {"n": 812, "kind": "heard", "at_us": 9, "since_us": 7, "ref": "l7",
+         "heard": {"words": "I need to focus.", "faced": true,
+                   "called": {"open": true, "why": "window"}}},
+        {"n": 813, "kind": "said", "at_us": 10, "since_us": 10, "ref": "a31",
+         "said": {"text": "Okay.", "answers": "l7", "by": "lamp"}},
+        {"n": 814, "kind": "arrived", "at_us": 11, "since_us": 11}]});
+    let list: WorldHappened = serde_json::from_value(wire.clone()).unwrap();
+    list.check().unwrap();
+    assert_eq!(serde_json::to_value(&list).unwrap(), wire);
+    let refused = |path: &str, value: serde_json::Value| {
+        let mut wire = wire.clone();
+        *wire.pointer_mut(path).unwrap() = value;
+        serde_json::from_value::<WorldHappened>(wire)
+            .unwrap()
+            .check()
+            .is_err()
+    };
+    assert!(
+        refused("/entries/2/kind", serde_json::json!("said")),
+        "said with nothing said"
+    );
+    assert!(
+        refused("/entries/1/kind", serde_json::json!("arrived")),
+        "words on an arrival"
+    );
+    assert!(refused("/entries/2/kind", serde_json::json!("talking")));
+    assert!(
+        refused("/entries/2/n", serde_json::json!(813)),
+        "a number twice"
+    );
+    assert!(refused("/n", serde_json::json!(813)));
+    assert!(refused("/entries/0/since_us", serde_json::json!(10)));
+    assert!(refused("/entries/0/heard/words", serde_json::json!(" ")));
+    assert!(refused("/entries/1/said/text", serde_json::json!("")));
+    for kind in ["heard", "judged", "said"] {
+        let event: WorldEvent =
+            serde_json::from_value(serde_json::json!({"kind": kind, "at_us": 1})).unwrap();
+        assert!(event.check().is_err(), "{kind}");
+    }
+}
+
+/// What the mind says back to the world, and `world/state` carries whole (0.152).
+#[test]
+fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
+    use pai_msgs::{MindState, WorldState, WorldView};
+    let read: MindState = contract(
+        json!({
+            "at_us": 9, "thinking": true, "since_us": 3,
+            "attends": {"step": "s-1", "to": "thing", "since_us": 5, "seen_at_us": 4,
+                        "at": {"x": 0.5, "y": 0.25}},
+        }),
+        &["at_us", "thinking", "since_us"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(MindState::gone(9).check(), Ok(()));
+    let off = |why: Option<&str>| MindState {
+        thinking: false,
+        why: why.map(str::to_owned),
+        attends: None,
+        ..read.clone()
+    };
+    assert_eq!(off(Some("offline")).check(), Ok(()));
+    let wrong = [
+        off(None),
+        off(Some("tired")),
+        MindState {
+            why: Some("offline".into()),
+            ..read.clone()
+        },
+        // It attends to nothing while it can't think, nor to what comes after it was said.
+        MindState {
+            attends: read.attends.clone(),
+            ..off(Some("offline"))
+        },
+        MindState {
+            at_us: 4,
+            ..read.clone()
+        },
+        MindState {
+            since_us: 0,
+            ..read.clone()
+        },
+    ];
+    for wrong in wrong {
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+    let state: WorldState = serde_json::from_value(state()).unwrap();
+    let view = WorldView {
+        signals: Some(pai_msgs::WorldSignals {
+            mind: Some(read.clone()),
+            ..Default::default()
+        }),
+        ..WorldView::from_state(state)
+    };
+    assert_eq!(view.check(), Ok(()));
+    let said = serde_json::to_value(&view).unwrap();
+    assert_eq!(
+        said["signals"]["mind"],
+        serde_json::to_value(&read).unwrap()
+    );
+}
