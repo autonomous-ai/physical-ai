@@ -2838,6 +2838,9 @@ fn a_pause_a_stop_or_a_lost_pai_act_cuts_the_answer_at_once() {
             Box::new(move |_| {
                 act.publish_json(pai_bus::monotonic_us() - old, &now)
                     .unwrap();
+                // It is looked at ten times a second by the host's clock, and the answer plays
+                // faster than that here: the next look comes before it is over.
+                std::thread::sleep(Duration::from_millis(100));
             })
         } else if by == "stop" {
             let mut gate = bus
