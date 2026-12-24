@@ -918,7 +918,7 @@ impl Mind {
     /// The words said through the voice, the ask bounded by `within` itself: the goal's id once
     /// the voice took them. Never cut short from here: an ask given up on while the voice may still
     /// take it is how words get said that nobody counted.
-    async fn say(
+    pub(crate) async fn say(
         &self,
         id: &str,
         n: u32,

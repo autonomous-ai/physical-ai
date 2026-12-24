@@ -40,6 +40,8 @@ pub fn line_of(heard: HearingLine) -> Option<Line> {
         why: Some(CalledWhy::ForMe),
         who: heard.who,
         start_us: heard.start_us,
+        // `hearing/line` is told once a line is over, so its words are never the early ones.
+        early: false,
         cut: None,
         earlier: Vec::new(),
         care: heard.care,
