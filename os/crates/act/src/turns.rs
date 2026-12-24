@@ -458,10 +458,13 @@ impl Turns {
                 "unknown_move"
             });
         }
-        if device == Device::Head && gate.head_leased && rank(request.from) > 2 {
+        if device == Device::Head && gate.head_leased && gives_way(request) {
             return Taken::Passed("leased");
         }
         self.lapse(now_us);
+        if device == Device::Head && says_what_now(request) {
+            self.pass_older_asked(request);
+        }
         if own_remark(request)
             && let Some(older) = self.remark.take()
         {
@@ -629,7 +632,7 @@ impl Turns {
     }
 
     /// What a person asked for whose device is now free, in the order it
-    /// came: given, or passed over if a hold or the lease now keeps it.
+    /// came: given, or passed over if a hold now keeps it.
     fn asked_next(&mut self, gate: &Gate, now_us: u64) -> Vec<(Option<ActRequest>, Taken)> {
         let mut done = Vec::new();
         for request in std::mem::take(&mut self.asked) {
@@ -768,6 +771,17 @@ impl Turns {
         let following = std::mem::take(&mut self.following);
         self.passed_over
             .extend(following.into_iter().map(|request| (request, why)));
+    }
+
+    /// The moves asked for in another line, still waiting now that a person asks for this one:
+    /// people change their minds, and the newer says what they want.
+    fn pass_older_asked(&mut self, newer: &ActRequest) {
+        let (older, kept): (Vec<_>, Vec<_>) = self.asked.drain(..).partition(|request| {
+            request.action.kind == ActionKind::Body && heard_line(request) != heard_line(newer)
+        });
+        self.asked = kept.into();
+        self.passed_over
+            .extend(older.into_iter().map(|request| (request, "withdrawn")));
     }
 
     /// The moves a person asked for in one line, or one step, are one plan:
@@ -989,7 +1003,7 @@ impl Turns {
         }
         while let Some(request) = self.following.pop_front() {
             let why = held(&request, gate)
-                .or((gate.head_leased && rank(request.from) > 2).then_some("leased"));
+                .or((gate.head_leased && gives_way(&request)).then_some("leased"));
             if let Some(why) = why {
                 self.passed_over.push((request, why));
                 self.pass_following(why);
@@ -1294,9 +1308,27 @@ fn goes_before(request: &ActRequest, turn: &Turn, device: Device) -> bool {
         (true, false) => first || device != Device::Voice,
         // `pai-skills` runs several at once: none a person asks for waits for another.
         (true, true) if device == Device::Skills => true,
+        // Asked for in another line: people change their minds. Moves of one line are one plan.
+        (true, true) if device == Device::Head && says_what_now(request) => {
+            let older = turn.act.asked_by.as_ref();
+            turn.act.from != ActFrom::App
+                && older.is_some_and(|line| heard_line(request).as_ref() != Some(line))
+        }
         (_, true) => false,
         (false, false) => first,
     }
+}
+
+/// Whether a request is a person saying what they want now. A skill's step isn't: its run was asked
+/// for before, and a dance still running would take the head back from the nod asked for since.
+fn says_what_now(request: &ActRequest) -> bool {
+    by_a_person(request) && request.from != ActFrom::Skill
+}
+
+/// Whether a move gives way to a paired computer that holds the head: the lamp's own do. What a
+/// person asked for doesn't, nor does their app.
+fn gives_way(request: &ActRequest) -> bool {
+    rank(request.from) > 2 && !by_a_person(request)
 }
 
 /// The heard line whose verdict a request waits for: the one a talk answers,
@@ -1500,7 +1532,7 @@ mod tests {
     fn what_holds_each_device_and_what_waits_is_said_in_order() {
         let mut turns = Turns::new();
         let mut asked = |id: &str, kind: &str, what: &str, line: &str, now| {
-            let mut act = req(id, line, "talk", kind, what);
+            let mut act = req(id, id, "talk", kind, what);
             act.asked_by = Some(line.into());
             act.at_us = now;
             turns.request(&act, &open(), &judged, now)
@@ -1509,8 +1541,8 @@ mod tests {
             asked("a1", "body", "happy_wiggle", "line-1", 10),
             Taken::Given(_)
         ));
-        assert_eq!(asked("a2", "body", "nod", "line-2", 20), Taken::Waits);
-        assert_eq!(asked("a3", "body", "bob", "line-3", 30), Taken::Waits);
+        assert_eq!(asked("a2", "body", "nod", "line-1", 20), Taken::Waits);
+        assert_eq!(asked("a3", "body", "bob", "line-1", 30), Taken::Waits);
         assert!(matches!(
             asked("a4", "skill", "clock", "line-3", 40),
             Taken::Given(_)
@@ -1575,7 +1607,7 @@ mod tests {
         let mut turns = Turns::new();
         for (id, what) in [("a1", "happy_wiggle"), ("a2", "nod"), ("a3", "bob")] {
             let mut act = req(id, id, "talk", "body", what);
-            act.asked_by = Some(id.into());
+            act.asked_by = Some("line-1".into());
             turns.request(&act, &open(), &unjudged, 0);
         }
         let talk = ActFrom::Talk;
@@ -2338,13 +2370,66 @@ mod tests {
         assert_eq!(turns.ahead_of(&volume), None);
     }
 
+    /// "Do a dance", then "no, nod": the nod takes the dance's place at once, whether the dance plays
+    /// or still waits for the look to who called. The dance's next step doesn't take the head back.
+    /// "Look left, then nod" in one line still plays in order.
+    #[test]
+    fn a_persons_newer_line_takes_the_place_of_their_older_move() {
+        let no = &unjudged;
+        let asked = |id: &str, line: &str, from: &str, what: &str| {
+            let mut act = req(id, id, from, "body", what);
+            act.asked_by = Some(line.into());
+            act
+        };
+        let dance = asked("a1", "line-1", "talk", "happy_wiggle");
+        let then = asked("a2", "line-1", "talk", "bob");
+        let nod = asked("b1", "line-2", "talk", "nod");
+        let codes = |turns: &mut Turns| {
+            let passed = turns.passed_over().into_iter();
+            passed.map(|(r, why)| (r.id, why)).collect::<Vec<_>>()
+        };
+        let mut turns = Turns::new();
+        assert!(matches!(
+            turns.request(&dance, &open(), no, 0),
+            Taken::Given(_)
+        ));
+        assert_eq!(turns.request(&then, &open(), no, 1), Taken::Waits);
+        let taken = turns.request(&nod, &open(), no, 2);
+        assert!(
+            matches!(given(&taken), Ask::Move { instead: Some(Some(old)), priority: Priority::Person, .. } if old == "a1"),
+            "{taken:?}"
+        );
+        assert_eq!(codes(&mut turns), [("a2".to_owned(), "withdrawn")]);
+        let step = asked("run-1-2", "line-1", "skill", "bob");
+        assert_eq!(turns.request(&step, &open(), no, 3), Taken::Waits);
+        // While the body looks to who called, nothing goes; then the newer one alone.
+        let looking = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        let mut turns = Turns::new();
+        assert_eq!(turns.request(&dance, &looking, no, 0), Taken::Waits);
+        assert_eq!(turns.request(&nod, &looking, no, 1), Taken::Waits);
+        assert_eq!(codes(&mut turns), [("a1".to_owned(), "withdrawn")]);
+        let done = turns.poll(&open(), no, 2);
+        assert!(
+            matches!(&done[..], [(Some(next), Taken::Given(_))] if next.id == "b1"),
+            "{done:?}"
+        );
+        // Their own app's move isn't a line of theirs: it ends first.
+        let mut turns = Turns::new();
+        turns.request(&req("p1", "p1", "app", "body", "nod"), &open(), no, 0);
+        assert_eq!(turns.request(&nod, &open(), no, 1), Taken::Waits);
+    }
+
     /// "Look left, then nod", asked while the head is busy: the look fails, so the nod goes no
-    /// further. A move asked for in another line still plays.
+    /// further. A step of a skill asked for in another line still plays.
     #[test]
     fn a_plan_a_person_asked_for_ends_with_its_failed_move() {
         let no = &unjudged;
         let asked = |id: &str, cause: &str, what: &str| {
-            let mut act = req(id, cause, "talk", "body", what);
+            let from = if cause == "l2" { "skill" } else { "talk" };
+            let mut act = req(id, cause, from, "body", what);
             act.asked_by = Some(cause.into());
             act
         };
@@ -2379,7 +2464,8 @@ mod tests {
     }
 
     /// While a paired computer holds the head, every move of the lamp's own
-    /// minds is `leased`, turning to someone too; the light still goes.
+    /// minds is `leased`, turning to someone too; the light still goes, and so does a move a person
+    /// asks for: "Lamp, nod" nods while somebody's laptop has the head.
     #[test]
     fn a_leased_head_takes_no_move_of_the_lamps_own() {
         let leased = Gate {
@@ -2403,6 +2489,19 @@ mod tests {
             Turns::new().request(&light, &leased, no, 0),
             Taken::Given(_)
         ));
+        let mut asked = req("a2", "line-1", "talk", "body", "nod");
+        asked.asked_by = Some("line-1".into());
+        let taken = Turns::new().request(&asked, &leased, no, 0);
+        assert!(
+            matches!(
+                given(&taken),
+                Ask::Move {
+                    priority: Priority::Person,
+                    ..
+                }
+            ),
+            "{taken:?}"
+        );
         // What waited behind the head's turn is passed over once it's leased.
         let mut turns = Turns::new();
         turns.request(
