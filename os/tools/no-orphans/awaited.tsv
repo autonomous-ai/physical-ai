@@ -9,3 +9,4 @@ policy/decisions	reader	pai-learn, the contract's reader (its old reader, the vo
 humans/seems	reader	none since pai-mood went (23 Dec 2026): the eyes' owner takes the read out, or pai-thought takes it (asked on #12464)
 voice/stt	reader	tests-9674's split scenes: which model heard a line, and a re-read's time (#12779)
 act/ask	caller	Core Loop-88a8's talker: its move, run_skill and settings ask here (seam 1, #12821)
+learn/notes	reader	none any more: pai-thought is told what happened itself; the topic goes as Builder #2 takes pai-learn out (#12831)

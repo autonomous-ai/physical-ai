@@ -2,8 +2,8 @@
 
 Every act the lamp does ends with one `robot/outcome`. `pai-learn` watches what
 the person does in the ten seconds after it, and says one note for the act on
-`learn/notes`. The stream (`pai-thought`) reads the notes into each moment
-(`pai-choice` did until it was retired). This is Brain v3's
+`learn/notes`. Nothing reads them any more: the stream (`pai-thought`) is told what happened
+itself, in order, and they go with this program. This is Brain v3's
 "that went wrong" (the anterior cingulate row in [brain-v3.md](brain-v3.md)),
 and the [contract](brain-v3-contract.md) fixes the shapes.
 
@@ -52,8 +52,8 @@ The virtual lamp (`pai-sim run`) starts it the same way when `pai-learn` is
 beside `pai-sim`, as it starts `pai-world`, `pai-posture`, `pai-gate` and
 `pai-attention`, so a `pai-bus record-all` of a scene holds its notes beside
 what they came from.
-The scene `thought-learned` checks a call that cuts a move (`cut_in`), a move he
-stays after (`went_on`), and that the stream is told both.
+The scene `thought-learned` checks that the stream is told how its own acts ended and what he
+said over one, with no note.
 
 **On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual lamp's
 `DIR/scene-clock` and `pai-sim-scene`), its notes and reports carry the scene's

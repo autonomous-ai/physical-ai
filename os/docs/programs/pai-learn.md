@@ -33,7 +33,7 @@ It has two jobs, both about what happened after.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `learn/notes` | event | `pai-thought` |
+| `learn/notes` | event | by the design, not seen in the code: `pai-thought` |
 
 ## Asks
 
@@ -48,7 +48,7 @@ It has two jobs, both about what happened after.
 - **On a lamp:** `os/deploy/product/pai-learn.service`
 - **Tests:** beside the code and in `os/crates/learn/tests/list.rs`, `os/crates/learn/tests/program.rs`, `os/crates/learn/tests/replay.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-learn`
-- **Scenes that check a topic it writes:** `thought-learned`
+- **Scenes that check a topic it writes:** none
 
 <!-- /facts -->
 

@@ -2875,10 +2875,10 @@ def scene_thought_looks_alone(messages, report, args, requests):
 
 
 def scene_thought_learned(messages, report, args, requests):
-    """What he does after the lamp's moves is noted once for each on `learn/notes`, and the stream is told: his call that cuts
-    the lean is `cut_in`, and the nod he stays after is `went_on`."""
+    """What he does after the lamp's moves reaches the stream with how each ended: the lean his call cuts, and then his call;
+    and the nod he stays after."""
     asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "body"]
-    for word, after, went, what in (("lean", "laughed", "cut", "cut_in"), ("nod", "facing_away", "did", "went_on")):
+    for word, after, went, then in (("lean", "laughed", "cut", "what's that"), ("nod", "facing_away", "did", None)):
         began = events(messages, after)
         if not need(report, began, f"{word}-case", f"`world/events` {after}"):
             return
@@ -2891,15 +2891,15 @@ def scene_thought_learned(messages, report, args, requests):
                             f"the {word} ended `{ends[0].payload.get('outcome')}` (want `{went}`, else the scene doesn't make the case)"
                             if ends else f"no `robot/outcome` of the {word}"):
             return
-        noted = [m for m in on(messages, "learn/notes") if m.payload.get("after") == ident]
-        report.check([m.payload.get("what") for m in noted] == [what], f"{word}-noted", f"`learn/notes` for the {word}: "
-                     f"{[m.payload.get('what') for m in noted] or 'none'} (want `{what}`, once)")
         if args.thought_requests is None:
             report.say("WARN", f"{word}-told", "no --thought-asked: the stream's requests were not given")
-        elif noted:
-            later = [r for r in args.thought_requests if request_us(r) >= noted[0].at_us]
-            told = [r for r in later if re.search(rf"\b{what}, \d", newest_text(r))]
-            report.check(bool(told), f"{word}-told", f"{len(told)} of the stream's {len(later)} requests after the note tell `{what}`")
+            continue
+        later = [r for r in args.thought_requests if request_us(r) >= ends[0].at_us]
+        told = [r for r in later if re.search(rf"your act: [^\n]*{word}[^\n]*{went}", newest_text(r))]
+        report.check(bool(told), f"{word}-told", f"{len(told)} of the stream's {len(later)} requests after the {word} tell how it ended")
+        if then:
+            heard = [r for r in later if then in newest_text(r).lower()]
+            report.check(bool(heard), f"{word}-then", f"{len(heard)} of them tell what he said over it")
 
 
 # The ways the lamp comes to act that `seam-one-giver` takes, as (who did it, how its `what` begins).
