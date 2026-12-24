@@ -193,8 +193,6 @@ impl Gate {
             && verdict.called.open
             && (!verdict.settled || verdict.called.why == Some(CalledWhy::Computer))
             && !verdict.unsure
-            // A settled one may repeat a call from before the stop.
-            && !verdict.settled
             && matches!(verdict.kind, None | Some(CallKind::Start))
             && verdict.at_us > stop.at_us
         {
