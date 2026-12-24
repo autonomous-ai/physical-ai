@@ -32,6 +32,7 @@ pub(super) fn request_of(command: &ProviderInput) -> u64 {
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::Written { request, .. }
+        | ProviderInput::Talk { request, .. }
         | ProviderInput::Reminder { request, .. } => *request,
     }
 }

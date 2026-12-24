@@ -284,10 +284,10 @@ fn private_calls_and_socket_share_one_mixer_and_the_same_refusals() {
     handle.join().unwrap().unwrap();
 }
 
-/// The mind is an `actions/call` caller, as every actor's (contract 0.4);
-/// a unit the list does not name is still refused before the executive.
+/// `pai-act` is an `actions/call` caller, for what the lamp's minds ask; a unit the list does not
+/// name is refused before the executive, the talker's own included (contract 0.161).
 #[test]
-fn private_calls_take_the_mind_and_refuse_a_stranger() {
+fn private_calls_take_pai_act_and_refuse_a_stranger() {
     use pai_bus::service::{Caller, Client};
     use serde_json::json;
     let root = tempfile::tempdir_in("/tmp").unwrap();
@@ -303,19 +303,19 @@ fn private_calls_take_the_mind_and_refuse_a_stranger() {
         let bus = bus.clone();
         let up = up.clone();
         std::thread::spawn(move || {
-            Client::new_private(&bus, SERVICE, TYPE, "mind")
+            Client::new_private(&bus, SERVICE, TYPE, "act")
                 .unwrap()
                 .call(id, &up, wait)
         })
     };
 
-    // The mind runs as pai; a development host has no pai account, so its asks come as root here,
+    // `pai-act` runs as pai; a development host has no pai account, so its asks come as root here,
     // with the rest of the list as it is.
-    assert!(CALLERS.contains(&pai_bus::Writer::new("pai-mind.service", "pai")));
+    assert!(CALLERS.contains(&pai_bus::Writer::new("pai-act.service", "pai")));
     let callers: Vec<pai_bus::Writer> = CALLERS
         .iter()
         .map(|writer| match writer.unit {
-            "pai-mind.service" => pai_bus::Writer::new(writer.unit, "root"),
+            "pai-act.service" => pai_bus::Writer::new(writer.unit, "root"),
             _ => *writer,
         })
         .collect();
@@ -325,12 +325,12 @@ fn private_calls_take_the_mind_and_refuse_a_stranger() {
         TYPE,
         "actions",
         &callers,
-        as_unit("pai-mind.service"),
+        as_unit("pai-act.service"),
     )
     .unwrap();
-    let asked = ask("mind");
-    let request = server.recv(wait).unwrap().expect("the mind is taken");
-    assert_eq!(request.caller.unit.as_deref(), Some("pai-mind.service"));
+    let asked = ask("act");
+    let request = server.recv(wait).unwrap().expect("pai-act is taken");
+    assert_eq!(request.caller.unit.as_deref(), Some("pai-act.service"));
     server.reply(request, Ok(json!({"ok": true}))).unwrap();
     assert_eq!(asked.join().unwrap().unwrap(), json!({"ok": true}));
     drop(server);
@@ -341,7 +341,7 @@ fn private_calls_take_the_mind_and_refuse_a_stranger() {
         TYPE,
         "actions",
         CALLERS,
-        as_unit("pai-stranger.service"),
+        as_unit("pai-mind.service"),
     )
     .unwrap();
     let denied = ask("stranger");

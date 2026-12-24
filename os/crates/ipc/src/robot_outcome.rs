@@ -300,6 +300,7 @@ impl Act {
             at_us,
             took_ms: at_us.saturating_sub(self.began_us) / 1_000,
             undone: Vec::new(),
+            heard: None,
         };
         if outcome.check().is_err() {
             lost(&teller.refused, "the contract's check refused it");
@@ -338,6 +339,7 @@ mod tests {
             at_us: 5,
             took_ms: 46,
             undone: Vec::new(),
+            heard: None,
         };
         assert_eq!(
             first_said_line(&outcome),

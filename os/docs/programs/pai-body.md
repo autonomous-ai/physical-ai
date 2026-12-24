@@ -70,7 +70,7 @@ To the hardware: the servos.
 
 | It answers | Asked by |
 |---|---|
-| `body/move` | `pai-act`, `pai-mind`; not yet: `pai-skills` |
+| `body/move` | `pai-act`; not yet: `pai-skills` |
 
 | It asks | Answered by |
 |---|---|
