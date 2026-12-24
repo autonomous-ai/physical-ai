@@ -310,6 +310,23 @@ turn: `pai-tasks` keeps its own queue.
   start is tried once, under the ask's own id, which its `robot/outcome` names.
 - A person's stop ends the lamp's own acts, not work already with the agent.
 
+## Lamps together
+
+`lamps.rs`, with `pai-lamps` ([lamps.md](lamps.md)).
+
+- **The ask:** an act of kind `lamps` (`args.do`: `tell`, `invite`, `join`, `decline`, `stop`) goes to `pai-lamps` on
+  `lamps/ask`, on a thread of its own. It takes no turn and no hold applies to it: it moves and says nothing on this
+  lamp. A stop said since it was asked still ends it. An invitation taken gives its `code` in `act/ask`'s `result`.
+- **Refused, or not answered:** `pai-act` tells its end on `robot/outcome`. Of one accepted, `pai-lamps` does.
+- **The plan:** `lamps/plan` (from `pai-lamps` alone) names the ask that agreed to it. At its `start_us` the plan's
+  move and light go as one turn under that ask, with its asker and its line, as `<code>-move` and `<code>-light`. A
+  head that isn't free then is weighed as for any act. A plan under an ask this program doesn't know (it started
+  again since) starts nothing.
+- **Off:** a plan called off before its start never starts; a move that waits is let go (`withdrawn`), one under way is
+  ended by the body, and a light lapses with its claim.
+- **A person's stop** ends it here as it ends any turn, with no word from `pai-lamps` or the network: a plan waiting
+  for its start, asked before the stop, never starts.
+
 ## What holds
 
 Only safety and privacy, never a pace:

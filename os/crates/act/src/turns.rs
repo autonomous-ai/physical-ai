@@ -125,6 +125,8 @@ pub struct Gate {
 /// An ask for one part, with the request's id and cause.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
+    /// To `pai-lamps` (`lamps/ask`, `lamps.rs`): the request as its turn left it.
+    Lamps(Box<ActRequest>),
     /// `level`: how lively, 1 to 5, when the stream says (`body/move`'s own,
     /// for the body's curious moves); none, as the move is drawn.
     Move {
@@ -232,6 +234,7 @@ pub enum Ask {
 impl Ask {
     pub fn id(&self) -> &str {
         match self {
+            Self::Lamps(request) => &request.id,
             Self::Move { id, .. }
             | Self::Light { id, .. }
             | Self::Talk { id, .. }
@@ -1319,10 +1322,10 @@ impl Turns {
             | ActionKind::Skill
             | ActionKind::Timer
             | ActionKind::Call
-            | ActionKind::Lamps
             | ActionKind::Withdraw
             | ActionKind::Stop
             | ActionKind::Intention => None,
+            ActionKind::Lamps => Some(Ask::Lamps(Box::new(request.clone()))),
             ActionKind::Note => {
                 let cause = cause.as_deref().unwrap_or(&id);
                 Note::of(&id, cause, action).map(Ask::Note)
@@ -1578,7 +1581,9 @@ fn own_remark(request: &ActRequest) -> bool {
 /// Why the gate or the world holds a request now, if they do. A person's
 /// own app is never held by the lamp's own holds; the lamp's minds are.
 pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
-    if request.from == ActFrom::App {
+    // Asking another lamp moves and says nothing here: a plan's acts are held
+    // as any act is, when they start.
+    if request.from == ActFrom::App || request.action.kind == ActionKind::Lamps {
         return None;
     }
     // What a person asked for is never held (contract 0.9). A talk answering
