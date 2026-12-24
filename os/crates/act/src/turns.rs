@@ -209,7 +209,8 @@ struct Turn {
     id: String,
     cause: Option<String>,
     rank: u8,
-    /// Whether a person asked for it ([`by_a_person`]).
+    /// Whether it's a person's: they asked for it ([`by_a_person`]), or it's
+    /// the turn to their call ([`reflex`]).
     asked: bool,
     until_us: u64,
 }
@@ -222,7 +223,8 @@ pub struct Turns {
     following: VecDeque<ActRequest>,
     /// What a person asked for, waiting for its device, in the order it came.
     asked: VecDeque<ActRequest>,
-    /// Talks answering a line, waiting for its verdict, each since when.
+    /// What the stream asks for a line it heard, a talk that answers it or an
+    /// act asked for in it, waiting for its verdict, each since when.
     waiting_verdict: VecDeque<(ActRequest, u64)>,
     seen: VecDeque<String>,
     /// The light last asked, while its claim holds: `dim` and `lift` go from it.
@@ -295,17 +297,32 @@ impl Turns {
         while self.seen.len() > SEEN_MOST {
             self.seen.pop_front();
         }
-        if let Some(line) = &action.answers {
-            match verdict(line) {
-                Some(true) => {}
-                Some(false) => return Taken::Passed("not_for_lamp"),
-                None => {
-                    self.waiting_verdict.push_back((request.clone(), now_us));
-                    return Taken::Waits;
-                }
+        if heard_in(request).is_none() {
+            return self.give(request, gate, now_us);
+        }
+        match settled(request, verdict) {
+            Some(settled) => self.give_settled(settled, gate, now_us),
+            None => {
+                self.waiting_verdict.push_back((request.clone(), now_us));
+                Taken::Waits
             }
         }
-        self.give(request, gate, now_us)
+    }
+
+    /// A request whose line has its verdict: weighed as what it now is.
+    fn give_settled(
+        &mut self,
+        settled: Result<ActRequest, &'static str>,
+        gate: &Gate,
+        now_us: u64,
+    ) -> Taken {
+        match settled {
+            Ok(request) => match held(&request, gate) {
+                Some(why) => Taken::Passed(why),
+                None => self.give(&request, gate, now_us),
+            },
+            Err(why) => Taken::Passed(why),
+        }
     }
 
     /// A request past its holds and its verdict: its device's turn, or why
@@ -390,7 +407,7 @@ impl Turns {
                 id: request.id.clone(),
                 cause: request.cause.clone(),
                 rank: rank(request.from),
-                asked: by_a_person(request),
+                asked: by_a_person(request) || reflex(request),
                 until_us: now_us.saturating_add(lasts_us(request)),
             },
         );
@@ -447,6 +464,8 @@ impl Turns {
             act.action.what = what.as_str()?.to_owned();
             act.action.answers = None;
             act.action.args = Default::default();
+            // The step's own idea of what goes with its words.
+            act.asked_by = None;
             Some(act)
         };
         let moves = args.get("moves").and_then(Value::as_array);
@@ -551,21 +570,14 @@ impl Turns {
         let mut done = Vec::new();
         let waiting = std::mem::take(&mut self.waiting_verdict);
         for (request, since) in waiting {
-            let line = request.action.answers.as_deref().unwrap_or_default();
-            let taken = match verdict(line) {
-                Some(true) => match held(&request, gate) {
-                    Some(why) => Taken::Passed(why),
-                    None => self.give(&request, gate, now_us),
-                },
-                Some(false) => Taken::Passed("not_for_lamp"),
-                None if now_us.saturating_sub(since) >= VERDICT_WITHIN_US => {
-                    Taken::Passed("not_for_lamp")
-                }
-                None => {
-                    self.waiting_verdict.push_back((request, since));
-                    continue;
-                }
+            // Never judged is not called.
+            let late = now_us.saturating_sub(since) >= VERDICT_WITHIN_US;
+            let by = |line: &str| verdict(line).or(late.then_some(false));
+            let Some(settled) = settled(&request, &by) else {
+                self.waiting_verdict.push_back((request, since));
+                continue;
             };
+            let taken = self.give_settled(settled, gate, now_us);
             done.push((Some(request), taken));
         }
         let head_lapsed = self
@@ -886,6 +898,34 @@ fn goes_before(request: &ActRequest, turn: &Turn, device: Device) -> bool {
         (_, true) => false,
         (false, false) => first,
     }
+}
+
+/// The heard line whose verdict a request waits for: the one a talk answers,
+/// or the one the stream says a person asked in. The stream hears the whole
+/// room, a television too. The talker is given called lines alone, and a touch
+/// or an app's ask is no line.
+fn heard_in(request: &ActRequest) -> Option<&str> {
+    let stream = request.from == ActFrom::Thought;
+    let asked = request.asked_by.as_deref().filter(|_| stream);
+    request.action.answers.as_deref().or(asked)
+}
+
+/// A request as `pai-call`'s verdict on its line leaves it; none before the
+/// verdict. Of a line not called, a talk that answers it goes no further
+/// (`not_for_lamp`), and an act is the lamp's own idea.
+fn settled(
+    request: &ActRequest,
+    verdict: &dyn Fn(&str) -> Option<bool>,
+) -> Option<Result<ActRequest, &'static str>> {
+    let called = heard_in(request).map_or(Some(true), verdict)?;
+    let mut settled = request.clone();
+    if !called {
+        if request.action.answers.is_some() {
+            return Some(Err("not_for_lamp"));
+        }
+        settled.asked_by = None;
+    }
+    Some(Ok(settled))
 }
 
 /// Whether a person asked for it: it names the line, the touch or the app's
@@ -1284,7 +1324,7 @@ mod tests {
     /// the turn and play in order. The lamp's own idea meanwhile is passed over.
     #[test]
     fn what_a_person_asked_for_waits_its_turn_in_order() {
-        let no = &unjudged;
+        let no = &judged;
         let asked = |id: &str, cause: &str, what: &str| {
             let mut act = req(id, cause, "thought", "body", what);
             act.asked_by = Some("line-7".into());
@@ -1315,10 +1355,10 @@ mod tests {
     /// is how each part knows it; the lamp's own move and light never are.
     #[test]
     fn what_a_person_asked_for_goes_before_the_lamps_own() {
-        let no = &unjudged;
+        let no = &judged;
         let mut dance = req("d1", "l1", "thought", "body", "happy_wiggle");
         dance.cause = None;
-        dance.asked_by = Some("l1".into());
+        dance.asked_by = Some("line-7".into());
         let priority = |taken: &Taken| match given(taken) {
             Ask::Move { priority, .. } | Ask::Light { priority, .. } => *priority,
             other => panic!("{other:?}"),
@@ -1332,7 +1372,7 @@ mod tests {
         let taken = turns.request(&dance, &open(), no, 10);
         assert_eq!(priority(&taken), Priority::Person);
         assert!(
-            matches!(given(&taken), Ask::Move { cause: Some(cause), .. } if cause == "l1"),
+            matches!(given(&taken), Ask::Move { cause: Some(cause), .. } if cause == "line-7"),
             "{taken:?}"
         );
         let mark = req("m1", "l0", "talk", "body", "laugh");
@@ -1346,18 +1386,68 @@ mod tests {
         let taken = turns.request(&turn_to("a2", Some("called")), &open(), no, 30);
         assert_eq!(priority(&taken), Priority::Conversation);
         let mut warm = req("d2", "l1", "thought", "light", "warm");
-        warm.asked_by = Some("l1".into());
+        warm.asked_by = Some("line-7".into());
         assert_eq!(
             priority(&turns.request(&warm, &open(), no, 40)),
             Priority::Skill
         );
     }
 
+    /// The stream says a person asked for a dance in a line it heard: it goes as the person's once
+    /// `pai-call` says the line was for the lamp. For a line that wasn't, a television's, or one never
+    /// judged, it is the lamp's own idea: held as one, and it cuts nothing.
+    #[test]
+    fn what_the_stream_says_was_asked_waits_for_its_lines_verdict() {
+        let dance = |line: &str| {
+            let mut act = req("d1", "s1", "thought", "body", "happy_wiggle");
+            act.asked_by = Some(line.into());
+            act
+        };
+        let holding = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["own".into()],
+                why: Some("asleep".into()),
+            }),
+            ..open()
+        };
+        let is_persons = |taken: &Taken| {
+            matches!(
+                given(taken),
+                Ask::Move {
+                    priority: Priority::Person,
+                    ..
+                }
+            )
+        };
+        let taken = Turns::new().request(&dance("line-7"), &holding, &judged, 0);
+        assert!(is_persons(&taken));
+        let taken = Turns::new().request(&dance("line-8"), &holding, &judged, 0);
+        assert_eq!(taken, Taken::Passed("held"));
+        let mut turns = Turns::new();
+        let nod = req("m1", "l0", "talk", "body", "nod");
+        turns.request(&nod, &open(), &judged, 0);
+        let taken = turns.request(&dance("line-8"), &open(), &judged, 1);
+        assert_eq!(taken, Taken::Passed("busy"));
+        // The verdict comes just after the ask, or never.
+        for (at, line, persons) in [(1, "line-7", true), (VERDICT_WITHIN_US, "line-9", false)] {
+            let mut turns = Turns::new();
+            assert_eq!(
+                turns.request(&dance(line), &open(), &unjudged, 0),
+                Taken::Waits
+            );
+            let done = turns.poll(&open(), &judged, at);
+            assert!(
+                matches!(&done[..], [(Some(_), taken)] if is_persons(taken) == persons),
+                "{line}: {done:?}"
+            );
+        }
+    }
+
     /// What a person asked for is never held: a hold on the lamp's own moves that comes while it
     /// waits doesn't lose it, nor one there as it is asked. The lamp's own nod is held.
     #[test]
     fn what_a_person_asked_for_is_never_held() {
-        let no = &unjudged;
+        let no = &judged;
         let mut dance = req("d1", "l1", "talk", "body", "happy_wiggle");
         dance.asked_by = Some("line-7".into());
         let mut turns = Turns::new();

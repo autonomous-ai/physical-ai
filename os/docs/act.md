@@ -93,6 +93,9 @@ light and a paired computer's moves go as before.
   (a light keeps its asker's claim, so it never hides a light the person set
   since). The voice can't cut a talk yet, so an answer waits the lamp's remark
   out.
+- **What the stream says a person asked for waits for that line's verdict**, as
+  a talk that answers it does: the stream hears the whole room. Called, the act
+  goes as the person's; not called, or never judged, it is the lamp's own idea.
 - **Behind another person's ask it waits its turn** (`waits`). Several go in
   the order they came, each when its device is free, and before the lamp's own
   next idea. No `gate/hold` holds it (contract 0.9): only a stop ends it, or a

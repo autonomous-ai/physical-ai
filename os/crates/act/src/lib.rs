@@ -326,7 +326,7 @@ impl Act {
         for (request, passed) in self.timers.due(self.called, now_us) {
             let taken = match passed {
                 Some(why) => turns::Taken::Passed(why),
-                None => self.turns.request(&request, &gate, &|_| None, now_us),
+                None => self.weigh(&request, &gate, now_us),
             };
             if matches!(taken, turns::Taken::Given(_)) {
                 self.timers.set(&request);
@@ -353,7 +353,12 @@ impl Act {
         };
         for (request, taken) in self.turns.poll(&gate, &verdict, now_us) {
             match request {
-                Some(request) => self.taken(&request, taken, now_us),
+                Some(request) => {
+                    if matches!(&taken, turns::Taken::Given(turns::Ask::Timer { .. })) {
+                        self.timers.set(&request);
+                    }
+                    self.taken(&request, taken, now_us);
+                }
                 None => {
                     if let turns::Taken::Given(ask) = taken {
                         (self.note)(format!("act/request {}: the next move goes", ask.id()));
