@@ -27,8 +27,9 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Bodies, CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanDoingNow, HumanFamiliar,
-    HumanSeems, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
+    Bodies, CameraClosed, Diagnostic, Face, Faces, FacesAged, FamiliarLevel, HumanDoingNow,
+    HumanFamiliar, HumanSeems, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict,
+    VoiceTurn,
 };
 use serde::Serialize;
 use std::{io, time::Duration};
@@ -441,6 +442,8 @@ pub struct BusOut {
     closed: Publisher,
     ids: Ids,
     alive_at_us: u64,
+    /// When the next look's picture was taken ([`BusOut::set_taken`]).
+    taken_us: Option<u64>,
     reported_at_us: Option<u64>,
     mouth_diagnostics: bool,
     /// With `PAI_PRESENCE=on`: whether anyone is at the lamp.
@@ -585,6 +588,7 @@ impl BusOut {
                 ..Ids::default()
             },
             alive_at_us: 0,
+            taken_us: None,
             reported_at_us: None,
             mouth_diagnostics: false,
             presence: None,
@@ -858,6 +862,13 @@ impl BusOut {
         self.ids.gazed(reads);
     }
 
+    /// When the next look's picture was taken, on the clock `saw`'s `now_us`
+    /// is on (`photo::frame_us`: zero is not known): the faces are said with
+    /// how old it is (`FacesAged`, contract 0.125).
+    pub fn set_taken(&mut self, frame_us: u64) {
+        self.taken_us = (frame_us > 0).then_some(frame_us);
+    }
+
     /// One look: what the detector found in it.
     pub fn saw(
         &mut self,
@@ -876,7 +887,16 @@ impl BusOut {
             self.mouth_diagnostics.then_some(&mut diagnostic),
         );
         self.alive_at_us = now_us;
+        // Taken, not kept: a look that says no time of its own has none.
+        let age_ms = (self.taken_us.take())
+            .and_then(|taken| now_us.checked_sub(taken))
+            .and_then(|age| u32::try_from(age / 1_000).ok());
+        let seen = FacesAged {
+            faces: seen,
+            age_ms,
+        };
         let _ = self.faces.publish_json(now_us, &seen);
+        let seen = seen.faces;
         if let Some(presence) = self.presence.as_mut() {
             // The faces published (a box with some size in the picture),
             // each judged sure or near by the detector's own height, not
@@ -1396,6 +1416,33 @@ mod tests {
         out.saw(&[], &[], PICTURE, 7);
         out.tick(2_000_000);
         out.report(Camera::Open, 0, 0, 2_000_000);
+    }
+
+    /// The camera is in the head, so a face is a place in the room only with
+    /// when its picture was taken: each look says its own picture's age, and
+    /// one with no known time says none, never the last one's.
+    #[test]
+    fn a_look_says_how_old_its_picture_is() {
+        let root = std::path::PathBuf::from(format!("/tmp/leg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        let mut said = |taken_us: Option<u64>, now_us: u64| {
+            if let Some(taken_us) = taken_us {
+                out.set_taken(taken_us);
+            }
+            let found = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+            out.saw(&found, &[], PICTURE, now_us);
+            let latest = bus.latest(Faces::TOPIC).unwrap().unwrap();
+            assert_eq!(latest.parse::<Faces>().unwrap().faces.len(), 1);
+            latest.parse::<FacesAged>().unwrap().age_ms
+        };
+        assert_eq!(said(Some(1_000_000), 1_180_500), Some(180));
+        assert_eq!(said(None, 1_400_000), None, "not the last look's");
+        assert_eq!(said(Some(0), 1_600_000), None, "no time of its own");
+        assert_eq!(said(Some(2_000_000), 1_800_000), None, "ahead of now");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
