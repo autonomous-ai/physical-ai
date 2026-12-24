@@ -1036,6 +1036,15 @@ impl Mixer for Control {
 /// Serves the voice's volume (`pai_volume::service`, the lamp's own) on `bus` until `stop`, over a control
 /// of the simulator's: `volume/call`, `speaker/volume` and each change's outcome.
 pub fn serve_volume(bus: &Bus, stop: &std::sync::atomic::AtomicBool) -> std::io::Result<()> {
+    volume_on(pai_volume::service::bind(bus)?, bus, stop)
+}
+
+/// [`serve_volume`], asked on `server`.
+fn volume_on(
+    mut server: pai_bus::service::Server,
+    bus: &Bus,
+    stop: &std::sync::atomic::AtomicBool,
+) -> std::io::Result<()> {
     pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Voice, "voice")?;
     let speaker = pai_volume::service::Speaker {
         sound: Some(Volume::new(Control(50), 100)),
@@ -1045,7 +1054,6 @@ pub fn serve_volume(bus: &Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
         said: Some(pai_volume::volume_out::VolumeOut::on(bus)?),
         health: None,
     };
-    let mut server = pai_volume::service::bind(bus)?;
     pai_volume::service::serve(&mut server, speaker, stop, &std::time::Instant::now)
 }
 
@@ -1796,7 +1804,22 @@ mod tests {
             .unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let (served, stopped) = (bus.clone(), stop.clone());
-        let serving = thread::spawn(move || serve_volume(&served, &stopped));
+        // On Linux the kernel names each caller, and a test is no lamp's program.
+        let act = pai_bus::caller::Caller {
+            pid: std::process::id(),
+            uid: 0,
+            unit: Some("pai-act.service".into()),
+        };
+        let server = pai_bus::service::Server::bind_private_for_test(
+            &bus,
+            pai_ipc::volume_call::VOLUME_CALL,
+            pai_ipc::volume_call::TYPE,
+            "volume",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            act,
+        )
+        .unwrap();
+        let serving = thread::spawn(move || volume_on(server, &served, &stopped));
         let mut said = || -> Option<(u8, bool)> {
             told.recv(Duration::from_secs(5)).unwrap().map(|m| {
                 let said: SpeakerVolume = serde_json::from_slice(&m.payload).unwrap();
