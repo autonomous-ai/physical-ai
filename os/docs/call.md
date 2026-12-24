@@ -94,8 +94,8 @@ A line is called, in this order:
    lamp turns to who said it.
 
 4. **`for_me`**, any other line: the brain says so (`thought/listening`,
-   `for_me`): a step's `listening` answer started with `for me:`, and its
-   `talk` answers this line. The stream answers for each line once, so its no,
+   `for_me`): a step's `listening` answer started with `for me:`. `pai-mind`
+   starts its answer on the settled verdict. The stream answers for each line once, so its no,
    or its word that no step judged the line, ends the wait. No rule of this program's
    weighs it: the brain has read the words and sees who faces it. **So a
    line it takes wrongly as its own is answered.**
@@ -119,7 +119,7 @@ lamp opened itself, are told by the line's `opened`.
 line's settled verdict. A line called by its name, the window, a touch or a
 computer goes to the mind. A stop ends what the lamp was saying or doing; a
 stop, a pause and a line not called go no further. A line called `for_me` is
-answered by the stream's own talk, so once `pai-call` says only the stream can
+answered by `pai-mind`, which starts on the settled verdict by itself, so once `pai-call` says only the stream can
 still call a line (an early verdict, not called, with no `kind`), its turn ends
 and leaves the lamp's voice free. A sound with no words that opened no line is
 no line, and waits for nothing. While `pai-call` is not running nobody else

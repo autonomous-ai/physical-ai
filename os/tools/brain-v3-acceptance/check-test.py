@@ -1673,29 +1673,32 @@ def judge_test():
     expect("seam-one-judge: the overtaken question unanswered fails", run(judge_scene(answered=False)), 1, "FAIL overtaken-answered")
 
 
-def waits_scene(turn="waits", spoken=True, remark=True):
+def waits_scene(decided=True, spoken=True, remark=True, asked=False):
     """He asks at 15 s; the lamp's remark plays from 17 s to 26 s; the stream's yes comes at 19 s."""
     r = Recording().world(4.0)
     r.add(15.0, "voice/heard", {"text": "what time is my next meeting"})
     if remark:
         r.add(17.0, "voice/state", {"state": "speaking"})
-    r.add(19.0, "act/request", {"id": "s4-0", "at_us": 19 * S, "cause": "s4", "from": "thought",
-                                "action": {"kind": "talk", "what": "tell him when", "answers": "line-2"}})
-    about = {"id": "s4-0", "cause": "s4", "from": "thought", "kind": "talk"}
-    r.add(19.01, "act/turns", {**about, "turn": turn, "why": "busy" if turn == "passed" else None})
+    line = "line-2"
+    r.add(15.0, "hearing/line", {"line": line, "final": True, "called": {"open": False}, "start_us": 14 * S})
+    r.add(19.0, "call/verdict", {"line": line, "called": {"open": True, "why": "for_me"}, "waited_ms": 4000, "at_us": 19 * S, "settled": True})
+    if asked:
+        r.add(19.0, "act/request", {"id": "s4-0", "at_us": 19 * S, "cause": "s4", "from": "thought",
+                                    "action": {"kind": "talk", "what": "tell him when", "answers": "line-2"}})
+    if decided:
+        r.add(21.0, "mind/decision", {"id": "d-2", "cause": "line", "cause_id": line, "acts": [], "said": True})
     r.add(26.0, "voice/state", {"state": "resting"})
-    if turn != "passed":
-        r.add(26.1, "act/turns", {**about, "turn": "given", "why": None})
     if spoken:
-        r.outcome(29.0, "say-2", "s4-0", words_s=27.0)
+        r.outcome(29.0, "d-2-s1", "d-2", words_s=27.0)
     return r
 
 
 def waits_test():
     run = lambda r: r.run("seam-answer-waits")
     expect("seam-answer-waits: passes", run(waits_scene()), 0, "the answer began 1000 ms after the remark ended")
-    expect("seam-answer-waits: passed over as busy fails", run(waits_scene(turn="passed", spoken=False)), 1, "the answer's turns: passed (busy)")
-    expect("seam-answer-waits: given and never spoken fails", run(waits_scene(spoken=False)), 1, "FAIL answer-spoken")
+    expect("seam-answer-waits: never answered fails", run(waits_scene(decided=False, spoken=False)), 1, "FAIL talker-answers")
+    expect("seam-answer-waits: the stream answering too fails", run(waits_scene(asked=True)), 1, "FAIL stream-answers-none")
+    expect("seam-answer-waits: answered and never spoken fails", run(waits_scene(spoken=False)), 1, "FAIL answer-spoken")
     expect("seam-answer-waits: no remark is no case", run(waits_scene(remark=False)), 1, "FAIL case-remark")
 
 

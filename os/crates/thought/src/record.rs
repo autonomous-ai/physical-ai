@@ -24,6 +24,9 @@ pub struct Record {
     /// The places in `actions` of those the model marked as asked for by a person ([`ASKED`]).
     /// Which line asked is the stream's to say, as it knows what the step was told.
     pub asked: Vec<usize>,
+    /// The line of the model's text each of `actions` was read from, so one can be taken out of it
+    /// ([`without`]).
+    pub lines: Vec<usize>,
 }
 
 /// Why a record was refused: a short reason for the journal, never the model's words.
@@ -268,7 +271,7 @@ fn after<'a>(head: &str, text: &'a str) -> Option<&'a str> {
     start.eq_ignore_ascii_case(head).then_some(rest.trim())
 }
 
-fn push(record: &mut Record, action: Action, asked: bool) -> Result<(), Refused> {
+fn push(record: &mut Record, action: Action, asked: bool, line: usize) -> Result<(), Refused> {
     if record.actions.len() == MOST_ACTIONS {
         return Err(Refused("more actions than a step may carry"));
     }
@@ -276,6 +279,7 @@ fn push(record: &mut Record, action: Action, asked: bool) -> Result<(), Refused>
         record.asked.push(record.actions.len());
     }
     record.actions.push(action);
+    record.lines.push(line);
     Ok(())
 }
 
@@ -400,12 +404,42 @@ fn body_name(what: &str, left: bool) -> Option<&'static str> {
         .find(|known| *known == name)
 }
 
+/// The model's answer without the actions on its lines `left_out`, as the stream's history keeps
+/// it: the model writes again what it sees it wrote. An answer to a person left standing there came
+/// back as a remark of the lamp's own in 6 of 9 runs, though it was never sent (core-loop-m2's
+/// count on #12831, 24 Dec, c8030574041).
+pub fn without(text: &str, left_out: &[usize]) -> String {
+    if left_out.is_empty() {
+        return text.to_owned();
+    }
+    let mut kept = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        if !left_out.contains(&n) {
+            kept.push(line);
+        } else if let Some((label, _)) = labelled(line)
+            && label == "actions"
+        {
+            // One action, on the label's own line.
+            kept.push("actions: none");
+        }
+    }
+    let label = kept.iter().rposition(|line| {
+        labelled(line).is_some_and(|(label, rest)| label == "actions" && rest.trim().is_empty())
+    });
+    if let Some(at) = label
+        && kept[at + 1..].iter().all(|line| line.trim().is_empty())
+    {
+        kept[at] = "actions: none";
+    }
+    kept.join("\n")
+}
+
 /// Reads a step's record from the model's whole answer.
 pub fn parse(text: &str) -> Result<Record, Refused> {
     let mut record = Record::default();
     let mut any = false;
     let mut in_actions = false;
-    for line in text.lines() {
+    for (n, line) in text.lines().enumerate() {
         if line.trim().is_empty() || line.trim_start().starts_with("```") {
             continue;
         }
@@ -414,7 +448,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             match action(act) {
                 Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => leave_out(&mut record, act, why),
                 Err(why) => return Err(why),
-                Ok(Some(action)) => push(&mut record, action, asked)?,
+                Ok(Some(action)) => push(&mut record, action, asked, n)?,
                 Ok(None) if empty(line) => {}
                 Ok(None) => return Err(Refused("a line under actions that is no action")),
             }
@@ -445,7 +479,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                             leave_out(&mut record, act, why);
                         }
                         Err(why) => return Err(why),
-                        Ok(Some(action)) => push(&mut record, action, asked)?,
+                        Ok(Some(action)) => push(&mut record, action, asked, n)?,
                         Ok(None) => return Err(Refused("a line under actions that is no action")),
                     }
                 }
