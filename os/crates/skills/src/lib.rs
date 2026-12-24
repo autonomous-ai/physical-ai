@@ -265,27 +265,6 @@ pub const CLIP_GAP_US: u64 = 5 * BODY_STEP_US;
 // A few of the body's steps, and at least 60 ms (the reviewer on #1012).
 const _: () = assert!(CLIP_GAP_US >= 3 * BODY_STEP_US && CLIP_GAP_US >= 60_000);
 
-/// What the voice keeps of what a person said (`crates/voice/src/thread.rs`):
-/// the most bytes, and how long a piece not finished waits for more.
-const HEARD_BYTES: usize = 300;
-const HEARD_WITHIN_US: u64 = 20_000_000;
-
-/// Adds `text` to `to` as the voice's thread does: control characters and
-/// whitespace as one space, and nothing past `most` bytes.
-fn add_heard(to: &mut String, text: &str, most: usize) {
-    for c in text.chars() {
-        let c = if c.is_control() || c.is_whitespace() {
-            ' '
-        } else {
-            c
-        };
-        if to.len() + c.len_utf8() > most || (c == ' ' && to.ends_with(' ')) {
-            continue;
-        }
-        to.push(c);
-    }
-}
-
 /// The whole words of `text`, lowercase: what is between characters that
 /// are not letters or digits.
 pub(crate) fn words(text: &str) -> Vec<String> {
@@ -359,8 +338,6 @@ struct SkillFile {
     choice: Option<ChoiceFile>,
     /// The tool's one argument that is yes or no.
     flag: Option<FlagFile>,
-    /// When the tool runs again soon after it ran.
-    again: Option<AgainFile>,
     /// What the model is told of a call while the tool's run, which holds
     /// no pose, is under way.
     still: Option<String>,
@@ -1007,32 +984,9 @@ struct HistoryFile {
     words: Option<visits::Words>,
 }
 
-/// `[again]`: within `within` of the tool's last run, a call runs only if
-/// what was heard since asks for it.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AgainFile {
-    within: String,
-    if_heard: Vec<String>,
-    /// What the model is told when a call is refused.
-    told: Option<String>,
-}
-
-/// `[again]` as loaded: each entry as its whole words, lowercase.
-#[derive(Clone, Debug, PartialEq)]
-struct Again {
-    within_us: u64,
-    if_heard: Vec<Vec<String>>,
-    told: String,
-}
-
 /// What the model is told of a call while the run is under way, when the
 /// skill does not say.
 const STILL_TOLD: &str = "I'm still doing that.";
-
-/// What the model is told of a call `[again]` refused, when the skill does
-/// not say.
-const AGAIN_TOLD: &str = "Not done: you just did this. Do it again only if they ask for it again.";
 
 // Resolve aliases before comparing grants, indexing state, or subscribing.
 // Keep the original manifest bytes for signature and digest checks.
@@ -2097,8 +2051,8 @@ const MOST_PERMITTED: usize = 32;
 #[serde(deny_unknown_fields)]
 pub struct Permissions {
     /// The topics it reads: those its triggers and `[[while]]` conditions
-    /// name, `humans/faces/tracked` for a look at a face, `voice/heard`
-    /// for a tool's `[again]`, `voice/state` for a routine's quiet gate,
+    /// name, `humans/faces/tracked` for a look at a face, `voice/state`
+    /// for a routine's quiet gate,
     /// and `schedule/due` or `tasks/status` for a say from the voice's
     /// reminder or task news ([`Skill::reads`]).
     #[serde(default, deserialize_with = "native_topics")]
@@ -2590,7 +2544,6 @@ fn addon_file(file: &SkillFile, no_triggers: bool) -> Result<(), String> {
         ),
         (file.choice.is_some(), "[choice]"),
         (file.flag.is_some(), "[flag]"),
-        (file.again.is_some(), "[again]"),
         (file.still.is_some(), "still"),
         (file.history.is_some(), "[history]"),
         (file.knowledge.is_some(), "knowledge"),
@@ -2728,7 +2681,6 @@ pub struct Skill {
     pub asks: Vec<String>,
     choice: Option<ChoiceFile>,
     flag: Option<FlagFile>,
-    again: Option<Again>,
     still: String,
     /// Its brief for the mind (`skills/brief`), if it has one.
     brief: Option<String>,
@@ -2916,8 +2868,7 @@ impl Skill {
 
     /// The topics the program subscribes to for the skill ([`Engine::topics`]),
     /// once each, and what reads it: its triggers, its `[[while]]`
-    /// conditions, a look at a face (the faces the eyes see), and a tool's
-    /// `[again]` (what was heard), and a routine's quiet Voice gate. A say's
+    /// conditions, a look at a face (the faces the eyes see), and a routine's quiet Voice gate. A say's
     /// words come from the voice, so their topic is read ([`Skill::reads`])
     /// and not listened to.
     fn listens(&self) -> Vec<(String, &'static str)> {
@@ -2944,11 +2895,6 @@ impl Skill {
                 self.history
                     .is_some()
                     .then(|| (RoomPresence::TOPIC.to_owned(), "[history]")),
-            )
-            .chain(
-                self.again
-                    .is_some()
-                    .then(|| (Speech::TOPICS[0].to_owned(), "[again]")),
             )
             .chain(self.triggers.iter().flat_map(|trigger| {
                 trigger
@@ -4929,15 +4875,12 @@ fn manifest(
             return Err("a watch has no [[do]]: what it does is its [watch]".into());
         }
         if file.flag.is_some()
-            || file.again.is_some()
             || file.still.is_some()
             || file.quiet.is_some()
             || !file.conditions.is_empty()
             || file.ask.is_some()
         {
-            return Err(
-                "a watch takes no [flag], [again], still, [quiet], [[while]] or [ask]".into(),
-            );
+            return Err("a watch takes no [flag], still, [quiet], [[while]] or [ask]".into());
         }
         match &file.choice {
             Some(choice)
@@ -5139,29 +5082,6 @@ fn manifest(
             return Err("the choice and the flag have different names".into());
         }
     }
-    let again = match file.again {
-        None => None,
-        Some(_) if file.tool.is_none() => {
-            return Err("[again] is about the skill's tool: a skill with one".into());
-        }
-        Some(again) => {
-            let within_us = duration_us(&again.within).map_err(|why| format!("[again]: {why}"))?;
-            let if_heard: Vec<Vec<String>> =
-                again.if_heard.iter().map(|entry| words(entry)).collect();
-            if if_heard.is_empty() || if_heard.iter().any(Vec::is_empty) {
-                return Err("[again]: if_heard lists at least one word, none of them empty".into());
-            }
-            let told = again.told.unwrap_or_else(|| AGAIN_TOLD.into());
-            if told.trim().is_empty() || told.len() > 256 {
-                return Err("[again]: told is what the model is told, in at most 256 bytes".into());
-            }
-            Some(Again {
-                within_us,
-                if_heard,
-                told,
-            })
-        }
-    };
     let still = match file.still {
         None => STILL_TOLD.to_owned(),
         Some(_) if file.tool.is_none() => {
@@ -6533,7 +6453,6 @@ fn manifest(
         asks: file.asks,
         choice: file.choice,
         flag: file.flag,
-        again,
         still,
         brief,
         search,
@@ -8002,11 +7921,9 @@ pub struct Engine {
     seen_more_said: BTreeSet<String>,
     /// Since when each skill's condition has held, by skill and condition.
     holding: HashMap<(String, usize), u64>,
-    /// When each skill's tool last ran, by skill.
-    tool_ran: HashMap<String, u64>,
-    /// The newest thing heard on `voice/heard`, its pieces joined as the
-    /// voice joins them. An event topic: the bus keeps no latest of it.
-    heard: Heard,
+    /// When words were last heard on `voice/heard`, for a trigger's
+    /// `unless_heard`. An event topic: the bus keeps no latest of it.
+    heard_us: Option<u64>,
     /// `room/presence` as a reader that acts on a leaving reads it: held
     /// 20 s, so a made skill's `rearm = "ends"`, Light out and Who was here
     /// never take a turn away for a leaving (`pai_msgs::HeldPresence`).
@@ -8400,8 +8317,7 @@ impl Engine {
             desk_noticing: false,
             seen_more_said: BTreeSet::new(),
             holding: HashMap::new(),
-            tool_ran: HashMap::new(),
-            heard: Heard::default(),
+            heard_us: None,
             presence_held: pai_msgs::HeldPresence::default(),
             clock: None,
             day_runs: HashMap::new(),
@@ -10266,8 +10182,7 @@ impl Engine {
     /// The skill whose tool `name` is and what the model is told of a call
     /// while its run is under way, if such a call is refused: a run with no
     /// pose to hold again, no stand to ask again and no look to take again
-    /// has nothing to do again (a dance plays on). Refused before [`Engine::tool`], it is no run:
-    /// `[again]`'s while does not begin again from it.
+    /// has nothing to do again (a dance plays on). Refused before [`Engine::tool`], it is no run.
     pub fn refused_under_way(&self, name: &str) -> Option<(&str, &str)> {
         self.skills
             .iter()
@@ -10284,7 +10199,7 @@ impl Engine {
     }
 
     /// Every topic a trigger or a condition names, the faces a look at a
-    /// face reads, and what was heard if a skill has `[again]`, once each
+    /// face reads, once each
     /// ([`Skill::listens`]), and only those its `[permissions]` lists.
     pub fn topics(&self) -> Vec<String> {
         let mut topics: Vec<String> = self
@@ -10724,11 +10639,8 @@ impl Engine {
             }
         }
         // Words still coming count too: the model may call before the end.
-        if topic == Speech::TOPICS[0]
-            && let Some(text) = value["text"].as_str()
-        {
-            self.heard
-                .piece(text, value["finished"].as_bool().unwrap_or(true), now_us);
+        if topic == Speech::TOPICS[0] && value["text"].is_string() {
+            self.heard_us = Some(now_us);
         }
         let lifespan_us = expires_ms
             .or((topic == Faces::TOPIC).then_some(FACE_LIFESPAN_MS))
@@ -11841,8 +11753,7 @@ impl Engine {
                             opened_us_ago(self.clock, self.daily_clock_trusted, window, now_us)
                         })
                         .is_some_and(|opened_us| {
-                            self.heard
-                                .at_us
+                            self.heard_us
                                 .is_some_and(|at| now_us.saturating_sub(at) < opened_us)
                         });
                 if spoken && !trigger.once_per_day {
@@ -12206,48 +12117,18 @@ impl Engine {
         runs
     }
 
-    /// When `skill`'s tool last ran ([`Engine::tool`], `[again]`'s clock),
-    /// if it did.
-    pub fn tool_ran_at(&self, skill: &str) -> Option<u64> {
-        self.tool_ran.get(skill).copied()
-    }
-
-    /// `skill`'s tool's run taken back, its last run's time as it was
-    /// (`before`): a call refused after [`Engine::tool`] marked it run
-    /// (#8475's named-ask gate, the first builder's P3 on #8550), so an
-    /// `[again]` skill's next named ask is not told its again line.
-    pub fn tool_not_run(&mut self, skill: &str, before: Option<u64>) {
-        match before {
-            Some(at) => {
-                self.tool_ran.insert(skill.to_owned(), at);
-            }
-            None => {
-                self.tool_ran.remove(skill);
-            }
-        }
-    }
-
     /// The model called `name` with `args`: the first skill whose tool it is
     /// runs its steps. A person asked, so the Policy is not asked.
     /// The arguments must be the tool's (`Null`: none given), and its
     /// `[[while]]` conditions must hold as for a trigger: on a value that
     /// still lasts, for their `for`. `Err` says why not, in words the lamp
     /// can say, or, for arguments that are not the tool's, which are.
-    /// `[again]` refuses it within its `within` of the tool's last run, from
-    /// when that run began, with none of its entries among the whole words
-    /// of the newest thing heard (its pieces joined, as the voice joins
-    /// them) if it began after that run began; the model reads its `told`.
-    /// The run is taken as made: [`Engine::tool_ran`] is marked.
     pub fn tool(&mut self, name: &str, args: &Value, now_us: u64) -> Result<Run, String> {
-        let run = self.tool_with_requested_audio(name, args, now_us, false)?;
-        self.tool_ran(&run.skill, now_us);
-        Ok(run)
+        self.tool_with_requested_audio(name, args, now_us, false)
     }
 
     /// The runtime's explicit opt-in; the private spoken context is still
     /// required by the offer authority before the result can leave Skills.
-    /// Nothing is marked: once the run really starts (past the program's
-    /// own refusals, such as a body that is down), [`Engine::tool_ran`].
     pub fn tool_with_requested_audio(
         &mut self,
         name: &str,
@@ -12298,22 +12179,6 @@ impl Engine {
         arguments(skill, args)?;
         if !Self::conditions_hold(seen!(self, skill), &self.holding, skill, now_us) {
             return Err("I can't do that just now.".into());
-        }
-        let ran = self.tool_ran.get(&skill.name).copied();
-        if let (Some(again), Some(ran)) = (&skill.again, ran)
-            && now_us.saturating_sub(ran) < again.within_us
-        {
-            let asked = self.heard.began_us.is_some_and(|began_us| began_us > ran) && {
-                let heard = words(&self.heard.text);
-                again.if_heard.iter().any(|entry| {
-                    heard
-                        .windows(entry.len())
-                        .any(|run| run == entry.as_slice())
-                })
-            };
-            if !asked {
-                return Err(again.told.clone());
-            }
         }
         Ok(Run {
             held: None,
@@ -12454,15 +12319,6 @@ impl Engine {
         Ok(run)
     }
 
-    /// The tool run of skill `name` started at `now_us`: its `[again]`
-    /// while counts from here. A call refused after the engine let it
-    /// through (the body is down, no measured gaze) is no run, so a dance
-    /// refused while the body was down is not "just danced" (#8640's row
-    /// on lamp 16345).
-    pub fn tool_ran(&mut self, name: &str, now_us: u64) {
-        self.tool_ran.insert(name.to_owned(), now_us);
-    }
-
     /// [`Engine::run_now`]'s run of `name` made at `now_us`: a read is
     /// under way from here, as a trigger's is once made.
     pub fn ran_now(&mut self, name: &str, now_us: u64) {
@@ -12481,39 +12337,6 @@ impl Engine {
         {
             read_made(&mut self.reads, self.clock, name, now_us);
         }
-    }
-}
-
-/// What was heard of the newest thing said, joined from its pieces on
-/// `voice/heard` as `crates/voice/src/thread.rs` joins them.
-#[derive(Debug, Default)]
-struct Heard {
-    text: String,
-    /// When its first piece came: the utterance counts for `[again]` only
-    /// if it began after the last run began, so the ask's own words (and a
-    /// noise joined to them) never unlock the next call.
-    began_us: Option<u64>,
-    /// When its newest piece came.
-    at_us: Option<u64>,
-    /// Its newest piece was the last: the next begins another.
-    finished: bool,
-}
-
-impl Heard {
-    /// A piece: added to what was heard, which begins again after a piece
-    /// that finished it, or after one that waited more than 20 s for more.
-    fn piece(&mut self, text: &str, finished: bool, now_us: u64) {
-        let stale = self
-            .at_us
-            .is_some_and(|at| now_us.saturating_sub(at) > HEARD_WITHIN_US);
-        if self.finished || stale || self.began_us.is_none() {
-            self.text.clear();
-            self.finished = false;
-            self.began_us = Some(now_us);
-        }
-        add_heard(&mut self.text, text, HEARD_BYTES);
-        self.at_us = Some(now_us);
-        self.finished = finished;
     }
 }
 

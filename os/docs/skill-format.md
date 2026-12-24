@@ -161,7 +161,6 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[[while]]` | list | conditions that must hold for a trigger to start it |
 | `[ask]` | `{ policy }` | the ask policy a trigger's run is held to. Required with a trigger, unless an add-on |
 | `[choice]`, `[flag]` | | the tool's one argument: a named value, or yes or no |
-| `[again]` | `{ within, if_heard, told }` | when the tool is called again soon after it ran |
 | `[quiet]`, `[active]` | windows | local hours when it never starts itself, or the only ones it may |
 | `[budget]` | `{ group, per_hour 1–6, gap, give_back_unsaid }` | runs an hour shared by every skill of the group; `gap` (1 m to 1 h), the least time between two of them; `give_back_unsaid`, a run that said nothing gives its place back (#5207) |
 | `[rest]` | `{ after_ignored 1–5, within }` | rests until the next morning after runs nobody noticed |
@@ -207,7 +206,7 @@ uses are the protocol's events, read where they come from:
 | `person.left` | the same, `absent_for = "…"` | `look` (today: the topic) |
 | `person.stood_up` | `topic = "room/stood_up"` | `look` (today: the topic) |
 | `person.facing` | (no trigger yet) | `look` |
-| `phrase.heard` | (no trigger yet: a tool's `[again].if_heard` reads `voice/heard`) | `hear` (gap) |
+| `phrase.heard` | (no trigger yet) | `hear` (gap) |
 | `name.heard` | `topic = "name/heard"` | `hear` (today: the topic) |
 | `sound.heard` | `topic = "ears/classes"`, a `field` test on the class | `sound` (today: the topic) |
 | `time` | `topic = "clock/local"` with `field` and `during` | none |

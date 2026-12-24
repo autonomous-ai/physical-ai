@@ -60,8 +60,8 @@ recording tool.
 Both output steps require `permissions.speak = true`. Grants do not relax this
 shape: a requested recording cannot install automatic output restrictions
 before it is requested.
-The ordinary `[again]` repeat guard and `still` note remain available; neither
-provides spoken authority or extends an offer's time bounds.
+The ordinary `still` note remains available; it neither
+provides spoken authority nor extends an offer's time bounds.
 Unknown keys and unknown enum values refuse the definition. This format
 does not establish parity with autonomous quiet-hour or room-quiet rules;
 the request must instead belong to an admitted spoken turn.

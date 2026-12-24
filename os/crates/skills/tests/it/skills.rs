@@ -796,13 +796,6 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "topics = [\"schedule/due\", \"voice/state\"]",
             "not permitted: a look at a face reads humans/faces/tracked",
         ),
-        // What was heard is a person's words: [again] needs them declared.
-        (
-            "dance",
-            "topics = [\"voice/heard\"]",
-            "topics = []",
-            "not permitted: [again] reads voice/heard",
-        ),
         (
             "dance",
             "body = true\n",
@@ -6359,252 +6352,18 @@ fn a_line_the_person_spoke_over_is_not_followed_by_the_dance() {
     );
 }
 
-/// Dance's `[again]` (#999), on a tool with a short clip.
-const AGAIN: &str = r#"
-tool = "jig"
-[again]
-within = "45s"
-if_heard = ["Dance", "again", "one more"]
-told = "You just danced."
-[[do]]
-body = { gesture = "acknowledge" }
-"#;
-
-/// The same tool without `[again]`.
-const NO_AGAIN: &str = r#"
-tool = "jig"
-[[do]]
-body = { gesture = "acknowledge" }
-"#;
-
-/// #8475 (the first builder's P3 on #8550): a call refused after the
-/// engine marked its tool run (the named-ask gate in pai-skills'
-/// `tool_call`) is taken back, its last run's time as it was, so an
-/// `[again]` skill's next named ask runs, never told its again line; a
-/// tool that had run before keeps that run's time.
-#[test]
-fn a_refused_calls_run_is_taken_back_for_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let skill = load(&skill_with(dir.path(), "jig", AGAIN)).unwrap();
-    let mut engine = Engine::new(vec![skill]);
-    let null = serde_json::Value::Null;
-    assert_eq!(engine.tool_ran_at("jig"), None);
-    assert!(engine.tool("jig", &null, 1_000_000).is_ok());
-    engine.tool_not_run("jig", None);
-    assert_eq!(engine.tool_ran_at("jig"), None);
-    assert!(
-        engine.tool("jig", &null, 2_000_000).is_ok(),
-        "not told its again line"
-    );
-    let before = engine.tool_ran_at("jig");
-    assert_eq!(before, Some(2_000_000));
-    assert!(engine.tool("jig", &null, 60_000_000).is_ok());
-    engine.tool_not_run("jig", before);
-    assert_eq!(engine.tool_ran_at("jig"), Some(2_000_000));
-}
-
-#[test]
-fn the_loader_refuses_an_again_it_cannot_use() {
-    let dir = tempfile::tempdir().unwrap();
-    for (from, to, why) in [
-        (
-            "tool = \"jig\"",
-            "[trigger]\ntopic = \"humans/faces/tracked\"\n[ask]\npolicy = \"x\"",
-            "a skill with one",
-        ),
-        ("within = \"45s\"", "within = \"soon\"", "not a duration"),
-        (
-            "if_heard = [\"Dance\", \"again\", \"one more\"]",
-            "if_heard = []",
-            "at least one word",
-        ),
-        ("\"one more\"", "\" \"", "none of them empty"),
-        ("told = \"You just danced.\"", "told = \"\"", "told is"),
-        ("told = ", "said = ", "unknown field"),
-    ] {
-        assert!(AGAIN.contains(from), "{from}");
-        let error = load(&skill_with(
-            &dir.path().join(why.replace([' ', '"', '\''], "_")),
-            "jig",
-            &AGAIN.replace(from, to),
-        ))
-        .unwrap_err();
-        assert!(error.contains(why), "{to}: {error}");
-    }
-    // Without told, a general one.
-    let skill = load(&skill_with(
-        &dir.path().join("plain"),
-        "jig",
-        &AGAIN.replace("told = \"You just danced.\"\n", ""),
-    ))
-    .unwrap();
-    let mut engine = Engine::new(vec![skill]);
-    assert!(engine.tool("jig", &serde_json::Value::Null, 0).is_ok());
-    let why = engine.tool("jig", &serde_json::Value::Null, 1).unwrap_err();
-    assert!(why.contains("you just did this"), "{why}");
-    // Dance's own: 45 s.
-    let dance = load(&skills_root().join("dance")).unwrap();
-    let mut engine = Engine::new(vec![dance]);
-    assert_eq!(engine.topics(), ["voice/heard"]);
-    let mut dance = |at_us: u64| engine.tool("dance", &serde_json::Value::Null, at_us);
-    assert!(dance(0).is_ok());
-    let why = dance(28_000_000).unwrap_err();
-    assert!(why.starts_with("You just danced."), "{why}");
-    assert!(dance(44_999_999).is_err());
-    assert!(dance(45_000_000).is_ok());
-    // Its entries are whole words: "guidance" asks for nothing, "dancing"
-    // does (Seventh, #1012).
-    let heard = |text: &str| serde_json::json!({"text": text, "finished": true}).to_string();
-    let null = serde_json::Value::Null;
-    engine.observe(
-        "voice/heard",
-        46_000_000,
-        heard("Can you give me some guidance?").as_bytes(),
-        None,
-    );
-    assert!(engine.tool("dance", &null, 47_000_000).is_err());
-    engine.observe(
-        "voice/heard",
-        48_000_000,
-        heard("I'm against that.").as_bytes(),
-        None,
-    );
-    assert!(engine.tool("dance", &null, 49_000_000).is_err());
-    engine.observe(
-        "voice/heard",
-        50_000_000,
-        heard("Keep dancing!").as_bytes(),
-        None,
-    );
-    assert!(engine.tool("dance", &null, 51_000_000).is_ok());
-    // What counts began after the last run began (the reviewer, 01:56):
-    // the ask's own words, finished after its call, unlock nothing.
-    let piece = |text: &str, finished: bool| {
-        serde_json::json!({"text": text, "finished": finished}).to_string()
-    };
-    const S: u64 = 1_000_000;
-    let hear = |engine: &mut Engine, at_us: u64, text: &str, finished: bool| {
-        engine.observe("voice/heard", at_us, piece(text, finished).as_bytes(), None);
-    };
-    // After the while: "Lamp, dance", the call, " for me." 300 ms on, and a
-    // call 15 s on with nothing new heard: refused.
-    hear(&mut engine, 100 * S, "Lamp, dance", false);
-    assert!(engine.tool("dance", &null, 100 * S + 100_000).is_ok());
-    hear(&mut engine, 100 * S + 400_000, " for me.", true);
-    assert!(engine.tool("dance", &null, 115 * S + 100_000).is_err());
-    // "Lamp, show me a dance", never finished, the call, then "¿Qué?" 15 s
-    // later, joined to it: refused.
-    hear(&mut engine, 200 * S, "Lamp, show me a", false);
-    hear(&mut engine, 200 * S + 300_000, " dance", false);
-    assert!(engine.tool("dance", &null, 200 * S + 500_000).is_ok());
-    hear(&mut engine, 215 * S, " ¿Qué?", true);
-    assert!(engine.tool("dance", &null, 216 * S).is_err());
-    // A fresh "dance again" after the run: it runs.
-    hear(&mut engine, 220 * S, "Dance again", false);
-    hear(&mut engine, 220 * S + 300_000, "!", true);
-    assert!(engine.tool("dance", &null, 221 * S).is_ok());
-}
-
-#[test]
-fn within_its_while_a_tool_runs_again_only_when_what_was_heard_asks_for_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let skill = load(&skill_with(dir.path(), "jig", AGAIN)).unwrap();
-    let mut engine = Engine::new(vec![skill]);
-    assert_eq!(engine.topics(), ["voice/heard"]);
-    const S: u64 = 1_000_000;
-    let call = |engine: &mut Engine, at_us: u64| {
-        engine
-            .tool("jig", &serde_json::Value::Null, at_us)
-            .map(|run| run.calls)
-    };
-    let hear = |engine: &mut Engine, at_us: u64, text: &str, finished: bool| {
-        let speech = serde_json::json!({"text": text, "finished": finished});
-        assert!(
-            engine
-                .observe("voice/heard", at_us, speech.to_string().as_bytes(), None)
-                .is_empty()
-        );
-    };
-    // Heard before the first run: it counts for none after it.
-    hear(&mut engine, S, "dance", true);
-    assert_eq!(
-        call(&mut engine, 2 * S).unwrap(),
-        [Call::Gesture("acknowledge".into())]
-    );
-    // Nothing heard since: refused, with the model's words.
-    assert_eq!(call(&mut engine, 3 * S).unwrap_err(), "You just danced.");
-    // A noise heard as a question: refused.
-    hear(&mut engine, 20 * S, "¿Qué?", true);
-    assert_eq!(call(&mut engine, 30 * S).unwrap_err(), "You just danced.");
-    // Words still coming count, in any case.
-    hear(&mut engine, 31 * S, "DANCE AGA", false);
-    assert!(call(&mut engine, 32 * S).is_ok());
-    // That ran: the while begins again from it, and what was heard before
-    // it no longer counts, nor does its end, heard after it: it began
-    // before the run.
-    assert!(call(&mut engine, 33 * S).is_err());
-    hear(&mut engine, 34 * S, "IN!", true);
-    assert!(call(&mut engine, 35 * S).is_err());
-    hear(&mut engine, 40 * S, "One more!", true);
-    assert!(call(&mut engine, 41 * S).is_ok());
-    // The newest heard is what counts: "again", then a noise.
-    hear(&mut engine, 42 * S, "again", true);
-    hear(&mut engine, 43 * S, "hm", false);
-    assert!(call(&mut engine, 44 * S).is_err());
-    // After the while, anything: 45 s from when the last run began.
-    assert!(call(&mut engine, 86 * S - 1).is_err());
-    assert!(call(&mut engine, 86 * S).is_ok());
-    // After the while, a run. Then a request heard in pieces, joined as
-    // the voice joins them: "Lamp, do it again," and then " please.", the
-    // last piece finishing it.
-    assert!(call(&mut engine, 200 * S).is_ok());
-    hear(&mut engine, 201 * S, "Lamp, do it again,", false);
-    hear(&mut engine, 201 * S + 300_000, " please.", true);
-    assert!(call(&mut engine, 202 * S).is_ok());
-    // "one" and then " more": the phrase across two pieces.
-    hear(&mut engine, 203 * S, "Can I have one", false);
-    hear(&mut engine, 203 * S + 400_000, " more?", true);
-    assert!(call(&mut engine, 204 * S).is_ok());
-    // A piece after a finished one begins another: "again" said, then a
-    // noise, is the noise.
-    hear(&mut engine, 205 * S, "again", true);
-    hear(&mut engine, 206 * S, "¿Qué?", true);
-    assert!(call(&mut engine, 207 * S).is_err());
-    // A piece left unfinished for more than 20 s is not joined to the next.
-    hear(&mut engine, 208 * S, "Do it again", false);
-    assert!(call(&mut engine, 210 * S).is_ok());
-    hear(&mut engine, 211 * S, "one", false);
-    hear(&mut engine, 232 * S, " more", true);
-    assert!(call(&mut engine, 233 * S).is_err());
-    // Whole words: "dance" is not in "guidance", nor "again" in "against".
-    hear(&mut engine, 234 * S, "Can you give me some guidance?", true);
-    assert!(call(&mut engine, 235 * S).is_err());
-    hear(&mut engine, 236 * S, "I'm against that.", true);
-    assert!(call(&mut engine, 237 * S).is_err());
-    hear(&mut engine, 238 * S, "Dance, again!", true);
-    assert!(call(&mut engine, 239 * S).is_ok());
-    // A tool without [again] does not listen to what was heard.
-    let plain = load(&skill_with(&dir.path().join("plain"), "jig", NO_AGAIN)).unwrap();
-    let mut engine = Engine::new(vec![plain]);
-    assert!(engine.topics().is_empty());
-    assert!(call(&mut engine, 0).is_ok());
-    assert!(call(&mut engine, 1).is_ok());
-}
-
-/// `[again]` in the program, with a while short enough to wait out.
-const AGAIN_SHORT: &str = r#"
+/// A tool with a short clip, as Dance is.
+const SHORT_JIG: &str = r#"
 tool = "jig"
 still = "I'm still dancing."
-[again]
-within = "6s"
-if_heard = ["dance", "again", "one more"]
-told = "You just danced."
 [[do]]
 body = { gesture = "acknowledge" }
 "#;
 
+/// Whoever asks decides whether it dances again: a second ask, once the first
+/// run is over, dances at once, by no word of what was heard (#12831).
 #[test]
-fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
+fn the_program_dances_again_as_soon_as_it_is_asked_again() {
     // Short: a socket's whole path has to fit in 103 bytes.
     let dir = tempfile::Builder::new()
         .prefix("ag")
@@ -6612,7 +6371,7 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
         .unwrap();
     let root = dir.path();
     fs::create_dir(root.join("skills")).unwrap();
-    skill_with(&root.join("skills"), "jig", AGAIN_SHORT);
+    skill_with(&root.join("skills"), "jig", SHORT_JIG);
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
     let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
@@ -6643,21 +6402,10 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
             .unwrap(),
     );
     let deadline = Instant::now() + Duration::from_secs(30);
-    while !tools.join("tools.json").exists()
-        || bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty()
-    {
+    while !tools.join("tools.json").exists() {
         assert!(Instant::now() < deadline, "not loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let mut heard = bus
-        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
-        .unwrap();
-    let mut hear = |text: &str, finished: bool| {
-        let asked = heard
-            .publish_json(1, &serde_json::json!({"text": text, "finished": finished}))
-            .unwrap();
-        assert_eq!(asked.delivered, 1, "the words reached pai-skills");
-    };
     let call = || {
         let stream = std::os::unix::net::UnixStream::connect(tools.join("call.sock")).unwrap();
         writeln!(&stream, r#"{{"op":"call","name":"jig","args":{{}}}}"#).unwrap();
@@ -6685,36 +6433,7 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
     assert_eq!(gesture(), r#"{"gesture":"acknowledge"}"#);
     clock.skip(played);
     done();
-    // A noise heard as "¿Qué?", and the model calls again: refused with the
-    // model's words, and nothing moves.
-    hear("¿Qué?", true);
-    let answer = call();
-    assert_eq!(answer["ok"], false, "{answer}");
-    assert_eq!(answer["error"], "You just danced.");
-    assert!(gestures.recv_timeout(Duration::from_millis(300)).is_err());
-    // "Dance again!", still coming: it dances.
-    hear("Dance again!", false);
-    let again = clock.now();
-    let answer = call();
-    assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(gesture(), r#"{"gesture":"acknowledge"}"#);
-    let sent = clock.now();
-    // "One more!" 1 s into it, while it plays: refused with the model's
-    // words, nothing more moves, and it is no run.
-    assert!(clip > Duration::from_millis(1_500), "{clip:?}");
-    clock.skip_to(again + Duration::from_secs(1));
-    hear("One more!", true);
-    let answer = call();
-    assert_eq!(answer["ok"], false, "{answer}");
-    assert_eq!(answer["error"], "I'm still dancing.");
-    clock.skip_to(sent + played);
-    done();
-    assert!(gestures.recv_timeout(Duration::from_millis(300)).is_err());
-    // A noise after it: the while is still the dance's, from `again`, not
-    // from the call refused 1 s later.
-    hear("¿Qué?", true);
-    // After the while, with only the noise heard since: it dances.
-    clock.skip_to(again + Duration::from_millis(6_300));
+    // Asked again at once: it dances again.
     let answer = call();
     assert_eq!(answer["ok"], true, "{answer}");
     assert_eq!(gesture(), r#"{"gesture":"acknowledge"}"#);
@@ -8713,9 +8432,7 @@ body = { mood = "reading", for = "10s", toward = -0.5 }
 /// lamp's health says the body is down, or the body says it does not
 /// stand this run, is refused: the model is told it can't move and why,
 /// and no gesture is asked of the body. A body that is up still moves.
-/// A call so refused is no run: its `[again]` while has not begun, so the
-/// dance asked once the body is up is not "You just danced." (#8640's row
-/// on lamp 16345); the dance that did run starts it.
+/// The dance asked once the body is up is made (#8640's row on lamp 16345).
 /// #10552 (the RL's P2 on #10674): a look at the face asked by a tool,
 /// Move's centre, is refused aloud while the body is down, as a gesture
 /// is, and runs once it is up.
@@ -8784,11 +8501,6 @@ fn a_gesture_is_refused_aloud_while_the_body_is_down() {
 tool = "jive"
 [permissions]
 body = true
-topics = ["voice/heard"]
-[again]
-within = "45s"
-if_heard = ["again"]
-told = "You just danced."
 [[do]]
 body = { gesture = "nod" }
 "#;
@@ -8850,24 +8562,11 @@ body = { gesture = "nod" }
         .unwrap();
     limits.publish_json(2, &stands(false)).unwrap();
     refused(&program);
-    // Up and standing: it moves, within 45 s of the refusals.
+    // Up and standing: it moves.
     limits.publish_json(3, &stands(true)).unwrap();
     let answer = program.call("jive", "{}");
     assert_eq!(answer["ok"], true, "{answer}");
     assert!(program.said().iter().any(|said| said.contains("nod")));
-    // The dance that ran is the one the while counts from: once its run
-    // is over (no `over` comes, so it gives up on the clip), 20 s on, a
-    // call is refused as just danced.
-    program.clock.skip(Duration::from_secs(20));
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let again = loop {
-        let answer = program.call("jive", "{}");
-        if answer["error"] != "I'm still doing that." || Instant::now() > deadline {
-            break answer;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    };
-    assert_eq!(again["error"], "You just danced.", "{again}");
 }
 
 /// #4135: a `stand` step is a percent of the lamp's own stand, 1 to 100,

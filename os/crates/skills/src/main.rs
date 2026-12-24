@@ -1781,11 +1781,6 @@ fn serve(
             }
             // A read done waits only for its local day (#5288).
             engine.done(&skill);
-            if let Some(before) = runs.ran_before.remove(&skill)
-                && WaitingLine::taken_back(&skill)
-            {
-                engine.tool_not_run(&skill, before);
-            }
             runs.done(&skill, &engine, &mut out, &runner);
         }
         take_skips(
@@ -2092,8 +2087,8 @@ fn serve(
             &runner,
         );
         while let Ok(call) = asks.try_recv() {
-            // What was heard before the call, read first: `[again]` asks
-            // whether it asked for the call.
+            // What was heard before the call, read first: a search and a
+            // light show ask which turn asked for them.
             for subscriber in subscribers
                 .iter_mut()
                 .filter(|subscriber| subscriber.topic() == Speech::TOPICS[0])
@@ -2548,16 +2543,11 @@ impl RunSide {
             return refuse(pai_skills::gate::HELD);
         }
         // Past every refusal: an offered run told as let through and made as its trigger's
-        // (its waits count from here), a function's run marked as one (its `[again]` counts
-        // from here), any other as asked by voice.
+        // (its waits count from here), a function's run as it is, any other as asked by voice.
         if was_offered {
             publish_events(&mut run, out);
             engine.made(skill, now_us);
-        } else if by_function {
-            runs.ran_before
-                .insert(skill.to_owned(), engine.tool_ran_at(skill));
-            engine.tool_ran(skill, now_us);
-        } else {
+        } else if !by_function {
             engine.ran_now(skill, now_us);
         }
         // A person waits for what it finds, as at the voice's own call of its function
@@ -3052,8 +3042,6 @@ fn made_for(
         .find(|loaded| loaded.name == skill)
         .and_then(|loaded| loaded.tool.clone());
     match function {
-        // Not yet marked as the function's run: only once the run starts, past every refusal
-        // here (`tool_call` marks it so too; #8640: a dance refused is not "just danced").
         Some(function) => engine
             .tool_with_requested_audio(&function, args, now_us, false)
             .map(|run| (run, true)),
@@ -3343,10 +3331,6 @@ struct Runs {
     /// By skill, what its run under way tells once its body and light are
     /// made: with a say, once the voice began it.
     begun: HashMap<String, mpsc::Receiver<()>>,
-    /// By skill, when its function had last run before its run under way (`[again]`'s clock):
-    /// given back when that run ends with its line taken back, so a dance never made is not
-    /// "just danced" ([`WaitingLine`]).
-    ran_before: HashMap<String, Option<u64>>,
 }
 
 impl Runs {
@@ -4572,8 +4556,7 @@ fn tool_call(
         return refuse(pai_skills::CAMERA_NOT_ALLOWED);
     }
     // A run with no pose to hold, under way: refused before it is a run,
-    // so nothing moves, the line is not said again, and `[again]`'s while
-    // still runs from the run under way (#999: "again!" mid-dance).
+    // so nothing moves and the line is not said again.
     if let Some((skill, still)) = engine.refused_under_way(&name)
         && busy.contains(skill)
     {
@@ -4609,13 +4592,6 @@ fn tool_call(
     let spoken = context
         .as_ref()
         .is_some_and(|context| context.check().is_ok());
-    // When its tool last ran, as it was before this call: a call the
-    // named-ask gate refuses below is taken back (#8475).
-    let ran_before = engine
-        .skills()
-        .iter()
-        .find(|skill| skill.tool.as_deref() == Some(name.as_str()))
-        .map(|skill| (skill.name.clone(), engine.tool_ran_at(&skill.name)));
     let called_us = clock::now_us();
     let mut run = match engine.tool_with_requested_audio(
         &name,
@@ -4648,7 +4624,6 @@ fn tool_call(
         if !admission.commit() {
             return;
         }
-        engine.tool_ran(&run.skill, called_us);
         let offered = audio
             .lock()
             .unwrap()
@@ -4752,12 +4727,6 @@ fn tool_call(
             "pai-skills: {name} not run: the owner didn't name {}",
             run.skill
         );
-        // Never run, so never counted as run: an `[again]` skill's next
-        // named ask is not told its again line (the first builder's P3 on
-        // #8550).
-        if let Some((skill, before)) = ran_before.filter(|(skill, _)| *skill == run.skill) {
-            engine.tool_not_run(&skill, before);
-        }
         return refuse(why);
     }
     // The run started for the voice's named call (#8475): its task's
@@ -4789,9 +4758,6 @@ fn tool_call(
     if !admission.commit() {
         return;
     }
-    // Only now is it a run: refused above (the body down, no gaze, a task
-    // not handed over), its `[again]` while never began (#8640).
-    engine.tool_ran(&run.skill, called_us);
     if let Some((skill, looked)) = counted {
         runner.looks.borrow_mut().insert(skill, looked + 1);
     }
@@ -8729,13 +8695,6 @@ impl SayHandle {
         self.take_back(|| {});
     }
 
-    fn was_taken_back(&self) -> bool {
-        self.0
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .taken_back
-    }
-
     /// [`Self::take_back_unless_begun`], `first` called before the voice is told: whether it is
     /// taken back, now or before.
     fn take_back(&self, first: impl FnOnce()) -> bool {
@@ -8822,16 +8781,6 @@ impl WaitingLine {
                 line.asked.store(true, std::sync::atomic::Ordering::Release);
             })
         })
-    }
-
-    /// Whether the line of `skill`'s run was taken back, so nothing of that run was made.
-    fn taken_back(skill: &str) -> bool {
-        WAITING_LINES
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .as_ref()
-            .and_then(|lines| lines.get(skill))
-            .is_some_and(|line| line.ask.was_taken_back())
     }
 
     /// `skill`'s run is done: nothing of it waits.
@@ -15534,25 +15483,6 @@ mod tests {
         ]));
         assert_eq!(list.len(), 1, "left out of the list");
         assert!(list[0].takes[0].about.starts_with("How tall to stand"));
-    }
-
-    /// A function's run made for `skills/run` isn't marked as run until it starts: one refused
-    /// after it is made (the gate holds it, it needs its owner) is no run, so a dance refused is
-    /// not "just danced" (#8640). Asked again at once, it is made again, not told its `[again]`.
-    #[test]
-    fn a_functions_run_for_skills_run_is_marked_only_once_it_starts() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        let dance = pai_skills::load_with(&root.join("dance"), true).unwrap();
-        let mut engine = Engine::new(vec![dance]);
-        let (_, by_function) = made_for(&mut engine, "dance", &json!(null), 1_000).unwrap();
-        assert!(by_function);
-        assert_eq!(engine.tool_ran_at("dance"), None, "made, not run");
-        // Refused after it was made: asked again at once, it is made again.
-        let (_, again) = made_for(&mut engine, "dance", &json!(null), 2_000).unwrap();
-        assert!(again);
-        // Once it starts (`run_named` marks it past every refusal), `[again]` holds.
-        engine.tool_ran("dance", 2_000);
-        assert!(made_for(&mut engine, "dance", &json!(null), 3_000).is_err());
     }
 
     /// A run `skills/run` makes is refused what a function's call is

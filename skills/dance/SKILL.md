@@ -13,9 +13,8 @@ when you say jazz. Ask for a long one and it dances twice as long. A warm
 light comes with it and your own light comes back after.
 
 It never dances on its own, not even to music: it cannot yet tell music from
-talk. For 45 seconds after a dance began, it dances again only if what it
-heard asks for it ("again", "another", "one more", a dance word); a stray
-sound or a question it misheard does not start another. Asked while it
+talk. Whether you want another one is for its mind to tell from what you
+said, in any words and any language. Asked while it
 still dances, it says it is still dancing; if you talk over its line, it
 stops and listens instead of dancing.
 

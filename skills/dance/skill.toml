@@ -8,14 +8,11 @@ needs = ["voice", "body", "light"]
 kind = "core"
 version = "1.0.0"
 tool = "dance"
-# A call while the dance plays: nothing more moves, and the 45 s below
-# still run from the dance under way.
+# A call while the dance plays: nothing more moves.
 still = "I'm still dancing."
 
-# What it may read and use, and nothing more: what was heard, for
-# [again]; its line, the glow and the dance.
+# What it may use, and nothing more: its line, the glow and the dance.
 [permissions]
-topics = ["voice/heard"]
 speak = true
 light = true
 body = true
@@ -28,16 +25,6 @@ one_of = ["calm", "upbeat", "jazz"]
 [flag]
 name = "long"
 about = "True when they asked for a long dance."
-
-# Within 45 s of a dance (from when it began), the tool runs only if what
-# was heard since asks for it: a dance word, or again, another, one more,
-# each a whole word ("guidance" and "against" do not count). A noise heard
-# as "¿Qué?" made the model dance again 28 s after a dance on lamp-06c1
-# (#999); a real "again!" still dances.
-[again]
-within = "45s"
-if_heard = ["dance", "dances", "dancing", "danced", "again", "another", "one more"]
-told = "You just danced. Dance again only if they ask for it; otherwise answer what they said."
 
 # The model's line first: the note is what it is told to say.
 [[do]]
