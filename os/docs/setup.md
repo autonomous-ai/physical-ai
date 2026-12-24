@@ -897,7 +897,7 @@ setup the app changes them through root's keys helper,
 
 The speaker's volume is the softvol control "Speaker" on the HDMI card
 (`allwinnerhdmi`, `device_speaker` in `/etc/asound.conf`, -30 to 0 dB over
-0 to 100), the one `pai-actions` changes for "louder", "quieter" and the
+0 to 100), the one `pai-voice` changes for "louder", "quieter" and the
 app's slider. Read from the code on 6 Nov, before this switch:
 
 - Nothing in lampOS sets or stores it. alsa-lib makes the control at the

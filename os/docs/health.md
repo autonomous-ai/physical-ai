@@ -454,7 +454,7 @@ person knows it by, `--expect actions`, a stale time of two seconds:
       warn   computer           the processor is at 66 °C: the board slows itself down from 70
       quiet  camera             not heard from for 2 s
       ok     what it remembers
-      not running: volume and light commands
+      not running: light commands
 
     computer  hottest 66 °C  memory 44% used  disk 14% free  up 2 d 10 h
 
@@ -480,7 +480,7 @@ the load is left out; `--json` keeps both.
 (`show::known_as`): body is "arm and head", eyes "camera", ears "room
 microphone", name "hearing its name", controls "button and touch",
 expression "light and moods", air "air sensor", schedule "reminders",
-memory "what it remembers", actions "volume and light commands", policy
+memory "what it remembers", actions "light commands", policy
 "when to speak", board "computer", selftest "self-test", tasks "work for
 your computer", keeper "parts keeper". A part not in
 that list keeps its own name. `--json` keeps the programs' names.

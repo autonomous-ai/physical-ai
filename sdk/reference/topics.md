@@ -2489,7 +2489,7 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`selftest/speaker`](#topic-selftest-speaker) | `pai_msgs/SpeakerCheck` | latest | as it happens | none in 4 s | The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) |
 | [`selftest/speaker/request`](#topic-selftest-speaker-request) | `pai_msgs/SpeakerCheckRequest` | event | each good for 10 s | none in 4 s | pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) |
 | [`speaker/audio`](#topic-speaker-audio) | `pai_msgs/Audio` | event | at least every 100 ms | none in 4 s | A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. |
-| [`speaker/state`](#topic-speaker-state) | `pai_msgs/SpeakerState` | latest | at least every 1 s; each good for 3 s | 1.2 a second | The mixer's owning Actions process reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants n… |
+| [`speaker/state`](#topic-speaker-state) | `pai_msgs/SpeakerState` | latest | at least every 1 s; each good for 3 s | 1.2 a second | The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran… |
 | [`speaker/volume`](#topic-speaker-volume) | `pai_msgs/SpeakerVolume` | latest | as it happens | 1 in 4 s | The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. |
 | [`speaker1/play`](#topic-speaker1-play) | `pai_msgs/Audio` | event | at least every 100 ms | not seen on the lamp read | — |
 | [`voice/activity`](#topic-voice-activity) | `pai_msgs/PersonActivity` | latest | at least every 100 ms; each good for 300 ms | none in 4 s | Actual admitted human speech or pause, with session and turn |
@@ -2618,7 +2618,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SpeakerState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** 1.2 a second
 
-The mixer's owning Actions process reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants no output
+The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants no output
 
 Fields of `SpeakerState` (`crates/msgs/src/speaker_state.rs`):
 
@@ -2652,7 +2652,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SpeakerVolume` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. pai-actions, the control's only writer, says it at start and after each change it makes for the voice, the app or a paired computer; pai-control's `volume.changed` is made from it (control.md)
+The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. pai-voice, the control's only writer (volume.md), says it at start and after each change it makes for the voice, the app or a paired computer; pai-control's `volume.changed` is made from it (control.md)
 
 Fields of `SpeakerVolume` (`crates/msgs/src/speaker_state.rs`):
 
@@ -3903,7 +3903,7 @@ Example, as a lamp sent it (redacted):
 
 Actions session, persisted revision and up to eight source-owned light/volume ceilings
 
-- **Published by:** `pai-actions`, with `PAI_OUTPUT_CAPS=on`
+- **Published by:** `pai-voice` (its volume), with `PAI_OUTPUT_CAPS=on`
 - **Listened to by:** Voice's ring worker, with `PAI_OUTPUT_CAPS=on`
 
 Fields of `OutputCaps` (`crates/msgs/src/output_caps.rs`):

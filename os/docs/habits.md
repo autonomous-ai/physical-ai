@@ -31,7 +31,7 @@ never a list of habits read out. A routine that isn't wanted fades on its own.
 
 | Counts | Never counts |
 |---|---|
-| `pai-actions`' light (`light_on`, `light_off`, `light_colour` with its colour, `light_brighter`, `light_dimmer`, `light_warmer`, `light_cooler`) and volume (`volume_up`, `volume_down`, `volume_mute`, `volume_unmute`) | reminders and timers (they carry words: `set_timer`, `set_reminder` and the rest) |
+| `pai-actions`' light (`light_on`, `light_off`, `light_colour` with its colour, `light_brighter`, `light_dimmer`, `light_warmer`, `light_cooler`) and `pai-voice`'s volume (`volume_up`, `volume_down`, `volume_mute`, `volume_unmute`) | reminders and timers (they carry words: `set_timer`, `set_reminder` and the rest) |
 | a skill run by name (`run_skill`, no arguments or closed ones) | `remember` and anything `pai-memory` keeps |
 | the stand (`set_pose`: `normal`, `lower`, `sit`) | agent tasks (`tasks/run`), apps, and a body move (`nod`, a look) |
 

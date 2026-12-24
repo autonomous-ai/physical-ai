@@ -112,6 +112,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `eyes/who` | `pai-eyes` |
 | `memory/person` | `pai-memory` |
 | `voice/say` | `pai-voice` |
+| `volume/call` | – |
 
 ## Its code and tests
 
