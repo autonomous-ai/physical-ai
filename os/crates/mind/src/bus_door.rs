@@ -110,9 +110,8 @@ pub struct BusSenses {
     skills_mark: Arc<Mutex<SkillsMark>>,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
     verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
-    /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
-    /// step began.
-    steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
+    /// `thought/step`, read as a line is answered, and the newest step that saw something.
+    steps: Mutex<(Option<pai_bus::Subscriber>, Option<Saw>)>,
     /// The newest step the stream marked `withheld` (contract 0.124): when, and why.
     step_withheld: Mutex<Option<(u64, Withheld)>>,
     /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
@@ -212,129 +211,153 @@ fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>)
     }
 }
 
-/// `voice/line`, `hearing/line` and memory's forgets, read as a line is answered and by a thread of
-/// its own ([`keep_said`]), and the lamp's lines of the last [`crate::OWN_KEEPS`]: when each was
-/// told, its words, and whether it was cut.
+/// `world/happened`, from its one writer (`pai-world.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_happened(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::WorldHappened;
+    let (topic, kind) = (WorldHappened::TOPIC, WorldHappened::TYPE);
+    bus.subscribe_from(topic, "mind", kind, WorldHappened::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-world.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_happened(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::WorldHappened;
+    bus.subscribe_typed(WorldHappened::TOPIC, "mind", WorldHappened::TYPE)
+}
+
+/// What was said lately, by anyone, from the one list of what happened (`world/happened`, contract
+/// 0.145), and memory's forgets: read as a line is answered and by a thread of its own
+/// ([`keep_said`]). The list is only as long as a reader that starts again needs, and `pai-world`
+/// begins it anew when it starts again, so the lines taken from it are kept here.
 struct SaidLately {
-    lines: Option<pai_bus::Subscriber>,
-    /// Every line a person said, handed to the mind or not.
-    heard: Option<pai_bus::Subscriber>,
-    /// The newest [`crate::LINES_KEPT`] of those with words, and when each was told.
-    heard_kept: VecDeque<(u64, pai_msgs::HearingLine)>,
-    /// When each of the newest lines was first told, by its id, with words or without.
+    happened: Option<pai_bus::Subscriber>,
+    /// The number of the last entry taken.
+    taken: Option<u64>,
+    /// The lines said, the lamp's and everyone's, oldest first.
+    kept: VecDeque<Kept>,
+    /// When each of the newest lines was heard, by its id, with words or without, forgotten or not.
     heard_at: VecDeque<(String, u64)>,
+    /// When words the day's record may not have (contract 0.121) were last heard or said.
+    care_us: Option<u64>,
     /// Memory's forgets of one thing (contract 0.108): what it was isn't said, so all that was said
     /// before it is let go, as when everything is forgotten.
     forgets_one: Option<pai_bus::Subscriber>,
     forgets: Option<pai_bus::Subscriber>,
-    kept: VecDeque<Kept>,
     /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
 }
 
-/// A line of the lamp's, as `voice/line` told it.
+/// A `heard` or a `said` of the list, with words.
 struct Kept {
-    at_us: u64,
-    /// When the line it answers was heard, or `at_us`: the answer to "forget the party" is told
-    /// after the forget, and it may name the party.
+    /// When the line it answers was heard, or when it was told itself: the answer to "forget the
+    /// party" is told after the forget, and it may name the party.
     of_us: u64,
-    text: String,
-    cut: bool,
+    told: pai_msgs::Happened,
 }
 
 impl SaidLately {
-    /// Subscribed from the start: both are events, which keep no value to read later. With no
-    /// forgets to be had, no line is taken either: one that held what was forgotten would stay.
+    /// With no forgets to be had, no line is taken either: one that held what was forgotten would
+    /// stay.
     fn new(bus: &Bus) -> Self {
-        use pai_msgs::{HearingLine, SaidLine};
         let forgets = subscribe_forgets(bus).ok();
         let forgets_one = subscribe_forgets_one(bus).ok();
+        let both = forgets.as_ref().zip(forgets_one.as_ref());
         Self {
-            lines: forgets.as_ref().and_then(|_| {
-                bus.subscribe_typed(SaidLine::TOPIC, "mind", SaidLine::TYPE)
+            happened: both.and_then(|_| {
+                subscribe_happened(bus)
+                    .inspect_err(|error| {
+                        eprintln!("pai-mind: what was said is not known: {error}");
+                    })
                     .ok()
             }),
-            heard: forgets.as_ref().zip(forgets_one.as_ref()).and_then(|_| {
-                bus.subscribe_typed(HearingLine::TOPIC, "mind", HearingLine::TYPE)
-                    .ok()
-            }),
-            heard_kept: VecDeque::new(),
+            taken: None,
+            kept: VecDeque::new(),
             heard_at: VecDeque::new(),
+            care_us: None,
             forgets_one,
             forgets,
-            kept: VecDeque::new(),
             forgot_us: 0,
         }
     }
 
     /// Takes in what waits on the topics.
     fn read(&mut self) {
-        let Self {
-            lines,
-            heard,
-            heard_kept,
-            heard_at,
-            forgets_one,
-            forgets,
-            kept,
-            forgot_us,
-        } = self;
-        // The lines heard first, so an answer finds the one it is for.
-        if let Some(heard) = heard {
-            while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
-                if let Ok(line) = message.parse::<pai_msgs::HearingLine>()
-                    && line.check().is_ok()
-                {
-                    let at_us = message.header.at_us;
-                    if !heard_at.iter().any(|(id, _)| *id == line.line) {
-                        heard_at.push_back((line.line.clone(), at_us));
-                    }
-                    if line.words.is_some() {
-                        heard_kept.push_back((at_us, line));
-                    }
-                }
-            }
-        }
-        if let Some(lines) = lines {
-            while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
-                if let Ok(line) = message.parse::<pai_msgs::SaidLine>()
-                    && !line.text.trim().is_empty()
-                {
-                    let at_us = message.header.at_us;
-                    let answers = line.answers.as_ref();
-                    let of = answers.and_then(|id| heard_at.iter().find(|(line, _)| line == id));
-                    kept.push_back(Kept {
-                        at_us,
-                        of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
-                        text: line.text.trim().to_owned(),
-                        cut: line.cut,
-                    });
-                }
+        while let Some(happened) = &mut self.happened
+            && let Ok(Some(message)) = happened.recv(Duration::ZERO)
+        {
+            if let Ok(list) = message.parse::<pai_msgs::WorldHappened>()
+                && list.check().is_ok()
+            {
+                self.take(list);
             }
         }
         // Read after the lines, so a line is never kept past a forget that came after it.
-        if let Some(forgets) = forgets {
-            while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
-                *forgot_us = message.header.at_us.max(*forgot_us);
-            }
-        }
-        if let Some(forgets) = forgets_one {
-            while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
-                *forgot_us = message.header.at_us.max(*forgot_us);
+        for forgets in [&mut self.forgets, &mut self.forgets_one] {
+            if let Some(forgets) = forgets {
+                while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                    self.forgot_us = message.header.at_us.max(self.forgot_us);
+                }
             }
         }
         // Each time, as a line said before a forget may be read after it.
-        kept.retain(|line| line.of_us > *forgot_us);
-        heard_kept.retain(|(at_us, _)| *at_us > *forgot_us);
-        while heard_at.len() > crate::LINES_KEPT {
-            heard_at.pop_front();
+        let forgot_us = self.forgot_us;
+        self.kept.retain(|line| line.of_us > forgot_us);
+        self.care_us.take_if(|at_us| *at_us <= forgot_us);
+        while self.kept.len() > pai_msgs::WorldHappened::ENTRIES_MOST {
+            self.kept.pop_front();
         }
-        while heard_kept.len() > crate::LINES_KEPT {
-            heard_kept.pop_front();
+        while self.heard_at.len() > pai_msgs::WorldHappened::ENTRIES_MOST {
+            self.heard_at.pop_front();
         }
-        while kept.len() > crate::OWN_MOST {
-            kept.pop_front();
+    }
+
+    /// Takes what `list` has that was not taken before.
+    fn take(&mut self, list: pai_msgs::WorldHappened) {
+        // Its numbers only grow, but for a lamp that started again: then all of it is new.
+        self.taken.take_if(|taken| *taken > list.n);
+        for told in list.entries {
+            if self.taken.is_some_and(|taken| told.n <= taken) {
+                continue;
+            }
+            self.taken = Some(told.n);
+            if let Some(called) = told.judged {
+                if let Some(line) = told.r#ref.as_deref().and_then(|id| self.heard_mut(id)) {
+                    line.called = Some(called);
+                }
+                continue;
+            }
+            if let (Some(_), Some(line)) = (&told.heard, &told.r#ref) {
+                self.heard_at.push_back((line.clone(), told.at_us));
+            }
+            let care = told.heard.as_ref().is_some_and(|line| line.care)
+                || told.said.as_ref().is_some_and(|said| said.care);
+            if care {
+                self.care_us = Some(told.at_us);
+            }
+            let words = told.heard.as_ref().and_then(|line| line.words.as_ref());
+            let text = words.or(told.said.as_ref().map(|said| &said.text));
+            if text.is_none_or(|text| text.trim().is_empty()) {
+                continue;
+            }
+            let answers = told.said.as_ref().and_then(|said| said.answers.as_deref());
+            let of = answers.and_then(|id| self.heard_at.iter().find(|(line, _)| line == id));
+            let of_us = of.map_or(told.at_us, |(_, heard_us)| *heard_us);
+            self.kept.push_back(Kept { of_us, told });
         }
+    }
+
+    /// The line `line`, if it was heard with words.
+    fn heard(&self, line: &str) -> Option<&pai_msgs::Happened> {
+        let mut told = self.kept.iter().rev().map(|kept| &kept.told);
+        told.find(|told| told.heard.is_some() && told.r#ref.as_deref() == Some(line))
+    }
+
+    fn heard_mut(&mut self, line: &str) -> Option<&mut pai_msgs::HappenedLine> {
+        let mut told = self.kept.iter_mut().rev().map(|kept| &mut kept.told);
+        told.find(|told| told.heard.is_some() && told.r#ref.as_deref() == Some(line))?
+            .heard
+            .as_mut()
     }
 }
 
@@ -388,8 +411,8 @@ fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
 }
 
-/// The newest of the stream's steps that said what it is aware of.
-type Aware = pai_msgs::ThoughtStep;
+/// The newest of the stream's steps that said what it saw.
+type Saw = pai_msgs::ThoughtStep;
 
 /// Whether a step that began at `at_us` is still current at `now_us`, both on the mind's own
 /// clock ([`crate::clock`]): younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
@@ -416,7 +439,7 @@ fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(ThoughtStep::TOPIC, "mind", ThoughtStep::TYPE)
 }
 
-/// How long the stream's newest awareness stays current: steps come every 5 to 15 s while the
+/// How long what the stream last saw stays current: steps come every 5 to 15 s while the
 /// lamp is awake, and none while it sleeps, so an older one is no longer the moment.
 pub const AWARE_FRESH: Duration = Duration::from_secs(60);
 
@@ -728,46 +751,73 @@ impl Senses for BusSenses {
     }
 
     fn own_lines(&self) -> Vec<crate::Own> {
+        self.lately().0
+    }
+
+    fn lately(&self) -> (Vec<crate::Own>, Option<u64>) {
         let Ok(mut said) = self.said.lock() else {
-            return Vec::new();
+            return (Vec::new(), None);
         };
         said.read();
-        let kept = &mut said.kept;
         let now_us = crate::clock::now_us();
-        let keeps = crate::OWN_KEEPS.as_micros() as u64;
-        kept.retain(|line| now_us.saturating_sub(line.at_us) < keeps);
-        kept.iter()
-            .map(|line| crate::Own {
-                ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
-                theirs: false,
-                text: line.text.clone(),
-                cut: line.cut,
-            })
-            .collect()
+        let lines = said.kept.iter().map(|kept| {
+            let told = &kept.told;
+            let ago = Duration::from_micros(now_us.saturating_sub(told.at_us));
+            match (&told.heard, &told.said) {
+                (Some(line), _) => crate::Own {
+                    ago,
+                    theirs: true,
+                    text: line.words.as_deref().unwrap_or_default().trim().to_owned(),
+                    cut: false,
+                    line: told.r#ref.clone(),
+                    to_you: line.called.as_ref().map(|called| called.open),
+                },
+                (None, said) => crate::Own {
+                    ago,
+                    theirs: false,
+                    text: said.as_ref().map_or("", |said| said.text.trim()).to_owned(),
+                    cut: said.as_ref().is_some_and(|said| said.cut),
+                    line: None,
+                    to_you: None,
+                },
+            }
+        });
+        let mut lines: Vec<crate::Own> = lines.filter(|line| line.ago < crate::OWN_KEEPS).collect();
+        let own = lines.iter().filter(|line| !line.theirs).count();
+        let mut older = own.saturating_sub(crate::OWN_MOST);
+        lines.retain(|line| {
+            let goes = !line.theirs && older > 0;
+            older -= usize::from(goes);
+            !goes
+        });
+        (lines, said.taken)
     }
 
     fn heard_words(&self, line: &str) -> Option<String> {
-        self.heard_line(line).and_then(|heard| heard.words)
+        self.heard_line(line)?.heard?.words
     }
 
-    fn heard_line(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+    fn heard_line(&self, line: &str) -> Option<pai_msgs::Happened> {
         let mut said = self.said.lock().ok()?;
         said.read();
-        let mut heard = said.heard_kept.iter().rev();
-        heard
-            .find(|(_, heard)| heard.line == line)
-            .map(|(_, heard)| heard.clone())
+        said.heard(line).cloned()
     }
 
     fn forgot_us(&self) -> u64 {
         self.said.lock().map_or(0, |said| said.forgot_us)
     }
 
-    fn step_withheld(&self) -> Option<(u64, Withheld)> {
-        self.step_withheld.lock().ok().and_then(|marked| *marked)
+    fn withheld_lately(&self) -> Option<(u64, Withheld)> {
+        let care_us = self.said.lock().ok().and_then(|said| said.care_us);
+        let step = self.step_withheld.lock().ok().and_then(|marked| *marked);
+        care_us
+            .map(|at_us| (at_us, Withheld::Care))
+            .into_iter()
+            .chain(step)
+            .max_by_key(|(at_us, _)| *at_us)
     }
 
-    fn aware(&self) -> Option<String> {
+    fn saw(&self) -> Option<String> {
         let mut held = self.steps.lock().ok()?;
         let (subscriber, newest) = &mut *held;
         if let Some(subscriber) = subscriber {
@@ -777,13 +827,13 @@ impl Senses for BusSenses {
                 let Some(step) = step.filter(|step| step.check().is_ok()) else {
                     continue;
                 };
-                // Also a step with nothing to be aware of: the talk it asks comes after it.
+                // Also a step that saw nothing: the talk it asks comes after it.
                 if let Some(why) = step.withheld
                     && let Ok(mut marked) = self.step_withheld.lock()
                 {
                     *marked = Some((step.at_us, why));
                 }
-                if crate::awareness(&step, step.at_us).is_some() {
+                if crate::seeing(&step, step.at_us).is_some() {
                     *newest = Some(step);
                 }
             }
@@ -801,7 +851,7 @@ impl Senses for BusSenses {
         newest
             .as_ref()
             .filter(|step| step.at_us > forgot_us && fresh(step.at_us, now))
-            .and_then(|step| crate::awareness(step, now))
+            .and_then(|step| crate::seeing(step, now))
     }
 
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
@@ -951,6 +1001,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         said: decision.said,
         says: decision.says.clone(),
         quiet: decision.quiet.clone(),
+        happened_n: decision.happened_n,
     })
 }
 

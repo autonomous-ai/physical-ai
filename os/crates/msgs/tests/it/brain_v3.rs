@@ -887,9 +887,16 @@ fn a_mind_decision_names_acts_and_never_words() {
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
-    serde_json::from_value::<MindDecision>(json!({"id": "m", "cause": "repair",
+    let plain = serde_json::from_value::<MindDecision>(json!({"id": "m", "cause": "repair",
         "cause_id": "say-1", "said": false}))
     .unwrap();
+    assert_eq!(plain.happened_n, None);
+    // How far its maker had read `world/happened` (contract 0.146).
+    let read = MindDecision {
+        happened_n: Some(814),
+        ..plain
+    };
+    assert_eq!(serde_json::to_value(&read).unwrap()["happened_n"], 814);
     declared("mind/decision", MindDecision::declaration());
 }
 

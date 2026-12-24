@@ -3,8 +3,8 @@
 //! One handler, [`Mind::hear`], serves two doors: the voice's existing hand-over, a loopback
 //! chat-completions endpoint ([`http`], `docs/second-voice.md` "Local agent as the mind"), and the
 //! bus asks `mind/hear` and `mind/words` ([`bus_door`]). For each line it reads the kept
-//! `world/state`, asks `memory/recall`, reads what the stream is aware of (`thought/step`, the Dec 22
-//! build), calls the fast model ([`model`]), sends the answer out clause by clause and publishes
+//! `world/state` and what was said lately (`world/happened`), asks `memory/recall`, reads what the
+//! camera showed the stream (`thought/step`), calls the fast model ([`model`]), sends the answer out clause by clause and publishes
 //! `mind/decision`, which the stream reads back as a moment. A second call words what the acts came
 //! to, only when the first call's words didn't already say it ([`acts::said_already`]). Long work for the lamp's agent goes to `pai-tasks` ([`tasks`]):
 //! prepared on the model's call, started only on the same person's later yes (R12).
@@ -61,10 +61,10 @@ pub const MODEL_NAME: &str = "lamp-mind";
 pub const RECALL_WITHIN: Duration = Duration::from_millis(400);
 /// The most of the world view, in bytes of JSON, the model is told.
 pub const MOST_WORLD_BYTES: usize = 3_000;
-/// The stream's steps (`pai-thought`, the Dec 22 build): the newest one's awareness is what the
-/// talker knows of the moment beyond the world view.
+/// The stream's steps (`pai-thought`, the Dec 22 build): the talker reads of them what the camera
+/// showed, until it is given the picture itself (#12831).
 pub const THOUGHT_TOPIC: &str = pai_msgs::ThoughtStep::TOPIC;
-/// The most of the stream's awareness, in characters, the model is told.
+/// The most of what it saw, in characters, the model is told.
 pub const MOST_AWARE_CHARS: usize = 650;
 
 /// A line as the handler takes it, from either door: from `mind/hear`'s ask
@@ -212,6 +212,9 @@ pub struct Decision {
     /// Why it said nothing: one of [`quiet`]'s codes, never with `said` (the contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
+    /// The number of the last entry of `world/happened` it was told (contract 0.146).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub happened_n: Option<u64>,
 }
 
 /// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
@@ -252,11 +255,15 @@ pub mod quiet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Own {
     pub ago: Duration,
-    /// The person's, said to the lamp; else the lamp's own.
+    /// Someone's in the room; else the lamp's own.
     pub theirs: bool,
     pub text: String,
     /// Cut short: `text` is what was written, not all of what was said.
     pub cut: bool,
+    /// Which line, for one of theirs.
+    pub line: Option<String>,
+    /// Whether one of theirs was said to the lamp: absent while nobody has said.
+    pub to_you: Option<bool>,
 }
 
 /// How long the lamp's own lines are told to the talker, how many, and how many characters of
@@ -275,15 +282,15 @@ pub fn ago(since: Duration) -> String {
     }
 }
 
-/// The feeling the lamp holds, and since when, as the talker is told it. The stream isn't: told its
-/// own word it names it again, and a small sadness no longer ends (contract 0.116).
-pub fn feeling(felt: &pai_msgs::StepFelt, now_us: u64) -> String {
-    let name = pai_msgs::FeltKind::NAMED
-        .iter()
-        .find(|(kind, _)| *kind == felt.kind)
-        .map_or("something", |(_, name)| name);
-    let since = ago(Duration::from_micros(now_us.saturating_sub(felt.since_us)));
-    format!("You feel {name}, since {since}.")
+/// The feeling the lamp holds, by the world view (`self.mood.felt`), as the talker is told it. The
+/// stream isn't: told its own word it names it again, and a small sadness no longer ends (contract
+/// 0.116).
+pub fn feeling(world: &Value) -> Option<String> {
+    let felt: pai_msgs::FeltKind =
+        serde_json::from_value(world["self"]["mood"]["felt"].clone()).ok()?;
+    let mut named = pai_msgs::FeltKind::NAMED.iter();
+    let (_, name) = named.find(|(kind, _)| *kind == felt)?;
+    Some(format!("You feel {name}."))
 }
 
 /// The light that shows at rest, in `world/state`'s words for it (`self.light`). None when it
@@ -328,7 +335,7 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
     format!("Your light now: {shows}, {whose}, {since}.")
 }
 
-/// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
+/// What was last said here, the lamp's lines and everyone's, each with how long ago, so
 /// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
 /// and from what it was answered. Nothing when nothing was said.
 pub fn own_lines_note(lines: &[Own]) -> String {
@@ -341,7 +348,11 @@ pub fn own_lines_note(lines: &[Own]) -> String {
         let words: String = line.text.chars().take(OWN_CHARS).collect();
         text.push_str(&format!(
             "\n- {ago}, {}: \"{}\"{}",
-            if line.theirs { "they said" } else { "you said" },
+            match (line.theirs, line.to_you) {
+                (false, _) => "you said",
+                (true, Some(false)) => "they said, not to you",
+                (true, _) => "they said",
+            },
             words.replace('"', "'").replace(['\n', '\r'], " "),
             if line.cut { " (cut short)" } else { "" }
         ));
@@ -390,24 +401,29 @@ pub trait Senses: Send + Sync + 'static {
     fn time(&self) -> Option<String> {
         None
     }
-    /// What the stream is aware of now: the newest `thought/step`'s awareness answer, while that
-    /// step is current. None by default, before the stream has stepped, or where it can't be read.
-    fn aware(&self) -> Option<String> {
+    /// What the stream last saw, by the newest `thought/step` that saw something, while that step is
+    /// current ([`seeing`]). None by default, before the stream has stepped, or where it can't be read.
+    fn saw(&self) -> Option<String> {
         None
     }
-    /// The lines the lamp itself said lately (`voice/line`), oldest first ([`Own`]): none by
-    /// default, or where they can't be read.
+    /// What was said lately, by the lamp and by everyone in the room (`world/happened`), oldest first
+    /// ([`Own`]): none by default, or where it can't be read.
     fn own_lines(&self) -> Vec<Own> {
         Vec::new()
     }
-    /// The words of the line `line`, one the mind was handed or not (`hearing/line`): none by
+    /// [`Senses::own_lines`], and the number of the last entry of `world/happened` they were read up
+    /// to: none by default, or before there is one.
+    fn lately(&self) -> (Vec<Own>, Option<u64>) {
+        (self.own_lines(), None)
+    }
+    /// The words of the line `line`, one the mind was handed or not (`world/happened`): none by
     /// default, or for one with no words, too old, or forgotten.
     fn heard_words(&self, _line: &str) -> Option<String> {
         None
     }
-    /// The line `line` as it was heard, words and all (`hearing/line`), handed to the mind or not:
+    /// The line `line` as it was heard, words and all (`world/happened`), handed to the mind or not:
     /// none by default, or for one with no words, too old, or forgotten.
-    fn heard_line(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
+    fn heard_line(&self, _line: &str) -> Option<pai_msgs::Happened> {
         None
     }
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
@@ -416,9 +432,9 @@ pub trait Senses: Send + Sync + 'static {
     fn forgot_us(&self) -> u64 {
         0
     }
-    /// The newest step, of those read by [`Senses::aware`], that was told of words the record may not
-    /// have (`thought/step`'s `withheld`): when it began, and why.
-    fn step_withheld(&self) -> Option<(u64, Withheld)> {
+    /// When words the record may not have were last heard or said (`world/happened`'s `care`), or told
+    /// to a step of those read by [`Senses::saw`] (`thought/step`'s `withheld`), and why.
+    fn withheld_lately(&self) -> Option<(u64, Withheld)> {
         None
     }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
@@ -727,45 +743,23 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
 /// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
 pub const SEES_NOTHING: &str = "What you see now: nothing clearly yet.";
 
-/// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
-/// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
-/// answered "Let me look", and nothing came: the main test lamp, 23 Dec). First the feeling it
-/// named: what the lamp says, and how it moves saying it, starts from how it feels.
-/// Each part with how long before `now_us` it was so, never "now": a picture 40 s old was told as
-/// what it sees now (seam 4, 24 Dec).
-pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
-    let since = |at_us: u64| ago(Duration::from_micros(now_us.saturating_sub(at_us)));
-    let aware = step.answers.awareness.trim();
+/// What `step` saw, if anything: the camera's pictures go to the stream alone, so its words for them
+/// are the talker's eyes ("what's on my desk?" was answered "Let me look", and nothing came: the main
+/// test lamp, 23 Dec). With how long before `now_us` it was so, never "now": a picture 40 s old was
+/// told as what it sees now (seam 4, 24 Dec).
+pub fn seeing(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
     let seeing = step.answers.seeing.trim();
     // Shown no picture, a step's own `seeing` is from none: what the last picture showed is told,
     // by when that one was taken.
-    let saw = match (step.seen_at_us, &step.last_saw) {
-        (Some(at_us), _) if !seeing.is_empty() => Some((at_us, seeing)),
-        (None, Some(saw)) => Some((saw.at_us, saw.what.trim())),
-        _ => None,
+    let (at_us, saw) = match (step.seen_at_us, &step.last_saw) {
+        (Some(at_us), _) if !seeing.is_empty() => (at_us, seeing),
+        (None, Some(saw)) => (saw.at_us, saw.what.trim()),
+        _ => return None,
     };
-    let sees = saw.map_or(SEES_NOTHING.to_owned(), |(at_us, saw)| {
-        format!(
-            "What you saw {}, and all you saw (the rest you haven't seen yet): {saw}",
-            since(at_us)
-        )
-    });
-    let mood = step
-        .answers
-        .mood
-        .trim_matches(|c: char| !c.is_alphanumeric());
-    let feels = match &step.felt {
-        Some(felt) => Some(feeling(felt, now_us)),
-        None => (!mood.is_empty()).then(|| format!("You feel {}.", mood.to_lowercase())),
-    };
-    let parts: Vec<String> = feels
-        .into_iter()
-        .chain((!aware.is_empty()).then(|| format!("{}: {aware}", since(step.at_us))))
-        .chain([sees])
-        .collect();
-    // A feeling alone is no awareness: the newest step that had some stays.
-    let some = !aware.is_empty() || saw.is_some();
-    some.then(|| parts.join("\n"))
+    let since = ago(Duration::from_micros(now_us.saturating_sub(at_us)));
+    Some(format!(
+        "What you saw {since}, and all you saw (the rest you haven't seen yet): {saw}"
+    ))
 }
 
 /// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
@@ -790,19 +784,21 @@ an older memory called them. Someone who gives another name is a guest:",
     text
 }
 
-/// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
-/// the lamp's own stream of thought holds it, so the talker answers from what the lamp has noticed.
-pub fn aware_note(aware: &str) -> String {
-    let mut text = String::from(
-        "\n\nWhat you are aware of, from your own stream of thought (yours, not the person's):\n",
-    );
-    let aware = aware.trim();
-    match aware.char_indices().nth(MOST_AWARE_CHARS) {
+/// How the lamp feels, by the world view, and what it saw ([`seeing`]), cut to [`MOST_AWARE_CHARS`]:
+/// what it says, and how it moves saying it, starts from them.
+pub fn yourself_note(world: Option<&Value>, saw: &str) -> String {
+    let mut text = String::from("\n\nYou yourself:\n");
+    if let Some(feels) = world.and_then(feeling) {
+        text.push_str(&feels);
+        text.push('\n');
+    }
+    let saw = saw.trim();
+    match saw.char_indices().nth(MOST_AWARE_CHARS) {
         Some((end, _)) => {
-            text.push_str(&aware[..end]);
+            text.push_str(&saw[..end]);
             text.push_str(" (cut)");
         }
-        None => text.push_str(aware),
+        None => text.push_str(saw),
     }
     text
 }
@@ -936,8 +932,8 @@ impl Mind {
         let ours = self.withheld_us.lock().ok().and_then(|told| *told);
         ours.filter(|(at_us, _)| *at_us > self.senses.forgot_us())
             .into_iter()
-            // What the stream has in mind, and the talks it asks, may say them too.
-            .chain(self.senses.step_withheld())
+            // A line nobody handed the mind, the stream's step, and the talks it asks may say them.
+            .chain(self.senses.withheld_lately())
             .max_by_key(|(at_us, _)| *at_us)
     }
 
@@ -1054,6 +1050,7 @@ impl Mind {
             first: None,
             rounds: Vec::new(),
             reads: None,
+            happened_n: None,
             started: asked,
             fresh: None,
             read_back: false,
@@ -1179,6 +1176,7 @@ impl Mind {
             said: answer.said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
+            happened_n: answer.happened_n,
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Said once its first words went: again, whole, only if it acted after them.
@@ -1209,18 +1207,19 @@ impl Mind {
         let mut answering = line.also();
         answering.push(line.line.clone());
         let words = line.all_words();
-        let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
+        let (world, time, recalled, offered, saw, own, learned) = tokio::join!(
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &words)),
             timed(async { tokio::join!(self.settings(), self.skills(), self.apps_running()) }),
-            timed(self.aware()),
+            timed(self.saw()),
             timed(self.last_lines(&answering)),
             self.learned()
         );
-        answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1, own.1]);
-        let (world, time, recalled, offered, aware) =
-            (world.0, time.0, recalled.0, offered.0, aware.0);
+        answer.reads = Some([world.1, time.1, recalled.1, offered.1, saw.1, own.1]);
+        let (world, time, recalled, offered, saw) = (world.0, time.0, recalled.0, offered.0, saw.0);
+        let (own, happened_n) = own.0;
+        answer.happened_n = happened_n;
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running) = offered;
         let settings = rules::settings(&offered);
@@ -1233,8 +1232,9 @@ impl Mind {
         self.told_from(&mut answer.telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
-        system.push_str(&own_lines_note(&own.0));
-        system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
+        system.push_str(&own_lines_note(&own));
+        let saw = saw.as_deref().unwrap_or(SEES_NOTHING);
+        system.push_str(&yourself_note(world.as_ref(), saw));
         system.push_str(&earlier_note(line, clock::now_us()));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
@@ -1359,7 +1359,8 @@ impl Mind {
         answer: &mut Answer,
     ) -> &'static str {
         // The last lines first: they let go of an answer from before a forget.
-        let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
+        let (world, (own, happened_n)) = tokio::join!(self.world(), self.last_lines(&[]));
+        answer.happened_n = happened_n;
         let Some(asked) = self.held.for_no_words(cut) else {
             return quiet::NO_WORDS;
         };
@@ -1570,6 +1571,7 @@ impl Mind {
                 said: true,
                 says: Vec::new(),
                 quiet: None,
+                happened_n: answer.happened_n,
             });
         }
         if answer.first.is_none() && visible {
@@ -2104,12 +2106,13 @@ impl Mind {
         handed.or_else(|| self.senses.heard_words(line))
     }
 
-    /// The lamp's own last lines and the ones said to it, oldest first, but for `now`: the
-    /// lines being answered, which the model is given by themselves.
-    async fn last_lines(&self, now: &[String]) -> Vec<Own> {
+    /// What was said lately, by the lamp and by everyone, oldest first, but for `now`: the lines
+    /// being answered, which the model is given by themselves. And the number of the last entry of
+    /// `world/happened` it was read up to.
+    async fn last_lines(&self, now: &[String]) -> (Vec<Own>, Option<u64>) {
         let senses = self.senses.clone();
-        let (mut said, forgot_us) =
-            tokio::task::spawn_blocking(move || (senses.own_lines(), senses.forgot_us()))
+        let ((mut said, happened_n), forgot_us) =
+            tokio::task::spawn_blocking(move || (senses.lately(), senses.forgot_us()))
                 .await
                 .unwrap_or_default();
         let now_us = clock::now_us();
@@ -2120,22 +2123,31 @@ impl Mind {
         self.held.forget(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|(_, _, at_us)| *at_us > forgot_us);
-            said.extend(
-                lines
-                    .iter()
-                    .filter(|(id, words, _)| !now.contains(id) && !words.trim().is_empty())
-                    .map(|(_, words, at_us)| Own {
-                        ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+            for (id, words, at_us) in lines
+                .iter()
+                .filter(|(_, words, _)| !words.trim().is_empty())
+            {
+                // Handed to the mind, it was said to the lamp. In the list already, but for one
+                // `pai-world` has not told yet.
+                let ago = Duration::from_micros(now_us.saturating_sub(*at_us));
+                if let Some(told) = said.iter_mut().find(|one| one.line.as_ref() == Some(id)) {
+                    told.to_you = Some(true);
+                } else if ago < OWN_KEEPS {
+                    said.push(Own {
+                        ago,
                         theirs: true,
                         text: words.trim().to_owned(),
                         cut: false,
-                    })
-                    .filter(|line| line.ago < OWN_KEEPS),
-            );
+                        line: Some(id.clone()),
+                        to_you: Some(true),
+                    });
+                }
+            }
         }
+        said.retain(|line| line.line.as_ref().is_none_or(|id| !now.contains(id)));
         self.held.forget_asked(forgot_us);
         said.sort_by_key(|line| std::cmp::Reverse(line.ago));
-        said
+        (said, happened_n)
     }
 
     /// The answer the lamp is still saying, as a last line after [`own_lines_note`]'s: the lamp's
@@ -2169,9 +2181,9 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    async fn aware(&self) -> Option<String> {
+    async fn saw(&self) -> Option<String> {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.aware())
+        tokio::task::spawn_blocking(move || senses.saw())
             .await
             .ok()
             .flatten()
@@ -2235,6 +2247,8 @@ struct Answer {
     rounds: Vec<Round>,
     /// How long each read before the first ask of the model took, as [`READS`] names them.
     reads: Option<[std::time::Duration; READS.len()]>,
+    /// [`Decision::happened_n`].
+    happened_n: Option<u64>,
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,

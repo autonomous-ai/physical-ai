@@ -1,14 +1,15 @@
 //! A line only the stream could tell was said to the lamp ("for me", `call/verdict`'s `for_me`),
 //! answered by the talker (the PM on #12831, 24 Dec, c8030202562). Its yes comes seconds after its
 //! words, when the voice has let its turn go, so nobody hands it over: the mind starts on the settled
-//! verdict itself, with the words it kept from `hearing/line`. The answer is the one every line gets,
+//! verdict itself, with the words it read from the list of what happened
+//! (`world/happened`). The answer is the one every line gets,
 //! with every act a person may ask for. Only its way out differs: there is no turn to say it in, so
 //! it goes by `voice/say`, a part at a time.
 
 use crate::clauses::Clauses;
 use crate::moment::{LineEnd, WHOLE_WITHIN};
 use crate::{BEGINS_WITHIN, Heard, Line, Mind, SPOKEN_CHARS, clock, new_id};
-use pai_msgs::{CallKind, CallVerdict, Called, CalledWhy, EarlierLine, HearingLine, Went};
+use pai_msgs::{CallKind, CallVerdict, Called, CalledWhy, EarlierLine, Happened, Went};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -33,14 +34,15 @@ pub fn ours(verdict: &CallVerdict) -> Option<&str> {
 }
 
 /// A heard line as `mind/hear` would have handed it over; none for one with no words.
-pub fn line_of(heard: HearingLine) -> Option<Line> {
+pub fn line_of(told: Happened) -> Option<Line> {
+    let heard = told.heard?;
     let words = heard.words.filter(|words| !words.trim().is_empty())?;
     Some(Line {
-        line: heard.line,
+        line: told.r#ref?,
         words,
         why: Some(CalledWhy::ForMe),
         who: heard.who,
-        start_us: heard.start_us,
+        start_us: told.since_us,
         cut: None,
         earlier: Vec::new(),
         care: heard.care,

@@ -451,6 +451,7 @@ impl Mind {
             .map(|impulse| impulse.id.clone())
             .or_else(|| asked.impulses.first().cloned())
             .unwrap_or_else(|| id.clone());
+        let happened_n = std::sync::OnceLock::new();
         let decide = |said: bool, quiet: Option<&str>| Decision {
             id: id.clone(),
             cause: "moment".to_owned(),
@@ -460,6 +461,7 @@ impl Mind {
             said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
+            happened_n: happened_n.get().copied().flatten(),
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -501,7 +503,7 @@ impl Mind {
                 .await;
         }
         let words = recall_words(&taken);
-        let (world, time, own, briefed, recalled, learned) = tokio::join!(
+        let (world, time, (own, n), briefed, recalled, learned) = tokio::join!(
             self.world(),
             self.time(),
             self.last_lines(&[]),
@@ -509,6 +511,7 @@ impl Mind {
             self.recall(&id, &words),
             self.learned()
         );
+        let _ = happened_n.set(n);
         let cause = json!({"cause": "moment", "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, false);
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
@@ -562,6 +565,7 @@ impl Mind {
             None => ("moment", talk.id.clone()),
         };
         let offered = std::sync::OnceLock::new();
+        let happened_n = std::sync::OnceLock::new();
         let decide = |said: bool, quiet: Option<&str>| Decision {
             id: id.clone(),
             cause: cause.to_owned(),
@@ -571,6 +575,7 @@ impl Mind {
             said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
+            happened_n: happened_n.get().copied().flatten(),
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -611,11 +616,11 @@ impl Mind {
             .iter()
             .map(|answers| answers.line.clone())
             .collect();
-        let (world, time, own, aware, recalled, learned, offer) = tokio::join!(
+        let (world, time, (own, n), saw, recalled, learned, offer) = tokio::join!(
             self.world(),
             self.time(),
             self.last_lines(&answering),
-            self.aware(),
+            self.saw(),
             self.recall(&id, &talk.what),
             self.learned(),
             self.offer_of(
@@ -625,6 +630,7 @@ impl Mind {
                 by.checked_sub(TO_WORD_IT)
             )
         );
+        let _ = happened_n.set(n);
         let offer = match offer {
             None => None,
             Some((act, prepared)) => {
@@ -645,8 +651,11 @@ impl Mind {
         system.push_str(&crate::own_lines_note(&own));
         let saying = self.saying_note(&own);
         system.push_str(&saying);
-        if let Some(aware) = aware {
-            system.push_str(&crate::aware_note(&aware));
+        if saw.is_some() || world.as_ref().and_then(crate::feeling).is_some() {
+            system.push_str(&crate::yourself_note(
+                world.as_ref(),
+                saw.as_deref().unwrap_or_default(),
+            ));
         }
         let wording = Wording {
             id: &id,

@@ -1368,6 +1368,10 @@ pub struct MindDecision {
     /// Why it stayed quiet, as a short code: never with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
+    /// The number (`n`) of the last entry of `world/happened` it was told (contract 0.146): what
+    /// came later it did not know. Absent when it was told of none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub happened_n: Option<u64>,
 }
 
 impl MindDecision {

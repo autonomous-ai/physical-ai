@@ -241,6 +241,8 @@ mod tests {
             theirs: false,
             text: "I'm here.".to_owned(),
             cut: false,
+            line: None,
+            to_you: None,
         };
         assert_eq!(
             carried_to(at, &[line(9)], at + 11 * minute),
