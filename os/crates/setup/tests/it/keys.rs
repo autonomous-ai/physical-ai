@@ -1027,6 +1027,28 @@ fn the_minds_unit_loads_every_model_services_files() {
     assert_eq!(unit.matches(keys::FOLDER).count(), files.len());
 }
 
+/// A mind that ran as root left the folders it listened in as root's, and only
+/// their owner may bind them until a reboot clears `/run`: the unit gives each
+/// of its private services' folders to `pai` before the program starts.
+#[test]
+fn the_minds_unit_takes_over_every_folder_a_root_mind_left() {
+    let unit = include_str!("../../../../deploy/product/pai-mind.service");
+    let names: Vec<&str> = [
+        "mind/hear",
+        pai_msgs::MindWordsRequest::SERVICE,
+        pai_msgs::MindMomentRequest::SERVICE,
+    ]
+    .iter()
+    .map(|service| service.strip_prefix("mind/").unwrap())
+    .collect();
+    let step = unit
+        .lines()
+        .find(|line| line.starts_with("ExecStartPre=-+/bin/sh -c "))
+        .expect("the takeover step");
+    assert!(step.contains(&format!("; for s in {}; do ", names.join(" "))));
+    assert!(step.contains("/bin/chown -h pai:pai . ./subs"));
+}
+
 /// #8362 step 1b: a person's own model at an OpenAI-compatible endpoint (Grok
 /// and the like), on the same `keys.*` path. `offers` names it with
 /// `base_url: true` and `fields: ["model"]` (#8367's shape); its key, endpoint and model are kept as three private

@@ -238,6 +238,10 @@ dạng credential của unit (`LoadCredential=`, bản sao của systemd mà ch�
 khởi động): `--second-config` chỉ bản sao của tệp cài đặt và `--key-file` bản sao của khóa, thay cho tệp
 mà cài đặt ghi. Khóa mô hình riêng của người dùng cũng đến như vậy, mỗi tệp một credential, để trống khi
 người đó chưa đặt. Mọi chương trình kiểm tra nó là ai đều ghi `pai-mind.service` với user `pai`.
+Trên đèn mà bộ óc đã chạy với root từ lần khởi động gần nhất, unit trao trước các thư mục của `mind/hear`,
+`mind/words` và `mind/moment` cho `pai`, vì chỉ chủ của chúng mới được nghe ở đó. Chiều ngược lại không có
+bước này: đèn quay về bản dựng có bộ óc chạy với root sẽ không trả lời câu nào cho đến khi khởi động lại.
+Không bản phát hành nào có bộ óc chạy với root; chỉ đèn thử của nhóm mới có thể gặp.
 `pai-sim run DIR --brain` khởi động nó
 trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 

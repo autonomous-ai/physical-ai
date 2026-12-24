@@ -288,7 +288,11 @@ its key in `/etc/pai/voice` (root's alone) reach it as the unit's credentials (`
 systemd's copies that only its user reads, made as it starts): `--second-config` names the copy of the
 settings and `--key-file` the copy of the key, in place of the file the settings name. The person's
 own model keys come the same way, one credential for each file, with a blank one where the person set
-none. Every program that checks who it is names `pai-mind.service` as `pai`. `pai-sim run DIR --brain`
+none. Every program that checks who it is names `pai-mind.service` as `pai`.
+On a lamp whose mind ran as root since its last reboot, the unit first gives the folders of `mind/hear`,
+`mind/words` and `mind/moment` to `pai`, as only their owner may listen there. The other way has no such
+step: a lamp put back to a build whose mind runs as root answers no line until it is rebooted. No released
+build has a root mind; only the team's test lamps can meet this. `pai-sim run DIR --brain`
 starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 
 ## Not yet

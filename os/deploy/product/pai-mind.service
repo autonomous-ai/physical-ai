@@ -51,6 +51,11 @@ LoadCredential=deepseek.url:/etc/pai/voice/own/deepseek.url
 Slice=pai-parts.slice
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
+# Only the owner of a private service's listening folder, request/subs, may bind it (docs/bus.md), and /run is kept
+# until a reboot: the mind that ran as root left its three as root's, and this one would be refused at every start.
+# So, as root and before the program, each is given to pai as pai-search.service gives its own: gone into first, its
+# real path checked, -h following no link. One not there is left for pai-mind to make.
+ExecStartPre=-+/bin/sh -c 'b=$$(/usr/bin/realpath -e /run/pai-bus) || exit 0; for s in hear words moment; do cd -P "$$b/mind/$$s/request" 2>/dev/null || continue; test "$$(/bin/pwd -P)" = "$$b/mind/$$s/request" || continue; /bin/chown -h pai:pai . ./subs; done'
 # No --login-callers: on the lamp nobody uses the chat door. The voice uses mind/hear, and pai can't see
 # which process holds root's socket, so the door refuses every caller there.
 ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key --own-keys %d
