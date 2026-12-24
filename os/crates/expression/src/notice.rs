@@ -37,14 +37,16 @@
 //! gate holds the lamp's own light, or show late what it couldn't show then.
 //!
 //! Like the glow it is a pure function of the clock and its inputs, stepped
-//! in the planner's tick, and asks on `light/request` at [`Priority::Idle`]
-//! under its own source, so a turn, a skill or a person's light wins over
-//! it, and the glow's renewals neither cut it nor are cut by it.
-use pai_msgs::{Claim, Faces, Light, LightRequest, Priority, WorldHappened, WorldView};
+//! in the planner's tick, and asks on `act/request`, for a cause of its own:
+//! `pai-act` gives it to the ring at `idle` under a name of its own, so a turn, a
+//! skill or a person's light wins over it, and the glow's renewals neither cut
+//! it nor are cut by it.
+use crate::glow;
+use pai_msgs::{ActRequest, Faces, Light, WorldHappened, WorldView};
 
-/// The asker's name in its claim: its own, not the glow's, as the ring keeps
-/// one request per asker (`light/src/requests.rs`).
-pub const SOURCE: &str = "expression-notice";
+/// What it is asked for: its own cause, not the glow's, as the ring keeps one
+/// request per asker (`light/src/requests.rs`).
+pub const CAUSE: &str = "notice";
 /// An arrival's lift holds this long, then the person's light comes back.
 pub const ARRIVAL_US: u64 = 1_500_000;
 /// A look's lift holds this long.
@@ -99,35 +101,12 @@ fn last_judged(happened: &WorldHappened) -> Option<bool> {
     })
 }
 
-/// A lift's own id, so the ring tells its one `robot/outcome` (`who: light`,
-/// `did` with how long it took, contract 0.23 and 0.28): the measure of the
-/// first second, on a lamp and on the virtual lamp alike. Unique across
-/// restarts: the boot's clock id, then the monotonic time it was asked at.
-fn ask_id(clock_id: &str, now_us: u64) -> String {
-    let boot: String = clock_id
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .take(8)
-        .collect();
-    format!("notice-{boot}-{now_us}")
-}
-
-/// The ask for `light`, for `lasts_us` from now, under an id of its own.
-fn lift(light: Light, clock_id: &str, now_us: u64, lasts_us: u64) -> LightRequest {
-    LightRequest {
-        claim: Claim {
-            source: SOURCE.to_owned(),
-            priority: Priority::Idle,
-            clock_id: clock_id.to_owned(),
-            until_us: now_us + lasts_us,
-        },
-        light,
-        pattern: None,
-        fade_ms: None,
-        pixels: None,
-        id: Some(ask_id(clock_id, now_us)),
-        cause: None,
-    }
+/// The ask for `light`, for `lasts_us` from now. It has an id, so the ring tells its one
+/// `robot/outcome` (`who: light`, `did` with how long it took, contract 0.23 and 0.28): the
+/// measure of the first second, on a lamp and on the virtual lamp alike.
+fn lift(light: &Light, clock_id: &str, now_us: u64, lasts_us: u64) -> ActRequest {
+    let id = glow::ask_id(CAUSE, clock_id, now_us);
+    glow::ask(id, CAUSE, now_us, light, None, None, lasts_us)
 }
 
 /// The light the ring rests in while nobody has set one: on, warm, at its
@@ -179,7 +158,7 @@ pub enum Why {
 struct Hearing {
     line: String,
     /// What the ring was first asked, its id kept by each renewal. None: there was nothing to lift.
-    ask: Option<LightRequest>,
+    ask: Option<ActRequest>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -211,7 +190,7 @@ impl Notice {
         line: Option<&str>,
         may: bool,
         person: Option<&Light>,
-    ) -> Option<LightRequest> {
+    ) -> Option<ActRequest> {
         let Some(line) = line.filter(|_| may) else {
             self.hearing = None;
             return None;
@@ -224,7 +203,7 @@ impl Notice {
             let light = over.and_then(lifted);
             self.hearing = Some(Hearing {
                 line: line.to_owned(),
-                ask: light.map(|light| lift(light, clock_id, now_us, LOOK_US)),
+                ask: light.map(|light| lift(&light, clock_id, now_us, LOOK_US)),
             });
             // It takes the place of any other lift, and is this stay's answer to a look.
             self.lit_until = None;
@@ -232,10 +211,11 @@ impl Notice {
             return self.hearing.as_ref()?.ask.clone();
         }
         let ask = self.hearing.as_mut()?.ask.as_mut()?;
-        if now_us + LOOK_US / 2 < ask.claim.until_us {
+        if now_us < ask.at_us + LOOK_US / 2 {
             return None;
         }
-        ask.claim.until_us = now_us + LOOK_US;
+        // Asked anew, or `pai-act` would pass it over after a stop said meanwhile.
+        ask.at_us = now_us;
         Some(ask.clone())
     }
 
@@ -256,7 +236,7 @@ impl Notice {
         confident: f32,
         may: bool,
         person: Option<&Light>,
-    ) -> Option<(Why, LightRequest)> {
+    ) -> Option<(Why, ActRequest)> {
         let arrived = someone == Some(true) && self.someone == Some(false);
         self.someone = someone;
         if someone == Some(false) {
@@ -327,7 +307,7 @@ impl Notice {
         let first = at_first();
         let light = lifted(person.unwrap_or(&first))?;
         self.lit_until = Some(now_us + lasts);
-        Some((why, lift(light, clock_id, now_us, lasts)))
+        Some((why, lift(&light, clock_id, now_us, lasts)))
     }
 }
 
@@ -368,7 +348,7 @@ mod tests {
         faces: &Faces,
         may: bool,
         person: &Light,
-    ) -> Vec<(u64, Why, LightRequest)> {
+    ) -> Vec<(u64, Why, ActRequest)> {
         let mut read_at = from;
         (from..to)
             .step_by(20_000)
@@ -420,16 +400,20 @@ mod tests {
         }
         assert!(asks.iter().all(|(_, why, ask)| {
             ask.check().unwrap();
-            *why == Why::Heard && ask.light == white(crate::glow::LOW + 1)
+            *why == Why::Heard
+                && ask.action.what == "white"
+                && ask.action.args["level"] == crate::glow::LOW + 1
         }));
         let (first, second): (Vec<_>, Vec<_>) = asks.iter().partition(|(at, ..)| *at < 7 * S);
         for (said, from, to) in [(first, 2 * S, 6 * S), (second, 8 * S, 9 * S)] {
             assert_eq!(said[0].0, from);
             assert!(said.iter().all(|(_, _, ask)| ask.id == said[0].2.id));
+            // Each at its own time: `pai-act` passes over one asked before a stop.
+            assert!(said.iter().all(|(at, _, ask)| ask.at_us == *at));
             for two in said.windows(2) {
-                assert!(two[1].0 < two[0].2.claim.until_us, "a gap: {two:?}");
+                assert!(two[1].0 < two[0].2.at_us + LOOK_US, "a gap: {two:?}");
             }
-            let ends = said.last().unwrap().2.claim.until_us;
+            let ends = said.last().unwrap().2.at_us + LOOK_US;
             assert!((to..=to + LOOK_US).contains(&ends), "{ends}");
         }
     }
@@ -554,20 +538,22 @@ mod tests {
         let (at, why, ask) = &asks[0];
         assert_eq!((*at, *why), (5 * S, Why::Arrival));
         ask.check().unwrap();
-        assert_eq!(ask.light, white(4));
-        assert_eq!(ask.fade_ms, None);
-        assert_eq!(ask.claim.until_us, 5 * S + ARRIVAL_US);
-        assert_eq!(ask.claim.priority, Priority::Idle);
-        assert_eq!(ask.claim.source, SOURCE);
+        assert_eq!(ask.action.what, "white");
+        assert_eq!(ask.action.args["level"], 4);
+        assert!(!ask.action.args.contains_key("fade_ms"));
+        assert_eq!(ask.at_us, 5 * S);
+        assert_eq!(ask.action.args["lasts_ms"], ARRIVAL_US / 1_000);
+        assert_eq!(ask.from, pai_msgs::ActFrom::Expression);
+        assert_eq!(ask.cause.as_deref(), Some(CAUSE));
         // With an id, so the ring tells its outcome; a new one each lift.
-        assert_eq!(ask.id.as_deref(), Some("notice-boot-5000000"));
+        assert_eq!(ask.id, "notice-boot-5000000");
         assert_eq!(
-            ask_id("3f2a9c1e-77b0-4d1a-9e2f-0c1d2e3f4a5b", 7),
+            glow::ask_id(CAUSE, "3f2a9c1e-77b0-4d1a-9e2f-0c1d2e3f4a5b", 7),
             "notice-3f2a9c1e-7"
         );
         // Its own asker, never the glow's: the ring keeps one request per
         // asker, so the two would cut each other.
-        assert_ne!(SOURCE, crate::glow::SOURCE);
+        assert_ne!(CAUSE, glow::CAUSE);
     }
 
     /// Presence holds a reader whose face drops: a face that comes and goes
@@ -630,7 +616,8 @@ mod tests {
         let (at, why, ask) = &asks[0];
         assert_eq!(*why, Why::Look);
         assert!(*at >= 10 * S + LOOKED_US && *at <= 10 * S + LOOKED_US + 300 * MS);
-        assert_eq!(ask.claim.until_us, at + LOOK_US);
+        assert_eq!(ask.at_us, *at);
+        assert_eq!(ask.action.args["lasts_ms"], LOOK_US / 1_000);
         // A glance away and back is no turn back.
         assert!(
             run(
@@ -955,7 +942,8 @@ mod tests {
             )
             .unwrap();
         assert_eq!(why, Why::Arrival);
-        assert_eq!(ask.light, Light::new(true, "warm", 2).unwrap());
+        assert_eq!(ask.action.what, "warm");
+        assert_eq!(ask.action.args["level"], 2);
         ask.check().unwrap();
     }
 

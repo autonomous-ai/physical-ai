@@ -1,7 +1,8 @@
 //! The feeling in the ring, beside the head's (Brain v3, `docs/brain-v3.md`,
 //! the amygdala's row: "The feeling shows at once in the light and the
 //! head"). One planner has two outputs: what `feeling.rs` shows in the head,
-//! this asks of the ring in the same tick, on `light/request`.
+//! this asks of the ring in the same tick, on `act/request`: `pai-act` passes it
+//! on under the lamp's own holds.
 //!
 //! The ring never shows a feeling alone. A glow begins only while the head
 //! shows the feeling and
@@ -20,11 +21,14 @@
 //! lasts as long as the feeling does. Nothing shows over a light they put
 //! out, and a person who changes their light has it back until the lamp feels
 //! something anew. It asks at `idle`, under every app's light.
-use pai_msgs::{Claim, Dials, Light, LightPattern, LightRequest, PatternKind, Priority};
+use pai_msgs::{
+    ActFrom, ActRequest, ActionKind, Dials, Light, LightPattern, LightRequest, PatternKind,
+    StepAction,
+};
 
-/// The asker's name in its claim. It names no feeling: the bus is read by
-/// others, and what the lamp feels stays with Mood (#1671).
-pub const SOURCE: &str = "expression";
+/// What it is asked for. It names no feeling: the bus is read by others, and
+/// what the lamp feels stays with Mood (#1671).
+pub const CAUSE: &str = ActRequest::FEELING;
 /// One ask holds this long: as long as the head takes to go back.
 pub const HOLDS_US: u64 = crate::feeling::OUT_US;
 /// It is renewed this often.
@@ -82,6 +86,56 @@ fn fade_ms(felt: Dials, person: &Light) -> u32 {
     in_ms.max(least)
 }
 
+/// A light asked of `pai-act` for `lasts_us`, in the lamp's own name.
+pub(crate) fn ask(
+    id: String,
+    cause: &str,
+    now_us: u64,
+    light: &Light,
+    pattern: Option<LightPattern>,
+    fade_ms: Option<u32>,
+    lasts_us: u64,
+) -> ActRequest {
+    let mut args = std::collections::BTreeMap::from([
+        ("level".to_owned(), light.level.into()),
+        ("lasts_ms".to_owned(), (lasts_us / 1_000).into()),
+    ]);
+    if let Some(pattern) = pattern.and_then(|pattern| serde_json::to_value(pattern).ok()) {
+        args.insert("pattern".to_owned(), pattern);
+    }
+    if let Some(fade_ms) = fade_ms {
+        args.insert("fade_ms".to_owned(), fade_ms.into());
+    }
+    ActRequest {
+        id,
+        at_us: now_us,
+        cause: Some(cause.to_owned()),
+        asked_by: None,
+        from: ActFrom::Expression,
+        action: StepAction {
+            kind: ActionKind::Light,
+            what: light.colour.clone(),
+            answers: None,
+            args,
+        },
+        when: None,
+        drawn: None,
+        piece: None,
+        work: None,
+    }
+}
+
+/// An ask's own id, unique across restarts: what it is for, the boot's clock
+/// id, then the monotonic time it was first asked at.
+pub(crate) fn ask_id(what: &str, clock_id: &str, now_us: u64) -> String {
+    let boot: String = clock_id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect();
+    format!("{what}-{boot}-{now_us}")
+}
+
 /// What the planner allows the ring this tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct May {
@@ -93,6 +147,8 @@ pub struct May {
 
 #[derive(Clone, Debug)]
 struct Lit {
+    /// One ask while it lasts: each renewal has the same id.
+    id: String,
     /// The person's light it was made over.
     person: Light,
     light: Light,
@@ -123,7 +179,7 @@ impl Glow {
         felt: Option<Dials>,
         may: May,
         person: Option<&Light>,
-    ) -> Option<LightRequest> {
+    ) -> Option<ActRequest> {
         if felt != self.felt {
             self.felt = felt;
             self.lit = None;
@@ -145,6 +201,7 @@ impl Glow {
                 return None;
             };
             self.lit = Some(Lit {
+                id: ask_id(CAUSE, clock_id, now_us),
                 person: person.clone(),
                 light,
                 pattern,
@@ -168,20 +225,15 @@ impl Glow {
         // Over a light they work by, this one ask is all.
         self.spent = person.level > LOW;
         self.lifted |= self.spent;
-        Some(LightRequest {
-            claim: Claim {
-                source: SOURCE.to_owned(),
-                priority: Priority::Idle,
-                clock_id: clock_id.to_owned(),
-                until_us: now_us + HOLDS_US,
-            },
-            light: lit.light.clone(),
-            pattern: lit.pattern,
-            fade_ms: Some(fade_ms(felt, person)),
-            pixels: None,
-            id: None,
-            cause: None,
-        })
+        Some(ask(
+            lit.id.clone(),
+            CAUSE,
+            now_us,
+            &lit.light,
+            lit.pattern,
+            Some(fade_ms(felt, person)),
+            HOLDS_US,
+        ))
     }
 }
 
@@ -217,7 +269,7 @@ mod tests {
         felt: Option<Dials>,
         may: May,
         person: &Light,
-    ) -> Vec<(u64, LightRequest)> {
+    ) -> Vec<(u64, ActRequest)> {
         (from..to)
             .step_by(20_000)
             .filter_map(|now| {
@@ -225,6 +277,11 @@ mod tests {
                     .map(|ask| (now, ask))
             })
             .collect()
+    }
+
+    /// When an ask made at its `at_us` has lapsed.
+    fn until(ask: &ActRequest) -> u64 {
+        ask.at_us + ask.action.args["lasts_ms"].as_u64().unwrap() * 1_000
     }
 
     /// Over every light a person may have: each is a request the ring takes, a colour they chose
@@ -237,7 +294,7 @@ mod tests {
                 for (kind, name) in FeltKind::NAMED {
                     let felt = kind.dials();
                     let shown = over(felt, &person);
-                    let asks = run(&mut Glow::default(), 0, S, Some(felt), YES, &person);
+                    let asks = run(&mut Glow::default(), S, 2 * S, Some(felt), YES, &person);
                     assert_eq!(asks.is_empty(), shown.is_none(), "{name} {person:?}");
                     for (_, ask) in &asks {
                         ask.check().unwrap();
@@ -278,16 +335,15 @@ mod tests {
             };
             for (_, ask) in asks(LOW + 1) {
                 assert!(
-                    u64::from(ask.fade_ms.unwrap()) * 2_000 <= HOLDS_US,
+                    ask.action.args["fade_ms"].as_u64().unwrap() * 2_000 <= HOLDS_US,
                     "{name}"
                 );
             }
             for (_, ask) in asks(LOW) {
-                let deep = ask.pattern.map_or(0, |made| ask.light.level - made.low);
-                assert!(
-                    deep <= ask.light.level.abs_diff(LOW).max(1),
-                    "{name}: {deep}"
-                );
+                let level = ask.action.args["level"].as_u64().unwrap() as u8;
+                let pattern = ask.action.args.get("pattern");
+                let deep = pattern.map_or(0, |made| level - made["low"].as_u64().unwrap() as u8);
+                assert!(deep <= level.abs_diff(LOW).max(1), "{name}: {deep}");
             }
         }
     }
@@ -307,8 +363,9 @@ mod tests {
             &work,
         );
         assert_eq!(asks.len(), 1);
-        assert_eq!(asks[0].1.light, light("warm", 5));
-        assert_eq!(asks[0].1.claim.until_us, HOLDS_US);
+        let act = &asks[0].1.action;
+        assert_eq!((act.what.as_str(), &act.args["level"]), ("warm", &5.into()));
+        assert_eq!(until(&asks[0].1), asks[0].0 + HOLDS_US);
         // Another feeling straight after lifts it no more; one after a calm does.
         let amused = Some(FeltKind::Amused.dials());
         assert!(run(&mut glow, 60 * S, 70 * S, amused, YES, &work).is_empty());
@@ -335,12 +392,13 @@ mod tests {
         );
         assert_eq!(asks[0].0, 0);
         for pair in asks.windows(2) {
-            assert!(pair[1].0 < pair[0].1.claim.until_us, "a gap: {pair:?}");
+            assert!(pair[1].0 < until(&pair[0].1), "a gap: {pair:?}");
         }
-        assert!(asks.last().unwrap().1.claim.until_us > 90 * S);
-        assert!(asks.iter().all(|(_, ask)| {
-            ask.claim.priority == Priority::Idle && ask.claim.source == SOURCE
-        }));
+        assert!(until(&asks.last().unwrap().1) > 90 * S);
+        assert!(
+            asks.iter()
+                .all(|(_, ask)| { ask.from == ActFrom::Expression && ask.id == asks[0].1.id })
+        );
         assert!(run(&mut glow, 90 * S, 91 * S, None, YES, &person).is_empty());
     }
 
@@ -356,7 +414,7 @@ mod tests {
         assert_eq!(run(&mut glow, 5 * S, 6 * S, glad, YES, &person)[0].0, 5 * S);
         let nod = run(&mut glow, 6 * S, 8 * S, glad, ON_ONLY, &person);
         assert!(nod.len() >= 4, "{nod:?}");
-        assert!(nod.last().unwrap().1.claim.until_us <= 8 * S + HOLDS_US);
+        assert!(until(&nod.last().unwrap().1) <= 8 * S + HOLDS_US);
         assert!(run(&mut glow, 8 * S, 9 * S, glad, NO, &person).is_empty());
         assert_eq!(
             run(&mut glow, 9 * S, 10 * S, glad, YES, &person)[0].0,

@@ -648,9 +648,14 @@ impl ActRequest {
         pai_bus::Writer::new("pai-mind.service", "pai"),
         // Turning to someone who called, came or speaks.
         pai_bus::Writer::new("pai-attention.service", "pai"),
-        // A big feeling's gesture.
+        // The ring's lift for someone, the light of a feeling, and a medium or big one's gesture.
         pai_bus::Writer::new("pai-expression.service", "pai"),
     ];
+
+    /// The `cause` of a feeling's light. It shows for as long as the feeling is
+    /// felt, renewed under its id, and is no act of its own: its end is told to
+    /// nobody, as the head's side of it isn't.
+    pub const FEELING: &str = "feeling";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

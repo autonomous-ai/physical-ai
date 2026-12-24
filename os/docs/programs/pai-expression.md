@@ -2,7 +2,7 @@
 
 ## What it owns
 
-It plans the lamp's small body language, every 20 ms. It asks for head offsets on `expression/body` and for light on `light/request`; both run out by themselves if it stops.
+It plans the lamp's small body language, every 20 ms. It asks for head offsets on `expression/body` and for light, and a strong feeling's move, on `act/request`; all run out by themselves if it stops.
 
 - **The turn's signs:** the listening, thinking and speaking postures, and the nods while it speaks. The sizes are in `os/deploy/product/settings/expression.json`.
 - **Idle life in the head:** the breath, a slow drift, the sleep posture and waking.
@@ -45,7 +45,6 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `expression/rest_state` | – | `pai-skills` |
 | `expression/state` | – | `pai-seen`, `pai-skills`, `pai-voice` |
 | `expression/unplug_state` | – | `pai-skills` |
-| `light/request` | event | `pai-light` |
 
 ## Its code and tests
 
@@ -86,7 +85,7 @@ It builds the program and runs it beside `pai-sim`, the virtual lamp, until Ctrl
 
     ~/.lampsim/expression/alone/pai-bus --root ~/.lampsim/expression/bus tap expression/body --count 3
 
-For the light's first answer, tap `light/request`. In a third terminal empty the room, wait about 30 s, and let someone come:
+For the light's first answer, tap `act/request`. In a third terminal empty the room, wait about 30 s, and let someone come:
 
     ~/.lampsim/expression/alone/pai-sim people 0 ~/.lampsim/expression
     ~/.lampsim/expression/alone/pai-sim people 1 ~/.lampsim/expression

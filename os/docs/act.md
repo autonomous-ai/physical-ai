@@ -61,6 +61,12 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   in `what`. Waiting, it leaves its queue and ends `dropped`, `withdrawn`; a move
   under way is ended by the body. A talk or a run under way can't be yet
   (`not_carried`), nor a light or a timer already set (`over`).
+- A skill's step (`from: skill`) names its run as `cause`: the id of the ask
+  that started it. It ranks as whoever asked for the run, which `pai-act` knows
+  and the step can't say. A run keeps its own beat: its next move goes as it is
+  asked, in the place of its last one, which the body blends into when that one
+  is on its way home. A stop ends the run, so a step of it that comes later
+  is `held`.
 - `drawn` is a move a skill drew, whole, from `skill` alone: `pai-act` passes it
   to `body/move` unread, and `what` only names it. Every move goes with when it
   was asked (`asked_at_us`), so none asked before a stop plays after it.
@@ -166,7 +172,11 @@ light and a paired computer's moves go as before.
   again under that id, so the ring keeps one ask and cuts nothing: a reflex
   keeping its light or its look while its reason holds.
 - **The light** takes every request, since the ring keeps the newest of each
-  asker by claim. Its `args` may carry `pattern` and `fade_ms`, as
+  asker by claim. Every light goes to the ring as `pai-act`, but the mood's (`from:
+  expression`): that is `expression-<cause>`, so a feeling renewed twice a second
+  ends no light the stream asked. `dim` and `lift` never go from it, a stop leaves
+  it, and a feeling's end is told to nobody (`cause: feeling`). Its `args` may carry
+  `pattern` and `fade_ms`, as
   `light/request` takes them, and `lasts_ms` for the claim's length, at most
   10 s.
 - **While a paired computer holds the head** (`body/lease` says `held`, or

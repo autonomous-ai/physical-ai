@@ -1424,8 +1424,8 @@ mod feeling_light {
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow, notice};
     use pai_msgs::{
-        ActFrom, ActRequest, Familiarity, Felt, FeltKind, FeltStrength, LightRequest, MoodState,
-        PatternKind, Priority, WorldState,
+        ActFrom, ActRequest, ActionKind, Familiarity, Felt, FeltKind, FeltStrength, MoodState,
+        WorldState,
     };
     use std::time::Duration;
 
@@ -1448,8 +1448,8 @@ mod feeling_light {
         felt: Option<FeltKind>,
         /// Since when it feels it big; none is a small feeling.
         big_since: Option<u64>,
-        /// What `pai-act` would read.
-        acts: Subscriber,
+        /// The moves it asked for.
+        acts: Vec<ActRequest>,
         /// The person's own light, as the world says it.
         own_light: Option<Light>,
         /// What the gate holds, and whether someone is here, as the world
@@ -1469,7 +1469,7 @@ mod feeling_light {
     /// shows in the state it said.
     struct Step {
         at_us: u64,
-        asks: Vec<LightRequest>,
+        asks: Vec<ActRequest>,
         /// The ring's lifts for a person (`notice.rs`).
         lifts: usize,
         head: Option<&'static str>,
@@ -1491,8 +1491,7 @@ mod feeling_light {
                 .unwrap()
                 .with_local_time(offset)
                 .with_mood_breath(&bus)
-                .with_feeling_light(&bus)
-                .with_feeling_moves(&bus);
+                .with_feeling_light(&bus);
             let publisher = |topic: &str, declared, source: &str| {
                 bus.publisher_declared(topic, &declared, source).unwrap()
             };
@@ -1507,11 +1506,9 @@ mod feeling_light {
                 ),
                 world: world_from(&bus, WorldState::SOURCE),
                 asks: bus
-                    .subscribe_typed(LightRequest::TOPIC, "ring", LightRequest::TYPE)
-                    .unwrap(),
-                acts: bus
                     .subscribe_typed(ActRequest::TOPIC, "act", ActRequest::TYPE)
                     .unwrap(),
+                acts: Vec::new(),
                 big_since: None,
                 own_light,
                 now_us: bus.now().monotonic_us,
@@ -1596,10 +1593,12 @@ mod feeling_light {
             let output = self.service.step(|| now, wall);
             let (mut asks, mut lifts) = (Vec::new(), 0);
             while let Some(message) = self.asks.recv(Duration::ZERO).unwrap() {
-                assert_eq!(message.header.source, glow::SOURCE);
-                let ask: LightRequest = message.parse().unwrap();
+                assert_eq!(message.header.source, "expression");
+                let ask: ActRequest = message.parse().unwrap();
                 ask.check().unwrap();
-                if ask.claim.source == notice::SOURCE {
+                if ask.action.kind == ActionKind::Body {
+                    self.acts.push(ask);
+                } else if ask.cause.as_deref() == Some(notice::CAUSE) {
                     lifts += 1;
                 } else {
                     asks.push(ask);
@@ -1628,7 +1627,7 @@ mod feeling_light {
         }
     }
 
-    fn asked(steps: &[Step]) -> Vec<&LightRequest> {
+    fn asked(steps: &[Step]) -> Vec<&ActRequest> {
         steps.iter().flat_map(|step| &step.asks).collect()
     }
 
@@ -1653,13 +1652,16 @@ mod feeling_light {
                 "{kind:?}"
             );
             for ask in asked(&steps) {
-                assert_eq!(ask.claim.source, glow::SOURCE);
-                assert_eq!(ask.claim.priority, Priority::Idle);
-                assert_eq!(ask.light, Light::new(true, colour, level).unwrap());
-                let pattern = ask.pattern.map(|made| made.kind);
+                assert_eq!(ask.cause.as_deref(), Some(glow::CAUSE));
+                assert_eq!(ask.from, ActFrom::Expression);
+                assert_eq!(
+                    (ask.action.what.as_str(), &ask.action.args["level"]),
+                    (colour, &level.into())
+                );
+                let pattern = ask.action.args.get("pattern").map(|made| &made["kind"]);
                 assert_eq!(
                     pattern,
-                    breathes.then_some(PatternKind::Breathe),
+                    breathes.then_some(&serde_json::json!("breathe")),
                     "{kind:?}"
                 );
             }
@@ -1677,7 +1679,9 @@ mod feeling_light {
             let mut lamp = Lamp::lit(NOON, level);
             lamp.felt = Some(FeltKind::Happy);
             let steps = lamp.run(5);
-            asked(&steps).first().map(|ask| ask.light.level)
+            asked(&steps)
+                .first()
+                .map(|ask| ask.action.args["level"].clone())
         };
         assert!(glows(None).is_some());
         assert_eq!(glows(None), glows(Some(1)));
@@ -1687,14 +1691,7 @@ mod feeling_light {
     /// none. Begun under the gate's hold or the lamp's words, it comes once they are over.
     #[test]
     fn a_big_feeling_asks_for_one_gesture_when_the_head_may_show_it() {
-        let acts = |lamp: &mut Lamp| -> Vec<ActRequest> {
-            std::iter::from_fn(|| lamp.acts.recv(Duration::ZERO).unwrap())
-                .map(|message| {
-                    assert_eq!(message.header.source, glow::SOURCE);
-                    message.parse().unwrap()
-                })
-                .collect()
-        };
+        let acts = |lamp: &mut Lamp| std::mem::take(&mut lamp.acts);
         let mut lamp = Lamp::new(NOON);
         lamp.felt = Some(FeltKind::Happy);
         lamp.run(5);
@@ -1806,7 +1803,9 @@ mod feeling_light {
         let mut lamp = Lamp::new(NOON);
         lamp.felt = Some(FeltKind::Happy);
         let steps = lamp.run(3);
-        let last = asked(&steps).last().expect("a glow").claim.until_us;
+        let glow = asked(&steps);
+        let last = glow.last().expect("a glow");
+        let last = last.at_us + last.action.args["lasts_ms"].as_u64().unwrap() * 1_000;
         lamp.holds = vec!["own"];
         let held_us = lamp.now_us;
         let after = lamp.run(4);
