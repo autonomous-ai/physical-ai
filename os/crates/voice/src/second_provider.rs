@@ -1344,7 +1344,7 @@ pub(crate) fn said_once_note(said: &str) -> String {
 
 /// The line a round's calls are answered with when every one of them was
 /// answered short (#2877): `told` holds what each call
-/// was told, one for each. pai-actions marks a light or volume change it
+/// was told, one for each. The light's and the volume's parts mark a change they
 /// made with `"next"` and gives its own words in `"say"` ("Brighter.");
 /// a call refused, failed, held or anyone else's carries no `"say"`, and
 /// then there is no line and the turn goes on as without the switch. One

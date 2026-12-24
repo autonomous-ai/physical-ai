@@ -510,6 +510,17 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // 0.174: two comments that named pai-actions for the volume and the recordings.
+    (
+        "product/pai-control.service",
+        "the voice's say socket, pai-actions' call socket (`volume`),\n",
+        "the voice's say socket, pai-act's `act/ask` on the bus (`volume`),\n",
+    ),
+    (
+        "product/pai-skills.service",
+        "# The same line in pai-voice, pai-skills and pai-actions; played on",
+        "# The same line in pai-voice; played on",
+    ),
     // 0.174: the speaker's volume, its limits and its mixer are pai-voice's.
     (
         "product/pai-actions.service",

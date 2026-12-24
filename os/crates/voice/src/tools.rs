@@ -9981,6 +9981,49 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// A change of the volume is asked of `pai-act` as the person's own ask on that line, once, and
+    /// the model hears the volume's own answer; when nobody confirmed it, it isn't said as done.
+    #[test]
+    fn a_volume_change_is_asked_of_the_action_layer_for_the_line_it_came_from() {
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
+        let call = ToolCall {
+            id: "call_0".into(),
+            name: "volume_up".into(),
+            args: json!({}),
+        };
+        let ask = || ask_volume_on(&root, &call, Some("voice-7"), Duration::from_secs(5));
+        assert_eq!(ask(), (unavailable(), false));
+        let mut answers = [
+            json!({"turn": "given", "result": {"say": "Louder."}}),
+            json!({"turn": "refused", "why": "refused", "result": {"error": "No volume here."}}),
+            json!({"turn": "refused", "why": "no_answer"}),
+        ]
+        .into_iter();
+        let served = pai_ipc::private_call::fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            3,
+            move |_| answers.next(),
+        );
+        assert_eq!(ask(), (json!({"say": "Louder."}), true));
+        assert_eq!(ask(), (json!({"error": "No volume here."}), true));
+        let (told, answered) = ask();
+        assert!(!answered);
+        assert_eq!(
+            told,
+            json!({"error": "I could not confirm that my volume changed."})
+        );
+        let asked = served.join().unwrap();
+        assert_eq!(asked.len(), 3);
+        assert_eq!(asked[0]["from"], "talk");
+        assert_eq!(asked[0]["asked_by"], "voice-7");
+        assert_eq!(asked[0]["action"]["what"], "volume_up");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     /// #10709 (RL's P2-A on #12219): a call on a skills route goes on
     /// `skills/call` from each path that runs it, not only the spoken one:
     /// `run_call_routed` with `skills` (the stop branches pass

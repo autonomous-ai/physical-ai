@@ -259,7 +259,7 @@ impl Test {
         let skills = Skills::new(&directory.path, lease_us, hold_start, clock.clone());
         let bus = Bus::new(directory.path.join("bus")).unwrap();
         let mut publisher = bus
-            .publisher_declared(SpeakerState::TOPIC, &SpeakerState::declaration(), "actions")
+            .publisher_declared(SpeakerState::TOPIC, &SpeakerState::declaration(), "volume")
             .unwrap();
         publish_state(&mut publisher, 0, false);
         let service =

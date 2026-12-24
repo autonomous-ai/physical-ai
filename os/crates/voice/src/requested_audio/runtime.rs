@@ -1591,7 +1591,7 @@ mod tests {
     fn service(home: &Path) -> (Service, pai_bus::Publisher) {
         let bus = Bus::new(home.join("bus")).unwrap();
         let mut publisher = bus
-            .publisher_declared(SpeakerState::TOPIC, &SpeakerState::declaration(), "actions")
+            .publisher_declared(SpeakerState::TOPIC, &SpeakerState::declaration(), "volume")
             .unwrap();
         let mut sample = state(pai_ipc::monotonic_us(), 1, 0);
         sample.session_id = publisher.boot().into();

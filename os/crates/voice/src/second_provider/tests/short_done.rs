@@ -1,8 +1,8 @@
-//! Light and volume changes pai-actions answered short, and timers, on the
+//! Light and volume changes answered short, and timers, on the
 //! second route (#2877, #2135): said at once by the part that acted.
 use super::*;
 
-/// What pai-actions tells the voice of each call here, as its socket
+/// What the part that does it tells the voice of each call here, as its socket
 /// answers (`pai_actions::Outcome::line_for`): a done
 /// change with `"next"` and `"say"`, a refusal, an "already", and anyone
 /// else's call.

@@ -310,7 +310,7 @@ pub async fn run(
         .all(|name| declared.iter().any(|tool| tool.name == *name))
     {
         return Err(io::Error::other(
-            "the actions part's light and volume functions aren't in its catalog (PAI_ACTIONS_DIR): run it where pai-actions runs",
+            "the light's and volume's functions aren't offered: the light's are in the actions part's catalog (PAI_ACTIONS_DIR): run it where pai-actions runs",
         ));
     }
     let heeding_declared = heeding_functions(Some(actions));

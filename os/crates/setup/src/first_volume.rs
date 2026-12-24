@@ -1,5 +1,5 @@
 //! A new lamp's first volume (#5551):
-//! the speaker's "Speaker" softvol control, the one `pai-actions` changes
+//! the speaker's "Speaker" softvol control, the one `pai-voice` changes
 //! for "louder" and "quieter", set to [`LEVEL`] once, as setup finishes and
 //! before its marker starts the lamp, so the voice's first line is never at
 //! the full 100 % a fresh control starts at.
