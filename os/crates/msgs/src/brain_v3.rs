@@ -448,6 +448,10 @@ pub struct RobotOutcome {
     /// `did`, as a dance without its light is.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undone: Vec<Undone>,
+    /// Of a talk (`voice/say` in pieces, contract 0.153): how many of its characters were played to
+    /// their end, spaces left out. Absent for everything else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u32>,
 }
 
 /// A step of a run that wasn't done, or not to its end ([`RobotOutcome::undone`]).
@@ -870,6 +874,16 @@ pub enum CallKind {
     Pause,
 }
 
+/// What the lamp was at when a line was said over it ([`CallVerdict::over`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverWhat {
+    /// It was speaking, or its words were paused.
+    Words,
+    /// Its body moved, or a skill ran.
+    Move,
+}
+
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
 /// its words are known: by the lamp's name heard in its sound, a tap on the
 /// head, or the conversation's window; or, with none of these, by the
@@ -909,6 +923,20 @@ pub struct CallVerdict {
     /// sign from the sound.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settled: bool,
+    /// With `settled` (contract 0.122): what the lamp was at as the line was
+    /// said, each at most once. Empty when it was still and silent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub over: Vec<OverWhat>,
+    /// With `settled` (contract 0.122): `pai-stop` heard what may be a stop in
+    /// the line, or just before it began. A fact for the model that answers,
+    /// which judges by the words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_sound: bool,
+    /// With `settled`, or on a stop (contract 0.122): when the line ended, the
+    /// time of a stop asked in it. Absent when its end isn't known, as for one
+    /// typed or still open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_us: Option<u64>,
 }
 
 impl CallVerdict {
@@ -940,6 +968,15 @@ impl CallVerdict {
         }
         if self.settled && (self.line.is_empty() || self.unsure) {
             return invalid("a settled verdict names its line, and is sure".into());
+        }
+        if !self.settled && (self.stop_sound || !self.over.is_empty()) {
+            return invalid("only a settled verdict says what the line was over".into());
+        }
+        if self.ended_us.is_some() && !self.settled && self.kind != Some(CallKind::Stop) {
+            return invalid("only a settled verdict, or a stop, says when the line ended".into());
+        }
+        if self.over.len() > 2 || (self.over.len() == 2 && self.over[0] == self.over[1]) {
+            return invalid("over names each thing once".into());
         }
         if let Some(score) = self.score
             && !(0.0..=1.0).contains(&score)

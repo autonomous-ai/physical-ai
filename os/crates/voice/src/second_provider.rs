@@ -91,6 +91,7 @@ pub mod same_caller;
 mod services;
 pub mod speech_tags;
 mod stage_clocks;
+mod talks;
 mod usage_limit;
 pub mod wordless_call;
 pub mod worker;
@@ -103,7 +104,12 @@ pub enum ChatTold {
     Without(&'static [&'static str]),
 }
 pub use mind_ask::AgentLine;
+#[cfg(test)]
+pub(crate) use net::{ChatEvent as TalkEvent, Error as TalkError};
 pub use services::{Listener, Net, Routable, Services};
+#[cfg(test)]
+pub(crate) use talks::Talks;
+pub(crate) use talks::{Hand, Handed};
 
 /// What a refused keep's line said at once needs (#7877), each kept apart
 /// so the journal can name the one that failed.
@@ -10027,6 +10033,34 @@ impl Engine {
                     *kept = Some(answering);
                 }
             }
+            ProviderInput::Talk {
+                request,
+                session,
+                name,
+                ..
+            } => {
+                if !self.begin(request, session) {
+                    return;
+                }
+                // The mind keeps its own talk: none of it is a line of a
+                // person's for the memory here.
+                crate::remember::keep_out(request);
+                let shared = self.shared.clone();
+                let times = Times::new(Instant::now(), shared.measure_stages);
+                let task = tokio::spawn(async move {
+                    agent_reply::talk(&shared, request, name, times).await;
+                });
+                self.turn = Some(Turn {
+                    request,
+                    audio: None,
+                    sound: Arc::default(),
+                    said: Arc::default(),
+                    marks: Arc::default(),
+                    task,
+                    memory_scope: None,
+                    name_rule: self.shared.name_rule.clone(),
+                });
+            }
             ProviderInput::Reminder {
                 request,
                 session,
@@ -19446,6 +19480,13 @@ impl Services for LettingGo {
         line: AgentLine,
     ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
         self.0.agent_chat(line)
+    }
+
+    fn agent_talk(
+        &self,
+        name: &str,
+    ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
+        self.0.agent_talk(name)
     }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.0.listen()

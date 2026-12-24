@@ -1,11 +1,12 @@
 //! The seam between the engine and the network: the three services as the
 //! engine uses them, with [`Net`] wrapping the real clients.
 use super::ChatTold;
-use super::mind_ask::{AgentLine, MindAsk};
+use super::mind_ask::{self, AgentLine, MindAsk};
 use super::net::{
     self, Chat, ChatEvent, GeminiTts, Message, PcmTts, SttStream, Tts,
     routes::{self, Routes},
 };
+use super::talks::Talks;
 use crate::second_config::{AgentUrl, OwnChat, SecondConfig, Stt};
 use futures_util::{
     StreamExt, TryStreamExt,
@@ -25,6 +26,12 @@ pub trait Services: Send + Sync + 'static {
     /// A single admitted turn. Never retry a potentially side-effecting request.
     fn agent_chat(&self, _line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         handed_on(Err(net::Error::Protocol("no agent route")))
+    }
+
+    /// The words of the talk kept as `name`, as they come: for a turn opened
+    /// for that talk alone.
+    fn agent_talk(&self, _name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
+        handed_on(Err(net::Error::Protocol("no talks route")))
     }
 
     /// Open speech-to-text for one utterance.
@@ -223,6 +230,9 @@ impl Listener for SttStream {
 enum Agent {
     /// The bus, once [`Net::asking_the_mind_on`] has said where it is.
     Mind(MindAsk),
+    /// The mind's talks as they come, and the bus its lines are named on,
+    /// once [`Net::asking_the_mind_on`] has said where it is.
+    Talks(Talks, Option<pai_bus::Bus>),
 }
 
 /// The real services, from the route's configuration.
@@ -268,9 +278,8 @@ pub struct Net {
     /// take (#2882): always on a lamp.
     near: Option<Arc<Near>>,
     /// The Gemini the route calls, for a near one made later (#2882): its
-    /// key, and its chat's model or its voice's model and voice, as
-    /// [`Self::chatting_with_gemini`] and [`Self::speaking_with_gemini`]
-    /// were given them.
+    /// key, and its voice's model and voice, as
+    /// [`Self::speaking_with_gemini`] was given them.
     gemini: GeminiParts,
 }
 
@@ -278,7 +287,6 @@ pub struct Net {
 #[derive(Default)]
 struct GeminiParts {
     key: Option<String>,
-    chat_model: Option<String>,
     speech: Option<(String, String)>,
 }
 
@@ -290,7 +298,7 @@ pub struct Routable {
     pub chat: bool,
     pub speech: bool,
     pub listening: bool,
-    /// The second route's own Gemini, its chat and its voice, never Live's.
+    /// The second route's own Gemini voice.
     pub gemini: bool,
 }
 
@@ -312,7 +320,6 @@ struct Near {
     chat: Mutex<Option<(String, Arc<Chat>)>>,
     tts: Mutex<Option<(String, Arc<Tts>)>>,
     hearing: Mutex<Option<(String, Arc<SecondConfig>)>>,
-    gemini_chat: Mutex<Option<(String, Arc<Chat>)>>,
     gemini_tts: Mutex<Option<(String, Arc<GeminiTts>)>>,
 }
 
@@ -566,6 +573,7 @@ impl Net {
             .ok_or(net::Error::Protocol("agent requires PAI_SECOND_AGENT_URL"))?;
         let agent = match url {
             AgentUrl::Mind => Agent::Mind(MindAsk::default()),
+            AgentUrl::Talks => Agent::Talks(Talks::default(), None),
         };
         let mut net = Self::new(config, Arc::new(Vec::new))?;
         net.agent = Some(agent);
@@ -578,15 +586,21 @@ impl Net {
         mut self,
         root: Option<&std::path::Path>,
     ) -> std::io::Result<Self> {
-        if let Some(Agent::Mind(_)) = self.agent {
+        if let Some(agent) = self.agent.take() {
             let root = root.ok_or_else(|| {
                 std::io::Error::other(format!(
-                    "{}={} needs the bus (PAI_BUS, PAI_BUS_ROOT)",
-                    crate::second_config::AGENT_URL_ENV,
-                    crate::second_config::MIND_ON_THE_BUS
+                    "{} needs the bus (PAI_BUS, PAI_BUS_ROOT)",
+                    crate::second_config::AGENT_URL_ENV
                 ))
             })?;
-            self.agent = Some(Agent::Mind(MindAsk::on(root)?));
+            self.agent = Some(match agent {
+                Agent::Mind(_) => Agent::Mind(MindAsk::on(root)?),
+                Agent::Talks(talks, _) => {
+                    let bus = pai_bus::Bus::new(root)?;
+                    talks.serve(&bus)?;
+                    Agent::Talks(talks, Some(bus))
+                }
+            });
         }
         Ok(self)
     }
@@ -696,7 +710,6 @@ impl Net {
             chat: Mutex::default(),
             tts: Mutex::default(),
             hearing: Mutex::default(),
-            gemini_chat: Mutex::default(),
             gemini_tts: Mutex::default(),
         }));
         self
@@ -739,21 +752,9 @@ impl Net {
     }
 
     /// The turn's near chat, if its chat is near: DeepSeek's at that
-    /// address with the relay's key, or the route's Gemini at the relay's
-    /// near Gemini, forced as the chat is; and which it is.
+    /// address with the relay's key, forced as the chat is; and which it is.
     fn near_chat(&self) -> Option<(Arc<Chat>, Taken, Service)> {
         let near = self.near.as_ref()?;
-        if let (Some(model), Some(key)) = (&self.gemini.chat_model, &self.gemini.key) {
-            let (url, taken) = near.turn(Service::Gemini)?;
-            let chat = Near::client(&near.gemini_chat, &url, || {
-                let chat = Chat::gemini(&url, model, key, self.declare.clone()).ok()?;
-                if let Some(force) = &self.force {
-                    chat.forcing(force.clone());
-                }
-                Some(chat)
-            })?;
-            return Some((chat, taken, Service::Gemini));
-        }
         let (url, taken) = near.turn(Service::Chat)?;
         let chat = Near::client(&near.chat, &url, || {
             let chat = Chat::deepseek_at(
@@ -864,33 +865,6 @@ impl Net {
         self
     }
 
-    /// The text model is Gemini, called directly (`PAI_SECOND_CHAT=gemini`),
-    /// in place of the configured chat.
-    pub fn chatting_with_gemini(mut self, gemini: &GeminiCall<'_>) -> net::Result<Self> {
-        self.chat = Arc::new(Chat::gemini(
-            gemini.base_url,
-            gemini.model,
-            gemini.key,
-            self.declare.clone(),
-        )?);
-        self.gemini.key = Some(gemini.key.to_owned());
-        self.gemini.chat_model = Some(gemini.model.to_owned());
-        Ok(self)
-    }
-
-    /// The text model is OpenRouter's (`PAI_SECOND_CHAT=openrouter`), its
-    /// web plugin on with `search` (`PAI_SECOND_SEARCH=openrouter`).
-    pub fn chatting_with_openrouter(mut self, key: &str, search: bool) -> net::Result<Self> {
-        self.chat = Arc::new(Chat::openrouter(
-            &self.config.hosted.openrouter_model,
-            &self.config.hosted.openrouter_effort,
-            key,
-            self.declare.clone(),
-            search,
-        )?);
-        Ok(self)
-    }
-
     /// The text model is DeepSeek's own (`PAI_SECOND_CHAT=deepseek`),
     /// thinking off.
     pub fn chatting_with_deepseek(mut self, key: &str) -> net::Result<Self> {
@@ -920,7 +894,6 @@ impl Net {
                 &hosted.openrouter_effort,
                 key,
                 self.declare.clone(),
-                false,
             )?,
             Some(OwnChat::Gemini) => {
                 Chat::gemini_own(&base, &hosted.deepseek_model, key, self.declare.clone())?
@@ -1710,7 +1683,21 @@ impl Services for Net {
     fn agent_chat(&self, line: AgentLine) -> BoxStream<'static, net::Result<ChatEvent>> {
         match self.agent.clone() {
             Some(Agent::Mind(mind)) => mind.send(line),
+            Some(Agent::Talks(talks, bus)) => {
+                match bus.and_then(|bus| mind_ask::line_heard(&bus, line.request)) {
+                    Some(line) => talks.answer(&line),
+                    // No mind heard it, so none will answer it.
+                    None => handed_on(Err(net::Error::Protocol("line on no topic"))),
+                }
+            }
             None => handed_on(Err(net::Error::Protocol("no agent route"))),
+        }
+    }
+
+    fn agent_talk(&self, name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
+        match &self.agent {
+            Some(Agent::Talks(talks, _)) => talks.answer(name),
+            _ => handed_on(Err(net::Error::Protocol("no talks route"))),
         }
     }
 
@@ -4486,75 +4473,6 @@ pub(crate) mod tests {
         task.abort();
     }
 
-    /// #2882: the route's own Gemini chat (`PAI_SECOND_CHAT=gemini`) goes
-    /// to the relay's near Gemini from the turn after the routes say so, at
-    /// the path its own takes (`/openai/chat/completions` under the base),
-    /// and back to its own for the turn when the near one answers a 503.
-    #[tokio::test]
-    async fn the_routes_gemini_chat_goes_near_and_falls_back() {
-        const GEMINI: &str = "/google-search/v1beta";
-        let near = stub("k-routes-gemini", vec![(CHAT, answered("near gemini"))]).await;
-        let relay = stub("k-routes-gemini", vec![(CHAT, answered("own gemini"))]).await;
-        let own = format!("{}{BASE}{GEMINI}", relay.url);
-        let net = Net::new(
-            config_at("gemini", "k-routes-gemini", &relay.url, &relay.url),
-            Arc::new(Vec::new),
-        )
-        .unwrap()
-        .chatting_with_gemini(&GeminiCall {
-            base_url: &own,
-            key: "k-routes-gemini",
-            model: "gemini-test",
-        })
-        .unwrap()
-        .routing_through_the_relay(EVERY);
-        kept(&net).set(Routes {
-            gemini: Some(format!("{}{BASE}{GEMINI}", near.url)),
-            ..Routes::default()
-        });
-        assert_eq!(words(&net).await, "own gemini");
-        net.turn_begins();
-        assert_eq!(words(&net).await, "near gemini");
-        assert_eq!(
-            near.seen(),
-            ["POST /api/v1/ai/v1/google-search/v1beta/openai/chat/completions HTTP/1.1"]
-        );
-        // Not routable: its own.
-        let kept_own = Net::new(
-            config_at("gemini-own", "k-routes-gemini", &relay.url, &relay.url),
-            Arc::new(Vec::new),
-        )
-        .unwrap()
-        .chatting_with_gemini(&GeminiCall {
-            base_url: &own,
-            key: "k-routes-gemini",
-            model: "gemini-test",
-        })
-        .unwrap()
-        .routing_through_the_relay(THREE);
-        kept(&kept_own).set(Routes {
-            gemini: Some(format!("{}{BASE}{GEMINI}", near.url)),
-            ..Routes::default()
-        });
-        kept_own.turn_begins();
-        assert_eq!(words(&kept_own).await, "own gemini");
-        assert_eq!(near.asked(CHAT), 1);
-        // A near Gemini that answers a 503: its own, for the rest of the turn.
-        let down = stub(
-            "k-routes-gemini",
-            vec![(CHAT, Some((UNAVAILABLE, Vec::new())))],
-        )
-        .await;
-        kept(&net).set(Routes {
-            gemini: Some(format!("{}{BASE}{GEMINI}", down.url)),
-            ..Routes::default()
-        });
-        net.turn_begins();
-        assert_eq!(words(&net).await, "own gemini");
-        assert_eq!(words(&net).await, "own gemini");
-        assert_eq!(down.asked(CHAT), 1);
-    }
-
     /// #2882 (c), (d): a route null is the chat's own address, and so is
     /// one for a service the route may not route.
     #[tokio::test]
@@ -4637,34 +4555,29 @@ pub(crate) mod tests {
         assert!(!relay_routable(&config, deepseek, None).listening);
     }
 
-    /// #2882: the route's own Gemini, chat or voice, is routed only when it
+    /// #2882: the route's own Gemini voice is routed only when it
     /// already goes to the relay with the relay's key: never with a Google
     /// key, at Google's own address, or at an address the unit gave.
     #[test]
     fn the_routes_gemini_is_routed_only_through_the_relay_with_its_key() {
-        use super::super::worker::{ChatRoute, RouteFlags, SpeechRoute, relay_routable};
+        use super::super::worker::{RouteFlags, SpeechRoute, relay_routable};
         let mut config = config_at("routable-gemini", "k-gemini", "http://127.0.0.1:9", "x");
         config.gemini.base_url = "https://relay.example.invalid/v1/google-search/v1beta".into();
         let relay_key = config.llm_key.clone();
-        let chat = RouteFlags {
-            chat: Some(ChatRoute::Gemini),
-            ..RouteFlags::default()
-        };
         let speech = RouteFlags {
             speech: Some(SpeechRoute::Gemini),
             ..RouteFlags::default()
         };
-        assert!(relay_routable(&config, chat, Some(&relay_key)).gemini);
         assert!(relay_routable(&config, speech, Some(&relay_key)).gemini);
         assert!(!relay_routable(&config, RouteFlags::default(), Some(&relay_key)).gemini);
         let google = crate::second_config::Key::for_test("k-a-google-key");
-        assert!(!relay_routable(&config, chat, Some(&google)).gemini);
-        assert!(!relay_routable(&config, chat, None).gemini);
+        assert!(!relay_routable(&config, speech, Some(&google)).gemini);
+        assert!(!relay_routable(&config, speech, None).gemini);
         config.pinned.gemini = true;
-        assert!(!relay_routable(&config, chat, Some(&relay_key)).gemini);
+        assert!(!relay_routable(&config, speech, Some(&relay_key)).gemini);
         config.pinned.gemini = false;
         config.gemini.base_url = crate::second_config::GEMINI_BASE_URL.into();
-        assert!(!relay_routable(&config, chat, Some(&relay_key)).gemini);
+        assert!(!relay_routable(&config, speech, Some(&relay_key)).gemini);
     }
 
     /// #2882 (e): a near chat that refuses the connection, answers 503 or

@@ -27,7 +27,7 @@ const SUBSCRIBER: &str = "voice_call";
 /// `pai-call`'s name on `diagnostics`, said each second while it runs.
 const HEALTH_NAME: &str = "call";
 /// Verdicts kept.
-const KEPT: usize = 32;
+pub(crate) const KEPT: usize = 32;
 /// The most the reader's thread waits for one message before it looks at the
 /// rest, and whether anyone still wants them.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -189,19 +189,24 @@ pub fn start(root: &Path) -> io::Result<Arc<Settled>> {
     Ok(settled)
 }
 
-/// The verdicts, and `pai-call`'s health, on `bus`.
-fn listen(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
+/// `pai-call`'s verdicts on `bus`, for the reader `name`.
+pub(crate) fn verdicts(bus: &Bus, name: &str) -> io::Result<Subscriber> {
     #[cfg(all(target_os = "linux", not(test)))]
-    let verdicts = bus.subscribe_from(
+    return bus.subscribe_from(
         CallVerdict::TOPIC,
-        SUBSCRIBER,
+        name,
         CallVerdict::TYPE,
         CallVerdict::WRITERS,
-    )?;
+    );
     // Off Linux no sender is named, and a test on Linux is no `pai-call`, so a
     // writer list would take nothing.
     #[cfg(not(all(target_os = "linux", not(test))))]
-    let verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
+    bus.subscribe_typed(CallVerdict::TOPIC, name, CallVerdict::TYPE)
+}
+
+/// The verdicts, and `pai-call`'s health, on `bus`.
+fn listen(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
+    let verdicts = verdicts(bus, SUBSCRIBER)?;
     let health = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
     Ok((verdicts, health))
 }

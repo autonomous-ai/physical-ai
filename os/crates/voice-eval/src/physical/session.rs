@@ -71,15 +71,12 @@ pub enum SessionMode {
 }
 
 /// Which voice route a `directed` or `serve` runtime starts on, as
-/// `PAI_VOICE_ROUTE` in its environment. The second route (Deepgram,
-/// DeepSeek, ElevenLabs) unless a run names Gemini Live: the owner, 19 Oct
-/// 19:3x, every voice test runs on the second route, and Live only for a
-/// comparison the first builder names on #1712.
+/// `PAI_VOICE_ROUTE` in its environment: the second route (Deepgram,
+/// DeepSeek, ElevenLabs), the only one pai-voice has.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VoiceRoute {
     #[default]
     Second,
-    Live,
 }
 
 impl VoiceRoute {
@@ -88,7 +85,6 @@ impl VoiceRoute {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Second => "second",
-            Self::Live => "live",
         }
     }
 
@@ -96,7 +92,6 @@ impl VoiceRoute {
     pub fn environment_value(self) -> &'static str {
         match self {
             Self::Second => "second",
-            Self::Live => "gemini",
         }
     }
 }
@@ -106,7 +101,6 @@ impl std::str::FromStr for VoiceRoute {
     fn from_str(value: &str) -> std::result::Result<Self, ()> {
         match value {
             "second" => Ok(Self::Second),
-            "live" => Ok(Self::Live),
             _ => Err(()),
         }
     }
@@ -191,7 +185,7 @@ impl RuntimeFlags {
                 &mut self.voice_route,
                 value
                     .parse()
-                    .map_err(|_| invalid(&format!("{flag} is second or live, not {value:?}")))?,
+                    .map_err(|_| invalid(&format!("{flag} is second, not {value:?}")))?,
                 flag,
             )?,
             "--runtime-env" => {
@@ -244,7 +238,7 @@ impl RuntimeFlags {
         *self == Self::default()
     }
 
-    /// The route the runtime starts on: the second unless Live is named.
+    /// The route the runtime starts on.
     pub fn route(&self) -> VoiceRoute {
         self.voice_route.unwrap_or_default()
     }
@@ -280,12 +274,11 @@ impl RuntimeFlags {
             .environment
             .iter()
             .any(|(name, value)| name == SECOND_CONFIG_ENVIRONMENT && !value.is_empty());
-        if self.route() == VoiceRoute::Second && !configured {
+        if !configured {
             return Err(invalid(&format!(
-                "the voice runs on the second route unless a run names live, and the second \
-                 route needs its configuration: give runtime_env {SECOND_CONFIG_ENVIRONMENT} \
-                 (and the lamp voice unit's PAI_SECOND_ settings), or voice_route \"live\" \
-                 for a comparison named on #1712"
+                "the voice runs on the second route, and the second route needs its \
+                 configuration: give runtime_env {SECOND_CONFIG_ENVIRONMENT} \
+                 (and the lamp voice unit's PAI_SECOND_ settings)"
             )));
         }
         Ok(())
@@ -2016,13 +2009,12 @@ mod runtime_flag_tests {
             .collect()
     }
 
-    /// The owner, 19 Oct 19:3x: every voice test runs on the second route,
-    /// and Live only for a comparison named on #1712. So a `serve` or
-    /// `directed` runtime starts with `PAI_VOICE_ROUTE=second` unless the
-    /// run names live, with the run's `PAI_*` settings beside it; a fixture
+    /// The owner, 19 Oct 19:3x: every voice test runs on the second route.
+    /// So a `serve` or `directed` runtime starts with
+    /// `PAI_VOICE_ROUTE=second`, the run's `PAI_*` settings beside it; a fixture
     /// has no provider and no route.
     #[test]
-    fn the_runtime_starts_on_the_second_route_unless_live_is_named() {
+    fn the_runtime_starts_on_the_second_route() {
         let route = |pairs: &[(String, String)]| {
             pairs
                 .iter()
@@ -2033,8 +2025,8 @@ mod runtime_flag_tests {
         assert_eq!(route(&environment(&serve)).as_deref(), Some("second"));
         let directed = ["--provider-config", "/p.json"];
         assert_eq!(route(&environment(&directed)).as_deref(), Some("second"));
-        let live = ["--serve-config", "/p.json", "--voice-route", "live"];
-        assert_eq!(route(&environment(&live)).as_deref(), Some("gemini"));
+        let named = ["--serve-config", "/p.json", "--voice-route", "second"];
+        assert_eq!(route(&environment(&named)).as_deref(), Some("second"));
         let configured = [
             "--serve-config",
             "/p.json",
@@ -2064,7 +2056,8 @@ mod runtime_flag_tests {
     #[test]
     fn a_route_or_setting_lamp_voice_would_not_take_is_refused() {
         for (extra, expected) in [
-            (&["--voice-route", "gemini"][..], "second or live"),
+            (&["--voice-route", "gemini"][..], "is second"),
+            (&["--voice-route", "live"][..], "is second"),
             (&["--runtime-env", "PATH=/tmp"][..], "only PAI_ settings"),
             (
                 &["--runtime-env", "lamp_second_chat=deepseek"][..],
@@ -2086,7 +2079,7 @@ mod runtime_flag_tests {
                 "more than once",
             ),
             (
-                &["--voice-route", "live", "--voice-route", "live"][..],
+                &["--voice-route", "second", "--voice-route", "second"][..],
                 "more than once",
             ),
             (
@@ -2126,7 +2119,7 @@ mod runtime_flag_tests {
             "--fixture-sha256",
             "abc",
             "--voice-route",
-            "live",
+            "second",
         ])
         .unwrap_err()
         .to_string();
@@ -2141,7 +2134,7 @@ mod runtime_flag_tests {
         let mut flags = RuntimeFlags::default();
         for (flag, value) in [
             ("--turn-taking", "duplex"),
-            (VoiceRoute::FLAG, "live"),
+            (VoiceRoute::FLAG, "second"),
             (
                 "--runtime-env",
                 "PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json",
@@ -2157,7 +2150,7 @@ mod runtime_flag_tests {
         }
         assert_eq!(taken, flags);
         assert_eq!(flags.argv(), ["--turn-taking", "duplex"]);
-        assert_eq!(flags.route(), VoiceRoute::Live);
+        assert_eq!(flags.route(), VoiceRoute::Second);
     }
 
     #[test]
@@ -2172,8 +2165,5 @@ mod runtime_flag_tests {
             )
             .unwrap();
         flags.validate_route().unwrap();
-        let mut live = RuntimeFlags::default();
-        live.take(VoiceRoute::FLAG, "live").unwrap();
-        live.validate_route().unwrap();
     }
 }

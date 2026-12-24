@@ -951,6 +951,8 @@ impl Attention {
             when: None,
             withheld: None,
             drawn: None,
+            work: None,
+            piece: None,
         })
     }
 

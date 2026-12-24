@@ -32,8 +32,9 @@ pub fn ours(verdict: &CallVerdict) -> Option<&str> {
     .then_some(verdict.line.as_str())
 }
 
-/// A heard line as `mind/hear` would have handed it over; none for one with no words.
-pub fn line_of(heard: HearingLine) -> Option<Line> {
+/// A heard line as `mind/hear` would have handed it over, with what its settled `verdict` says of it;
+/// none for one with no words.
+pub fn line_of(heard: HearingLine, verdict: &CallVerdict) -> Option<Line> {
     let words = heard.words.filter(|words| !words.trim().is_empty())?;
     Some(Line {
         line: heard.line,
@@ -46,6 +47,7 @@ pub fn line_of(heard: HearingLine) -> Option<Line> {
         cut: None,
         earlier: Vec::new(),
         care: heard.care,
+        was: Some(verdict.into()),
     })
 }
 
@@ -73,7 +75,8 @@ pub fn serve(
         };
         let Some(id) = ours(&verdict) else { continue };
         // Kept as it was heard, before anyone had judged it. None after a restart, or a forget.
-        let Some(line) = mind.senses.heard_line(id).and_then(line_of) else {
+        let heard = mind.senses.heard_line(id);
+        let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
             eprintln!("pai-mind: line {id}: the stream's, and its words aren't here");
             continue;
         };
@@ -271,16 +274,17 @@ impl Mind {
         if let Ok(mut waiting) = self.waiting.lock() {
             waiting.retain(|one| {
                 one.at_us > forgot_us
-                    && !self.stopped_since(one.line.start_us)
+                    && !self.stopped_since(one.line.said_us())
                     && !self.held.has_acted(&one.line.line)
             });
         }
     }
 
     /// Whether the person said stop or "wait" (`call/verdict`), or pressed stop (`gate/stop`), after
-    /// `start_us`. It is never handed over as a line, and the voice ends by it only what it is saying.
-    fn stopped_since(&self, start_us: u64) -> bool {
-        self.senses.stopped_us() > start_us
+    /// a line asked at `said_us`. The stop's own line, which may ask more, is no older than the stop.
+    /// The voice ends by it only what it is saying.
+    fn stopped_since(&self, said_us: u64) -> bool {
+        self.senses.stopped_us() > said_us
     }
 
     /// Whether a line is being answered, or its answer is still being said.
@@ -301,7 +305,7 @@ impl Mind {
         let mut line = newest.clone();
         line.care |= older.iter().any(|one| one.care);
         line.earlier = older.iter().map(earlier).collect();
-        let begun_us = lines.first()?.start_us;
+        let asked_us = lines.first()?.said_us();
         let ids: Vec<String> = lines.iter().map(|one| one.line.clone()).collect();
         let _speaking = Counted::begin(&self.aloud);
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
@@ -312,10 +316,10 @@ impl Mind {
         let (heard, ()) = tokio::join!(
             self.hear_as(turn, id.clone(), line, out, None, Some(heard)),
             async {
-                let on = || newest() && !self.stopped_since(begun_us);
+                let on = || newest() && !self.stopped_since(asked_us);
                 let mut taken = Vec::new();
                 let said = self.say_aloud(&id, &ids, on, words, &mut taken).await;
-                if said == Some(false) || self.stopped_since(begun_us) {
+                if said == Some(false) || self.stopped_since(asked_us) {
                     // The voice refused its words, or never began them: the lines still wait, and the
                     // next one is told so. So does one begun after the stop that ended the answer.
                     self.wait_for_an_answer(taken);
@@ -326,7 +330,7 @@ impl Mind {
                 let _ = told.send(said == Some(true));
             }
         );
-        Some((heard, newest() && !self.stopped_since(begun_us)))
+        Some((heard, newest() && !self.stopped_since(asked_us)))
     }
 
     /// Says an answer's words as they are written: what comes with the first clause, then each part

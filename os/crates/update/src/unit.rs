@@ -267,28 +267,6 @@ mod tests {
         }
     }
 
-    /// #2396: the generic voice unit starts the light ring's worker with the
-    /// product's ceiling, so a lamp moved from V1 lights its ring.
-    #[test]
-    fn the_generic_voice_runs_the_ring_as_the_product_does() {
-        let exec = |unit: &str| {
-            unit.lines()
-                .find_map(|line| line.strip_prefix("ExecStart="))
-                .unwrap()
-                .to_owned()
-        };
-        let product = exec(include_str!("../../../deploy/product/pai-voice.service"));
-        let generic = exec(include_str!("../../../deploy/units/pai-voice.service"));
-        let ceiling = |exec: &str| {
-            exec.split_whitespace()
-                .skip_while(|word| *word != "--ring-channel-ceiling")
-                .nth(1)
-                .map(str::to_owned)
-        };
-        assert!(ceiling(&product).is_some(), "{product}");
-        assert_eq!(ceiling(&generic), ceiling(&product), "{generic}");
-    }
-
     /// #8615: the ring's day ceiling is one value, the product unit's, raised
     /// from 24 to 60, then eased to 30 because owners found 60 glaring; the
     /// hardware contract allows at most 120, and the night stays under
@@ -311,49 +289,9 @@ mod tests {
         assert_eq!(exec.matches("--ring-channel-ceiling").count(), 1, "{exec}");
     }
 
-    /// #2943: the generic voice unit names the recorded failure lines in the
-    /// product's language, from the folder `lamp-keeper prepare` fills
-    /// (`install::NOTICES_MOVED`), so a lamp moved from V1 says why it can't
-    /// answer rather than nothing. Not the product's folder under
-    /// `/opt/lampOS`: the generic package's packager takes every path there
-    /// for one it carries, and it carries no notices.
-    #[test]
-    fn the_generic_voice_says_its_failures_as_the_product_does() {
-        let exec = |unit: &str| {
-            unit.lines()
-                .find_map(|line| line.strip_prefix("ExecStart="))
-                .unwrap()
-                .to_owned()
-        };
-        let product = exec(include_str!("../../../deploy/product/pai-voice.service"));
-        let generic = exec(include_str!("../../../deploy/units/pai-voice.service"));
-        let value = |exec: &str, flag: &str| {
-            exec.split_whitespace()
-                .skip_while(|word| *word != flag)
-                .nth(1)
-                .map(str::to_owned)
-        };
-        let language = "--failure-notice-language";
-        assert!(value(&product, language).is_some(), "{product}");
-        assert_eq!(value(&generic, language), value(&product, language));
-        let folder = "--failure-notice-dir";
-        assert_eq!(
-            value(&product, folder).as_deref(),
-            Some(crate::install::NOTICES_PRODUCT)
-        );
-        assert_eq!(
-            value(&generic, folder).as_deref(),
-            Some(crate::install::NOTICES_MOVED),
-            "{generic}"
-        );
-    }
-
     /// The product's "who it answers" switches, and the bus they read the
-    /// name and the faces from: the generic voice unit carries each, so a
-    /// lamp moved from V1 answers only when spoken to (Migrate on #2602,
-    /// 22 Oct). Not `PAI_NAMES`: it needs the eyes' who service on the bus
-    /// (`eyes/who`), which the generic eyes unit does not serve.
-    const WHO_IT_ANSWERS: [&str; 11] = [
+    /// name and the faces from.
+    const WHO_IT_ANSWERS: [&str; 13] = [
         "PAI_BUS",
         "PAI_BUS_AUDIO",
         "PAI_ATTENTION",
@@ -365,10 +303,11 @@ mod tests {
         "PAI_NAME_NOTE_BUSY",
         "PAI_CUT_KEEPS_NAME",
         "PAI_SHORT_SOUNDS",
+        "PAI_VOICE_ROUTE",
+        "PAI_SIMPLE_CALL",
     ];
 
-    /// The clock and opening context need no per-lamp provider file: use
-    /// the same local clock, zone database and session fact as the product.
+    /// The voice's clock, its zone database and the session's opening fact.
     const CLOCK_AND_SESSION: [&str; 5] = [
         "PAI_TOOLS",
         "PAI_CLOCK",
@@ -378,55 +317,37 @@ mod tests {
     ];
 
     #[test]
-    fn the_generic_voice_has_the_product_clock_and_session_context() {
+    fn the_product_voice_sets_whom_it_answers_and_its_clock() {
         let product = include_str!("../../../deploy/product/pai-voice.service");
-        let generic = include_str!("../../../deploy/units/pai-voice.service");
-        for name in CLOCK_AND_SESSION {
-            let value = environment(product, name);
-            assert_eq!(value.as_deref(), Some("on"), "{name}");
-            assert_eq!(environment(generic, name), value, "{name}");
-        }
-    }
-
-    #[test]
-    fn the_generic_voice_answers_whom_the_product_does() {
-        let product = include_str!("../../../deploy/product/pai-voice.service");
-        let generic = include_str!("../../../deploy/units/pai-voice.service");
         for name in WHO_IT_ANSWERS {
             let value = environment(product, name);
             assert!(value.is_some(), "the product voice unit sets no {name}");
-            assert_eq!(environment(generic, name), value, "{name}");
+        }
+        for name in CLOCK_AND_SESSION {
+            assert_eq!(environment(product, name).as_deref(), Some("on"), "{name}");
         }
         // Every switch attention.md names that the product voice sets is in the group above, or
         // the clock group or here, outside the attention group: a new attention switch can't be
         // forgotten (the Reviewer-lead's P3 on #2883). Head touch goes on with the product's
-        // own pins and its try (#1362); a moved lamp's controls carry no head lines yet.
+        // own pins and its try (#1362).
         // Reports decide nothing about whom the voice answers: a held line naming reports
         // gets one round for `reports_stop`, the product's only (#2862). The product's voice
         // print is for the linked services alone (`PAI_SAME_VOICE_FOR=services`): no rule on
         // whom the voice answers reads it but `PAI_FOLLOW_UPS`'s window, inert without
-        // `PAI_SAID_TO_ME`, which a moved lamp's voice does not carry (docs/same-voice.md,
-        // "For the services only").
+        // `PAI_SAID_TO_ME` (docs/same-voice.md, "For the services only").
         // `PAI_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 10] = [
+        const NOT_THE_GROUP: [&str; 8] = [
             "PAI_FIRST_OUTPUT",
             "PAI_HEAD_TOUCH",
-            "PAI_PROVIDER_PATIENCE",
             "PAI_REPORTS",
             "PAI_SAME_VOICE_FOR",
             "PAI_SAME_VOICE_MODEL",
             "PAI_SECOND_LOOK",
             "PAI_TASKS_AFTER_NEWS",
             "PAI_THREAD_FILE",
-            "PAI_VOICE_ROUTE",
         ];
         let attention = include_str!("../../../docs/attention.md");
-        // The one simple rule (`PAI_SIMPLE_CALL`) is the second route's, which a moved lamp's
-        // voice does not run (`PAI_VOICE_ROUTE` is left out: no second.json there). On its route
-        // the switch would only lift the coordinator's floor hold, short-sound drop and talk over
-        // the lamp's own line, with no rule to judge the lines they let through (#8892).
-        const SECOND_ROUTE_ONLY: [&str; 1] = ["PAI_SIMPLE_CALL"];
         for line in product.lines() {
             let Some(name) = line
                 .strip_prefix("Environment=")
@@ -443,166 +364,14 @@ mod tests {
                 assert!(
                     WHO_IT_ANSWERS.contains(&name)
                         || CLOCK_AND_SESSION.contains(&name)
-                        || NOT_THE_GROUP.contains(&name)
-                        || SECOND_ROUTE_ONLY.contains(&name),
+                        || NOT_THE_GROUP.contains(&name),
                     "{name} is named in attention.md and set in the product voice: add it to the group or leave it out on purpose"
                 );
             }
         }
         // The faces the name note and the spoken-to rule read reach the bus only when the eyes publish.
         let product_eyes = include_str!("../../../deploy/product/pai-eyes.service");
-        let generic_eyes = include_str!("../../../deploy/units/pai-eyes.service");
         assert_eq!(environment(product_eyes, "PAI_BUS").as_deref(), Some("on"));
-        assert_eq!(environment(generic_eyes, "PAI_BUS").as_deref(), Some("on"));
-    }
-
-    /// Setup's product units a lamp moved from V1 does not get yet, and why
-    /// (#2937). Every other product setup unit has a generic twin.
-    const SETUP_LEFT_OUT: [(&str, &str); 10] = [
-        (
-            "pai-setup-language.service",
-            "a moved lamp's pai-skills unit names no language, so it asks in English with or without the topic (#10709's A41)",
-        ),
-        (
-            "pai-setup-done.path",
-            "main's adapter starts the target itself once setup writes the marker (#2977)",
-        ),
-        (
-            "pai-setup-wifi.socket",
-            "the app's Wi-Fi change: main's adapter takes no socket units yet",
-        ),
-        ("pai-setup-wifi@.service", "the socket's template"),
-        (
-            "pai-setup-wifi-restore.service",
-            "the Wi-Fi change's restore at boot, before the network; under /run it would come too late",
-        ),
-        (
-            "pai-setup-change.socket",
-            "the app's settings change: main's adapter takes no socket units yet",
-        ),
-        ("pai-setup-change@.service", "the socket's template"),
-        (
-            "pai-setup-keys.socket",
-            "own keys after setup: main's adapter takes no socket units yet",
-        ),
-        ("pai-setup-keys@.service", "the socket's template"),
-        (
-            "pai-setup-reset.service",
-            "no 5 s reset on a moved lamp: its line 100 may be a head pad (the first builder, 22:47 on #2975)",
-        ),
-    ];
-
-    /// #2937: a lamp moved from V1 joins a new Wi-Fi as a product lamp does.
-    /// Each of setup's product units has a generic twin that runs the same
-    /// command under the same conditions and hardening, or is left out above
-    /// with why (the reset, which a moved lamp doesn't get). The
-    /// generic controls run without `--touch`, so no 5 s hold ever reaches
-    /// the reset on a moved lamp: its line 100 may be a head pad, which idles
-    /// high as the button does (the first builder on #2975, after El's P1).
-    #[test]
-    fn the_generic_package_sets_up_and_resets_as_the_product_does() {
-        let deploy = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
-        let mut product_setup: Vec<String> = std::fs::read_dir(deploy.join("product"))
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.starts_with("pai-setup"))
-            .collect();
-        product_setup.sort();
-        assert!(product_setup.contains(&"pai-setup.service".to_owned()));
-        let lines = |text: &str, key: &str| -> Vec<String> {
-            text.lines()
-                .filter(|line| line.starts_with(key))
-                .map(str::to_owned)
-                .collect()
-        };
-        // The command from the program on, so the build folder is not compared.
-        let command = |text: &str| -> Vec<String> {
-            lines(text, "ExecStart=")
-                .iter()
-                .map(|line| line.split_once("/pai-setup ").unwrap().1.to_owned())
-                .collect()
-        };
-        for name in &product_setup {
-            let generic = deploy.join("units").join(name);
-            if let Some((_, why)) = SETUP_LEFT_OUT.iter().find(|(left, _)| left == name) {
-                assert!(
-                    !generic.exists(),
-                    "{name} is left out ({why}) but has a twin"
-                );
-                continue;
-            }
-            let product = std::fs::read_to_string(deploy.join("product").join(name)).unwrap();
-            let generic = std::fs::read_to_string(&generic)
-                .unwrap_or_else(|_| panic!("{name}: no generic twin and not left out"));
-            assert_eq!(command(&generic), command(&product), "{name}");
-            for key in [
-                "ConditionPathExists=",
-                "User=",
-                "WantedBy=",
-                "PartOf=",
-                "ExecStopPost=",
-            ] {
-                assert_eq!(lines(&generic, key), lines(&product, key), "{name}: {key}");
-            }
-            assert!(
-                generic.contains("/opt/pai/setup/@SETUP_SHA256@/pai-setup "),
-                "{name}"
-            );
-            // Recovery moves the radio as root: the twin keeps the
-            // product's hardening and runtime folder (#3020, Fourteen's P2
-            // on #2977: a moved lamp's only way to a new Wi-Fi).
-            for key in [
-                "RuntimeDirectory=",
-                "NoNewPrivileges=",
-                "ProtectSystem=",
-                "ReadWritePaths=",
-                "ProtectHome=",
-                "PrivateTmp=",
-                "RestrictAddressFamilies=",
-            ] {
-                assert_eq!(lines(&generic, key), lines(&product, key), "{name}: {key}");
-            }
-        }
-        for (left, _) in SETUP_LEFT_OUT {
-            assert!(
-                product_setup.iter().any(|name| name == left),
-                "{left} is named left out but is no product unit"
-            );
-        }
-
-        let flags = |text: &str| -> Vec<String> {
-            let exec = lines(text, "ExecStart=").pop().unwrap();
-            ["--touch", "--enable"]
-                .into_iter()
-                .filter(|flag| exec.split_whitespace().any(|word| word == *flag))
-                .map(str::to_owned)
-                .collect()
-        };
-        let product_controls =
-            std::fs::read_to_string(deploy.join("product/pai-controls.service")).unwrap();
-        let generic_controls =
-            std::fs::read_to_string(deploy.join("units/pai-controls.service")).unwrap();
-        assert_eq!(flags(&product_controls), ["--touch", "--enable"]);
-        assert!(flags(&generic_controls).is_empty(), "{generic_controls}");
-    }
-
-    #[test]
-    fn lamp_4aces_own_units_are_read() {
-        // As they are in the repository: what the lamp runs.
-        let voice = program(include_str!("../../../deploy/lamp-4ace/pai-voice.service")).unwrap();
-        assert_eq!(voice.builds, "/opt/pai/releases/");
-        assert_eq!(voice.binary, "pai-voice");
-        let controls = program(include_str!(
-            "../../../deploy/lamp-4ace/pai-controls.service"
-        ))
-        .unwrap();
-        assert_eq!(controls.builds, "/opt/pai/controls/");
-        assert_eq!(controls.binary, "pai-controls");
-        // A template's placeholder is not a build.
-        assert_eq!(
-            program(include_str!("../../../deploy/units/pai-voice.service")),
-            None
-        );
     }
 
     #[test]

@@ -27,7 +27,6 @@ use std::{
 const SERVICE: &str = BodyMoveRequest::SERVICE;
 const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
-    Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     // The lamp's own minds' moves (the stream, the reflexes, the talk),
     // ranked by pai-act and sent by it alone (the PM's 09:39 and 10:05 on
@@ -236,14 +235,25 @@ impl Active {
     }
 }
 
-/// Whether `source`'s move was asked before the person's stop at `stopped_at_us`: it was on its way
-/// as the stop came, so it isn't played after it. One that doesn't say when it was asked is as it was.
-pub fn asked_before(source: Source, stopped_at_us: Option<u64>) -> bool {
-    source
-        .claim
-        .and_then(|tag| tag.asked_at_us)
-        .zip(stopped_at_us)
-        .is_some_and(|(asked, stopped)| asked < stopped)
+/// Whether `source`'s move was on its way as the person's `stop` came, so it isn't played after it.
+/// By when the person asked for it, if it says so (contract 0.122); else by when its ask was made
+/// (`body/move`'s `asked_at_us`), against when the gate took the stop: a move of the lamp's own, made
+/// between the words and the stop found in them, goes too. One that says neither is as it was.
+pub fn asked_before(source: Source, stop: Option<crate::stop_in::When>) -> bool {
+    let Some(stop) = stop else { return false };
+    match (source.said_us, source.claim.and_then(|tag| tag.asked_at_us)) {
+        (Some(said), _) => said < stop.said_us,
+        (None, Some(asked)) => asked < stop.at_us,
+        (None, None) => false,
+    }
+}
+
+/// Whether a person's stop asked at `stopped_us` ends a move of this priority and source: any but
+/// safety's, and one a person asked for no earlier than it (contract 0.122). One that doesn't say
+/// when a person asked for it ends.
+pub fn ended_by_stop(priority: Priority, source: Option<Source>, stopped_us: u64) -> bool {
+    let said = source.and_then(|source| source.said_us);
+    priority != Priority::Safety && said.is_none_or(|said| said < stopped_us)
 }
 
 type Owner = (Priority, Option<Source>);
@@ -267,8 +277,8 @@ pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
 
 /// A move the person asked for while another they asked for still plays (piece Q, the PM's 14:59
 /// on #12464: "do a curious move" said again was dropped "busy, person" three times in five): both
-/// at the person's rank, from the same asker (the talker's, `pai-mind`, which asks at that rank
-/// only under the line it answers). The person's newer ask is the one that plays; the older ends
+/// at the person's rank, from the same asker (`pai-act`, which asks at that rank
+/// only under the line it is for). The person's newer ask is the one that plays; the older ends
 /// as cut. Any other asker's, and the brain's own moves at a lower rank, still give way.
 fn by_the_person_again(new: Owner, old: Owner) -> bool {
     new.0 == Priority::Person
@@ -298,9 +308,9 @@ fn admitted(
 ) -> Result<Move, &'static str> {
     let c = &ask.claim;
     let permitted = match unit {
-        // Both ask for a person with the line they said as its cause.
-        // `pai-act` carries such an ask from the talker or the stream.
-        Some("pai-mind.service" | "pai-act.service") => {
+        // What a person asked for, from the talker or the stream, comes with
+        // the line they said as its cause.
+        Some("pai-act.service") => {
             c.priority <= Priority::Conversation
                 || (c.priority == Priority::Person && ask.cause.is_some())
         }
@@ -317,15 +327,11 @@ fn admitted(
     }
     let mut source = Source::new(&c.source).ok_or(REFUSED)?;
     let clip = match &ask.drawn {
-        // A skill's own move, from the skill or passed on by `pai-act`. The
-        // mind asks by name only.
-        Some(drawn) if matches!(unit, Some("pai-skills.service" | "pai-act.service")) => {
-            played(&ask.r#move, drawn, sent).map_err(|why| {
-                eprintln!("pai-body: {}: {why}", moves::REFUSED);
-                UNPLAYABLE
-            })?
-        }
-        Some(_) => return Err(REFUSED),
+        // A skill's own move, from the skill or passed on by `pai-act`.
+        Some(drawn) => played(&ask.r#move, drawn, sent).map_err(|why| {
+            eprintln!("pai-body: {}: {why}", moves::REFUSED);
+            UNPLAYABLE
+        })?,
         None => clips::posture(&ask.r#move)
             .or_else(|| clips::look(&ask.r#move, ask.level))
             .or_else(|| (ask.r#move == "look_at_face").then_some(&clips::FACE_LOOK))
@@ -341,6 +347,7 @@ fn admitted(
     if crate::idle::is_move(clip) || clip.name == clips::CALLED.name {
         return Err(REFUSED);
     }
+    source.said_us = ask.said_us;
     source.claim = Some(MoveTag {
         ticket,
         until_us: c.until_us,
@@ -940,6 +947,7 @@ impl Door {
                             at_us: end.at,
                             took_ms: end.at.saturating_sub(since) / 1000,
                             undone: Vec::new(),
+                            heard: None,
                         };
                         debug_assert!(value.check().is_ok());
                         if outcomes.borrow_mut().publish(&mut value, end.at).is_err() {
@@ -967,6 +975,7 @@ impl Door {
                         at_us: now,
                         took_ms: 0,
                         undone: Vec::new(),
+                        heard: None,
                     };
                     if value.check().is_ok()
                         && outcomes.borrow_mut().publish(&mut value, now).is_err()
@@ -1316,6 +1325,7 @@ mod simulated_tests {
             at_us: 0,
             took_ms: 600,
             undone: Vec::new(),
+            heard: None,
         };
         outcomes.publish(&mut value, 123).unwrap();
         let message = told.recv(Duration::from_secs(3)).unwrap().unwrap();
@@ -1434,7 +1444,7 @@ mod person_tests {
         );
     }
 
-    /// `pai-act` carries a person's ask as the talker sends its own: at the person's rank, with the
+    /// `pai-act` carries a person's ask: at the person's rank, with the
     /// line it answers. Without one it is refused, and a skill never claims a person's rank. The
     /// lamp's own, at the brain's rank, is taken as before.
     #[test]
@@ -1455,6 +1465,7 @@ mod person_tests {
             r#move: "nod".into(),
             drawn: None,
             asked_at_us: None,
+            said_us: None,
             instead: None,
             level: None,
         };
@@ -1464,23 +1475,14 @@ mod person_tests {
                 .map(|(clip, priority, _)| (clip.name, priority))
         };
         let person = ask(Priority::Person, Some("line-7"));
-        for unit in ["pai-act.service", "pai-mind.service"] {
-            assert_eq!(
-                taken(unit, &person),
-                Ok(("nod", Priority::Person)),
-                "{unit}"
-            );
-            assert_eq!(
-                taken(unit, &ask(Priority::Person, None)),
-                Err(REFUSED),
-                "{unit}"
-            );
-            assert_eq!(
-                taken(unit, &ask(Priority::Skill, Some("s1"))),
-                Ok(("nod", Priority::Skill)),
-                "{unit}"
-            );
-        }
+        let unit = "pai-act.service";
+        assert_eq!(taken(unit, &person), Ok(("nod", Priority::Person)));
+        assert_eq!(taken(unit, &ask(Priority::Person, None)), Err(REFUSED));
+        assert_eq!(
+            taken(unit, &ask(Priority::Skill, Some("s1"))),
+            Ok(("nod", Priority::Skill))
+        );
+        assert_eq!(taken("pai-mind.service", &person), Err(REFUSED));
         assert_eq!(taken("pai-skills.service", &person), Err(REFUSED));
     }
 

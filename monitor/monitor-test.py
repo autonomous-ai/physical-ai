@@ -85,6 +85,9 @@ class Reaching(unittest.TestCase):
         stays = serve.stays_on_the_lamp()
         with open(lib) as f:
             block = re.search(r"pub const STAYS_ON_THE_LAMP: &\[&str\] = &\[(.*?)\];", f.read(), re.S).group(1)
+        people = [topic for topic in stays if topic.endswith("/")]
+        self.assertEqual(len(people), 1)
+        stays = [topic for topic in stays if topic not in people]
         self.assertEqual(len(stays), len([e for e in block.split(",") if e.strip()]))
         for topic in stays:
             self.assertRegex(topic, r"^[a-z0-9_]+(/[a-z0-9_]+)+$")
@@ -224,6 +227,10 @@ class TenMinutes(unittest.TestCase):
         lamp_loop.STAYS.add("thought/stepped")
         self.assertEqual(lamp_loop.Listener.skip_reason(None, "thought/stepped", "", None), "stays_on_the_lamp")
         lamp_loop.STAYS.discard("thought/stepped")
+        lamp_loop.STAYS.add("some/people/")
+        self.assertEqual(lamp_loop.Listener.skip_reason(None, "some/people/p_1", "", None), "stays_on_the_lamp")
+        self.assertIsNone(lamp_loop.Listener.skip_reason(None, "some/peoples", "", None))
+        lamp_loop.STAYS.discard("some/people/")
         old = serve.STAYS
         try:
             serve.STAYS = ["a/b"]

@@ -91,6 +91,7 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
+LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
 THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
@@ -99,6 +100,8 @@ REPEAT_QUIET = os.path.join(SCENE_FILES, "repeat-quiet.thought.json")
 REPEAT_LONG = os.path.join(SCENE_FILES, "repeat-long.model.json")
 SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
+SEAM_STOP_THOUGHT = os.path.join(SCENE_FILES, "seam-asked-stop.thought.json")
+SEAM_STOP_MIND = os.path.join(SCENE_FILES, "seam-asked-stop.model.json")
 SEAM_WAITS_THOUGHT = os.path.join(SCENE_FILES, "seam-answer-waits.thought.json")
 SEAM_WAITS_MIND = os.path.join(SCENE_FILES, "seam-answer-waits.model.json")
 SEAM_AGE_THOUGHT = os.path.join(SCENE_FILES, "seam-sight-age.thought.json")
@@ -167,6 +170,8 @@ SCENES = {
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
     "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),
+    "seam-asked-stop": dict(file="seam-asked-stop.scene", at="10:00", speed=1,
+                            run=("--brain", "--thought-script", SEAM_STOP_THOUGHT, "--mind-script", SEAM_STOP_MIND)),
     "seam-answer-waits": dict(file="seam-answer-waits.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
     "seam-sight-age": dict(file="seam-sight-age.scene", at="10:00", speed=1,
@@ -193,6 +198,8 @@ SCENES = {
     # Alone, the looks round the room its model chooses are seen: left, right, up and down.
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
+    # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
+    "living-heard": dict(file="living-heard.scene", at="10:00", speed=1, run=("--brain", "--thought-script", LIVING_HEARD)),
     # What he does after the lamp's moves is noted by `pai-learn`, and the stream is told (`docs/learn.md`).
     "thought-learned": dict(file="thought-learned.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LEARNED)),
     # A laugh marked in the lamp's own words plays (`voice/phrase`, contract 0.94 and 0.96).
@@ -251,9 +258,10 @@ SCENES = {
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
 STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-")))
-# A Unix socket's name holds 103 bytes, and the lamp adds up to 57 to the folder's (the bus's
-# `/bus/humans/faces/tracked/subs/attention.PID.N.sock`: 104 bytes at a 49-byte folder, 8x5090, 21 Dec).
-LONGEST_FOLDER = 44
+# A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
+# caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
+# ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).
+LONGEST_FOLDER = 39
 
 
 class Failed(Exception):
@@ -464,7 +472,8 @@ def run(arguments):
         if made.returncode != 0:
             raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
         kit_port, listen_port = free_ports(2)
-        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port), "sim.log",
+        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port)
+                     + (["--ring-film"] if arguments.film else []), "sim.log",
                      environment, folder)
         wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
         recorder = start(pids, "recorder", [
@@ -562,6 +571,8 @@ def main(argv):
     parser.add_argument("--root", default="~/.lampsim", help="where this run's folder is made (private, short)")
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
+    parser.add_argument("--film", action="store_true",
+                        help="keep the ring as the lamp draws it (ring-film.jsonl), for os/tools/lamp-film")
     parser.add_argument("--speed", type=float, help="times real time (default: the scene's own, ten at most)")
     # Timings, for the tests' fast stand-ins and a slow machine.
     parser.add_argument("--settle", type=float, default=20.0, help=argparse.SUPPRESS)

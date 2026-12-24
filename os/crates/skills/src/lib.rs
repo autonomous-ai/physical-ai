@@ -227,6 +227,12 @@ pub const NEVER_READ: [&str; 27] = [
     pai_msgs::TalkState::TOPIC,
 ];
 
+/// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
+/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name.
+pub fn never_read(topic: &str) -> bool {
+    NEVER_READ.contains(&topic) || pai_msgs::of_a_person(topic)
+}
+
 /// How a `drops_kept` `[[while]]` reads the privacy slide (#7668): told by
 /// the program on a change ([`Engine::privacy`]), from the bus's newest
 /// `voice/privacy` as the watches read it, never subscribed (the voice
@@ -2358,7 +2364,7 @@ impl Permissions {
 
     /// Why a skill with these permissions may not read `topic`, if not.
     pub fn refuses_reading(&self, topic: &str) -> Option<String> {
-        if NEVER_READ.contains(&topic) {
+        if never_read(topic) {
             return Some(format!("{topic} is never a skill's to read"));
         }
         // Format 2's `look` is the protocol's: the presence topics with it.
@@ -2476,11 +2482,7 @@ impl Permissions {
                 return Err(format!("[permissions] {what} lists one twice"));
             }
         }
-        if let Some(never) = self
-            .topics
-            .iter()
-            .find(|topic| NEVER_READ.contains(&topic.as_str()))
-        {
+        if let Some(never) = self.topics.iter().find(|topic| never_read(topic)) {
             return Err(format!(
                 "[permissions] topics: {never} is never a skill's to read"
             ));
@@ -3294,6 +3296,7 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
     Run {
         held: None,
         asked: None,
+        said_us: None,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(
@@ -3492,12 +3495,12 @@ pub struct Rise {
 }
 
 /// Whether reading `paths` of `topic` reads what stays on the lamp (#1671): a
-/// topic of `pai_msgs::STAYS_ON_THE_LAMP`, or a field of
+/// topic `pai_msgs::stays_on_the_lamp` knows, or a field of
 /// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`mood/state`'s
 /// `felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
 /// Reviewer 4's P3 on #11811).
 fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -> bool {
-    if pai_msgs::STAYS_ON_THE_LAMP.contains(&topic) {
+    if pai_msgs::stays_on_the_lamp(topic) {
         return true;
     }
     let inside = |path: &str, field: &str| {
@@ -7930,6 +7933,9 @@ pub struct Run {
     /// The id of the ask it runs for (`skills/run`), if one was: what its steps ask of other parts
     /// carries it as their `cause` (contract 0.115).
     pub asked: Option<String>,
+    /// When what that ask is for was asked, if it said (contract 0.122): a stop asked no later
+    /// than it doesn't end the run.
+    pub said_us: Option<u64>,
 }
 
 impl Run {
@@ -7940,6 +7946,7 @@ impl Run {
         Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: None,
             skill: skill.to_owned(),
             events,
@@ -8326,6 +8333,7 @@ fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -
     Run {
         held: None,
         asked: None,
+        said_us: None,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(&skill.name, SkillStage::Answered, why, Some(false))],
@@ -9093,6 +9101,7 @@ impl Engine {
                         ends.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: Vec::new(),
@@ -9396,6 +9405,7 @@ impl Engine {
             );
             return Ok(Run {
                 asked: None,
+                said_us: None,
                 skill: first.clone(),
                 events: vec![event(
                     first,
@@ -9493,6 +9503,7 @@ impl Engine {
         };
         Ok(Run {
             asked: None,
+            said_us: None,
             held: None,
             skill: targets[0].clone(),
             events: vec![event(
@@ -10000,6 +10011,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        said_us: None,
                         generation: None,
                         skill: skill.name.clone(),
                         events: Vec::new(),
@@ -10152,6 +10164,7 @@ impl Engine {
             ends.push(Run {
                 held: None,
                 asked: None,
+                said_us: None,
                 generation: None,
                 skill: name.clone(),
                 events: Vec::new(),
@@ -10799,6 +10812,7 @@ impl Engine {
                     kept_dropped.push(Run {
                         held: None,
                         asked: None,
+                        said_us: None,
                         generation: None,
                         skill: name.clone(),
                         events: vec![event(
@@ -10843,6 +10857,7 @@ impl Engine {
                 runs.push(Run {
                     held: None,
                     asked: None,
+                    said_us: None,
                     generation: None,
                     skill: skill.name.clone(),
                     events: Vec::new(),
@@ -11483,6 +11498,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -11521,6 +11537,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -11896,6 +11913,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                said_us: None,
                                 generation: None,
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -11935,6 +11953,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                said_us: None,
                                 generation: Some(self.generation.clone()),
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -11979,6 +11998,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: other.clone(),
                             events: vec![event(other, SkillStage::Answered, why, Some(false))],
@@ -12184,6 +12204,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        said_us: None,
                         generation: None,
                         skill: other.clone(),
                         events: vec![event(
@@ -12315,6 +12336,7 @@ impl Engine {
         Ok(Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12435,6 +12457,7 @@ impl Engine {
         let run = Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12593,6 +12616,7 @@ fn decide(
         return Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: generation.cloned(),
             skill: skill.name.clone(),
             events,
@@ -12614,6 +12638,7 @@ fn decide(
     let run = |events, calls, ask| Run {
         held: None,
         asked: None,
+        said_us: None,
         generation: generation.cloned(),
         skill: skill.name.clone(),
         events,
@@ -13811,13 +13836,21 @@ mod tests {
             "signals.stop",
             "happened",
             "memory",
+            "people",
+            "people.person",
         ] {
             assert!(reads("world/state", path), "{path}");
         }
         for path in ["felt", "felt.kind"] {
             assert!(reads("mood/state", path), "{path}");
         }
-        for path in ["self.mood.energy", "self.moods", "sel", "people", "here"] {
+        for path in [
+            "self.mood.energy",
+            "self.moods",
+            "sel",
+            "people.near",
+            "here",
+        ] {
             assert!(!reads("world/state", path), "{path}");
         }
         assert!(!reads("mood/state", "energy"));

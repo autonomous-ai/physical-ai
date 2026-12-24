@@ -341,7 +341,7 @@ pub fn terminal_known(reason: &str) -> bool {
 
 /// The origin a written turn's basis (`commit_written_turn`'s `basis`) is
 /// admitted as. A basis not listed is `other`; a test lists every one passed.
-pub const WRITTEN_ORIGINS: [(&str, Origin); 21] = [
+pub const WRITTEN_ORIGINS: [(&str, Origin); 22] = [
     ("lamp_looks", Origin::System),
     ("lamp_looks_again", Origin::System),
     ("asked_again", Origin::System),
@@ -354,6 +354,7 @@ pub const WRITTEN_ORIGINS: [(&str, Origin); 21] = [
     ("onboarding_invitation", Origin::System),
     ("lamp_leads_setup", Origin::System),
     ("lamp_tells_news", Origin::System),
+    ("mind_talk", Origin::System),
     ("run_write_read_back", Origin::System),
     ("long_make_told", Origin::System),
     ("signed_out", Origin::System),

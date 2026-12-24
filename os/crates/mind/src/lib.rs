@@ -17,6 +17,7 @@ pub mod bus_door;
 pub mod caller;
 pub mod clauses;
 pub mod clock;
+pub mod for_me;
 pub mod held;
 pub mod http;
 pub mod marks;
@@ -85,6 +86,8 @@ pub struct Line {
     pub earlier: Vec<pai_msgs::EarlierLine>,
     /// A care turn, as the voice says: not journalled.
     pub care: bool,
+    /// What the lamp was at as it was said, and when it ended (contract 0.122).
+    pub was: Option<pai_msgs::LineWas>,
     /// Its words are those speech to text had while it was being said.
     pub early: bool,
 }
@@ -101,6 +104,7 @@ impl From<pai_msgs::MindHearRequest> for Line {
             cut: asked.cut,
             earlier: asked.earlier,
             care: asked.care,
+            was: asked.was,
             early: asked.early,
         }
     }
@@ -111,6 +115,12 @@ impl Line {
     /// to be worded, a hello, a task's news), which the voice hands over as any line.
     pub fn is_note(&self) -> bool {
         self.why == Some(pai_msgs::CalledWhy::Computer)
+    }
+
+    /// When it was asked: as it ended, or, where nobody said when that was, as it began.
+    fn said_us(&self) -> u64 {
+        let ended = self.was.as_ref().and_then(|was| was.ended_us);
+        ended.unwrap_or(self.start_us)
     }
 
     /// The ids of the lines answered with this one.
@@ -126,6 +136,30 @@ impl Line {
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+/// What the lamp was at as `line` was said, as the model is told it: the facts a stop is judged
+/// with, beside the words. Nothing for a line said to a still and silent lamp.
+fn over_note(line: &Line) -> String {
+    let Some(was) = &line.was else {
+        return String::new();
+    };
+    let over = |what| was.over.contains(&what);
+    let at = match (
+        over(pai_msgs::OverWhat::Words),
+        over(pai_msgs::OverWhat::Move),
+    ) {
+        (true, true) => "You were speaking and moving when they said this.",
+        (true, false) => "You were speaking when they said this.",
+        (false, true) => "You were moving, or doing a skill, when they said this.",
+        (false, false) => return String::new(),
+    };
+    let sound = if was.stop_sound {
+        " It sounded as if it might be a stop, so you went still: the words tell whether it was."
+    } else {
+        ""
+    };
+    format!("\n\n{at}{sound}")
 }
 
 /// The lines said to the lamp before `line` and not answered yet, as the model is told them: who
@@ -709,7 +743,8 @@ const FULL_SHARE: u64 = 95;
 const NOT_TOLD: [&str; 4] = ["/signals", "/happened", "/memory", "/self/motors"];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
-/// face has had (0.139), which is for the programs that match a line to its person.
+/// face has had (0.139) and memory's id for them (0.159), which are for the programs that match a
+/// line to its person.
 fn told_world(world: &Value) -> Value {
     let mut told = world.clone();
     for path in NOT_TOLD {
@@ -722,6 +757,7 @@ fn told_world(world: &Value) -> Value {
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             person.remove("ids");
+            person.remove("person");
         }
     }
     told
@@ -1172,6 +1208,7 @@ impl Mind {
             after_acts: false,
             id: id.clone(),
             cause_id: line.line.clone(),
+            asked_us: line.said_us(),
             also: line.also(),
             told_acts: None,
             first: None,
@@ -1355,6 +1392,7 @@ impl Mind {
         system.push_str(&own_lines_note(&own.0));
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(&earlier_note(line, world.as_ref(), clock::now_us()));
+        system.push_str(&over_note(line));
         system.push_str(early_note(line));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
@@ -1373,9 +1411,12 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&settings, &skills);
-        // A program's note is only worded: nobody asked for anything to be forgotten.
+        // A program's note is only worded: nobody asked for anything to be forgotten, or to stop.
         if line.is_note() {
-            tools.retain(|tool| tool["function"]["name"] != acts::FORGET);
+            tools.retain(|tool| {
+                let name = &tool["function"]["name"];
+                name != acts::FORGET && name != acts::STOP
+            });
         }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
         // through pai-cloud's search, and worded in the next round: never an agent's task.
@@ -1391,14 +1432,14 @@ impl Mind {
             app_tools::offered(&running, &named, &line.all_words(), &taken)
         };
         tools.extend(app_tools::functions(&apps));
-        if let Some(tasks) = &self.tasks {
+        if self.tasks.is_some() {
             let waiting = if self.declined(line, answer) {
                 system.push_str("\n\n");
                 system.push_str(tasks::DECLINED_NOTE);
                 false
-            } else if self.waiting(line) {
+            } else if let Some(target) = self.waiting(line) {
                 system.push_str("\n\n");
-                system.push_str(&tasks::pending_note(&tasks.target()));
+                system.push_str(&tasks::pending_note(&target));
                 true
             } else {
                 false
@@ -1516,6 +1557,10 @@ impl Mind {
         ask: Ask,
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
+        let may_stop = ask
+            .tools
+            .iter()
+            .any(|tool| tool["function"]["name"] == acts::STOP);
         let mut pieces = answer.telling.ask(self.model.as_ref(), ask);
         answer.rounds.push(Round {
             asked: answer.asked_at(),
@@ -1549,6 +1594,18 @@ impl Mind {
                 // for its calls. None heard: nothing was promised, and it ends here. Words the
                 // voice had and never said were not heard.
                 if !answer.heard || self.held.nobody_heard(&answer.cause_id) {
+                    if may_stop && !self.taken_back(turn) {
+                        if let Some(Piece::Calls(asked)) = piece {
+                            calls.extend(asked);
+                        }
+                        tokio::spawn(stop_found_late(
+                            self.actors.clone(),
+                            pieces,
+                            calls,
+                            (answer.cause_id.clone(), answer.asked_us),
+                            format!("{}-late", answer.id),
+                        ));
+                    }
                     return Err(quiet::SUPERSEDED);
                 }
                 answer.stopped = Some(quiet::SUPERSEDED);
@@ -1593,6 +1650,11 @@ impl Mind {
                 None => return Err(answer.stopped.unwrap_or(quiet::MODEL_FAILED)),
             }
         }
+    }
+
+    /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).
+    fn taken_back(&self, turn: u64) -> bool {
+        self.said_no.load(Ordering::SeqCst) > turn
     }
 
     /// The model's words sent on, each mark among them kept until the words it stands before.
@@ -1802,17 +1864,39 @@ impl Mind {
         // A round of only moves and heights doesn't wait: asked twice, the body plays one again,
         // and nothing is set twice (the main test lamp, 23 Dec 16:12: a look asked for came 14 s
         // late, behind an 11 s line of room sound).
-        if calls.iter().any(|call| !acts::is_motion(&call.name)) {
+        // A stop goes before that wait and before all that is asked beside it, wherever the model put
+        // it. A newer line, or the voice letting this answer go, doesn't keep it: it ends only what
+        // was asked before its own line ended (contract 0.122). Taken back by a newer line, or in a
+        // program's note, it isn't asked.
+        let stopped = match calls.iter().position(|call| call.name == acts::STOP) {
+            None => Value::Null,
+            Some(_) if line.is_note() => serde_json::json!({"ok": false, "why": "not_asked"}),
+            Some(_) if self.taken_back(turn) => {
+                serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED})
+            }
+            Some(at) => {
+                let asked = (line.line.clone(), line.said_us());
+                stop(self.actors.clone(), asked, format!("{id}-a{}", at + 1)).await
+            }
+        };
+        if calls
+            .iter()
+            .any(|call| !acts::is_harmless_twice(&call.name))
+        {
             self.wait_on_newer_lines(turn, line, answer).await;
         }
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
         for (at, call) in calls.iter().enumerate() {
+            if call.name == acts::STOP {
+                results.push(stopped.clone());
+                continue;
+            }
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
             // line took them back.
             let promised = answer.stopped.is_some()
-                && self.said_no.load(Ordering::SeqCst) <= turn
+                && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
             let not_asked = if line.is_note() && call.name == acts::FORGET {
                 Some("not_asked")
@@ -1857,8 +1941,9 @@ impl Mind {
                 settings.to_vec(),
                 call.clone(),
             );
+            let withheld = self.withheld();
             let done = tokio::task::spawn_blocking(move || {
-                acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
+                acts::act(actors.as_ref(), &settings, &call, &ask, &cause, withheld)
             })
             .await;
             match done {
@@ -1950,19 +2035,18 @@ impl Mind {
     /// Whether a yes on this line could start the prepared work waiting
     /// ([`tasks::unconfirmable`]), with time left for the model's answer
     /// ([`tasks::ANSWER_MARGIN`]): only then is the model told of it and offered
-    /// [`tasks::CONFIRM_TASK`]. A lapsed offer is let go here.
-    fn waiting(&self, line: &Line) -> bool {
-        let Ok(mut offer) = self.offer.lock() else {
-            return false;
-        };
-        match offer.as_ref() {
-            None => false,
-            Some(held) if held.at.elapsed() <= tasks::CONFIRM_WITHIN => {
-                tasks::unconfirmable(held, &line.line, tasks::ANSWER_MARGIN).is_none()
+    /// [`tasks::CONFIRM_TASK`]. Gives where the work goes. A lapsed offer is let go here.
+    fn waiting(&self, line: &Line) -> Option<String> {
+        let mut offer = self.offer.lock().ok()?;
+        match offer.as_ref()? {
+            held if held.at.elapsed() <= tasks::CONFIRM_WITHIN => {
+                tasks::unconfirmable(held, &line.line, tasks::ANSWER_MARGIN)
+                    .is_none()
+                    .then(|| held.prepared.target.clone())
             }
-            Some(_) => {
+            _ => {
                 *offer = None;
-                false
+                None
             }
         }
     }
@@ -2041,8 +2125,8 @@ impl Mind {
     /// one waits for a yes once this answer ends whole. [`tasks::CONFIRM_TASK`] takes the offer
     /// out, so no overlapping line can start or let it go while it runs, only on a later line than the
     /// offer's, within [`tasks::CONFIRM_WITHIN`], with no check of who said it (R12, as the
-    /// voice's `may_confirm` and contract 0.6's consent); otherwise nothing is asked. A run refused with a code that proves nothing ran
-    /// ([`tasks::NOTHING_RAN`]) puts the offer back for the next yes, unless a start or a no
+    /// voice's `may_confirm` and contract 0.6's consent); otherwise nothing is asked. A run that surely
+    /// started nothing ([`tasks::NotRun::waits`]) puts the offer back for the next yes, unless a start or a no
     /// revoked it meanwhile (then it is let go); any other end forgets it, since the work may
     /// run. Work let go is never cancelled in pai-tasks (pai-mind is no caller of
     /// `tasks/cancel`): it lapses there. Each ask carries its id, its cause (this line) and a claim at the
@@ -2128,10 +2212,15 @@ impl Mind {
                 "pai-mind: tasks: line {}: a yes from slot {:?} starts the work offered by slot {:?}",
                 line.line, line.who, offer.who
             );
-            let ran = blocking(move || tasks.run(&ask, &prepared)).await;
-            if let Err(code) = &ran
-                && tasks::NOTHING_RAN.contains(&code.as_str())
-            {
+            let ran = tokio::task::spawn_blocking(move || tasks.run(&ask, &prepared))
+                .await
+                .unwrap_or_else(|_| {
+                    Err(tasks::NotRun {
+                        why: "failed".to_owned(),
+                        waits: false,
+                    })
+                });
+            if ran.as_ref().is_err_and(|not| not.waits) {
                 // Revoked meanwhile, or replaced: let go.
                 if let Ok(mut held) = self.offer.lock() {
                     let revoked = self.revoked.load(Ordering::SeqCst) != generation;
@@ -2140,7 +2229,7 @@ impl Mind {
                     }
                 }
             }
-            ("run", ran)
+            ("run", ran.map_err(|not| not.why))
         };
         let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
         let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());
@@ -2337,6 +2426,8 @@ struct Answer {
     after_acts: bool,
     id: String,
     cause_id: String,
+    /// When its line was asked ([`Line::said_us`]).
+    asked_us: u64,
     /// The earlier lines it answers too.
     also: Vec<String>,
     /// How many acts the decision held when it was said at the first words.
@@ -2384,6 +2475,37 @@ pub type WordMarks = Arc<std::sync::Mutex<Vec<pai_msgs::WordMark>>>;
 /// The most a stopped answer waits for the rest of its model's round: what its words promised
 /// is asked within this, or not at all.
 pub const PROMISED_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The model's stop, asked of `pai-gate` off the answer's task: what the model is told of it.
+async fn stop(actors: Arc<dyn acts::Actors>, asked: (String, u64), ask: String) -> Value {
+    tokio::task::spawn_blocking(move || acts::stop(actors.as_ref(), &asked.0, asked.1, &ask))
+        .await
+        .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}))
+}
+
+/// An answer a newer line ended before a word of it was heard: what is left of its model's round is
+/// read for a stop alone, beside the newer line's answer, and `calls` are those already read. "Be
+/// quiet." stays asked when somebody says "Okay." a second later. It ends as the model's client does.
+async fn stop_found_late(
+    actors: Arc<dyn acts::Actors>,
+    mut pieces: mpsc::Receiver<Piece>,
+    mut calls: Vec<Call>,
+    asked: (String, u64),
+    ask: String,
+) {
+    while !calls.iter().any(|call| call.name == acts::STOP) {
+        match pieces.recv().await {
+            Some(Piece::Text(_)) => {}
+            Some(Piece::Calls(more)) => calls.extend(more),
+            Some(Piece::Done | Piece::Failed(_) | Piece::UsageLimit(_)) | None => return,
+        }
+    }
+    let line = asked.0.clone();
+    let told = stop(actors, asked, ask).await;
+    eprintln!(
+        "pai-mind: line {line}: a newer line came, and its stop is asked all the same: {told}"
+    );
+}
 
 /// A blocking ask of pai-tasks, off the answer's task.
 async fn blocking<T: Send + 'static>(

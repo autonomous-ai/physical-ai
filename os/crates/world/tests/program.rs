@@ -62,7 +62,9 @@ impl Drop for Running {
 }
 
 impl Running {
+    /// What it said. It is ended first: what a running program says has no end.
     fn stderr(&mut self) -> String {
+        let _ = self.0.kill();
         let mut text = String::new();
         if let Some(mut stderr) = self.0.stderr.take() {
             let _ = stderr.read_to_string(&mut text);
@@ -221,7 +223,7 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
     // pai-world is up once it says its first moment (it says one each
     // second): the eyes speak only then, so a start slowed by a busy machine
     // never misses their first message. What came before is not recorded.
-    let up_by = Instant::now() + Duration::from_secs(10);
+    let up_by = Instant::now() + Duration::from_secs(20);
     'up: while Instant::now() < up_by {
         for ear in &mut ears {
             while let Some(message) = ear.recv(Duration::ZERO).unwrap() {
@@ -351,7 +353,7 @@ fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
             .unwrap(),
     );
     // Up once it says its first moment.
-    let up_by = Instant::now() + Duration::from_secs(10);
+    let up_by = Instant::now() + Duration::from_secs(20);
     while states.recv(Duration::from_millis(50)).unwrap().is_none() {
         assert!(
             Instant::now() < up_by,
@@ -362,14 +364,22 @@ fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
     let mut news = bus
         .subscribe_typed(WorldEvent::TOPIC, "test_news", WorldEvent::TYPE)
         .unwrap();
+    // The kept turn's state; none, said to be over or not kept now.
+    let kept = || -> Option<String> {
+        let kept: serde_json::Value = bus.latest(WorldState::TOPIC).unwrap()?.json().unwrap();
+        kept["turn"]["state"].as_str().map(str::to_owned)
+    };
     let mut paused = 0;
     let since = pai_bus::monotonic_us();
     // Ten pauses, and the kept state read the instant each event comes: said
-    // the other way round, one of them would find the old state.
+    // the other way round, one of them would find the old state. The voice
+    // says each state until the world has it, however busy the machine.
     for round in 0..20 {
         let state = [TurnState::Speaking, TurnState::Pausing][round % 2];
-        let until = Instant::now() + Duration::from_millis(300);
-        while Instant::now() < until {
+        let until = Instant::now() + Duration::from_secs(20);
+        let mut taken = false;
+        while !taken {
+            assert!(Instant::now() < until, "round {round}: {}", world.stderr());
             let turn = HearingTurn {
                 line: "voice-line-1".into(),
                 state,
@@ -383,9 +393,11 @@ fn the_world_view_reads_the_voices_turn_and_says_none_itself() {
                     continue;
                 }
                 paused += 1;
-                let kept = bus.latest(WorldState::TOPIC).unwrap().unwrap();
-                let kept: serde_json::Value = kept.json().unwrap();
-                assert_eq!(kept["turn"]["state"], "pausing", "{kept}");
+                taken = true;
+                assert_ne!(kept().as_deref(), Some("speaking"));
+            }
+            if state == TurnState::Speaking {
+                taken = kept().as_deref() == Some("speaking");
             }
         }
     }
@@ -572,4 +584,118 @@ fn what_happened_is_said_and_its_numbers_outlast_a_restart() {
         }
     }
     assert!(numbers[0] < numbers[1], "{numbers:?}");
+}
+
+/// Eyes on `eyes/known` for a test, as the real ones take waits: a wait for a count not theirs is
+/// answered at once, any other at the next change or a heartbeat on. `None` stops answering.
+type Knows = std::sync::Arc<std::sync::Mutex<(Option<serde_json::Value>, u64)>>;
+
+fn eyes_that_know(bus: &Bus, knows: &Knows) {
+    use pai_bus::service::{Caller, Server, Writer};
+    use pai_msgs::known::{KNOWN_SERVICE, KNOWN_TYPE, KNOWN_WAIT, SUBSCRIBE_HEARTBEAT};
+    let unit = "pai-world.service";
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some(unit.into()),
+    };
+    let allowed = [Writer::new(unit, "root")];
+    let mut eyes =
+        Server::bind_private_for_test(bus, KNOWN_SERVICE, KNOWN_TYPE, "eyes", &allowed, caller)
+            .unwrap();
+    let knows = std::sync::Arc::clone(knows);
+    thread::spawn(move || {
+        let mut held = Vec::new();
+        loop {
+            if let Ok(Some(call)) = eyes.recv(Duration::from_millis(5)) {
+                held.push((call, Instant::now()));
+            }
+            let (answer, rev) = knows.lock().unwrap().clone();
+            for (call, since) in std::mem::take(&mut held) {
+                let theirs = call.body[KNOWN_WAIT] == rev;
+                match &answer {
+                    Some(answer) if !theirs || since.elapsed() >= SUBSCRIBE_HEARTBEAT => {
+                        let mut answer = answer.clone();
+                        answer["rev"] = rev.into();
+                        let _ = eyes.reply(call, Ok(answer));
+                    }
+                    _ => held.push((call, since)),
+                }
+            }
+            eyes.forget_kept();
+        }
+    });
+}
+
+/// Whose a face is, asked of the eyes (contract 0.159): memory's id on the person whose face it is
+/// though another is nearer, gone with the eyes' next word or when they stop answering, and no
+/// name, though these eyes say one.
+#[test]
+fn whose_a_face_is_comes_from_the_eyes_by_memorys_id_and_never_a_name() {
+    let root = root("wkf");
+    let bus = Bus::new(root.path()).unwrap();
+    let person = "p-0123456789abcdef";
+    let known = |face: serde_json::Value| {
+        serde_json::json!({"name": "Generated Person", "id": person, "face": face, "held": false,
+            "age_ms": 0, "names_rev": 0})
+    };
+    let knows: Knows = Default::default();
+    *knows.lock().unwrap() = (Some(known("f2".into())), 1);
+    eyes_that_know(&bus, &knows);
+    let mut moments = bus
+        .subscribe_typed(WorldState::TOPIC, "test", WorldState::TYPE)
+        .unwrap();
+    let mut eyes = bus
+        .publisher_declared(
+            pai_msgs::Faces::TOPIC,
+            &pai_msgs::Faces::declaration(),
+            "eyes",
+        )
+        .unwrap();
+    let mut world = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-world"))
+            .env_clear()
+            .args(["--zone", "UTC", "--bus-root"])
+            .arg(root.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let face = |id: &str, xmin: f32, tall: f32| {
+        serde_json::json!({"id": id, "xmin": xmin, "ymin": 0.1, "xmax": xmin + 0.2,
+            "ymax": 0.1 + tall, "confidence": 0.9, "facing": true})
+    };
+    let faces: pai_msgs::Faces = serde_json::from_value(
+        serde_json::json!({"faces": [face("f1", 0.1, 0.5), face("f2", 0.6, 0.3)]}),
+    )
+    .unwrap();
+    let mut until = |whose: [Option<&str>; 2]| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            eyes.publish_json(pai_bus::monotonic_us(), &faces).unwrap();
+            while let Some(message) = moments.recv(Duration::from_millis(50)).unwrap() {
+                let said: serde_json::Value = message.json().unwrap();
+                assert!(!said.to_string().contains("Generated"), "{said}");
+                let people = said["people"].as_array().cloned().unwrap_or_default();
+                let now: Vec<_> = people.iter().map(|one| one["person"].as_str()).collect();
+                if now == whose {
+                    return;
+                }
+            }
+            if Instant::now() >= deadline {
+                panic!("never {whose:?}: {}", world.stderr());
+            }
+        }
+    };
+    until([None, Some(person)]);
+    // Said with no face to put it to: not known, never the nearest.
+    *knows.lock().unwrap() = (Some(known(serde_json::Value::Null)), 2);
+    until([None, None]);
+    *knows.lock().unwrap() = (Some(known("f1".into())), 3);
+    until([Some(person), None]);
+    // The eyes stop answering: nobody is known.
+    *knows.lock().unwrap() = (None, 4);
+    until([None, None]);
 }

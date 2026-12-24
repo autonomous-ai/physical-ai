@@ -77,6 +77,13 @@ MARKERS = {"subs", "pubs", "latest", "declaration"}
 # names them, and a topic added there is left alone here at once); and the mind's thread of the talk, the one
 # Brain v3 topic with words. Without the list the loop does not run.
 STAYS = {sys.argv[i + 1] for i, a in enumerate(sys.argv[:-1]) if a == "--stay"} | {"mind/thread"}
+
+
+def stays(name):
+    """A topic given as `--stay`, or one below a name given with a `/` at its end (each person's own topic)."""
+    return name in STAYS or any(name.startswith(x) for x in STAYS if x.endswith("/"))
+
+
 # --debug (serve.py always gives it): every message of every topic but the sound streams and private services' asks is
 # also sent whole, up to WHOLE_MOST bytes, in the batch's "w"; the topics that stay on the lamp too, in this mode only.
 # serve.py holds them in memory for 10 minutes, on loopback, and never writes them down. Without it none of that is sent.
@@ -742,7 +749,7 @@ class Listener:
     def skip_reason(self, name, tpath, decl):
         if name == PRIVATE_THREAD:
             return "private"                    # private to its two readers by name, in every mode
-        if name in STAYS and name != CURIOUS_TOPIC and not DEBUG:
+        if stays(name) and name != CURIOUS_TOPIC and not DEBUG:
             return "stays_on_the_lamp"
         if EXCLUDE and name.startswith(EXCLUDE):
             return "excluded"

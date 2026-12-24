@@ -250,6 +250,7 @@ fn days(inv: &mut Inventory, path: &Path) -> Check<String> {
         "summaries",
         "nightly_forgets",
         "nightly_nights",
+        "nightly_read",
         "roles",
         "service_records",
         "service_records_forgot",

@@ -1893,10 +1893,13 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 (`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
 (`Asked::stopped`):
 
-- **What plays ends now,** eased out, whoever asked it: a skill's, the body's own, the
+- **What plays ends now,** eased out, whoever asked it, unless it says a person asked for it
+  no earlier than the stop (its `said_us` against `gate/stop`'s, contract 0.122;
+  `claims::ended_by_stop`). `body/move` carries that, and so does a skill's gesture or move on the mood
+  socket or `body/request`; a program's there isn't believed. So it ends a skill's, the body's own, the
   conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
   `stop`, by `person` (`body::STOPPED`).
-- **What waits goes,** and so does a gesture asked in that same step: `dropped`, why `stop`, by
+- **What waits goes,** by the same rule, and so does a gesture asked in that same step: `dropped`, why `stop`, by
   `person` (`body::STOP_DROPPED`).
 - **No shift at rest for 3 s** after it (`GateStop::HOLDS`), as `pai-gate` holds the lamp's own acts
   that long. After that, the shifts start again.
@@ -4007,8 +4010,8 @@ back let go.
 
 **The first stand of a moved lamp, confirmed at the lamp** (#2396; the
 first builder on #1711, 21 Oct). `pai-body-measure first-stand`
-(`crates/body/src/first_stand.rs`, run by `deploy/units/pai-first-stand.service`
-as root) is how a seated lamp gets its standing file without the factory:
+(`crates/body/src/first_stand.rs`, run as root by
+`pai-first-stand.service`, a template removed on 24 December 2026) is how a seated lamp gets its standing file without the factory:
 
 - **The ask.** Once a face at least 0.12 of the picture's height has been in
   `eyes/near` (the eyes' near face) for 5 s, the lamp says "I'd like to stretch for
@@ -5301,7 +5304,8 @@ way into another posture or held, and kept through a talk or a nod.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
 person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
-the stop, so nothing that was on its way plays once the lamp was told to stop.
+the stop, so nothing that was on its way plays once the lamp was told to stop. One that says when a person
+asked for it (`said_us`) goes by that instead, against the stop's own `said_us`.
 
 An ask the body refuses at its door has the reply and one `robot/outcome` too: `dropped`, with the
 reply's `why`. The same id asked again is refused and told no second time, and a refused renewal is told by its first ask.

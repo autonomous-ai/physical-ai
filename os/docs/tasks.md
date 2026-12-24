@@ -1,5 +1,8 @@
 # Tasks
 
+> `pai-voice provider-check`, named on this page as how some things were
+> tried, was removed with the Gemini Live route on 23 December 2026.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Tasks is an optional process that keeps what the lamp proposed to an agent,
@@ -54,18 +57,18 @@ Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 `cause` the confirm's, when it carries one. `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
-pai-mind and pai-act (the action layer, the one writer of the parts'
-asks, which carries a step's task in pai-choice's place) may ask `tasks/status`, `tasks/prepare` and
+pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare` and
 `tasks/run` beside Voice, on Voice's route; not `tasks/cancel`. The voice
-and the mind hold the yes before a confirm. For pai-act, which carries what
-the stream asks, and the stream steps on everything it hears and sees,
+holds the yes before a confirm. For pai-act, which carries what
+the stream asks too, and the stream steps on everything it hears and sees,
 pai-tasks checks it itself: its confirm is refused, `dropped` with the code,
 unless the task is one pai-act prepared here (`not_offered`), its `cause` names a line (`no_yes`) other than
 the one it was prepared on (`same_line`), that line was called for the lamp
 on `call/verdict` and began after the offer, by the verdict's `waited_ms`
 (`not_called`), so the line that asked for the work is never its own yes.
 Only a start counts, never a person's stop or pause, nor a verdict with no line, and it came within
-`CONFIRM_MS` of it (`lapsed`). One yes starts an offer once. A refused goal is `dropped` with its code. A taken one is `did`,
+`CONFIRM_MS` of it (`lapsed`). One yes starts an offer once. A confirm the owner refuses
+before anything began (`conflict`, `stale_session`) leaves the offer for a later yes. A refused goal is `dropped` with its code. A taken one is `did`,
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.
@@ -9044,7 +9047,7 @@ statement, comes before `start_agent_task`, "giving that to …" before
 `confirm_agent_task` and "let me see" before `check_agent_task`, in the same
 turn, and each answer's `next` says the person has heard it; the question
 whether to start comes from `start_agent_task`'s answer
-([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799),
+([tools.md](tools.md#the-lead-in-and-the-measurements-before-it-799),
 with what went wrong on lamp-4ace on 2026-10-16: a description too long
 for the link left those sessions without any function).
 What a prepared or handed-over task is, and what reaches the tasks part, is
@@ -10397,7 +10400,7 @@ lamp-4ace keeps the switch on from 21:30.
 ROUNDS` writes #854's requests to the model, each in a session of its own,
 and counts how often each is handed over (`as_expected`), with work asked of
 the staff handed over, the note included
-([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799)).
+([tools.md](tools.md#the-lead-in-and-the-measurements-before-it-799)).
 The model reads the words there; on the lamp it hears them.
 
 **Reopened: a story asked of the lamp was offered to Claude Code (2026-10-16).**

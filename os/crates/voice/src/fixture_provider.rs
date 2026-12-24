@@ -568,6 +568,11 @@ impl FixtureProvider {
                 privacy_generation,
                 ..
             }
+            | ProviderInput::Talk {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Reminder {
                 request,
                 privacy_generation,
@@ -707,7 +712,7 @@ impl FixtureProvider {
                     audio: self.first_owner == Some(owner),
                 });
             }
-            ProviderInput::Written { .. } => {
+            ProviderInput::Written { .. } | ProviderInput::Talk { .. } => {
                 return Err(invalid("the fixture provider takes no written request"));
             }
         }

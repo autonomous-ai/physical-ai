@@ -72,15 +72,6 @@ impl CloudAvailability {
         self.output_ended
     }
 
-    /// The link has ended for good (`second.rs` does not switch away from
-    /// a route whose end stops the service).
-    pub(super) fn terminal(&self) -> bool {
-        matches!(
-            self.latest.map(|link| link.state),
-            Some(ProviderLinkState::Terminal { .. })
-        )
-    }
-
     /// The link ended on a refusal that asking again at once does not
     /// mend: the provider's quota or its rate limit, which pass with time,
     /// or the lamp's key, which needs a person (#2231: a lamp moved from V1
@@ -122,12 +113,6 @@ pub(super) struct CloudRequest {
     pub(super) input_end_submitted: bool,
     pub(super) input_abandoned: bool,
     pub(super) outcome: Option<RequestOutcome>,
-    /// A second voice route can take this input over (`second.rs`): a link
-    /// change leaves it for the switch instead of abandoning it.
-    pub(super) movable: bool,
-    /// A continuation of this connection's answer cannot move to another
-    /// provider route, even before it has been submitted or answered.
-    pub(super) same_session_only: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -153,8 +138,6 @@ impl CloudRequest {
             input_end_submitted: false,
             input_abandoned: false,
             outcome: None,
-            movable: false,
-            same_session_only: false,
         })
     }
 
@@ -172,8 +155,6 @@ impl CloudRequest {
                 reason: Fault::Local,
                 local_not_submitted: true,
             }),
-            movable: false,
-            same_session_only: false,
         }
     }
 
@@ -209,7 +190,9 @@ impl CloudRequest {
                 Ok(())
             }
             // A whole request in writing is its own start and end.
-            ProviderInput::Written { session, .. } | ProviderInput::Reminder { session, .. }
+            ProviderInput::Written { session, .. }
+            | ProviderInput::Talk { session, .. }
+            | ProviderInput::Reminder { session, .. }
                 if !self.start_submitted && *session == self.session =>
             {
                 Ok(())
@@ -220,7 +203,7 @@ impl CloudRequest {
 
     pub(super) fn submitted(&mut self, command: &ProviderInput) -> io::Result<()> {
         self.validate_submission(command)?;
-        // A line handed on stops the memory's nightly pass
+        // A line handed on: its asker has a day for the nightly pass
         // (`PAI_MEMORY_NIGHTLY`); off, one load.
         crate::nightly::stir();
         // A line handed on stops the memory's night (`PAI_MEMORY_TIERS`).
@@ -243,7 +226,9 @@ impl CloudRequest {
             | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. } => {}
-            ProviderInput::Written { .. } | ProviderInput::Reminder { .. } => {
+            ProviderInput::Written { .. }
+            | ProviderInput::Talk { .. }
+            | ProviderInput::Reminder { .. } => {
                 self.start_submitted = true;
                 self.input_end_submitted = true;
             }
@@ -279,7 +264,6 @@ impl CloudRequest {
         if self.input_end_submitted
             || self.input_abandoned
             || self.outcome.is_some()
-            || self.movable
             || cloud.ready_session() == Some(self.session)
         {
             return false;

@@ -11,7 +11,11 @@
 //! - came within [`crate::engine::CONFIRM_MS`] of the offer (`lapsed`), as the mind's `LAPSED`;
 //!
 //! and the offer is one `pai-act` prepared here (`not_offered`), and the confirm names a line
-//! at all (`no_yes`). The voice and the mind keep their own checks, as before.
+//! at all (`no_yes`). The voice keeps its own check, as before.
+//!
+//! A good yes doesn't use the offer up by itself: the owner can still refuse the confirm before
+//! anything began (the store moved, `conflict`), and a later yes must then work. The offer is spent
+//! once the owner took the confirm, or may have ([`Yeses::spent`]).
 use super::*;
 use pai_bus::Subscriber;
 use pai_msgs::{CallKind, CallVerdict};
@@ -162,19 +166,19 @@ impl Yeses {
         self.offers.insert(id, Offer { cause, at });
     }
 
-    /// The action layer's confirm of `id` on `cause`: refused with a code, or taken, and then the
-    /// offer is used up, so one yes starts it once.
+    /// The action layer's confirm of `id` on `cause`: refused with a code, or good for the owner.
     pub(super) fn confirm(
-        &mut self,
+        &self,
         id: u64,
         cause: Option<&str>,
         now: Instant,
     ) -> Result<(), &'static str> {
-        if let Some(why) = refusal(self.offers.get(&id), cause, &self.called, now) {
-            return Err(why);
-        }
+        refusal(self.offers.get(&id), cause, &self.called, now).map_or(Ok(()), Err)
+    }
+
+    /// The owner took the confirm of `id`, or may have: no later yes starts it again.
+    pub(super) fn spent(&mut self, id: u64) {
         self.offers.remove(&id);
-        Ok(())
     }
 }
 
@@ -212,8 +216,10 @@ mod tests {
         yeses.called("line-9".into(), true, t1);
         let late = t0 + OFFER_FOR + Duration::from_secs(1);
         assert_eq!(yeses.confirm(4, Some("line-9"), late), Err("lapsed"));
-        // A new line, called for the lamp, in time: taken once.
+        // A new line, called for the lamp, in time: good until the owner took it.
         assert_eq!(yeses.confirm(4, Some("line-9"), t1), Ok(()));
+        assert_eq!(yeses.confirm(4, Some("line-9"), t1), Ok(()));
+        yeses.spent(4);
         assert_eq!(yeses.confirm(4, Some("line-9"), t1), Err("not_offered"));
     }
 }
@@ -252,6 +258,9 @@ mod late {
             kind: None,
             unsure: false,
             settled: false,
+            over: Vec::new(),
+            stop_sound: false,
+            ended_us: None,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();
         // A "stop" and a "wait" on later lines, and a lineless stop: none is a yes.

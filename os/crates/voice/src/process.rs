@@ -2214,8 +2214,7 @@ fn memory_note_nightly_summary_worker_environment(
 }
 
 // A rich note's cap (#9389), to the second route alone, only as a whole
-// number of bytes: the worker clamps it (`remember::rich_note_bytes`). The
-// Live route keeps today's 1,200 bytes (`remember::on_the_live_route`).
+// number of bytes: the worker clamps it (`remember::rich_note_bytes`).
 fn memory_note_bytes_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,

@@ -2660,6 +2660,8 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
                 asked_by,
                 withheld: step.withheld,
                 drawn: None,
+                work: None,
+                piece: None,
             }
         })
         .collect()
@@ -2915,10 +2917,12 @@ pub fn picture(world: &Value) -> String {
             kept.remove("since_us");
         }
     }
-    // Which passing ids a face has had is for the programs that match a line to its person.
+    // Which passing ids a face has had, and memory's id for them, are for the programs that match
+    // a line to its person.
     if let Some(Value::Array(people)) = picture.get_mut("people") {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             person.remove("ids");
+            person.remove("person");
         }
     }
     Value::Object(picture).to_string()

@@ -49,7 +49,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
     /// `person`'s summary: prepared, asked and applied once tonight, the
     /// owner's with the owner's cap; let go whatever came of it.
     pub(super) fn summary(&mut self, person: &str, owner: bool) -> Step {
-        let stirs = self.lamp.stirs();
+        let shuts = self.lamp.shuts();
         let line = json!({"op":"summary_prepare","person":person,"owner":owner,
             "feelings":self.switches.feelings});
         let let_go = |night: &mut Self| {
@@ -77,7 +77,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         let most_bytes = input["most_bytes"].as_u64().unwrap_or(1_024);
         let system = crate::nightly_prompt::summary_system(most_bytes);
         let user = crate::nightly_prompt::summary_user(&input);
-        let (proposal, emptied) = match self.ask(&system, &user, stirs) {
+        let (proposal, emptied) = match self.ask(&system, &user, shuts) {
             Ok(asked) => asked,
             Err(step) => return self.told(step),
         };

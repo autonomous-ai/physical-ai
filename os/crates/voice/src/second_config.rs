@@ -40,13 +40,14 @@ struct Raw {
     /// setting, say). The request's own fields cannot be replaced.
     #[serde(default)]
     llm_extra: Option<serde_json::Map<String, serde_json::Value>>,
-    /// Google's Gemini API, for `PAI_SECOND_CHAT=gemini` and
-    /// `PAI_SECOND_SPEECH=gemini`: its base URL (absent: Google's own)
-    /// and the models (absent: [`GEMINI_CHAT_MODEL`],
+    /// Google's Gemini API, for `PAI_SECOND_SPEECH=gemini`: its base URL
+    /// (absent: Google's own) and the model (absent:
     /// [`GEMINI_SPEECH_MODEL`]). Its key is the voice unit's credential
     /// [`GEMINI_CREDENTIAL`], never a field here.
     #[serde(default)]
     gemini_base_url: Option<String>,
+    /// Read by nothing since the Gemini chat was removed; still taken, so a
+    /// file that has it loads.
     #[serde(default)]
     gemini_chat_model: Option<String>,
     #[serde(default)]
@@ -59,8 +60,9 @@ struct Raw {
     search_credential_file: Option<String>,
     #[serde(default)]
     search_extra: Option<serde_json::Map<String, serde_json::Value>>,
-    /// The model `PAI_SECOND_CHAT=openrouter` asks through OpenRouter, a
-    /// slug from its public model list; absent: [`OPENROUTER_MODEL`].
+    /// A slug from OpenRouter's public model list, which sets the thinking
+    /// asked of the person's own OpenRouter model when
+    /// `openrouter_reasoning_effort` is absent; absent: [`OPENROUTER_MODEL`].
     #[serde(default)]
     openrouter_model: Option<String>,
     /// OpenRouter's `reasoning.effort` for it; absent: `minimal` for a
@@ -88,9 +90,6 @@ pub const OPENROUTER_BASE_URL: &str = pai_msgs::own_model::OPENROUTER_API;
 /// `GET https://openrouter.ai/api/v1/models` on 19 Oct (text and image in,
 /// tools); never the moving alias `~deepseek/deepseek-flash-latest`.
 pub const OPENROUTER_MODEL: &str = "deepseek/deepseek-v4.1-flash-1017";
-/// The second candidate through OpenRouter (`openrouter_model`), from the
-/// same list.
-pub const OPENROUTER_SECOND_MODEL: &str = "google/gemini-3.6-flash";
 /// DeepSeek's own OpenAI-compatible API (`/chat/completions`, `/models`,
 /// `/v1/tools/search`, `/v1/tools/fetch`). Its peak hours, 01:00 to 04:00
 /// and 06:00 to 10:00 UTC on weekdays, cost double (DeepSeek's pricing page,
@@ -287,10 +286,6 @@ pub struct SearchService {
 
 /// Google's Gemini API, called directly.
 pub const GEMINI_BASE_URL: &str = pai_msgs::own_model::GEMINI_API;
-/// The text model `PAI_SECOND_CHAT=gemini` asks, with thinking at its
-/// floor (the research of 19 Oct: the fastest first token among the
-/// sub-second models with the higher score).
-pub const GEMINI_CHAT_MODEL: &str = "gemini-3.6-flash";
 /// The voice `PAI_SECOND_SPEECH=gemini` asks: half ElevenLabs Flash's
 /// price a minute of speech, rated above it (the research of 19 Oct).
 pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
@@ -301,23 +296,30 @@ pub const AGENT_URL_ENV: &str = "PAI_SECOND_AGENT_URL";
 /// the one way the voice reaches the mind. The loopback chat door it used
 /// before `mind/hear` is gone, so no other address is taken.
 pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
+/// The address of a mind that hears lines on the bus itself and answers in
+/// `voice/say`'s pieces (contract 0.153): the voice asks it for nothing.
+pub const TALKS_ON_THE_BUS: &str = "bus:voice/say";
 
-/// Where the agent is: the mind on the bus, the only address taken. Checked
+/// Where the agent is: the mind on the bus, by one of two ways. Checked
 /// as a literal, so no alias or normalisation can change where spoken words go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum AgentUrl {
     /// [`MIND_ON_THE_BUS`].
     Mind,
+    /// [`TALKS_ON_THE_BUS`].
+    Talks,
 }
 
 impl AgentUrl {
     fn parse(value: &str) -> io::Result<Self> {
-        if value == MIND_ON_THE_BUS {
-            return Ok(Self::Mind);
+        match value {
+            MIND_ON_THE_BUS => return Ok(Self::Mind),
+            TALKS_ON_THE_BUS => return Ok(Self::Talks),
+            _ => {}
         }
         Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "expected bus:mind/hear (the loopback chat door is gone)",
+            "expected bus:mind/hear or bus:voice/say (the loopback chat door is gone)",
         ))
     }
 }
@@ -466,7 +468,6 @@ pub struct Pinned {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gemini {
     pub base_url: String,
-    pub chat_model: String,
     pub speech_model: String,
 }
 
@@ -624,11 +625,11 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
     let model = |name: Option<String>, default: &str| {
         gemini_model(given(name).unwrap_or_else(|| default.to_owned()))
     };
+    model(raw.gemini_chat_model, GEMINI_SPEECH_MODEL)?;
     let gemini = Gemini {
         base_url: checked_url(
             given(raw.gemini_base_url).unwrap_or_else(|| GEMINI_BASE_URL.to_owned()),
         )?,
-        chat_model: model(raw.gemini_chat_model, GEMINI_CHAT_MODEL)?,
         speech_model: model(raw.gemini_speech_model, GEMINI_SPEECH_MODEL)?,
     };
     let search = match (given(raw.search_url), given(raw.search_credential_file)) {
@@ -719,10 +720,6 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
 
 /// Where systemd gives a unit its credentials (`LoadCredential=`).
 pub const CREDENTIALS_ENV: &str = "CREDENTIALS_DIRECTORY";
-/// The voice unit's credential for OpenRouter
-/// (`LoadCredential=openrouter.key:/etc/pai/policy/jev.key`, the key the
-/// Policy already uses).
-pub const OPENROUTER_CREDENTIAL: &str = "openrouter.key";
 /// The voice unit's credential for DeepSeek's own API
 /// (`LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key`).
 pub const DEEPSEEK_CREDENTIAL: &str = "deepseek.key";
@@ -1527,7 +1524,6 @@ mod tests {
             route.gemini,
             Gemini {
                 base_url: GEMINI_BASE_URL.into(),
-                chat_model: GEMINI_CHAT_MODEL.into(),
                 speech_model: GEMINI_SPEECH_MODEL.into(),
             }
         );
@@ -1558,7 +1554,6 @@ mod tests {
             route.gemini.base_url,
             "https://gemini.example.invalid/v1beta"
         );
-        assert_eq!(route.gemini.chat_model, "gemini-3.5-flash-lite");
         assert_eq!(route.gemini.speech_model, "gemini-3.8-flash-tts");
         assert_eq!(
             serde_json::Value::Object(route.llm_extra.clone()),
@@ -1594,7 +1589,6 @@ mod tests {
         );
         let (_, odd) = written("tts-model-odd", r#","tts_model":"../x""#);
         assert!(load_from_path(&odd).is_err());
-        assert_eq!(set.gemini.chat_model, GEMINI_CHAT_MODEL);
         let unset = route().with_environment(|_| Some("".into())).unwrap();
         assert_eq!(unset.gemini, route().gemini);
         assert!(set.stt_key_terms.is_empty());
@@ -1657,6 +1651,8 @@ mod tests {
         assert!(read("").unwrap().agent_url.is_none());
         let mind = read(MIND_ON_THE_BUS).unwrap().agent_url;
         assert_eq!(mind, Some(AgentUrl::Mind));
+        let talks = read(TALKS_ON_THE_BUS).unwrap().agent_url;
+        assert_eq!(talks, Some(AgentUrl::Talks));
         // The loopback chat door is gone: its addresses are refused like any other.
         for url in [
             "http://127.0.0.1:8765/v1",
@@ -2610,9 +2606,9 @@ mod tests {
     #[test]
     fn a_units_credential_is_read_from_its_directory_and_never_shown() {
         let directory = directory("unit-credentials");
-        private(&directory.join("openrouter.key"), "or-secret\n");
-        let key = unit_credential(Some(directory.as_os_str()), OPENROUTER_CREDENTIAL).unwrap();
-        assert_eq!(key.expose(), "or-secret");
+        private(&directory.join("gemini.key"), "g-secret\n");
+        let key = unit_credential(Some(directory.as_os_str()), GEMINI_CREDENTIAL).unwrap();
+        assert_eq!(key.expose(), "g-secret");
         assert_eq!(format!("{key:?}"), "Key([REDACTED])");
         let missing = unit_credential(Some(directory.as_os_str()), DEEPSEEK_CREDENTIAL)
             .unwrap_err()
@@ -2623,11 +2619,7 @@ mod tests {
             .to_string();
         assert!(unset.contains("CREDENTIALS_DIRECTORY"), "{unset}");
         assert!(
-            unit_credential(
-                Some(std::ffi::OsStr::new("relative")),
-                OPENROUTER_CREDENTIAL
-            )
-            .is_err()
+            unit_credential(Some(std::ffi::OsStr::new("relative")), GEMINI_CREDENTIAL).is_err()
         );
     }
 

@@ -1,5 +1,8 @@
 # Whom the lamp answers
 
+> `pai-voice provider-check`, named on this page as how some things were
+> tried, was removed with the Gemini Live route on 23 December 2026.
+
 Scope: `crates/voice/src/attention.rs` and its use in the provider worker
 (`crates/voice/src/provider_worker.rs`). Part of step 7 of
 [brain-build.md](brain-build.md), brought forward on what the lamp did.
@@ -1161,7 +1164,7 @@ the connection (`sent_us`), whether whoever was asked answered and whether
 the connection took it. No arguments and no answer. The run's last line then
 also counts them (`tool_calls`); a run without calls ends as before.
 `pai-voice turn-times` reads them beside the session records
-([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799)).
+([tools.md](tools.md#the-lead-in-and-the-measurements-before-it-799)).
 
 Its first build (`8ae7b8868`) failed on lamp-4ace on 2026-10-14 at 20:42:
 opening the record read and hashed the whole program on the provider's own

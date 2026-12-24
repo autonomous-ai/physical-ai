@@ -1,80 +1,8 @@
-//! Reminder-only authority. This never grants ordinary input or output permits.
+//! The words a due reminder is said by. This grants no input or output permits.
 use super::ReminderDeferral;
 use crate::skill_words::{ReminderWords, fill};
-use pai_gemini::{Event, Lineage, Notice};
 
-#[derive(Clone, Copy)]
-pub(super) struct Deferred {
-    pub request: u64,
-    pub session: u64,
-    pub reason: ReminderDeferral,
-}
-
-#[derive(Default)]
-pub(super) struct Policy {
-    pub enabled: bool,
-    // The latest due request remains identifiable after completion, so even a
-    // late tool cannot run. Older requests have been retired by the owner.
-    last: Option<(u64, u64)>,
-    older_reminders_through: u64,
-    deferred_through: u64,
-    pub pending: Option<Deferred>,
-}
-
-impl Policy {
-    // The item's fields as the provider input carries them, one each.
-    #[allow(clippy::too_many_arguments)]
-    pub fn prepare(
-        &mut self,
-        request: u64,
-        session: u64,
-        text: &str,
-        also: &[String],
-        late: bool,
-        late_by_ms: Option<u64>,
-        again: bool,
-    ) -> Result<String, ReminderDeferral> {
-        if let Some((previous, _)) = self.last
-            && previous < request
-        {
-            // ToolCall events already queued by the provider are not removed
-            // by Connection::next_event's retired-audio filter. Keep a bounded
-            // tombstone when a later reminder replaces the detailed identity.
-            self.older_reminders_through = previous;
-        }
-        self.last = Some((request, session));
-        if !self.enabled {
-            return Err(ReminderDeferral::Disabled);
-        }
-        checked_note(text, also, late, late_by_ms, again)
-    }
-
-    pub fn is_reminder(&self, lineage: Lineage) -> bool {
-        self.last == Some((lineage.request.get(), lineage.session.get()))
-    }
-
-    pub fn suppresses(&self, request: u64) -> bool {
-        request <= self.deferred_through.max(self.older_reminders_through)
-    }
-
-    pub fn defer(&mut self, request: u64, session: u64, reason: ReminderDeferral) {
-        if self.suppresses(request) {
-            return;
-        }
-        // Intake pauses while this fixed slot is occupied, so a later input
-        // cannot replace a refusal before it reaches the coordinator.
-        debug_assert!(self.pending.is_none());
-        self.deferred_through = request;
-        self.pending = Some(Deferred {
-            request,
-            session,
-            reason,
-        });
-    }
-}
-
-/// The note for a due item's `text`, or why it cannot be said. The same for
-/// both voice routes ([`super::reminder_note`]). Said `again`, after a line
+/// The note for a due item's `text`, or why it cannot be said. [`super::reminder_note`] gives it. Said `again`, after a line
 /// cut it with some of it played, the note says it is a repeat ([`AGAIN`]).
 pub(super) fn checked_note(
     text: &str,
@@ -187,24 +115,6 @@ fn note(words: &ReminderWords, text: &str, late: bool, late_by_ms: Option<u64>) 
         )
     };
     words.note(how, &data.to_string())
-}
-
-pub(super) fn lineage(notice: &Notice) -> Option<Lineage> {
-    match notice {
-        Notice::Settled { lineage, .. } | Notice::TurnLost { lineage, .. } => Some(*lineage),
-        Notice::Event(
-            Event::InputStarted { lineage, .. }
-            | Event::Audio { lineage, .. }
-            | Event::OutputTranscript { lineage, .. }
-            | Event::ModelText { lineage, .. }
-            | Event::GenerationComplete { lineage }
-            | Event::ToolCall { lineage, .. }
-            | Event::Interrupted { lineage }
-            | Event::TurnComplete { lineage, .. }
-            | Event::Unanswered { lineage, .. },
-        ) => Some(*lineage),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

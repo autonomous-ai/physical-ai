@@ -88,10 +88,36 @@ pub struct MindHearRequest {
     /// answer (contract 0.121).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// What `pai-call` settled of the line beside its call (contract 0.122): for the mind, which
+    /// judges by the words whether it was a stop. Absent when nobody settled it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<LineWas>,
     /// Its words are those speech to text had while the line was being said, as
     /// `hearing/line`'s `sound.early` has it (contract 0.133).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub early: bool,
+}
+
+/// What a line was said over, and when it ended ([`MindHearRequest::was`]), as its settled
+/// `call/verdict` says.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineWas {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub over: Vec<crate::OverWhat>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_sound: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_us: Option<u64>,
+}
+
+impl From<&crate::CallVerdict> for LineWas {
+    fn from(settled: &crate::CallVerdict) -> Self {
+        Self {
+            over: settled.over.clone(),
+            stop_sound: settled.stop_sound,
+            ended_us: settled.ended_us,
+        }
+    }
 }
 
 /// A line asked beside a newer one ([`MindHearRequest::earlier`]).
@@ -295,6 +321,62 @@ impl MindWordsReply {
 
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)
+    }
+}
+
+/// One piece of a talk, as the words are written: what a `voice/say` carries beside its line's own
+/// fields, and what `pai-voice` hands on inside itself. The first piece's ask is the whole talk's: its
+/// `robot/outcome` is the talk's one, and to cancel it stops the talk.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkPiece {
+    /// The talk's id, the same on each of its pieces.
+    pub talk: String,
+    /// 1 for the first, then one more for each. One sent again is said once.
+    pub n: u32,
+    /// The words written since the piece before, spaces and all: seldom a whole sentence, and none at
+    /// all in a piece that only ends the talk.
+    #[serde(default)]
+    pub text: String,
+    /// The phrases something goes with, `at` counted over the whole talk's words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<crate::WordMark>,
+    /// Given with the last of the words, and not before. Never [`AnswerEnd::Cut`]: who asks no more
+    /// for a talk cancels its ask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<AnswerEnd>,
+    /// As [`MindWordsReply::why`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// As [`MindWordsReply::back_at`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_at: Option<i64>,
+}
+
+impl TalkPiece {
+    /// The most bytes one piece's words have, as any `voice/say`'s.
+    pub const MOST_BYTES: usize = 900;
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("talk", &self.talk)?;
+        if self.n == 0 {
+            return invalid("a talk's pieces count from 1".into());
+        }
+        if self.text.len() > Self::MOST_BYTES {
+            return invalid(format!("over {} bytes of words", Self::MOST_BYTES));
+        }
+        if self.ended == Some(AnswerEnd::Cut) {
+            return invalid("a talk is stopped by cancelling its ask".into());
+        }
+        if self.ended != Some(AnswerEnd::Failed) && (self.why.is_some() || self.back_at.is_some()) {
+            return invalid("only a talk that failed says why".into());
+        }
+        if self.text.is_empty() && self.marks.is_empty() && self.ended.is_none() {
+            return invalid("a piece with nothing in it".into());
+        }
+        if let Some(why) = &self.why {
+            check_code("why", why)?;
+        }
+        self.marks.iter().try_for_each(crate::WordMark::check)
     }
 }
 
@@ -506,6 +588,9 @@ pub struct SkillsRunRequest {
     pub impulse: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub args: BTreeMap<String, Fact>,
+    /// When the person asked for it, as [`BodyMoveRequest::said_us`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_us: Option<u64>,
 }
 
 impl SkillsRunRequest {
@@ -586,6 +671,12 @@ pub struct BodyMoveRequest {
     /// not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_at_us: Option<u64>,
+    /// When the person asked for it, as [`crate::GateStop::said_us`] says of
+    /// their stop: the end of their line (contract 0.122). A stop ends what
+    /// was asked before it, and nothing asked after it. Absent, nobody is
+    /// known to have asked, as for a move of the lamp's own: a stop ends it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_us: Option<u64>,
     /// The ask whose move this one takes the place of (stage 1, seam 1), as `pai-act` gives the head
     /// its turns: `Some(None)`, null on the wire, says that nothing should be playing. The body checks
     /// it against what plays and weighs no rank: another's move there drops this one, why

@@ -1216,15 +1216,22 @@ impl World {
                     .iter()
                     .find(|(_, track, _)| *track == face.track)
                     .map_or(now_us, |(_, _, since)| *since);
+                let ids: Vec<String> = self
+                    .grown
+                    .tracks
+                    .iter()
+                    .filter(|(_, track, _)| *track == face.track)
+                    .map(|(id, ..)| id.clone())
+                    .collect();
                 WorldPerson {
                     track: face.track.clone(),
-                    ids: self
-                        .grown
-                        .tracks
-                        .iter()
-                        .filter(|(_, track, _)| *track == face.track)
-                        .map(|(id, ..)| id.clone())
-                        .collect(),
+                    // Theirs by the face the eyes matched, wherever they are in the picture.
+                    person: self
+                        .known_face
+                        .as_ref()
+                        .filter(|known| ids.contains(&known.face))
+                        .map(|known| known.person.clone()),
+                    ids,
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
                     near: face.height >= NEAR_SHARE,

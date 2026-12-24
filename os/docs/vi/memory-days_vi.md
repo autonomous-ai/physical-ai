@@ -158,7 +158,7 @@ your coffee?» đi kèm `forget {}`, và đèn hỏi lại là thứ nào thay v
 mô hình đưa ra theo câu «Yes.» đó là lựa chọn của chính mô hình, không bao
 giờ là của người đó, và cũng được đánh dấu là không nêu tên, nên với bộ nhớ Days đèn hỏi là thứ nào thay vì
 quên nó theo id (P2 của Reviewer-lead trên #6692). Một lệnh quên được giữ chạy theo
-câu đồng ý đó và lệnh quên của tuyến Live (`PAI_VOICE_ROUTE=gemini`) đi qua
+câu đồng ý đó và lệnh quên của tuyến Live (đã gỡ ngày 23/12) đi qua
 cùng bước kiểm tra trong `tools::run_call_routed`, trong phạm vi của họ
 hay của phòng.
 
@@ -2724,15 +2724,18 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   Trích dẫn không được kiểm tra có liên quan hay không (không so từ,
   #10529): một bản ghi không liên quan của chính người đó dẫn cùng mẫu vẫn
   giữ cho thói quen được kể.
-- `nightly_pending {days_back}` (#9396): chỉ đọc; trả `pending:[{person,day}]`,
-  những người đã biết có lượt trao đổi mà đêm đọc (`heard` không rỗng, hoặc
-  tin việc của agent, `nightly::NIGHT_READS`, #10672) trong hôm nay hoặc `days_back` ngày
-  trước (tối đa 3) mà chưa có `nightly_apply` nào cho ngày đó (không có dòng
-  `nightly_nights`), ngày mới nhất trước, tối đa 32. Chỉ id và ngày, không
-  bao giờ kèm chữ. Voice hỏi từ lần nhìn đầu tiên của luồng đêm, với
-  `PAI_NIGHTLY_ANY_QUIET=on`, và hỏi lại ở mỗi lần nhìn khi chưa có câu
-  trả lời; memory cũ trả `unknown_op`. Chỉ id của người đã biết mới chiếm
-  một trong 32 chỗ.
+- `nightly_pending {}` (#9396): chỉ đọc; trả `pending:[{person,day,after_id}]`,
+  những ngày trước hôm nay, dù đã bao lâu, mà một người đã biết có lượt trao
+  đổi đêm đọc được (`heard` không rỗng, hoặc tin việc của agent,
+  `nightly::NIGHT_READS`, #10672; không phải lượt nằm trong dấu quên) và chưa
+  lần áp dụng nào đọc tới, ngày cũ nhất trước, tối đa 32. `after_id` là bản
+  ghi cuối đã đọc của ngày đó (`nightly_read`), 0 khi chưa đọc: lần
+  `nightly_prepare` sau đi tiếp từ đó, nên ngày đọc dở trước khi khởi động
+  lại vẫn được đọc nốt. Chỉ id và ngày, không bao giờ kèm chữ. Voice hỏi, với
+  `PAI_NIGHTLY_ANY_QUIET=on`, ở lần nhìn đầu tiên của luồng đêm, khi sang
+  ngày mới và sau mỗi ngày đọc xong; memory cũ trả `unknown_op`. Ngày do bản
+  trước `nightly_read` đọc được coi là đã đọc khi có dòng `nightly_nights`
+  hoặc một mục của đêm đó.
 - `append_linked {…, category, asks}` (#10672): `category` `agent_task`
   (`pai_msgs::known::AGENT_TASK`) trên lượt chỉ có lời đèn báo việc người đó
   giao cho agent đã ra sao (xong, dừng, đang chờ họ, hoặc chưa tới được
@@ -2830,7 +2833,8 @@ không có loại `worry`.
 Lưu trữ: mỗi mục là một hàng `entries` (`kind='observation'`, `category` là
 loại của nó), nên tìm kiếm, nguồn, thay thế, quên và xoá an toàn như các
 quan sát; trường riêng nằm trong `nightly_items`, công việc trong
-`nightly_jobs`, hạn mức của đêm trong `nightly_nights`, tạo `IF NOT EXISTS`,
+`nightly_jobs`, hạn mức của đêm trong `nightly_nights`, đã đọc mỗi ngày tới đâu trong
+`nightly_read` (cả hai giữ lâu bằng lượt trao đổi của ngày), tạo `IF NOT EXISTS`,
 `user_version` vẫn là 1. Mục không hết hạn theo 30 ngày của lượt trao đổi;
 fact và dòng hồ sơ chỉ hết hạn theo ngày kết thúc của nó (ahead, plan,
 `valid_until`). Episode, feeling và pattern thì phai (`nightly::FADING`, P2
@@ -2917,20 +2921,17 @@ khác) vẫn không có gì để khớp. Vì vậy mọi lần quên của mộ
 không đánh dấu; bộ nhớ cũ trả `unknown_op` và voice đi tiếp). Mỗi người, mỗi
 ngày địa phương một hàng `nightly_forgets(person, day, at_unix_ms)`, giờ của
 lần quên mới nhất, tạo `IF NOT EXISTS`, `user_version` vẫn là 1. Mỗi lần
-quên đánh dấu hôm nay và `DAYS_BACK` (3) ngày trước đó, cùng một thời điểm:
-voice chỉ chạy lượt cho một ngày vào đêm sau và giữ ngày đó chờ tối đa 3
-ngày, nên lần quên lúc 00:10 vẫn tới được câu nói lúc 23:40, và lần quên
-trước một lượt chạy muộn vẫn tới ngày của nó (P2 của Thirteen trên #5345).
-`nightly::DAYS_BACK` của bộ nhớ sao lại hằng số cùng tên của voice;
-`tests/nightly_days_back.rs` hỏng khi hai số khác nhau. Ngày xa hơn không
-được đánh dấu: lượt của nó đã chạy hoặc sẽ không chạy.
+quên đánh dấu hôm nay và mọi ngày trước đó của người ấy còn giữ lượt trao
+đổi, cùng một thời điểm: một ngày chờ lượt của nó cho tới khi được đọc, nên
+lần quên lúc 00:10 vẫn tới được câu nói lúc 23:40, và lần quên nhiều tuần sau
+vẫn tới ngày chưa đọc (P2 của Thirteen trên #5345).
 `nightly_prepare` bỏ qua các lượt trao đổi của người đó trong ngày đã đánh dấu nói trước
 dấu cộng `FORGET_TURN_MS` (60 giây): chính câu yêu cầu quên cũng là lượt
 trao đổi của ngày ("quên điều tôi nói về chị tôi" nhắc lại chủ đề), nên
 cũng bị bỏ qua (ý của Heron trên #5333). Lượt nói sau đó vẫn được đọc. Điều
 đã giữ không bị bỏ qua. Quên trong lúc lượt đang chạy cũng vậy: khi áp
 dụng, lượt trao đổi đó bị bỏ `forgotten` cùng mọi mục dẫn tới nó. Lượt nói
-của người khác, và của ngày ngoài khoảng đó, giữ nguyên. Độ trễ: voice gửi
+của người khác giữ nguyên. Độ trễ: voice gửi
 `forget_mark` sau `forget {about}` trong 1,5 giây của lệnh, nhưng ít nhất
 250 ms (`FORGET_MARK_WITHIN`) khi lệnh quên đã dùng hết, nên trường hợp xấu
 nhất của lượt khoảng 1,75 giây trên socket cục bộ. `forget_all` và `forget_person`
@@ -2942,14 +2943,19 @@ phiên. Không có gì được nói ra hay hiển thị.
 
 `PAI_MEMORY_NIGHTLY`, cùng `PAI_MEMORY_NIGHTLY_PATTERNS` và
 `PAI_MEMORY_NIGHTLY_FEELINGS`, bật trong unit voice của bản sản phẩm từ 5/11,
-theo quyết định của người phụ trách trí nhớ: từ 03:00 đến 06:00 giờ địa
-phương, sau 20 phút yên lặng và khi công tắc riêng tư mở, ngày hôm trước của
-mỗi người đã biết được gửi qua relay tới mô hình một lần nữa, và Days giữ
-những gì qua được kiểm tra, từng mục một. Không nói hay hiện gì; nhật ký chỉ
-có số đếm. Thời gian yên lặng đặt được bằng `PAI_MEMORY_NIGHTLY_QUIET_S`
-(số giây nguyên từ 60 đến 14400; Leo, 3/12: một lượt thử trên đèn chứng minh
-lượt đêm tự chạy sau vài phút yên lặng); không đặt thì 20 phút, giá trị khác
-được báo một lần và giữ 20 phút.
+theo quyết định của người phụ trách trí nhớ. Mỗi ngày đã qua mà chưa ai đọc,
+dù đã bao lâu, của mỗi người đã biết được gửi qua relay tới mô hình một lần
+nữa, ngày cũ nhất trước, và Days giữ những gì qua được kiểm tra, từng mục
+một. Lượt đêm chạy bên cạnh các câu trả lời, không bao giờ cản chúng, nên
+không chờ yên lặng: nó chỉ không bắt đầu khi có người đang nói với đèn hoặc
+đang được trả lời, khi công tắc riêng tư đóng, hoặc khi đã hết ngân sách của ngày
+(16 lần gọi, 1 MiB, 200 nghìn token). Lần gọi đã bắt đầu thì chỉ công tắc
+riêng tư mới dừng được; những gì nó đọc được đưa cho Days khi không còn ai
+đang được trả lời. Trong lúc còn ngày chờ, nhật ký nói nó
+đang chờ và vì sao, mỗi lần đổi lý do một dòng. Một ngày chỉ được coi là đã
+đọc khi đọc được câu trả lời của mô hình: lần gọi hỏng thì không áp dụng gì,
+và ngày đó được hỏi lại vào ngày hôm sau. Không nói hay hiện gì; nhật ký chỉ
+có số đếm.
 
 ## Tìm theo nghĩa (`semantic`, `PAI_MEMORY_SEMANTIC`, #9388, bật trong sản phẩm)
 
