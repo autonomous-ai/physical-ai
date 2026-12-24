@@ -33,6 +33,7 @@ The lamp's words, and what it does because a person asked.
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
+| `reports/state` | – | `pai-cloud` |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
@@ -52,6 +53,7 @@ The lamp's words, and what it does because a person asked.
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-learn`, `pai-world` |
+| `reports/request` | – | `pai-cloud` |
 
 ## Asks
 

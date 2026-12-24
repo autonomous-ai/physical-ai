@@ -2729,7 +2729,13 @@ put back from it runs the previous `pai-cloud`, which has none. A
   above), the only way to turn reports on after setup: it is the person's
   own tap, from their account. `pai-cloud` keeps that choice in
   `/var/lib/pai-cloud/reports.json` (0600), which wins over setup's.
-- **By voice:** "stop sending reports" calls `reports_stop`, a system
+- **By asking the lamp:** `pai-mind` answers people, and has one function
+  for this, `reports` (contract [0.167](contract/0.167.md)). `stop` puts
+  `{"share": false}` on `reports/request` and is told as done only once
+  `reports/state` says so, within 2 s; `tell` says whether they are sent,
+  who stopped them and when. Only a person's own line can ask. It can't
+  turn them on.
+- **By the voice's own chat:** "stop sending reports" calls `reports_stop`, a system
   function the voice declares only with `PAI_REPORTS=on`
   ([tools.md](tools.md)). It puts `{"share": false}` on `reports/request`
   and answers from `reports/state` within 2 s. **The bus can only turn

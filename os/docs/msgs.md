@@ -887,9 +887,10 @@ and are re-exported at the crate root; `reports_topics()` and
 | `ReportsState` | `reports/state` | latest | 5 s / 15 s | Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup` or null), `held`, and `at_s` (wall seconds) |
 | `VoiceTurnTime` | `voice/turn_time` | event | none / none | One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` ([cloud.md](cloud.md), "Report counters") |
 
-Published by the voice's `reports_stop` (`reports/request`) and
-`pai-cloud` (`reports/state`), only with `PAI_REPORTS=on`; the voice's
-`reports_state` reads `reports/state`.
+Published by `pai-mind`'s `reports` and the voice's `reports_stop`
+(`reports/request`), and by `pai-cloud` (`reports/state`, only with
+`PAI_REPORTS=on`); `pai-mind`'s `reports` and the voice's `reports_state`
+read `reports/state`.
 `pai-voice` starts without a `voice/turn_time` publisher. Tests create
 one with `TurnTimeOut::on`. The reader in `pai-cloud` is `cloud_turn_times`.
 Counting requires consent and is disabled in the shipped build (#6256 F8).
