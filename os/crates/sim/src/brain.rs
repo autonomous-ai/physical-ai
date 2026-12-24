@@ -488,6 +488,8 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut told_now: Option<VoiceNow> = None;
     // The line said last, still open on `hearing/turn`, and since when.
     let mut open_turn: Option<(HearingTurn, Instant)> = None;
+    // A line that has begun and whose words haven't come (a scene's `speak`).
+    let mut begun: Option<HearingTurn> = None;
     let mut speaks =
         bus.subscribe_typed(VoiceState::TOPIC, "sim_mind_hand_over", VoiceState::TYPE)?;
     let mut leases = bus.subscribe_typed(
@@ -540,6 +542,10 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 };
                 turns.publish_json(now_us, &ended)?;
             }
+            // Said again for as long as they speak, as the real voice says it ([`HearingTurn::EVERY`]).
+            if let Some(turn) = &begun {
+                turns.publish_json(now_us, turn)?;
+            }
             while let Some(state) = speaks.recv(Duration::ZERO)? {
                 if let Ok(state) = state.parse::<VoiceState>() {
                     speaking = state.state == Voice::Speaking;
@@ -582,7 +588,22 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             let Ok(line) = message.parse::<Speech>() else {
                 continue;
             };
-            if shut || !line.finished || line.text.trim().is_empty() {
+            if shut {
+                begun = None;
+                continue;
+            }
+            if !line.finished && begun.is_none() {
+                let turn = HearingTurn {
+                    line: own_id(),
+                    state: TurnState::Speaking,
+                    since_us: now_us.max(1),
+                    request: None,
+                    words: None,
+                };
+                turns.publish_json(now_us, &turn)?;
+                begun = Some(turn);
+            }
+            if !line.finished || line.text.trim().is_empty() {
                 continue;
             }
             // Said at once, whatever the mind is still answering: every line heard reaches the stream. Whether it was for
@@ -591,7 +612,12 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 open: false,
                 why: None,
             };
-            let line = heard_line(own_id(), &line.text, unjudged, now_us);
+            // One that had begun keeps its id and its beginning.
+            let (id, start_us) = match begun.take() {
+                Some(turn) => (turn.line, turn.since_us),
+                None => (own_id(), now_us),
+            };
+            let line = heard_line(id, &line.text, unjudged, start_us);
             if let Err(why) = line.check() {
                 // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
                 let bytes = line.words.as_deref().unwrap_or_default().len();
@@ -606,9 +632,9 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 request: None,
                 words: None,
             };
-            turns.publish_json(line.start_us, &turn)?;
+            turns.publish_json(now_us, &turn)?;
             open_turn = Some((turn, Instant::now()));
-            hearing.publish_json(line.start_us, &line)?;
+            hearing.publish_json(now_us, &line)?;
             unsettled.push(line);
         }
     })
@@ -1851,12 +1877,25 @@ mod tests {
         let mut hear = |text: &str| {
             let line = Speech {
                 text: text.into(),
-                finished: true,
+                finished: !text.is_empty(),
                 locale: None,
                 request: None,
             };
             heard.publish_json(bus.now().monotonic_us, &line).unwrap();
         };
+        // The line begins half a second before its words: it is open under its id until they come.
+        let began = bus.now().monotonic_us;
+        hear("");
+        let open = loop {
+            if let Some(turn) = bus.latest(HearingTurn::TOPIC).unwrap() {
+                break turn.parse::<HearingTurn>().unwrap();
+            }
+            assert!(Instant::now() < up_by + Duration::from_secs(5), "no turn");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(open.state, TurnState::Speaking);
+        assert!(open.since_us >= began);
+        assert!(hearing.recv(Duration::from_millis(500)).unwrap().is_none());
         hear("Hey Lamp, tell me about the history of lamps.");
         let begun = said
             .recv(Duration::from_secs(30))
@@ -1865,7 +1904,10 @@ mod tests {
         assert_eq!(begun.parse::<Speech>().unwrap().text, LONG);
         // `pai-call` judges a line by its turn, which ends under the line's own id.
         let line = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
-        let line = line.parse::<HearingLine>().unwrap().line;
+        let line = line.parse::<HearingLine>().unwrap();
+        assert_eq!(line.start_us, open.since_us, "from when it began");
+        let line = line.line;
+        assert_eq!(line, open.line, "one line, one id");
         assert_eq!(ended.join().unwrap(), line);
         let first = asked_of_mind.join().unwrap();
         assert_eq!((first.line, first.cut), (line.clone(), None));

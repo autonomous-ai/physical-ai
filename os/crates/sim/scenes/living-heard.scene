@@ -1,0 +1,10 @@
+# "I heard you" (the living lamp's piece 2, #12872; contract 0.137). He sits at the right of the picture, facing the lamp, and
+# says two lines without its name. At the first the lamp has always turned: his mouth is newly seen speaking. The stream then
+# looks away, and at the second line he is nobody new: the head is to turn to him again while he is still speaking, before a
+# word of it is known, and once for that line. Neither line is for the lamp: nobody is answered.
+# Run it with `pai-sim run DIR --brain --thought-script living-heard.thought.json`.
+0:05 arrive right stays
+0:08 sit
+0:25 speak 0:28 the kettle is on again
+0:50 speak 0:53 it takes so long
+1:05 end
