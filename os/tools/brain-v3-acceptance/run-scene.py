@@ -50,7 +50,7 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-call", "pai-learn", "pai-memory", "pai-bus", "pai-update")
+            "pai-mind", "pai-call", "pai-memory", "pai-bus", "pai-update")
 # The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
 if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
     PACKAGES += ("pai-thought",)
@@ -197,7 +197,7 @@ SCENES = {
     # Alone, the looks round the room its model chooses are seen: left, right, up and down.
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
-    # What he does after the lamp's moves is noted by `pai-learn`, and the stream is told (`docs/learn.md`).
+    # How the lamp's own moves ended and what he said over one: the stream is told of each.
     "thought-learned": dict(file="thought-learned.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LEARNED)),
     # A laugh marked in the lamp's own words plays (`voice/phrase`, contract 0.94 and 0.96).
     "first-joke": dict(file="first-joke.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_JOKE)),

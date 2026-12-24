@@ -61,7 +61,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.97 | what `pai-thought` hands over with a `talk`: its feeling, moves and light, through `pai-act` to `mind/moment` | the 23 Dec build, point 2 | Core Loop-140c, World (Dec 22), Quiet 2 | #12781; the talker's side is in, with #12775 | yes |
 | 0.98 | `pai-talk` may change the lamp's one feeling, through its one writer | the 23 Dec build, point 2 | World (Dec 22), Core Loop-140c | | no |
 | 0.99 | `voice/stt`, a new event `pai-voice` alone writes: a speech-to-text model opened or closed under the speech split, and why, with no words | the 23 Dec build | Builder 2b | #12779 | yes |
-| 0.100 | `pai-learn`'s second job, beside `learn/notes`: it reads the new talk and notes with the list it keeps, and writes the list back, short and corrected | I, M | Brain Loop | #12797, in #12799 | yes, #12803 |
+| 0.100 | `pai-learn`'s list: it reads the new talk and notes with the list it keeps, and writes the list back, short and corrected | I, M | Brain Loop | #12797, in #12799 | yes, #12803 |
 | 0.101 | a raised hand: `world/state`'s `seen {raised_hand_ms_ago}` for 60 s, and `hand_raised` on `world/events` once each time a hand goes up, from the eyes' `humans/gestures`. Not where, how sure, or who | the 23 Dec build | Scholes | #12782 | yes, #12796 |
 | 0.102 | music is playing, in `world/state`, from `ears/classes` (the PM's 23:49, point 6) | the 23 Dec build | World | #12787 | yes |
 | 0.103 | a strong moment kept for good: `pai-thought` hands `pai-memory` its picture and the full description (the PM's 23:49, point 5) | the 23 Dec build | Core Loop-140c, Brain Loop | #12812 | yes |
@@ -101,6 +101,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.149 | `world/state` in three parts: now, with `signals`, what the senses said for the programs that act by it; `happened`, each thing once and in order, with the words; `memory` (Mood's, to come) | the brain's new shape, 24 Dec (#12831) | World; the reading is each reader's own | the world's half built | no |
 | 0.152 | `mind/state` and `world/state`'s `signals.mind`: what the mind says back to the world, whether it can think and what it attends to | one mind, step 1 (#12831) | Quiet 2, Quiet, World | built, not yet tested | no |
 | 0.155 | `mind/turn`: the mind's one message for each thing it takes up, in place of `call/verdict`, `thought/listening`, `thought/step` and `mind/decision` | one mind, step 3 (#12831) | Core Loop (140c), Brain Loop, Builder #3 | the type built | no |
+| 0.181 | `learn/notes` goes, with its watch: what a person did after an act is told to the thinking in order, in `happened` | the one mind (#12831) | Builder #2 | built | no |
 
 The next free number is 0.159 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

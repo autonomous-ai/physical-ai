@@ -62,8 +62,6 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     // The action layer: without the scene's clock it takes every scene message as another boot's, expired, and hears
     // nothing (Stop's find, 23 Dec); its claims stay on the host's.
     "pai-act",
-    // What the person did after an act: on the host's clock it takes every scene message as another boot's, and never says a note.
-    "pai-learn",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -1290,19 +1288,6 @@ mod tests {
                 "pai-sim-scene"
             ]
         );
-        let mut learn = words(&["--bus-root", "/b"]);
-        on_scene_clock("pai-learn", &mut learn, Some(clock));
-        assert_eq!(
-            learn,
-            [
-                "--bus-root",
-                "/b",
-                "--clock-file",
-                "/l/scene-clock",
-                "--boot-id",
-                "pai-sim-scene"
-            ]
-        );
         let mut real_time = words(&["--bus-root", "/b"]);
         on_scene_clock("pai-world", &mut real_time, None);
         assert_eq!(real_time, ["--bus-root", "/b"]);
@@ -1358,7 +1343,6 @@ mod tests {
                 include_str!("../../expression/src/main.rs"),
             ),
             ("pai-act", include_str!("../../act/src/main.rs")),
-            ("pai-learn", include_str!("../../learn/src/main.rs")),
         ];
         // In any order: each part's change adds its own line to both.
         let mut checked = sources.map(|(name, _)| name);

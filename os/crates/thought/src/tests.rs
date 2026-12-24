@@ -805,7 +805,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
 /// skill had it say.
 #[tokio::test]
 async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
-    use crate::stream::{Did, Learned, Said};
+    use crate::stream::{Did, Said};
     let asks = "seeing: a desk\nthought: the recipe\nactions:\n- talk: ask about the recipe\n";
     let model = Scripted::new((0..12).map(|_| Turn::says(&[asks])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
@@ -822,13 +822,6 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
         };
         Fresh {
             said: vec![Said::told(&serde_json::from_value(line).unwrap(), at_us)],
-            // Ten seconds after it, nobody had done anything about it.
-            learned: vec![Learned {
-                at_us: at_us + 2,
-                after: "d-9-s1".into(),
-                what: "went_on".into(),
-                within_ms: 10_000,
-            }],
             did: vec![Did {
                 at_us: at_us + 1,
                 ask: format!("{step}-0"),
@@ -853,8 +846,7 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
     };
     let first = "At 09:32 on Tuesday, 6 moments alike:\n  - they said: \"I need to focus\"\n  \
         - you said: \"What was that recipe?\" (4 times in a row)\n  - your act: talk ask about the \
-        recipe (did, your ask, 2 times in a row; dropped, busy, your ask, 2 times in a row)\n  \
-        - they: went on, 10.0 s after one of your acts (4 times in a row)";
+        recipe (did, your ask, 2 times in a row; dropped, busy, your ask, 2 times in a row)";
     assert_eq!(words(&stream), [first]);
     // Somebody's word is news, and what a skill had it say too: each is an entry of its own.
     stream.poll(7_500_000, &awake(), worded(7_500_000, "not now"));
@@ -2675,11 +2667,12 @@ async fn what_the_world_said_stays_told_after_its_step() {
     );
 }
 
-/// What a person did just after one of the lamp's acts is told with the act it followed, so the brain learns from being cut in on or thanked (the PM's 13:35 on #12464).
-/// It's information only: nothing is held, and it starts no step.
+/// What people do after one of the lamp's acts is told after it, in order and in their own words, with
+/// how the act ended: a line that cuts one, a thanks over its last words and a leaving. Nothing in
+/// code says what it means (the PM's 22:14 on #12831).
 #[tokio::test]
-async fn what_people_did_after_its_acts_is_told_by_the_act() {
-    use crate::stream::{Did, Learned};
+async fn what_people_did_after_its_acts_follows_them_in_order() {
+    use crate::stream::{Did, Said};
     let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let first = Fresh {
@@ -2687,59 +2680,29 @@ async fn what_people_did_after_its_acts_is_told_by_the_act() {
             at_us: 10_000_000,
             ask: "s1-0".into(),
             what: "move.lean".into(),
-            went: "did".into(),
+            went: "cut".into(),
         }],
-        learned: vec![
-            Learned {
-                at_us: 12_000_000,
-                after: "s1-0".into(),
-                what: "cut_in".into(),
-                within_ms: 1_400,
-            },
-            Learned {
-                at_us: 13_000_000,
-                after: "elsewhere-3".into(),
-                what: "thanked".into(),
-                within_ms: 900,
-            },
-        ],
-        ..Fresh::default()
-    };
-    stream.poll(130_000_000, &awake(), first);
-    let out = until_said(&mut stream, 640_000_000, &awake()).await;
-    let [Out::Step(step, _)] = out.as_slice() else {
-        panic!("{out:?}");
-    };
-    assert_eq!(step.cause, Cause::Clock);
-    let words = model.asked()[0].words.clone();
-    assert!(
-        words.contains(
-            "  - 2 min ago, your act: move.lean (did); they: cut in, 1.4 s after\n  \
-             - 1 min ago, they: thanked, 0.9 s after one of your acts\n"
-        ),
-        "{words}"
-    );
-    // One that comes once its act is in the history is new to the next step, by the act's name.
-    let late = Fresh {
-        learned: vec![Learned {
-            at_us: 641_000_000,
-            after: "s1-0".into(),
-            what: "thanked".into(),
-            within_ms: 2_000,
+        said: vec![Said {
+            at_us: 13_000_000,
+            text: "Rain all day, and wind in the evening".into(),
+            cut: true,
+            own: true,
         }],
-        ..Fresh::default()
+        ..worded(14_000_000, "Stop, I know.")
     };
-    stream.poll(641_000_000, &awake(), late);
-    until_said(&mut stream, 642_000_000, &awake()).await;
-    until_said(&mut stream, 643_000_000, &awake()).await;
+    stream.poll(14_000_000, &awake(), first);
+    until_said(&mut stream, 15_000_000, &awake()).await;
+    until_said(&mut stream, 16_000_000, &awake()).await;
     let words = all_told(&stream, &model);
-    assert_eq!(
-        words
-            .matches("- they: thanked, 2.0 s after your act: move.lean (did)")
-            .count(),
-        1,
-        "{words}"
+    let at = |what: &str| {
+        let at = words.find(what);
+        at.unwrap_or_else(|| panic!("{what}: {words}"))
+    };
+    let (act, said) = (
+        at("your act: move.lean (cut)"),
+        at("you said: \"Rain all day, and wind in the evening\" (cut short)"),
     );
+    assert!(act < said && said < at("Stop, I know."), "{words}");
 }
 
 /// A moment with nothing new says so plainly, and each moment carries the notes the stream wrote

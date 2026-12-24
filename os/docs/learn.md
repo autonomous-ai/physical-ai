@@ -1,42 +1,12 @@
-# pai-learn: what happened next
+# pai-learn: what the lamp has learned about the people
 
-Every act the lamp does ends with one `robot/outcome`. `pai-learn` watches what
-the person does in the ten seconds after it, and says one note for the act on
-`learn/notes`. The stream (`pai-thought`) reads the notes into each moment
-(`pai-choice` did until it was retired). This is Brain v3's
-"that went wrong" (the anterior cingulate row in [brain-v3.md](brain-v3.md)),
-and the [contract](brain-v3-contract.md) fixes the shapes.
+`pai-learn` keeps short lists in plain sentences of what the lamp has learned about the people it
+talks with. It reads the talk from `pai-memory`, asks a model, and gives the lists back to
+`pai-memory` to keep. Off `world/state`'s `happened`, the one list `pai-world` keeps of what just
+happened, it takes one thing: that somebody was heard, so it can wait for a quiet.
 
-It reads `robot/outcome`, for each act as its actor reports it, and
-`world/state`'s `happened`, the one list `pai-world` keeps of what just happened:
-the lines heard, whether each was for the lamp, and someone leaving. Each entry
-counts once, by its number, and those from before `pai-learn` started not at all.
-The acts come from their actors and not from that list, which doesn't say when an
-act began and leaves out one whose words it has. Of `world/state`'s `signals` it reads
-`turn`, the line being said. For the notes,
-`pai-learn` takes only the lines said to the lamp, and none of the words the list
-carries. Its second job, the list of what it has learned about
-the people (below, "The list"), reads the talk from `pai-memory`.
-
-## The notes
-
-| Note | When | `within_ms` |
-|---|---|---|
-| `cut_in` | The act was cut, and a line said to the lamp began while it ran, or within 1 s of its end (a cut can be told before the line that made it) | from the act's start to the line's start |
-| `repeated` | The act failed, or was dropped and a person's line had asked for it (its `cause`), and a line said to the lamp began within 10 s of its end. A dropped act nobody asked for isn't watched: nobody saw it | from the act's end to the line's start |
-| `left` | Someone left within 10 s of the act's end | from the act's end to the leaving |
-| `went_on` | None of these in the 10 s after `pai-learn` took the outcome. A line that began in time and is still being said, or not judged yet, is waited for | 10000 |
-| `corrected`, `thanked` | Not said yet: they need the words, which come with `mind/thread` | |
-
-Each act is noted once, by the first of these to happen. An outcome told again while
-its act is watched is the same act. Some acts are not
-watched: an act with no `cause` by `pai-body` or `pai-light` (a reflex nobody
-asked for). A line counts only once it is known to have been said to the lamp (`called.open`),
-and only once, by its id. A line counts for every act it answers.
-
-Bounds: at most 64 acts are watched at once, and past that the oldest goes
-unnoted (`let_go` in its report). The last 16 lines are kept, for an outcome
-told after the line that cut it.
+What a person did just after one of the lamp's acts is told to the thinking itself, in order
+(`pai-thought`); the notes this program made of it are gone (contract 0.181).
 
 ## Running it
 
@@ -44,49 +14,18 @@ The product unit `pai-learn.service` starts `pai-learn --bus-root /run/pai-bus
 --second-config /etc/pai/voice/second.json` as root, with `pai.target`, after
 `pai-world`. It runs as root, as `pai-thought` does, to read the voice's
 private settings and key for the list's model, with `/etc/pai/voice` read-only
-and the network allowed. Without `--second-config` it says the notes alone. It reports on `diagnostics`
-once a second as `learn`, with `received`, `unreadable`, `failing`, `noted`,
-`watching` and `let_go`, and it says that it stops on purpose on SIGTERM.
-
-The virtual lamp (`pai-sim run`) starts it the same way when `pai-learn` is
-beside `pai-sim`, as it starts `pai-world`, `pai-posture`, `pai-gate` and
-`pai-attention`, so a `pai-bus record-all` of a scene holds its notes beside
-what they came from.
-The scene `thought-learned` checks a call that cuts a move (`cut_in`), a move he
-stays after (`went_on`), and that the stream is told both.
-
-**On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual lamp's
-`DIR/scene-clock` and `pai-sim-scene`), its notes and reports carry the scene's
-time and boot id, and the ten seconds are the scene's. An outcome from a part
-still on the host's clock is dated when it is read, with its own `took_ms`.
-`pai-sim run` passes both on a scene. A
-`world/state` not stamped as the scene's is passed over, and counted as
-`other_clock` in the report: its time can't be set against the scene's. A clock
-file that can't be read ends the start. These are the rig's flags, and the
-product unit passes neither.
-
-## Replaying a recording
-
-```sh
-pai-bus record-all desk.jsonl --seconds 600
-pai-learn replay desk.jsonl           # one line per note it would say
-pai-learn replay desk.jsonl --check   # status 1 if the recording's own learn/notes differ
-```
-
-The replay takes `robot/outcome` and `world/state` from the recording, at the time the recorder took
-each message (`recv_us`), with no bus and no clock. The test
-`crates/learn/tests/replay.rs` runs a desk through it in `record-all`'s own
-lines: one act left, one asked again, one cut in on and one let be, plus a
-reflex, a line not said to the lamp, and a message that is not its type.
+and the network allowed. Without `--second-config` it doesn't start. It reports on `diagnostics`
+once a second as `learn`, with `received`, `unreadable` and `failing`, and it says that it stops
+on purpose on SIGTERM. The virtual lamp doesn't start it: it has no model settings to give it.
 
 ## The list
 
-The second half of learning (the PM's 23:28 point 4 on #12464): what the lamp has learned
+The PM's 23:28 point 4 on #12464: what the lamp has learned
 about the people it talks with, as a short list of plain sentences. Who the person is, their
 things, their days, and what they like and don't like from the lamp. Its whole contract is
 "read what's new, write the list", so another engine (Mem0, for one) can take its place.
 
-**On the lamp** (contract 0.100), with `--second-config`, a thread of its own
+**On the lamp** (contract 0.100), a thread of its own
 makes the list. It runs after 60 s with no line heard (any `hearing/line`), at
 most once every 5 minutes, and once at the start, so it never holds up a reply:
 - **A list for each person** memory has an id for, made from that person's own lines alone, and
@@ -124,8 +63,8 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   left. Each round that made any is one journal line:
   how many entries, from how many lines and notes, in how many ms; never a
   word.
-- **Not yet:** a reader of a person's own list (the mind and the thinking read the room's), the lamp's feeling for each line, and the virtual lamp,
-  which passes no settings.
+- **Not yet:** a reader of a person's own list (the talk reads the room's; the thinking reads neither),
+  the lamp's feeling for each line, and the virtual lamp, which passes no settings.
 
 **Off the lamp**, the engine runs once, off the bus:
 
