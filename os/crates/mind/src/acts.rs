@@ -10,6 +10,8 @@
 //! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
 //! - `reports`: whether health and crash reports are sent, and stopping them, asked of
 //!   `pai-cloud` on `reports/request` ([`crate::reports`]).
+//! - `watching`: the person asked the lamp to stop looking at them, or to look again,
+//!   `consent/ask` to `pai-voice`, which keeps the lamp's yeses (contract 0.168).
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
 //!   function, by `skills/run` to `pai-skills` (contract 0.15): its `args` are the function's.
 //! - the settings: each function `pai-actions` offers now (its `tools.json`: volume, light,
@@ -66,6 +68,8 @@ pub const CLAIM_US: u64 = 10_000_000;
 /// Forgets one thing the lamp was told: `memory/forget`'s `forget_about` to `pai-memory`
 /// (contract 0.105).
 pub const FORGET: &str = "forget";
+/// The person asked the lamp to stop looking at them, or to look again.
+pub const WATCHING: &str = "watching";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
@@ -156,6 +160,11 @@ pub const ACTIONS_CALL: Service = Service {
 pub const MEMORY_FORGET: Service = Service {
     name: "memory/forget",
     stem: "pai_msgs/Forget",
+    private: true,
+};
+pub const CONSENT_ASK: Service = Service {
+    name: pai_msgs::ConsentAskRequest::SERVICE,
+    stem: pai_msgs::ConsentAskRequest::STEM,
     private: true,
 };
 pub const GATE_ASK_STOP: Service = Service {
@@ -361,6 +370,15 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
                                 said and with no filler: \"the recheck party\" is recheck, party"}},
                 "required": ["words"]}),
         ),
+        function(
+            WATCHING,
+            "Whether you look at the people here, only when the person asks: \"stop looking at me\" \
+             and \"stop watching\" are \"stop\"; \"you can look again\" is \"start\". Stopped, you \
+             see no more pictures of the room until someone asks you to look again; your head may \
+             still turn to a voice or a face. Turning your head away or to somebody is a move.",
+            json!({"type": "object", "properties": {"do": {"type": "string",
+                   "enum": ["stop", "start"]}}, "required": ["do"]}),
+        ),
         function(reports::NAME, reports::description(), reports::parameters()),
     ];
     if !skills.is_empty() {
@@ -401,14 +419,14 @@ fn forget_words(given: &Value) -> Vec<String> {
 fn fixed(name: &str) -> bool {
     matches!(
         name,
-        "move" | "run_skill" | "remember" | FORGET | SET_POSE | STOP | reports::NAME
+        "move" | "run_skill" | "remember" | FORGET | SET_POSE | STOP | WATCHING | reports::NAME
     )
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
 /// a stop or the reports.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(name, "move" | SET_POSE | STOP | reports::NAME)
+    matches!(name, "move" | SET_POSE | STOP | WATCHING | reports::NAME)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -564,6 +582,27 @@ pub fn act(
             }
             (None, result)
         }
+        WATCHING => {
+            let looking = match call.args["do"].as_str() {
+                Some("stop") => false,
+                Some("start") => true,
+                _ => return refused("unknown_ask"),
+            };
+            let body = json!({"line": cause, "looking": looking});
+            let result = match actors.ask(CONSENT_ASK, ask, &body) {
+                Ok(kept) => {
+                    let mut told = json!({"ok": true, "looking": kept["looking"],
+                        "changed": kept["changed"]});
+                    // The lamp's line on what it looks for follows by itself.
+                    if kept["said_back"] == true {
+                        told["said"] = json!("what you look for is being said in your voice");
+                    }
+                    told
+                }
+                Err(why) => json!({"ok": false, "why": why}),
+            };
+            (None, result)
+        }
         reports::NAME => (
             None,
             reports::run(actors, &call.args, reports::STOPPED_WITHIN),
@@ -611,12 +650,15 @@ fn servers(service: Service) -> &'static [Writer] {
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const SKILLS: &[Writer] = &[Writer::new("pai-skills.service", "pai")];
     const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
+    const CONSENTS: &[Writer] = pai_msgs::ConsentState::WRITERS;
     if service == MEMORY_REMEMBER || service == MEMORY_FORGET {
         MEMORY
     } else if service == SKILLS_RUN {
         SKILLS
     } else if service == GATE_ASK_STOP {
         GATE
+    } else if service == CONSENT_ASK {
+        CONSENTS
     } else {
         ACTIONS
     }
@@ -684,6 +726,7 @@ impl BusActors {
             "actions/call" => private(bus, "actions/call", ACTIONS_CALL.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
+            "consent/ask" => private(bus, "consent/ask", CONSENT_ASK.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }

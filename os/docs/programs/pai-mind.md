@@ -67,6 +67,7 @@ The lamp's words, and what it does because a person asked.
 |---|---|
 | `actions/call` | `pai-actions` |
 | `body/move` | `pai-body` |
+| `consent/ask` | `pai-voice` |
 | `eyes/who` (not yet) | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
 | `memory/forget` | `pai-memory` |
