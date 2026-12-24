@@ -4539,13 +4539,39 @@ impl Shared {
     }
 
     /// The words of the line this one's sound began in, and its request, when
-    /// they are back ([`Marks::began_in`]). Taken: said in one question only.
-    fn first_words_of(&self, marks: &Marks) -> Option<(u64, String)> {
+    /// they are back ([`Marks::began_in`]). Taken: said in one question only,
+    /// and only when one person said both, as the lamp's name carries
+    /// ([`said_by_the_name`]). `own` is `request`'s window; a voice print
+    /// still to come is waited for until `bound`.
+    async fn first_words_of(
+        &self,
+        marks: &Marks,
+        (request, own): (u64, (u64, u64)),
+        bound: tokio::time::Instant,
+    ) -> Option<(u64, String)> {
         let of = marks.began_in?;
-        self.first_part
+        let first = self
+            .first_part
             .lock()
             .ok()?
-            .take_if(|(request, _)| *request == of)
+            .take_if(|(request, _)| *request == of)?;
+        let said = match &self.one_speaker {
+            Some((same, kept)) => {
+                kept(request, own);
+                said_by_one(same, (of, request), bound).await
+            }
+            None => Joined::Not(NOTHING_TELLS_ONE_SPEAKER.to_owned()),
+        };
+        match said {
+            Joined::Same(_) | Joined::NoSecond(_) => Some(first),
+            Joined::Not(why) => {
+                eprintln!(
+                    "pai-voice second: request {request} is asked without request {of}'s words: {why}"
+                );
+                None
+            }
+            Joined::Coming(_) => None,
+        }
     }
 
     /// A carried look's outcome told the coordinator ([`Shared::look_outcomes`]).
@@ -11943,12 +11969,28 @@ async fn spoken(
         {
             every(request, words, false);
         }
-        if let Some(words) = back.as_ref().filter(|words| !words.trim().is_empty()) {
-            // In three parts: the middle one's words after the first's.
-            let words = shared.first_words_of(&marks).map_or_else(
-                || words.clone(),
-                |(_, first)| first_part::joined(&first, words),
-            );
+        // Kept for whom the next line is said by, before either is judged.
+        let own = said.lock().map_or((0, 0), |said| *said);
+        if back.is_some()
+            && let Some((_, kept)) = &shared.one_speaker
+        {
+            kept(request, own);
+        }
+        // Not one said over the lamp's voice: its words may be the lamp's own,
+        // and nothing here has checked them for that.
+        if let Some(words) = back
+            .as_ref()
+            .filter(|words| !words.trim().is_empty() && !marks.over_the_lamps_voice)
+        {
+            // In three parts: the middle one's words after the first's. No
+            // wait here: the line after may be asked any moment.
+            let words = shared
+                .first_words_of(&marks, (request, own), tokio::time::Instant::now())
+                .await
+                .map_or_else(
+                    || words.clone(),
+                    |(_, first)| first_part::joined(&first, words),
+                );
             if let Ok(mut first) = shared.first_part.lock() {
                 *first = Some((request, words));
             }
@@ -11964,11 +12006,6 @@ async fn spoken(
                 }
             );
             return;
-        }
-        if back.is_some()
-            && let Some((_, kept)) = &shared.one_speaker
-        {
-            kept(request, said.lock().map_or((0, 0), |said| *said));
         }
         eprintln!(
             "pai-voice second: request {request}: {} after the next line began, and nothing of this line is said (PAI_SECOND_NAME_CARRIES)",
@@ -14362,7 +14399,9 @@ async fn spoken(
         };
         // The line went on from one with a pause in it, and holds only the end
         // of that one's sound: its words first, so the question is whole.
-        let words = match shared.first_words_of(&marks) {
+        let own = said.lock().map_or((0, 0), |said| *said);
+        let bound = tokio::time::Instant::now() + JOIN_WAIT;
+        let words = match shared.first_words_of(&marks, (request, own), bound).await {
             Some((of, first)) => {
                 let whole = first_part::joined(&first, &words);
                 if whole.len() > pai_msgs::MindHearRequest::WORDS_MOST {

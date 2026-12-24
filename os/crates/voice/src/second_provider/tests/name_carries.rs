@@ -2615,19 +2615,25 @@ async fn a_line_the_next_one_began_before_its_words_is_still_told() {
 /// and the second held only the last 1.5 s of the first. The mind is asked
 /// once, with the first part's words first and what both heard said once, and
 /// told which line they were. A short first part, all of whose sound went
-/// first, adds none, and neither does one a stop came after.
+/// first, adds none, and neither does one a stop came after, one another
+/// person said, one nothing tells whose it is, or one said over the lamp's
+/// own voice.
 #[tokio::test(start_paused = true)]
 async fn a_sentence_with_a_pause_in_it_is_asked_whole() {
-    for (blocks, stopped, asked_with, goes_on) in [
-        (
-            200,
-            false,
-            "I got the job at the bakery and I start on Monday.",
-            Some((2, 1)),
-        ),
-        (20, false, "at the bakery and I start on Monday.", None),
-        (200, true, "at the bakery and I start on Monday.", None),
+    let two = || Joined::Not(crate::second_provider::TWO_FACES_SPEAKING.to_owned());
+    let quiet = || Joined::NoSecond("no sign of a second person".to_owned());
+    let whole = "I got the job at the bakery and I start on Monday.";
+    let alone = "at the bakery and I start on Monday.";
+    for (blocks, stopped, said, over, asked_with) in [
+        (200, false, Some(ONE_FACE), false, whole),
+        (200, false, Some(quiet()), false, whole),
+        (200, false, Some(two()), false, alone),
+        (200, false, None, false, alone),
+        (200, false, Some(ONE_FACE), true, alone),
+        (20, false, Some(ONE_FACE), false, alone),
+        (200, true, Some(ONE_FACE), false, alone),
     ] {
+        let case = format!("{blocks} {stopped} {said:?} {over}");
         let played = Arc::new(Script {
             agent_route: true,
             finish_after: Some(Duration::from_millis(800)),
@@ -2643,8 +2649,12 @@ async fn a_sentence_with_a_pause_in_it_is_asked_whole() {
         });
         let (engine, _, now) = scripted(played.clone());
         let mut engine = engine.telling_every_line(Arc::new(|_, _, _| {}));
+        if let Some(said) = said {
+            engine =
+                engine.telling_one_speaker(Arc::new(move |_, _| said.clone()), Arc::new(|_, _| {}));
+        }
         engine.privacy((true, 1, true, 1));
-        engine.submit(start(1));
+        engine.submit(if over { start_over(1) } else { start(1) });
         for block in 0..blocks {
             engine.submit(audio_at(1, NAME_READ_US + block * 10_000));
             tokio::task::yield_now().await;
@@ -2663,17 +2673,10 @@ async fn a_sentence_with_a_pause_in_it_is_asked_whole() {
         tokio::time::sleep(Duration::from_secs(1)).await;
         engine.submit(ended(2, false));
         let out = turn_within(&mut engine, Duration::from_secs(5)).await;
-        assert_eq!(
-            out.last().unwrap(),
-            "complete",
-            "{blocks} {stopped}: {out:?}"
-        );
-        assert_eq!(
-            asked(&played),
-            [vec![Message::user(asked_with.into())]],
-            "{blocks} {stopped}"
-        );
-        assert_eq!(*engine.shared.goes_on.lock().unwrap(), goes_on);
+        assert_eq!(out.last().unwrap(), "complete", "{case}: {out:?}");
+        assert_eq!(asked(&played), [vec![Message::user(asked_with)]], "{case}");
+        let goes_on = (asked_with == whole).then_some((2, 1));
+        assert_eq!(*engine.shared.goes_on.lock().unwrap(), goes_on, "{case}");
         assert!(engine.shared.first_part.lock().unwrap().is_none());
     }
 }

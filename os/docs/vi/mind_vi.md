@@ -82,7 +82,9 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   `PAI_SECOND_AGENT_URL=bus:mind/hear`.
   Một câu có chỗ ngừng đến giọng nói thành hai dòng, dòng sau chỉ giữ 1,5 s cuối của phần đầu. Giọng nói hỏi
   với lời của phần đầu đứng trước, chỗ cả hai cùng nghe chỉ nói một lần, và ghi dòng đó trong `goes_on`: câu
-  trả lời được tính cho cả dòng đó, nên luồng suy nghĩ không trả lời nó lần nữa.
+  trả lời được tính cho cả dòng đó, nên luồng suy nghĩ không trả lời nó lần nữa. Chỉ khi một người nói cả hai,
+  xét như với tên của đèn và dòng sau nó (chờ dấu giọng nói tối đa 0,3 s); phần đầu nói đè lên giọng của đèn
+  thì bỏ ra, vì lời của nó có thể là của chính đèn.
 - **`mind/moment`** (riêng tư, `pai-choice.service` với user `pai`; ngoài Linux và trong container của đèn ảo thì nhận cả user của chính bộ óc): `{impulses, opening,
   deadline_ms, talk}` trả về `{taken, said}`. Xem "Khoảnh khắc" và "Lời của dòng suy nghĩ".
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
