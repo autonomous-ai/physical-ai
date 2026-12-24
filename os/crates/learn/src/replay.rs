@@ -93,9 +93,7 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
             },
             WorldView::TOPIC => match serde_json::from_slice::<World>(&payload) {
                 Ok(view) if view.fits() => {
-                    if let Some(list) = &view.happened {
-                        learn.happened(list);
-                    }
+                    learn.world(&view, at_us);
                     true
                 }
                 _ => false,

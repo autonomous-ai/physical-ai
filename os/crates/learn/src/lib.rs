@@ -12,7 +12,9 @@
 //! - `left`: the person left within the watch;
 //! - `repeated`: the act was dropped or failed, and the person said a line
 //!   to the lamp again within the watch;
-//! - `went_on`: none of these within the watch.
+//! - `went_on`: none of these within the watch. A line that began within it and is
+//!   still being said, or not judged yet, may still answer the act: the act
+//!   waits for that.
 //!
 //! `corrected` and `thanked` need the words, which pai-learn does not read
 //! yet: they come with `mind/thread`.
@@ -23,8 +25,12 @@
 pub mod learner;
 pub mod list;
 
-use pai_msgs::{Actor, LearnNote, NoteWhat, RobotOutcome, Went, WorldEventKind, WorldHappened};
+use pai_msgs::{
+    Actor, HearingTurn, LearnNote, NoteWhat, RobotOutcome, TurnState, Went, WorldEventKind,
+    WorldHappened, WorldView,
+};
 use std::collections::VecDeque;
+use std::time::Duration;
 
 /// pai-learn's name as a publisher.
 pub const PUBLISHER: &str = "learn";
@@ -67,16 +73,28 @@ struct Line {
     start_us: u64,
 }
 
-/// The one part of `world/state` pai-learn reads: the rest is passed over.
-#[derive(Debug, serde::Deserialize)]
+/// The two parts of `world/state` pai-learn reads: the rest is passed over.
+#[derive(Debug, Default, serde::Deserialize)]
 pub struct World {
     pub happened: Option<WorldHappened>,
+    pub signals: Option<Signals>,
+}
+
+/// Of the world's `signals`, the line being said.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct Signals {
+    pub turn: Option<HearingTurn>,
 }
 
 impl World {
     /// Whether what it read is as the contract has it.
     pub fn fits(&self) -> bool {
         self.happened.iter().all(|list| list.check().is_ok())
+            && self.turn().is_none_or(|turn| turn.check().is_ok())
+    }
+
+    fn turn(&self) -> Option<&HearingTurn> {
+        self.signals.as_ref()?.turn.as_ref()
     }
 }
 
@@ -85,6 +103,13 @@ impl World {
 pub struct Learn {
     watched: VecDeque<Watched>,
     lines: VecDeque<Line>,
+    /// The lines begun that the list doesn't have yet, and the newest one's id.
+    begun: VecDeque<Line>,
+    newest: Option<String>,
+    /// The lines in the list that nobody has judged yet.
+    unjudged: Vec<Line>,
+    /// When the world last spoke, by pai-learn's clock.
+    world_us: u64,
     /// How far into the world's list it has read; none before the first.
     taken_n: Option<u64>,
     notes: Vec<LearnNote>,
@@ -152,10 +177,62 @@ impl Learn {
         });
     }
 
-    /// What just happened, as `pai-world` lists it: each entry new since the last list, once. True
-    /// when somebody was heard, whoever they spoke to. The first list is only read up to its end: what
-    /// is in it was answered, or not, before pai-learn was there.
-    pub fn happened(&mut self, list: &WorldHappened) -> bool {
+    /// The world as it is, taken at `taken_us` by pai-learn's clock. True when somebody was heard,
+    /// whoever they spoke to.
+    pub fn world(&mut self, world: &World, taken_us: u64) -> bool {
+        self.world_us = taken_us;
+        self.begins(world.turn());
+        let Some(list) = &world.happened else {
+            return false;
+        };
+        let of = |kind| list.entries.iter().filter(move |entry| entry.kind == kind);
+        self.begun.retain(|begun| {
+            !of(WorldEventKind::Heard).any(|line| line.r#ref.as_ref() == Some(&begun.id))
+        });
+        self.unjudged = of(WorldEventKind::Heard)
+            .filter(|line| {
+                line.heard
+                    .as_ref()
+                    .is_some_and(|heard| heard.called.is_none())
+            })
+            .filter(|line| !of(WorldEventKind::Judged).any(|word| word.r#ref == line.r#ref))
+            .filter_map(|line| {
+                Some(Line {
+                    id: line.r#ref.clone()?,
+                    start_us: line.since_us,
+                })
+            })
+            .collect();
+        self.happened(list)
+    }
+
+    /// Where the newest line is. With none, the voice is gone and so is what it had begun.
+    fn begins(&mut self, turn: Option<&HearingTurn>) {
+        let Some(turn) = turn else {
+            self.begun.clear();
+            self.newest = None;
+            return;
+        };
+        if self.newest.as_ref() != Some(&turn.line) {
+            self.newest = Some(turn.line.clone());
+            if self.begun.len() == LINES_KEPT {
+                self.begun.pop_front();
+            }
+            self.begun.push_back(Line {
+                id: turn.line.clone(),
+                start_us: turn.since_us,
+            });
+        }
+        // Room sound: nobody said anything.
+        if turn.state == TurnState::Ended && turn.words == Some(false) {
+            self.begun.retain(|begun| begun.id != turn.line);
+        }
+    }
+
+    /// What just happened, as `pai-world` lists it: each entry new since the last list, once. The
+    /// first list is only read up to its end: what is in it was answered, or not, before pai-learn
+    /// was there.
+    fn happened(&mut self, list: &WorldHappened) -> bool {
         let from = match self.taken_n.replace(list.n) {
             None => return false,
             // The lamp started again, and the count with it.
@@ -232,11 +309,26 @@ impl Learn {
     }
 
     /// The watches that ran out by `now_us` on pai-learn's clock: the
-    /// person went on.
+    /// person went on, unless a line of theirs may still answer the act.
     pub fn tick(&mut self, now_us: u64) {
+        // A world that has stopped speaking says nothing of a line.
+        let silent = Duration::from_micros(now_us.saturating_sub(self.world_us));
+        if WorldView::declaration()
+            .lifespan()
+            .is_some_and(|lasts| silent > lasts)
+        {
+            self.begins(None);
+            self.unjudged.clear();
+        }
+        let (begun, unjudged) = (&self.begun, &self.unjudged);
+        let may_answer = |act: &Watched| {
+            begun.iter().chain(unjudged).any(|line| {
+                answer(act.outcome, act.started_us, act.ended_us, line.start_us).is_some()
+            })
+        };
         let mut found = Vec::new();
         self.watched.retain(|act| {
-            if now_us.saturating_sub(act.taken_us) >= WATCH_US {
+            if now_us.saturating_sub(act.taken_us) >= WATCH_US && !may_answer(act) {
                 found.push(act.ask.clone());
                 false
             } else {

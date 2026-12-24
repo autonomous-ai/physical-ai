@@ -1,5 +1,5 @@
-//! pai-learn: reads `robot/outcome` and what just happened (`world/state`'s
-//! `happened`), and says what the person did after each act on `learn/notes`
+//! pai-learn: reads `robot/outcome`, and what just happened and the line being
+//! said (`world/state`'s `happened` and `signals.turn`), and says what the person did after each act on `learn/notes`
 //! (`docs/learn.md`, `docs/brain-v3.md`). It runs until SIGTERM or SIGINT,
 //! and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
@@ -192,7 +192,7 @@ fn run(root: PathBuf, clock: Option<Clock>, config: Option<PathBuf>) -> std::io:
                 Ok(view) if view.fits() => {
                     if !on_this_clock(message, only) {
                         other_clock += 1;
-                    } else if view.happened.is_some_and(|list| learn.happened(&list)) {
+                    } else if learn.world(&view, clock_now()) {
                         heard_us.store(monotonic_us(), Ordering::Relaxed);
                     }
                     true

@@ -70,7 +70,7 @@ fn left(at_us: u64) -> Happened {
 
 /// The world's list as `pai-world` keeps it, and `learn` told of it at each new entry.
 #[derive(Default)]
-struct Desk(WorldHappened);
+struct Desk(WorldHappened, Option<HearingTurn>);
 
 impl Desk {
     /// `learn` has read the list up to here.
@@ -86,9 +86,143 @@ impl Desk {
             n: self.0.n,
             ..entry
         });
-        assert_eq!(self.0.check(), Ok(()));
-        learn.happened(&self.0)
+        let at_us = self.0.entries.last().unwrap().at_us;
+        self.say(learn, at_us)
     }
+
+    /// The world says what it has once more, at `at_us`.
+    fn say(&self, learn: &mut Learn, at_us: u64) -> bool {
+        let world = World {
+            happened: Some(self.0.clone()),
+            signals: Some(Signals {
+                turn: self.1.clone(),
+            }),
+        };
+        assert!(world.fits());
+        learn.world(&world, at_us)
+    }
+
+    /// Where the line being said is, at `at_us`.
+    fn turn(&mut self, learn: &mut Learn, id: &str, state: TurnState, at_us: u64) {
+        self.1 = Some(turn(id, state, at_us));
+        self.say(learn, at_us);
+    }
+}
+
+fn turn(id: &str, state: TurnState, since_us: u64) -> HearingTurn {
+    HearingTurn {
+        line: id.into(),
+        state,
+        since_us,
+        request: None,
+        words: None,
+    }
+}
+
+/// An act that failed at 100 s, and an answer begun at 108 s that is still being said at 110.
+fn answering() -> (Learn, Desk) {
+    let mut learn = Learn::new();
+    let mut desk = Desk::with(&mut learn);
+    learn.outcome(&outcome("a1", Went::Failed, 100 * S, 2_000), 100 * S);
+    desk.turn(&mut learn, "l2", TurnState::Speaking, 108 * S);
+    desk.say(&mut learn, 110 * S);
+    learn.tick(110 * S);
+    assert!(notes(&mut learn).is_empty(), "it may still answer");
+    (learn, desk)
+}
+
+fn went_on() -> [(String, NoteWhat, u32); 1] {
+    [("a1".into(), NoteWhat::WentOn, 10_000)]
+}
+
+#[test]
+fn an_answer_still_being_said_as_the_watch_runs_out_is_waited_for() {
+    let (mut learn, mut desk) = answering();
+    desk.turn(&mut learn, "l2", TurnState::Ended, 111 * S);
+    learn.tick(111 * S);
+    // Another line begins before this one's words are read.
+    desk.turn(&mut learn, "l3", TurnState::Speaking, 111 * S + S / 2);
+    learn.tick(111 * S + S / 2);
+    desk.tell(
+        &mut learn,
+        Happened {
+            at_us: 112 * S,
+            ..heard("l2", 108 * S, None)
+        },
+    );
+    learn.tick(112 * S);
+    assert!(notes(&mut learn).is_empty(), "heard, and not judged yet");
+    desk.tell(&mut learn, judged("l2", 113 * S, true));
+    learn.tick(113 * S);
+    assert_eq!(
+        notes(&mut learn),
+        [("a1".to_string(), NoteWhat::Repeated, 8_000)]
+    );
+}
+
+#[test]
+fn a_line_that_turns_out_no_answer_is_waited_for_no_longer() {
+    // Said to somebody else.
+    let (mut learn, mut desk) = answering();
+    desk.tell(&mut learn, line("l2", 108 * S, false));
+    learn.tick(110 * S);
+    assert_eq!(notes(&mut learn), went_on());
+
+    // Room sound.
+    let (mut learn, mut desk) = answering();
+    desk.1 = Some(HearingTurn {
+        words: Some(false),
+        ..turn("l2", TurnState::Ended, 111 * S)
+    });
+    desk.say(&mut learn, 111 * S);
+    learn.tick(111 * S);
+    assert_eq!(notes(&mut learn), went_on());
+
+    // The voice went in the middle of it.
+    let (mut learn, mut desk) = answering();
+    desk.1 = None;
+    desk.say(&mut learn, 111 * S);
+    learn.tick(111 * S);
+    assert_eq!(notes(&mut learn), went_on());
+
+    // The world went.
+    let (mut learn, _) = answering();
+    learn.tick(112 * S);
+    assert!(notes(&mut learn).is_empty());
+    learn.tick(120 * S);
+    assert_eq!(notes(&mut learn), went_on());
+}
+
+#[test]
+fn a_line_that_could_not_answer_the_act_holds_nothing() {
+    // Begun after the watch.
+    let mut learn = Learn::new();
+    let mut desk = Desk::with(&mut learn);
+    learn.outcome(&outcome("a1", Went::Failed, 100 * S, 2_000), 100 * S);
+    desk.turn(&mut learn, "l2", TurnState::Speaking, 111 * S);
+    learn.tick(111 * S);
+    assert_eq!(notes(&mut learn), went_on());
+
+    // An act that went well is answered by no line.
+    let mut learn = Learn::new();
+    let mut desk = Desk::with(&mut learn);
+    learn.outcome(&outcome("a1", Went::Did, 100 * S, 2_000), 100 * S);
+    desk.turn(&mut learn, "l2", TurnState::Speaking, 108 * S);
+    desk.say(&mut learn, 110 * S);
+    learn.tick(110 * S);
+    assert_eq!(notes(&mut learn), went_on());
+}
+
+/// A forget takes the line out of the list, and its ended turn is still the newest.
+#[test]
+fn a_line_forgotten_is_waited_for_no_longer() {
+    let (mut learn, mut desk) = answering();
+    desk.turn(&mut learn, "l2", TurnState::Ended, 111 * S);
+    desk.tell(&mut learn, heard("l2", 108 * S, None));
+    desk.0.entries.clear();
+    desk.say(&mut learn, 112 * S);
+    learn.tick(112 * S);
+    assert_eq!(notes(&mut learn), went_on());
 }
 
 fn notes(learn: &mut Learn) -> Vec<(String, NoteWhat, u32)> {
