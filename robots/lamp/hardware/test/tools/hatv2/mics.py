@@ -134,7 +134,9 @@ def main():
     try:
         one, two = pick(cards())
     finally:
+        # Started and stopped by several steps of a run, the ears reach their start limit (5 in 10 min) and stay down: cleared first.
         for u in reversed(held):
+            subprocess.run([SYSTEMCTL, "reset-failed", u], check=False)
             subprocess.run([SYSTEMCTL, "start", u], check=False)
     for key, value in (("MIC1_CARD", one[0]), ("MIC1", one[1]), ("MIC2_CARD", two[0]), ("MIC2", two[1])):
         print(f"{key}={shlex.quote(value)}")

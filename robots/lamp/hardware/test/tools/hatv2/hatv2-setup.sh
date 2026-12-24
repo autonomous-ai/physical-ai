@@ -165,7 +165,7 @@ if [ $VARIANT = basic ]; then   # the DAC's own level (dac.sh's pick, the AB17X'
 fi
 amixer -q -c allwinnerhdmi cset name='Speaker Playback Volume' "$LAMP_VOLUME,$LAMP_VOLUME" && alsactl store \
   || fail "the lamp volume cannot be set to $LAMP_VOLUME"
-[ $ears_was = yes ] && systemctl start $PRE-ears
+[ $ears_was = yes ] && { systemctl reset-failed $PRE-ears 2>/dev/null; systemctl start $PRE-ears; }   # its start limit, 5 in 10 min
 since=$(date '+%F %T')
 [ $voice_was = yes ] && { systemctl reset-failed $PRE-voice 2>/dev/null; systemctl start $PRE-voice; }
 sleep 30

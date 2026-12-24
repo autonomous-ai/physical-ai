@@ -28,20 +28,23 @@
 # A servo needs calibrating when base yaw, wrist roll or head pitch still has
 # the factory limits 0-4095 (new or replaced servos; every calibrated lamp has
 # them narrowed), or the shoulder or elbow offset 0. So does a lamp that has a
-# lamp.env, when one of its five joints, the arm folded, reads more than
-# REST_OFF counts (13 degrees) from the rest in it: an arm that was opened or
-# changed, whose servos all look calibrated (17-18 Dec: four lamps came back
+# lamp.env, when its shoulder, elbow or head pitch, the arm folded, reads more
+# than REST_OFF counts (13 degrees) from the rest in it: an arm that was opened
+# or changed, whose servos all look calibrated (17-18 Dec: four lamps came back
 # with the shoulder a quarter turn off, and only a person who remembered
-# CALIBRATE=yes had them calibrated). A base or a head turned by hand asks
-# for it too. And so does a lamp whose last calibration was begun and did not
-# end well (CAL_BEGUN_FILE).
+# CALIBRATE=yes had them calibrated). The base yaw and the wrist roll are read
+# and said, never counted: nothing stops them, so a hand turns them on a lamp
+# that needs no calibration. And so does a lamp whose last calibration was
+# begun and did not end well (CAL_BEGUN_FILE).
 # Offsets: the rest pose reads 2048 (head pitch 2010, inside
 # the body's home window 1740-2030). Limits: the moved range +-20 for yaw, roll
 # and pitch; shoulder and elbow keep 0-4095. Nothing is written unless the
 # rest was still and every limited joint moved through most of its range.
 # lamp.env is set aside (lamp.env.before-cal-<time>) before the first write to
 # a servo: its numbers count from the old offsets, and a calibration that is
-# cut half way must not leave a lamp that starts on them.
+# cut half way must not leave a lamp that starts on them. So are the poses of
+# the kit's own body v2 (tools/body-v2, STAND_ENV), which its body takes over
+# lamp.env's: without them it does not start, until the run writes them again.
 # Prints RECORD KEY=value lines for factory-run.sh (check also records each
 # servo's register 85 and firmware). Run as root, with
 # lamp-body stopped (it owns the servo port otherwise). lamp.env, the pins file
@@ -60,10 +63,13 @@ NEW_BY_OFFSET = (2, 3)
 # 2250, pitch 1700 counts).
 MIN_MOVE = {1: 1800, 4: 1800, 5: 1200}
 REST_SPREAD = 30
-# How far a joint of the folded lamp may be from lamp.env's rest, in counts (4096 a turn). On the kept logs a rerun with
-# nothing changed is at most 77 off on any joint, and one whose arm was changed 295 or more on two.
+# The joints that rest on a stop when the lamp is folded, and how far each may be from lamp.env's rest, in counts (4096 a turn).
+# The kept logs have 5 reruns of an arm nobody had changed, at most 77 counts off on any joint, and 23 of one that was then
+# calibrated, 295 or more on one of these three; 62 other reruns do not say where the lamp rested.
+RESTS = (2, 3, 5)
 REST_OFF = 150
 ENV_FILE = os.environ.get("ENV_FILE")          # this lamp's own when not given
+STAND_ENV = os.environ.get("STAND_ENV", "/opt/hw-first/body-v2/stand.env")   # tools/body-v2's, on the lamps that have it
 PINS = os.environ.get("PINS")
 # The presses counted while calibrating, as input-check.py --touch-from reads them.
 TOUCH_FILE = os.environ.get("CAL_TOUCH_FILE", "/var/lib/lamp-test/cal-touch.json")
@@ -178,9 +184,9 @@ def rest_of(env):
 
 
 def off_rest(rest, at):
-    """The joints, at the counts in `at`, that are more than REST_OFF from lamp.env's rest, each said."""
+    """The joints with a stop to rest on that are, at the counts in `at`, more than REST_OFF from lamp.env's rest, each said."""
     said = []
-    for i in range(1, 6):
+    for i in RESTS:
         off = (at[i] - rest[i] + 2048) % 4096 - 2048
         if abs(off) > REST_OFF:
             said.append(f"{NAMES[i]} at {at[i]}, {abs(off)} counts from lamp.env's {rest[i]}")
@@ -306,21 +312,25 @@ def run(secs):
     try:
         return calibrate(secs)
     finally:
+        # Started and stopped by several steps of a run, a part can reach its start limit (5 in 10 min) and stay down: cleared first.
         for u in held:
+            subprocess.run(["systemctl", "reset-failed", u], check=False)
             subprocess.run(["systemctl", "start", u], check=False)
 
 
 def set_aside():
-    """The calibration marked as begun, then lamp.env under another name, for good. False when either cannot be done."""
-    to = f"{ENV_FILE}.before-cal-{time.strftime('%Y%m%d%H%M%S')}"
+    """The calibration marked as begun, then lamp.env, and the kit's own body v2's poses made from it, under another name, for
+    good. False when any of it cannot be done."""
     try:
         with open(BEGUN_FILE, "w") as f:
             f.write(time.strftime("%F %T %z\n"))
         os.sync()
-        if os.path.lexists(ENV_FILE):
-            os.rename(ENV_FILE, to)
-            os.sync()
-            print(f"servo-calibrate: lamp.env set aside as {to}", flush=True)
+        for poses in (STAND_ENV, ENV_FILE):
+            if os.path.lexists(poses):
+                to = f"{poses}.before-cal-{time.strftime('%Y%m%d%H%M%S')}"
+                os.rename(poses, to)
+                os.sync()
+                print(f"servo-calibrate: {os.path.basename(poses)} set aside as {to}", flush=True)
     except OSError as e:
         print(f"servo-calibrate: {e}", flush=True)
         return False
