@@ -389,7 +389,7 @@ pub struct Taken {
     pub said: bool,
     /// Why nothing was said ([`quiet`]).
     pub why: Option<String>,
-    /// The `voice/say` ask that carries the first words.
+    /// The `voice/say` ask that carries the first words, when they are or may be said.
     pub say: Option<String>,
 }
 
@@ -447,6 +447,7 @@ impl Mind {
             also: Vec::new(),
             acts: Vec::new(),
             said,
+            says: Vec::new(),
             quiet: quiet.map(str::to_owned),
         };
         let mut answer = Some(answer);
@@ -557,6 +558,7 @@ impl Mind {
             also: Vec::new(),
             acts: offered.get().cloned().into_iter().collect(),
             said,
+            says: Vec::new(),
             quiet: quiet.map(str::to_owned),
         };
         let mut answer = Some(answer);
@@ -816,9 +818,13 @@ impl Mind {
             if !unknown {
                 self.let_go(&ids);
             }
-            let decision = decide(false, Some(why));
+            let mut decision = decide(false, Some(why));
+            if unknown {
+                decision.says.push(say_id(id, 1));
+            }
             return (self.quiet(reply, nothing, decision).await, false);
         }
+        let mut says = vec![say_id(id, 1)];
         reply(Taken {
             taken: ids.iter().cloned().chain(before).collect(),
             said: true,
@@ -837,7 +843,20 @@ impl Mind {
             let worded = !words.is_empty();
             let more = words.clone();
             let said = self.say(id, 2, words, &marked, answers, within);
-            if !worded || said.await.is_ok() {
+            let said = if worded {
+                said.await
+            } else {
+                Ok(String::new())
+            };
+            // Taken, or it may be: the talk isn't over before this ask is.
+            if worded
+                && said
+                    .as_ref()
+                    .map_or_else(|why| why == "no_answer", |_| true)
+            {
+                says.push(say_id(id, 2));
+            }
+            if said.is_ok() {
                 if worded {
                     sent.push(' ');
                     sent.push_str(&more);
@@ -851,6 +870,7 @@ impl Mind {
         }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);
+        decision.says = says;
         let ended = if whole {
             crate::ended::WHOLE
         } else {
@@ -874,6 +894,7 @@ impl Mind {
             decision.quiet.as_deref().unwrap_or_default(),
             "",
         );
+        nothing.say = decision.says.first().cloned();
         reply(nothing);
         self.publish(decision.clone()).await;
         decision

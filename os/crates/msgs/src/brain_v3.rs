@@ -417,10 +417,61 @@ pub struct RobotOutcome {
     /// the actor doesn't know.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_ask: Option<String>,
+    /// For an act nobody asked for by an id of their own, so that `ask` is only the actor's: what it
+    /// came from. Absent when `ask` is an ask's, or when the actor doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<OutcomeFrom>,
     /// When it ended.
     pub at_us: u64,
     /// From the ask to the end, in milliseconds.
     pub took_ms: u64,
+    /// Of a skill's run (contract 0.115): each of its steps that wasn't done. The run may still be
+    /// `did`, as a dance without its light is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undone: Vec<Undone>,
+}
+
+/// A step of a run that wasn't done, or not to its end ([`RobotOutcome::undone`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Undone {
+    /// The step, by an act's name, as [`RobotOutcome::what`].
+    pub what: String,
+    /// Never `did`.
+    pub outcome: Went,
+    /// Why, as a short code.
+    pub why: String,
+    /// Who cut or outranked it, where it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+}
+
+impl Undone {
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_name("undone.what", &self.what)?;
+        if !is_act_name(&self.what) {
+            return invalid(format!("{:?} is no act's name", self.what));
+        }
+        check_code("undone.why", &self.why)?;
+        if let Some(by) = &self.by {
+            check_code("undone.by", by)?;
+        }
+        if self.outcome == Went::Did {
+            return invalid("a step that was done is not undone".into());
+        }
+        Ok(())
+    }
+}
+
+/// What an act with no ask of its own came from ([`RobotOutcome::from`]), in the words of
+/// `body/now`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutcomeFrom {
+    /// The body's own: the look to someone who calls it, giving way to a hand.
+    Reflex,
+    /// A program that asked with no id: by the mood socket or `body/request`, as the voice's nod or
+    /// an app's move.
+    Other,
 }
 
 impl RobotOutcome {
@@ -490,6 +541,7 @@ impl RobotOutcome {
         if self.outcome == Went::Failed && self.why.is_none() {
             return invalid("a failed act says why".into());
         }
+        self.undone.iter().try_for_each(Undone::check)?;
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
@@ -1309,6 +1361,10 @@ pub struct MindDecision {
     pub acts: Vec<MindAct>,
     /// It said something.
     pub said: bool,
+    /// The `voice/say` asks that carry the words of a moment or a talk, in order: it is over when
+    /// each has ended (contract 0.115). None for a line's answer, which the voice says itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub says: Vec<String>,
     /// Why it stayed quiet, as a short code: never with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
@@ -1318,8 +1374,7 @@ impl MindDecision {
     pub const TYPE: &str = "pai_msgs/MindDecision";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mind/decision";
-    /// The most acts in one decision.
-    pub const ACTS_MOST: usize = 8;
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -1331,12 +1386,8 @@ impl MindDecision {
         for line in &self.also {
             check_id("also", line)?;
         }
-        if self.acts.len() > Self::ACTS_MOST {
-            return invalid(format!(
-                "{} acts: at most {}",
-                self.acts.len(),
-                Self::ACTS_MOST
-            ));
+        for say in &self.says {
+            check_id("says", say)?;
         }
         for act in &self.acts {
             act.check()?;

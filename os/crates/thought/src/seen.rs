@@ -23,6 +23,9 @@ pub const MOST_DAY_BYTES: usize = 4 * 1024 * 1024;
 /// How often the file is written afresh without what has been let go.
 const TIDY_EVERY_MS: u64 = 10 * 60 * 1000;
 const FILE: &str = "seen.jsonl";
+/// Beside it, memory's mark of the last forget this day has been let go for (`memory/pages`'
+/// `forgot`, contract 0.115).
+const FORGOT: &str = "forgot";
 
 /// What the lamp's newest step said it felt, as a description keeps it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +90,8 @@ pub struct SeenDay {
     written: Option<u64>,
     /// Whether the file holds something the day no longer does.
     stale: bool,
+    /// What [`FORGOT`] holds.
+    forgot: Option<String>,
 }
 
 impl SeenDay {
@@ -122,6 +127,7 @@ impl SeenDay {
             tidied_ms: now_ms,
             written: None,
             stale: false,
+            forgot: fs::read_to_string(dir.join(FORGOT)).ok(),
         };
         this.let_go(now_ms);
         // Written afresh at each start, so a cut last line never joins the next one.
@@ -188,12 +194,11 @@ impl SeenDay {
         Ok(())
     }
 
-    /// The descriptions of pictures from the last `within_ms`, oldest first.
+    /// The descriptions still so in the last `within_ms`, oldest first: a desk that has looked the
+    /// same for an hour is among them.
     pub fn recent(&self, now_ms: u64, within_ms: u64) -> impl Iterator<Item = &Seen> {
-        let from = self
-            .day
-            .partition_point(|seen| seen.at_ms < now_ms.saturating_sub(within_ms));
-        self.day.range(from..)
+        let from = now_ms.saturating_sub(within_ms);
+        self.day.iter().filter(move |seen| seen.until_ms >= from)
     }
 
     /// The descriptions that say most of `about`, at most `most`, the best first and of two as
@@ -250,6 +255,20 @@ impl SeenDay {
         self.write_all().or_else(|_| fs::remove_file(&self.path))
     }
 
+    /// Whether something was forgotten that this day hasn't been let go for, by memory's `mark` of
+    /// its last forget. Without a mark of its own the day can't tell, so it was.
+    pub fn missed(&self, mark: &str) -> bool {
+        self.forgot.as_deref() != Some(mark)
+    }
+
+    /// The day has been let go for the forget `mark` stands for. Only after [`Self::forget`]: a
+    /// stop between the two lets the day go once more, never keeps it.
+    pub fn forgotten(&mut self, mark: &str) -> io::Result<()> {
+        write_whole(&self.path.with_file_name(FORGOT), mark.as_bytes())?;
+        self.forgot = Some(mark.to_owned());
+        Ok(())
+    }
+
     fn let_go(&mut self, now_ms: u64) {
         let before = self.day.len();
         self.day
@@ -269,14 +288,19 @@ impl SeenDay {
         for seen in &self.day {
             text.extend(line_of(seen)?);
         }
-        let new = self.path.with_extension("new");
-        let mut file = private(OpenOptions::new().write(true).truncate(true), &new)?;
-        file.write_all(&text)?;
-        file.sync_all()?;
-        fs::rename(&new, &self.path)?;
+        write_whole(&self.path, &text)?;
         self.stale = false;
         Ok(())
     }
+}
+
+/// `path` holding `bytes`, whole or not at all.
+fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let new = path.with_extension("new");
+    let mut file = private(OpenOptions::new().write(true).truncate(true), &new)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    fs::rename(&new, path)
 }
 
 /// `path` opened as `options` say, made for root alone if it isn't there.
@@ -453,6 +477,11 @@ mod tests {
         day.add(NOON + 8 * MINUTE, None, "he sits down").unwrap();
         let recent = day.recent(NOON + 10 * MINUTE, 5 * MINUTE);
         assert_eq!(texts(recent), ["he sits down", "he waves"]);
+        // A desk that has looked the same for an hour is as recent as its newest picture.
+        day.add(NOON + 20 * MINUTE, None, "the desk again").unwrap();
+        day.still(NOON + 80 * MINUTE).unwrap();
+        let recent = day.recent(NOON + 81 * MINUTE, 5 * MINUTE);
+        assert_eq!(texts(recent), ["the desk again"]);
     }
 
     /// "Where did I put my keys?": the ones that hold the rare word first, the newest of them
@@ -486,6 +515,26 @@ mod tests {
         );
         assert!(day.look_up("umbrella", 5).is_empty());
         assert!(day.look_up("", 5).is_empty());
+    }
+
+    /// A forget the program was down for: memory's mark is another one than the day was last let go
+    /// for. The same mark after a restart is no forget, and a day with no mark can't tell.
+    #[test]
+    fn a_forget_it_was_down_for_is_seen_by_the_mark() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut day = SeenDay::open(dir.path(), NOON).unwrap();
+        assert!(day.missed("17f"), "no mark yet");
+        day.forget().unwrap();
+        day.forgotten("17f").unwrap();
+        day.add(NOON, None, "a letter on the desk").unwrap();
+        assert!(!day.missed("17f"));
+        let mut day = SeenDay::open(dir.path(), NOON + 1).unwrap();
+        assert!(!day.missed("17f") && day.missed("180"));
+        // Let go, and stopped before the mark was written: it's let go again, never kept.
+        day.forget().unwrap();
+        assert!(SeenDay::open(dir.path(), NOON + 2).unwrap().missed("180"));
+        let mode = fs::metadata(dir.path().join(FORGOT)).unwrap().permissions();
+        assert_eq!(mode.mode() & 0o777, 0o600);
     }
 
     /// A forget leaves nothing, in memory or on the disk, and the day goes on after it.
