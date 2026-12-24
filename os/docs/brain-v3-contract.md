@@ -150,7 +150,7 @@ The gate is the one place that says whether the lamp may take anything in. It on
 
 **A scope a reader doesn't know** is passed over, and the scopes it knows still hold (`GateHold::scope_list`), so a newer gate's scope never makes an older reader drop the whole hold. A new scope comes with a contract version.
 
-## The lamp sits and stands because it chose to (0.118, proposed, not built)
+## The lamp sits and stands because it chose to (0.119, proposed, not built)
 
 Stage 2, the idle life (#12464). It builds on "One turn-giver, and it queues" (0.113). Today the lamp stands up and folds by the body's own clocks: it folds `--awake-seconds` (90) after the last mood, face or gesture, or 15 minutes (`QUIET_STAND`) after the last talk with a person still there. The stream is told how its body is, how high and for how long ("Your body: standing, 100% up, for 4 minutes"), but it has no way to stand up or to fold. Pose (`set_pose`) isn't one: it sets how high the lamp stands **when** it stands. It raises no folded lamp and folds no standing one.
 
@@ -164,9 +164,13 @@ Stage 2, the idle life (#12464). It builds on "One turn-giver, and it queues" (0
   - **a person**: spoken to, called by name or asked for a move, a folded lamp stands, as today. It doesn't fold in the middle of that by its own ask, since a person's ask goes first (0.113);
   - **a move the lamp asks of itself while folded** stands it first, as today. It then stays up until it chooses to fold;
   - **the body's own safety**: load, heat, a hand, a slump, unplugging, a pause and a hand's sleep fold it or hold it as today. A `stand` asked meanwhile ends `failed` with that why, and isn't kept for later.
-- **When `pai-thought` is gone, `pai-act` asks `fold`** once no turn plays or waits, by the rule that an ask ends when the program that asked is gone. So a lamp whose stream has died isn't left standing.
+- **When nobody can choose, the lamp folds once nobody is there.** With a person there it stays as it is, so one failed step never folds it in front of them. Somebody there is `world/state`'s own word; not known counts as nobody.
+  - **The stream can't think:** `pai-thought` is gone, asleep or offline, or its model doesn't answer (no internet, the usage limit). `pai-act` asks `fold`, after any turn that plays or waits.
+  - **`pai-act` is gone:** its `act/now` is older than it is good for. The body folds by itself, from `room/presence`, which it reads today.
+  - Once whoever was missing is back, the lamp stays folded until it is asked up.
+- **`thought/now`** (new; kept, on a change and each second, good for 3 s; `pai-thought` writes, `pai-act` reads): `{thinking: true | false, why: "asleep" | "offline" | "unanswered" | null, since_us}`. `unanswered` holds from an ask of the model that failed until one is answered. It is the fact missing today: only the journal says that the model doesn't answer.
 
-**What can then go, in `pai-body`:** the 90 s, the 15 minutes, and the 120 s for which someone just gone still counts as there. Each goes in a commit of its own, filmed on a lamp before and after, and only once the stream is seen to use the two names. **What stays:** no standing on past 55 degrees at the shoulder or elbow, the strain guard's limits, and every fold for safety.
+**What can then go, in `pai-body`:** the 90 s, the 15 minutes, and the 120 s for which someone just gone still counts as there. None goes before both cases above hold on a lamp: the internet cut, and `pai-act` stopped. Each goes in a commit of its own, filmed on a lamp before and after, and only once the stream is seen to use the two names. **What stays:** no standing on past 55 degrees at the shoulder or elbow, the strain guard's limits, and every fold for safety.
 
 **Not settled:** whether a face seen for a second and a half still raises a folded lamp by itself, as a reflex, or becomes the stream's own choice (asked of the PM, 24 December).
 
