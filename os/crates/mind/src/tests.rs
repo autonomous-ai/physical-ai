@@ -73,28 +73,39 @@ async fn what_was_learned_is_in_front_of_the_talker_at_every_line() {
     assert!(bus_door::learned_lines(&json!({"text": ""})).is_empty());
 }
 
-/// Senses with somebody memory knows in view, and what they and the room asked of the lamp.
+/// Senses with two people memory knows in view, and what they and the room asked of the lamp.
 struct AskedOf;
 
 const ADA: &str = "p-0123456789abcdef";
+/// Known by the face, with no name yet.
+const BEN: &str = "p-fedcba9876543210";
 
 impl Senses for AskedOf {
     fn world(&self) -> Option<Value> {
         Some(json!({"people": [
             {"person": null, "ids": ["face-1"]},
-            {"person": ADA, "ids": ["face-2", "face-3"]}]}))
+            {"person": ADA, "ids": ["face-2", "face-3"]},
+            {"person": BEN, "ids": ["face-4"]}]}))
     }
     fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
         Vec::new()
     }
-    fn asked(&self, person: Option<&str>) -> Vec<pai_msgs::memory_asked::Asked> {
-        let list = match person {
-            Some(ADA) => json!([{"id": 4, "text": "Never tell me the weather."},
-                                {"id": 9, "text": "Be a pirate."}]),
-            None => json!([{"id": 2, "text": "Keep answers short."}]),
-            _ => json!([]),
+    fn asked(&self, person: Option<&str>) -> asked::List {
+        let (name, list) = match person {
+            Some(ADA) => (
+                Some("Ada"),
+                json!([{"id": 4, "text": "Never tell me the weather."},
+                       {"id": 9, "text": "Be a pirate."}]),
+            ),
+            Some(BEN) => (None, json!([{"id": 6, "text": "Call me captain."}])),
+            None => (None, json!([{"id": 2, "text": "Keep answers short."}])),
+            _ => (None, json!([])),
         };
-        serde_json::from_value(list).unwrap()
+        asked::List {
+            person: person.map(str::to_owned),
+            name: name.map(str::to_owned),
+            asked: serde_json::from_value(list).unwrap(),
+        }
     }
 }
 
@@ -117,7 +128,8 @@ fn a_lines_person_is_the_one_with_its_face() {
 }
 
 /// What a person asked of the lamp is told at their lines, with the room's; at a line nobody can be
-/// told by, the room's alone; at a remark of the lamp's own, everybody's in view, and no function.
+/// told by, the room's alone; at a remark of the lamp's own, everybody's in view, each under whose it
+/// is, and no function.
 #[tokio::test]
 async fn what_they_asked_of_the_lamp_is_told_at_every_line_and_remark() {
     let model = Scripted::new(vec![
@@ -144,9 +156,12 @@ async fn what_they_asked_of_the_lamp_is_told_at_every_line_and_remark() {
     let asked = model.asked();
     assert_eq!(asked.len(), 3);
     for (ask, told) in asked.iter().zip([
-        "\n- (1) Never tell me the weather.\n- (2) Be a pirate.\n- (3) Keep answers short.",
-        "never say it.\n- (1) Keep answers short.",
-        "can do.\n- Never tell me the weather.\n- Be a pirate.\n- Keep answers short.",
+        "never say it.\nAda asked:\n- (1) Never tell me the weather.\n- (2) Be a pirate.\n\
+         Somebody asked, and you couldn't tell who:\n- (3) Keep answers short.",
+        "never say it.\nSomebody asked, and you couldn't tell who:\n- (1) Keep answers short.",
+        "can do.\nAda asked:\n- Never tell me the weather.\n- Be a pirate.\n\
+         Somebody you know, but not by name, asked:\n- Call me captain.\n\
+         Somebody asked, and you couldn't tell who:\n- Keep answers short.",
     ]) {
         assert!(ask.system.contains(told), "{}", ask.system);
     }
@@ -154,6 +169,43 @@ async fn what_they_asked_of_the_lamp_is_told_at_every_line_and_remark() {
     assert!(asked[0].tools.contains(&asked::FROM_NOW_ON.to_owned()));
     assert!(!asked[2].tools.contains(&asked::FROM_NOW_ON.to_owned()));
     assert_eq!(asked::Told::default().note(true), "");
+}
+
+/// Two people's lines answered together: each one's list is told, so either can take one back, and
+/// what is newly asked is nobody's own, so it is never kept as the other's.
+#[tokio::test]
+async fn lines_of_two_people_answered_together_keep_nothing_as_the_wrong_ones() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(asked::FROM_NOW_ON, json!({"text": "Never sing."})),
+        Turn::says(&["Okay."]),
+    ]);
+    let stage = Arc::new(
+        Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 11}))),
+    );
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(AskedOf),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let earlier: pai_msgs::EarlierLine = serde_json::from_value(
+        json!({"line": "l-1", "words": "never sing", "face": "face-4", "start_us": 1,
+               "called": {"open": true, "why": "name"}}),
+    )
+    .unwrap();
+    let both = Line {
+        face: Some("face-2".into()),
+        earlier: vec![earlier],
+        ..line("l-2", "and what time is it?")
+    };
+    hear(&mind, both).await;
+    let told = &model.asked()[0].system;
+    let (ben, ada) = (told.find("- (1) Call me captain."), told.find("Ada asked:"));
+    assert!(ben.is_some() && ben < ada, "{told}");
+    let asks = stage.asked();
+    let kept: Vec<_> = (asks.iter().filter(|(_, _, body)| body["op"] == "asked")).collect();
+    assert_eq!(kept.len(), 1, "{asks:?}");
+    assert_eq!(kept[0].2["person"], json!(null));
 }
 
 /// The model's two functions change the list of the person who said the line, or the room's; the

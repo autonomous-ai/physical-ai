@@ -552,6 +552,7 @@ async fn what_they_asked_of_the_lamp_is_told_in_every_moment() {
     let asked = View {
         asked: pai_mind::asked::Told(vec![pai_mind::asked::List {
             person: Some("p-0123456789abcdef".into()),
+            name: Some("Ada".into()),
             asked: serde_json::from_value(json!([{"id": 4, "text": "Never tell me the weather."}]))
                 .unwrap(),
         }]),
@@ -566,7 +567,8 @@ async fn what_they_asked_of_the_lamp_is_told_in_every_moment() {
         words.matches("- Never tell me the weather.\n").count()
     };
     assert_eq!(told(0), 1);
-    assert!(model.asked()[0].words.contains("What they asked of you"));
+    let first = model.asked()[0].words.clone();
+    assert!(first.contains("What they asked of you") && first.contains("\nAda asked:\n- Never"));
     assert_eq!(told(model.asked().len() - 1), 0);
 }
 

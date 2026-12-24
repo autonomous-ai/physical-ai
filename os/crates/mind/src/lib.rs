@@ -126,16 +126,30 @@ impl Line {
     /// Memory's id for who said it: the person of `world` whose face the eyes had at it. None when
     /// nobody can tell, never a guess.
     pub fn person(&self, world: Option<&Value>) -> Option<String> {
-        let face = self.face.as_deref()?;
-        world?["people"]
-            .as_array()?
+        whose_face(self.face.as_deref(), world)
+    }
+
+    /// Memory's id for who said all that is answered here, this line and those before it. None
+    /// when nobody can tell, or when more than one person said them: kept together, they are
+    /// nobody's own.
+    pub fn person_of_all(&self, world: Option<&Value>) -> Option<String> {
+        let person = self.person(world)?;
+        self.earlier
             .iter()
-            .find(|one| {
-                let mut ids = one["ids"].as_array().into_iter().flatten();
-                ids.any(|id| id == face)
-            })
-            .and_then(|one| one["person"].as_str())
-            .map(str::to_owned)
+            .all(|line| whose_face(line.face.as_deref(), world).as_ref() == Some(&person))
+            .then_some(person)
+    }
+
+    /// Everybody known who said something that is answered here, each once, in the order they spoke.
+    fn people(&self, world: Option<&Value>) -> Vec<String> {
+        let earlier = self.earlier.iter().map(|line| line.face.as_deref());
+        let mut people = Vec::new();
+        for face in earlier.chain([self.face.as_deref()]) {
+            if let Some(person) = whose_face(face, world).filter(|one| !people.contains(one)) {
+                people.push(person);
+            }
+        }
+        people
     }
 
     /// When it was asked: as it ended, or, where nobody said when that was, as it began.
@@ -157,6 +171,20 @@ impl Line {
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+/// Memory's id for the person of `world` with this face.
+fn whose_face(face: Option<&str>, world: Option<&Value>) -> Option<String> {
+    let face = face?;
+    world?["people"]
+        .as_array()?
+        .iter()
+        .find(|one| {
+            let mut ids = one["ids"].as_array().into_iter().flatten();
+            ids.any(|id| id == face)
+        })
+        .and_then(|one| one["person"].as_str())
+        .map(str::to_owned)
 }
 
 /// What the lamp was at as `line` was said, as the model is told it: the facts a stop is judged
@@ -461,8 +489,8 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// What `person` asked of the lamp from then on ([`asked`]), or the room with nobody named: none
     /// by default, or while memory doesn't say it.
-    fn asked(&self, _person: Option<&str>) -> Vec<pai_msgs::memory_asked::Asked> {
-        Vec::new()
+    fn asked(&self, _person: Option<&str>) -> asked::List {
+        asked::List::default()
     }
     /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
@@ -1189,7 +1217,7 @@ impl Mind {
             marked: 0,
             sent_chars: 0,
             marks_out: marks,
-            person: None,
+            person_of_all: None,
             asked: asked::Told::default(),
             forgot: false,
             telling: self.telling(
@@ -1358,11 +1386,11 @@ impl Mind {
         self.told_from(&mut answer.telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
-        answer.person = line.person(world.as_ref());
+        answer.person_of_all = line.person_of_all(world.as_ref());
         answer.asked = if line.is_note() {
             self.asked_here(world.as_ref()).await
         } else {
-            self.asked_by(answer.person.iter().cloned().collect()).await
+            self.asked_by(line.people(world.as_ref())).await
         };
         system.push_str(&answer.asked.note(!line.is_note()));
         system.push_str(&own_lines_note(&own.0));
@@ -2376,7 +2404,7 @@ impl Mind {
     /// One call that changes what the person asked of the lamp ([`asked::act`]).
     async fn asked_call(&self, call: &Call, ask: String, answer: &Answer) -> Value {
         let (actors, call) = (self.actors.clone(), call.clone());
-        let (person, told) = (answer.person.clone(), answer.asked.clone());
+        let (person, told) = (answer.person_of_all.clone(), answer.asked.clone());
         tokio::task::spawn_blocking(move || {
             asked::act(actors.as_ref(), &call, &ask, person.as_deref(), &told)
         })
@@ -2487,8 +2515,8 @@ struct Answer {
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.
     marks_out: Option<WordMarks>,
-    /// Memory's id for who said the line ([`Line::person`]).
-    person: Option<String>,
+    /// Whose an ask of the line is kept as, with those answered with it ([`Line::person_of_all`]).
+    person_of_all: Option<String>,
     /// What the model was told that they asked of the lamp.
     asked: asked::Told,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).

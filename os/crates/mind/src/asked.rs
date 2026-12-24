@@ -4,7 +4,7 @@
 use crate::acts::{Actors, MEMORY_FORGET, MEMORY_REMEMBER};
 use crate::model::Call;
 use pai_bus::Bus;
-use pai_msgs::memory_asked::{Asked, Keep, TODAY_TOPIC, TakeBack, list_in};
+use pai_msgs::memory_asked::{Asked, Keep, TakeBack, list_in};
 use serde_json::{Value, json};
 
 /// Keeps one more.
@@ -21,21 +21,39 @@ pub fn is(name: &str) -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct List {
     pub person: Option<String>,
+    /// Their name, when memory has it.
+    pub name: Option<String>,
     pub asked: Vec<Asked>,
+}
+
+impl List {
+    /// Whose it is, as the model is told.
+    fn whose(&self) -> String {
+        match (&self.person, &self.name) {
+            (Some(_), Some(name)) => format!("{name} asked:"),
+            (Some(_), None) => "Somebody you know, but not by name, asked:".to_owned(),
+            (None, _) => "Somebody asked, and you couldn't tell who:".to_owned(),
+        }
+    }
 }
 
 /// What `person` asked, or the room with nobody named, as memory keeps it on the bus: none while
 /// memory doesn't say it.
-pub fn kept(bus: &Bus, person: Option<&str>) -> Vec<Asked> {
+pub fn kept(bus: &Bus, person: Option<&str>) -> List {
     let topic = match person {
         Some(person) => pai_msgs::person_topic(person),
-        None => Some(TODAY_TOPIC.to_owned()),
+        None => Some(pai_msgs::MemoryToday::TOPIC.to_owned()),
     };
     let said = topic.and_then(|topic| bus.latest(&topic).ok().flatten());
-    said.filter(|message| !message.expired)
+    let body = said
+        .filter(|message| !message.expired)
         .and_then(|message| message.json().ok())
-        .map(|body| list_in(&body))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    List {
+        person: person.map(str::to_owned),
+        name: person.and(body["name"].as_str()).map(str::to_owned),
+        asked: list_in(&body),
+    }
 }
 
 /// Memory's ids of the people of `world` it knows.
@@ -52,16 +70,9 @@ pub struct Told(pub Vec<List>);
 
 impl Told {
     /// What each of `people` and the room asked, each read by `asked`.
-    pub fn of(people: Vec<String>, asked: impl Fn(Option<&str>) -> Vec<Asked>) -> Self {
+    pub fn of(people: Vec<String>, asked: impl Fn(Option<&str>) -> List) -> Self {
         let people = people.into_iter().map(Some).chain([None]);
-        Self(
-            people
-                .map(|person| List {
-                    asked: asked(person.as_deref()),
-                    person,
-                })
-                .collect(),
-        )
+        Self(people.map(|person| asked(person.as_deref())).collect())
     }
 
     fn entries(&self) -> impl Iterator<Item = (&List, &Asked)> {
@@ -70,11 +81,17 @@ impl Told {
             .flat_map(|list| list.asked.iter().map(move |one| (list, one)))
     }
 
-    /// The lists as the model is told them: nothing when nobody asked anything. With `numbered`,
-    /// each has the number [`NOT_ANY_MORE`] takes.
+    /// The lists as the model is told them, each under whose it is: nothing when nobody asked
+    /// anything. With `numbered`, each entry has the number [`NOT_ANY_MORE`] takes.
     pub fn note(&self, numbered: bool) -> String {
         let mut text = String::new();
-        for (at, (_, one)) in self.entries().enumerate() {
+        let mut whose = None;
+        for (at, (list, one)) in self.entries().enumerate() {
+            if whose != Some(&list.person) {
+                whose = Some(&list.person);
+                text.push('\n');
+                text.push_str(&list.whose());
+            }
             text.push_str("\n- ");
             if numbered {
                 text.push_str(&format!("({}) ", at + 1));

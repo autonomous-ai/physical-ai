@@ -31,6 +31,13 @@ pub(crate) fn take_back(body: &Value) -> Option<Value> {
     Some(json!({"op": "forget", "person": scope.as_str(), "id": ask.id}))
 }
 
+/// Whether `line`, a request the store takes, takes back one thing asked of the lamp. That goes from
+/// the list alone. Nothing that was said or seen is forgotten with it, so the day's record, what was
+/// learned and the talk so far all stay.
+pub(crate) fn takes_back(line: &Value) -> bool {
+    line["op"] == "forget" && (line["person"].as_str()).is_some_and(|scope| scope.starts_with("r-"))
+}
+
 /// `person`'s list in `store`, the room's when nobody is named, oldest first; none when the store
 /// couldn't read it. As much of it as the store gives of one scope: its newest 16 KiB.
 pub fn list(

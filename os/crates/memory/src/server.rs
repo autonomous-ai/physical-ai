@@ -166,10 +166,12 @@ pub(crate) fn forgets(op: &str) -> bool {
     op.starts_with("forget") || op.ends_with("_forget")
 }
 
-/// [`forgets`], of a whole request line.
+/// [`forgets`], of a whole request line, but for one thing asked of the lamp taken back
+/// ([`crate::asked::takes_back`]).
 fn asks_to_forget(line: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(line)
-        .is_ok_and(|request| request["op"].as_str().is_some_and(forgets))
+    serde_json::from_slice::<serde_json::Value>(line).is_ok_and(|request| {
+        request["op"].as_str().is_some_and(forgets) && !crate::asked::takes_back(&request)
+    })
 }
 
 /// Ends a running server from another thread.
@@ -930,14 +932,18 @@ mod tests {
             1_800_000_000_000,
         )
         .unwrap();
-        for (op, forgets) in [
-            ("exchanges_forget", true),
-            ("service_records_forget", true),
-            ("service_contacts_forget", true),
-            ("forget_about", true),
-            ("forget_mark", true),
-            ("forgot_exchanges", false),
-            ("status", false),
+        for (op, person, forgets) in [
+            ("exchanges_forget", "", true),
+            ("service_records_forget", "", true),
+            ("service_contacts_forget", "", true),
+            ("forget_about", "", true),
+            ("forget_mark", "", true),
+            ("forget", "p-0123456789abcdef", true),
+            // One thing asked of the lamp, taken back: nothing that was said goes with it.
+            ("forget", "r-0123456789abcdef", false),
+            ("forget", "r-everyone", false),
+            ("forgot_exchanges", "", false),
+            ("status", "", false),
         ] {
             let row = serde_json::from_value(serde_json::json!({
                 "id": "d-1", "what": "asked", "at_ms": crate::pages::now_unix_ms(), "at_us": 7,
@@ -950,9 +956,13 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(5));
             }
             assert_eq!(kept(), 1, "{op}");
-            let line = serde_json::json!({"op": op, "about": [["party"]]}).to_string();
+            let line = serde_json::json!({"op": op, "person": person, "id": 1,
+                "about": [["party"]]})
+            .to_string();
             let _ = server.answer(line.as_bytes(), &mut store, &mut || 1_800_000_000_000, None);
-            assert_eq!(kept(), usize::from(!forgets), "{op}");
+            assert_eq!(kept(), usize::from(!forgets), "{op} {person}");
+            // The next one begins with nothing kept.
+            let _ = server.record.as_ref().unwrap().forget();
         }
         drop(store);
         let _ = fs::remove_dir_all(&root);
