@@ -5131,7 +5131,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 23);
+    assert_eq!(installed.len(), 22);
     assert!(
         installed
             .iter()
