@@ -2048,7 +2048,9 @@ order is kept. A written turn is the same from the chat on.
   - **The name written as another word** (lamp-dbda, 24 Dec): a line of one
     word that isn't the name is taken as only the name when pai-name heard
     the name where it begins, at its bar (`called_at_its_start`). It waits
-    for the line after it as above, and with none it is asked as the name.
+    for the line after it as above. With none it is asked with the name
+    before it ("Lamp, Dance."), as "Hey Lamp, dance." can be written
+    "Dance.".
     Before, "Hey Lamp" written as one other word was answered at once, and
     then the question too. Never a plain short word ("Yes."), a stop, the
     answer to what the lamp asked, or a line over the lamp's own voice.

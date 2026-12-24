@@ -245,19 +245,21 @@ async fn the_lamps_name_alone_is_answered_as_a_call_after_the_wait() {
 
 /// lamp-dbda, 24 Dec, 07:33:00 and 07:37:01: "Hey Lamp" came back as one word that isn't the name,
 /// though pai-name heard it surely, and was answered at once, then the question after it too. It
-/// waits for the question, which is asked once, as said by the name; alone, it's asked as the name.
+/// waits for the question, which is asked once, as said by the name. Alone, it's asked with the name
+/// before it, as "Hey Lamp, dance." comes back as "Dance." too (Reviewers 1 and 4 on #12464).
 /// Not with no sure hearing, a plain short word, or an answer to what the lamp asked.
 #[tokio::test(start_paused = true)]
 async fn one_word_heard_surely_as_the_name_waits_for_the_question() {
     let sure = Some(0.988);
-    for (word, best, lamp_asked, waits) in [
-        ("Eleven.", sure, false, true),
-        ("Hey, Elon.", sure, false, true),
-        ("Eleven.", Some(0.6), false, false),
-        ("Eleven.", None, false, false),
-        ("Yes.", sure, false, false),
-        ("Eleven.", sure, true, false),
-        ("Eleven minutes.", sure, false, false),
+    for (word, best, lamp_asked, asked_as) in [
+        ("Dance.", sure, false, Some("Lamp, Dance.")),
+        ("Eleven.", sure, false, Some("Lamp, Eleven.")),
+        ("Hey, Elon.", sure, false, Some("Lamp, Elon.")),
+        ("Eleven.", Some(0.6), false, None),
+        ("Eleven.", None, false, None),
+        ("Yes.", sure, false, None),
+        ("Eleven.", sure, true, None),
+        ("Eleven minutes.", sure, false, None),
     ] {
         let case = format!("{word} {best:?} {lamp_asked}");
         let hearing = |script: &Arc<Script>| {
@@ -270,11 +272,11 @@ async fn one_word_heard_surely_as_the_name_waits_for_the_question() {
         let alone = script(&[word]);
         let (mut engine, _) = hearing(&alone);
         say_the_name(&mut engine, false, false);
-        if !waits {
+        let Some(asked_as) = asked_as else {
             let heard = turn_within(&mut engine, Duration::from_millis(100)).await;
             assert_eq!(heard.last().unwrap(), "complete", "{case}: no wait");
             continue;
-        }
+        };
         tokio::time::sleep(Duration::from_millis(2_400)).await;
         assert!(asked(&alone).is_empty(), "{case}: still waiting at 2.4 s");
         assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
@@ -282,7 +284,7 @@ async fn one_word_heard_surely_as_the_name_waits_for_the_question() {
         assert_eq!(asked_alone.len(), 1, "{case}");
         assert_eq!(
             last_words(&asked_alone[0]),
-            Some(&Message::user(super::super::CALLED_WORDS)),
+            Some(&Message::user(asked_as)),
             "{case}"
         );
 

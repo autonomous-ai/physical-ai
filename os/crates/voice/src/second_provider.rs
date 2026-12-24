@@ -12966,8 +12966,8 @@ async fn spoken(
     // as: "Hey Lamp" came back as one other word, was answered at once, and then the question after
     // it too (lamp-dbda, 24 Dec, 07:33:00 and 07:37:01). Never the answer to what the lamp asked,
     // a plain short word ("Yes."), or a line over the lamp's own voice.
-    let called = called
-        || {
+    let by_its_sound = !called
+        && {
             let window = said.lock().map_or((0, 0), |said| *said);
             let clear = !marks.over_the_lamps_voice
                 && !own_echo::in_the_tail(window.0, shared.said_until_us.load(Ordering::Relaxed));
@@ -12983,11 +12983,12 @@ async fn spoken(
             .flatten();
             if let Some(score) = heard {
                 eprintln!(
-                    "pai-voice second: request {request}: its one word isn't the name, but pai-name heard it called at its start at {score:.3}: taken as only the lamp's name (PAI_SECOND_NAME_CARRIES)"
+                    "pai-voice second: request {request}: its one word isn't the name, but pai-name heard it called at its start at {score:.3}: waits as the lamp's name does (PAI_SECOND_NAME_CARRIES)"
                 );
             }
             heard.is_some()
         };
+    let called = called || by_its_sound;
     let name_again = shared.name_alone_looks && name_of.is_some() && (called || name_alone(&text));
     // A detector-only call between a service read-back and its answer
     // deserves a prompt acknowledgment. Never turn it into consent.
@@ -13112,6 +13113,12 @@ async fn spoken(
     // alone ("Hey Lamp"), not "Hey Lamp, no.", nor one word asked as it.
     let only_the_name = name_alone(&text);
     let (text, called) = match name_waits {
+        // Heard called only by its sound, the word may be what they asked: "Hey Lamp, dance." comes
+        // back as "Dance." too. It is asked with the name before it, never dropped.
+        true if by_its_sound => {
+            let word = past_a_greeting(&text).join(" ");
+            (format!("{}, {word}.", crate::call_name::name()), false)
+        }
         true if !name_first(&text) && past_a_greeting(&text).len() <= 1 => (called_words(), true),
         true => {
             let alone = name_alone(&text);
