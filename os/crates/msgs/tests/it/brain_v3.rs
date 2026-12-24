@@ -3000,11 +3000,14 @@ fn only_a_move_or_a_light_goes_with_a_phrase() {
 #[test]
 fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
     use pai_msgs::{MindState, WorldState, WorldView};
-    let read: MindState = contract(json!({
-        "at_us": 9, "thinking": true, "since_us": 3,
-        "attends": {"step": "s-1", "to": "thing", "since_us": 5, "seen_at_us": 4,
-                    "at": {"x": 0.5, "y": 0.25}},
-    }));
+    let read: MindState = contract(
+        json!({
+            "at_us": 9, "thinking": true, "since_us": 3,
+            "attends": {"step": "s-1", "to": "thing", "since_us": 5, "seen_at_us": 4,
+                        "at": {"x": 0.5, "y": 0.25}},
+        }),
+        &["at_us", "thinking", "since_us"],
+    );
     assert_eq!(read.check(), Ok(()));
     assert_eq!(MindState::gone(9).check(), Ok(()));
     let off = |why: Option<&str>| MindState {
