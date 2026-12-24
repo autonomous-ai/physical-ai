@@ -2922,7 +2922,7 @@ fn a_talk_is_told_once_in_order_with_its_words() {
     assert_eq!(list.entries[2].went.as_ref().unwrap().what, "move.nod");
     assert!(
         list.entries[2].since_us < list.entries[2].at_us,
-        "since when it began"
+        "since when it was asked for"
     );
     // Nothing of it is on `world/events` or anywhere else in the view.
     let view = beside_the_list(run.world.view(T0 + 5 * S, false));

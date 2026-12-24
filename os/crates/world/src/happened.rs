@@ -185,7 +185,7 @@ impl List {
             ..entry(
                 WorldEventKind::Outcome,
                 outcome.at_us,
-                // When it began, so that a reader can tell a line that came over it.
+                // When it was asked for: `took_ms` counts from there.
                 outcome
                     .at_us
                     .saturating_sub(outcome.took_ms.saturating_mul(1_000)),
