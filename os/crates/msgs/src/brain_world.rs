@@ -66,6 +66,12 @@ pub struct LastAct {
     pub outcome: Went,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Who cut it or came before it, and which ask of theirs, as its outcome
+    /// says (contract 0.115); absent when it doesn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_ask: Option<String>,
 }
 
 /// The lamp's feeling, as `mood/state` holds it. `felt` stays on the lamp
@@ -250,6 +256,12 @@ impl WorldSelf {
             check_name("self.last.act", &last.act)?;
             if let Some(why) = &last.why {
                 check_code("self.last.why", why)?;
+            }
+            if let Some(by) = &last.by {
+                check_code("self.last.by", by)?;
+            }
+            if let Some(by_ask) = &last.by_ask {
+                check_id("self.last.by_ask", by_ask)?;
             }
         }
         if let Some(mood) = &self.mood {

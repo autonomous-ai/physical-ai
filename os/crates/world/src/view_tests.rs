@@ -641,6 +641,10 @@ fn the_last_acts_keep_the_newest_eight() {
             at,
         );
         outcome["why"] = json!("paused");
+        if n == 11 {
+            outcome["by"] = json!("person");
+            outcome["by_ask"] = json!("m-1");
+        }
         run.feed(Input::Outcome, "skills", at, outcome);
     }
     let view = run.world.view(T0 + 12 * S, false);
@@ -653,6 +657,9 @@ fn the_last_acts_keep_the_newest_eight() {
     assert_eq!(passed[0].act, "act4");
     assert_eq!(passed[7].act, "act11");
     assert_eq!(passed[7].why.as_deref(), Some("paused"));
+    assert_eq!(passed[6].by, None);
+    assert_eq!(passed[7].by.as_deref(), Some("person"));
+    assert_eq!(passed[7].by_ask.as_deref(), Some("m-1"));
 }
 
 #[test]
