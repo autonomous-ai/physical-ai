@@ -82,6 +82,9 @@
         if (topic === "memory/forgot" || topic === "memory/forgot_one") this.clear();
         if (topic === "world/state" && body.happened) {
           const { happened, ...now } = body;                      // the list is kept by itself, each entry once
+          // pai-world started again, and its count with it: the old numbers mean nothing beside the new ones
+          const held = this.happened[this.happened.length - 1], same = held && (happened.entries || []).find(e => e.n === held.n);
+          if (held && (happened.n < held.n || same && same.at_us !== held.at_us)) this.happened = [];
           for (const e of happened.entries || []) insertBy(this.happened, Object.assign({}, e, { at: this.unix(e.at_us, at), came: at }), x => x.n);
           body = now;
         }

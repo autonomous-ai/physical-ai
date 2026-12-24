@@ -164,6 +164,13 @@ test("thoughts that found nothing new are one, and each has the entries that wer
   const had = id => m.open("step", id, []).had.happened;
   assert.deepEqual([had("t-1").entries.map(e => e.n), had("t-2").entries.length, had("t-1").exact], [[11, 12], 0, true]);
 });
+test("when pai-world alone starts again, its new count is told and nothing of the old one stays", () => {
+  const list = (at, ...ns) => msg("world/state", at, { happened: { n: ns[ns.length - 1], entries: ns.map(n => ({ n, kind: "near", at_us: us(at) + n })) } });
+  const m = made([list(T, 1, 2, 300), list(T + 5000, 1), list(T + 6000, 2, 3)]);
+  assert.deepEqual(m.since({ at: T + 100 }, { at: T + 7000 }).entries.map(e => [e.n, e.came]), [[1, T + 5000], [2, T + 6000], [3, T + 6000]]);
+  assert.deepEqual(made([list(T, 1), list(T + 5000, 1)]).happened.map(e => e.came), [T + 5000]);                // it had come no further
+  assert.equal(made([list(T, 1, 2), list(T, 1, 2), list(T + 9, 3)]).happened.length, 3);                         // the same list again is no new count
+});
 test("ten minutes are kept, and a forget takes everything but the clocks", () => {
   const m = made([...LINE, step(1, T)]);
   m.add(step(2, T + 700000)); m.trim();
