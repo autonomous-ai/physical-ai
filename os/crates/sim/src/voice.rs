@@ -11,7 +11,7 @@
 use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine,
+    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, OwnLine, Room, RoomState, SaidLine,
     SpeakerVolume, Voice, VoiceEvent, VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
 };
 use serde_json::{Value, json};
@@ -748,11 +748,11 @@ fn say(
     utter(&asked, &cancelled, phonon);
     // A reminder said to its end is completed before the voice rests, as the real voice completes it: still pending, its skill
     // would ask for it again at once.
-    if asked["from"] == "schedule"
-        && !cancelled.load(Ordering::SeqCst)
-        && let Err(error) = tell_reminder_said(bus.root())
-    {
-        eprintln!("pai-sim: the reminder said was not completed: {error}");
+    if asked["from"] == "schedule" && !cancelled.load(Ordering::SeqCst) {
+        let _ = locked(lines).publish_json(bus.now().monotonic_us, &reminder_line());
+        if let Err(error) = tell_reminder_said(bus.root()) {
+            eprintln!("pai-sim: the reminder said was not completed: {error}");
+        }
     }
     if locked(state).end() {
         writeln!(
@@ -770,6 +770,23 @@ fn say(
         writeln!(stream, "{}", json!({"outcome": "spoken"}))?;
     }
     Ok(())
+}
+
+/// A due reminder on `voice/line`, once it has played to its end, as the real voice tells it: a line of the lamp's own
+/// (`OwnLine::Reminder`). Its ask holds no words, and this stand-in doesn't ask the schedule for them.
+fn reminder_line() -> SaidLine {
+    SaidLine {
+        text: "You have a reminder.".to_owned(),
+        by: LineBy::Lamp,
+        source: LineSource::Reply,
+        app: None,
+        request: None,
+        cut: false,
+        scope: None,
+        ask: None,
+        own: Some(OwnLine::Reminder),
+        answers: None,
+    }
 }
 
 /// The longest a reminder waits for a pause, on the bus's clock: the real voice's own limit (`voice/src/reminders.rs`,

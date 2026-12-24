@@ -2007,8 +2007,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // What the lamp feels (`mood/state`), for its breath.
     let mut felt_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {
+            // On a scene, `mood/state` is stamped on its clock and judged by it.
+            let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
             eprintln!("pai-body: what the lamp feels is read, for its breath");
-            Some(pai_body::felt_in::FeltIn::on(bus))
+            Some(pai_body::felt_in::FeltIn::on(bus).on_scene(on_scene))
         }
         Err(error) => {
             eprintln!("pai-body: no bus: the lamp does not breathe: {error}");

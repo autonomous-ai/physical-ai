@@ -17,6 +17,7 @@ msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
 msgs/faced.rs FACED_BEFORE_US	plumbing	looks are 250 to 600 ms apart, so a short line still has one; moved from pai-world's view.rs
 msgs/faced.rs FACED_KEPT	plumbing	a bound on memory: the looks kept; moved from pai-world's view.rs
 msgs/head_settle.rs CAMERA_TURN	signal	how far a turn moves the camera's picture, as measured on four lamps; it was `pai-body`'s `PRODUCT_TURN`, and the eyes use it too
+msgs/known.rs MEMORY_FOLDERS	plumbing	the memory's own folders in its store, so the updater takes none for a person
 msgs/lib.rs UpdateResult::DETAILS	plumbing	the fixed names a refused update may give as its reason; from main
 msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment
 msgs/own_voice.rs GRADIUM_LANGUAGES	plumbing	the languages the service itself lists
