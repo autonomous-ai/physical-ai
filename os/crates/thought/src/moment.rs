@@ -4,7 +4,7 @@
 //! `pai-memory` as a private `memory/remember` ask (`pai_msgs::memory_moment`, contract 0.103).
 //! The note's words go to memory as every note's do; every other picture is dropped.
 use crate::describe::{self, PROMPT};
-use crate::stream::{Call, Frame, with_pictures};
+use crate::stream::{Call, Frame, SAID_CHARS, SAID_MOST, ago, with_pictures};
 use pai_bus::service::Client;
 use pai_mind::model::{Ask, Model};
 use pai_msgs::FeltKind;
@@ -41,12 +41,33 @@ pub struct Ready {
     pub jpeg: Vec<u8>,
 }
 
+/// What came of the picture of a moment the stream chose to keep.
+enum Came {
+    /// Being described or on its way to memory.
+    Pending,
+    Kept,
+    /// In a few words, for the stream.
+    Lost(String),
+}
+
+/// A moment the stream chose to keep, told to it afterwards with what came of it (contract 0.116).
+struct Chosen {
+    id: String,
+    at_us: u64,
+    what: String,
+    /// How old its picture was, when it has one.
+    picture_age_us: Option<u64>,
+    came: Came,
+}
+
 /// The pictures of the last steps, and the moment being described.
 pub struct Moments {
     model: Arc<dyn Model>,
     held: VecDeque<Held>,
     writing: Option<Writing>,
     kept_us: Option<u64>,
+    /// The newest [`SAID_MOST`], oldest first, whatever their age.
+    chosen: VecDeque<Chosen>,
 }
 
 impl Moments {
@@ -56,6 +77,7 @@ impl Moments {
             held: VecDeque::new(),
             writing: None,
             kept_us: None,
+            chosen: VecDeque::new(),
         }
     }
 
@@ -78,7 +100,28 @@ impl Moments {
             .iter()
             .rev()
             .find(|held| (from..=began_us).contains(&held.frame.at_us));
-        let Some(seen) = seen.filter(|_| !soon && self.writing.is_none()) else {
+        let lost = if soon {
+            Some("you had kept another just before it")
+        } else if self.writing.is_some() {
+            Some("the one before it was still being written down")
+        } else if seen.is_none() {
+            Some("you had no picture of it")
+        } else {
+            None
+        };
+        self.chosen.push_back(Chosen {
+            id: id.to_owned(),
+            at_us: began_us,
+            what: what.trim().to_owned(),
+            picture_age_us: seen
+                .filter(|_| lost.is_none())
+                .map(|seen| began_us.saturating_sub(seen.frame.at_us)),
+            came: lost.map_or(Came::Pending, |why| Came::Lost(why.to_owned())),
+        });
+        while self.chosen.len() > SAID_MOST {
+            self.chosen.pop_front();
+        }
+        let Some(seen) = seen.filter(|_| lost.is_none()) else {
             return false;
         };
         let ask = Ask {
@@ -127,11 +170,51 @@ impl Moments {
         Some(Ready { id, moment, jpeg })
     }
 
-    /// The camera closed, or something was forgotten: every picture goes, and the moment not yet
-    /// handed over with it.
+    /// The camera closed: every picture goes, and the moment not yet handed over with it.
     pub fn let_go(&mut self) {
         self.held.clear();
-        self.writing = None;
+        if let Some(writing) = self.writing.take() {
+            self.came(&writing.id, Err("your eyes closed first".to_owned()));
+        }
+    }
+
+    /// Something was forgotten: every picture goes, and every moment chosen, which may hold it.
+    pub fn forget(&mut self) {
+        self.let_go();
+        self.chosen.clear();
+    }
+
+    /// What memory did with the moment of the step `id`: `Err` with why it wasn't kept.
+    pub fn came(&mut self, id: &str, came: Result<(), String>) {
+        if let Some(chosen) = self.chosen.iter_mut().find(|chosen| chosen.id == id) {
+            chosen.came = came.map_or_else(Came::Lost, |()| Came::Kept);
+        }
+    }
+
+    /// The moments the stream chose to keep, oldest first, each with how long ago and what came of
+    /// its picture, for the stream to read. Whether memory took the note's
+    /// words isn't said: nothing tells the stream.
+    pub fn told(&self, now_us: u64) -> Vec<String> {
+        self.chosen
+            .iter()
+            .map(|chosen| {
+                let what: String = chosen.what.chars().take(SAID_CHARS).collect();
+                let came = match (&chosen.came, chosen.picture_age_us) {
+                    (Came::Pending, _) => "its picture is being put away".to_owned(),
+                    (Came::Kept, Some(age_us)) => format!(
+                        "kept with its picture, taken {} s before",
+                        age_us / 1_000_000
+                    ),
+                    (Came::Kept, None) => "kept with its picture".to_owned(),
+                    (Came::Lost(why), _) => format!("its picture was lost: {why}"),
+                };
+                format!(
+                    "{}: \"{}\" ({came})",
+                    ago(now_us.saturating_sub(chosen.at_us)),
+                    what.replace('"', "'").replace(['\n', '\r'], " ")
+                )
+            })
+            .collect()
     }
 }
 
@@ -191,6 +274,10 @@ mod tests {
             Turn::says(&["A letter."]),
         ]);
         assert!(!moments.keep("s-0", S, "x", None), "no picture");
+        assert_eq!(
+            moments.told(4 * S),
+            ["3 s ago: \"x\" (its picture was lost: you had no picture of it)"]
+        );
         for (at, mark) in [(10, 1), (12, 2), (14, 3)] {
             moments.saw(frame(at * S, mark), at * 1000);
         }
@@ -204,6 +291,24 @@ mod tests {
         );
         assert_eq!(kept.id, "s-1");
         assert_eq!(kept.moment.text, "her birthday\nMai laughs behind a cake.");
+        let told = moments.told(15 * S);
+        assert_eq!(
+            told[1],
+            "2 s ago: \"her birthday\" (its picture is being put away)"
+        );
+        assert_eq!(
+            told[2],
+            "1 s ago: \"her birthday\" (its picture was lost: you had kept another \
+             just before it)"
+        );
+        // However long ago, it's still told.
+        moments.came("s-1", Ok(()));
+        assert!(
+            moments.told(3613 * S)[1]
+                .ends_with("\"her birthday\" (kept with its picture, taken 1 s before)")
+        );
+        moments.came("s-1", Err("full".to_owned()));
+        assert!(moments.told(15 * S)[1].ends_with("(its picture was lost: full)"));
         assert!(!moments.keep("s-3", 40 * S, "still", None), "too soon");
         assert!(!moments.keep("s-4", 80 * S, "x", None), "an old picture");
         moments.saw(frame(90 * S, 4), 90_000);
@@ -226,6 +331,11 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(moments.ready().is_none());
         assert!(!moments.keep("s-3", 200 * S, "news", None));
+        assert!(moments.told(200 * S)[1].ends_with("was lost: your eyes closed first)"));
+        // A forget takes what was chosen too, and an answer that comes after it tells nothing.
+        moments.forget();
+        moments.came("s-1", Ok(()));
+        assert!(moments.told(200 * S).is_empty());
     }
 
     /// Memory gets the moment and the very bytes of its picture; a refusal comes back as its code.

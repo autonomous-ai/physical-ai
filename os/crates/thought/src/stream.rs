@@ -157,6 +157,8 @@ pub struct View {
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
+    /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
+    pub kept: Vec<String>,
 }
 
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
@@ -359,6 +361,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -
         now: Now::of(state),
         time: String::new(),
         due: Vec::new(),
+        kept: Vec::new(),
     }
 }
 
@@ -542,7 +545,7 @@ pub const SAID_MOST: usize = 12;
 pub const SAID_CHARS: usize = 300;
 
 /// How long ago, said simply.
-fn ago(us: u64) -> String {
+pub(crate) fn ago(us: u64) -> String {
     let s = us / 1_000_000;
     if s < 60 {
         format!("{s} s ago")
@@ -1231,6 +1234,12 @@ impl Stream {
                     ago(now_us.saturating_sub(*at_us)),
                     words.replace('"', "'").replace(['\n', '\r'], " ")
                 ));
+            }
+        }
+        if !view.kept.is_empty() {
+            text.push_str("Moments you chose to keep for good, oldest first:\n");
+            for kept in &view.kept {
+                text.push_str(&format!("  - {kept}\n"));
             }
         }
         if !self.said.is_empty() {
