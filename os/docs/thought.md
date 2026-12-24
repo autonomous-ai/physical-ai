@@ -200,7 +200,10 @@ wrote** in the last ten minutes are told too, each with its age: `Notes you wrot
 minutes:`, then `  - 2 min ago: "he likes green tea"` (the `note` actions of its own published
 steps, `NOTES_KEEPS`, at most `NOTES_MOST` = 12), so it doesn't write the same note again (the
 PM's 13:46 on #12464: 98% of steps acted and 97 notes were written in 10 minutes in an empty
-room). A forget lets the notes go with its own lines; a wake keeps them.
+room). A forget lets the notes go with its own lines; a wake keeps them. **A step told a line of
+self-harm keeps no note** (`care` on `hearing/line`, contract 0.121; `stream::kept_nowhere`), nor does
+any step while the conversation may still hold that line: the note goes to no page of memory's, to no
+kept moment and into none of these. Its talk and its other acts go on as ever.
 
 **Pictures stream to the model as images** (the product owner: "stream images directly to Qwen 4
 every few seconds... like human vision"; the PM's 15:15 and 15:17 on #12464). A `Frame` is a small

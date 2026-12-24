@@ -1058,7 +1058,10 @@ fn run(args: Args) -> Result<(), String> {
                         if let Some(note) = step
                             .actions
                             .iter()
-                            .find(|action| action.args.contains_key("keep"))
+                            .find(|action| {
+                                action.args.contains_key("keep")
+                                    && !stream::kept_nowhere(&step, action)
+                            })
                             && !moments.keep(&step.id, step.at_us, &note.what, felt)
                         {
                             eprintln!(
