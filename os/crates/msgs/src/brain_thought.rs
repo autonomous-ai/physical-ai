@@ -242,15 +242,20 @@ impl ThoughtStep {
 }
 
 /// Whether the stream took a line as said to the lamp (`thought/listening`):
-/// one step's answer for one line, said by `pai-thought` just before the
-/// step's record. No words, so a reader needs none of `thought/step`'s.
+/// one answer, yes or no, for every line `pai-thought` was given, said just
+/// before the record of the step that was told it. A yes for the line that
+/// started a step goes as soon as the model has said it. No words, so a reader needs none of `thought/step`'s.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThoughtListening {
-    /// The step that says so (`thought/step`'s `id`).
-    pub step: String,
-    /// The line (`hearing/line`'s `line`): one a `talk` of the step answers.
+    /// The step that says so (`thought/step`'s `id`). None for a line no step
+    /// will see: heard asleep, or let go by a forget or as too many waited.
+    /// `for_me` is then false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    /// The line (`hearing/line`'s `line`).
     pub line: String,
-    /// The step's `listening` answer says it was said to the lamp.
+    /// The step's `listening` answer says it was said to the lamp, and this is
+    /// the line it is about or one its `talk` answers.
     pub for_me: bool,
     pub at_us: u64,
 }
@@ -268,7 +273,13 @@ impl ThoughtListening {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        check_id("step", &self.step)?;
+        match &self.step {
+            Some(step) => check_id("step", step)?,
+            None if self.for_me => {
+                return invalid("only a step says a line was for the lamp".into());
+            }
+            None => {}
+        }
         check_id("line", &self.line)?;
         if self.at_us == 0 {
             return invalid("at_us is 0".into());

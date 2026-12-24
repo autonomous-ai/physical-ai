@@ -2320,12 +2320,23 @@ fn a_thought_listening_says_of_one_line_whether_it_was_for_the_lamp() {
         &["step", "line", "for_me", "at_us"],
     );
     assert_eq!(read.check(), Ok(()));
+    // A line no step will see gets its no without one.
+    let let_go: ThoughtListening = contract(
+        json!({"line": "l-7", "for_me": false, "at_us": 5}),
+        &["line", "for_me", "at_us"],
+    );
+    assert_eq!((let_go.check(), &let_go.step), (Ok(()), &None));
     assert_eq!(ThoughtListening::declaration().kind, Kind::Event);
     declared("thought/listening", ThoughtListening::declaration());
     assert_eq!(ThoughtListening::WRITERS, ThoughtStep::WRITERS);
     for bad in [
         ThoughtListening {
-            step: String::new(),
+            step: Some(String::new()),
+            ..read.clone()
+        },
+        // A yes is a step's alone.
+        ThoughtListening {
+            step: None,
             ..read.clone()
         },
         ThoughtListening {

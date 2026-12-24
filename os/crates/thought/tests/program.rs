@@ -220,7 +220,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .parse()
         .unwrap();
     assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
-    assert!(since.contains(&said.step), "{} of {since:?}", said.step);
+    let by = said.step.expect("a step said it");
+    assert!(since.contains(&by), "{by} of {since:?}");
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",

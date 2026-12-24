@@ -645,7 +645,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `mind/decision` | event | none | `pai-mind` (merged on the branch) | `pai-learn`, `pai-world` |
 | `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | `pai-choice` (its actions), `pai-mind` (its awareness), `pai-learn` (its learning), `pai-memory` (its note actions). Carries words: it stays on the lamp and no skill reads it |
 | `act/request` | event | none | `pai-thought`, `pai-attention` for turning to someone (0.72), and `pai-mind` for the moves and lights it marks in its words (contract 0.52 and 0.96; checked by the kernel, `ActRequest::WRITERS`) | `pai-act` alone: the acts the lamp's minds ask, one turn per device by rank. Carries words: it stays on the lamp and no skill reads it |
-| `thought/listening` | event | none | `pai-thought` alone (contract 0.53; checked by the kernel, `ThoughtListening::WRITERS`) | `pai-call`: a line nothing faster called is called on a yes. No words |
+| `thought/listening` | event | none | `pai-thought` alone (contract 0.53; checked by the kernel, `ThoughtListening::WRITERS`) | `pai-call`: a line nothing faster called is called on a yes. Every line the stream is given gets one answer, yes or no. No words |
 | `world/state` (grown) | latest | as today | `pai-world` (merged on the branch) | every program |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-learn`, `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |

@@ -1466,21 +1466,9 @@ fn a_steps_acts_go_to_pai_act_in_order() {
     assert!(pai_msgs::STAYS_ON_THE_LAMP.contains(&ActRequest::TOPIC));
 }
 
-/// `thought/listening`: one answer for each line a talk of the step answers, a yes only when its
-/// `listening` starts `for me:`.
+/// What the model's `listening` line says of what it heard, with the slips it makes.
 #[test]
-fn a_step_says_of_each_line_it_answers_whether_it_was_for_the_lamp() {
-    let step = |listening: &str, actions: serde_json::Value| -> pai_msgs::ThoughtStep {
-        serde_json::from_value(json!({
-            "id": "s-1", "at_us": 1, "cause": "clock",
-            "answers": {"seeing": "", "listening": listening, "people": "", "mood": "",
-                        "awareness": "", "thought": "", "habits": "", "selection": "",
-                        "learning": ""},
-            "actions": actions,
-        }))
-        .unwrap()
-    };
-    let talk = json!([{"kind": "talk", "what": "tell him", "answers": "l-1"}]);
+fn a_listening_answer_says_whether_it_was_for_the_lamp() {
     for (heard, for_me) in [
         ("for me: he asks the time", true),
         // In quote marks, as the model wrote it when the opening showed it so.
@@ -1492,24 +1480,12 @@ fn a_step_says_of_each_line_it_answers_whether_it_was_for_the_lamp() {
         ("not for me: he is on a call", false),
         ("", false),
     ] {
-        let said = crate::stream::listening(&step(heard, talk.clone()), 7);
-        assert_eq!(said.len(), 1, "{heard}");
-        assert_eq!(said[0].check(), Ok(()));
         assert_eq!(
-            (said[0].line.as_str(), said[0].step.as_str()),
-            ("l-1", "s-1")
+            crate::stream::listening_says_for_me(&format!("listening:{heard}\n")),
+            Some(for_me),
+            "{heard}"
         );
-        assert_eq!((said[0].for_me, said[0].at_us), (for_me, 7), "{heard}");
     }
-    // Two talks on one line say it once; the lamp's own talk and a move answer nobody.
-    let twice = json!([talk[0], talk[0], {"kind": "talk", "what": "greet him"},
-        {"kind": "body", "what": "nod"}]);
-    assert_eq!(
-        crate::stream::listening(&step("for me: x", twice), 7).len(),
-        1
-    );
-    let own = json!([{"kind": "talk", "what": "greet him"}]);
-    assert!(crate::stream::listening(&step("for me: x", own), 7).is_empty());
 }
 
 #[test]
@@ -2867,15 +2843,21 @@ fn piecemeal(listening: &str, actions: &str) -> Turn {
     }
 }
 
-/// Polls every 5 ms until the step ends, with how many polls in each output came.
-async fn outs_until_the_step(stream: &mut Stream, now_us: u64) -> Vec<(usize, Out)> {
-    let mut seen = Vec::new();
+/// Polls every 5 ms until the step ends: what came, and each line's answer, each with the poll it
+/// came in.
+async fn outs_until_the_step(
+    stream: &mut Stream,
+    now_us: u64,
+) -> (Vec<(usize, Out)>, Vec<(usize, pai_msgs::ThoughtListening)>) {
+    let (mut seen, mut heard) = (Vec::new(), Vec::new());
     for n in 0..400 {
-        for out in stream.poll(now_us + n as u64, &awake(), Fresh::default()) {
+        let outs = stream.poll(now_us + n as u64, &awake(), Fresh::default());
+        heard.extend(stream.lines_answered().into_iter().map(|said| (n, said)));
+        for out in outs {
             let ended = matches!(out, Out::Step(..) | Out::Failed(..) | Out::Refused(..));
             seen.push((n, out));
             if ended {
-                return seen;
+                return (seen, heard);
             }
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -2883,9 +2865,17 @@ async fn outs_until_the_step(stream: &mut Stream, now_us: u64) -> Vec<(usize, Ou
     panic!("no step ended: {seen:?}");
 }
 
+/// Each answer as its line, whether it was for the lamp, and whether a step gave it.
+fn told_of(heard: &[(usize, pai_msgs::ThoughtListening)]) -> Vec<(&str, bool, bool)> {
+    heard
+        .iter()
+        .map(|(_, said)| (said.line.as_str(), said.for_me, said.step.is_some()))
+        .collect()
+}
+
 /// The line that started a step, said "for me" in its `listening` line: its yes goes out on
 /// `thought/listening` as soon as that line is whole, before the rest of the record (the PM's
-/// 17:34 plan on #12464, A3; Hearing's shape and rules).
+/// 17:34 plan on #12464, A3; Hearing's shape and rules), and once.
 #[tokio::test]
 async fn a_yes_for_the_line_that_started_the_step_goes_out_before_the_record() {
     let model = Scripted::new(vec![piecemeal(
@@ -2894,20 +2884,15 @@ async fn a_yes_for_the_line_that_started_the_step_goes_out_before_the_record() {
     )]);
     let mut stream = Stream::new(model, "opening".into());
     stream.poll(1_000_000, &awake(), called("what time is it?"));
-    let outs = outs_until_the_step(&mut stream, 1_000_001).await;
-    let early = outs
-        .iter()
-        .find_map(|(n, out)| match out {
-            Out::Listening(heard) => Some((*n, heard.clone())),
-            _ => None,
-        })
-        .expect("an early yes");
-    assert_eq!(
-        (early.1.line.as_str(), early.1.for_me, early.1.step.as_str()),
-        ("line-3", true, "1")
-    );
+    let (outs, heard) = outs_until_the_step(&mut stream, 1_000_001).await;
+    assert_eq!(told_of(&heard), [("line-3", true, true)]);
+    assert_eq!(heard[0].1.step.as_deref(), Some("1"));
+    assert_eq!(heard[0].1.check(), Ok(()));
     let (ended_at, _) = outs.last().unwrap();
-    assert!(early.0 < *ended_at, "the yes before the record: {outs:?}");
+    assert!(
+        heard[0].0 < *ended_at,
+        "the yes before the record: {heard:?}"
+    );
     assert!(
         !outs
             .iter()
@@ -2915,24 +2900,84 @@ async fn a_yes_for_the_line_that_started_the_step_goes_out_before_the_record() {
     );
 }
 
-/// No early word for a no, nor for a step no line started (Hearing's rules 1 and 2).
+/// A no is said too, with the record and never before it: `pai-call` waits for the stream's word
+/// on a line, not for a clock.
 #[tokio::test]
-async fn no_early_word_for_a_no_or_a_clock_step() {
+async fn a_no_goes_out_with_the_record() {
+    let model = Scripted::new(vec![piecemeal(
+        "not for me: he talks on the phone",
+        "- body: glance\n",
+    )]);
+    let mut stream = Stream::new(model, "opening".into());
+    stream.poll(1_000_000, &awake(), called("hello?"));
+    let (outs, heard) = outs_until_the_step(&mut stream, 1_000_001).await;
+    assert_eq!(told_of(&heard), [("line-3", false, true)]);
+    assert_eq!(heard[0].0, outs.last().unwrap().0);
+}
+
+/// Of the lines one step was told, its "for me" is of the one that started it; the others get a no.
+#[tokio::test]
+async fn each_line_a_step_was_told_gets_its_own_answer() {
+    let model = Scripted::new(vec![piecemeal("for me: hello", "- body: nod\n")]);
+    let mut stream = Stream::new(model, "opening".into());
+    let mut both = called("hello lamp");
+    both.lines.insert(0, "\"pass me that\"".into());
+    both.line_ids.insert(0, "line-2".into());
+    stream.poll(1_000_000, &awake(), both);
+    let (_, mut heard) = outs_until_the_step(&mut stream, 1_000_001).await;
+    heard.sort_by(|a, b| a.1.line.cmp(&b.1.line));
+    assert_eq!(
+        told_of(&heard),
+        [("line-2", false, true), ("line-3", true, true)]
+    );
+}
+
+/// A step that fails on the way keeps its lines, so nothing is said of them until the next one
+/// answers.
+#[tokio::test]
+async fn a_line_whose_step_failed_waits_for_the_next() {
+    let failed = Turn::says(&[]).ending(End::Failed);
     let model = Scripted::new(vec![
-        piecemeal("not for me: he talks on the phone", "- body: glance\n"),
-        piecemeal("for me: hello", "- talk: greet him\n"),
+        failed,
+        piecemeal("not for me: a call", "- body: nod\n"),
     ]);
     let mut stream = Stream::new(model, "opening".into());
     stream.poll(1_000_000, &awake(), called("hello?"));
-    let first = outs_until_the_step(&mut stream, 1_000_001).await;
-    // The next is a clock step: nothing started it.
-    let second = outs_until_the_step(&mut stream, 2_000_000).await;
-    for outs in [&first, &second] {
-        assert!(
-            !outs.iter().any(|(_, out)| matches!(out, Out::Listening(_))),
-            "{outs:?}"
-        );
-    }
+    let (outs, heard) = outs_until_the_step(&mut stream, 1_000_001).await;
+    assert!(
+        matches!(outs.last(), Some((_, Out::Failed(..)))),
+        "{outs:?}"
+    );
+    assert!(heard.is_empty(), "{heard:?}");
+    let (_, heard) = outs_until_the_step(&mut stream, 60_000_000).await;
+    assert_eq!(told_of(&heard), [("line-3", false, true)]);
+}
+
+/// A line no step will see gets its no with no step: heard asleep, or let go by a forget.
+#[tokio::test]
+async fn a_line_let_go_untold_gets_a_no() {
+    let model = Scripted::new(vec![piecemeal("for me: hello", "- body: nod\n")]);
+    let mut stream = Stream::new(model, "opening".into());
+    let asleep = View {
+        awake: false,
+        ..awake()
+    };
+    stream.poll(1_000_000, &asleep, heard("good night"));
+    let said = stream.lines_answered();
+    assert_eq!(said.len(), 1);
+    assert_eq!(
+        (said[0].line.as_str(), said[0].for_me, &said[0].step),
+        ("line-3", false, &None)
+    );
+    assert_eq!(said[0].check(), Ok(()));
+    // Told to a step a forget then cuts: its half answer is dropped, and the line gets its no.
+    stream.poll(2_000_000, &awake(), called("forget that"));
+    assert!(stream.lines_answered().is_empty());
+    assert!(matches!(stream.afresh("opening".into()), Some(Out::Cut(_))));
+    stream.poll(2_000_001, &awake(), Fresh::default());
+    let said = stream.lines_answered();
+    assert_eq!(said.len(), 1);
+    assert!(!said[0].for_me && said[0].step.is_none());
 }
 
 /// An early yes can't be taken back: a step that then asks no talk is counted (Hearing's rule 4).
@@ -2941,11 +2986,8 @@ async fn an_early_yes_then_no_talk_is_counted() {
     let model = Scripted::new(vec![piecemeal("for me: he says thanks", "- body: nod\n")]);
     let mut stream = Stream::new(model, "opening".into());
     stream.poll(1_000_000, &awake(), called("thanks"));
-    let outs = outs_until_the_step(&mut stream, 1_000_001).await;
-    assert!(
-        outs.iter().any(|(_, out)| matches!(out, Out::Listening(_))),
-        "{outs:?}"
-    );
+    let (outs, heard) = outs_until_the_step(&mut stream, 1_000_001).await;
+    assert_eq!(told_of(&heard), [("line-3", true, true)]);
     assert!(
         outs.iter()
             .any(|(_, out)| matches!(out, Out::EarlyYesUnanswered(1))),
