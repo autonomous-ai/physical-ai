@@ -1099,9 +1099,9 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Dropped(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} action(s) left out: no such move, or a timer without seconds"
                     ),
-                    Out::EarlyYesUnanswered(id) => eprintln!(
-                        "pai-thought: step {id}: its early \"for me\" went out, and it ended with no \
-                         talk: the line is called and unanswered"
+                    Out::TheTalkers(id, n) => eprintln!(
+                        "pai-thought: step {id}: {n} action(s) left to the talker: they answer what was \
+                         said to the lamp"
                     ),
                     Out::Summarised(older) => eprintln!(
                         "pai-thought: the day so far now holds the {older} older exchanges"

@@ -2910,24 +2910,28 @@ WAITS_WORDS = "next meeting"
 
 
 def scene_seam_answer_waits(messages, report, args, requests):
-    """Seam 1: the stream's answer to a person's line, asked while the lamp's own remark has the voice, is spoken after it."""
+    """Seam 1: a person's line only the stream could tell was for the lamp, settled while the lamp's own remark has the voice,
+    is answered after it, by the talker: the stream asks no answer to it."""
     lines = [m for m in heard_lines(messages) if WAITS_WORDS in m.payload["text"].lower()]
     if not need(report, lines, "the-line", "his question"):
         return
-    answers = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "talk"
-               and (m.payload.get("action") or {}).get("answers") and m.at_us >= lines[0].at_us]
-    if not need(report, answers, "answer-asked", "the stream's talk that answers his line"):
+    called = [m for m in verdicts_for(messages, lines[0]) if m.payload.get("settled") and (m.payload.get("called") or {}).get("open")]
+    if not need(report, called, "line-called", "the settled `call/verdict` that his line was for the lamp"):
         return
-    ask = answers[0]
+    ask = called[0]
+    theirs = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and (m.payload.get("asked_by")
+              or (m.payload.get("action") or {}).get("answers"))]
+    report.check(not theirs, "stream-answers-none", "the stream asked nothing that answers a line" if not theirs
+                 else f"the stream asked {len(theirs)} act(s) that answer a line")
     voice = [m for m in on(messages, "voice/state") if m.n < ask.n]
     if not report.check(bool(voice) and voice[-1].payload.get("state") == "speaking" and voice[-1].at_us > lines[0].at_us - 3_000_000,
-                        "case-remark", "the lamp's remark had the voice when the answer was asked"
+                        "case-remark", "the lamp's remark had the voice when his line was settled"
                         if voice and voice[-1].payload.get("state") == "speaking"
-                        else "the lamp wasn't speaking when the answer was asked: the scene's timing, not the lamp"):
+                        else "the lamp wasn't speaking when his line was settled: the scene's timing, not the lamp"):
         return
-    turns = [m.payload for m in on(messages, "act/turns") if m.payload.get("id") == ask.payload.get("id")]
-    told = ", ".join(p["turn"] + (f" ({p['why']})" if p.get("why") else "") for p in turns) or "no turn"
-    report.check(any(p["turn"] == "given" for p in turns), "answer-given", f"the answer's turns: {told}")
+    decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and m.payload.get("cause_id") == ask.payload.get("line")
+               and m.payload.get("said")]
+    report.check(bool(decided), "talker-answers", "the talker decided to answer it" if decided else "the talker never decided to answer it")
     remark = next((m for m in on(messages, "voice/state") if m.n > ask.n and m.payload.get("state") != "speaking"), None)
     began = [at for m in voice_did(messages) if remark is not None and m.n > remark.n for at in [words_began(messages, m)]
              if at is not None and at >= remark.at_us]

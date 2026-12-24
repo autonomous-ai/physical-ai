@@ -335,10 +335,13 @@ stream. The stream holds, rests and follows nothing itself: `pai-act` gives each
 by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
 
 **Who asked for an act** (stage 1, seam 1): the model writes `(asked)` after an act a person asked it
-for (`record::ASKED`), and the stream names the line in the act's `answers`: the line the step is
-about. `act/request` carries it as `asked_by`; a `talk`'s is the line it answers. An act with neither is
-the lamp's own idea. A move or a light he asked for stays an act of its own beside a talk, as a mark in
-the lamp's words would say it was the lamp's own.
+for (`record::ASKED`). **What a person says to the lamp is the talker's alone** (the product owner,
+24 Dec, #12831): it hears the same line, answers it and does what they asked, so the stream asks for
+none of it. A `talk`, a `task` and an act marked `(asked)` belong to the line the step is about. When
+the step says that line was for the lamp, or `pai-call` called it, they are left out of the step
+(`stream::its_own`) before the rest is packaged, and the journal counts them (`N action(s) left to the
+talker`). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
+idea, and answer nobody.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
 its model can't be reached: why` at start. Then it gives one line per step:
@@ -438,13 +441,13 @@ action that names no move ("shrug", "look away", or a move run into a word, "nod
 and the rest of the record stands; the journal says `step N: K body action(s) left out`. So
 `thought/step` carries only the body's own move names (the PM's 08:05 on #12464).
 
-A `talk` names the line it answers (`StepAction::answers`), so `pai-choice` says it only once
-`pai-call` took that line as for the lamp:
+Which line a `talk` would answer, to know whether it is the talker's (above); no action goes out with
+an `answers`:
 - the model may name it in the talk's args (`{"answers": "line-9"}`), and it must be a line this
   moment told, or the record is refused;
 - with none named, a talk answers the line that started its step, or else the newest line the
   moment told (a clock step after a failed one can tell a line again);
-- only a talk in a moment that told no line is the lamp's own and answers nobody.
+- a talk in a moment that told no line is the lamp's own and answers nobody.
 
 `tests/opening40.rs` reads forty answers Qwen 4 wrote with this opening, one for each of desk trial 3's
 synthetic cases (`tests/fixtures/opening40-qwen.jsonl`, written 23 Dec at the tip `4fcbcfb844`). It
@@ -544,8 +547,8 @@ words. `pai-call` calls the line on a yes.
 - **When:** just before the step's record. A yes for the line that started the step goes out sooner
   (the PM's 17:34 plan on #12464, A3): the call watches its answer as it streams in, and says it as
   soon as the `listening` line is whole. One said by someone turned to the lamp starts a step, called
-  or not. It can't be taken back: a step that then asks no talk and no act marked `(asked)`, or fails, is counted in the journal
-  (`Out::EarlyYesUnanswered`).
+  or not. It can't be taken back, and needn't be: `pai-call` settles the line on it and `pai-mind`
+  starts its answer on that verdict, whatever becomes of the step.
 - **A step that failed on the way** keeps its lines, and nothing is said of them until the next step
   answers.
 - **A line no step will see** gets its no with no `step`: heard asleep or offline, let go by a forget, or

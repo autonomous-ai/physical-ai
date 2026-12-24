@@ -128,15 +128,16 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // Several at once, and no `note` action: what it means to bring up is in its running notes.
     assert_eq!(kinds, [Kind::Body, Kind::Light, Kind::Talk]);
     assert_eq!(example.actions[0].what, "happy_wiggle");
-    // Bad news is met by coming close, a dimmer light and a word (the PM's 03:16, 24 Dec).
+    // Bad news is met by coming close and a dimmer light (the PM's 03:16, 24 Dec); the word is the
+    // talker's.
     let sad = record::parse(examples[1]).unwrap();
     assert_eq!(sad.answers.mood, "sad");
-    let acts: Vec<(Kind, &str)> = sad.actions[..2]
+    let acts: Vec<(Kind, &str)> = sad
+        .actions
         .iter()
         .map(|action| (action.kind, action.what.as_str()))
         .collect();
     assert_eq!(acts, [(Kind::Body, "lean"), (Kind::Light, "dim")]);
-    assert_eq!(sad.actions[2].kind, Kind::Talk);
     // A step where a curious kid would do nothing takes no action.
     let quiet = record::parse(examples[2]).unwrap();
     assert_eq!(quiet.answers.selection, "no action");
@@ -1106,48 +1107,79 @@ async fn talk_step(text: &str, fresh: Fresh) -> Vec<Out> {
     until_said(&mut stream, 2, &awake()).await
 }
 
-#[tokio::test]
-async fn a_talk_in_a_step_a_line_started_answers_that_line() {
-    let out = talk_step(TALK, heard("what time is it?")).await;
-    let [Out::Step(step, _)] = out.as_slice() else {
-        panic!("{out:?}");
-    };
-    assert_eq!(step.actions[0].answers.as_deref(), Some("line-3"));
-    // On the clock, with no line, a talk is the lamp's own.
-    let out = talk_step(TALK, Fresh::default()).await;
-    let [Out::Step(step, _)] = out.as_slice() else {
-        panic!("{out:?}");
-    };
-    assert_eq!(step.actions[0].answers, None);
+/// The one step among `outs`, and how many of its actions were left to the talker.
+fn step_of(outs: &[Out]) -> (&pai_msgs::ThoughtStep, usize) {
+    match outs {
+        [Out::TheTalkers(_, n), Out::Step(step, _)] => (step, *n),
+        [Out::Step(step, _)] => (step, 0),
+        _ => panic!("{outs:?}"),
+    }
 }
 
-/// A task with no talk of its own goes as one, about the line its step was: so it waits for that
-/// line's verdict as an answer does. With no line told, the offer is the lamp's own.
+/// Words said to the lamp are the talker's alone (the product owner, 24 Dec): the step's talk that
+/// answers them is not asked, whether the step says the line was for the lamp or `pai-call` does.
+/// Its nod stays, a move of its own.
 #[tokio::test]
-async fn a_task_offered_in_a_step_a_line_started_answers_that_line() {
-    let task = "thought: x\nactions:\n- task: find a pancake recipe\n";
-    for (fresh, line) in [
-        (heard("I want pancakes"), Some("line-3")),
-        (Fresh::default(), None),
+async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
+    use pai_msgs::{Called, CalledWhy};
+    let acts = "actions:\n- body: nod\n- talk: tell them the time\n";
+    let by_name = Fresh {
+        called: vec![(
+            "line-3".into(),
+            Called {
+                open: true,
+                why: Some(CalledWhy::Name),
+            },
+        )],
+        ..heard("what time is it?")
+    };
+    for (listening, fresh) in [
+        ("for me: he asks the time", heard("what time is it?")),
+        ("nothing", by_name),
     ] {
-        let out = talk_step(task, fresh).await;
-        let [Out::Step(step, _)] = out.as_slice() else {
-            panic!("{out:?}");
-        };
-        assert_eq!(step.actions.len(), 1);
-        assert_eq!(step.actions[0].args["task"], "find a pancake recipe");
-        assert_eq!(step.actions[0].answers.as_deref(), line);
+        let out = talk_step(&format!("listening: {listening}\n{acts}"), fresh).await;
+        let (step, left) = step_of(&out);
+        let kinds: Vec<_> = step.actions.iter().map(|act| act.kind).collect();
+        assert_eq!(
+            (kinds.as_slice(), left),
+            (&[Kind::Body][..], 1),
+            "{listening}"
+        );
+        assert_eq!(step.actions[0].answers, None);
     }
+    // Beside a line for somebody else, or none, a talk is the lamp's own remark.
+    for fresh in [heard("pass me that"), Fresh::default()] {
+        let out = talk_step(&format!("listening: not for me: a talk\n{acts}"), fresh).await;
+        let (step, left) = step_of(&out);
+        assert_eq!(left, 0);
+        assert_eq!(step.actions[0].kind, Kind::Talk);
+        assert_eq!(step.actions[0].answers, None);
+    }
+}
+
+/// Work a person asked for is the talker's to start. Work of its own idea is offered by a talk.
+#[tokio::test]
+async fn work_a_person_asked_for_is_left_to_the_talker() {
+    let task = "listening: for me: x\nactions:\n- task: find a pancake recipe\n";
+    let out = talk_step(task, heard("find me a pancake recipe")).await;
+    let (step, left) = step_of(&out);
+    assert_eq!((step.actions.len(), left), (0, 1));
+    let out = talk_step(task, Fresh::default()).await;
+    let (step, left) = step_of(&out);
+    assert_eq!((step.actions.len(), left), (1, 0));
+    assert_eq!(step.actions[0].args["task"], "find a pancake recipe");
+    assert_eq!(step.actions[0].answers, None);
 }
 
 #[tokio::test]
 async fn a_talk_may_name_a_line_the_moment_told_and_no_other() {
-    let named = "thought: x\nactions:\n- talk: answer {\"answers\": \"line-3\", \"soft\": true}\n";
-    let out = talk_step(named, heard("hello")).await;
-    let [Out::Step(step, _)] = out.as_slice() else {
-        panic!("{out:?}");
-    };
-    assert_eq!(step.actions[0].answers.as_deref(), Some("line-3"));
+    let named = "actions:\n- talk: answer {\"answers\": \"line-3\", \"soft\": true}\n";
+    let out = talk_step(&format!("listening: for me: x\n{named}"), heard("hello")).await;
+    let (step, left) = step_of(&out);
+    assert_eq!((step.actions.len(), left), (0, 1));
+    let out = talk_step(&format!("listening: nothing\n{named}"), heard("hello")).await;
+    let (step, _) = step_of(&out);
+    assert_eq!(step.actions[0].answers, None);
     assert_eq!(json!(step.actions[0].args), json!({"soft": true}));
     let stranger = "thought: x\nactions:\n- talk: answer {\"answers\": \"line-99\"}\n";
     let out = talk_step(stranger, heard("hello")).await;
@@ -1271,11 +1303,11 @@ async fn falling_asleep_forgets_what_was_waiting() {
 }
 
 #[tokio::test]
-async fn a_talk_in_a_clock_step_that_told_a_line_answers_it() {
+async fn a_line_told_again_after_a_failed_step_is_still_the_talkers() {
     // The line's own step fails; the next, on the clock, tells the line again and talks.
     let model = Scripted::new(vec![
         Turn::says(&["x"]).ending(End::Failed),
-        Turn::says(&[TALK]),
+        Turn::says(&["listening: for me: he asks the time\n", TALK]),
     ]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1, &awake(), heard("what time is it?"));
@@ -1283,12 +1315,10 @@ async fn a_talk_in_a_clock_step_that_told_a_line_answers_it() {
     assert!(matches!(out.as_slice(), [Out::Failed(1, _)]), "{out:?}");
     stream.poll(10_000_000, &awake(), Fresh::default());
     let out = until_said(&mut stream, 10_000_001, &awake()).await;
-    let [Out::Step(step, _)] = out.as_slice() else {
-        panic!("{out:?}");
-    };
+    let (step, left) = step_of(&out);
     assert_eq!(step.cause, Cause::Clock);
     assert!(model.asked()[1].words.contains("what time is it?"));
-    assert_eq!(step.actions[0].answers.as_deref(), Some("line-3"));
+    assert_eq!((step.actions.len(), left), (0, 1));
 }
 
 /// The main test lamp's 400s (23 Dec 04:36, #11876 c7968912889) and its cuts (06:38, #12464
@@ -3149,10 +3179,10 @@ fn an_act_a_person_asked_for_is_told_from_the_lamps_own() {
     );
 }
 
-/// What a person asked for goes to `pai-act` with the line that asked, and stays an act of its own
-/// beside a talk; the lamp's own move goes with its words, and names nobody.
+/// What a person asked for (`(asked)`) is done by the talker, which hears the same line; what the
+/// step does beside it is the lamp's own, and names nobody.
 #[tokio::test]
-async fn an_asked_act_names_the_line_that_asked() {
+async fn an_act_a_person_asked_for_is_left_to_the_talker() {
     use crate::stream::act_requests;
     let turn = Turn::says(&[
         "listening: for me: he wants a nod\nactions:\n- body: nod (asked)\n\
@@ -3161,27 +3191,14 @@ async fn an_asked_act_names_the_line_that_asked() {
     let mut stream = Stream::new(Scripted::new(vec![turn]), "opening".into());
     stream.poll(1_000_000, &awake(), called("nod for me"));
     let outs = until_said(&mut stream, 1_000_001, &awake()).await;
-    let step = outs
-        .iter()
-        .find_map(|out| match out {
-            Out::Step(step, _) => Some(step),
-            _ => None,
-        })
-        .expect("a step");
+    let (step, left) = step_of(&outs);
+    assert_eq!(left, 2);
     assert_eq!(step.check(), Ok(()));
     let acts: Vec<_> = act_requests(step, 9)
         .into_iter()
         .map(|act| (act.action.kind, act.asked_by, act.action.answers))
         .collect();
-    let line = || Some("line-3".to_owned());
-    assert_eq!(
-        acts,
-        [
-            (Kind::Body, line(), None),
-            (Kind::Skill, None, None),
-            (Kind::Talk, line(), line()),
-        ]
-    );
+    assert_eq!(acts, [(Kind::Light, None, None), (Kind::Skill, None, None)]);
 }
 
 /// With no line told, nobody asked: the mark alone makes no person's ask.
@@ -3452,11 +3469,6 @@ async fn a_yes_for_the_line_that_started_the_step_goes_out_before_the_record() {
         heard[0].0 < *ended_at,
         "the yes before the record: {heard:?}"
     );
-    assert!(
-        !outs
-            .iter()
-            .any(|(_, out)| matches!(out, Out::EarlyYesUnanswered(_)))
-    );
 }
 
 /// A no is said too, with the record and never before it: `pai-call` waits for the stream's word
@@ -3528,8 +3540,8 @@ async fn of_several_lines_only_the_named_ones_are_judged() {
     }
 }
 
-/// An act a person asked for says its line was for the lamp, as a talk that answers one does: with
-/// none said, `pai-act` would hold it for a yes that never comes (contract 0.113).
+/// An act a person asked for says its line was for the lamp, though the talker does it: that yes is
+/// what the talker starts on.
 #[tokio::test]
 async fn an_asked_act_says_its_line_was_for_the_lamp() {
     let model = Scripted::new(vec![piecemeal(
@@ -3542,7 +3554,7 @@ async fn an_asked_act_says_its_line_was_for_the_lamp() {
     let Some((_, Out::Step(step, _))) = outs.last() else {
         panic!("a step: {outs:?}");
     };
-    assert_eq!(step.actions[0].answers.as_deref(), Some("line-3"));
+    assert!(step.actions.is_empty());
     heard.sort_by(|a, b| a.1.line.cmp(&b.1.line));
     assert_eq!(
         told_of(&heard),
@@ -3564,20 +3576,25 @@ async fn a_record_that_says_nothing_of_what_it_heard_judges_no_line() {
     assert_eq!(told_of(&heard), [("line-3", false, false)]);
 }
 
-/// A talk answers the line the step says was for it, not the newest it was told.
+/// Of two lines, the yes goes to the one the step says was for it, not to the newest.
 #[tokio::test]
-async fn a_talk_answers_the_line_named_for_the_lamp() {
+async fn the_yes_is_the_line_named_for_the_lamp() {
     let model = Scripted::new(vec![piecemeal(
         "for me (1): he wants it",
         "- talk: say you have no hands\n",
     )]);
     let mut stream = Stream::new(model, "opening".into());
     stream.poll(1_000_000, &awake(), two_lines());
-    let (outs, _) = outs_until_the_step(&mut stream, 1_000_001).await;
+    let (outs, mut heard) = outs_until_the_step(&mut stream, 1_000_001).await;
     let Some((_, Out::Step(step, _))) = outs.last() else {
         panic!("a step: {outs:?}");
     };
-    assert_eq!(step.actions[0].answers.as_deref(), Some("line-2"));
+    assert!(step.actions.is_empty());
+    heard.sort_by(|a, b| a.1.line.cmp(&b.1.line));
+    assert_eq!(
+        told_of(&heard),
+        [("line-2", true, true), ("line-3", false, false)]
+    );
 }
 
 /// A step that fails on the way keeps its lines, so nothing is said of them until the next one
@@ -3626,21 +3643,6 @@ async fn a_line_let_go_untold_gets_a_no() {
     let said = stream.lines_answered();
     assert_eq!(said.len(), 1);
     assert!(!said[0].for_me && said[0].step.is_none());
-}
-
-/// An early yes can't be taken back: a step that then asks no talk is counted (Hearing's rule 4).
-#[tokio::test]
-async fn an_early_yes_then_no_talk_is_counted() {
-    let model = Scripted::new(vec![piecemeal("for me: he says thanks", "- body: nod\n")]);
-    let mut stream = Stream::new(model, "opening".into());
-    stream.poll(1_000_000, &awake(), called("thanks"));
-    let (outs, heard) = outs_until_the_step(&mut stream, 1_000_001).await;
-    assert_eq!(told_of(&heard), [("line-3", true, true)]);
-    assert!(
-        outs.iter()
-            .any(|(_, out)| matches!(out, Out::EarlyYesUnanswered(1))),
-        "{outs:?}"
-    );
 }
 
 /// The day's record has each step's text as sent and its whole answer, under the step's own id; a line
