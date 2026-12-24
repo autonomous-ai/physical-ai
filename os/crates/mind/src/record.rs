@@ -239,6 +239,7 @@ mod tests {
         let line = |ago: u64| Own {
             ago: Duration::from_micros(ago * minute),
             theirs: false,
+            face: None,
             text: "I'm here.".to_owned(),
             cut: false,
         };
