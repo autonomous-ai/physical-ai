@@ -3533,6 +3533,54 @@ fn a_line_is_told_with_the_face_that_said_it() {
     let heard = list.entries[0].heard.as_ref().unwrap();
     assert_eq!(heard.face.as_deref(), Some("f7"));
     assert!(heard.faced && heard.who == Some(1));
+    assert_eq!(heard.person, None);
+}
+
+/// Who said a line is told by the face that said it, also under a later id of the same face, and
+/// never by who else is in view: a visitor's line and one with no face are nobody's.
+#[test]
+fn a_line_is_told_with_who_said_it_and_never_with_a_guess() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0,
+        json!({ "faces": [face_json("f1", 0.3, true, None), face_json("f2", 0.2, true, None)] }),
+    );
+    let mut follows = face_json("f3", 0.3, true, None);
+    follows["follows"] = json!("f1");
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0 + S,
+        json!({ "faces": [follows, face_json("f2", 0.2, true, None)] }),
+    );
+    let person = "p-0123456789abcdef";
+    run.world.known_face(Some(crate::known::KnownFace {
+        face: "f3".into(),
+        person: person.into(),
+    }));
+    for (n, face) in [Some("f1"), Some("f3"), Some("f2"), Some("f9"), None]
+        .into_iter()
+        .enumerate()
+    {
+        let at = T0 + (2 + n as u64) * S;
+        let mut line = over(&format!("l-{n}"), Some("Forget about me."), at);
+        if let Some(face) = face {
+            line["face"] = json!(face);
+            line["who"] = json!(1);
+        }
+        run.feed(Input::HearingLine, "voice", at, line);
+    }
+    let list = run.world.happened();
+    list.check().unwrap();
+    let who: Vec<_> = list
+        .entries
+        .iter()
+        .filter_map(|told| told.heard.as_ref())
+        .map(|heard| heard.person.as_deref())
+        .collect();
+    assert_eq!(who, [Some(person), Some(person), None, None, None]);
 }
 
 /// The voice's own words as it says them, a reply by its request and a fixed line with neither

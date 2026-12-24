@@ -85,6 +85,8 @@ service `eyes/known`, on a thread of its own, answered as soon as it changes ([e
 - **No name.** The eyes give `pai-world` none, and it keeps none.
 - **It stays on the lamp** (`FIELDS_STAY_ON_THE_LAMP`), no skill is given it (`WorldView::for_skills`), and
   `pai-mind` and `pai-thought` don't tell their models it.
+- **Who said a line** is `person` on its `heard` entry in `happened`, by the line's own `face`. A line with no face, or
+  one whose face the eyes don't know, has none: nobody can tell who said it, whoever else is in view.
 - **One person at a time.** The eyes match the nearest face only, so of two people they know, one has an id.
 
 A replay of a recording leaves it out of the comparison, as it isn't on the topics recorded.
