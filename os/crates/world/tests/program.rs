@@ -62,7 +62,10 @@ impl Drop for Running {
 }
 
 impl Running {
+    /// All it said on its errors, ended first if it still runs: the read is
+    /// over only when it is.
     fn stderr(&mut self) -> String {
+        let _ = self.0.kill();
         let mut text = String::new();
         if let Some(mut stderr) = self.0.stderr.take() {
             let _ = stderr.read_to_string(&mut text);
