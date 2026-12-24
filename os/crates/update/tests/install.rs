@@ -5131,7 +5131,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 23);
+    assert_eq!(installed.len(), 22);
     assert!(
         installed
             .iter()
@@ -5157,7 +5157,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 23);
+    assert_eq!(inventory.len(), 22);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -5181,7 +5181,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 23);
+    assert_eq!(live.len(), 22);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
@@ -8580,26 +8580,14 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     assert_eq!(permits, [permit]);
 }
 
-/// The eyes' permit socket is gone from the product's units and the
-/// package's (#10764): the camera's grant is `voice/camera_permit`, and
-/// every unit through `current` runs builds that say and take it there. A
-/// dev lamp's own units that still name the socket (lamp-4ace's and
-/// lamp-52e6's, carried for those lamps by every build) must pin both their
-/// eyes and their voice by build, never through `current`, and name the same
-/// socket in both: the two October builds then still pair over it, as before,
-/// until their owners re-pin both parts together. A new eyes under such a
-/// unit takes `--permit-socket` once and ignores it, so re-pinning one part
-/// alone would leave that lamp's camera shut.
+/// The eyes' permit socket is gone from every unit (#10764): the camera's
+/// grant is `voice/camera_permit`, and a new eyes takes `--permit-socket`
+/// once and ignores it.
 #[test]
-fn only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket() {
-    let deploy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
-    for unit in [
-        "product/pai-eyes.service",
-        "product/pai-voice.service",
-        "units/pai-eyes.service",
-        "units/pai-voice.service",
-    ] {
-        let text = fs::read_to_string(deploy.join(unit)).unwrap();
+fn no_unit_names_the_permit_socket() {
+    let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
+    for unit in ["pai-eyes.service", "pai-voice.service"] {
+        let text = fs::read_to_string(product.join(unit)).unwrap();
         for line in text.lines().filter(|line| !line.starts_with('#')) {
             assert!(
                 !line.contains("permit.sock") && !line.contains("--permit-socket"),
@@ -8607,56 +8595,6 @@ fn only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket() {
             );
         }
     }
-    let exec = |text: &str| {
-        text.lines()
-            .find_map(|line| line.strip_prefix("ExecStart="))
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let mut pinned_pairs = Vec::new();
-    for entry in fs::read_dir(&deploy).unwrap() {
-        let folder = entry.unwrap().path();
-        if !folder.join("LAMP.md").is_file() {
-            continue;
-        }
-        let read = |name: &str| fs::read_to_string(folder.join(name)).ok();
-        let (Some(eyes), Some(voice)) = (read("pai-eyes.service"), read("pai-voice.service"))
-        else {
-            continue;
-        };
-        let lamp = folder.file_name().unwrap().to_string_lossy().into_owned();
-        let eyes_exec = exec(&eyes);
-        let socket = eyes_exec
-            .split_whitespace()
-            .skip_while(|word| *word != "--permit-socket")
-            .nth(1);
-        let named = voice
-            .lines()
-            .find_map(|line| line.strip_prefix("Environment=PAI_EYES_PERMIT_SOCKET="));
-        let Some(socket) = socket else {
-            // A dev lamp moved onto the topic: its voice names no socket.
-            assert!(
-                named.is_none_or(|named| !named.starts_with('/')),
-                "{lamp}: the voice names {named:?}, the eyes none"
-            );
-            continue;
-        };
-        assert_eq!(
-            named,
-            Some(socket),
-            "{lamp}: the voice and the eyes name one socket"
-        );
-        for (part, text) in [("eyes", &eyes), ("voice", &voice)] {
-            let program = pai_update::unit::program(text);
-            assert!(
-                program.is_some() && pai_update::unit::linked(text).is_none(),
-                "{lamp}'s {part} must pin its build while its units name the permit socket"
-            );
-        }
-        pinned_pairs.push(lamp);
-    }
-    pinned_pairs.sort();
-    assert_eq!(pinned_pairs, ["lamp-4ace", "lamp-52e6"]);
 }
 
 // Independent #2948 install admission controls, appended without changing
@@ -9629,9 +9567,11 @@ fn a_servo_port_not_there_never_fails_a_unit_that_hides_it() {
             }
         }
     }
-    // The product's, the generic package's, the two per-lamp copies and the
-    // attended pilot's: a check that found none would pass on nothing.
-    assert!(hiding.len() >= 5, "only {hiding:?} hide the servo port");
+    // The product's voice hides it: a check that found none would pass on nothing.
+    assert!(
+        hiding.iter().any(|unit| unit == "pai-voice.service"),
+        "only {hiding:?} hide the servo port"
+    );
 }
 
 #[test]

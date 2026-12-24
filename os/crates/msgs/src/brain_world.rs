@@ -376,7 +376,8 @@ pub struct WorldTurn {
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
 /// beside it the people, whether someone is here, their line, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
-/// type and declaration as [`WorldState`]. No words.
+/// type and declaration as [`WorldState`]. The words are in `happened` and `memory` alone, which
+/// stay on the lamp, as `signals` does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldView {
     #[serde(flatten)]
@@ -412,6 +413,12 @@ pub struct WorldView {
     /// absent hasn't happened in that time, which after a start is not "never".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching_s: Option<u64>,
+    /// What the senses said, for the programs that act by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signals: Option<crate::WorldSignals>,
+    /// What just happened, with the words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub happened: Option<crate::WorldHappened>,
 }
 
 /// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
@@ -500,6 +507,21 @@ impl WorldView {
     pub const NEWS_MOST: usize = 200;
     /// The field of `self` that stays on the lamp, as a dotted path.
     pub const FELT: &str = "self.mood.felt";
+    /// The parts that stay on the lamp whole: the words, the memory, and what the senses said.
+    pub const HAPPENED: &str = "happened";
+    pub const MEMORY: &str = "memory";
+    pub const SIGNALS: &str = "signals";
+
+    /// A message on `topic` as skills may see it: `world/state` without those three parts, whoever
+    /// has said yes to what. Any other message is passed as it came.
+    pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
+        use std::borrow::Cow;
+        let private = [Self::HAPPENED, Self::MEMORY, Self::SIGNALS];
+        (topic == Self::TOPIC)
+            .then(|| crate::without(payload, &private))
+            .flatten()
+            .map_or(Cow::Borrowed(payload), Cow::Owned)
+    }
 
     /// Today's state, with nothing added.
     pub fn from_state(state: WorldState) -> Self {
@@ -517,6 +539,8 @@ impl WorldView {
             seen: None,
             news: None,
             watching_s: None,
+            signals: None,
+            happened: None,
         }
     }
 
@@ -572,6 +596,12 @@ impl WorldView {
         }
         if let Some(focus) = &self.focus {
             check_id("focus.track", &focus.track)?;
+        }
+        if let Some(signals) = &self.signals {
+            signals.check()?;
+        }
+        if let Some(happened) = &self.happened {
+            happened.check()?;
         }
         Ok(())
     }
@@ -640,6 +670,13 @@ pub enum WorldEventKind {
     /// knock, a clap, something dropped), after none for a few seconds and
     /// not while a gesture of the lamp's own played.
     SuddenSound,
+    /// A line is over, with its words: in `world/state`'s `happened` alone, as the two
+    /// after it (contract 0.149).
+    Heard,
+    /// Whether a line told before was for the lamp.
+    Judged,
+    /// The lamp said something.
+    Said,
 }
 
 impl WorldEventKind {
@@ -649,6 +686,20 @@ impl WorldEventKind {
     /// news: its result came.
     pub fn is_the_lamps_own(self) -> bool {
         matches!(self, Self::Outcome | Self::TaskBegan)
+    }
+
+    /// Told in `happened` alone, with its words or its judgment.
+    pub fn is_of_the_list_alone(self) -> bool {
+        matches!(self, Self::Heard | Self::Judged | Self::Said)
+    }
+
+    /// How a line was spoken, which `happened` leaves out: its `heard`
+    /// tells the line.
+    pub fn is_speech_edge(self) -> bool {
+        matches!(
+            self,
+            Self::Talking | Self::TalkingOver | Self::Paused | Self::FacedLine
+        )
     }
 
     /// Whether the stream starts a step at once on it (the PM's list,
@@ -696,7 +747,7 @@ impl WorldEventKind {
 /// Something that happened, or a change in the picture (`world/events`).
 /// Each also shows in the kept state, so a lost event costs nothing. Written
 /// by `pai-world`; `pai-thought` steps at once on some
-/// ([`WorldEventKind::starts_a_step`]), and `pai-learn` reads them.
+/// ([`WorldEventKind::starts_a_step`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldEvent {
     pub kind: WorldEventKind,
@@ -731,6 +782,9 @@ impl WorldEvent {
         }
         if self.since_us.is_some_and(|since| since > self.at_us) {
             return invalid("since_us is after at_us".into());
+        }
+        if self.kind.is_of_the_list_alone() {
+            return invalid(format!("{:?} is told in happened alone", self.kind));
         }
         Ok(())
     }

@@ -3425,7 +3425,9 @@ fn observe(
             .get()
             .is_some_and(|follow| follow.allowed(pai_msgs::consent::FACE_EXPRESSIONS))
     };
-    let faces = pai_msgs::Faces::for_skills(&message.header.topic, &message.payload, allowed);
+    // The words in the room, the memory and where people are, never.
+    let world = pai_msgs::WorldView::for_skills(&message.header.topic, &message.payload);
+    let faces = pai_msgs::Faces::for_skills(&message.header.topic, &world, allowed);
     let payload = pai_msgs::MoodState::for_skills(&message.header.topic, &faces, allowed);
     // `room/presence`'s gaps on the eyes' own clock (`header.at_us`), as
     // pai-world measures them: a slow read here never ends a held someone.

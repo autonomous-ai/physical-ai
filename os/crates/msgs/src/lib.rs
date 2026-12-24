@@ -91,7 +91,11 @@ pub use acting::Acting;
 // world view's additions and its asks. Nothing publishes them yet.
 mod brain_v3;
 pub use brain_v3::*;
+mod brain_happened;
+mod brain_signals;
 mod brain_world;
+pub use brain_happened::*;
+pub use brain_signals::*;
 pub use brain_world::*;
 mod faced;
 pub use faced::*;
@@ -101,6 +105,8 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
+mod brain_turn;
+pub use brain_turn::*;
 mod brain_act;
 pub use brain_act::*;
 mod changed;
@@ -119,7 +125,7 @@ pub use changed::*;
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53).
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -137,6 +143,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
+    MindTurn::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -149,6 +156,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (MoodState::TOPIC, MoodState::FELT),
     (WorldView::TOPIC, WorldView::FELT),
+    (WorldView::TOPIC, WorldView::HAPPENED),
+    (WorldView::TOPIC, WorldView::MEMORY),
+    (WorldView::TOPIC, WorldView::SIGNALS),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -180,6 +190,17 @@ pub fn leaving_the_lamp<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<
     }
     Cow::Owned(serde_json::to_vec(&object).unwrap_or_else(|_| b"{}".to_vec()))
 }
+/// A JSON message's fields at the dotted `paths` taken out of it: `None` when it holds none of
+/// them, or is no object.
+pub(crate) fn without(payload: &[u8], paths: &[&str]) -> Option<Vec<u8>> {
+    let mut value = serde_json::from_slice::<serde_json::Value>(payload).ok()?;
+    let object = value.as_object_mut()?;
+    let had = paths
+        .iter()
+        .fold(false, |had, path| remove_path(object, path) | had);
+    had.then(|| serde_json::to_vec(&value).unwrap_or_default())
+}
+
 /// Take the field at the dotted `path` out of `object`, from every item of
 /// each list on the way: whether there was one.
 fn remove_path(object: &mut serde_json::Map<String, serde_json::Value>, path: &str) -> bool {
@@ -3687,6 +3708,7 @@ mod tests {
                 super::HearingLine::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
+                super::MindTurn::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3698,6 +3720,7 @@ mod tests {
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
+        assert_eq!(super::MindTurn::TOPIC, "mind/turn");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state
@@ -3708,7 +3731,13 @@ mod tests {
     fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
-            [("mood/state", "felt"), ("world/state", "self.mood.felt")]
+            [
+                ("mood/state", "felt"),
+                ("world/state", "self.mood.felt"),
+                ("world/state", "happened"),
+                ("world/state", "memory"),
+                ("world/state", "signals"),
+            ]
         );
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
         let left: Value =

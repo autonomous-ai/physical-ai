@@ -1,0 +1,17 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "the kettle is on again",
+      "first_ms": 4000,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: look left\nlearning: nothing\nactions:\n- body: look left"
+    },
+    {
+      "again": true,
+      "first_ms": 3000,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

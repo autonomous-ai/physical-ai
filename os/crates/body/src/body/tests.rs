@@ -4887,7 +4887,6 @@ fn gesture_run_full(
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -5059,7 +5058,6 @@ fn expression_stream(
             lively: false,
             app: false,
             energy: 0,
-            present: false,
             someone: None,
             quiet: quiet_from.is_some_and(|from| time.get() >= from),
             heard: false,
@@ -6183,7 +6181,6 @@ fn speaking_run_with(
             lively: false,
             app: false,
             energy: 0,
-            present: false,
             someone: None,
             quiet: false,
             heard: false,
@@ -7034,7 +7031,6 @@ fn rest_glances_watched(
             lively: false,
             app: false,
             energy: 0,
-            present: false,
             someone: None,
             quiet: false,
             heard: false,
@@ -7239,7 +7235,6 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -8896,7 +8891,6 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             lively: false,
             app: false,
             energy: 0,
-            present: false,
             someone: None,
             quiet: false,
             heard: false,
@@ -8984,7 +8978,6 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             lively: false,
             app: false,
             energy: 0,
-            present: false,
             someone: None,
             quiet: false,
             heard: false,
@@ -9090,7 +9083,6 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -9417,8 +9409,7 @@ fn at_rest_with(
 
 fn someone_there(_: Duration) -> Asked {
     Asked {
-        present: true,
-        someone: None,
+        someone: Some(true),
         quiet: false,
         ..Asked::default()
     }
@@ -9463,7 +9454,7 @@ fn someone_there_keeps_it_standing_for_fifteen_quiet_minutes() {
 }
 
 /// Someone who leaves: it folds 90 s after the last step they were there
-/// (the eyes' own two minutes of grace come before, `presence_in`).
+/// (`pai-world` holds a lost face for a while before that).
 #[test]
 fn someone_who_leaves_is_folded_for_ninety_seconds_later() {
     let (_, _, folding, _, _) = at_rest_with(
@@ -9471,7 +9462,7 @@ fn someone_who_leaves_is_folded_for_ninety_seconds_later() {
         false,
         8,
         |at| Asked {
-            present: at < Duration::from_secs(4 * 60),
+            someone: Some(at < Duration::from_secs(4 * 60)),
             ..Asked::default()
         },
         None,
@@ -9584,8 +9575,7 @@ fn at_level_five_someone_there_sees_a_shift_every_ten_to_thirty_seconds() {
         true,
         8,
         |_| Asked {
-            present: true,
-            someone: None,
+            someone: Some(true),
             quiet: false,
             energy: 5,
             ..Asked::default()
@@ -9633,8 +9623,7 @@ fn held_by_a_lease_it_does_not_shift_only_with_presence_on() {
         10,
         |_| Asked {
             held: true,
-            present: true,
-            someone: None,
+            someone: Some(true),
             quiet: false,
             ..Asked::default()
         },
@@ -9875,7 +9864,6 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     lively: false,
                     app: false,
                     energy: 0,
-                    present: false,
                     someone: None,
                     quiet: false,
                     heard: false,
@@ -9976,7 +9964,6 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -10082,7 +10069,6 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -12755,7 +12741,6 @@ fn called_run_by(
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: heard_by(now),
@@ -12874,7 +12859,6 @@ fn called_standing_run(
                 lively: false,
                 app: false,
                 energy: 0,
-                present: false,
                 someone: None,
                 quiet: false,
                 heard: false,
@@ -14696,7 +14680,7 @@ fn a_pause_during_a_second_gesture_after_the_first_ended_still_folds() {
     );
 }
 
-/// lamp-4ace's standing pose and folded arm (`deploy/lamp-4ace/pai-body.service`).
+/// lamp-4ace's standing pose and folded arm.
 fn lamp_4ace_standing() -> Standing {
     Standing::new(
         [2_048, 2_047],
@@ -25987,8 +25971,7 @@ fn a_new_energy_level_ends_a_shift_at_rest_and_is_taken_within_five_seconds() {
         true,
         8,
         |at| Asked {
-            present: true,
-            someone: None,
+            someone: Some(true),
             quiet: false,
             energy: level_every_seven(at),
             ..Asked::default()

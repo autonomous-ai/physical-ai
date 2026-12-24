@@ -30,6 +30,9 @@ against it.
 Read on 2026-10-15 at `main` `462d04cee`; the updater's entry is
 brought up to date on 2026-10-28 for #4065, a part added over the air.
 
+(The two lamps' own units and the templates below were removed on 24 December
+2026: every lamp runs the product's units.)
+
 - **lamp-4ace's units** (`deploy/lamp-4ace/`, 15 units and a timer, the
   controls' and Expression's settings, `RUNBOOK.md`). Every part is its own
   unit under `multi-user.target`, run as the board's user `orangepi` (the
@@ -45,8 +48,7 @@ brought up to date on 2026-10-28 for #4065, a part added over the air.
   share is the product, what differs is either one lamp's own or one lamp
   being behind (below).
 - **The templates** (`deploy/units/`, 12 units, the target and two slices):
-  `@NAME@` placeholders filled by hand for each lamp
-  ([README](../deploy/units/README.md)). Taken: the target, the slices, the
+  `@NAME@` placeholders filled by hand for each lamp. Taken: the target, the slices, the
   order and the limits ([keeper.md](keeper.md)). Not taken: the
   placeholders. They mix three things: the build's hash (which an update
   must change), a lamp's measurements (which only that lamp has), and values
@@ -137,7 +139,7 @@ update, records and surround publishes or reads there.
 Binaries the build carries with no unit, which an install leaves alone:
 `pai-turn-end` (a worker the voice starts from its own folder), `pai-bus`
 (a tool), `pai-audio`, `pai-observer`, `pai-voice-eval`,
-`pai-sound-fixtures` ([deploy/units/README.md](../deploy/units/README.md)).
+`pai-sound-fixtures`.
 
 What else a part needs that no build carries: the voice's turn-end model
 and ONNX Runtime library (beside the voice in its folder,
@@ -773,9 +775,7 @@ units stopped:
    unprivileged worker`). Its lock folder must be the running user's,
    mode 0700, with no group- or world-writable folder above it, so neither
    `/tmp` nor the body's own `/run/pai-locks/motor` (owned by `pai`)
-   will do for another user. The product's factory unit,
-   `deploy/units/pai-body-measure.service`, runs it as the body's user for
-   the same reason. On lamp-75c9 (28 Oct) the root run and a `/tmp` lock
+   will do for another user. So it is run as the body's user. On lamp-75c9 (28 Oct) the root run and a `/tmp` lock
    folder each refused with only "did not complete" until #3919 made it say
    why.
 
@@ -1543,8 +1543,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      - **Which lamp:** a product lamp is one whose `lamp-update.service` is a
        regular file starting `/opt/lampOS/update/current/lamp-update`, that
        link naming a build. That is the same test a round makes before
-       writing the product's settings. A builder's lamp on `deploy/units/`
-       (lamp-update from a build's own folder) is not one, and keeps
+       writing the product's settings. A lamp whose lamp-update
+       starts from a build's own folder is not one, and keeps
        #5197's behaviour.
      - **What a product lamp does:** with no `PAI_HARNESS_MANIFEST_*` set it
        uses the build's pin, so a home lamp never installs an unpinned
@@ -4302,8 +4302,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   not checked.
 - `pai-surround` was not read beyond its unit, and `pai-records` has two
   unit texts (lamp-4ace's names `/opt/pai/records/`, the crate's
-  `/opt/pai/bin/`), while `deploy/units/README.md` says it has no unit on
-  any lamp.
+  `/opt/pai/bin/`).
 - `pai-skills` (#811, from lamp-06c1): installed with every product skill
   (since 19 October) and the voice's say service (`PAI_SAY=on`, its socket
   in the group `pai`), Welcome back the lamp's one hello (the voice's

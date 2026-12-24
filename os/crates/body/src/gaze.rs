@@ -179,8 +179,8 @@ const RETURN: f32 = 60.0;
 /// quietly is not stared at. Thinking is not the end of a talk: the lamp
 /// looks at them while it thinks and answers.
 const LET_GO_US: u64 = 2_500_000;
-/// For this long after an arrival ([`Gaze::arrive`]: `room/presence`'s
-/// `someone` from a fresh false to true, the Dec 22 design's first second,
+/// For this long after an arrival ([`Gaze::arrive`]: `world/state`'s
+/// `here` from a fresh false to true, the Dec 22 design's first second,
 /// the same rule as Expression's light) the gaze turns to them as it does for
 /// someone talking, once its usual sights agree: with the eyes looking
 /// every 250 ms at a face, the third sight comes about 0.5 s in, after the
@@ -562,7 +562,7 @@ impl Gaze {
 
     /// Someone arrived at `now_us`: for [`ARRIVAL_US`] a lamp at rest turns
     /// to the face its sights agree on. The body says it only when
-    /// `room/presence`'s `someone` goes from a fresh false to true, and not
+    /// `world/state`'s `here` goes from a fresh false to true, and not
     /// while the lamp is kept quiet or still.
     pub fn arrive(&mut self, now_us: u64) {
         self.arrived_at = Some(now_us);
@@ -855,7 +855,7 @@ mod tests {
     fn someone_arriving_at_a_lamp_at_rest_is_turned_to_within_a_second() {
         let mut gaze = Gaze::new(LOOKING);
         // Nobody for 12 s, then someone comes in to the side at 12.1 s. The
-        // eyes see them at 12.24 s and say `room/presence` at once; the body
+        // eyes see them at 12.24 s, the world says so at once, and the body
         // reads it within 0.1 s and says the arrival.
         let (came, arrives) = (12.1, 12.3);
         let (first, offset, moves) = at_rest(

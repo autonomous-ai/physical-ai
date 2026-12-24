@@ -313,7 +313,7 @@ and a new one only gets its name once it is whole.
   `pai-turn-end` worker it starts, its model and the ONNX Runtime library
   ([endpoint-detection.md](endpoint-detection.md), "Installation"); the
   controls keep their settings beside their binary
-  (`deploy/lamp-4ace/pai-controls.service`). Both are kept as they are:
+  (its own unit then, removed 24 December 2026). Both are kept as they are:
   a new build goes in a new folder beside the old one, in the same parent.
 - The rule for restarting the voice: whoever restarts it first checks that
   the lamp has neither heard nor said anything for 45 seconds
@@ -1871,8 +1871,7 @@ or setup's helper held the lock, #4524); a wrong option with 2.
 defaults: channel `lamp-voice`, key `/etc/lampOS/update/key.pub`, lamp the
 host name, bus `LAMP_BUS_ROOT` or `/run/lampos-bus`.
 
-The unit is [`deploy/units/lamp-update.service`](../deploy/units/lamp-update.service),
-and on a product lamp [`deploy/product/lamp-update.service`](../deploy/product/lamp-update.service):
+The unit is [`deploy/product/lamp-update.service`](../deploy/product/lamp-update.service):
 the updater runs as root with `Nice=10`, idle I/O and `ProtectSystem=strict`.
 It stays outside the product target. The installed 7071 product unit keeps
 its original grants for `/opt/lampOS`, `/etc/systemd/system`, the old skills
@@ -2890,8 +2889,7 @@ already in a home gets the switch from a file a round carries instead, the
 models switch file `/etc/lampOS/models.env` (`manifest::MODELS_ENV`, "The
 models switch file", below), one of the build's signed, hash-pinned
 settings, `LAMP_UPDATE_MODELS=on` (the first builder on #4710, option (b):
-never a drop-in a round writes for the updater). The development unit
-(`deploy/units/lamp-update.service`) doesn't set it.
+never a drop-in a round writes for the updater).
 
 Which one decides (`round::Round::models_on`, `Config::models_file`):
 
@@ -3129,7 +3127,7 @@ parts to before them. A lamp that put a carried lamp-update back for good
 (`own::refused_for_good`) now takes nothing from a build carrying that same
 lamp-update, where before its own updater still switched the parts; that ends
 at the next build whose lamp-update differs (Tests' P3 on #4582). A
-development lamp on `deploy/units/lamp-update.service`, pinned with no
+development lamp whose `lamp-update.service` is pinned to a build, with no
 `LAMP_UPDATE_SELF`, refuses every product build from here ("needs updater 9
 or newer") until it is installed again. The test:
 `an_updater_of_level_eight_climbs_before_it_switches_any_part`.

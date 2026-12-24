@@ -1,11 +1,11 @@
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
-msgs/brain_thought.rs ThoughtAttends::EVERY	plumbing	how often the topic is said
-msgs/brain_thought.rs ThoughtAttends::LASTS	plumbing	how long a message is good for once its writer is gone
-msgs/brain_thought.rs ThoughtNow::EVERY	plumbing	how often the topic is said
-msgs/brain_thought.rs ThoughtNow::LASTS	plumbing	how long a message is good for once its writer is gone
-msgs/brain_thought.rs ThoughtNow::WHYS	plumbing	the contract's codes for what keeps the stream from thinking
+msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
+msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
+msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
+msgs/brain_thought.rs MindState::LASTS	plumbing	how long a message is good for once its writer is gone
+msgs/brain_thought.rs MindState::WHYS	plumbing	the contract's codes for what keeps the mind from thinking
 msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said

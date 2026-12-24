@@ -1,5 +1,8 @@
 # lamp-4ace (office prototype): how to run it
 
+> **How this lamp ran in October 2026.** It runs the product's units now, and the unit files this page
+> names in this folder were removed on 24 December 2026.
+
 A copy of the runbook kept beside the deploy scripts, with the lamp's address, user and key file left out.
 
 Everything below is run from this iMac. The lamp is `USER@LAMP_ADDRESS`; the key is `~/.ssh/LAMP_KEY`.

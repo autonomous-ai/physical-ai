@@ -1102,7 +1102,7 @@ the shoulder (servo 2) and the elbow (servo 3):
   a lamp: whether a folded lamp-4ace's camera sees a person at the desk at
   all.
 - With presence (#7301, "Someone at the lamp" below) a
-  standing lamp also stays up while `room/presence` says someone is there,
+  standing lamp also stays up while `world/state`'s `here` says someone is there,
   for at most 15 quiet minutes. It never stands a folded lamp for them.
 - The way is one number from 0, folded, to 1, stood up. It moves at most the
   whole way in `--stand-seconds` (5 without it; 2 to 20), reaching that speed
@@ -1514,14 +1514,13 @@ reached it by moving all five joints together over five seconds.
 
 Without it a lamp folds 90 s after the last talk and then only breathes,
 which reads as switched off with a person still at the desk. So
-the body reads `room/presence` ([presence.md](presence.md)) at most ten
-times a second (`presence_in.rs`; once a second until the Dec 22 build,
+the body reads `world/state`'s `here` ([world.md](world.md); `room/presence` itself until
+24 December) at most ten times a second (`presence_in.rs`; once a second until the Dec 22 build,
 when an arrival came to turn the head within a second of it):
 
 - **Someone there.** A fresh value (said within its 3 s) that says
-  someone, or nobody for under 120 s (`presence_in::GRACE_S`, someone
-  reading face down). Anything else is nobody: an old value, the camera
-  closed (nothing is said), a pause or a hand's sleep (`Asked::PAUSED`,
+  someone, a face lost for a minute among it (`pai-world`'s `STAY_US`). Anything else is nobody: an old value,
+  no `pai-world`, a pause or a hand's sleep (`Asked::PAUSED`,
   `Asked::ASLEEP`). Off: nobody, always.
 - **It stays up for them.** A lamp that is up keeps its `--awake-seconds`
   window open while someone is there, as the lease does. It never stands a
@@ -1537,7 +1536,7 @@ when an arrival came to turn the head within a second of it):
     stand again when that rest is over (Sixth's P1 on #7313). A window from
     talk, a call or a gesture is kept as without the switch.
 
-  Someone who leaves: folded about 120 s + 90 s after the last face or
+  Someone who leaves: folded about 80 s + 90 s after the last face or
   voice.
 - **Alive while it stands.** Shifts at rest come every 20 to 60 s (`idle::
   ALIVE_GAP_LEAST`, `ALIVE_GAP_MOST`) instead of 40 s to 3 min, and a sixth
@@ -2138,12 +2137,11 @@ between them:
   sight is no older than 1.5 s. Until 2026-12-15 it took three new sights
   after the pose had settled. Not yet run on a lamp.
 - Someone arriving is turned to at rest too (the Dec 22 design: the first
-  second belongs to the body). An arrival is `room/presence`'s own
-  `someone` going from a fresh `false` to `true` (`Asked::someone`,
-  `presence_in::someone_in`), the same rule as Expression's light; not
-  known (stale, missing, the camera closed) is no arrival. Presence holds
-  a reader whose face drops, so a person at the desk who looks down and up
-  is not met again. For 1.5 s after it (`gaze::ARRIVAL_US`) a lamp at rest
+  second belongs to the body). An arrival is `world/state`'s
+  `here` going from a fresh nobody to someone (`Asked::someone`,
+  `presence_in::someone_in`); not known (stale, no `pai-world`) is no arrival. A face lost for
+  under a minute is no leaving there, so a person at the desk who looks down and up
+  is not met again. Expression's light goes by the same `here`. For 1.5 s after it (`gaze::ARRIVAL_US`) a lamp at rest
   turns as it does for someone talking, once its three sights agree. With
   the eyes looking every 250 ms at a face the turn begins about 0.5 s
   after they come into view, after the light has lifted (tests
@@ -4041,8 +4039,8 @@ back let go.
 
 **The first stand of a moved lamp, confirmed at the lamp** (#2396; the
 first builder on #1711, 21 Oct). `pai-body-measure first-stand`
-(`crates/body/src/first_stand.rs`, run by `deploy/units/pai-first-stand.service`
-as root) is how a seated lamp gets its standing file without the factory:
+(`crates/body/src/first_stand.rs`, run as root by
+`pai-first-stand.service`, a template removed on 24 December 2026) is how a seated lamp gets its standing file without the factory:
 
 - **The ask.** Once a face at least 0.12 of the picture's height has been in
   `eyes/near` (the eyes' near face) for 5 s, the lamp says "I'd like to stretch for
