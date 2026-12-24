@@ -63,7 +63,7 @@
 //!
 //! What it costs in privacy: to read [`EYES_IMAGE`] the product's
 //! `pai-voice.service` does not hide the eyes' image folder, as every
-//! other part's unit but the eyes' and pai-seen's does
+//! other part's unit but the eyes' does
 //! (`InaccessiblePaths=-/run/pai-eyes-image`, #10303). The voice runs as
 //! root, so its whole unit, its workers included, can read every frame the
 //! eyes write while the camera is open; only this thread reads one, and it
@@ -98,8 +98,8 @@ pub const STILL_FILE: &str = "/run/pai-voice/look.jpg";
 /// the eyes' (`pai_eyes::camera_image::PATH`, which a test holds this
 /// to), in a folder of its own since #10303. Every product unit that runs
 /// as a part hides that folder (`InaccessiblePaths=`, as `lampos` or
-/// `lampos-memory`) but the three that read the camera: the eyes', which
-/// write it, pai-seen's and the voice's, which read it (lamp-update's
+/// `lampos-memory`) but the two that read the camera: the eyes', which
+/// write it, and the voice's, which reads it (lamp-update's
 /// install test holds them, and a test here holds the voice's unit to not
 /// hiding it: under the hide the file is never there, and every look would
 /// go without its picture).

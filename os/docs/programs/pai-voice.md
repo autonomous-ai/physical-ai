@@ -128,7 +128,7 @@ From the hardware: microphone 2.
 | `voice/now` | – | `pai-act` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/playout` | – | `pai-expression`, `pai-stop`, `pai-world` |
-| `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |
+| `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-npu`, `pai-skills`, `pai-world` |
 | `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
 | `voice/said` | – | `pai-body`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-world` |
 | `voice/sound` | – | `pai-expression` |
@@ -145,7 +145,7 @@ To the hardware: the speaker.
 
 | It answers | Asked by |
 |---|---|
-| `voice/say` | `pai-act`, `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/say` | `pai-act`, `pai-body`, `pai-cloud`, `pai-eyes`, `pai-mind`, `pai-skills` |
 | `voice/talk` | no program |
 
 | It asks | Answered by |

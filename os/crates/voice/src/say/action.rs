@@ -48,7 +48,7 @@ const POLL: Duration = Duration::from_millis(20);
 /// the line is said, and ask again. The bus answers a call in about 0.1 ms
 /// at p50 and 0.3 ms at p95 (`docs/bus.md`, "the call alone"); this leaves
 /// room for the status write that accepting makes, and is far below what
-/// any caller gives a goal: 5 s from pai-body, pai-seen and pai-cloud, and
+/// any caller gives a goal: 5 s from pai-body, pai-eyes and pai-cloud, and
 /// from pai-mind, its moment's first line the time left to the moment plus
 /// 150 ms and every later one 3 s.
 pub(super) const ANSWER_MARGIN: Duration = Duration::from_millis(20);
@@ -88,7 +88,7 @@ impl Endpoint {
                 Writer::new(CLOUD_UNIT, "pai"),
                 Writer::new("pai-body.service", "pai"),
                 Writer::new("pai-skills.service", "pai"),
-                Writer::new("pai-seen.service", "pai"),
+                Writer::new("pai-eyes.service", "pai"),
                 Writer::new("pai-voice.service", "root"),
                 // Brain v3: the mind says its moments (the hello, the lamp's own line) here (#11867).
                 Writer::new("pai-mind.service", "pai"),

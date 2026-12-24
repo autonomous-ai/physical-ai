@@ -22,7 +22,6 @@ lamp-tasks.service pai-tasks.service
 lamp-services.service pai-services.service
 lamp-world.service pai-world.service
 lamp-phonon.service pai-phonon.service
-lamp-seen.service pai-seen.service
 lamp-npu.service pai-npu.service
 lamp-control.service pai-control.service
 lamp-peek.service pai-peek.service

@@ -26,7 +26,7 @@ section here when it is written.
 
 | Brain | Its job | Ours today | Fit |
 |---|---|---|---|
-| Senses, sensory cortex | Turn light, sound and touch into meaning | `pai-eyes`, `pai-ears`, `pai-controls` (touch), `pai-air`, `pai-seen` (activity) | strong |
+| Senses, sensory cortex | Turn light, sound and touch into meaning | `pai-eyes` (activity too), `pai-ears`, `pai-controls` (touch), `pai-air` | strong |
 | The "cocktail party" effect | Hear your own name through noise | `pai-name`: "Hey Lamp" | strong |
 | Thalamus | The relay station; filters what gets through | the bus and `world/state`: relays everything, filters nothing, no single focus | partly |
 | Spinal cord, brainstem | Reflexes: act before thinking | look up at its name, startle, stop talking on a tap, the privacy slide's cut | strong |

@@ -156,7 +156,12 @@ SUMS
     exec_line=$(systemctl cat "$b" | grep '^ExecStart=/' | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
     case "$exec_line" in "ExecStart=$BIN/$b "*) ;; *) echo "$b: unexpected ExecStart: stop" >&2; exit 1;; esac
     rm -f "$d/b-arm.conf"   # an earlier script's name
-    printf '[Service]\nExecStart=\n%s\n' "$exec_line" > "$d/zz-b-arm.conf"
+    # What B's unit gives this program that the lamp's own may lack: added when it does.
+    more=
+    case "$b" in
+@GAINED@
+    esac
+    printf '[Service]\n%sExecStart=\n%s\n' "$more" "$exec_line" > "$d/zz-b-arm.conf"
   done
   # A's programs in STOP stay down. Their units are in /etc, which wins over a mask in /run, so a
   # condition that is never met holds them: a start by anything does nothing. Same file name as a

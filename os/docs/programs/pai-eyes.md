@@ -11,6 +11,8 @@ It is the only program that opens the camera, and only while the voice's
 - **if someone is there** (`room/presence`), sitting down and standing up;
 - **what the person does and how they seem:** reading, on a call, a raised hand,
   tired;
+- **what was seen of eating, drinking and a break,** for the skills, from the
+  perception service on the owner's yes ([seen.md](../seen.md));
 - **the newest picture,** for the programs allowed to ask for one.
 
 The design's ring of pictures (`camera/ring`) is not in the code; `camera/glimpse`,
@@ -23,7 +25,7 @@ one picture for one ask, is.
   `pai-world` tells it.
 - It does not say in words what a picture shows. The models that `pai-thought`
   and `pai-mind` ask do.
-- It does not keep what was seen over the days (`pai-seen`), and it does not run
+- It does not keep what was seen over the days, and it does not run
   the chip that its models use (`pai-npu`).
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -32,14 +34,22 @@ one picture for one ask, is.
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `board/heat` | – | – |
 | `body/joint_states` | – | `pai-body` |
+| `camera/image` | – | – |
+| `expression/state` | – | `pai-expression` |
 | `humans/bodies/tracked` | – | – |
+| `humans/faces/tracked` | – | – |
 | `humans/hands/wanted` | – | `pai-control` |
+| `memory/forgot` | – | `pai-memory` |
 | `mic2/audio` | – | `pai-voice` |
-| `seen/opt_in` | – | `pai-seen` |
+| `room/activity` | – | – |
+| `room/presence` | – | – |
+| `room/stood_up` | – | – |
 | `voice/activity` | – | `pai-voice` |
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
+| `voice/privacy` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
 
@@ -50,20 +60,24 @@ From the hardware: the camera.
 | Topic | Kind | Read by |
 |---|---|---|
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
-| `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen`, `pai-voice` |
+| `camera/image` | – | `pai-control`, `pai-npu`, `pai-voice` |
 | `eyes/camera_closed` | – | `pai-voice` |
 | `eyes/light` | – | no program |
 | `eyes/near` | – | `pai-body`, `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-world` |
+| `humans/doing` | – | `pai-skills` |
+| `humans/doing_more` | – | `pai-skills` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-control`, `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
+| `humans/doing_seen` | – | no program |
+| `humans/faces/tracked` | – | `pai-control`, `pai-peek`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `humans/familiar` | – | `pai-voice`, `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | `pai-control` |
+| `humans/posture` | – | `pai-skills` |
 | `humans/seems` | – | no program |
-| `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
-| `room/presence` | – | `pai-act`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
-| `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills`, `pai-world` |
+| `room/activity` | – | `pai-skills`, `pai-voice`, `pai-world` |
+| `room/presence` | – | `pai-act`, `pai-peek`, `pai-skills`, `pai-world` |
+| `room/stood_up` | – | `pai-control`, `pai-skills`, `pai-world` |
 
 ## Asks
 
@@ -84,6 +98,7 @@ From the hardware: the camera.
 | `npu/body` | `pai-npu` |
 | `npu/expression` | `pai-npu` |
 | `npu/look` | `pai-npu` |
+| `voice/say` | `pai-voice` |
 
 ## Its code and tests
 

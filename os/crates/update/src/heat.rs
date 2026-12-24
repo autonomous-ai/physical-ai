@@ -5,7 +5,7 @@
 //! #7879: npm at a full core is what a hot lamp can't afford).
 //!
 //! - **Read** from the topic's kept value at most once a second,
-//!   as lamp-seen's `heat::HeatIn` does: never waiting longer than a file
+//!   as `pai_seen::heat::HeatIn` does: never waiting longer than a file
 //!   read, and with no subscriber name.
 //! - **Not hot:** warm or ok, a value past its life (`BoardHeat::LASTS`),
 //!   from the future, past its own life on the bus or not valid, and no
