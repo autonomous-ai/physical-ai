@@ -1703,6 +1703,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             id: format!("{}-{n}", step.id),
             at_us,
             cause: Some(step.id.clone()),
+            asked_by: None,
             from: pai_msgs::ActFrom::Thought,
             action: action.clone(),
             when: None,

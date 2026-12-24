@@ -61,6 +61,8 @@ impl Marked {
             id,
             at_us: crate::clock::now_us().max(1),
             cause: Some(cause.to_owned()),
+            // Its own idea, in its own words: nobody asked for it.
+            asked_by: None,
             from: ActFrom::Talk,
             action: StepAction {
                 kind,

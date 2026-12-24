@@ -162,6 +162,46 @@ The gate is the one place that says whether the lamp may take anything in. It on
 
 **A scope a reader doesn't know** is passed over, and the scopes it knows still hold (`GateHold::scope_list`), so a newer gate's scope never makes an older reader drop the whole hold. A new scope comes with a contract version.
 
+## One turn-giver, and it queues (proposed, being built)
+
+Stage 1, seam 1 of the product owner's order of 24 December 2026 (#12464). Today `pai-act` gives turns only to those who ask it. The talker's own acts (`body/move`, `skills/run`, `actions/call`), a skill's steps and the idle life go straight to the parts, so the body ranks them again by who sent them. An ask that comes second is thrown away as `busy`. That is why "Hey Lamp, do a dance" was refused while the lamp was still turning to the person.
+
+**The rule of the queue, whole:** a person's ask goes before the lamp's own, and cuts it. Anything else waits its turn, in the order it came. A stop ends all of it, on its own path, as today.
+
+**One reflex stands outside it:** turning to someone who calls the lamp by name takes the head at once and cuts what plays, a dance someone asked for too, as today. Turning to someone who arrives, or who speaks, is the lamp's own ask and waits its turn (asked of the PM, 24 December).
+
+**What each message gains:**
+
+- **`act/request`:**
+  - `asked_by: line id | null`: the line in which a person asked for this. The talker sets it on an act it calls to answer a line, never on a move marked in its words. The stream sets it too, from its own action's `answers`, which any action may then carry and not only a `talk`: the model says which act was asked for, and with nothing said it's the lamp's own. A touch or a person's app counts as asking (`asked_by` its id). Null is the lamp's own idea. This takes the place of the rank by sender.
+  - `from` may be `skill`, with the run's id as `cause`.
+  - `drawn: frames | absent`: a move a skill drew, whole, as `body/move` takes it. `pai-act` passes it on unread. Only `from: skill` may send one, and the body keeps its own checks of reach, speed and tipping.
+  - `action: {kind: "call", what: name, args}`: a setting or another of `pai-actions`' own, by `actions/call`. The stream may not ask one.
+  - `action: {kind: "withdraw", what: id}`: the asker no longer wants what it asked. It ends if it has begun, and leaves the queue if it hasn't.
+- **`act/ask`** (new; a service, `pai-act` serves; private: only the lamp's own minds may ask): an ask that answers a person, so that it can't be lost on an event and the model has the answer its next words need. It takes an `act/request` and gives, at once, `{turn: "given" | "waits" | "refused", behind: ask id | null, why: code | null, next: text | null, result: value | null}`. `next` and `result` are the part's own answer (`skills/run`, `actions/call`), passed on as it came and never kept or journaled. How it ended comes on `robot/outcome` under the same id. A marked move or light, a reflex and a step's act stay on `act/request`.
+- **`act/now`** (new; kept, on change; `pai-act` writes): for each device, `{now: {id, from, asked_by, cause, what, since_us} | null, waiting: [the same, oldest first]}`. `what` is there for a move, a light and a skill only: a talk's, a note's, a task's and a timer's are words. The stream and the talker are told it in their picture, so the model knows what is playing and what still waits, and may withdraw it. `pai-expression` moves the idle life only while the head's `now` is null.
+- **`body/move`**, from `pai-act` alone in the end:
+  - `instead: ask id | null`: the move this one takes the place of. Null means nothing should be playing. The body checks it against what plays, and refuses `playing` with that ask's id if they differ. It also takes an `instead` that names an ask it has already ended, whose outcome `pai-act` hadn't read yet. So it needs no rank of its own.
+  - An `instead` that names a move already on its way home blends into it, so a long dance doesn't stop and start between its parts. Any other eases out first.
+  - `asked_at_us`: when its ask was made, on the lamp's one clock. The body refuses one made before the last stop, so a move already on its way can't play after it.
+  - `{end: ask id}`: ends that move and nothing else. There is no way to do that today.
+- **`body/now`** (new; kept, on change; `pai-body` writes): `{ask: id | null, reflex: "called" | null, since_us}`, what really plays. When `reflex` goes back to null, `pai-act` sends again what the body refused as `held`.
+- **`robot/outcome`:** `by` stays who cut an act. `by_ask: ask id | absent` is new: the ask that took its place, when one did, so the model can be told what replaced its move.
+
+**How long an ask waits** is never a time. It leaves the queue when it is withdrawn, when what it belongs to is over (a mark's phrase has passed, its step's move before it failed, its run ended), when a stop comes, when a computer takes the head (`leased`, and the asker is told), or when the program that asked is gone. No `gate/hold` ends what a person asked for (0.9). A newer ask never pushes out an older one. So the lamp's own ideas wait only once their asker can take one back: until then a second one is let go as `busy`, or old remarks would be said one after another.
+
+**A turn ends** on its act's `robot/outcome`, or on the same id in `world/state`'s kept `self.last`, whichever comes first, as for a reminder ("What must not be lost"); or when the part that plays it is gone or has started again. So a lost event never blocks a device.
+
+**A skill's run is one turn.** `pai-act` starts it (`skills/run`) with the `asked_by` of the ask behind it, and the run's own steps come back to `act/request` under it. They go in the run's turn, so a mark in the same answer waits for the run, or its phrase passes and it's let go. Neither cuts the other.
+
+**What `pai-act` also carries:** a `timer` (today), a `task` sent alone and a `note`, which it lets go today. A `note` goes to `memory/note`, and in the same change `pai-memory` stops reading notes from `thought/step`, or each would be kept twice. A `task` becomes the talk that offers it (0.109).
+
+**What stays in `pai-body`:** the stop, a hand on the lamp, the joints' limits and strain, and a paired computer's lease. The look on a call is a reflex too, and starts in the body, since it is fastest there. It takes the head over any ask, ends what plays as `cut` with `by` naming the reflex, and refuses an ask meanwhile as `held`; `pai-act` asks again when the reflex has ended. A move that comes by the mood socket or `body/request` (the voice's nod, an app's through the bridge) becomes an `act/request` too. Until each does, the body refuses it as `playing` while one of `pai-act`'s plays, and it never cuts one.
+
+**What the body stops deciding:** talk no longer ends a move there. If the lamp's own small move should end when a person starts to speak (asked of the PM), `pai-act` ends it, and never one a person asked for. "Keep still" becomes a `gate/hold`. A move that waits for the lamp to stand waits until it stands, or ends `failed` with why it can't.
+
+**What can then go, in code:** the six ranks by sender and `busy`; in `pai-act` the fixed times a turn holds (20 s, 10 s) and a mark waits (2 s, 60 s), once every part tells how each ask ended; in `pai-body` `wins`, `socket_rank` and the rest of `claims.rs` that compares askers.
+
 ## Who settles the light, and who draws it
 
 `pai-light` takes `light/command` and `light/request`, settles which light shows at rest and says it on `light/show`. **The voice draws it for now,** with the turn's faces and the mute light, which never wait for `pai-light`. The ring itself moves to `pai-light` later.
