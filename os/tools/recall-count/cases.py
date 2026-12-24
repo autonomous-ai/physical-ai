@@ -23,3 +23,9 @@ ASKS=[("asked","What's my sister's name?",r"\blan\b"),("asked","Where did I park
 ("none","Hey Lamp, are you there?",None),("none","Hey Lamp, good morning.",None),("none","What's seven plus four?",None),("none","Tell me a joke.",None),
 ("none","Can you dim the light a little?",None),("none","Do a happy wiggle.",None),("none","Set a timer for eleven minutes.",None),("none","I just made a paper boat.",None),
 ("none","Let's play a guessing game, I'm thinking of an animal.",None),("none","Hey Lamp, what's your favourite colour?",None)]
+# pai-learn's list as it might stand: some of what was told, not all, so what is on it and what isn't are counted apart.
+LIST=["Their sister Lan is a nurse in Hue.","They are allergic to peanuts.","Their mum loves orchids and has nine.","They are learning the cello.",
+"They have a dog, Biscuit.","They drink their coffee black, with no sugar.","They have slept badly since they moved."]
+ON_LIST={"What's my sister's name?","What instrument am I learning?","How do I take my coffee?","What should I get my mum for her birthday?",
+"Someone brought peanut cookies, I might have one.","I barely slept last night."}
+assert ON_LIST<={w for _,w,_ in ASKS}
