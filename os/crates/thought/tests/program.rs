@@ -243,7 +243,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         "{:?}",
         heard_at.elapsed()
     );
-    // The stand-in was asked with the call in the moment, after the history.
+    // The stand-in was asked with the call in the moment.
     let asked = standin.asked();
     let body = asked
         .iter()
@@ -258,7 +258,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .expect("the call's step was asked");
     let messages = body["messages"].as_array().unwrap();
     assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
-    assert!(messages.len() >= 4, "{messages:?}");
+    // The opening and the moment: never its own old answers (#12831 c8028512954).
+    assert_eq!(messages.len(), 2, "{messages:?}");
     // The line itself was told in the first step to start after it came: nonstop, that may be
     // the call's or one just before it.
     assert!(asked.iter().any(|asked| {
