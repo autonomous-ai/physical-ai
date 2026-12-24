@@ -53,6 +53,7 @@ actions:
 - body: lean
 - light: dim
 - talk: tell him you are sorry, short and kind
+- note: to keep: (what happened, as he told it)
 Example of a whole record, when you are still busy with what you found:
 seeing: the cable on the desk, just as before
 listening: nothing
