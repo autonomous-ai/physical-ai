@@ -1920,7 +1920,7 @@ A mood datagram with `quiet` in it is refused whole, as any unknown field is.
 ### A person's stop (on `act/request`; contracts 0.57 and 0.151)
 
 A person who says stop, or presses the button for it, is answered by the motors at once:
-`pai-gate` asks it on `act/request` (from `pai-call`'s verdict of kind `stop`, or the press), and the
+`pai-gate` asks it on `act/request` (from `pai-mind`'s verdict of kind `stop`, or the press), and the
 body takes it from `pai-gate.service` alone, by datagram, never from the kept value
 (`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
 (`Asked::stopped`):

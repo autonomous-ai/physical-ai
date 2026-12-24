@@ -59,6 +59,8 @@ macro_rules! embedded {
 /// part takes its own action from the stream's step). `pai-mood` is gone
 /// too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep rule, the feeling
 /// and `mood/state` are `pai-thought`'s. It kept nothing on disk.
+/// `pai-call`, the judge of whether a line was for the lamp, runs inside
+/// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -67,6 +69,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ),
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
+    ("pai-call.service", &["/opt/pai/call"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -119,8 +122,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-mind.service"),
     // The Dec 22 design's stream, which thinks all the time (docs/thought.md).
     embedded!("pai-thought.service"),
-    // The one writer of `call/verdict`: whether a heard line is for the lamp (docs/call.md).
-    embedded!("pai-call.service"),
     // Quick web look-ups for the mind and the voice (docs/mind.md, "Quick web searches").
     embedded!("pai-search.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
@@ -227,7 +228,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
-    "pai-call.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",

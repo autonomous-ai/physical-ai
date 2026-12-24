@@ -3,7 +3,7 @@
 //! (`os/deploy/robots/lamp/models`, built in), then the owner's file (`/etc/pai/models`, or
 //! `--models FILE`), which overrides them line by line. So one line swaps a program's model, and
 //! no program holds a rule about model names. The key is never in the door.
-use pai_mind::model::allowed_url;
+use crate::model::allowed_url;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
@@ -12,7 +12,8 @@ use std::path::Path;
 pub const ROBOT: &str = include_str!("../../../deploy/robots/lamp/models");
 /// The owner's file, read when it is there.
 pub const OWNER: &str = "/etc/pai/models";
-/// This program's name in the door.
+/// The stream's name in the door: its model is asked whom a line was said to as well
+/// ([`crate::for_me`]).
 pub const PROGRAM: &str = "pai-thought";
 
 /// One program's line: its model, and the base it asks it on (none: its settings' own).

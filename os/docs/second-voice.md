@@ -3485,8 +3485,8 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 **Since ruling 1 of 23 Dec 2026 the product unit's lines are answered by the mind:**
 `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
 drop-in set them before. The voice hands every line it would answer to `pai-mind`
-over the bus's private ask and speaks the mind's words; `pai-mind`, `pai-thought`
-and `pai-call` are product units beside it ([mind.md](mind.md)). The per-lamp units
+over the bus's private ask and speaks the mind's words; `pai-mind` is a product unit
+beside it ([mind.md](mind.md)). The per-lamp units
 above keep `deepseek` until the voice's own chat is removed.
 
 **A product lamp needs nothing a person adds** (the first builder at 21:08
@@ -5915,7 +5915,7 @@ after a take-over, but now for every turn:
     product's switches too), `with_hey_only_a_call_whose_greeting_speech_to_text_lost_is_kept`
     (lamp-74ff's switches), `with_hey_only_words_call_the_lamp_only_after_a_greeting`.
   - **One simple rule, with `PAI_SIMPLE_CALL=on`** (on in the product).
-    - **`pai-call` says which lines are answered** (`settled.rs`;
+    - **`pai-mind` says which lines are answered** (`settled.rs`;
       [call.md](call.md)): the turn waits for its line's settled verdict. One
       that comes after a newer line began is asked in that line's turn. The
       rule below is the voice's own copy, used only where there is no bus.
@@ -9665,7 +9665,7 @@ asked, and the stream hears it.
   refuses at once (`muted`), and one still busy after 3 s refuses (`busy`), so typing never
   talks over a person.
 - **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as
-  it comes, though the lamp speaks, and `pai-call` judges it as it does a spoken one. It is
+  it comes, though the lamp speaks, and `pai-mind` judges it as it does a spoken one. It is
   accepted with no `request`, since a stop is not answered.
 - **What it says:** its words go on `voice/heard` as one finished piece with its request, so
   `voice/said` ties to it. Its line goes on `hearing/line`, final at once, called for `typed`,

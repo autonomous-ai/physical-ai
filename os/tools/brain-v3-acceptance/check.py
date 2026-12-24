@@ -78,7 +78,6 @@ STOP_WITHIN_US = 1_000_000  # "stop": the voice stops within 1 s
 UNANSWERED_FOR_US = 10_000_000  # a line with no name: nothing said for 10 s after it
 QUIET_FOR_US = 120_000_000  # two minutes of silence
 REST_SHOWN_US = 30_000_000  # and the last 30 s of them with no act
-WINDOW_S = 20  # pai-call's window after the lamp's own words (WINDOW_US)
 ANSWER_MS = 3000  # decision 7: never past three seconds
 RENEW_GRACE_US = 2_000_000  # an impulse may be renewed once more after its outcome
 # The lamp's own want for company (pai-mood, docs/mood.md): where its
@@ -1761,14 +1760,14 @@ def scene_first_two_talking(messages, report, args, requests):
 
 
 def called_of(messages, line):
-    """What called a `hearing/line`: `pai-call`'s settled verdict on it where there is one (contract 0.114: the line itself then
-    says only facts, no call by the window), else what the line says."""
+    """What called a `hearing/line`: `pai-mind`'s settled verdict on it where there is one (contract 0.114: the line itself then
+    says only facts), else what the line says."""
     said = [m for m in on(messages, "call/verdict") if m.payload.get("settled") is True and m.payload.get("line") == line.payload.get("line")]
     return (said[0] if said else line).payload.get("called") or {}
 
 
 def verdicts_for(messages, line):
-    """`pai-call`'s `call/verdict` (its one writer) for the `hearing/line`s heard within 5 s of `line`, by the line's id. The
+    """`pai-mind`'s `call/verdict` (its one writer) for the `hearing/line`s heard within 5 s of `line`, by the line's id. The
     voice's own `hearing/line.called` doesn't carry a call by the face (Reviewer 4, Hearing, #12464)."""
     ids = {m.payload.get("line") for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000}
     return [m for m in on(messages, "call/verdict") if m.payload.get("line") in ids]
@@ -1776,7 +1775,7 @@ def verdicts_for(messages, line):
 
 def scene_first_faced(messages, report, args, requests):
     """A line with no name, said facing the lamp, is answered (the product owner, 23 Dec 07:40, #12464 c7973734644): the
-    stream's listening says it's for the lamp and the speaker faces it, so `pai-call` calls it, the talker decides on it,
+    stream's listening says it's for the lamp and the speaker faces it, so `pai-mind` calls it, the talker decides on it,
     and the lamp's words begin within 3 s of the line's end."""
     lines = [m for m in heard_lines(messages) if not re.match(r"\s*(hey\s+|hi\s+|hello\s+)?lamp\b", m.payload["text"].lower())]
     if not need(report, lines, "the-line", "a heard line with no name"):
@@ -2221,7 +2220,7 @@ def scene_split_tap(messages, report, args, requests):
 
 
 def scene_split_reply(messages, report, args, requests):
-    split_called(messages, report, args, "window")
+    split_called(messages, report, args, "for_me")
 
 
 def scene_split_deepgram_down(messages, report, args, requests):
@@ -2638,7 +2637,7 @@ REPLY_WORDS = {"thought-reply": "thanks for asking", "thought-reply-over": "i sa
 
 def scene_thought_reply(messages, report, args, requests, over=False):
     """The lamp speaks first, and he answers it with no name (the PM's 12:34): the stream's talk is spoken, his line comes
-    5 s after it ends (or, `over`, while it plays), the line is called by the window, and the talker answers it in time."""
+    5 s after it ends (or, `over`, while it plays), `pai-mind` asks the model and calls the line, and the talker answers it in time."""
     steps_well_made(messages, report)
     words = REPLY_WORDS["thought-reply-over" if over else "thought-reply"]
     lines = [m for m in heard_lines(messages) if words in m.payload["text"].lower()]
@@ -2657,18 +2656,18 @@ def scene_thought_reply(messages, report, args, requests, over=False):
                      else "the lamp's line had ended before he began: the scene's timing is off")
     else:
         gap = (reply.at_us - ended) / 1e6 if ended else None
-        report.check(gap is not None and gap <= WINDOW_S, "after-its-line",
-                     f"he began {gap:.1f} s after the lamp's line ended (window {WINDOW_S} s)" if gap is not None
+        report.check(gap is not None, "after-its-line",
+                     f"he began {gap:.1f} s after the lamp's line ended" if gap is not None
                      else "the lamp was still speaking when he began: the scene's timing is off")
     heard = [m for m in on(messages, "hearing/line") if words in str(m.payload.get("words", m.payload.get("text", ""))).lower()
              or abs(m.at_us - reply.at_us) <= 2_000_000]
     why = [called_of(messages, m).get("why") for m in heard]
-    report.check("window" in why, "called-window", "his line was called by the window" if "window" in why
+    report.check("for_me" in why, "called-for-me", "his line was called: the model says it was for the lamp" if "for_me" in why
                  else f"his line was called: {why or 'no line'}")
     verdicts = [m for m in on(messages, "call/verdict") if abs(m.at_us - reply.at_us) <= 3_000_000]
     if verdicts:
         said = [(m.payload.get("called") or {}).get("why") for m in verdicts]
-        report.check("window" in said, "verdict-window", f"`call/verdict` called: {said}")
+        report.check("for_me" in said, "verdict-for-me", f"`call/verdict` called: {said}")
     later = [m for m in heard_lines(messages) if m.at_us > reply.at_us]
     until = later[0].at_us if later else float("inf")
     decided = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and reply.at_us <= m.at_us < until]
@@ -3082,7 +3081,7 @@ JUDGED = (("stop the timer", True, False), ("bus stop", False, False), ("what ti
 
 
 def settled_for(messages, line):
-    """The final `hearing/line` nearest to a heard line, and `pai-call`'s settled verdicts on it."""
+    """The final `hearing/line` nearest to a heard line, and `pai-mind`'s settled verdicts on it."""
     finals = [m for m in on(messages, "hearing/line") if m.payload.get("final") is True and abs(m.at_us - line.at_us) <= 3_000_000]
     if not finals:
         return None, []

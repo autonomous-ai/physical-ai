@@ -14,10 +14,13 @@
 pub mod acts;
 pub mod aloud;
 pub mod app_tools;
+mod begun;
 pub mod bus_door;
+pub mod call;
 pub mod caller;
 pub mod clauses;
 pub mod clock;
+pub mod door;
 pub mod for_me;
 pub mod held;
 pub mod http;
@@ -28,6 +31,7 @@ pub mod outcomes;
 pub mod own;
 mod record;
 pub mod repair;
+pub mod route;
 pub mod rules;
 pub mod search;
 pub mod tasks;
@@ -516,6 +520,11 @@ pub trait Senses: Send + Sync + 'static {
     fn stopped_us(&self) -> u64 {
         0
     }
+    /// When the senses last shut, by a person's mute or the slide ([`held::Calls::shut_us`]): 0 by
+    /// default.
+    fn shut_us(&self) -> u64 {
+        0
+    }
 }
 
 /// After a newer line of the voice's ends with no verdict yet, how long an answer's acts still
@@ -602,6 +611,8 @@ pub struct Mind {
     aloud_turn: tokio::sync::Mutex<()>,
     /// The stream's lines with no answer heard yet.
     waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
+    /// The talks begun beside the question whether their line was said to the lamp ([`begun`]).
+    begun: std::sync::Mutex<std::collections::VecDeque<begun::Beginning>>,
     /// How many lines are being answered, whoever says the words.
     answering: AtomicU64,
     /// The words the mind's own asks last gave the voice.
@@ -958,6 +969,7 @@ impl Mind {
             aloud: AtomicU64::new(0),
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
+            begun: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
             last_say: std::sync::Mutex::default(),
             moments: AtomicU64::new(0),
@@ -1307,95 +1319,15 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
-        let mut answering = line.also();
-        answering.push(line.line.clone());
-        let words = line.all_words();
-        let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
-            timed(self.world()),
-            timed(self.time()),
-            timed(self.recall(&line.line, &words)),
-            timed(async { tokio::join!(self.settings(), self.skills(), self.apps_running()) }),
-            timed(self.aware()),
-            timed(self.last_lines(&answering)),
-            self.learned()
-        );
-        answer.reads = Some([world.1, time.1, recalled.1, offered.1, aware.1, own.1]);
-        let (world, time, recalled, offered, aware) =
-            (world.0, time.0, recalled.0, offered.0, aware.0);
-        // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running) = offered;
-        let settings = rules::settings(&offered);
-        let skills = acts::skill_functions(&catalog, &settings);
-        let reminders = settings
-            .iter()
-            .any(|setting| setting["name"] == "list_reminders");
-        let time = time.map(|time| crate::time::for_a_line(time, reminders));
-        let none = [world.is_none(), time.is_none(), recalled.is_empty()];
-        self.told_from(&mut answer.telling, world.as_ref(), &none);
-        let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
-        system.push_str(&learned_note(&learned));
-        system.push_str(&own_lines_note(&own.0));
-        system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
-        system.push_str(&earlier_note(line, world.as_ref(), clock::now_us()));
-        system.push_str(&over_note(line));
-        system.push_str(early_note(line));
-        // The person cut in on the last words: this line is answered knowing it, once. Paused by
-        // a "wait", it is told what they heard and what they did not.
-        let cut = self.take_cut(line);
-        let judged = self.senses.judged();
-        let unheard = line
-            .cut
-            .as_ref()
-            .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
-        let held = self.held.for_the_next(judged.as_ref());
-        if let Some(held) = held.or(unheard) {
-            system.push_str("\n\n");
-            system.push_str(&held);
-        } else if cut {
-            system.push_str("\n\n");
-            system.push_str(repair::CUT_NOTE);
-        }
-        let mut tools = acts::tools(&settings, &skills);
-        // A program's note is only worded: nobody asked for anything to be forgotten, or to stop.
-        if line.is_note() {
-            tools.retain(|tool| {
-                let name = &tool["function"]["name"];
-                name != acts::FORGET && name != acts::STOP
-            });
-        }
-        // What the lamp can't know itself (the weather, the news) is looked up in this answer,
-        // through pai-cloud's search, and worded in the next round: never an agent's task.
-        tools.push(search::tool());
-        // The running apps' own tools: a name the lamp's own functions have stays theirs.
-        let apps = {
-            let taken: Vec<Value> = tools.iter().cloned().chain(tasks::tools(true)).collect();
-            let named = self
-                .app_named
-                .lock()
-                .map(|named| named.clone())
-                .unwrap_or_default();
-            app_tools::offered(&running, &named, &line.all_words(), &taken)
-        };
-        tools.extend(app_tools::functions(&apps));
-        if self.tasks.is_some() {
-            let waiting = if self.declined(line, answer) {
-                system.push_str("\n\n");
-                system.push_str(tasks::DECLINED_NOTE);
-                false
-            } else if let Some(target) = self.waiting(line) {
-                system.push_str("\n\n");
-                system.push_str(&tasks::pending_note(&target));
-                true
-            } else {
-                false
-            };
-            tools.extend(tasks::tools(waiting));
-        }
-        let mut ask = Ask::line(&system, &line.words, tools);
+        let (first, mut begun) = self.first_of(line, answer).await;
+        answer.reads = Some(first.took);
+        self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
+        let (settings, skills, apps) = (first.settings, first.skills, first.apps);
+        let mut ask = first.ask;
         // The first round may ask acts; the second only words what they came to, and is not called
         // when the first's words already said it ([`acts::said_already`]).
         for round in 0..2 {
-            let calls = match self.round(turn, ask.clone(), answer).await {
+            let calls = match self.round(turn, ask.clone(), begun.take(), answer).await {
                 Ok(calls) => calls,
                 Err(code) => return code,
             };
@@ -1475,7 +1407,7 @@ impl Mind {
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
         let ended = match self
-            .round(turn, Ask::line(&system, &asked, Vec::new()), answer)
+            .round(turn, Ask::line(&system, &asked, Vec::new()), None, answer)
             .await
         {
             Ok(_) => answer.stopped.unwrap_or(ended::WHOLE),
@@ -1495,18 +1427,21 @@ impl Mind {
     }
 
     /// One round with the model: its text sent on as it comes (the voice cuts its own pieces, so
-    /// its first sound waits for a few words, not a clause), and the calls it asked.
+    /// its first sound waits for a few words, not a clause), and the calls it asked. `begun`: the
+    /// pieces of `ask` when it is with the model already ([`begun`]).
     async fn round(
         &self,
         turn: u64,
         ask: Ask,
+        begun: Option<mpsc::Receiver<Piece>>,
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
         let may_stop = ask
             .tools
             .iter()
             .any(|tool| tool["function"]["name"] == acts::STOP);
-        let mut pieces = answer.telling.ask(self.model.as_ref(), ask);
+        let pieces = begun.unwrap_or_else(|| self.model.ask(ask.clone()));
+        let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         answer.rounds.push(Round {
             asked: answer.asked_at(),
             came: None,
@@ -1973,6 +1908,17 @@ impl Mind {
             .acts
             .push(Act::new("tasks", "cancel", Some("accepted".to_owned())));
         true
+    }
+
+    /// Whether [`Self::declined`] would drop the work waiting: only looked at.
+    fn declines(&self, line: &Line) -> bool {
+        let Ok(offer) = self.offer.lock() else {
+            return false;
+        };
+        tasks::plain_no(&line.words)
+            && offer.as_ref().is_some_and(|held| {
+                tasks::unconfirmable(held, &line.line, Duration::ZERO).is_none()
+            })
     }
 
     /// Whether a yes on this line could start the prepared work waiting
