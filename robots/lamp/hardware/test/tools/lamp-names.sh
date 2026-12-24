@@ -1,0 +1,80 @@
+#!/bin/bash
+# lamp-names.sh — the names lampOS goes by on this lamp: its units, folders, programs, bus and set-up marker. Every script of
+# the kit has them from here. Sourced, or put in front of a script sent over ssh, it sets them; run by its own name it prints
+# them as KEY=value, which is how the kit's Python programs ask.
+#
+# KIND  old    lampOS up to 21233: units lamp-*, /etc/lampOS
+#       moved  the renamed lampOS (23970 and later), come to by an update: units pai-*, /etc/pai. The old unit names are
+#              aliases there and the old paths links, which only this kind has: nothing in the kit goes by them
+#       born   the renamed lampOS from a card: the new names only
+#       mixed  both targets are units, as on a lamp put back by hand. lampOS's own updater takes no build there, and the kit
+#              stops: status 1, with the old names set
+# It is the updater's own test (migration/admission.rs, ordinary): pai.target a unit file, lampos.target nothing or the
+# rename's link to it. Two files are looked at, no systemctl, so it can be asked again at any time: lampOS may rename itself
+# while the kit waits for an update under way (lamp-updates.sh).
+#
+# Not here, because they keep their names on every lamp: the updater (lamp-update, /var/lib/lampos-update, /opt/lampOS/update,
+# /etc/lampOS/update), the lamp itself (lamp-1a2b, also its hotspot) and the kit's own (/var/lib/lamp-test, lamp-amp-auto,
+# lamp-fan).
+#
+# LAMP_ROOT is a folder standing for / (a test's), LAMP_UNITS one standing for /etc/systemd/system.
+lamp_names() {
+  local x=${LAMP_ROOT:-} u low
+  u=${LAMP_UNITS:-$x/etc/systemd/system}
+  KIND=old
+  if [ -f "$u/pai.target" ] && [ ! -L "$u/pai.target" ]; then
+    if [ -L "$u/lampos.target" ] && [ "$(readlink "$u/lampos.target")" = pai.target ]; then KIND=moved
+    elif [ -L "$u/lampos.target" ] || [ -e "$u/lampos.target" ]; then KIND=mixed
+    else KIND=born; fi
+  fi
+  case $KIND in
+    moved|born) PRE=pai; low=pai; OPT=$x/opt/pai; ETC=$x/etc/pai; SELFTEST_DIR=$x/var/lib/pai/selftest ;;
+    *) PRE=lamp; low=lampos; OPT=$x/opt/lampOS; ETC=$x/etc/lampOS; SELFTEST_DIR=$x/var/lib/lampOS/selftest ;;
+  esac
+  # PRE is each part's: the unit $PRE-voice, the program $OPT/voice/current/$PRE-voice
+  TARGET=$low.target; DONE_PATH=$low-setup-done.path; SETUP_DONE=$x/var/lib/$low-setup/done
+  BODY_USER=$low; LOCKS=$x/run/$low-locks; BUS=$x/run/$low-bus
+  # the factory reset, as the reset plan itself names its unit: a second one cannot start beside it
+  SETUP_BIN=$OPT/setup/current/$PRE-setup; RESET_PLAN=$ETC/setup/reset-plan.json; WIPE_UNIT=$PRE-setup-wipe
+  PINS=$ETC/controls/controls-pins.json; CONTROLS_JSON=$ETC/controls/controls.json; ENV_FILE=$ETC/body/lamp.env
+  HELD=$ETC/kit/updates-held                 # the bench's hold on the updates: every factory reset empties this folder
+  # everywhere such a hold can be: by either names (a lamp held, then moved or put back), and where the first kits kept it
+  HELDS="$x/etc/lampOS/kit/updates-held $x/etc/pai/kit/updates-held $x/var/lib/lamp-test/updates-held"
+  [ $KIND != mixed ]
+}
+# The places a hold can be but this lamp's own, HELD, which a reset empties by itself: a name that goes from a folder while the
+# reset empties it stops the reset half way.
+lamp_old_holds() { local f; for f in $HELDS; do [ "$f" = "$HELD" ] || [ "$f" -ef "$HELD" ] || echo "$f"; done; }
+MIXED="this lamp has both the old and the renamed lampOS's target (lampos.target and pai.target are both units): lampOS's own updater takes no build there, and this kit does not go on. Flash it again"
+
+# HAT v1's speaker level: SPK_UNIT is the unit that sets it at every power-on, SPK_DIR its drop-in folder, SPK_DROPIN the kit's
+# file there. It is the unit udev starts as the card comes, and that rule is the image's, which no update changes. So a lamp made
+# from an older image still starts lamp-cmedia-speaker.service under the renamed lampOS; the rename only moved the factory's file to
+# pai-cmedia-speaker.service.d, where no unit reads it (24 Dec: a lamp at -28 dB from its next power-on). There the level goes into
+# the folder of the unit that starts, under another file name: at zz-factory-speaker.conf's old name it would stop the lamp's
+# next factory reset half way, for good. SPK_LATER is then the file's new name, written too: lampOS is to give that unit its
+# new name with the old one as an alias, and systemd then reads both files, SPK_LATER's last.
+lamp_speaker() {
+  local x=${LAMP_ROOT:-} u rule
+  u=${LAMP_UNITS:-$x/etc/systemd/system}; SPK_LATER=""
+  SPK_UNIT=lamp-cmedia-speaker.service; SPK_DROPIN=$u/$SPK_UNIT.d/zz-factory-speaker.conf
+  if [ $PRE = pai ]; then
+    rule=$(sed -n 's/^SUBSYSTEM.*SYSTEMD_WANTS}+="\([a-z]*-cmedia-speaker\.service\)".*/\1/p' "$x/etc/udev/rules.d/"*.rules 2>/dev/null | tail -1)
+    SPK_UNIT=$(systemctl show -p Id --value "${rule:-pai-cmedia-speaker.service}")
+    if [ "$SPK_UNIT" = lamp-cmedia-speaker.service ]; then
+      SPK_DROPIN=$u/$SPK_UNIT.d/zz-factory-speaker-level.conf; SPK_LATER=$u/pai-cmedia-speaker.service.d/zz-factory-speaker.conf
+    else SPK_UNIT=pai-cmedia-speaker.service; SPK_DROPIN=$u/$SPK_UNIT.d/zz-factory-speaker.conf; fi
+  fi
+  SPK_DIR=${SPK_DROPIN%/*}
+}
+
+lamp_names_say() {
+  local k
+  for k in KIND PRE OPT ETC TARGET DONE_PATH SETUP_DONE SELFTEST_DIR BODY_USER LOCKS BUS SETUP_BIN RESET_PLAN WIPE_UNIT PINS CONTROLS_JSON ENV_FILE HELD HELDS; do
+    printf '%s=%s\n' "$k" "${!k}"
+  done
+}
+
+lamp_names
+case ${0##*/} in lamp-names.sh) lamp_names_say; [ $KIND != mixed ] || { echo "$MIXED" >&2; exit 1; }; exit 0 ;; esac
+[ $KIND != mixed ]   # what the script that sources this looks at
