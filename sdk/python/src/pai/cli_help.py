@@ -49,6 +49,7 @@ DESCRIPTIONS = {
     "say": "Speak the supplied text through the robot",
     "move": "Move the robot through a sequence of joint angles",
     "think": "Ask the robot a question or use --slow for a longer task",
+    "monitor": "Watch a robot think, for work on its own programs",
     "mcp": "Run an MCP server for a coding agent with read-only access by default",
     "login": "Sign in to robot.autonomous.ai",
     "logout": "Sign out of robot.autonomous.ai and the Skill Store on this computer",
