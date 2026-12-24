@@ -109,10 +109,7 @@ impl Operation {
     /// Whether an ask on it may change what is told (`crate::told`), to be told after it. A forget
     /// tells it itself, before it is said on `memory/forgot`.
     pub(super) fn may_change_what_is_told(self) -> bool {
-        matches!(
-            self,
-            Self::Remember | Self::Routines | Self::Note
-        )
+        matches!(self, Self::Remember | Self::Routines | Self::Note)
     }
 
     // Select the operation *before* handing anything to the common decoder.

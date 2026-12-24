@@ -406,6 +406,31 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   (`"person": "<id>"`, as the voice can) gets it only if it is that same
   person. The store is not asked. pai-voice and pai-mind may ask.
 
+## What is remembered, told on the bus
+
+With `--bus-root`, memory says what it holds for the mind to have before it
+(contract [0.150](contract/0.150.md), `src/told.rs`), each as it changes:
+`memory/today` (today's page, and what the room asked of the lamp),
+`memory/week` (the pages of the seven days before) and
+`memory/people/<person>` (one person's `about`, their newest week as the night
+wrote it, and what they asked). Everything longer stays in memory, and
+`memory/recall` finds it.
+
+- **`about`** holds their routines whole, then who they are, then the notes, in
+  60 lines and 2 KiB. When that is too long, the end of the summary and the
+  oldest notes give way.
+- **Made again from the pages and the store** after each ask that may have
+  changed them, and said only when it differs from what was last said. A
+  recall, a search and an appended line aren't such asks, so a turn never waits
+  on this. The loop also looks once a minute, since at midnight another page is
+  today's with no ask to say so.
+- **A forget** empties them before `memory/forgot` is said. A person's topic
+  from an earlier run is looked at too, and emptied when memory no longer knows
+  them.
+- **A lamp whose clock isn't set** says no day.
+- **A bus that can't be written to:** the journal says "what is remembered could
+  not all be told on the bus", and it is tried again at the next look.
+
 ## Forgets told on the bus (`memory/forgot`)
 
 With `--bus-root`, each `forget_all` that was done is told on
@@ -420,7 +445,8 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   Never a name or anything kept: a forget of any other id memory takes (a
   slug a caller chose, such as a name) is done but never told
   (`MemoryForgot::check`, the reviewer's P3 1 on #2488).
-- **When:** after the asker has its answer, so a forget never waits for the
+- **When:** after the asker has its answer, and after what is told of the
+  days and the people is without it, so a forget never waits for the
   bus, and whether or not the asker took the answer, since the forget was
   done either way.
 - **Not told:** a refused forget, a forget of one thing, and every other
