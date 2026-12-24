@@ -426,6 +426,8 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
         cut: false,
         scope: None,
         ask: ask.map(str::to_owned),
+        own: None,
+        answers: None,
     };
     let mut lines = locked(lines);
     let _ = lines.publish_json(at_us, &line);
@@ -1370,6 +1372,8 @@ mod tests {
                 cut: false,
                 scope: None,
                 ask: None,
+                own: None,
+                answers: None,
             }
         );
         assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());

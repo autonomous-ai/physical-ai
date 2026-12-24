@@ -994,16 +994,22 @@ impl TtsCache {
     /// The sleep line (`pai_msgs::SLEEP_LINE`, #3748) if kept: the owner's
     /// words when kept, else the English. Never rendered here. The one
     /// lookup for a hand's hold and a sleep asked aloud alike.
-    pub fn sleep_line(&self) -> Option<Vec<i16>> {
-        self.owners_kept(pai_msgs::SLEEP_LINE)
-            .or_else(|| self.kept(pai_msgs::SLEEP_LINE))
+    pub fn sleep_line(&self) -> Option<(Vec<i16>, &'static str)> {
+        self.kept_with_words(pai_msgs::SLEEP_LINE)
+    }
+
+    /// `english` as it is kept, with the words its sound says: the owner's
+    /// when kept, else the English.
+    fn kept_with_words(&self, english: &'static str) -> Option<(Vec<i16>, &'static str)> {
+        self.owners_words(english)
+            .and_then(|(_, words)| Some((self.kept(words)?, words)))
+            .or_else(|| Some((self.kept(english)?, english)))
     }
 
     /// The replug's line (`pai_msgs::BACK_LINE`, #9036) if kept: the
     /// owner's words when kept, else the English. Never rendered here.
-    pub fn back_line(&self) -> Option<Vec<i16>> {
-        self.owners_kept(pai_msgs::BACK_LINE)
-            .or_else(|| self.kept(pai_msgs::BACK_LINE))
+    pub fn back_line(&self) -> Option<(Vec<i16>, &'static str)> {
+        self.kept_with_words(pai_msgs::BACK_LINE)
     }
 
     /// Each of `lines` rendered and kept, unless it is already: every one
@@ -1921,7 +1927,10 @@ mod tests {
         );
         assert_eq!(
             cache.back_line(),
-            Some(vec![pai_msgs::BACK_LINE.len() as i16; 2_400])
+            Some((
+                vec![pai_msgs::BACK_LINE.len() as i16; 2_400],
+                pai_msgs::BACK_LINE
+            ))
         );
         assert_eq!(calls.load(Ordering::SeqCst), 5, "kept never renders");
     }

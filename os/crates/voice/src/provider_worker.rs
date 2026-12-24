@@ -1312,6 +1312,13 @@ pub enum ProviderOutput {
         request: u64,
         of: String,
     },
+    /// `request`'s words are one of the voice's own lines, no model asked
+    /// (`voice/line`'s `own`, contract 0.124). For the care line, said after
+    /// an answer, it is a line beside the answer's.
+    OwnLine {
+        request: u64,
+        own: pai_msgs::OwnLine,
+    },
     /// All the sound of the newest piece of `request`'s answer is sent: a
     /// phrase near its end has its time before the next piece comes. Only
     /// for an answer with a marked phrase.
@@ -1739,6 +1746,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
         | ProviderOutput::Answering { request, .. }
+        | ProviderOutput::OwnLine { request, .. }
         | ProviderOutput::PieceOver { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::WordsEnd { request, .. }
