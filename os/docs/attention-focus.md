@@ -5,7 +5,7 @@ Scope: `crates/attention`. Brain v3's attention, first version
 topic was proposed on #11791 for the contract.
 
 `pai-attention` keeps one focus: the face the lamp attends to, and why. It
-reads four topics and says two: the focus, and the head's aim from it
+reads seven topics and says two: the focus, and the head's aim from it
 ([Aiming the head](#aiming-the-head)). The eyes send the body
 no aim of their own.
 
@@ -13,8 +13,10 @@ no aim of their own.
 |---|---|
 | `humans/faces/tracked` | the faces in view: each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`), and a track it follows (`follows`) |
 | `name/rising` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with `ago_ms` since it began; one over 1.5 s old is no call |
-| `call/verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line |
+| `hearing/turn` | a line as it begins, before any word of it is known (contract 0.142) |
+| `call/verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
 | `world/state` | `conversation_open`, and whether the lamp speaks now (`self.doing`) |
+| `thought/attends` | what the stream attends to: a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line with their mouth seen to speak, a talk opens or the stream comes back to a person. They stay the focus (0.143) |
 
 ## The order
 
@@ -31,9 +33,18 @@ The focus goes to the face with the best reason, in this order:
    holds them as above, and a later first sign of the same face doesn't cut
    that call short. With the head's aim below, the head turns to who calls
    while the name is still being said.
-2. **`speaking`**: a face whose mouth the eyes judge speaking.
-3. **`facing`**: a face looking at the lamp.
-4. **`arrived`**: the newest face to come into view.
+2. **`heard`**: the one who says the line the lamp hears now ("I heard you",
+   #12872). Taken as the line begins: the face whose mouth is speaking, else
+   the one looking at the lamp, of two the larger. Someone only in view is not
+   taken, since the voice may be another's, out of the picture. A mouth seen
+   moving later in the line corrects one picked for looking. It lasts until
+   it is settled what the line was, for the lamp or not, or the line turns out
+   to have no words. Picked for looking alone is a guess, since a sound of the
+   room begins a line too: while the stream attends to a thing or to nothing,
+   it takes nobody, and only a moving mouth does.
+3. **`speaking`**: a face whose mouth the eyes judge speaking.
+4. **`facing`**: a face looking at the lamp.
+5. **`arrived`**: the newest face to come into view.
 
 Of two faces with the same reason, the larger wins.
 
@@ -53,7 +64,8 @@ the head once the words end, or at once by calling the lamp. If the focused
 face's reason lapses meanwhile, `why` stays the last it had. A focused face
 out of view for 1 s gives the focus up as ever. The name's first sign makes
 no glance while the lamp speaks: a near miss would swing the head over its
-words, and a real call still comes by the line's call. A face held only by a
+words, and a real call still comes by the line's call. A line begun over
+its words turns nobody either; one still open as they end does. A face held only by a
 glance that is over isn't the one it talks to, so it doesn't keep the focus.
 
 ## What it says
@@ -64,7 +76,8 @@ once a second.
 | Field | What it is |
 |---|---|
 | `track` | The eyes' passing face id, or `null` when nobody is the focus. Never a name |
-| `why` | `called`, `speaking`, `facing` or `arrived`; `null` with no face |
+| `why` | `called`, `heard`, `speaking`, `facing` or `arrived`; `null` with no face |
+| `line` | The line that face says now, as `hearing/turn` names it, whatever the `why`: one who called is still heard at each line of the talk. Absent when they say none |
 | `since_us` | Since when this face is the focus, or nobody is |
 | `aim` | `{x, y}`: the middle of the face's box, each 0 to 1 of the picture with (0, 0) the top left, as the eyes give it; `null` with no face |
 | `at_us` | When it was said, on the host's monotonic clock |
@@ -110,6 +123,15 @@ aim was:
   just that). This is the product owner's case at the desk (23 Dec): leaning
   close, the picture cut at the chin, and the head stayed put with no face to
   follow. The focus is unchanged, since it is faces only.
+- **With `"thing":{"x","y","age_ms","look"}`** while the stream attends to a thing and
+  said where it is (`thought/attends`' `at`, 0.134): as a face's place, from the
+  picture's middle, with that picture's own age. `look` counts them: the same
+  number is the same look said again. The head goes there and stays
+  for as long as this is said. It ends as `let_go` does.
+- **With `"let_go":true`** beside the face, while the stream attends to a thing
+  or to nothing (0.143): they are there, and the head isn't to follow them.
+  The body still stays up for them, answers their call and turns to them for
+  a look.
 - **Else no face,** `{"face":null}`: nobody in view, a focus across the room
   (under 0.15 of the picture's height, the line the eyes' own aim drew), or a
   focused face missing from this look. The focus holds such a face for 1 s,
@@ -148,17 +170,23 @@ design has it (the PM's 14:50 on #12464, 23 Dec): `pai-attention` sends
 `act/request` (`from: "attention"`, which `pai-act` ranks 3, before the
 talker, the stream and the reflexes) with the action `{"kind": "body",
 "what": "look", "args": {"why", "lasts_ms"}}`, the shape `pai-act` takes
-(#12651): `why` is the focus's reason (`called`, `arrived` or `speaking`), and
+(#12651): `why` is the focus's reason (`called`, `heard`, `arrived` or `speaking`), and
 `lasts_ms` how long the turn holds, 2,000 (the gaze's own turn). The `cause` is
 always `attention`: to `pai-act` every turn to someone is then one plan, so a
 turn to a second person (B starts speaking while A's arrival holds the head)
 follows the first's, where a different cause at the same rank would be passed
-over as `busy` and B left with no claim against the stream's moves:
+over as `busy` and B left with no claim against the stream's moves. Only the
+newest waits: `pai-act` lets go an older turn to someone that has not begun
+(`withdrawn`), so they never line up:
 
 - **When:** once, each time the focus moves to another person who called,
   came or speaks, or the person it holds calls the lamp. A call is over 15 s
   after it with no conversation open; the same person's next call then asks
   again, though they never left.
+- **Once for each line heard to begin** (`why: "heard"`, with the line's id in
+  `args.line`): from the person it holds too, and in an open conversation, so
+  they see they were heard before any word is known. Not when the name's first
+  sign has just turned the head to them.
 - **Never for `facing`:** someone simply sitting there is no turn, so a nod
   while they talk still plays.
 - **Not again** while the same person is held for the same reason. With

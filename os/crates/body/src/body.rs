@@ -1074,6 +1074,14 @@ fn from_outside(clip: &Clip) -> bool {
 pub struct Asked {
     pub deadlines: crate::claims::Deadlines,
     pub seen: Option<Seen>,
+    /// How long ago the picture `seen` is from was taken, if that is known.
+    pub seen_age: Option<Duration>,
+    /// The face in `seen` is there, but the head isn't to follow it: the stream
+    /// attends to something else (`body/gaze_command`'s `let_go`). It still keeps
+    /// the lamp up, answers a call and is there for a look.
+    pub let_go: bool,
+    /// The thing the stream attends to, to look at (contract 0.134).
+    pub thing: Option<crate::targets::Thing>,
     pub gesture: Option<&'static Clip>,
     /// What the part that plans what the lamp shows asks now
     /// (`crate::expression_in`, `docs/expression.md`): encoder counts to
@@ -1147,6 +1155,9 @@ pub struct Asked {
     /// goal following where it lies. Taken back, where it lies, as soon as
     /// this or `held` ends. Base yaw only: it cannot fall.
     pub limp: bool,
+    /// `act/now` has gone stale (`crate::act_in`): `pai-act` is gone, and
+    /// nobody chooses how the lamp stands, so the body goes by its own clocks.
+    pub act_gone: bool,
     /// Under `Limits::strain_guard` (#4501): a person held the head or a
     /// button a second, or a health check started, since the lamp was
     /// seated. It may stand again.
@@ -1257,6 +1268,9 @@ impl Asked {
     /// gesture asked while paused is passed on only to be dropped and said.
     pub const PAUSED: Asked = Asked {
         seen: Some(Seen { face: None }),
+        seen_age: None,
+        let_go: false,
+        thing: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -1276,6 +1290,7 @@ impl Asked {
         aim: None,
         limp: false,
         unseat: false,
+        act_gone: false,
         aim_from_home: false,
         replace: false,
         lively: false,
@@ -1297,6 +1312,9 @@ impl Asked {
     /// added by the caller.
     pub const ASLEEP: Asked = Asked {
         seen: Some(Seen { face: None }),
+        seen_age: None,
+        let_go: false,
+        thing: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -1316,6 +1334,7 @@ impl Asked {
         aim: None,
         limp: false,
         unseat: false,
+        act_gone: false,
         aim_from_home: false,
         replace: false,
         lively: false,
@@ -6153,6 +6172,9 @@ pub(crate) fn run_looking(
 ) -> BodyReport {
     let asked = move || Asked {
         seen: eyes(),
+        seen_age: None,
+        let_go: false,
+        thing: None,
         gesture: None,
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
@@ -6172,6 +6194,7 @@ pub(crate) fn run_looking(
         aim: None,
         limp: false,
         unseat: false,
+        act_gone: false,
         aim_from_home: false,
         replace: false,
         lively: false,
@@ -7908,6 +7931,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // many steps no joint has been asked to move.
     let mut gaze = looking.map(Gaze::new);
     let mut face_target = crate::gaze::FaceTarget::default();
+    // A look at the face was asked, and has not begun to play.
+    let mut face_look_waits = false;
+    // The look at a thing the head was last sent on.
+    let mut thing_looked: Option<u32> = None;
     let mut look = [0.0f32; 2];
     // The gaze's look on the last step: a change wakes the head.
     let mut gaze_look_was = [0.0f32; 2];
@@ -8028,6 +8055,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut was_present = false;
     // The window presence last renewed, if it still is the lamp's (#7313).
     let mut presence_until: Option<Duration> = None;
+    // How it was last asked to be, up or down (contract 0.119), while that holds; and the `stand` or
+    // `fold` on its way there, with whose it is.
+    let mut chosen: Option<bool> = None;
+    let mut turning: Option<(&'static Clip, Option<Source>)> = None;
+    let mut turning_by = Priority::Idle;
     let mut idle_size = 1.0f32;
     // The energy level taken (`crate::energy`, #6893): 1 is the limits and
     // the stand's pace this body was given, exactly.
@@ -8249,6 +8281,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut asleep = [false; 3];
     let mut arriving = [0u8; 3];
     let mut wanted_of = commanded;
+    // The joints as read over the last seconds, for a picture's own pose.
+    let mut poses = crate::placed::Poses::default();
+    // What Expression's sway and a long thinking's wander had in `wanted_of`:
+    // they pass, so no turn to a face is measured from them.
+    let mut passing = [0.0f32; 3];
     // While resting after a hand, the arm keeps its overload protection.
     let trip_at = Joint::ALL.map(|joint| match report.force {
         Some(force) if joint == Joint::BaseYaw || (standing.is_some() && ARM.contains(&joint)) => {
@@ -8269,6 +8306,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // speaking, the energy level's listening (`mood_lean`).
     let mut lean_by = LEAN;
     let mut breath = crate::breath::Breath::default();
+    // The posture it sits in at rest (`crate::rest`).
+    let mut rest = crate::rest::Rest::new(standing.map_or(0, |up| up.idle_seed));
     // A shoulder and an elbow taken from a hand's hold into the lean: how
     // far from the pose they are, and whether the hand is above that.
     let mut lean_kept: [Option<(f32, bool)>; 2] = [None; 2];
@@ -8336,7 +8375,29 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 },
             );
         }
+        // Where the face stands for a head already where it is asked to be,
+        // a sway or a wander apart, when the picture's age says which pose it
+        // was taken from.
+        let mut placed = false;
+        let goal = [
+            wanted_of[2] - passing[2],
+            f32::from(arm_written[0]),
+            f32::from(arm_written[1]),
+            wanted_of[1] - passing[1],
+            wanted_of[0] - passing[0],
+        ];
+        if let (Some(seen), Some(age), Some(lens)) = (asked_now.seen, asked_now.seen_age, looking)
+            && let Some(seen) = poses.place(seen, age, now, goal, lens)
+        {
+            asked_now.seen = Some(seen);
+            placed = true;
+        }
         face_target.observe(now, asked_now.seen, looking, look);
+        if asked_now.seen.is_some()
+            && let Some(gaze) = gaze.as_mut()
+        {
+            gaze.let_go(asked_now.let_go);
+        }
         // A whole-arm look (`aim_run`, contract 0.71): its marker swapped for the move made from
         // the pose the lamp is in, held to the reach it has now: the base inside the body's own
         // span around home, the head inside its bounds, the arm inside its window, none farther
@@ -8373,26 +8434,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         if asked_now
             .gesture
-            .is_some_and(|clip| std::ptr::eq(clip, clips::face_look([0.; 2])))
+            .is_some_and(|clip| std::ptr::eq(clip, &clips::FACE_LOOK))
         {
-            let turn = looking.and_then(|lens| face_target.turn(now, lens, look));
             // The stream's look at the face in view (piece Q, the PM's 12:25):
-            // the gaze follows it from now on in its small corrections, and a
-            // look at a face the head is already on is no new move: the clip
-            // plays still (`clips::face_look`'s middle, every frame nothing),
-            // said done as a look is, so the head doesn't turn out and back.
-            if turn.is_some()
-                && let Some(gaze) = gaze.as_mut()
-            {
+            // the gaze follows it from now on in its small corrections. Its
+            // turn there is made as the look begins to play, below.
+            face_look_waits = looking
+                .and_then(|lens| face_target.turn(now, lens, look))
+                .is_some();
+            if !face_look_waits {
+                asked_now.gesture = None;
+            } else if let Some(gaze) = gaze.as_mut() {
                 gaze.look_asked();
             }
-            asked_now.gesture = turn.map(|turn| {
-                if turn[0].abs() <= ALREADY_LOOKING[0] && turn[1].abs() <= ALREADY_LOOKING[1] {
-                    clips::face_look([0.; 2])
-                } else {
-                    clips::face_look(turn)
-                }
-            });
             if asked_now.gesture.is_none() {
                 gesture_fates.push_told(
                     ("look_at_face", "dropped: no face in view"),
@@ -8736,6 +8790,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             0
         };
+        let someone_came = gaze.as_ref().is_some_and(|gaze| {
+            gaze.arrived_within(
+                now.as_micros().try_into().unwrap_or(u64::MAX),
+                GLANCE_AFTER_TALK.as_micros() as u64,
+            )
+        });
         // Under `--rest-glance`, what Expression asks of a lamp at rest
         // takes its head out of rest for as long as it is asked.
         // Not while kept still for someone (#7689).
@@ -8750,12 +8810,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && stirred_at.is_none_or(|at| now.saturating_sub(at) >= GLANCE_AFTER_TALK)
             // Nor as someone arrives: the gaze turns to them (`gaze::ARRIVAL_US`), and a glance over that turn would
             // take it as where the head rests.
-            && !gaze.as_ref().is_some_and(|gaze| {
-                gaze.arrived_within(
-                    now.as_micros().try_into().unwrap_or(u64::MAX),
-                    GLANCE_AFTER_TALK.as_micros() as u64,
-                )
-            })
+            && !someone_came
             // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
             // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
             && !(asked_now.held && asked_now.aim.is_some())
@@ -8779,9 +8834,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A held look takes the head from a glance already under way too: `glance_from` would keep the pitch's goal at
         // the glance's and the look would be answered `there` unmoved (#8720). So does a fold waiting for a far head
         // (`far_fold_since`): a glance begun as the sleep dropped the holder kept the head down there until the wait ran
-        // out (lamp-75c9, 8 Dec).
+        // out (lamp-75c9, 8 Dec). So does someone arriving: the base is not turned under a glance, and the turn to them kept
+        // the head from the second of rest that ends one, so a breathing lamp worked its turn out and never made it.
         if mood != Mood::Resting
             || leaving.is_some()
+            || someone_came
             || (asked_now.held && asked_now.aim.is_some())
             || far_fold_since.is_some()
         {
@@ -9008,6 +9065,50 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             || cannot_lift.is_some()
             || seated.is_some()
             || rest_waits.is_some();
+        // How it stands by choice (contract 0.119): the last `stand` or `fold` asked holds, whatever the
+        // clocks below say, until another, a person or its own safety changes it. None is the clocks'.
+        if let Some((clip, source)) = turning {
+            let over = if slumped || leaving.is_some() {
+                Some(crate::moves::CANT_STAND)
+            } else if asked_now.stopped {
+                Some(STOPPED)
+            } else if deadlines.expired(source) {
+                Some("ended: claim expired")
+            } else if !std::ptr::eq(clip, &clips::STAND) {
+                None
+            } else if asked_now.paused {
+                Some(PAUSE_ENDED)
+            } else if asked_now.asleep {
+                Some("ended: asleep")
+            } else {
+                kept_down.then_some(crate::moves::CANT_STAND)
+            };
+            if let Some(why) = over {
+                (turning, chosen) = (None, None);
+                gesture_fates.push_told((clip.name, why), Told { source, by: None });
+            }
+        }
+        if chosen == Some(false)
+            && (asked_now.called
+                || asked_now.woken
+                || (spoken_to && matches!(mood, Mood::Listening | Mood::Thinking)))
+        {
+            chosen = Some(true);
+            if let Some((clip, source)) = turning.take() {
+                gesture_fates
+                    .push_told((clip.name, crate::moves::RAISED), Told { source, by: None });
+            }
+        }
+        // Down for a reason of its own it stands by nobody's choice, nor with an arm that is warm: it
+        // folds calmly, as below. And with `pai-act` gone nobody could choose again.
+        let warm = report.last.is_some_and(|last| {
+            ARM.iter()
+                .any(|joint| last[joint.index()].temperature >= crate::bus_out::WARM)
+        });
+        let not_up = kept_down || slumped || asked_now.paused || asked_now.asleep || warm;
+        if turning.is_none() && (asked_now.act_gone || (chosen == Some(true) && not_up)) {
+            chosen = None;
+        }
         // This step's answer of `far_head_holds_fold`: a step that never asks it (the arm slumped) holds nothing, and a wait
         // under way ends there.
         let mut fold_waits_for_head = false;
@@ -9107,8 +9208,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 awake_until = None;
                 presence_until = None;
             }
+            match chosen {
+                Some(true) => awake_until = Some(now + up.awake),
+                Some(false) => {
+                    awake_until = None;
+                    presence_until = None;
+                    pending_window = None;
+                }
+                None => {}
+            }
             window_before_ask = awake_until;
-            if asked_now.gesture.is_some()
+            if asked_now
+                .gesture
+                .is_some_and(|clip| !clips::is_posture(clip))
                 && !asked_now.paused
                 && !asked_now.asleep
                 && leaving.is_none()
@@ -9454,6 +9566,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     .map_or(up.share, |asked| asked.min(up.share));
                 share > 0.0 && stand > 0.0 && stand >= share && stand_velocity == 0.0
             });
+        // A `stand` or a `fold` is over once the lamp is there.
+        let there = turning.filter(|&(clip, _)| {
+            if std::ptr::eq(clip, &clips::STAND) {
+                settled
+            } else {
+                stand <= 0.0 && stand_velocity == 0.0
+            }
+        });
+        if there.is_some() {
+            turning = None;
+        }
         // A gesture may begin.
         let ready = settled && !blind;
         let upright = stood_still && !blind;
@@ -9713,7 +9836,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let there = pending
                 .map(|(old, _)| (old, pending_by.1))
                 .or_else(|| playing.map(|(old, _)| (old, playing_by.1)))
-                .filter(|(old, _)| !idle::is_move(old));
+                .filter(|(old, _)| !idle::is_move(old))
+                .or(turning);
             let dropped = if deadlines.expired(asked_source) {
                 Some(("dropped: claim expired", None))
             } else if asked_now.paused {
@@ -9794,6 +9918,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // What still comes by the mood socket or `body/request` never cuts a turn `pai-act`
                 // gave, until it asks there too. A computer holding the body still may.
                 Some((crate::moves::TURN_TAKEN, owner))
+            } else if let Some((_, owner)) = turning {
+                // Its asker named no turn, nor did this one: the claims rank them.
+                let wins = crate::claims::wins((asked_by, asked_source), (turning_by, owner), true);
+                (wins != Some(true)).then(|| (crate::moves::busy(turning_by), owner))
             } else if !(playing.is_none() || idling) {
                 let by = playing
                     .filter(|(clip, _)| from_outside(clip))
@@ -9895,7 +10023,65 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         by,
                     },
                 ),
+                None if clips::is_posture(clip) => {
+                    let ended = |old: &Clip, source, why| {
+                        (
+                            (old.name, why),
+                            Told {
+                                source,
+                                by: asked_source,
+                            },
+                        )
+                    };
+                    let after = "dropped: another was asked after it";
+                    let why = if in_turn {
+                        crate::moves::TURN_OVER
+                    } else {
+                        crate::moves::ended(asked_by)
+                    };
+                    if let Some((old, source)) = turning {
+                        let (fate, told) = ended(old, source, why);
+                        gesture_fates.push_told(fate, told);
+                    }
+                    if let Some((held, (_, source), ..)) = repeat.take() {
+                        let (fate, told) = ended(held, source, after);
+                        gesture_fates.push_told(fate, told);
+                    }
+                    if let Some((old, _)) = playing.filter(|(old, _)| !idle::is_move(old)) {
+                        if from_outside(old) {
+                            let (fate, told) = ended(old, playing_by.1, why);
+                            gesture_fates.push_told(fate, told);
+                        }
+                        (playing, paused, resumed) = (None, None, None);
+                        yielding = true;
+                        easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
+                    }
+                    if let Some((old, _)) = pending.filter(|(old, _)| from_outside(old)) {
+                        let (fate, told) = ended(old, pending_by.1, after);
+                        gesture_fates.push_told(fate, told);
+                    }
+                    (pending, pending_window, planning) = (None, None, None);
+                    turning = Some((clip, asked_source));
+                    turning_by = asked_by;
+                    chosen = Some(std::ptr::eq(clip, &clips::STAND));
+                }
                 None => {
+                    if let Some((old, source)) = turning.take() {
+                        let why = if in_turn {
+                            crate::moves::TURN_OVER
+                        } else {
+                            crate::moves::ended(asked_by)
+                        };
+                        gesture_fates.push_told(
+                            (old.name, why),
+                            Told {
+                                source,
+                                by: asked_source,
+                            },
+                        );
+                    }
+                    // A move stands a folded lamp up first, and it then stays up until one asks it down.
+                    chosen = chosen.map(|_| true);
                     // The move is the head's to make too, from where it is,
                     // on its own side of where it stopped.
                     for index in 0..3 {
@@ -10459,7 +10645,38 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     arm_written[1],
                 ],
             };
-            let (frame, mm) = cog::worst_frame(pose, clip.frames);
+            // A move of the arm takes the lamp out of its posture and its
+            // breath as it begins, over two seconds: each frame is judged
+            // from where the arm is by then, never from a pose it has left.
+            // What keeps both where they are (below, `kept`) keeps the arm
+            // where it is under the move too: an app's own move, a hand, a
+            // read missed. Then it is judged from there.
+            let stays = blind
+                || in_hand_now
+                || (playing_app && from_outside(clip))
+                || stalls[3..].iter().any(|stall| stall.hold.is_some());
+            let leaves = !stays
+                && !idle::is_move(clip)
+                && clip.frames.iter().any(|frame| frame[3..] != [0, 0]);
+            let back_up = |frame: usize| -> [f32; 2] {
+                let Some(up) = standing.filter(|_| leaves) else {
+                    return [0.0; 2];
+                };
+                let after = frame as f32 * f32::from(clip.step_ms) / 1_000.0;
+                let (now_down, then_down) = (rest.down(), rest.down_after(after));
+                let breath_left = breath.under() - breath.under_after(after);
+                std::array::from_fn(|joint| {
+                    let way = f32::from(up.pose[3 + joint]) - f32::from(up.folded[joint]);
+                    way * (now_down[joint] - then_down[joint] + breath_left)
+                })
+            };
+            let (frame, mm) = cog::worst_frame_from(clip.frames, |frame| {
+                let mut then = pose.map(f32::from);
+                for (count, back) in then[3..].iter_mut().zip(back_up(frame)) {
+                    *count += back;
+                }
+                then
+            });
             let at = Some((clip.name, frame.try_into().unwrap_or(u16::MAX), mm as f32));
             if mm > cog::CLIP_MM {
                 playing = None;
@@ -10933,16 +11150,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     || playing.is_some_and(|(clip, _)| {
                         clip.frames.iter().all(|frame| frame[3..] == [0, 0])
                     }));
-            let head_far =
-                commanded[0] > bounds(home_now, 1.0 - breath.under(), limits.stand_roll).1[0];
+            let head_far = commanded[0]
+                > bounds(
+                    home_now,
+                    1.0 - breath.under() - rest.down().into_iter().fold(0.0, f32::max),
+                    limits.stand_roll,
+                )
+                .1[0];
             let look = asked_now.breath.filter(|_| may && !head_far);
             // An app's own move plays from the height it began at, whatever is felt meanwhile (the SDK's c8000135267 on #12464).
-            // Nor does it breathe in an arrival's moment: the gaze turns to them only once no joint has been asked to move for
-            // `gaze::STILL_US`, and a breath asks the arm on nearly every step.
+            // Nor does it breathe in an arrival's moment when the looks come with no picture's age: the gaze turns on those only
+            // once no joint has been asked to move for `gaze::STILL_US`, and a breath asks the arm on nearly every step.
             let turns_to_them = may
                 && shifts
                 && gaze.as_ref().is_some_and(|gaze| {
-                    gaze.arrival_due(now.as_micros().try_into().unwrap_or(u64::MAX))
+                    gaze.needs_stillness()
+                        && gaze.arrival_due(now.as_micros().try_into().unwrap_or(u64::MAX))
                 });
             let kept = blind
                 || in_hand_now
@@ -10956,18 +11179,28 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     shifts && mood == Mood::Resting,
                     step,
                 );
+                // Its posture is its own while nothing has hold of it. A
+                // feeling, a move of the arm or an app takes it out, and it
+                // settles into another once that is over. A talk and a move
+                // of the head alone leave it as it sits.
+                match look.map(|asked| asked.rest) {
+                    None | Some(None) => rest.step(None, step),
+                    Some(energy) if shifts && mood == Mood::Resting => rest.step(energy, step),
+                    Some(_) => {}
+                }
             }
-            let under = breath.under();
+            let (under, down) = (breath.under(), rest.down());
             for (index, goal) in arm_goals.iter_mut().enumerate() {
                 let (folded, stood) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
                 let now_at = f32::from(*goal);
                 let (least, most) = (folded.min(stood).min(now_at), folded.max(stood).max(now_at));
-                *goal = (now_at + (folded - stood) * under)
+                *goal = (now_at + (folded - stood) * (under + down[index]))
                     .round()
                     .clamp(least, most) as u16;
             }
         } else {
             breath = crate::breath::Breath::default();
+            rest.forget();
         }
         // Speaking or reading, standing up and doing nothing else with its
         // arm, it leans forward, and back once it is not. While a hand
@@ -11150,12 +11383,77 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
             } else if !asked_now.held {
-                look = gaze.step(
+                // A look at the face begins: the turn is measured now and not
+                // as it was asked. The lamp may have risen in between, or the
+                // gate held it, and the gaze turned part of the way itself. A
+                // face the head is already on turns nothing, and that look is
+                // done as it begins: held for its whole length, each new id of
+                // one person's face kept every other move waiting (36 s of
+                // looks in 30 s, tests-9674 on #12831).
+                if face_look_waits
+                    && playing.is_some_and(|(clip, _)| std::ptr::eq(clip, &clips::FACE_LOOK))
+                {
+                    face_look_waits = false;
+                    if let Some(turn) = looking
+                        .and_then(|lens| face_target.turn(now, lens, look))
+                        .filter(|turn| {
+                            turn[0].abs() > ALREADY_LOOKING[0] || turn[1].abs() > ALREADY_LOOKING[1]
+                        })
+                    {
+                        gaze.look_to(turn);
+                    } else if let Some((clip, from)) = playing.as_mut() {
+                        *from = now.saturating_sub(Duration::from_micros(clip.duration_us()));
+                    }
+                }
+                let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);
+                if !awake_now {
+                    thing_looked = None;
+                } else if asked_now.seen.is_some() {
+                    gaze.still_at_thing(asked_now.thing.is_some(), now_us);
+                    if asked_now.thing.is_none() {
+                        thing_looked = None;
+                    }
+                }
+                // A thing the stream attends to: turned to once, from where the
+                // head pointed as its picture was taken, however often it is
+                // said. One in a picture older than the poses kept isn't.
+                if awake_now
+                    && let (Some(thing), Some(lens)) = (asked_now.thing, looking)
+                    && thing_looked != Some(thing.look)
+                    && let Some(there) = poses.place(
+                        Seen {
+                            face: Some(crate::gaze::Sight {
+                                x: thing.x,
+                                y: thing.y,
+                                size: 0.0,
+                                turned: 0.0,
+                            }),
+                        },
+                        thing.age,
+                        now,
+                        goal,
+                        lens,
+                    )
+                    && let Some(there) = there.face
+                {
+                    thing_looked = Some(thing.look);
+                    // One the head is already on turns nothing, as a face:
+                    // the stream may place it anew at every step.
+                    let turn = [there.x * lens.turn[0], there.y * lens.turn[1]];
+                    let on_it = turn
+                        .iter()
+                        .zip(ALREADY_LOOKING)
+                        .all(|(turn, near)| turn.abs() <= near);
+                    gaze.look_at_thing(if on_it { [0.0; 2] } else { turn }, now_us);
+                }
+                look = gaze.step_placed(
                     seen,
                     mood,
                     awake_now,
                     u64::from(still_steps) * TICK.as_micros() as u64,
                     now.as_micros().try_into().unwrap_or(u64::MAX),
+                    placed,
+                    ready,
                 );
             }
             // A turn of the gaze, or its going back, is the head's to make,
@@ -11334,6 +11632,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             std::array::from_fn(|index| pose[index] + wander[index])
         };
+        passing = std::array::from_fn(|index| extra[index] + wander[index]);
         // A joint that met resistance is asked nothing for now, at rest or not.
         let held = easing.map(|left| left > 0);
         for left in &mut easing {
@@ -11761,6 +12060,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
+        // The pose a move is laid over, before the arm's own bounds: what the
+        // move did is told against it (`crate::travel`).
+        let under_move: [f32; 5] = std::array::from_fn(|index| match index {
+            0..3 => commanded[index],
+            _ => f32::from(arm_goals[index - 3]) - gesture_now[index],
+        });
         // V1's anti-tip rule (src/cog.rs, V1 `limit_lean_back`): no step
         // leans the lamp back farther than 16 mm (V1's bound for where the
         // eyes and the moods take it, `MAX_LEAN_BACK_MM`), or 22 mm while
@@ -12121,6 +12426,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A write below that fails changes nothing and is tried again.
         let mut failed: Option<String> = None;
         report.last = Some(samples);
+        poses.read(now, &samples);
         if stand > 0.0 && stand_velocity >= 0.0 {
             arm_came = [true; 2];
         }
@@ -12278,6 +12584,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // The goals as written, once every bound is kept.
                 [goals[0], goals[1], goals[2], arm_goals[0], arm_goals[1]],
                 crate::travel::ORDER.map(|joint| samples[joint.index()].position),
+                under_move,
             );
         }
         let mut glimpse = Glimpse {
@@ -12345,15 +12652,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some(_) => None,
             },
             face,
-            gesture: playing.map(|(clip, _)| clip.name),
-            gesture_finished: std::mem::take(&mut gesture_finished),
+            gesture: turning
+                .map(|(clip, _)| clip.name)
+                .or(playing.map(|(clip, _)| clip.name)),
+            gesture_finished: std::mem::take(&mut gesture_finished) || there.is_some(),
             gesture_short: std::mem::take(&mut gesture_short),
             gesture_held: std::mem::take(&mut gesture_held),
             answered_name,
-            gesture_source: playing
-                .filter(|(clip, _)| from_outside(clip))
-                .and(playing_by.1),
-            gesture_asked: playing.is_some_and(|(clip, _)| from_outside(clip)),
+            gesture_source: match turning {
+                Some((_, source)) => source,
+                None => playing
+                    .filter(|(clip, _)| from_outside(clip))
+                    .and(playing_by.1),
+            },
+            gesture_asked: turning.is_some() || playing.is_some_and(|(clip, _)| from_outside(clip)),
             kept_where_put: report.kept_where_put,
             stalls: report.stalls,
             released: report.released.len().try_into().unwrap_or(u16::MAX),
@@ -13485,7 +13797,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // An ease back the slump cut short ends with it, or it would
             // replay the old gesture's offsets on the lamp just taken up.
             (easing_out, yielding, gesture_moved) = (None, false, [0.0; 5]);
-            face_target = crate::gaze::FaceTarget::default();
+            (face_target, face_look_waits) = (crate::gaze::FaceTarget::default(), false);
+            thing_looked = None;
             (gaze, look, faces_running) = (looking.map(Gaze::new), [0.0; 2], 0);
             (heard, awake_until) = (None, None);
             started = bus.runtime.now();

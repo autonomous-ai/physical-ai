@@ -278,9 +278,10 @@ pub const CALLED: Clip = Clip {
 /// enough for someone in the room to see where the lamp looks (about 18
 /// degrees of the base, 9 of the head down; a glance's five read as nothing
 /// in the PM's film, #12464 24 Dec), and held over a second, so its eyes get
-/// a picture of it. The base's farthest is under `face_look`'s 240, at its
-/// pace. Up has no such look: a standing head has no room above it.
-pub(crate) static LOOKS_AT: [Clip; 3] = [
+/// a picture of it. The base's farthest is under a turn to a face's 240, at its
+/// pace. A standing head has no room above it, so the arm makes the look up
+/// ([`up`]).
+pub(crate) static LOOKS_AT: [Clip; 4] = [
     Clip {
         name: "look_left",
         step_ms: 100,
@@ -295,6 +296,11 @@ pub(crate) static LOOKS_AT: [Clip; 3] = [
         name: "look_down",
         step_ms: 100,
         frames: &look_at(0, 100),
+    },
+    Clip {
+        name: "look_up",
+        step_ms: 100,
+        frames: &up(),
     },
 ];
 
@@ -344,6 +350,29 @@ pub(crate) static LEAN: Clip = Clip {
     step_ms: 100,
     frames: &lean(),
 };
+
+/// `body/move`'s `stand` and `fold` (contract 0.119): not clips to play, but the arm's own way up
+/// or down, asked as any move is and over once the lamp is there ([`is_posture`]).
+pub(crate) static STAND: Clip = Clip {
+    name: pai_msgs::BodyMoveRequest::STAND,
+    step_ms: 100,
+    frames: &[[0; 5]; 2],
+};
+/// See [`STAND`].
+pub(crate) static FOLD: Clip = Clip {
+    name: pai_msgs::BodyMoveRequest::FOLD,
+    ..STAND
+};
+
+/// The one of [`STAND`] and [`FOLD`] with this name.
+pub(crate) fn posture(name: &str) -> Option<&'static Clip> {
+    [&STAND, &FOLD].into_iter().find(|clip| clip.name == name)
+}
+
+/// Whether it is [`STAND`] or [`FOLD`] itself, not a sent move of that name.
+pub(crate) fn is_posture(clip: &'static Clip) -> bool {
+    std::ptr::eq(clip, &STAND) || std::ptr::eq(clip, &FOLD)
+}
 
 /// The lean's frame from which a newer move may take over
 /// (`blend::hand_over_at`): 60 % in. Counted against its 29 frames, so a
@@ -396,46 +425,41 @@ const fn look_at(axis: usize, reach: i16) -> [[i16; 5]; 25] {
     frames
 }
 
-/// A face claim enters as the centred clip. The servo loop replaces it
-/// with the calibrated turn before arbitration, so reach, tip and speed
-/// checks see the actual frames. No allocation or camera I/O on that path.
-pub(crate) fn face_look([yaw, pitch]: [f32; 2]) -> &'static Clip {
-    // Twenty counts per bin (under one degree of rounding), inside
-    // GESTURE_REACH. Six steps out, four to look, six back.
-    const WIDTH: usize = 25;
-    const COUNT: usize = WIDTH * 21;
-    static FRAMES: [[[i16; 5]; 17]; COUNT] = {
-        let mut all = [[[0; 5]; 17]; COUNT];
-        let ease = [0, 1, 3, 5, 7, 9, 10, 10, 10];
-        let mut i = 0;
-        while i < COUNT {
-            let mut j = 0;
-            while j < ease.len() {
-                all[i][j][0] = ((i / WIDTH) as i16 - 10) * 2 * ease[j];
-                all[i][j][2] = ((i % WIDTH) as i16 - 12) * 2 * ease[j];
-                all[i][16 - j] = all[i][j];
-                j += 1;
-            }
-            i += 1;
-        }
-        all
-    };
-    static CLIPS: [Clip; COUNT] = {
-        let mut clips = [Clip {
-            name: "look_at_face",
-            step_ms: 100,
-            frames: &FRAMES[0],
-        }; COUNT];
-        let mut i = 1;
-        while i < COUNT {
-            clips[i].frames = &FRAMES[i];
-            i += 1;
-        }
-        clips
-    };
-    let bin = |x: f32, limit: f32| ((x / 20.0).round().clamp(-limit, limit) + limit) as usize;
-    &CLIPS[bin(pitch, 10.0) * WIDTH + bin(yaw, 12.0)]
+/// A look up: the elbow opens, which tilts the camera up and lifts the head,
+/// while the shoulder comes forward under it, so the lamp stretches up and
+/// does not lean back. By the lamp's own geometry (`aim::camera`) that is
+/// about 8 degrees from the stand with no help from the head, and the head
+/// adds what little it has. Out over 0.8 s, there for 1.2, back over 0.8:
+/// the arm carries the head, so it takes a little longer than a turn.
+const fn up() -> [[i16; 5]; 29] {
+    const EASE: [i16; 9] = [0, 4, 15, 32, 50, 68, 85, 96, 100];
+    let mut frames = [[0i16; 5]; 29];
+    let mut i = 0;
+    while i < 15 {
+        let ease = if i < EASE.len() { EASE[i] } else { 100 };
+        frames[i] = [
+            -40 * ease / 100,
+            0,
+            0,
+            45 * ease / 100,
+            (140 * ease as i32 / 100) as i16,
+        ];
+        frames[28 - i] = frames[i];
+        i += 1;
+    }
+    frames
 }
+
+/// A look at the face in view (`look_at_face`): every frame nothing, for as
+/// long as a look holds the head. The turn itself is the gaze's
+/// ([`crate::gaze::Gaze::look_to`]), which goes there and stays. Drawn as a
+/// move out and back it was made beside the gaze's own turn to the same face,
+/// so the head went past them and swung back, at every look asked.
+pub(crate) static FACE_LOOK: Clip = Clip {
+    name: "look_at_face",
+    step_ms: 100,
+    frames: &[[0; 5]; 17],
+};
 
 /// Small moves of the head alone for a lamp at rest to shift by now and
 /// then (`crate::idle`): eased out over a second, held a second, eased back.

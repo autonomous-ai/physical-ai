@@ -25,8 +25,8 @@
 //!   vocabulary, not the meaning of the rest.
 
 use pai_msgs::{
-    ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, DrawnMove, GateHold,
-    Output, Priority, Went, memory_note::Note, rank,
+    ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
+    DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, Went, memory_note::Note, rank,
 };
 use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
@@ -54,9 +54,10 @@ const DIM_BY: u8 = 2;
 /// in [`HOLDS_US`] it was gone before anyone saw it. Under the longest a claim may be (`Claim::MOST_US`).
 pub const SAID_LIGHT_US: u64 = 25_000_000;
 /// Why attention turns to someone: a person who called, arrived, or newly
-/// spoke (the PM's 14:50 on #12464). `facing`, someone simply sitting there,
+/// spoke (the PM's 14:50 on #12464), or whose line the lamp begins to hear
+/// (contract 0.142). `facing`, someone simply sitting there,
 /// is no turn, so a nod while a person talks still goes.
-pub const ATTENTION_TURNS: [&str; 3] = ["called", "arrived", "speaking"];
+pub const ATTENTION_TURNS: [&str; 4] = ["called", "heard", "arrived", "speaking"];
 /// The stream's body words, as its opening offers them, the longest first.
 pub const BODY_WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"];
 /// Request ids remembered, so one said again after its turn is taken once.
@@ -286,6 +287,8 @@ pub struct Turns {
     /// When the last person's stop was taken (`gate/stop`'s `at_us`): a
     /// request made before it gets no turn.
     stopped_at_us: Option<u64>,
+    /// The last `stand` or `fold` that was done, for `act/now`.
+    posture: Option<ActHeld>,
 }
 
 /// A light asked for, and until when it holds.
@@ -460,6 +463,9 @@ impl Turns {
                 && request.cause == turn.act.cause
                 && rank(request.from) == turn.rank;
             if same_plan {
+                if request.from == ActFrom::Attention {
+                    self.pass_older_looks();
+                }
                 self.following.push_back(request.clone());
                 return Taken::Follows;
             }
@@ -676,6 +682,21 @@ impl Turns {
         std::mem::take(&mut self.passed_over)
     }
 
+    /// A turn to someone still waiting, now that attention asks a newer one:
+    /// the newer says who the lamp attends to, and a look goes to whoever that
+    /// is as it plays. Kept, they lined up behind each other: on the main test
+    /// lamp 882 looks in 28 minutes, half of them over 45 s after they were
+    /// asked, and a person's call behind them all (tests-9674 on #12831, 24 Dec).
+    fn pass_older_looks(&mut self) {
+        let (older, kept): (Vec<_>, Vec<_>) = self
+            .following
+            .drain(..)
+            .partition(|waiting| waiting.from == ActFrom::Attention);
+        self.following = kept.into();
+        self.passed_over
+            .extend(older.into_iter().map(|request| (request, "withdrawn")));
+    }
+
     fn pass_following(&mut self, why: &'static str) {
         let following = std::mem::take(&mut self.following);
         self.passed_over
@@ -828,7 +849,55 @@ impl Turns {
             head: queue(Device::Head),
             voice,
             skills: queue(Device::Skills),
+            posture: self.posture.clone(),
         }
+    }
+
+    /// How a move ended: a `stand` or a `fold` that was done is how the lamp stands from then on, by
+    /// whoever asked it. One that wasn't asked here is the talker's, which asks the body itself when
+    /// a person asks for a move, with their line as its cause.
+    pub fn stood(&mut self, end: &RobotOutcome, at_us: u64) {
+        let Some(name) = [BodyMoveRequest::STAND, BodyMoveRequest::FOLD]
+            .into_iter()
+            .find(|name| end.what.strip_prefix("move.") == Some(name))
+        else {
+            return;
+        };
+        if end.who != Actor::Body || end.outcome != Went::Did || end.check().is_err() {
+            return;
+        }
+        let held = self.held.get(&Device::Head).map(|turn| &turn.act);
+        self.posture = match held.filter(|act| act.id == end.ask) {
+            Some(act) => Some(act.clone()),
+            // Its own, whose turn is over: whose it was isn't known any more.
+            None if self.seen.contains(&end.ask) => None,
+            None => Some(ActHeld {
+                id: end.ask.clone(),
+                from: ActFrom::Talk,
+                asked_by: end.cause.clone(),
+                cause: end.cause.clone(),
+                what: Some(name.to_owned()),
+                since_us: at_us,
+            }),
+        }
+        .map(|act| ActHeld {
+            since_us: at_us,
+            ..act
+        });
+    }
+
+    /// The body's own word on how it stands, since when: once it is the other way, the last `stand`
+    /// or `fold` is no longer why. An arm that only settles never gets there.
+    pub fn stands(&mut self, stand: Stand, since_us: u64) {
+        let other = match stand {
+            Stand::Standing => BodyMoveRequest::FOLD,
+            Stand::Folded => BodyMoveRequest::STAND,
+            Stand::Rising | Stand::Folding => return,
+        };
+        self.posture = self
+            .posture
+            .take()
+            .filter(|last| last.what.as_deref() != Some(other) || since_us <= last.since_us);
     }
 
     /// How many requests wait behind the head's turn.
@@ -1173,7 +1242,7 @@ fn by_a_person(request: &ActRequest) -> bool {
 
 /// Why the gate or the world holds a request now, if they do. A person's
 /// own app is never held by the lamp's own holds; the lamp's minds are.
-fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
+pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if request.from == ActFrom::App {
         return None;
     }
@@ -1666,7 +1735,7 @@ mod tests {
     }
 
     /// Attention asks the head only to turn to someone who called, arrived
-    /// or newly spoke: `facing`, or no reason, is no turn. A computer's lease
+    /// or newly spoke, or whose line it hears: `facing`, or no reason, is no turn. A computer's lease
     /// keeps the head from it too.
     #[test]
     fn attention_asks_the_head_only_to_turn_to_someone() {
@@ -1678,7 +1747,12 @@ mod tests {
                 Taken::Passed("not_a_turn")
             );
         }
-        for (id, why) in [("a3", "called"), ("a4", "arrived"), ("a5", "speaking")] {
+        for (id, why) in [
+            ("a3", "called"),
+            ("a4", "arrived"),
+            ("a5", "speaking"),
+            ("a7", "heard"),
+        ] {
             let mut turns = Turns::new();
             assert!(matches!(
                 turns.request(&turn_to(id, Some(why)), &gate, no, 0),
@@ -1849,6 +1923,47 @@ mod tests {
             ["s2-0"]
         );
         assert!(turns.poll(&open(), &judged, 30).is_empty());
+    }
+
+    /// Faces that change id faster than a look can play (tests-9674's finding, 24 Dec): one look
+    /// plays and only the newest waits, so none is played long after it was asked, and who calls
+    /// by name is next, not behind them all. Each one passed over ends once. A laugh marked in the
+    /// lamp's words, which waits out the first turn, keeps its place.
+    #[test]
+    fn of_the_turns_to_someone_only_the_newest_waits() {
+        let no = &unjudged;
+        let mut turns = Turns::new();
+        assert!(matches!(
+            turns.request(&turn_to("a0", Some("arrived")), &open(), no, 0),
+            Taken::Given(_)
+        ));
+        let mut laugh = req("m1", "l1", "talk", "body", "laugh");
+        laugh.when = Some(pai_msgs::ActWhen {
+            of: "l1".into(),
+            mark: "p1".into(),
+        });
+        assert_eq!(turns.request(&laugh, &open(), no, 1), Taken::Follows);
+        for n in 1..=20 {
+            let why = if n == 20 { "called" } else { "arrived" };
+            let look = turn_to(&format!("a{n}"), Some(why));
+            assert_eq!(turns.request(&look, &open(), no, n), Taken::Follows);
+        }
+        assert_eq!(turns.waiting(), 2, "the laugh and the newest look");
+        let passed = turns.passed_over();
+        assert_eq!(passed.len(), 19);
+        assert!(
+            passed
+                .iter()
+                .enumerate()
+                .all(|(at, (look, why))| look.id == format!("a{}", at + 1) && *why == "withdrawn")
+        );
+        let mut next = |ended: &str, at| {
+            let ask = turns.outcome(ended, &Went::Did, &open(), at);
+            ask.map(|ask| ask.id().to_owned())
+        };
+        assert_eq!(next("a0", 100).as_deref(), Some("m1"));
+        assert_eq!(next("m1", 200).as_deref(), Some("a20"));
+        assert_eq!(next("a20", 300), None);
     }
 
     /// Two moves a person asked for in one line, while the lamp turns to who spoke: both wait for
@@ -2794,5 +2909,46 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// Whoever had the lamp stand or fold is kept until the lamp is seen the other way: a person's
+    /// own words reach the body past `pai-act`, and an arm that settles is no new reason (the scene
+    /// `seam-stand-fold`, 24 Dec).
+    #[test]
+    fn who_had_it_stand_is_known_until_it_is_the_other_way() {
+        let end = |ask: &str, what: &str, went: &str| -> RobotOutcome {
+            let why = (went == "failed").then_some("paused");
+            serde_json::from_value(
+                serde_json::json!({"ask": ask, "cause": "line-3", "who": "body",
+                "what": what, "outcome": went, "why": why, "at_us": 9, "took_ms": 1}),
+            )
+            .unwrap()
+        };
+        let mut turns = Turns::default();
+        turns.stood(&end("d-1-a1", "move.nod", "did"), 9);
+        turns.stood(&end("d-1-a1", "move.stand", "failed"), 9);
+        assert_eq!(turns.now().posture, None);
+        turns.stood(&end("d-1-a1", "move.stand", "did"), 10);
+        let now = turns.now();
+        assert_eq!(now.check(), Ok(()));
+        let last = now.posture.unwrap();
+        assert_eq!((last.from, last.since_us), (ActFrom::Talk, 10));
+        assert_eq!(last.asked_by.as_deref(), Some("line-3"));
+        // It settles, and a word from before the stand comes late.
+        for (stand, since) in [
+            (Stand::Folding, 12),
+            (Stand::Standing, 13),
+            (Stand::Folded, 5),
+        ] {
+            turns.stands(stand, since);
+            assert!(turns.now().posture.is_some(), "{stand:?}");
+        }
+        turns.stands(Stand::Folded, 20);
+        assert_eq!(turns.now().posture, None);
+        turns.stood(&end("d-2-a1", "move.fold", "did"), 30);
+        turns.stands(Stand::Folded, 29);
+        assert!(turns.now().posture.is_some());
+        turns.stands(Stand::Standing, 40);
+        assert_eq!(turns.now().posture, None);
     }
 }

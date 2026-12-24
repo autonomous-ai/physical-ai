@@ -34,7 +34,7 @@ the detector missed: the bridge.
 | `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
-| `body/posture`, `skills/events` | whether it moves or runs a skill: a stop is for that too |
+| `body/now`, `body/posture`, `body/lease`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone |
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
@@ -55,7 +55,7 @@ line was called takes it (`pai-voice`, `pai-act`, `pai-tasks`). A line only the
 stream can call gets an early verdict, not called and with no `kind`, once its
 words are read, so the voice doesn't hold its turn; a line that asked for a stop or a
 pause gets none. It is settled by the
-stream, or 14 s after its end. The journal
+stream's yes or no, or, with neither, 14 s after its end. The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 
@@ -77,7 +77,11 @@ A line is called, in this order:
    window (the product owner, 27 Nov 2026: "any conversation has a 20s
    window"). Or it began within 15 s of the end of a line with its name
    in it, whatever called that line, or called by a tap, before the lamp spoke ("Hey Lamp, what's the weather" …
-   "in Hanoi"). A stop ends that carry.
+   "in Hanoi"). A stop ends that carry. **Only something said goes on with a
+   talk.** The call is made as the sound begins, so the voice loses no time; if
+   the line is then over with no word in it, its settled verdict is "not
+   called". On 24 Dec at 16:55 at least 26 such sounds were settled as called in
+   8 minutes: each asked for an answer, and each answer opened the window again.
 3. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
    Lamp." was heard 1.93 s in on 26 Nov). One name opens one line: one said
@@ -94,14 +98,19 @@ A line is called, in this order:
    lamp turns to who said it.
 
 4. **`for_me`**, any other line: the brain says so (`thought/listening`,
-   `for_me`): a step's `listening` answer started with `for me:`, and its
-   `talk` answers this line. A no doesn't end the wait, as a later step may
-   still take the line as for the lamp. No rule of this program's
+   `for_me`): a step's `listening` answer started with `for me:`. `pai-mind`
+   starts its answer on the settled verdict. The stream answers for each line once, so its no,
+   or its word that no step judged the line, ends the wait. No rule of this program's
    weighs it: the brain has read the words and sees who faces it. **So a
    line it takes wrongly as its own is answered.**
 
-A line none of the first three calls waits for the stream, up to 14 s after
-its end, and is then not called: its words come up to 3 s after its end, and the
+A line with no word in it that none of the first three calls is settled at once
+as not called: there is nothing to judge. Its name heard in it, or a tap, still
+calls it. A sound that cut the lamp's answer is asked about all the same
+(`mind/hear`'s `cut`), for that asks no call, only no stop.
+
+Any other line none of the first three calls waits for the stream's answer. With none,
+it is not called 14 s after its end: its words come up to 3 s after its end, and the
 step under way ends before the one that answers it begins, each up to 4.9 s on
 24 Dec. (It was 8 s: a yes after that came too late, and the lamp said nothing.) What the lamp says, and a tap, that come
 while it waits are for the next line, never this one. `score` is the
@@ -119,7 +128,7 @@ lamp opened itself, are told by the line's `opened`.
 line's settled verdict. A line called by its name, the window, a touch or a
 computer goes to the mind. A stop ends what the lamp was saying or doing; a
 stop, a pause and a line not called go no further. A line called `for_me` is
-answered by the stream's own talk, so once `pai-call` says only the stream can
+answered by `pai-mind`, which starts on the settled verdict by itself, so once `pai-call` says only the stream can
 still call a line (an early verdict, not called, with no `kind`), its turn ends
 and leaves the lamp's voice free. A sound with no words that opened no line is
 no line, and waits for nothing. While `pai-call` is not running nobody else
@@ -129,7 +138,15 @@ soon as a new `pai-call` is on `diagnostics`. A mute or the slide drops them.
 A line whose words or verdict come after a newer one has begun is still asked if
 it was called, once, in the newer line's turn (`second_provider/overtaken.rs`):
 beside it as a line of its own (`mind/hear`'s `earlier`), or alone when that one
-isn't called or had none. The newer turn waits for the older line. A stop, a pause or a mute lets the older one go.
+isn't called or had none. It is asked while the newer sound is still open, and
+said over it once the answer can begin, if that sound has no word of its own so
+far. A line in a care turn waits for the newer line's end. A stop, a pause or a
+mute lets the older one go.
+A sound that cut an answer in its middle, and is itself overtaken before it is
+judged, hands the rest on: the newer line asks the mind what is said now. If
+the first sound had words after all, the rest is let go. The mind is asked while the
+noise is still heard, once speech to text has listened to it and found no word,
+and goes on over it.
 Words of self-harm are asked whatever their verdict, and the turn that asks them
 is a care turn.
 
@@ -147,10 +164,13 @@ by a model, with the words as backup, and `pai-call` decides.
   "stop" it is listening already (the owner's first stop, 23 Dec 11:24).
   A line that is only "stop", begun within 20 s of its last words, counts
   too: it asks nothing (the owner's third).
-- **And while it moves or runs a skill without a word** (the PM's 15:46 on
-  #12464, 23 Dec): a line during which a joint turns (`body/posture`) or a
-  skill runs (`skills/events`), or begun up to 1 s after, takes a stop or a pause
-  the same way. It asks nothing of the voice: it opens no window, and a line
+- **And while it does, without a word, what somebody or something set going**
+  (the PM's 15:46 on #12464, 23 Dec; contract 0.128): a move plays (`body/now`),
+  it stands up or folds (`body/posture`), a computer that holds the body moves
+  it (`body/lease`), or a skill runs (`skills/events`). A line during it, or
+  begun up to 1 s after, takes a stop or a pause the same way. What the body
+  does by itself at rest is none of these: its breath, a small shift, following
+  a face. A "stop" said then is ordinary talk. It asks nothing of the voice: it opens no window, and a line
   that only sounded like a stop is judged as any other, so talk beside a
   moving lamp is not answered for it.
 - **By the model** (`stop/heard`): said at once, even before the voice is
@@ -214,7 +234,8 @@ From the line's start to its verdict:
 - **A stop or a pause**: as soon as `stop/heard` is read, plus at most 10 ms: 11
   to 24 ms from the hearing to the verdict on a Mac. By the words, as
   soon as the final `hearing/line` is.
-- **Not called**: 14 s after its end. Nothing waits on it but a step's talk
+- **Not called**: as soon as the stream's no is read, plus at most 10 ms; with no
+  answer of the stream's, 14 s after its end. Nothing waits on it but a step's talk
   that answers the line, which goes only on a yes. **If the voice is ever to
   hold a line until its verdict, it can wait only on the first three:** the
   brain needs the words.

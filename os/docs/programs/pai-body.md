@@ -21,6 +21,7 @@
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/now` | – | `pai-act` |
 | `body/gaze_command` | kept | `pai-attention`, `pai-skills` |
 | `body/mood_command` | – | – |
 | `body/request` | – | `pai-skills` |
@@ -56,8 +57,10 @@ From the hardware: the servos' own readings.
 | `body/gesture` | – | `pai-control`, `pai-skills`, `pai-world` |
 | `body/hand` | – | `pai-control`, `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-peek`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-voice` |
-| `body/lease` | kept | `pai-act` |
+| `body/lease` | kept | `pai-act`, `pai-call` |
 | `body/limits` | – | `pai-control`, `pai-posture`, `pai-skills`, `pai-voice` |
+| `body/motors` | – | `pai-world` |
+| `body/now` | – | `pai-act`, `pai-call` |
 | `body/unplug_state` | – | `pai-expression`, `pai-skills`, `pai-voice` |
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
@@ -79,7 +82,7 @@ To the hardware: the servos.
 - **On a lamp:** `os/deploy/product/pai-body.service`
 - **Tests:** beside the code and in `os/crates/body/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-body`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

@@ -56,6 +56,71 @@ fn each_line_gets_one_settled_verdict() {
     }
 }
 
+/// A sound with no word in it goes on with no talk: in the lamp's 20 s, over
+/// its words, in a pause of them or in a call's carry it is held for the
+/// lamp's as it begins, and settled as nobody's call once it is known that
+/// nothing was said (the test lamp, 24 Dec 16:55: at least 26 such sounds
+/// settled as called, each an invitation to answer, each answer opening the
+/// window for the next). The name heard in it or a tap still calls.
+#[test]
+fn a_sound_with_no_words_in_it_goes_on_with_no_talk() {
+    let spoken = || {
+        let mut call = Call::new();
+        call.voice(Voice::Speaking, 90 * S);
+        call.said(Went::Did, 95 * S);
+        call.voice(Voice::Listening, 95 * S);
+        call
+    };
+    let over = || {
+        let mut call = Call::new();
+        call.voice(Voice::Speaking, 99 * S);
+        call
+    };
+    let carried = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-0", 90 * S);
+        call.heard(0.95, 90 * S);
+        words(&mut call, "l-0", "Hey Lamp.", 92 * S);
+        assert!(settled_of(&mut call, 92 * S).called.open);
+        call
+    };
+    let calls: [fn() -> Call; 3] = [spoken, over, carried];
+    for (case, start) in calls.into_iter().enumerate() {
+        let mut call = start();
+        begun(&mut call, "l-1", 100 * S);
+        assert_eq!(why(&mut call, 100 * S), Some(CalledWhy::Window), "{case}");
+        call.words(&no_words("l-1", 100 * S), 102 * S);
+        let told = settled_of(&mut call, 102 * S);
+        assert_eq!((told.called.open, told.kind), (false, None), "{case}");
+        // The next line with words still goes on with the talk.
+        begun(&mut call, "l-2", 103 * S);
+        words(&mut call, "l-2", "and tomorrow?", 105 * S);
+        let next = call.take(105 * S).pop().unwrap();
+        assert_eq!(next.called.why, Some(CalledWhy::Window), "{case}");
+    }
+    // Its name heard in it, or a tap before it, calls it all the same.
+    let mut named = spoken();
+    begun(&mut named, "l-1", 100 * S);
+    take(&mut named, 100 * S);
+    named.heard(0.95, 100 * S);
+    named.words(&no_words("l-1", 100 * S), 102 * S);
+    let told = settled_of(&mut named, 102 * S);
+    assert_eq!(told.called.why, Some(CalledWhy::Name));
+    assert_eq!(told.kind, Some(CallKind::Start));
+    let mut tapped = Call::new();
+    tapped.tapped(98 * S, 98 * S + 100 * MS, 98 * S + 200 * MS);
+    begun(&mut tapped, "l-1", 100 * S);
+    tapped.words(&no_words("l-1", 100 * S), 102 * S);
+    let told = settled_of(&mut tapped, 102 * S);
+    assert_eq!(told.called.why, Some(CalledWhy::Touch));
+    // Outside every window it is settled at once: the stream has no words to
+    // judge it by, so nobody waits for it.
+    let mut alone = Call::new();
+    begun(&mut alone, "l-1", 100 * S);
+    alone.words(&no_words("l-1", 100 * S), 102 * S);
+    assert!(!settled_of(&mut alone, 102 * S).called.open);
+}
+
 /// One nothing has called waits for the stream: its yes, or its time over.
 #[test]
 fn a_line_only_the_stream_can_call_is_settled_by_it() {
@@ -399,19 +464,39 @@ fn a_line_with_no_name_is_called_once_the_stream_says_it_is_for_the_lamp() {
     assert!(take(&mut call, yes_us).is_empty());
     call.thought(&heard(true, "l-1"));
     assert_eq!(why(&mut call, yes_us), Some(CalledWhy::ForMe));
-    // Not for it, or another line: not called.
-    for said in [heard(false, "l-1"), heard(true, "l-9")] {
-        let mut call = begun_and_ended();
-        call.thought(&said);
-        assert!(take(&mut call, 104 * S).is_empty());
-        assert_eq!(why(&mut call, 102 * S + STREAM_WITHIN_US), None, "{said:?}");
-    }
-    // The next step changes its mind: a yes still calls it.
+    // Another line's yes: it still waits.
     let mut call = begun_and_ended();
-    call.thought(&heard(false, "l-1"));
+    call.thought(&heard(true, "l-9"));
     assert!(take(&mut call, 104 * S).is_empty());
-    call.thought(&heard(true, "l-1"));
-    assert_eq!(why(&mut call, 106 * S), Some(CalledWhy::ForMe));
+    assert_eq!(why(&mut call, 102 * S + STREAM_WITHIN_US), None);
+}
+
+/// The stream answers for each line once, so its no ends the wait: on the test lamp on 24 Dec
+/// such lines were settled 15 s after their end, the answer long in. So too when no step judged
+/// the line. Its name, heard as well, still calls it.
+#[test]
+fn the_streams_no_is_not_waited_past() {
+    for step in [Some("s-1".to_owned()), None] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.turn("l-1", TurnState::Ended, 102 * S);
+        assert!(take(&mut call, 103 * S).is_empty());
+        let no = ThoughtListening {
+            step,
+            ..heard(false, "l-1")
+        };
+        call.thought(&no);
+        assert_eq!(why(&mut call, 103 * S), None, "{no:?}");
+        // Judged once: nothing later changes it.
+        call.thought(&heard(true, "l-1"));
+        assert!(take(&mut call, 104 * S).is_empty());
+    }
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.turn("l-1", TurnState::Ended, 102 * S);
+    call.thought(&heard(false, "l-1"));
+    call.heard(0.95, 100 * S);
+    assert_eq!(why(&mut call, 103 * S), Some(CalledWhy::Name));
 }
 
 #[test]
@@ -489,11 +574,21 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
             why: None,
         },
         who: None,
+        face: None,
+        faced: false,
         start_us,
         words: Some(words.into()),
         sound: None,
         opened: None,
         care: false,
+    }
+}
+
+/// A line over, begun at `start_us`, in which speech to text found no word.
+fn no_words(line: &str, start_us: u64) -> HearingLine {
+    HearingLine {
+        words: None,
+        ..final_line(line, "", start_us)
     }
 }
 
@@ -534,6 +629,8 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
                 why: None,
             },
             who: None,
+            face: None,
+            faced: false,
             start_us: 100 * S + after_ms * MS,
             words: Some(said_as.into()),
             sound: None,
@@ -1177,6 +1274,8 @@ fn a_typed_line_is_called_at_once() {
                 why: Some(CalledWhy::Typed),
             },
             who: None,
+            face: None,
+            faced: false,
             start_us: 100 * S,
             words: Some(words.into()),
             sound: None,

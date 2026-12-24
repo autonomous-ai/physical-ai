@@ -20,6 +20,14 @@ pub fn felt_at(state: &MoodState, now_us: u64) -> Option<FeltKind> {
         .map(|felt| felt.kind)
 }
 
+/// The lamp's energy while `state` says it feels nothing at `now_us`: how it
+/// sits at rest (`crate::rest`). None while it feels something, and when no
+/// fresh state says.
+pub fn rest_at(state: &MoodState, now_us: u64) -> Option<f32> {
+    let fresh = now_us.saturating_sub(state.stamp.at_us) <= FRESH_US;
+    (fresh && felt_at(state, now_us).is_none()).then_some(state.energy)
+}
+
 /// The body's end of `mood/state`.
 pub struct FeltIn {
     bus: Bus,
@@ -50,6 +58,12 @@ impl FeltIn {
         }
         self.state.as_ref().and_then(|state| felt_at(state, now_us))
     }
+
+    /// The lamp's energy if it feels nothing, from what [`Self::felt`] last
+    /// read.
+    pub fn rest(&self, now_us: u64) -> Option<f32> {
+        self.state.as_ref().and_then(|state| rest_at(state, now_us))
+    }
 }
 
 #[cfg(test)]
@@ -72,6 +86,11 @@ mod tests {
         let long = state(serde_json::json!({"kind": "sad", "until_us": 60_000_000}));
         assert_eq!(felt_at(&long, 12_500_000), Some(FeltKind::Sad));
         assert_eq!(felt_at(&long, 12_500_001), None, "its state is old");
-        assert_eq!(felt_at(&state(serde_json::Value::Null), 10_000_000), None);
+        let calm = state(serde_json::Value::Null);
+        assert_eq!(felt_at(&calm, 10_000_000), None);
+        assert_eq!(rest_at(&calm, 12_500_000), Some(0.5));
+        assert_eq!(rest_at(&calm, 12_500_001), None, "its state is old");
+        assert_eq!(rest_at(&happy, 11_000_000), None, "it feels something");
+        assert_eq!(rest_at(&happy, 12_000_000), Some(0.5));
     }
 }

@@ -858,6 +858,9 @@ pub struct LineMeta {
     /// (`voice/say`'s `marks`), for `voice/phrase` under its `ask`. Boxed,
     /// as `app` is.
     pub marks: Option<Box<[pai_msgs::WordMark]>>,
+    /// The heard line it answers (`voice/say`'s `answers_line`, contract
+    /// 0.146), on its `voice/line` as `answers`. Boxed, as `app` is.
+    pub answers: Option<Box<str>>,
 }
 
 impl Request {
@@ -1376,6 +1379,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             app,
             ask: None,
             marks: None,
+            answers: None,
         },
         quiet: wire.quiet,
         answers,
@@ -1980,7 +1984,7 @@ impl Ticket {
             scope: None,
             ask: self.line.ask.as_deref().map(str::to_owned),
             own: None,
-            answers: None,
+            answers: self.line.answers.as_deref().map(str::to_owned),
         })
     }
 
@@ -2705,6 +2709,7 @@ impl Says {
             app: None,
             ask: None,
             marks: None,
+            answers: None,
         };
         (says, answered)
     }
@@ -3766,7 +3771,10 @@ fn prepare(
             };
         }
         Words::Recording(name) => {
-            request.words = Words::Sound(recordings.samples(name)?);
+            let (samples, words) = recordings.with_words(name)?;
+            request.line.said =
+                words.map(|words| (words.to_owned(), pai_msgs::LineSource::Recording));
+            request.words = Words::Sound(samples);
         }
         Words::Cached(text) => {
             request.line.said = Some((text.clone(), pai_msgs::LineSource::Cached));
@@ -4335,6 +4343,12 @@ impl Recordings {
     /// language when the speech cache keeps it (#4473 (c)), the recording
     /// otherwise.
     pub fn samples(&self, name: &str) -> Result<Vec<i16>, String> {
+        self.with_words(name).map(|(samples, _)| samples)
+    }
+
+    /// [`Self::samples`], and the words they say, for `voice/line`: the
+    /// owner's when their sound is what plays, else the English.
+    fn with_words(&self, name: &str) -> Result<(Vec<i16>, Option<&'static str>), String> {
         let english = match name {
             "wifi_lost" => Some(crate::language::WIFI_LOST),
             "wifi_recovering" => Some(crate::language::WIFI_RECOVERING),
@@ -4342,12 +4356,15 @@ impl Recordings {
         };
         if let Some(owners) = english
             .zip(self.cache.as_ref())
-            .and_then(|(english, cache)| cache.owners_kept(english))
+            .and_then(|(english, cache)| {
+                let (_, words) = cache.owners_words(english)?;
+                Some((cache.kept(words)?, Some(words)))
+            })
         {
             return Ok(owners);
         }
         match self.held.iter().find(|(held, _)| *held == name) {
-            Some((_, Ok(samples))) => Ok(samples.to_vec()),
+            Some((_, Ok(samples))) => Ok((samples.to_vec(), english)),
             Some((_, Err(why))) => Err(format!("the recording is not there: {why}")),
             None => Err("the recording is not there: no_directory".into()),
         }
@@ -5289,6 +5306,11 @@ mod tests {
             sound(pai_msgs::GOING_TO_SLEEP)
         );
         assert_eq!(english.samples("wifi_lost").unwrap(), vec![9_i16; 2_400]);
+        // And its words, for `voice/line`.
+        assert_eq!(
+            english.with_words("wifi_lost").unwrap().1,
+            Some(crate::language::WIFI_LOST)
+        );
         // Vietnamese not kept yet: the English line, the English file.
         let vietnamese = held(cache(Some(Language::Vietnamese), "vi"));
         assert_eq!(
@@ -8627,10 +8649,12 @@ mod tests {
         let (mut says, _answered) =
             Says::exact_said_for_test("mind", None, "Hello.", LineSource::Exact, vec![1; 8]);
         says.waiting[0].request.line.ask = Some("mind.7.say-1".into());
+        says.waiting[0].request.line.answers = Some("line-9".into());
         let (_, ticket) = says.take_exact(0).unwrap();
+        // And the heard line it answers, as a reply's does (contract 0.146).
         assert_eq!(
-            ticket.spoken_line().and_then(|line| line.ask),
-            Some("mind.7.say-1".into())
+            ticket.spoken_line().map(|line| (line.ask, line.answers)),
+            Some((Some("mind.7.say-1".into()), Some("line-9".into())))
         );
     }
 

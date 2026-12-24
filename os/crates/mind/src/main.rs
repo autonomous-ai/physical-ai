@@ -166,6 +166,13 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::new(asks.clone()).with_skills(args.skills.clone())),
         Arc::new(pai_mind::tasks::BusTasks::new(asks.clone())),
     );
+    // What it asks, is answered and does, for the day's record (contract 0.124): without it the
+    // mind answers as well.
+    let log = |line: &str| eprintln!("pai-mind: {line}");
+    match pai_ipc::day_record::DayRecord::open(&asks, "mind", log) {
+        Ok(record) => mind.recording(record),
+        Err(error) => eprintln!("pai-mind: the day's record isn't kept: {error}"),
+    }
     if let Some((chat, first)) = warmed {
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
@@ -207,6 +214,18 @@ fn run(args: Args) -> Result<(), String> {
                 }
             })
             .map_err(|error| format!("mind/moment thread: {error}"))?;
+    }
+    {
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-for-me".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::aloud::serve(&bus, mind, handle, &stop) {
+                    eprintln!("pai-mind: a line the stream took is not answered: {error}");
+                }
+            })
+            .map_err(|error| format!("call/verdict thread: {error}"))?;
     }
     let hear = {
         let (mind, handle) = (mind.clone(), runtime.handle().clone());

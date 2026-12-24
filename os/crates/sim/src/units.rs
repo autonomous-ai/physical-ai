@@ -201,14 +201,15 @@ pub fn started_outside(bus_root: &Path, pid: u32, program: &str) -> io::Result<(
 }
 
 /// pai-sim itself stands in for the part `unit` run as `user` (its
-/// pai-tasks stand-in, `tasks.rs`): its own pid's row, naming it alone and
-/// never one of its children (every part is one).
+/// pai-tasks stand-in, `tasks.rs`; the stand-in voice, `main.rs`): a row of
+/// its own pid beside those it has, since one process is both, naming it
+/// alone and never one of its children (every part is one).
 pub fn standing_in(unit: &str, user: &str) {
     if let Some(table) = TABLE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_mut()
-        && let Err(error) = table.standing_in(std::process::id(), unit, user)
+        && let Err(error) = table.standing_in_too(std::process::id(), unit, user)
     {
         eprintln!("pai-sim: {unit}'s stand-in is not in the parts' table: {error}");
     }
@@ -318,6 +319,36 @@ mod tests {
         let rows =
             pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join(TABLE_FILE)).unwrap());
         assert!(rows.iter().all(|row| row.pid != pid));
+        *TABLE.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// pai-sim is the voice's stand-in and pai-tasks' at once: whichever
+    /// starts first, both rows stay, each for this process alone.
+    #[test]
+    fn pai_sim_stands_in_for_the_voice_and_the_tasks_at_once() {
+        let _hold = HOLD.lock().unwrap_or_else(PoisonError::into_inner);
+        let dir = std::env::temp_dir().join(format!("sim-both-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        open(&dir).unwrap();
+        standing_in("pai-voice.service", "root");
+        standing_in("pai-tasks.service", "pai");
+        standing_in("pai-voice.service", "root");
+        let rows =
+            pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join(TABLE_FILE)).unwrap());
+        let mut ours: Vec<_> = rows
+            .iter()
+            .filter(|row| row.pid == std::process::id())
+            .map(|row| (row.unit.as_str(), row.user.as_str(), row.only))
+            .collect();
+        ours.sort_unstable();
+        assert_eq!(
+            ours,
+            [
+                ("pai-tasks.service", "pai", true),
+                ("pai-voice.service", "root", true)
+            ]
+        );
         *TABLE.lock().unwrap() = None;
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -3954,6 +3954,7 @@ name = "pai-thought"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-ipc",
  "pai-local-time",
  "pai-mind",
  "pai-model-standin",
@@ -4003,6 +4004,7 @@ name = "pai-update"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "gpiocdev",
  "httparse",
  "libc",
  "pai-actions",

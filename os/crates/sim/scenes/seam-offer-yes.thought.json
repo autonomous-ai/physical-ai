@@ -1,0 +1,17 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": ": sudden_sound",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: a knock\nthought: his sofa broke\nhabits: nothing\naction selection: offer to look\nlearning: nothing\nactions:\n- task: Compare small sofas under $500"
+    },
+    {
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 10,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

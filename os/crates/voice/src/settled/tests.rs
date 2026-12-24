@@ -97,7 +97,7 @@ fn a_line_left_to_the_stream_is_let_go_before_it_is_settled() {
     settled.take(early("settled-4", None));
     let said = settled.now(9_304).expect("the voice's part is known");
     assert_eq!(answered(&said), Verdict::Hold(NOT_CALLED));
-    // The stream's yes is then its own talk's to answer.
+    // The stream's yes is then the mind's own to answer.
     settled.take(verdict("settled-4", Some(CalledWhy::ForMe), None));
     let said = settled.now(9_304).expect("settled");
     assert_eq!(answered(&said), Verdict::Hold(THE_STREAMS));
@@ -136,5 +136,32 @@ fn the_settled_verdicts_come_from_the_bus() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(settled.now(9_302), Some(said));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A bus that can't be read yet leaves the lines waiting for `pai-call`, and
+/// is read once it can be.
+#[test]
+fn a_bus_that_cannot_be_read_yet_is_tried_again() {
+    let root = Path::new("/tmp").join(format!("vc-late-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    // A file where the bus's directory goes: nobody can subscribe there.
+    std::fs::write(&root, "").unwrap();
+    crate::hearing::line_is(9_305, Some("settled-5"));
+    let settled = start(&root).unwrap();
+    std::thread::sleep(LOOK_EVERY * 2);
+    assert_eq!(settled.now(9_305), None);
+    std::fs::remove_file(&root).unwrap();
+    let said = verdict("settled-5", Some(CalledWhy::Name), None);
+    let mut call = Bus::new(&root)
+        .unwrap()
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while settled.now(9_305).is_none() && std::time::Instant::now() < until {
+        call.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(settled.now(9_305), Some(said));
     let _ = std::fs::remove_dir_all(&root);
 }

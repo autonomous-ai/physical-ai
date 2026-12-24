@@ -132,6 +132,8 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
                     why: Some(CalledWhy::Window),
                 },
                 who: None,
+                face: None,
+                faced: false,
                 start_us: now - 1_000_000,
                 words: None,
                 sound: None,
@@ -152,8 +154,10 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
                 why: Some("barge_in".into()),
                 by: Some("voice".into()),
                 by_ask: None,
+                from: None,
                 at_us: now,
                 took_ms: 3_000,
+                undone: Vec::new(),
             },
         )
         .unwrap();
@@ -302,6 +306,8 @@ fn on_a_scenes_clock_its_notes_are_the_scenes_and_a_host_outcome_is_dated_there(
             why: Some(CalledWhy::Window),
         },
         who: None,
+        face: None,
+        faced: false,
         start_us,
         words: None,
         sound: None,
@@ -332,8 +338,10 @@ fn on_a_scenes_clock_its_notes_are_the_scenes_and_a_host_outcome_is_dated_there(
                     why: (ask == "ask-1").then(|| "busy".into()),
                     by: None,
                     by_ask: None,
+                    from: None,
                     at_us: host_us,
                     took_ms: 40,
+                    undone: Vec::new(),
                 },
             )
             .unwrap();

@@ -470,11 +470,75 @@ fn a_face_is_numbered_as_the_world_view_numbers_its_people() {
     assert_eq!(slot_of(&odd, "é"), None);
     // One face read speaking is placed; none, two, or no frame is nobody.
     let one = [String::from("f3")];
-    assert_eq!(who_said(&one, Some(&seen)), Some(1));
+    assert_eq!(who_said(&one, Some(&seen)), by(1, "f3"));
+    // Its id is the code pai-world keeps the face by.
+    assert_eq!(code_of(" Face 7_").as_deref(), Some("face_7"));
+    assert_eq!(code_of("__"), None);
     assert_eq!(who_said(&[], Some(&seen)), None);
     let two = [String::from("f2"), String::from("f3")];
     assert_eq!(who_said(&two, Some(&seen)), None);
     assert_eq!(who_said(&one, None), None);
+}
+
+/// Who the eyes saw saying a line: the face `face`, at place `at`.
+fn by(at: PersonSlot, face: &str) -> Option<Speaker> {
+    Some(Speaker {
+        at,
+        face: face.to_owned(),
+    })
+}
+
+/// The final line says that someone was turned to the lamp as it was said, up to its end: one who
+/// turns to it only while the words are awaited didn't say it to the lamp, and is the next line's.
+#[test]
+fn a_line_says_someone_was_turned_to_the_lamp_as_it_was_said() {
+    let mut turned = face("f1", 0.4, None);
+    turned.facing = Some(true);
+    let turned = faces(vec![turned]);
+    for (seen_at, faced) in [(S + S / 2, true), (3 * S, false)] {
+        let mut hearing = Hearing::new("w");
+        hearing.activity(&activity(3, true, S), S);
+        if seen_at < 2 * S {
+            hearing.faces(&turned, seen_at);
+        }
+        hearing.end(2 * S);
+        if seen_at > 2 * S {
+            hearing.faces(&turned, seen_at);
+        }
+        hearing.words(3, "what time is it", 4 * S);
+        let (_, lines) = hearing.take();
+        let (over, open): (Vec<_>, Vec<_>) = lines.iter().partition(|line| line.r#final);
+        assert_eq!(over.len(), 1, "{lines:?}");
+        assert_eq!(over[0].faced, faced, "{lines:?}");
+        assert!(open.iter().all(|line| !line.faced), "{lines:?}");
+        assert!(lines.iter().all(|line| line.check().is_ok()), "{lines:?}");
+    }
+}
+
+/// Two people change places while a line is open: the place is the same and the person isn't, so
+/// it is said again, and the final line has the face it was last placed on.
+#[test]
+fn another_face_in_the_same_place_is_said() {
+    let mut hearing = Hearing::new("w");
+    hearing.activity(&activity(3, true, S), S);
+    hearing.seen(by(0, "guest"));
+    hearing.seen(by(0, "owner"));
+    hearing.words(3, "", 2 * S);
+    let (_, lines) = hearing.take();
+    let said: Vec<_> = lines
+        .iter()
+        .map(|line| (line.r#final, line.who, line.face.as_deref()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (false, None, None),
+            (false, Some(0), Some("guest")),
+            (false, Some(0), Some("owner")),
+            (true, Some(0), Some("owner")),
+        ]
+    );
+    assert!(lines.iter().all(|line| line.check().is_ok()), "{lines:?}");
 }
 
 /// The open line is said again, not final, as soon as it is placed, when its
@@ -485,11 +549,11 @@ fn a_line_placed_while_open_is_said_again_and_its_final_keeps_who() {
     let mut hearing = Hearing::new("w");
     hearing.activity(&activity(3, true, S), S);
     hearing.seen(None);
-    hearing.seen(Some(0));
-    hearing.seen(Some(0));
-    hearing.seen(Some(1));
+    hearing.seen(by(0, "f0"));
+    hearing.seen(by(0, "f0"));
+    hearing.seen(by(1, "f1"));
     hearing.seen(None);
-    hearing.seen(Some(0));
+    hearing.seen(by(0, "f0"));
     let (_, lines) = hearing.take();
     assert_eq!(
         lines.iter().map(|line| line.who).collect::<Vec<_>>(),
@@ -506,7 +570,7 @@ fn a_line_placed_while_open_is_said_again_and_its_final_keeps_who() {
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].r#final && lines[0].who == Some(0), "{lines:?}");
     // A line over is not placed again.
-    hearing.seen(Some(2));
+    hearing.seen(by(2, "f2"));
     assert!(hearing.take().1.is_empty());
 }
 
@@ -520,6 +584,8 @@ fn the_minds_ask_reads_the_lines_last_placement() {
         r#final: false,
         called: not_called(),
         who,
+        face: None,
+        faced: false,
         start_us: 1,
         words: None,
         sound: None,
@@ -623,6 +689,7 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         let last = lines.last().expect("a line");
         assert!(last.r#final && last.words.is_some(), "{lines:?}");
         assert_eq!(last.who, who, "{lines:?}");
+        assert_eq!(last.face.is_some(), who.is_some(), "{lines:?}");
         assert_eq!(placed(&last.line), who);
         match who {
             // Placed while open: said again, not final, before the end.
@@ -678,8 +745,38 @@ fn a_line_not_for_the_lamp_is_one_line_with_its_words_and_sound() {
             for_ms: 3_000,
             over_room_db: Some(25),
             heard_by: None,
+            early: false,
         })
     );
+}
+
+/// A line whose words are those speech to text had on the way says so in
+/// `sound.early`, once, and the voice's ask of the mind can tell it by the
+/// line's id until it is read again, whole (contract 0.133).
+#[test]
+fn a_line_of_early_words_says_so() {
+    let mut hearing = Hearing::new("t-early");
+    begun(9_151);
+    early(9_151);
+    run(&mut hearing, S, 3 * S, |h, now| {
+        h.activity(&activity(9_151, now <= 2 * S, now), now);
+    });
+    hearing.words(9_151, "what time is", 3 * S);
+    run(&mut hearing, 4 * S, 6 * S, |h, now| {
+        h.activity(&activity(9_152, now <= 5 * S, now), now);
+    });
+    hearing.words(9_152, "what time is it?", 6 * S);
+    let (_, lines) = hearing.take();
+    let finals: Vec<_> = lines.iter().filter(|line| line.r#final).collect();
+    let early = |at: usize| finals[at].sound.is_some_and(|sound| sound.early);
+    assert!(early(0) && !early(1), "{finals:?}");
+    for line in &finals {
+        keep_placed(line);
+    }
+    assert!(is_early(&finals[0].line) && !is_early(&finals[1].line));
+    line_is(9_151, Some(&finals[0].line));
+    read_whole(9_151);
+    assert!(!is_early(&finals[0].line));
 }
 
 /// Under the speech split the voice says which model heard a line from its
@@ -937,7 +1034,78 @@ fn a_slide_shut_and_open_between_two_looks_still_stops_the_words() {
         assert_eq!(lines.len(), 1, "closed came: {closed_came}");
         assert_eq!(lines[0].words, None, "closed came: {closed_came}");
         assert!(microphones.shut_for(start + 30 * MS, start + 50 * MS));
-        assert!(!microphones.shut_for(start + 45 * MS, start + 50 * MS));
+        // A busy machine reads the leases too late: then nobody knows.
+        assert_eq!(
+            microphones.shut_for(start + 45 * MS, start + 50 * MS),
+            microphones.lease_unread
+        );
+    }
+}
+
+/// The slide shut while the thread was held up, its lease too old for the bus
+/// to hand over, and none since: the older "open" no longer stands, so the
+/// words are not told. The next lease tells where the slide is.
+#[test]
+fn a_slide_whose_newest_word_came_too_late_is_shut() {
+    let lease = |permitted: bool, microphone_generation: u64| MicrophonePrivacy {
+        stamp: ClockStamp {
+            clock_id: "boot".into(),
+            at_us: S,
+            sequence: 1,
+        },
+        session_id: "0".repeat(16),
+        controller_boot: "1".repeat(32),
+        microphone_generation,
+        observed_us: S,
+        expires_at_us: S + 50 * MS,
+        permitted,
+        physical_muted: Some(!permitted),
+        no_slide: false,
+    };
+    let root = std::path::PathBuf::from(format!("/tmp/vhl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut mute = bus
+        .subscribe(pai_msgs::VoiceMute::TOPIC, "test_mute")
+        .unwrap();
+    let mut leases = bus
+        .subscribe(MicrophonePrivacy::TOPIC, "test_lease")
+        .unwrap();
+    let mut slide = bus
+        .publisher_declared(
+            MicrophonePrivacy::TOPIC,
+            &MicrophonePrivacy::declaration(),
+            "voice",
+        )
+        .unwrap();
+    let mut hearing = Hearing::new("boot1");
+    let start = pai_bus::monotonic_us();
+    // The older "open", as read before the thread was held up.
+    let mut microphones = Microphones {
+        leased: true,
+        lease: Some((true, start)),
+        generation: Some(2),
+        ..Microphones::default()
+    };
+    hearing.words(72, "a secret", start);
+    slide
+        .publish_json(start - 500 * MS, &lease(false, 3))
+        .unwrap();
+    let now = microphones.settle(&mut mute, &mut leases, &mut hearing);
+    assert!(microphones.shut(now));
+    let lines = finals(&mut hearing);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].words, None);
+    // Still so at the next look, with nothing newer.
+    let now = microphones.settle(&mut mute, &mut leases, &mut hearing);
+    assert!(microphones.shut(now));
+    let opened = pai_bus::monotonic_us();
+    slide.publish_json(opened, &lease(true, 4)).unwrap();
+    microphones.settle(&mut mute, &mut leases, &mut hearing);
+    let _ = std::fs::remove_dir_all(&root);
+    if !microphones.lease_unread {
+        assert!(!microphones.shut_for(opened + MS, opened + MS));
+        assert!(microphones.shut_for(start, opened + MS));
     }
 }
 

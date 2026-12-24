@@ -499,6 +499,9 @@ pub fn capture_with_options(
     device: &str,
     options: &AudioWorkerOptions,
 ) -> Result<()> {
+    // HAT v2's ReSpeaker Lite: what the stream is sent (#12192), read by the
+    // loop once with the USB list.
+    crate::respeaker_stream::ask(options.respeaker_stream);
     // `--microphone-device silent` (only `directed-fixture` can ask for it): no sound at all.
     if crate::silent_capture::is_silent_device(device) {
         return capture_on::<crate::silent_capture::SilentCapture>(
@@ -710,10 +713,29 @@ fn capture_loop<D: CaptureDevice>(
     };
     let mut echo = EchoProcessor::with_reference(noise_suppression.enabled(), echo_reference);
     let words_linear = stop_words == Source::Linear;
-    if words_linear {
+    // HAT v2's ReSpeaker Lite only: what the stream is sent, and the level
+    // lines (#12192, the hearing fix (b)). Elsewhere the default, and no
+    // line.
+    let respeaker = crate::respeaker_stream::here();
+    let mut levels = crate::respeaker_stream::Levels::default();
+    if words_linear || respeaker.stream == crate::respeaker_stream::Stream::Linear {
         echo = echo.with_linear_output();
+    }
+    if words_linear {
         eprintln!(
             "pai-voice: capture: the stop words are sent the canceller's linear output (PAI_STOP_WORDS_SOURCE=linear)"
+        );
+    }
+    if respeaker.levels {
+        eprintln!(
+            "pai-voice: capture: the ReSpeaker Lite is present; the stream is sent {} ({} {}), with a level line for each burst of speech",
+            match respeaker.stream {
+                crate::respeaker_stream::Stream::Cancelled => "our canceller's output",
+                crate::respeaker_stream::Stream::Linear => "the canceller's linear stage",
+                crate::respeaker_stream::Stream::Chip => "the block as the chip gave it",
+            },
+            crate::respeaker_stream::FLAG,
+            respeaker.stream.as_str()
         );
     }
     // Blocks sent, and of those with the linear output for the stop words,
@@ -1305,12 +1327,28 @@ fn capture_loop<D: CaptureDevice>(
                 .map(|linear| linear.to_vec());
             words_said.1 += u64::from(words_linear);
             words_said.2 += u64::from(words_linear_block.is_some());
+            // What the stream is sent: our canceller's output, except on the
+            // ReSpeaker Lite with its flag, and the whole lamp hears it (the
+            // provider, the stop words, the end-of-turn classifier, the
+            // levels). Only the detector's score and the echo evidence read
+            // `clean`.
+            let sent = match respeaker.stream {
+                crate::respeaker_stream::Stream::Cancelled => clean,
+                crate::respeaker_stream::Stream::Linear => linear.copied().unwrap_or(clean),
+                crate::respeaker_stream::Stream::Chip => frame.samples,
+            };
             let from = cost.now();
             let probability = speech.analyze(&clean);
             cost.stage(Stage::Detector, from);
             reference.note_score(probability);
             if !probability.is_finite() || !(0.0..=1.0).contains(&probability) {
                 return Err(io::Error::other("invalid local speech probability").into());
+            }
+            if respeaker.levels
+                && let Some(line) =
+                    levels.block(probability, &frame.samples, &clean, &sent, respeaker.stream)
+            {
+                eprintln!("{line}");
             }
             // The last authority check of the frame: a stall landing after
             // the read (#784, the second stall on lamp-4ace) is a gap like
@@ -1382,7 +1420,7 @@ fn capture_loop<D: CaptureDevice>(
                     None
                 },
                 reference: reference.trust(),
-                samples: clean.to_vec(),
+                samples: sent.to_vec(),
                 raw,
                 linear: words_linear_block,
             })?;
@@ -1635,7 +1673,27 @@ fn reopen_speaker(device: &str, controller: BootId) -> Result<Speaker> {
 
 #[cfg(target_os = "linux")]
 fn reopen_alsa_speaker(device: &str, controller: BootId) -> Result<Speaker> {
-    Speaker::open_clock(device, controller)
+    Speaker::open_clock(device, controller).map(lead_for_this_board)
+}
+
+/// The speaker as this lamp's sound device needs it (#12233): two blocks
+/// ahead where the ReSpeaker Lite (`2886:0019`) is present, since one came
+/// within 1 ms of running its 40 ms USB ring dry on lamp-9e5f. Every other
+/// speaker, V1's and HAT v2's basic DAC among them, keeps one block.
+#[cfg(target_os = "linux")]
+fn lead_for_this_board(mut speaker: Speaker) -> Speaker {
+    if crate::slide_wiring::respeaker_lite_here() {
+        let two = speaker.lead_by_two_blocks();
+        eprintln!(
+            "pai-voice: speaker: the ReSpeaker Lite is present; {}",
+            if two {
+                "written two blocks ahead"
+            } else {
+                "its buffer holds under three blocks, so one block ahead as ever"
+            }
+        );
+    }
+    speaker
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -1666,7 +1724,7 @@ fn open_alsa_speaker(
     controller: BootId,
 ) -> Result<Speaker> {
     let (speaker, waited) = open_waiting_out_busy(
-        || Speaker::open_clock(device, controller),
+        || Speaker::open_clock(device, controller).map(lead_for_this_board),
         pai_audio::pcm::open_fault,
         || {
             eprintln!(
@@ -2699,11 +2757,11 @@ fn speaker_passes(
             flush_count,
             (floor, &mut *seen_revision),
         )?;
-        // Aim for 10..20 ms (a software queue: 20..30 ms, `write_ahead_frames`). Provider pacing must not stop the physical clock:
+        // Aim for 10..20 ms (a software queue, or the ReSpeaker Lite: 20..30 ms, `write_ahead_frames`). Provider pacing must not stop the physical clock:
         // accept real zero-only PCM if speech is unavailable, and report that
         // delivery gap without consuming or completing any missing speech.
         // A pass writes again while the queue is below its target, at most `blocks_per_pass` blocks
-        // (a software queue: two; ALSA: exactly one, as ever), each time reading the queue anew: on
+        // (a software queue and the ReSpeaker Lite: two; other ALSA: one, as ever), each time reading the queue anew: on
         // a macOS runner a 2 ms sleep comes back after ~10 ms (C5b-1c), so a pass that writes one
         // block cannot keep a queue draining 24 frames a millisecond.
         for block in 0..speaker.blocks_per_pass() {

@@ -21,6 +21,7 @@
 //! - Only in a skill a trigger starts: a person who asks for a reminder asks
 //!   the voice, which sets it and says its time back.
 use crate::{Permissions, actions::Actions};
+use pai_msgs::Went;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
@@ -361,40 +362,68 @@ pub fn set(
     remind: &Remind,
     tally: &mut Tally,
     now_us: u64,
-) -> String {
+) -> (String, Option<(Went, &'static str)>) {
     let what = remind.when_said();
+    let not = |words: String, went: Went, why: &'static str| (words, Some((went, why)));
     let name = remind.action();
     if let Some(why) = permissions.refuses_action(name) {
-        return format!("{what}: refused, {why}");
+        return not(format!("{what}: refused, {why}"), Went::Dropped, "refused");
     }
     if tally.count(skill, now_us) >= MOST_A_DAY {
-        return format!("{what}: not set, {MOST_A_DAY} set within a day already");
+        return not(
+            format!("{what}: not set, {MOST_A_DAY} set within a day already"),
+            Went::Dropped,
+            "too_many",
+        );
     }
     match already_set(actions, &remind.words) {
         Ok(Some(clock)) => {
-            return format!("{what}: not set, the same words are set already, due {clock}");
+            return not(
+                format!("{what}: not set, the same words are set already, due {clock}"),
+                Went::Dropped,
+                "already_set",
+            );
         }
         Ok(None) => {}
-        Err(why) => return format!("{what}: not set, what is set could not be read: {why}"),
+        Err(why) => {
+            return not(
+                format!("{what}: not set, what is set could not be read: {why}"),
+                Went::Failed,
+                "not_reached",
+            );
+        }
     }
     // Counted once asked, whatever the answer: an answer lost on the way
     // may still have set it.
     tally.mark(skill, now_us);
     match call(actions, name, remind.args()) {
         Ok(answer) if answer["ok"] == true => match answer["result"]["status"].as_str() {
-            Some("committed") => format!(
-                "{what}: set, due {}",
-                answer["result"]["clock"]
-                    .as_str()
-                    .unwrap_or("at a time not said")
+            Some("committed") => (
+                format!(
+                    "{what}: set, due {}",
+                    answer["result"]["clock"]
+                        .as_str()
+                        .unwrap_or("at a time not said")
+                ),
+                None,
             ),
-            Some("already_set") => format!("{what}: set already, nothing new"),
-            _ => format!("{what}: not known to be set, the schedule did not say committed"),
+            Some("already_set") => (format!("{what}: set already, nothing new"), None),
+            _ => not(
+                format!("{what}: not known to be set, the schedule did not say committed"),
+                Went::Failed,
+                "not_known",
+            ),
         },
-        Ok(answer) => format!("{what}: not set, {}", refusal(&answer)),
-        Err(error) => {
-            format!("{what}: not known to be set, the actions part was not reached ({error})")
-        }
+        Ok(answer) => not(
+            format!("{what}: not set, {}", refusal(&answer)),
+            Went::Dropped,
+            "refused",
+        ),
+        Err(error) => not(
+            format!("{what}: not known to be set, the actions part was not reached ({error})"),
+            Went::Failed,
+            "not_known",
+        ),
     }
 }
 
