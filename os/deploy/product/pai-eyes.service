@@ -1,4 +1,5 @@
-# lampOS eyes: the head camera; whether a face is there, where and whose (lampOS/docs/eyes.md).
+# lampOS eyes: the head camera; whether a face is there, where and whose (lampOS/docs/eyes.md); and what the lamp sees
+# for its skills, from the cloud perception service on the owner's opt-in (lampOS/docs/seen.md, #6543).
 # The product unit (lampOS/docs/install.md). The camera opens only while the voice permits it.
 [Unit]
 Description=lampOS eyes (pai-eyes)
@@ -22,11 +23,11 @@ Slice=pai-parts.slice
 WorkingDirectory=/
 RuntimeDirectory=pai-eyes
 RuntimeDirectoryMode=0755
-# Kept across a stop (#10243), and made at boot by pai.conf: pai-seen and pai-npu hide it
-# (InaccessiblePaths=-/run/pai-eyes), and a hide is skipped for a folder not there as the part starts (pai-seen
-# starts before the eyes) and undone when the folder is removed under it. Emptied instead, below.
+# Kept across a stop (#10243), and made at boot by pai.conf: pai-npu hides it
+# (InaccessiblePaths=-/run/pai-eyes), and a hide is skipped for a folder not there as the part starts and undone when the folder is removed under it. Emptied instead, below.
 RuntimeDirectoryPreserve=yes
-StateDirectory=pai-eyes
+# The faces' folder, and the one of what it sees for the skills (what was said back of the opt-in, said-back.json).
+StateDirectory=pai-eyes pai-seen
 StateDirectoryMode=0700
 # pai-control's state folder hidden (#6305): it keeps the owner's yes to a skill's task, which a part
 # running as lampos with no ProtectSystem=strict could otherwise write by hand. "-": the folder is
@@ -118,16 +119,27 @@ Environment=PAI_FACE_TAKEOVER_SCORE=on
 # Their why and rules are their rows in docs/switches.md.
 Environment=PAI_FACE_MISMATCH_LETS_GO=on
 Environment=PAI_FACE_STRICT_MATCH=on
-# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
-# pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
+# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-eyes,
+# pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
 # PAI_EYES_MESH_SMALL_SKIP (#9750): acts with #9746's `PAI_EYES_NPU=on,mesh,print` line above (without the NPU's
 # mesh it does nothing and says nothing): a face under 12 px between the eyes is not meshed on the CPU, which nothing
 # read: pai-eyes 47% to 17% of a core with the owner side-on at the desk (lamp-6baf, 8 Dec, the same sitting). Its
 # why and rules are its row in docs/switches.md.
 Environment=PAI_EYES_MESH_SMALL_SKIP=on
+# What the lamp sees for its skills (--seen-state and on, docs/seen.md): nothing is sent until the owner's yes, taken
+# on consent/state. Root's files are handed in by systemd and read by path, never on the command line: setup's account
+# (llm_base_url, the perception service's base) and the voice's key, as pai-cloud reads them. A lamp without them
+# starts all the same (one newline each: no base, nothing sent). PAI_SEEN_JOURNAL_LABELS stays unset: a diagnostics
+# switch. The two set here have their whys and rules in their rows in docs/switches.md (#6543).
+SetCredential=account:\n
+SetCredential=key:\n
+LoadCredential=account:/etc/pai/setup/backend.json
+LoadCredential=key:/etc/pai/voice/credential
+Environment=PAI_SEEN_HOLDS_SITTING=on
+Environment=PAI_SEEN_BREAK_IS_STANDING=on
 # Visits (humans/familiar, the level of the one at the lamp with no name, face or picture) are counted only while
-# pai-seen says on seen/opt_in that the owner's opt-in stands, taken from pai-seen.service alone (#10152; eyes.md).
+# that opt-in stands (#1670; eyes.md).
 # How the near face seems, on humans/seems for Mood (#1671, #2799): Google's
 # Blendshape V2 from Face Mesh V2's points, both placed by install (models.json). FER+ (`--seems`)
 # never runs here: its training pictures are for research only. Nothing is read without the
@@ -158,7 +170,7 @@ ExecStopPost=-/usr/bin/rm -f /run/pai-eyes-image/camera.jpg /run/pai-eyes-image/
 # outlives the run that wrote it. As lampos, its owner.
 ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete
 ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete
-ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --model /opt/pai/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/pai/eyes/models/face_recognition_sface_2021dec.onnx --people /var/lib/pai-eyes/people.json --mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx --full-look 1280x960 --camera-helper on
+ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --model /opt/pai/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/pai/eyes/models/face_recognition_sface_2021dec.onnx --people /var/lib/pai-eyes/people.json --mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx --full-look 1280x960 --camera-helper on --seen-state /var/lib/pai-seen --account %d/account --key %d/key
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

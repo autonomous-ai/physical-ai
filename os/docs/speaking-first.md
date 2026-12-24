@@ -55,7 +55,7 @@ service, sent by `pai-skills` only for a skill whose `[permissions]` say
 `who = true`: Welcome back alone; refused with exact `text`, an add-on's
 quoted line or what the voice keeps) is told who it is, after the note: a known face's name ([eyes.md](eyes.md)), and for a
 remembered person the eyes call `regular` or `close` (`humans/familiar`,
-from their visits, counted while the owner's opt-in on `seen/opt_in` stands, [eyes.md](eyes.md)),
+from their visits, counted while the owner's opt-in to seen activity stands, [eyes.md](eyes.md)),
 the sentence above. The level is read with `eyes/near`, four times a
 second, from source `eyes` only and within its 5 s
 (`speak_up::familiar_in`); if the eyes have not recognised them yet, nothing
@@ -1046,7 +1046,7 @@ a stop. A goal whose call has less than 20 ms left when the voice reads it
 is refused, `too_late`, and nothing is said: its answer could otherwise reach
 the caller after it stopped waiting, with no goal id to cancel while the line
 is said. A bus call is answered in about 0.1 ms ([bus.md](bus.md)).
-`pai-body`, `pai-seen` and `pai-cloud` give a goal 5 s; `pai-mind` gives a
+`pai-body`, `pai-eyes` and `pai-cloud` give a goal 5 s; `pai-mind` gives a
 moment's first line the time left to the moment plus 150 ms, and every
 later line 3 s.
 
@@ -1101,7 +1101,7 @@ the voice says only whose the say is, and its output is speech, so `own`,
 | Whose say | Who, by the unit the kernel names | Held? |
 |---|---|---|
 | A person's | `pai-cloud` and `pai-control` (the app), the voice's own parts, or a claim at `person` from `pai-mind` (the line said to the lamp) or `pai-controls` | never |
-| Owed | `pai-seen` (the opt-in said back) | never |
+| Owed | `pai-eyes` (the opt-in said back) | never |
 | Weighed already | `pai-skills`, which weighs each run before it begins, and `pai-mind` at `skill`, whose go the choice weighed | not here |
 | The lamp's own | every other: `pai-body`'s seat line, `pai-mind` at any other priority | by `own`, `all` or `speak` |
 

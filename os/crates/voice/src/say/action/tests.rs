@@ -1114,7 +1114,7 @@ fn a_persons_an_owed_and_a_weighed_say_are_never_held() {
         ),
         ("pai-cloud.service", goal()),
         ("pai-control.service", goal()),
-        ("pai-seen.service", goal()),
+        ("pai-eyes.service", goal()),
         (UNIT, goal()),
     ] {
         let mut f = Fixture::as_unit(unit);

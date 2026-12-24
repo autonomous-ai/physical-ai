@@ -1477,14 +1477,13 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     lines
 }
 
-const HARDWARE_UNITS: [(&str, &str); 14] = [
+const HARDWARE_UNITS: [(&str, &str); 13] = [
     ("pai-voice.service", "voice"),
     ("pai-name.service", "voice"),
     ("pai-phonon.service", "voice"),
     ("pai-ears.service", "ears"),
     ("pai-eyes.service", "eyes"),
     ("pai-eyes-camera-helper.service", "eyes"),
-    ("pai-seen.service", "eyes"),
     ("pai-body.service", "body"),
     ("pai-body-port.service", "body"),
     ("pai-waking.service", "light"),
@@ -1673,8 +1672,9 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // published at boot (pai-setup-language, #10709's A41); 39 since pai-mood
     // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
     // product by ruling 1 of 23 Dec 2026, and pai-act in pai-choice's place; 43 with
-    // pai-search, the mind's web look-ups.
-    assert_eq!(gated.len(), 43, "{gated:?}");
+    // pai-search, the mind's web look-ups; 42 since pai-seen runs inside pai-eyes
+    // (24 Dec 2026).
+    assert_eq!(gated.len(), 42, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -4054,7 +4054,7 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
 /// folder of its own the product's tmpfiles make, `pai`'s, 0700, and every
 /// product unit that runs as a part but the eyes, which write it, has that
 /// folder inaccessible: only a unit that reads the camera is given it, by its
-/// own change. Five do: the NPU (read-only inference), pai-seen (#10152); the voice, whose take a look
+/// own change. Four do: the NPU (read-only inference); the voice, whose take a look
 /// takes its picture from the frame `camera/image` names (#10242; root, so
 /// its whole unit can read every frame while the camera is open, and it
 /// subscribes only while a look waits); pai-control, whose fast camera
@@ -4179,9 +4179,9 @@ fn only_the_eyes_see_camera_images_folder() {
         let runs_as_a_part = user == "pai" || user == "pai-memory";
         if matches!(
             *unit,
-            "pai-seen.service" | "pai-voice.service" | "pai-control.service" | "pai-bridge.service"
+            "pai-voice.service" | "pai-control.service" | "pai-bridge.service"
         ) {
-            // The readers of camera/image: pai-seen (#10152), the voice's
+            // The readers of camera/image: the voice's
             // take a look (#10242), pai-control's fast camera stream
             // (#10547) and the developer bridge's camera/jpeg (#10152,
             // c7719145864 ruling 2).
@@ -4210,7 +4210,6 @@ fn only_the_eyes_see_camera_images_folder() {
         [
             "pai-bridge.service",
             "pai-control.service",
-            "pai-seen.service",
             "pai-voice.service"
         ]
     );
@@ -4249,11 +4248,10 @@ fn the_product_makes_the_folder_the_eyes_keep_a_sitting_in() {
     }
 }
 
-/// #10243: the eyes' runtime folder is made at boot, so the parts that hide
-/// it find it at their start (pai-seen starts before the eyes, and an
-/// `InaccessiblePaths=-` path not there is skipped); the eyes keep it across
-/// a stop, so no hide is undone by its removal; pai-seen and pai-npu hide
-/// it.
+/// #10243: the eyes' runtime folder is made at boot, so the part that hides
+/// it finds it at its start (an `InaccessiblePaths=-` path not there is
+/// skipped); the eyes keep it across a stop, so no hide is undone by its
+/// removal; pai-npu hides it.
 #[test]
 fn the_eyes_folder_is_made_at_boot_and_kept_so_every_hide_holds() {
     assert!(
@@ -4281,12 +4279,10 @@ fn the_eyes_folder_is_made_at_boot_and_kept_so_every_hide_holds() {
             .flat_map(|paths| paths.split_whitespace().map(str::to_owned))
             .collect()
     };
-    for name in ["pai-seen.service", "pai-npu.service"] {
-        assert!(
-            hidden(name).contains(&"-/run/pai-eyes".to_owned()),
-            "{name} does not hide /run/pai-eyes"
-        );
-    }
+    assert!(
+        hidden("pai-npu.service").contains(&"-/run/pai-eyes".to_owned()),
+        "pai-npu.service does not hide /run/pai-eyes"
+    );
 }
 
 /// A part that is given the bus root makes topics or binds a reader's socket
@@ -10480,7 +10476,7 @@ fn an_install_removes_sysstats_kept_files_and_a_second_changes_nothing() {
     assert!(folder.join("notes").exists());
 }
 
-/// Cloud perception is on in the product (#6543's switch-on): pai-seen
+/// Cloud perception is on in the product (#6543's switch-on): the eyes
 /// with activity and the stand-up break, and the held sitting's switch
 /// (inert while posture is off: no pose answer shows a close person, so
 /// a sitting ends when the face is lost past the 120 s keep); pai-skills'
@@ -10500,7 +10496,7 @@ fn the_product_sees_with_cloud_perception() {
             .1
     };
     for (name, lines) in [(
-        "pai-seen.service",
+        "pai-eyes.service",
         &[
             "Environment=PAI_SEEN_HOLDS_SITTING=on",
             "Environment=PAI_SEEN_BREAK_IS_STANDING=on",

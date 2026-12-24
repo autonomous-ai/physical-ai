@@ -473,10 +473,8 @@ lời nhắc và định nghĩa công cụ (các tham số ngày và khoảng ng
   `pai-seen visits`, `/run/pai-seen/eyes-visits.env`, mà unit của mắt nạp
   bất kể lựa chọn đồng ý là gì): mắt đếm số lần ghé thăm, và nói trên
   `humans/familiar`, khi lựa chọn đồng ý của chủ đèn cho hoạt động được
-  thấy còn hiệu lực, như `pai-seen` nói trên `seen/opt_in`
-  (`pai_msgs::SeenOptIn`, chỉ nhận từ `pai-seen.service` chạy bằng `pai`),
-  và dừng ngay khi có lời không: quy tắc topic, #10152 (eyes.md, "How
-  familiar a remembered person is"; seen.md, "The opt-in on the bus").
+  thấy còn hiệu lực, và dừng ngay khi có lời không (eyes.md, "How
+  familiar a remembered person is"; seen.md, "In the eyes' process").
   `--visits`, mà các unit cũ còn truyền (`--visits environment` trong unit
   trước unit này, `PAI_EYES_VISITS` của tệp, hoặc tên cũ trong một bản phát
   hành), được nhận một lần rồi bỏ qua, kèm một dòng nhật ký lúc khởi động.

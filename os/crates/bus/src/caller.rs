@@ -367,33 +367,33 @@ mod tests {
             uid,
             unit: unit.map(str::to_owned),
         };
-        let seen = Some("pai-seen.service");
+        let seen = Some("pai-eyes.service");
         assert!(is_unit_as(
             Some(&caller(990, seen)),
             Some(990),
-            "pai-seen.service"
+            "pai-eyes.service"
         ));
         assert!(!is_unit_as(
             Some(&caller(990, Some("pai-skills.service"))),
             Some(990),
-            "pai-seen.service"
+            "pai-eyes.service"
         ));
         assert!(!is_unit_as(
             Some(&caller(1000, seen)),
             Some(990),
-            "pai-seen.service"
+            "pai-eyes.service"
         ));
         assert!(!is_unit_as(
             Some(&caller(990, None)),
             Some(990),
-            "pai-seen.service"
+            "pai-eyes.service"
         ));
         assert!(!is_unit_as(
             Some(&caller(990, seen)),
             None,
-            "pai-seen.service"
+            "pai-eyes.service"
         ));
-        assert!(!is_unit_as(None, Some(990), "pai-seen.service"));
+        assert!(!is_unit_as(None, Some(990), "pai-eyes.service"));
     }
 
     /// The unit from either hierarchy's line, a service's own sub-cgroup
