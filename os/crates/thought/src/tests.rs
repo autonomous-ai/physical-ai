@@ -3648,11 +3648,15 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
         Now::of(&pushed).words(now),
         "Your body: folding, 60% up.\nA hand is pushing your body, for 4 s.\n"
     );
-    // How long it has sat the same way (contract 0.148), from the body itself.
-    let mut sits = Now::of(&today);
-    sits.sits = Some(now - 12 * 60 * 1_000_000);
+    // How long it has sat the same way (contract 0.148), as `pai-world` passes it on.
+    let signals = pai_msgs::WorldSignals {
+        sits_since_us: Some(now - 12 * 60 * 1_000_000),
+        ..Default::default()
+    };
+    let mut sits = today.clone();
+    sits["signals"] = serde_json::to_value(signals).unwrap();
     assert_eq!(
-        sits.words(now),
+        Now::of(&sits).words(now),
         "Your body: folded, 0% up.\nYou have sat the same way for 12 min.\n"
     );
     let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});

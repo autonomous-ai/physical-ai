@@ -422,10 +422,6 @@ fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
         view.now.chosen(&act);
         view.now.waits(&act);
     }
-    view.now.sits = fresh_latest(bus, pai_msgs::BodyNow::TOPIC)
-        .and_then(|body| serde_json::from_value::<pai_msgs::BodyNow>(body).ok())
-        .filter(|body| body.check().is_ok())
-        .and_then(|body| body.sits_since_us);
     view
 }
 
