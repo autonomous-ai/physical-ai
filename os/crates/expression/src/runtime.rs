@@ -931,14 +931,14 @@ impl Service {
                 }
             }
         }
-        self.go_on(now());
+        let at_us = now();
+        self.go_on(at_us);
         // Read privacy again at the final planning boundary.
         if (self.engine.looking_up() || self.rest.is_some())
             && let Some(bus) = &self.privacy
         {
             self.engine.set_privacy_muted(read_privacy_muted(bus));
         }
-        let at_us = now();
         // What the gate holds and who is here, as the world last told them. A
         // world gone quiet holds nothing and knows of nobody, as with no
         // `pai-world`.

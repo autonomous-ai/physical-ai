@@ -109,7 +109,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 |---|---|---|
 | `faces` | `{at_us, age_ms, faces[]}`: lần nhìn mới nhất của mắt, đúng như mắt đã nói, cả khi không có ai | `humans/faces/tracked` |
 | `body` | `{at_us, score, keypoints}`: cơ thể chắc chắn nhất trong khung hình. Nó không nói là ai: mắt không ghép cơ thể với khuôn mặt | `humans/bodies/tracked` |
-| `turn` | câu đang được nói, và câu mới nhất khi đã xong: id, trạng thái và, lúc kết thúc, có lời hay không | `hearing/turn` |
+| `turn` | câu đang được nói, và câu mới nhất khi đã xong, cho đến khi giọng nói mất hoặc khởi động lại: id, trạng thái và, lúc kết thúc, có lời hay không | `hearing/turn` |
 | `name` | `{began_us, at_us, sure}`: tên của đèn, từ dấu hiệu đầu tiên. `sure` khi đúng là tên; một lần nghe nhầm thì vẫn chưa chắc | `name/rising`, `name/heard` |
 | `verdict` | kết luận mới nhất về một câu, cả kết luận sớm | `call/verdict`, chỉ từ `pai-call` |
 | `stop` | `{id, by, said_us, at_us}`: lệnh dừng mới nhất, `said` hoặc `touch`. Nó dừng những gì được yêu cầu trước `said_us`, không dừng gì được yêu cầu sau đó: lúc bắt đầu nhấn, hoặc lúc nghe thấy từ đó, không bao giờ là lúc câu nói bắt đầu. Làm gì với nó là việc của `pai-gate`, mỗi `id` chỉ nhận một lần | `call/verdict`, `controls/state` |
@@ -128,7 +128,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `pat` | `{contact_id, began_us, resting}`: một bàn tay đang vuốt đầu đèn; vắng mặt khi tay đã rời ra | `controls/pet` |
 | `mind` | `{at_us, thinking, why, since_us, attends}`: bộ não có nghĩ được không và đang chú ý đến gì, chuyển tiếp đúng như nó đã nói (contract 0.152), theo đồng hồ của nó. Khi nó im lặng 3 s thì `why` là `gone`, cả khi nó chưa nói lần nào từ lúc pai-world chạy. Chỉ vắng mặt trong 3 s đầu của pai-world, cho đến khi bộ não nói: chưa biết | `mind/state` |
 
-`signals`, `happened` và `memory` ở lại trên đèn, và `pai-skills` bỏ chúng khỏi `world/state` trước khi một skill nhìn thấy. Không mô hình nào được kể toàn bộ `signals`: bộ não gọi tên từng trường mà nó lấy. Một tin không bao giờ dài hơn mức bus nhận: các mục cũ nhất của `happened` bị bỏ trước.
+`signals`, `happened` và `memory` ở lại trên đèn, và `pai-skills` bỏ chúng khỏi `world/state` trước khi một skill nhìn thấy. Không mô hình nào được kể toàn bộ `signals`: bộ não nêu tên từng trường mà nó dùng. Một tin không bao giờ dài hơn mức bus nhận: các mục cũ nhất của `happened` bị bỏ trước.
 
 **Điều gì đã xảy ra, kèm lời nói: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). Một danh sách trong `world/state`, để không bên nào phải tự ghép khoảnh khắc từ các topic riêng của giác quan. Mỗi mục là một câu nghe được (`heard`), kết luận của `pai-call` về câu đó (`judged`), điều đèn đã nói (`said`), kết quả của một hành động (`outcome`), hoặc một thay đổi trong phòng như trên `world/events`.
 

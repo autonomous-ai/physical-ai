@@ -60,6 +60,11 @@ impl Signals {
         self.turn_at = at_us;
     }
 
+    /// The voice is gone or began again: a line it hadn't told whole never comes.
+    pub fn voice_gone(&mut self) {
+        self.now.turn = None;
+    }
+
     pub fn name(&mut self, heard: &NameHeard, sure: bool, at_us: u64) {
         self.now.name = Some(NameSaid {
             began_us: at_us.saturating_sub(u64::from(heard.ago_ms) * 1_000),

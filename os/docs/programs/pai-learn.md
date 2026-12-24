@@ -22,14 +22,12 @@ It has two jobs, both about what happened after.
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `call/verdict` | kept | `pai-call` |
-| `hearing/line` | event | `pai-voice` |
 | `mind/decision` (not yet) | event | `pai-mind` |
 | `mind/thread` (not yet) | kept | not yet: `pai-mind` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-mind` |
 | `policy/decisions` (the design's; not seen in the code) | event | `pai-act`; not yet: `pai-choice` |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
-| `world/events` | event | `pai-world` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 
