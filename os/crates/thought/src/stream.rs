@@ -1826,6 +1826,33 @@ impl Stream {
         self.past.retain(|past| past.came_us > until_us);
     }
 
+    /// What people said to the lamp in the time its notes are told for ([`NOTES_KEEPS`]), oldest first,
+    /// as many as those; nothing when nobody did.
+    fn said_to_it(&self, now_us: u64) -> String {
+        let from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
+        let mut said: Vec<String> = (self.past.iter().rev())
+            .filter_map(|past| match &past.what {
+                What::Heard(heard) if heard.to_lamp == Some(true) && past.at_us >= from => {
+                    let when = ago(now_us.saturating_sub(past.at_us));
+                    Some(format!(
+                        "  - {when}, they said to you: \"{}\"\n",
+                        quoted(&heard.text)
+                    ))
+                }
+                _ => None,
+            })
+            .take(NOTES_MOST)
+            .collect();
+        if said.is_empty() {
+            return String::new();
+        }
+        said.reverse();
+        format!(
+            "What people said to you in the last 10 minutes, oldest first:\n{}",
+            said.concat()
+        )
+    }
+
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64, shown: usize) -> String {
         let mut text = format!("A new moment ({}).\n", cause_name(cause));
@@ -1907,6 +1934,11 @@ impl Stream {
             });
         }
         text.push_str(&crate::lamps::now(&view.world, now_us));
+        // What people said to the lamp stands steps back in the history by then: a "say no this time"
+        // was joined over (a real lamp, 25 Dec). Told beside the invitation it may be about, as said.
+        if crate::lamps::waits(&view.world, now_us) {
+            text.push_str(&self.said_to_it(now_us));
+        }
         // A long quiet with someone there is something to notice too.
         if view.people > 0
             && let Some(words) = self.words_us

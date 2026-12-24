@@ -4,8 +4,8 @@
 use crate::ago;
 use crate::model::Call;
 use pai_msgs::{
-    ActionKind, Happened, LAMPS_TEXT_MOST, LampsAct, LampsActKind, LampsAsk, LampsPlan,
-    LampsPlanState, LampsSent, StepAction, ThoughtStep, WorldHappened, lamps_line,
+    ActionKind, Happened, LAMPS_TEXT_MOST, LampsAct, LampsActKind, LampsAsk, LampsInvited,
+    LampsPlan, LampsPlanState, LampsSent, StepAction, ThoughtStep, WorldHappened, lamps_line,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -175,22 +175,23 @@ pub fn happened(world: &Value) -> Option<WorldHappened> {
     serde_json::from_value(world.get("happened")?.clone()).ok()
 }
 
-/// What stands between this lamp and others at `now_us`: an invitation not answered yet, and what is
-/// agreed, each with how soon it begins.
-pub fn now(list: &WorldHappened, now_us: u64) -> Vec<String> {
+/// The seconds from `now_us` until `start_us`, while it is to come.
+fn left(start_us: u64, now_us: u64) -> Option<u64> {
+    (start_us.checked_sub(now_us))
+        .filter(|us| *us > 0)
+        .map(|us| us.div_ceil(1_000_000))
+}
+
+/// The newest word on the plan `code`.
+fn newest_plan<'a>(entries: &'a [Happened], code: &str) -> Option<&'a LampsPlan> {
+    (entries.iter().rev())
+        .filter_map(|entry| entry.plan.as_ref())
+        .find(|plan| plan.code == code)
+}
+
+/// The invitations to this lamp that wait for its answer at `now_us`.
+pub fn waiting(list: &WorldHappened, now_us: u64) -> Vec<&LampsInvited> {
     let entries = &list.entries;
-    let left = |start_us: u64| {
-        (start_us.checked_sub(now_us))
-            .filter(|us| *us > 0)
-            .map(|us| us.div_ceil(1_000_000))
-    };
-    let plan = |code: &str| {
-        entries
-            .iter()
-            .rev()
-            .filter_map(|entry| entry.plan.as_ref())
-            .find(|plan| plan.code == code)
-    };
     let answered = |code: &str| {
         entries
             .iter()
@@ -204,13 +205,27 @@ pub fn now(list: &WorldHappened, now_us: u64) -> Vec<String> {
                 })
             })
     };
+    (entries.iter())
+        .filter_map(|entry| entry.invited.as_ref())
+        .filter(|asked| {
+            asked.mine
+                && left(asked.start_us, now_us).is_some()
+                && newest_plan(entries, &asked.code).is_none()
+                && !answered(&asked.code)
+        })
+        .collect()
+}
+
+/// What stands between this lamp and others at `now_us`: an invitation not answered yet, and what is
+/// agreed, each with how soon it begins.
+pub fn now(list: &WorldHappened, now_us: u64) -> Vec<String> {
+    let entries = &list.entries;
+    let waiting = waiting(list, now_us);
     let mut told = Vec::new();
     for entry in entries {
         if let Some(asked) = &entry.invited
-            && asked.mine
-            && let Some(s) = left(asked.start_us)
-            && plan(&asked.code).is_none()
-            && !answered(&asked.code)
+            && waiting.iter().any(|waits| std::ptr::eq(*waits, asked))
+            && let Some(s) = left(asked.start_us, now_us)
         {
             let cannot = match (&asked.why_not, asked.can) {
                 (_, true) => String::new(),
@@ -226,8 +241,8 @@ pub fn now(list: &WorldHappened, now_us: u64) -> Vec<String> {
         }
         if let Some(agreed) = &entry.plan
             && agreed.state == LampsPlanState::Agreed
-            && let Some(s) = left(agreed.start_us)
-            && plan(&agreed.code).is_some_and(|newest| std::ptr::eq(newest, agreed))
+            && let Some(s) = left(agreed.start_us, now_us)
+            && newest_plan(entries, &agreed.code).is_some_and(|newest| std::ptr::eq(newest, agreed))
         {
             told.push(format!(
                 "You begin {} together with {} in {s} s, by itself (code {}).",

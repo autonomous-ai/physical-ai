@@ -2690,6 +2690,50 @@ async fn a_shared_lights_end_is_told_once_and_as_meant() {
     );
 }
 
+/// What a person said to the lamp stands beside an invitation that waits for its answer, steps after it
+/// was said; what was only heard in the room doesn't, and without an invitation nothing is said again.
+#[tokio::test]
+async fn a_persons_words_stand_beside_an_invitation() {
+    use crate::stream::Heard;
+    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let heard = |line: &str, text: &str, to_lamp: bool| Heard {
+        at_us: 100_000_000,
+        line: line.into(),
+        text: text.into(),
+        to_lamp: Some(to_lamp),
+    };
+    let wish = Fresh {
+        heard: vec![
+            heard("l-1", "say no this time", true),
+            heard("l-2", "see you at noon", false),
+        ],
+        ..Fresh::default()
+    };
+    stream.poll(100_000_000, &awake(), wish);
+    until_said(&mut stream, 120_000_000, &awake()).await;
+    until_said(&mut stream, 139_000_000, &awake()).await;
+    let mut view = awake();
+    view.world = json!({"happened": {"n": 1, "entries": [{
+        "n": 1, "kind": "lamp_invited", "at_us": 139_000_000, "since_us": 139_000_000,
+        "invited": {"code": "ab12", "from": "lamp-1a2b", "mine": true, "can": true, "at_us": 139_000_000,
+            "actions": [{"kind": "light", "what": "warm"}], "start_us": 150_000_000},
+    }]}});
+    until_said(&mut stream, 140_000_000, &view).await;
+    until_said(&mut stream, 140_000_001, &view).await;
+    let asked = model.asked();
+    let told = "waits for your answer: the light warm together, code ab12, begins in 10 s.\n\
+                What people said to you in the last 10 minutes, oldest first:\n  \
+                - 40 s ago, they said to you: \"say no this time\"\n";
+    let last = &asked.last().unwrap().words;
+    assert!(last.contains(told) && !last.contains("noon"), "{last}");
+    assert!(
+        !asked[1].words.contains("in the last 10 minutes"),
+        "{}",
+        asked[1].words
+    );
+}
+
 /// What the world said is new once, and stays among what has happened: a knock is still known when
 /// its step is over. What only says that somebody talks isn't kept: the line itself is.
 #[tokio::test]

@@ -306,7 +306,9 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 `world/state`'s `happened`, each entry once. Words to this lamp, an invitation and a change of a plan are news
 and start a step. A lamp is told as "another lamp, not a person", with how many messages in a row have gone
 between lamps with no person speaking: a fact, and no limit. While an invitation is open, or a plan hasn't
-begun, each moment says in how many seconds it begins. While a light done together shows, it is told as
+begun, each moment says in how many seconds it begins. Beside an invitation that waits for an answer stands
+what people said to the lamp in the last 10 minutes, as they said it: whether it bears on the answer is the
+model's to see. While a light done together shows, it is told as
 "the light you do together with lamp-1a2b". A plan done to its end is told in one line, "over, done as
 agreed", and that its light ended as it was meant to; its acts aren't told beside it. A step answers with `- lamps: join k7f2`, in plain
 words; [the opening's page](../deploy/robots/lamp/thought/README.md) has the forms.

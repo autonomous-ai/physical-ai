@@ -1,9 +1,9 @@
 //! What both minds are asked when other lamps speak, a JSON line each, for the bench on the real
 //! model (`docs/lamps.md`). It asks no model itself: `cargo run --example lamps_bench > asks.jsonl`.
-use pai_mind::model::{Ask, Model, Piece};
+use pai_mind::model::{Ask, Model, Piece, Scripted, Turn};
 use pai_mind::{Decision, Decisions, Line, Mind, Senses, acts};
 use pai_msgs::Happened;
-use pai_thought::stream::{DEFAULT_OPENING, Fresh, Heard, Stream, View};
+use pai_thought::stream::{DEFAULT_OPENING, Fresh, Heard, Said, Stream, View};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -88,6 +88,78 @@ fn agreed(n: u64, at_us: u64, start_us: u64) -> Value {
             "actions": [{"kind": "body", "what": "music_groove"}], "start_us": start_us, "state": "agreed"}})
 }
 
+/// Steps as the stream wrote them after a person's wish: it is noted once, then the desk goes on.
+const AFTER_A_WISH: [&str; 6] = [
+    "seeing: him at his desk\nlistening: for me: he told me what to say to the other lamp\nthe people: him, close, open to me\n\
+     the mood: curious\nawareness: he spoke to me\nthought: my voice answers him\nattending: person, him\nhabits: nothing\n\
+     action selection: a kid would nod\nlearning: nothing\nmy notes: he talked to me about the other lamp\nactions:\n- body: nod",
+    "seeing: him typing\nlistening: nothing\nthe people: him, busy\nthe mood: calm\nawareness: the quiet room\n\
+     thought: what is he typing\nattending: person, him\nhabits: nothing\naction selection: no action\nlearning: nothing\n\
+     my notes: he is busy typing\nactions: none",
+    "seeing: a cup beside him\nlistening: nothing\nthe people: him, busy\nthe mood: curious\nawareness: a cup on the desk\n\
+     thought: is it still warm\nattending: thing, the cup\nhabits: nothing\naction selection: a kid would look\nlearning: nothing\n\
+     my notes: a cup stands beside him\nactions:\n- body: tilt",
+    "seeing: him typing\nlistening: nothing\nthe people: him, busy\nthe mood: calm\nawareness: the quiet room\n\
+     thought: he types fast\nattending: person, him\nhabits: nothing\naction selection: no action\nlearning: nothing\n\
+     my notes: he types fast today\nactions: none",
+    "seeing: light on the desk\nlistening: nothing\nthe people: him, busy\nthe mood: curious\nawareness: light moves on the desk\n\
+     thought: where does it come from\nattending: thing, the window\nhabits: nothing\naction selection: a kid would look\n\
+     learning: nothing\nmy notes: light comes from the window\nactions:\n- body: look left",
+    "seeing: him typing\nlistening: nothing\nthe people: him, busy\nthe mood: calm\nawareness: the quiet room\n\
+     thought: he is still at it\nattending: person, him\nhabits: nothing\naction selection: no action\nlearning: nothing\n\
+     my notes: he is still typing\nactions: none",
+];
+
+/// An invitation 40 s after a person said to say no, with the steps between them.
+async fn after_a_wish(now: u64) -> Value {
+    let turns = AFTER_A_WISH.iter().map(|record| Turn::says(&[*record]));
+    let model = Scripted::new(turns.chain([Turn::says(&[AFTER_A_WISH[1]])]).collect());
+    let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.to_owned());
+    let mut view = View {
+        awake: true,
+        people: 1,
+        picture: "{\"people_in_view\":1,\"near\":true,\"facing\":false}".into(),
+        time: "10:20 on Friday".into(),
+        world: world(&[], now),
+        ..View::default()
+    };
+    let wish = "if the other lamp asks you to do something with it, say no this time";
+    let mut fresh = Fresh {
+        heard: vec![Heard {
+            at_us: now - 40 * S,
+            line: "l-1".into(),
+            text: wish.into(),
+            to_lamp: Some(true),
+        }],
+        said: vec![Said {
+            at_us: now - 38 * S,
+            text: "Okay, I'll say no this time.".into(),
+            cut: false,
+            own: true,
+        }],
+        ..Fresh::default()
+    };
+    for n in 0..AFTER_A_WISH.len() as u64 {
+        while model.asked().len() as u64 <= n {
+            stream.poll(now - (39 - 6 * n) * S, &view, std::mem::take(&mut fresh));
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+    // The last of them has ended; what starts the next is the invitation.
+    let entry = invited(1, now - S, now + 8 * S, None);
+    view.world = world(std::slice::from_ref(&entry), now);
+    let mut fresh = Fresh {
+        lamps: vec![serde_json::from_value(entry).unwrap()],
+        ..Fresh::default()
+    };
+    while model.asked().len() <= AFTER_A_WISH.len() {
+        stream.poll(now, &view, std::mem::take(&mut fresh));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let asked = model.asked();
+    json!({"name": "think-wish", "messages": asked[AFTER_A_WISH.len()].messages})
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let now = 5_000 * S;
@@ -167,6 +239,7 @@ async fn main() {
         let ask = model.0.lock().unwrap()[0].clone();
         println!("{}", json!({"name": name, "messages": ask.messages}));
     }
+    println!("{}", after_a_wish(now).await);
     let clock = pai_mind::clock::now_us();
     let talks: [(&str, &str, Vec<Value>); 7] = [
         (

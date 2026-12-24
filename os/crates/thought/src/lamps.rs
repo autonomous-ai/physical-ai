@@ -38,6 +38,12 @@ pub fn for_this_lamp(entry: &Happened) -> bool {
         || entry.plan.is_some()
 }
 
+/// Whether an invitation waits for this lamp's answer.
+pub fn waits(world: &Value, now_us: u64) -> bool {
+    pai_mind::lamps::happened(world)
+        .is_some_and(|list| !pai_mind::lamps::waiting(&list, now_us).is_empty())
+}
+
 /// What stands between this lamp and others now, for the moment.
 pub fn now(world: &Value, now_us: u64) -> String {
     let list = pai_mind::lamps::happened(world).unwrap_or_default();
