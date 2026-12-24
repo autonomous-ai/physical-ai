@@ -407,7 +407,9 @@ impl Act {
             let taken = match passed {
                 Some(why) => turns::Taken::Passed(why),
                 // The one before it still waits for its line's verdict.
-                None if self.turns.timer_waits(&label_of(&request)) => turns::Taken::Passed("seen"),
+                None if self.turns.timer_waits(&label_of(&request)) => {
+                    turns::Taken::Passed("already_set")
+                }
                 None => self.weigh(&request, &gate, now_us),
             };
             if matches!(taken, turns::Taken::Given(_)) {
@@ -594,6 +596,15 @@ impl Act {
     /// What became of a request: sent, told on `act/turns`, and journaled.
     fn taken(&mut self, request: &ActRequest, taken: turns::Taken, now_us: u64) {
         match taken {
+            // No part takes a task by itself yet, so nothing else would tell its end.
+            turns::Taken::Given(turns::Ask::Other {
+                id,
+                kind: pai_msgs::ActionKind::Task,
+            }) => {
+                let gate = self.gate(now_us);
+                self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
+                self.tell(request, "passed", Some("not_carried"), now_us);
+            }
             turns::Taken::Given(ask) => {
                 self.tell(request, "given", None, now_us);
                 self.send(ask, now_us);
@@ -1514,7 +1525,7 @@ impl Timers {
             let passed = if talker_has_it(&request, called) {
                 Some("not_ours")
             } else {
-                again.then_some("seen")
+                again.then_some("already_set")
             };
             due.push((request, passed));
         }
@@ -1787,7 +1798,7 @@ mod tests {
             .into_iter()
             .map(|due| due.1)
             .collect();
-        assert_eq!(why, [Some("seen"), None, Some("seen")]);
+        assert_eq!(why, [Some("already_set"), None, Some("already_set")]);
         // Once it rang, tea may be timed again.
         timers.waiting.push_back((asked("s9-0", "tea"), 620 * S));
         let why: Vec<_> = timers
@@ -1983,6 +1994,13 @@ mod tests {
         ] {
             act.taken(&request(id, kind, what), turns::Taken::Passed(why), 7);
         }
+        // A task no part takes by itself, though its turn came.
+        let task = request("9-7", "task", "find the news");
+        let ask = turns::Ask::Other {
+            id: "9-7".into(),
+            kind: pai_msgs::ActionKind::Task,
+        };
+        act.taken(&task, turns::Taken::Given(ask), 7);
         // One line said it wasn't for the lamp: the outcome says no more than `act/turns` does.
         act.taken(
             &request("9-6", "talk", "answer them"),
@@ -2009,6 +2027,7 @@ mod tests {
                 ("9-1", "talk", "held"),
                 ("9-2", "run.dance", "busy"),
                 ("9-3", "light", "held"),
+                ("9-7", "task", "not_carried"),
                 ("9-6", "talk", "held"),
             ]
         );

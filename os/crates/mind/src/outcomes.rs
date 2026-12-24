@@ -104,6 +104,8 @@ const ACTORS: &[pai_bus::Writer] = &[
     // The voice ends the mind's words it says, and pai-world a reply the voice said for a line.
     pai_bus::Writer::new("pai-voice.service", "root"),
     pai_bus::Writer::new("pai-world.service", "pai"),
+    // An ask passed over, which no part will tell the end of (contract 0.115).
+    pai_bus::Writer::new("pai-act.service", "pai"),
 ];
 
 /// `robot/outcome`'s reader: on Linux it takes an outcome only from one of the actors.
@@ -208,6 +210,10 @@ mod tests {
             (
                 "pai-world",
                 include_str!("../../../deploy/product/pai-world.service"),
+            ),
+            (
+                "pai-act",
+                include_str!("../../../deploy/product/pai-act.service"),
             ),
         ];
         for (name, unit) in units {

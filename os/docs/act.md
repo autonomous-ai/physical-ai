@@ -189,7 +189,10 @@ light and a paired computer's moves go as before.
     `voice` as `talk`. One it gave no answer for may still be said, so nothing
     is told.
   - A light that could not be sent: `failed`, `not_sent`.
-  - What a part takes or refuses, that part tells.
+  - A `task`: `dropped`, `not_carried`, until a part takes one by itself.
+  - What `pai-skills` and `pai-actions` take or refuse, they tell. `pai-body`
+    tells what it takes, and only replies to what it refuses at its door: that
+    end isn't told yet.
 - **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
   once; the kept one found at the start only within 1 s of its `at_us`, so a
   late start never stops for an old one): every turn ends, as every part
@@ -210,7 +213,8 @@ light and a paired computer's moves go as before.
   stream alone called (`for_me`) has only this way. Its verdict comes just
   after the step, so a timer waits a second before it is judged. The stream's
   next steps may ask the timer again: one with the label of a timer of its own
-  that is still running is passed over as `seen`.
+  that is still running, or waits for its line's verdict, is passed over as
+  `already_set`.
 - **Not carried yet:** `note` is let go until its part's ask is agreed. A
   step's `task` comes in its talk; one sent alone is let go. `pai-memory` reads the stream's notes off `thought/step`
   meanwhile. An `intention` stays in the stream (`not_ours`).
@@ -274,7 +278,7 @@ never one for a heard line.
 
 `{id, cause, from, kind, turn, why, at_us}`, one per request: `given`,
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
-`not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`,
+`not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
 `too_many`). A step's later move that waited is told too when
 it goes no further: `before_ended` when the move before it ended `cut`,
