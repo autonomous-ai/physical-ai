@@ -5335,9 +5335,34 @@ fn a_lamp_whose_head_drifts_turns_to_someone_arriving() {
         .find(|step| step.2 != 0.0)
         .map(|step| step.0.as_secs_f32() - 15.0)
         .expect("the head never turned to the arrival");
-    assert!((0.2..=1.5).contains(&turned), "{turned}");
+    // Three sights 150 ms apart, with no wait for the breath and the drift to end: 0.4 s more with one.
+    assert!((0.2..=0.6).contains(&turned), "{turned}");
     let (low, high) = arm_between(&arm, 20, 29);
     assert!(high - low >= 50, "it breathes on after: {low} to {high}");
+}
+
+/// What counts as still for the gaze's sights: a breath and a drift, and never
+/// a base that turns or a joint at a move's pace.
+#[test]
+fn only_a_breath_and_a_drift_count_as_still_for_a_sight() {
+    let (head, arm) = ([1_900, 2_044, 2_015], [2_650, 2_600]);
+    assert!(only_drifts(head, head, arm, arm));
+    assert!(only_drifts(
+        [1_901, 2_043, 2_015],
+        head,
+        [2_653, 2_598],
+        arm
+    ));
+    assert!(
+        !only_drifts([1_900, 2_044, 2_016], head, arm, arm),
+        "the base"
+    );
+    assert!(!only_drifts([1_898, 2_044, 2_015], head, arm, arm), "a nod");
+    assert!(
+        !only_drifts([1_900, 2_046, 2_015], head, arm, arm),
+        "a tilt"
+    );
+    assert!(!only_drifts(head, head, [2_654, 2_600], arm), "a rise");
 }
 
 /// A lamp that breathes at rest keeps its head on someone the stream looks at

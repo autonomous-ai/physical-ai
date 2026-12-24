@@ -1026,6 +1026,24 @@ const GLANCE_AFTER_TALK: Duration = Duration::from_millis(2_500);
 /// The gaze let go and gone back, the head has this long to come to rest before a rest glance may begin: it follows what it
 /// is asked in well under a second ([`FOLLOW`]).
 const GAZE_SETTLES: Duration = Duration::from_secs(2);
+/// The most counts a joint's goal goes in one step ([`TICK`]) in a breath or a drift, slow enough that a sight taken
+/// meanwhile still shows where a face is: the head's 50 counts a second (4 degrees), the arm's 150 (its quickest breath is
+/// under 140, `breath.rs`).
+const SLOW_HEAD: u16 = 1;
+const SLOW_ARM: u16 = 3;
+
+/// Whether this step's goals are a breath's or a drift's at most: the base, which makes the gaze's turn and moves the picture
+/// sideways, not at all, and the rest no faster than [`SLOW_HEAD`] and [`SLOW_ARM`].
+fn only_drifts(goals: [u16; 3], written: [u16; 3], arm: [u16; 2], arm_written: [u16; 2]) -> bool {
+    let slow = |to: &[u16], from: &[u16], most: u16| {
+        to.iter()
+            .zip(from)
+            .all(|(to, from)| to.abs_diff(*from) <= most)
+    };
+    goals[2] == written[2]
+        && slow(&goals[..2], &written[..2], SLOW_HEAD)
+        && slow(&arm, &arm_written, SLOW_ARM)
+}
 const CALLED_EVERY: Duration = Duration::from_secs(10);
 /// Under `Limits::look_at_name`: a line the voice opens from rest is taken
 /// as a call too, when the name's own hearing (`name/heard`) missed it, as
@@ -7947,6 +7965,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // The holder's pose of the step before, to tell a new one.
     let mut pose_was: Option<[f32; 3]> = None;
     let mut still_steps = 0u32;
+    // The same for the gaze's sights: a breath and a drift at rest count as still (`only_drifts`).
+    let mut sight_steps = 0u32;
     // The gesture being made and one waiting to be, each with when; the
     // offsets it has the five joints at; and steps left of the allowance a
     // gesture is given.
@@ -11187,11 +11207,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
             } else if !asked_now.held {
+                gaze.joints_still(u64::from(still_steps) * TICK.as_micros() as u64);
                 look = gaze.step(
                     seen,
                     mood,
                     awake_now,
-                    u64::from(still_steps) * TICK.as_micros() as u64,
+                    u64::from(sight_steps) * TICK.as_micros() as u64,
                     now.as_micros().try_into().unwrap_or(u64::MAX),
                 );
             }
@@ -12087,6 +12108,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             0
         } else {
             still_steps.saturating_add(1)
+        };
+        let drifts = mood == Mood::Resting
+            && leaving.is_none()
+            && !gesturing
+            && stand > 0.0
+            && stand_velocity == 0.0
+            && only_drifts(goals, written, arm_goals, arm_written);
+        sight_steps = if still_steps > 0 || drifts {
+            sight_steps.saturating_add(1)
+        } else {
+            0
         };
         // A step that lets go again (a hand stopped the lamp coming up)
         // asks nothing new of the joints first: from a stand older than
@@ -13544,6 +13576,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             stalls = [Stall::default(); 5];
             contact = [0; 3];
             (resting_steps, relaxed, still_steps, down_steps) = (0, false, 0, 0);
+            sight_steps = 0;
             arm_rests = stand <= 0.0;
             (playing, pending, idle_due) = (None, None, None);
             (gesture_now, gesture_cooling) = ([0.0; 5], 0);

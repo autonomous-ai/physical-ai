@@ -242,6 +242,10 @@ pub struct Gaze {
     /// Whether the last step changed the offset: the gaze's own move, which
     /// the next step's still count shows.
     turned: bool,
+    /// Whether some joint has been asked to move within [`STILL_US`], a
+    /// breath or a drift too slow to blur a sight among them
+    /// ([`Gaze::joints_still`]).
+    moving: bool,
     /// Whether the last step was awake: the first awake step still reads
     /// the fold's stillness.
     was_awake: bool,
@@ -276,6 +280,7 @@ impl Gaze {
             owed: None,
             judged: None,
             turned: false,
+            moving: false,
             was_awake: false,
             folded: [0.0; SIGHTS as usize],
             folded_sights: 0,
@@ -288,7 +293,8 @@ impl Gaze {
     /// One step. `seen` is what arrived from the eyes since the last step,
     /// if anything did; `awake` is false for a lamp that is folded or
     /// folding, which looks at nobody; `still_us` is how long no joint has
-    /// been asked to move. Returns the yaw and pitch offset in counts.
+    /// been asked to move faster than a breath or a drift, the base not at
+    /// all. Returns the yaw and pitch offset in counts.
     pub fn step(
         &mut self,
         seen: Option<Seen>,
@@ -303,6 +309,8 @@ impl Gaze {
         });
         self.last_us = Some(now_us);
         let still = still_us >= STILL_US;
+        // An arrival's turn is owed by a lamp any joint of which moves.
+        let all_still = still && !self.moving;
         match seen {
             Some(Seen { face: Some(sight) }) => {
                 self.face_at = Some(now_us);
@@ -359,7 +367,7 @@ impl Gaze {
                 self.judged = Some((at, looks + 1));
                 if looks == 0 && awake && !self.was_awake {
                     self.owed = Some((at, false));
-                } else if awake && !still && (looks == 0 || !self.turned) {
+                } else if awake && !all_still && (looks == 0 || !self.turned) {
                     self.owed = Some((at, true));
                 }
             }
@@ -368,9 +376,9 @@ impl Gaze {
         if let Some((at, rose)) = self.owed {
             if now_us.saturating_sub(at) > OWED_US {
                 self.owed = None;
-            } else if awake && !still {
+            } else if awake && !all_still {
                 self.owed = Some((at, true));
-            } else if awake && still && rose {
+            } else if awake && all_still && rose {
                 self.arrived_at = Some(now_us);
                 self.judged = Some((now_us, 2));
                 self.owed = None;
@@ -483,6 +491,13 @@ impl Gaze {
     /// Whether the gaze follows a face for the stream's look.
     pub fn following_asked(&self) -> bool {
         self.asked
+    }
+
+    /// How long no joint at all has been asked to move, a breath and a drift
+    /// counted. Said before each [`Gaze::step`] whose `still_us` leaves
+    /// those out.
+    pub fn joints_still(&mut self, still_us: u64) {
+        self.moving = still_us < STILL_US;
     }
 
     /// Someone arrived at `now_us`: for [`ARRIVAL_US`] a lamp at rest turns
