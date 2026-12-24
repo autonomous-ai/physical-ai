@@ -115,7 +115,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 | Name | What changes | Piece |
 |---|---|---|
 | `call/verdict` | gains `kind`: `start` (the name), `stop` and `pause` (while the lamp speaks or is paused), or none. `pai-talk` acts on start and pause, and `pai-gate` on stop. For any other line, `thought/listening` decides. The facing and speaking-mouth checks go, and `humans/faces/tracked` with them (Hearing, 09:36) | D |
-| `thought/step` | stays the full record, for the Stream screen, the journal and memory. `pai-choice`, `pai-call`, `pai-mind`, `pai-learn` and `pai-mood` no longer read it | A, B, D |
+| `thought/step` | stays the full record, for the Stream screen and the journal. `pai-choice`, `pai-call`, `pai-mind`, `pai-learn`, `pai-mood` and `pai-memory` no longer read it | A, B, D |
 | `body/move` | `pai-act` joins the door's callers in `pai-choice`'s place, with the same cap (at most `conversation`, never `person`, never a drawn move; `body/src/claims.rs`, #12544). Nobody else is removed. The body's older ways for people's apps stay: `body/mood`, `body/gaze` and the lease socket. While a paired computer holds the head, the body tells an ask of `skill` or lower `held` (#12557) | A, H |
 | `light/request` | `pai-act` writes it for the lamp's own minds, in `pai-choice`'s and `pai-expression`'s place. **People's apps keep writing it** until they send `act/request`: `pai-control` (a paired computer), `pai-bridge` and `pai-cloud` (the app's preview), at least until rc12's freeze ends on 10 Jan. `pai-skills` stays too. `pai-light` checks no writer (PM 10:05 item 2; Peter-actor 09:59) | A, H |
 | `mind/moment` | called by `pai-act` in `pai-choice`'s place (a `talk`) | A, F |

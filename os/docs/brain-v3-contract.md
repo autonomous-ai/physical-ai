@@ -179,7 +179,9 @@ Stage 1, seam 1 of the product owner's order of 24 December 2026 (#12464). Today
 
 **How long an ask waits** is never a time. It leaves the queue when it is withdrawn, when what it belongs to is over (a mark's phrase has passed, its step's move before it failed, its run ended), when a stop comes, when a computer takes the head (`leased`, and the asker is told), or when the program that asked is gone. No `gate/hold` ends what a person asked for (0.9). A newer ask never pushes out an older one. So the lamp's own ideas wait only once their asker can take one back: until then a second one is let go as `busy`, or old remarks would be said one after another.
 
-**A turn ends** on its act's `robot/outcome`, or on the same id in `world/state`'s kept `self.last`, whichever comes first, as for a reminder ("What must not be lost"); or when the part that plays it is gone or has started again. So a lost event never blocks a device.
+**A turn ends** on its act's `robot/outcome`, or on the same id in `world/state`'s kept `self.last` (or `self.passed`, for one that never began), whichever comes first, as for a reminder ("What must not be lost"); or when the part that plays it is gone or has started again. So a lost event never blocks a device.
+
+**A line stays with whoever took it.** When the stream says a line was for the lamp (`thought/listening`), the answer is the stream's to give, and the talker leaves it. That answer waits its turn. If it can't be given after all, `pai-act` tells its one end, `dropped` with why, and the line is still the stream's: its next moment holds both the line and that end, and it answers again or leaves it. `pai-act` hands the line to nobody else, or it could be answered twice.
 
 **A skill's run is one turn.** `pai-act` starts it (`skills/run`) with the `asked_by` of the ask behind it, and the run's own steps come back to `act/request` under it. They go in the run's turn, so a mark in the same answer waits for the run, or its phrase passes and it's let go. Neither cuts the other.
 
