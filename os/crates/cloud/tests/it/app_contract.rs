@@ -484,6 +484,11 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
             "cancel",
             json!({"ok": false, "error": "not_found", "message": "no such item"}),
         ),
+        // Whether it was just said: not that either.
+        (
+            "list_set",
+            json!({"ok": true, "store_id": STORE, "revision": 1, "items": [], "next_after_id": null}),
+        ),
     ]);
     let mut real = Real {
         places,

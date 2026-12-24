@@ -29,7 +29,7 @@ fn ask(socket: &std::path::Path, request: Value) -> Value {
 }
 
 #[test]
-fn each_act_ends_with_its_own_outcome_and_a_read_with_none() {
+fn each_act_ends_with_its_own_outcome() {
     let root = tempfile::Builder::new()
         .prefix("aro-")
         .tempdir_in("/tmp")
@@ -48,7 +48,6 @@ fn each_act_ends_with_its_own_outcome_and_a_read_with_none() {
                 "--bus-root",
                 bus.root().to_str().unwrap(),
             ])
-            .env("PAI_SCHEDULE_TOOLS", "off")
             .stdout(Stdio::null())
             .stderr(fs::File::create(root.path().join("journal")).unwrap())
             .spawn()
@@ -67,11 +66,6 @@ fn each_act_ends_with_its_own_outcome_and_a_read_with_none() {
         json!({"op": "call", "name": "light_on", "args": {}, "id": "ask-7", "cause": "line.3"}),
     );
     assert_eq!(reply["ok"], true, "{reply}");
-    // A read: no act.
-    ask(
-        &socket,
-        json!({"op": "call", "name": "list_reminders", "args": {}}),
-    );
     // An act it doesn't know: dropped, with a new id of its own.
     ask(
         &socket,
