@@ -19,6 +19,8 @@ pub const FILE: &str = "mute.json";
 pub const CARRIED: &str = "carried-over";
 /// The voice's record of today's builds (root's), read until [`CARRIED`].
 pub const VOICE_RECORD: &str = "/var/lib/pai/voice/mute/record.json";
+/// The credential systemd hands the gate a copy of it under.
+pub const VOICE_CREDENTIAL: &str = "voice-mute";
 /// The most bytes of a record read.
 const MOST_BYTES: u64 = 4096;
 
@@ -60,6 +62,10 @@ pub struct Record {
     /// mute stays apart from a person's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub muted_by: Option<String>,
+    /// A paired computer's mute (`voice/mute`'s `control`, `listen.set
+    /// false` through pai-control): a person's mute too.
+    #[serde(default)]
+    pub control: bool,
     /// Who asked: `button`, `head`, `computer` or `voice`.
     pub by: String,
     /// When, in milliseconds since 1970.
@@ -67,7 +73,47 @@ pub struct Record {
 }
 
 impl Record {
-    fn mute(&self) -> Mute {
+    /// What `voice/mute` says, as a record (contract 0.27, the transition
+    /// until the controls move out of the voice): a paired computer's hold
+    /// counts as a person's mute, and a sleep is a sleep.
+    pub fn of_voice(said: &pai_msgs::VoiceMute, at_ms: u64) -> Record {
+        let muted_by = said
+            .muted_by
+            .and_then(|by| serde_json::to_value(by).ok())
+            .and_then(|by| by.as_str().map(str::to_owned));
+        Record {
+            version: 1,
+            muted: said.muted,
+            sleep: said.asleep(),
+            muted_by,
+            control: said.control,
+            by: "voice".into(),
+            at_ms,
+        }
+    }
+
+    /// No mute, as a lamp nobody muted starts.
+    pub fn open() -> Record {
+        Record {
+            version: 1,
+            muted: false,
+            sleep: false,
+            muted_by: None,
+            control: false,
+            by: "none".into(),
+            at_ms: 0,
+        }
+    }
+
+    /// The same mute: what shuts the senses and why, never who said it or
+    /// when. `voice/mute`'s once-a-second republish is never a change.
+    pub fn same_mute(&self, other: &Record) -> bool {
+        (self.muted, self.sleep, &self.muted_by, self.control)
+            == (other.muted, other.sleep, &other.muted_by, other.control)
+    }
+
+    /// What it shuts the senses for.
+    pub fn mute(&self) -> Mute {
         match (self.muted, self.sleep) {
             (false, _) => Mute::Open,
             (true, true) => Mute::PutToSleep,
@@ -113,6 +159,10 @@ fn own(dir: &Path) -> Mute {
 fn voice(path: &Path) -> Mute {
     match bytes_of(path) {
         Ok(None) => Mute::Open,
+        // The blank credential systemd hands over when the voice has no
+        // record (`SetCredential=voice-mute:\n`): no record, as
+        // [`carry_over`] reads it.
+        Ok(Some(bytes)) if bytes.iter().all(u8::is_ascii_whitespace) => Mute::Open,
         Ok(Some(bytes)) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
             Ok(record) => match record.get("muted").and_then(serde_json::Value::as_bool) {
                 Some(false) => Mute::Open,
@@ -124,6 +174,69 @@ fn voice(path: &Path) -> Mute {
             Err(_) => Mute::Muted,
         },
         Err(_) => Mute::Muted,
+    }
+}
+
+/// The gate's own record in `dir`, if there is one it can read.
+pub fn read(dir: &Path) -> Option<Record> {
+    serde_json::from_slice(&bytes_of(&dir.join(FILE)).ok()??).ok()
+}
+
+/// The voice's record carried over into the gate's folder `dir`, once
+/// (contract 0.19): by the gate itself, as its own user, at its start, from
+/// the copy systemd hands it as a credential (`LoadCredential=voice-mute`,
+/// the voice's root-owned record; a blank one, one newline, when the voice has none).
+/// No root step writes in the gate's folder. Nothing once [`CARRIED`] is
+/// there in any form, a link included. A muted voice record becomes the
+/// gate's, a sleep a sleep; one that can't be read becomes a mute (`muted_by:
+/// unreadable`); none, or an empty one, leaves the gate with none. The mark
+/// is made new, never through a link. `Ok(true)` when it carried over now.
+pub fn carry_over(dir: &Path, voice_record: &Path) -> io::Result<bool> {
+    if fs::symlink_metadata(dir.join(CARRIED)).is_ok() {
+        return Ok(false);
+    }
+    let record = match bytes_of(voice_record) {
+        Ok(None) => None,
+        Ok(Some(bytes)) if bytes.iter().all(u8::is_ascii_whitespace) => None,
+        Ok(Some(bytes)) => Some(
+            serde_json::from_slice::<serde_json::Value>(&bytes)
+                .ok()
+                .and_then(|said| {
+                    let muted = said.get("muted")?.as_bool()?;
+                    let sleep =
+                        muted && said.get("reason").and_then(|r| r.as_str()) == Some("sleep");
+                    Some(Record {
+                        muted,
+                        sleep,
+                        muted_by: sleep.then(|| "sleep".to_owned()),
+                        by: "carried_over".into(),
+                        ..Record::open()
+                    })
+                })
+                .unwrap_or_else(unreadable),
+        ),
+        Err(_) => Some(unreadable()),
+    };
+    if let Some(record) = record {
+        keep(dir, &record)?;
+    }
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .mode(0o600)
+        .open(dir.join(CARRIED))?;
+    fs::File::open(dir)?.sync_all()?;
+    Ok(true)
+}
+
+/// A record that couldn't be read: a mute, said so.
+fn unreadable() -> Record {
+    Record {
+        muted: true,
+        muted_by: Some("unreadable".into()),
+        by: "carried_over".into(),
+        ..Record::open()
     }
 }
 
@@ -160,4 +273,63 @@ pub fn keep(dir: &Path, record: &Record) -> io::Result<()> {
     drop(file);
     fs::rename(&beside, &path)?;
     fs::File::open(dir)?.sync_all()
+}
+
+/// `voice/mute`'s one writer (contract 0.27): any other is passed over.
+pub const VOICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
+
+/// Following `voice/mute` (contract 0.27, until the controls move out of the
+/// voice): the mute as kept, and a change said but not yet kept.
+#[derive(Debug)]
+pub struct Follow {
+    kept: Record,
+    to_keep: Option<Record>,
+}
+
+impl Follow {
+    /// From the record kept at start (none: no mute).
+    pub fn from(kept: Option<Record>) -> Follow {
+        Follow {
+            kept: kept.unwrap_or_else(Record::open),
+            to_keep: None,
+        }
+    }
+
+    /// One `voice/mute` at `at_ms`: the mute to shut (or open) the senses for
+    /// now if it changed what shuts them or why, else `None`. The second's
+    /// republish, and a restarted voice saying again what it said, are no
+    /// change.
+    pub fn said(&mut self, said: &pai_msgs::VoiceMute, at_ms: u64) -> Option<Mute> {
+        let record = Record::of_voice(said, at_ms);
+        let newest = self.to_keep.as_ref().unwrap_or(&self.kept);
+        if newest.same_mute(&record) {
+            return None;
+        }
+        let mute = record.mute();
+        self.to_keep = Some(record);
+        Some(mute)
+    }
+
+    /// The change said, kept in `dir`: synced first. A failed write stays
+    /// waiting, to be tried again.
+    pub fn keep_in(&mut self, dir: &Path) -> io::Result<()> {
+        let Some(record) = self.to_keep.take() else {
+            return Ok(());
+        };
+        match keep(dir, &record) {
+            Ok(()) => {
+                self.kept = record;
+                Ok(())
+            }
+            Err(error) => {
+                self.to_keep = Some(record);
+                Err(error)
+            }
+        }
+    }
+
+    /// The mute as kept on disk.
+    pub fn kept(&self) -> &Record {
+        &self.kept
+    }
 }

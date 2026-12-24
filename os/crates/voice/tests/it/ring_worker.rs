@@ -6,7 +6,9 @@ use pai_turn_owner::{
 };
 use pai_voice::{
     process::{SessionDirectory, new_boot},
-    ring_wire::{RingBlankReason, RingFeedback, RingFrame, RingPhase, RingRejection},
+    ring_wire::{
+        RingBlankReason, RingControl, RingEvent, RingFeedback, RingFrame, RingPhase, RingRejection,
+    },
     ring_worker::{RingLink, Senses, run_with_sink, run_with_sink_senses},
     transport::WorkerChannels,
     wire::{Control, WorkerEvent, decode, encode},
@@ -72,13 +74,13 @@ struct SocketLink {
     controls_at: Arc<Mutex<Vec<u64>>>,
 }
 impl RingLink for SocketLink {
-    fn receive_control(&mut self) -> io::Result<Option<Control>> {
+    fn receive_control(&mut self) -> io::Result<Option<RingControl>> {
         self.controls_at.lock().unwrap().push(monotonic_us());
         let stall = self.holds.lock().unwrap().stall.take();
         if let Some(stall) = stall {
             thread::sleep(stall);
         }
-        self.channels.control.receive()
+        Ok(self.channels.control.receive::<Control>()?.map(Into::into))
     }
     fn receive_frame(&mut self) -> io::Result<Option<RingFrame>> {
         let frame = self.channels.data.receive()?;
@@ -89,17 +91,17 @@ impl RingLink for SocketLink {
         }
         Ok(frame)
     }
-    fn publish(&mut self, event: WorkerEvent) -> io::Result<()> {
+    fn publish(&mut self, event: RingEvent) -> io::Result<()> {
         let blanked = matches!(
             event,
-            WorkerEvent::Ring {
+            RingEvent::Ring {
                 report: RingFeedback::Blanked { .. }
             }
         );
         if blanked && self.holds.lock().unwrap().blanked_late {
             thread::sleep(BLANKED_LATE);
         }
-        self.channels.control.send(event)
+        self.channels.control.send(WorkerEvent::from(event))
     }
 }
 

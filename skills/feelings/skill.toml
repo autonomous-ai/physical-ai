@@ -1,11 +1,13 @@
 # Feelings (#3691, from #3504's design): what the lamp felt, shown in a small
-# head move and its light, as a creature would and not a performance. Mood
+# head move, as a creature would and not a performance. Its light is
+# pai-expression's, which shows it with the head as the feeling begins
+# (docs/alive.md, "The feeling in the head and the ring"). Mood
 # names the feeling in mood/state's `felt` (docs/mood.md, "What it felt"):
 # glad at a smile, a glad line or a kindly touch, lively at a surely lively
 # voice, low beside someone low. A bang and the air are no feeling, so they
 # show nothing here. Written to pai-skills' schema (docs/skills.md, "The
 # schema, as pai-skills reads it").
-needs = ["eyes", "body", "light"]
+needs = ["eyes", "body"]
 # A core skill (docs/skills.md, "Core and installable skills"), excluded from
 # the product pending its lamp check (install::NOT_PRODUCT_SKILLS). It waits for fresh mood/state.
 kind = "core"
@@ -15,18 +17,17 @@ most_a_day = 6
 
 # What it may read and use, and nothing more: Mood's state, the voice's
 # state, what the person at the desk is doing, the faces, a hand on the
-# head, a small move of its own and its light. It never speaks.
+# head and a small move of its own. It never speaks.
 [permissions]
 topics = ["mood/state", "voice/state", "room/activity", "humans/faces/tracked", "body/hand"]
 body = true
-light = true
 
 # Glad: a smile, a glad line or a kindly touch (Mood holds it 90 s, past the minute it waits after a talk).
 [[trigger]]
 name = "glad"
 topic = "mood/state"
 field = "felt.kind"
-equals = "glad"
+equals = "happy"
 rearm = "ends"            # once each time Mood feels it
 cooldown = "20m"          # at most once in 20 minutes
 wait = "1m"               # felt during a talk: shown once the talk ends, while Mood still feels it
@@ -36,7 +37,7 @@ wait = "1m"               # felt during a talk: shown once the talk ends, while 
 name = "lively"
 topic = "mood/state"
 field = "felt.kind"
-equals = "lively"
+equals = "excited"
 rearm = "ends"
 cooldown = "30m"          # at most once in 30 minutes
 wait = "1m"
@@ -46,7 +47,7 @@ wait = "1m"
 name = "low"
 topic = "mood/state"
 field = "felt.kind"
-equals = "low"
+equals = "sad"
 rearm = "ends"            # once a low spell
 cooldown = "30m"          # at most once in 30 minutes
 wait = "1m"
@@ -105,32 +106,24 @@ policy = "nudge"
 # eased back; sized for the head-pitch servo, which loses about 30 to 50 counts
 # lifting the head's weight, #3691). The hold is short so the head pushes still
 # for about 1.0 s, under the body's 1.5 s stall rule, which on 06c1 latched a
-# 1.4 s hold up and lost the return. Then warmth and a slow breath at the
-# person's level for 12 s, never brighter (the first builder's 2). At level 1,
-# where there is no level under it, the warmth alone while the colour is still
-# white; already warm, nothing (#3691).
+# 1.4 s hold up and lost the return.
 [[do]]
 on = "glad"
 body = { move = "glad-lift" }
-light = { relative = { warmer = 1, dimmer = 1, warm_at_dimmest = true }, for = "12s", pattern = { kind = "breathe", period = "6s" } }
 
-# Lively: a smaller lift (90 counts), quicker (about 2.5 s), and a quicker
-# breath for 8 s.
+# Lively: a smaller lift (90 counts), quicker (about 2.5 s).
 [[do]]
 on = "lively"
 body = { move = "perk" }
-light = { relative = { warmer = 1, dimmer = 1, warm_at_dimmest = true }, for = "8s", pattern = { kind = "breathe", period = "4s" } }
 
 # Low: a slow, small lowering of the head (40 counts: less than Stuffy air's
 # sleepy droop, the first builder's 3), eased back slowly to 25 counts above
 # rest for one frame and then to rest (7.2 s), so the lift back leads the servo
-# instead of stalling short and snapping up (#3691), and warmer and one level
-# dimmer, steady, for 20 s. The overshoot stays because on 06c1 the head only
-# began to lift once its goal led it by about 47 counts, and a return straight
+# instead of stalling short and snapping up (#3691). The overshoot stays
+# because on 06c1 the head only began to lift once its goal led it by about 47 counts, and a return straight
 # to rest gives at most 37; on a lamp whose pitch follows true it ends about 2°
 # above rest for a moment. It can go, with low returning straight to rest,
 # once the body leads a gesture's lift as it leads a wake and a glance.
 [[do]]
 on = "low"
 body = { move = "low-droop" }
-light = { relative = { warmer = 1, dimmer = 1 }, for = "20s" }

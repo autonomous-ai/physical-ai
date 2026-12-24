@@ -1,9 +1,9 @@
 //! `express`'s feelings: the `feelings` skill's own (#3691), so the lamp has
 //! one set of feelings (docs/control.md, "Routing"). Each is that skill's
 //! `[[do]]`: its move, compiled in from `skills/feelings/moves` (pai-control's
-//! unit reads no skills folder, Nine on #3997), and its light, one step
-//! warmer and one dimmer than the person's own, for as long and with the
-//! breath the skill gives it. The skill's triggers, waits, caps and quiet
+//! unit reads no skills folder, Nine on #3997), and its light: one step
+//! warmer and one dimmer than the person's own, for the skill's own time. The
+//! lamp's own joy brightens the ring instead (`pai_expression::glow`). The skill's triggers, waits, caps and quiet
 //! hours are the lamp's unprompted life and not carried: a computer asking
 //! is held to `express`'s own rate.
 
@@ -22,8 +22,7 @@ pub struct Feeling {
     /// Its light's breath, if it breathes.
     breathe_ms: Option<u32>,
     /// At the person's dimmest level, the warmth alone while the colour
-    /// can still warm (the skill's `warm_at_dimmest`, #3691: Glad and
-    /// Lively, not Low).
+    /// can still warm (#3691: Glad and Lively, not Low).
     warm_at_dimmest: bool,
     /// Its smallest step of [`STEPS`]: `low` goes no smaller than three
     /// quarters, so its lift back keeps the lead a head needs to come up
@@ -244,16 +243,9 @@ mod tests {
     struct Do {
         on: String,
         body: toml::Value,
-        light: toml::Value,
     }
 
-    fn ms(text: &str) -> u32 {
-        text.strip_suffix('s').unwrap().parse::<u32>().unwrap() * 1_000
-    }
-
-    /// The table is the skill's `[[do]]`, feeling by feeling: its move, its
-    /// light's `for`, its breath, one step warmer and one dimmer, and
-    /// whether it warms alone at the dimmest level.
+    /// The table is the skill's `[[do]]`, feeling by feeling: its move.
     #[test]
     fn the_table_is_the_skills_do() {
         let text = std::fs::read_to_string(skill().join("skill.toml")).unwrap();
@@ -265,37 +257,13 @@ mod tests {
                 Some(feeling.written().name.as_str()),
                 does.body["move"].as_str()
             );
-            assert_eq!(
-                does.light["relative"].as_table().map(|relative| (
-                    relative["warmer"].as_integer(),
-                    relative["dimmer"].as_integer(),
-                    relative
-                        .get("warm_at_dimmest")
-                        .and_then(toml::Value::as_bool)
-                        .unwrap_or(false)
-                )),
-                Some((Some(1), Some(1), feeling.warm_at_dimmest)),
-                "{}",
-                feeling.name
-            );
-            assert_eq!(
-                feeling.lasting_ms,
-                ms(does.light["for"].as_str().unwrap()),
-                "{}",
-                feeling.name
-            );
-            let breath = does
-                .light
-                .get("pattern")
-                .map(|pattern| ms(pattern["period"].as_str().unwrap()));
-            assert_eq!(feeling.breathe_ms, breath, "{}", feeling.name);
         }
     }
 
-    /// The light is what pai-skills makes of the skill's own, for every
-    /// light a person may have on (`pai_skills::glow::relative`).
+    /// The light is what pai-skills makes of a skill's `relative` light, for
+    /// every light a person may have on (`pai_skills::glow::relative`).
     #[test]
-    fn the_light_is_the_skills_relative_light() {
+    fn the_light_is_a_skills_relative_light() {
         for feeling in &FEELINGS {
             let call = pai_skills::Call::Relative {
                 warmer: 1,

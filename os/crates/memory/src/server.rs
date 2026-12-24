@@ -120,6 +120,12 @@ pub struct Server {
     /// A line's recall kept ahead of the turn (`crate::ahead`) and the clock
     /// it is kept by, with `--bus-root`.
     ahead: Option<(crate::ahead::Shared, crate::ahead::Clock)>,
+    /// The owner's name file, memory's own systemd credential (`--owner-file`,
+    /// `%d/owner`): read at each `memory/person` ask (#10709's A42).
+    owner_file: Option<PathBuf>,
+    /// The plain pages (`crate::pages`, piece 13), with `--bus-root`:
+    /// written from the stream's notes, read by `memory/page`.
+    pages: Option<Arc<crate::pages::Pages>>,
 }
 
 /// Ends a running server from another thread.
@@ -257,7 +263,16 @@ impl Server {
             calls: None,
             narrows: Vec::new(),
             ahead: None,
+            owner_file: None,
+            pages: None,
         })
+    }
+
+    /// Answer `memory/person`'s ask for the owner's name from `file`, read at
+    /// each ask (#10709's A42). Without it the answer is no name.
+    pub fn owner_file(mut self, file: PathBuf) -> Self {
+        self.owner_file = Some(file);
+        self
     }
 
     /// Recall ahead of the turn (`crate::ahead`): a watcher on the bus at
@@ -274,6 +289,36 @@ impl Server {
             clock.clone(),
         )?;
         self.ahead = Some((kept, clock));
+        Ok(())
+    }
+
+    /// Keep the plain pages (`crate::pages`): a watcher on the bus at `root`
+    /// adds each `thought/step`'s notes to today's page, and `memory/page`
+    /// reads them. It ends with the server.
+    /// The steps are read on `clock` (`--clock-file`), as `memory/ahead`'s watcher reads its
+    /// topics: a scene's steps are stamped on the scene's clock.
+    pub fn keeping_pages(
+        &mut self,
+        root: &Path,
+        clock: &crate::ahead::Clock,
+        pages: crate::pages::Pages,
+        log: fn(&str),
+    ) -> io::Result<()> {
+        let steps = crate::pages::steps(&clock.bus(root)?)?;
+        self.keeping_pages_on(steps, pages, log)
+    }
+
+    /// [`Self::keeping_pages`] on a reader of `thought/step` already open:
+    /// a test names its senders.
+    pub fn keeping_pages_on(
+        &mut self,
+        steps: pai_bus::Subscriber,
+        pages: crate::pages::Pages,
+        log: fn(&str),
+    ) -> io::Result<()> {
+        let pages = Arc::new(pages);
+        crate::pages::watch_on(steps, Arc::clone(&pages), Arc::clone(&self.stop), log)?;
+        self.pages = Some(pages);
         Ok(())
     }
 
@@ -530,6 +575,17 @@ impl Server {
     }
 
     fn tell(&self, forgot: Option<protocol::Forgot>, log: &mut dyn FnMut(&str)) {
+        // The pages forget with the store: every page for everyone, a
+        // person's own page for one person.
+        if let (Some(forgot), Some(pages)) = (forgot.as_ref(), self.pages.as_ref()) {
+            let gone = match forgot {
+                protocol::Forgot::Every => pages.forget_all(),
+                protocol::Forgot::One(person) => pages.forget_person(person),
+            };
+            if gone.is_err() {
+                log("a forget could not reach the pages");
+            }
+        }
         if let (Some(forgot), Some(out)) = (forgot, self.forgot.as_ref()) {
             let told = out
                 .lock()
@@ -538,6 +594,20 @@ impl Server {
             if told.is_err() {
                 log("a forget could not be told on the bus (memory/forgot)");
             }
+        }
+    }
+
+    /// One thing was forgotten, or looked for and not found (`memory/forgot_one`).
+    fn tell_one(&self, log: &mut dyn FnMut(&str)) {
+        let Some(out) = self.forgot.as_ref() else {
+            return;
+        };
+        let told = out
+            .lock()
+            .map_err(|_| io::Error::other("poisoned"))
+            .and_then(|mut out| out.tell_one());
+        if told.is_err() {
+            log("a forget could not be told on the bus (memory/forgot_one)");
         }
     }
 
@@ -560,7 +630,7 @@ impl Server {
         {
             kept.forget();
         }
-        if let Some(health) = health {
+        let answer = if let Some(health) = health {
             let ticket = health.begin(line);
             let answer = store.answer(line, clock());
             let ended = health.answered_at();
@@ -570,7 +640,16 @@ impl Server {
             answer
         } else {
             store.answer(line, clock())
+        };
+        // A forget of one thing, by whatever way it was asked, takes
+        // `pai-learn`'s list too (contract 0.100): the thing may be on it.
+        if let Some(pages) = self.pages.as_ref()
+            && forgot_something(line, &answer.line)
+            && pages.forget_list().is_err()
+        {
+            eprintln!("pai-memory: a forget could not reach the learned list");
         }
+        answer
     }
 
     /// The client's next line. `held` is what has been read past the end
@@ -697,6 +776,19 @@ impl Drop for Server {
             let _ = fs::remove_file(narrow);
         }
     }
+}
+
+/// Whether `line` asked for talk to be forgotten and `answer` says some was:
+/// done, and not "0 removed".
+fn forgot_something(line: &[u8], answer: &str) -> bool {
+    let Ok(asked) = serde_json::from_slice::<serde_json::Value>(line) else {
+        return false;
+    };
+    let op = asked["op"].as_str().unwrap_or_default();
+    (matches!(op, "forget_person" | "forget_about")
+        || pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
+        && serde_json::from_str::<serde_json::Value>(answer)
+            .is_ok_and(|answer| answer["ok"] == true && answer["removed"] != 0)
 }
 
 #[cfg(test)]

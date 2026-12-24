@@ -1,0 +1,522 @@
+//! The moves and lights the talker marks inside its words (the PM's 22:46 on #12464, point 2): the
+//! model writes `[nod]` or `[warm]` just before the phrase it goes with, in the same call as the
+//! words. Here the marks come out of the text, so nothing after this has one to speak, keep or
+//! show: the voice gets clean words and where each mark stands ([`pai_msgs::WordMark`], contract
+//! 0.94), and `pai-act` gets each move or light with the phrase it waits for (0.96).
+
+use crate::acts::MOVES;
+use pai_msgs::{ActFrom, ActRequest, ActWhen, ActionKind, StepAction};
+
+/// The lights a mark may name: a light action's own words that need no setting beside them.
+pub const LIGHTS: &[&str] = &["warm", "dim", "lift", "settle"];
+/// The lamp's own line, thought better of: it says nothing.
+pub const QUIET: &str = "quiet";
+/// How a model's own thoughts begin when they come as text, and how they end.
+const THINK: [(&str, &str); 2] = [("think", "</think>"), ("thinking", "</thinking>")];
+/// The longest a mark or a stage direction is, in characters: past it, what opened it is only text.
+const SPAN_MOST: usize = 60;
+
+/// What a mark asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Marked {
+    Move(&'static str),
+    Light(&'static str),
+    Quiet,
+}
+
+impl Marked {
+    fn named(name: &str) -> Option<Self> {
+        let of = |names: &[&'static str]| names.iter().copied().find(|known| *known == name);
+        of(MOVES)
+            .map(Self::Move)
+            .or_else(|| of(LIGHTS).map(Self::Light))
+            .or_else(|| (name == QUIET).then_some(Self::Quiet))
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Move(name) | Self::Light(name) => name,
+            Self::Quiet => QUIET,
+        }
+    }
+
+    /// The act as the decision names it; none for a quiet.
+    pub fn act(self) -> Option<crate::Act> {
+        match self {
+            Self::Move(name) => Some(crate::Act::new("body", "move", Some(name.to_owned()))),
+            Self::Light(name) => Some(crate::Act::new("light", "light", Some(name.to_owned()))),
+            Self::Quiet => None,
+        }
+    }
+
+    /// The ask of `pai-act`, as the talker's: at the phrase `when` names, or at once. None for a
+    /// quiet.
+    pub fn request(self, id: String, cause: &str, when: Option<ActWhen>) -> Option<ActRequest> {
+        let (kind, what) = match self {
+            Self::Move(name) => (ActionKind::Body, name),
+            Self::Light(name) => (ActionKind::Light, name),
+            Self::Quiet => return None,
+        };
+        Some(ActRequest {
+            id,
+            at_us: crate::clock::now_us().max(1),
+            cause: Some(cause.to_owned()),
+            from: ActFrom::Talk,
+            action: StepAction {
+                kind,
+                what: what.to_owned(),
+                answers: None,
+                args: Default::default(),
+            },
+            when,
+        })
+    }
+}
+
+/// A piece of the model's text, its marks apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Bit {
+    Text(String),
+    Mark(Marked),
+}
+
+/// The model's text as it streams. A mark cut between two pieces waits for its end.
+///
+/// A model also writes what it does as a script would, "*tilts head*" or "[light warms]", and the
+/// lamp read them out (the PM's 00:20 on #12464, 24 Dec). They are told by how they
+/// are written, never by their words:
+/// - `<…>` and `[…]` are, wherever they stand, and `<think>…</think>` with all inside it.
+/// - `*…*` is one where a sentence begins ("*tilts head* Hi!"). Inside a sentence its words are
+///   stressed, or a title, and stay: "Please do *not touch* that". So do they where one begins and
+///   goes on from them ("*What* is that?"), or when they are a title ("*Pride and
+///   Prejudice* is long"). The stars always go.
+///
+/// `(…)` stays: people speak in asides.
+#[derive(Debug, Default)]
+pub struct Marks {
+    /// A `<`, `*` or `[` and what came after it, not yet closed.
+    open: String,
+    /// Inside `<think>`: `open` holds what has come of it.
+    thinking: bool,
+    /// Words in stars, the first a capital's, where a sentence began, until what follows says which it is.
+    maybe: Option<String>,
+    /// The last letter of the text so far.
+    last: Option<char>,
+    /// The last that was no space or closing quote.
+    end: Option<char>,
+    /// A mark has come since that letter.
+    marked: bool,
+}
+
+impl Marks {
+    /// The words and marks `piece` completed, in order.
+    pub fn push(&mut self, piece: &str) -> Vec<Bit> {
+        let mut out = Vec::new();
+        for c in piece.chars() {
+            if let Some(mut word) = self.maybe.take() {
+                if c.is_whitespace() {
+                    if !word.ends_with(' ') {
+                        word.push(' ');
+                    }
+                    self.maybe = Some(word);
+                    continue;
+                }
+                let one = !word.trim_end().contains(' ');
+                if c.is_lowercase() || one && matches!(c, ',' | '!' | '?' | '\'' | '’') {
+                    word.chars().for_each(|c| self.text(&mut out, c));
+                }
+            }
+            if self.thinking {
+                self.open.push(c);
+                let ends = |(_, end): &(&str, &str)| {
+                    let from = self.open.len().checked_sub(end.len());
+                    let tail = from.and_then(|from| self.open.get(from..));
+                    tail.is_some_and(|tail| tail.eq_ignore_ascii_case(end))
+                };
+                if c == '>' && THINK.iter().any(ends) {
+                    (self.thinking, self.marked) = (false, true);
+                    self.open.clear();
+                }
+                continue;
+            }
+            if !self.open.is_empty() {
+                self.span(&mut out, c);
+                continue;
+            }
+            if matches!(c, '<' | '*' | '[') {
+                self.open.push(c);
+            } else {
+                self.text(&mut out, c);
+            }
+        }
+        out
+    }
+
+    /// The same with the marks still written in it, for text that is cut into sentences before its
+    /// marks come out: a direction with a stop in it ("*Tilts.*") would be cut in two.
+    pub fn cleaned(&mut self, piece: &str) -> String {
+        written(self.push(piece))
+    }
+
+    /// What [`Marks::cleaned`] still held once the text is over.
+    pub fn cleaned_end(&mut self) -> String {
+        written(self.finish())
+    }
+
+    /// The text is over: a mark never closed was text.
+    pub fn finish(&mut self) -> Vec<Bit> {
+        let mut out = Vec::new();
+        self.maybe = None;
+        if std::mem::take(&mut self.thinking) {
+            self.open.clear();
+        }
+        while self.open.starts_with(['*', '[']) {
+            self.unopened(&mut out);
+        }
+        self.let_out(&mut out);
+        out
+    }
+
+    /// Whether a sentence begins here.
+    fn begins(&self) -> bool {
+        self.end
+            .is_none_or(|c| matches!(c, '.' | '!' | '?' | '…' | '\n'))
+    }
+
+    /// One more character of an open `<…>`, `*…*` or `[…]`.
+    fn span(&mut self, out: &mut Vec<Bit>, c: char) {
+        let opener = self.open.chars().next().unwrap_or_default();
+        let first = self.open.len() == 1;
+        if first && c == '*' && opener == '*' {
+            // Bold: its words stay.
+            self.open.clear();
+            return;
+        }
+        if first && c == '<' && opener == '<' {
+            self.text(out, c);
+            return;
+        }
+        // A sign by itself: "3 * 4", "3 < 5".
+        if first && opener != '[' && !(c.is_alphabetic() || opener == '<' && c == '/') {
+            self.open.push(c);
+            self.let_out(out);
+            return;
+        }
+        let closer = match opener {
+            '<' => '>',
+            '[' => ']',
+            _ => '*',
+        };
+        if c != closer {
+            self.open.push(c);
+            if self.open.chars().count() > SPAN_MOST {
+                if opener == '<' {
+                    self.let_out(out);
+                } else {
+                    self.unopened(out);
+                }
+            }
+            return;
+        }
+        let inside = self.open.split_off(1);
+        self.open.clear();
+        if opener == '<' {
+            // A name nobody knows is dropped: it is never words to say.
+            self.marked = true;
+            self.thinking = THINK
+                .iter()
+                .any(|(name, _)| inside.eq_ignore_ascii_case(name));
+            out.extend(Marked::named(&inside).map(Bit::Mark));
+            return;
+        }
+        if opener == '*' {
+            let capital = |word: &str| word.starts_with(char::is_uppercase);
+            // A title's later words are capitals or short ("of", "the"), in one sentence: "*Tilts.
+            // Light. Body.*" and "*Leans toward Dee*" are directions.
+            let small = |word: &str| word.chars().count() < 5;
+            let title = capital(&inside)
+                && !inside.contains(['.', '!', '?', '…'])
+                && inside.split_whitespace().skip(1).any(capital)
+                && inside
+                    .split_whitespace()
+                    .skip(1)
+                    .all(|w| capital(w) || small(w));
+            if title || !self.begins() {
+                inside.chars().for_each(|c| self.text(out, c));
+                return;
+            }
+            self.maybe = capital(&inside).then_some(inside);
+        } else {
+            // `[nod]`, as the talker is taught to write them; any other is a direction, dropped.
+            out.extend(Marked::named(&inside).map(Bit::Mark));
+        }
+        self.marked = true;
+    }
+
+    /// An open `*` or `[` that never closed was no direction: it goes, and what came after it is
+    /// read again, for the marks in it.
+    fn unopened(&mut self, out: &mut Vec<Bit>) {
+        let rest = self.open.split_off(1);
+        self.open.clear();
+        out.extend(self.push(&rest));
+    }
+
+    fn let_out(&mut self, out: &mut Vec<Bit>) {
+        for c in std::mem::take(&mut self.open).chars() {
+            self.text(out, c);
+        }
+    }
+
+    fn text(&mut self, out: &mut Vec<Bit>, c: char) {
+        // "Hi! <nod> There": the spaces on both sides of a mark are one.
+        let spaced = self.last.is_none_or(char::is_whitespace);
+        if self.marked && spaced && c.is_whitespace() {
+            return;
+        }
+        // "*tilts head*. Hi": the stop was the direction's.
+        if self.marked && self.begins() && matches!(c, '.' | ',') {
+            return;
+        }
+        self.marked = false;
+        self.last = Some(c);
+        if !matches!(c, ' ' | '"' | '”') {
+            self.end = Some(c);
+        }
+        match out.last_mut() {
+            Some(Bit::Text(text)) => text.push(c),
+            _ => out.push(Bit::Text(c.to_string())),
+        }
+    }
+}
+
+fn written(bits: Vec<Bit>) -> String {
+    let write = |bit| match bit {
+        Bit::Text(text) => text,
+        Bit::Mark(mark) => format!("<{}> ", mark.name()),
+    };
+    bits.into_iter().map(write).collect()
+}
+
+/// A whole text's clean words, and each mark with how many characters of them come before it.
+pub fn split(text: &str) -> (String, Vec<(Marked, usize)>) {
+    let mut marks = Marks::default();
+    let mut bits = marks.push(text);
+    bits.extend(marks.finish());
+    let (mut words, mut found) = (String::new(), Vec::new());
+    for bit in bits {
+        match bit {
+            Bit::Text(text) => words.push_str(&text),
+            Bit::Mark(mark) => found.push((mark, words.chars().count())),
+        }
+    }
+    let end = words.trim_end().len();
+    words.truncate(end);
+    let most = words.chars().count();
+    found.iter_mut().for_each(|(_, at)| *at = most.min(*at));
+    (words, found)
+}
+
+/// What good news, sad news, a joke and a kind word do to it, in moments of its own (the PM's
+/// 23:28 on #12464, 23 Dec). Bench M2 (b)'s winning set: in 132 answers it began with the person's
+/// own words 24 times, where the set before it did 59 (00:41, 24 Dec).
+/// The joke's line was "Ha! Wait, the chicken knew?", and it answered jokes with "Wait" and their
+/// own words, puzzled (the PM's 04:34 scene): with "you get it", 6 of 40 new jokes, not 33.
+const MOMENTS: &str = "\
+- They got the job they wanted. You: \"[happy_wiggle] Yes! I knew it!\"\n\
+- They tell you they're getting married. You: \"[excited] Ooh! Can I hold the rings?\"\n\
+- They won the race. You: \"[happy_wiggle] No way! Show me the medal!\"\n\
+- Their mother is coming home from hospital. You: \"[warm] Oh, I'm so glad.\"\n\
+- They finished the thing they'd been dreading. You: \"[happy_wiggle] I'm doing a little dance for you.\"\n\
+- They tell you their dog died. You: \"[dim] Oh no. [sad] I'm so sorry.\"\n\
+- They lost something they'd worked on for a year. You: \"[sad] That's not fair. [lean] I'm staying right here.\"\n\
+- They had a fight with their brother. You: \"[dim] Ouch. [lean] Do you want to talk, or just sit?\"\n\
+- They say they feel awful today. You: \"[lean] Then I'll just sit here with you.\"\n\
+- They had a hard day and want to talk. You: \"[lean] I'm here. What happened?\"\n\
+- They tell you a joke. You get it and laugh: \"[laugh] Ha! That poor chicken!\"\n\
+- They tell you a joke with a silly word. You: \"[happy_wiggle] Stop, that's so bad! Again!\"\n\
+- They say you're adorable. You: \"[shy] Me? Aw.\"\n\
+When someone tells you something big, say how it makes you feel first, in your own words. They know what they said, so your first word is never theirs: not \"A new car!\" but \"Ooh, take me for a ride!\" Ask one thing at most, or nothing. With someone who is sad, nothing is often kindest. In a longer talk, once you have asked something, the next thing you say asks nothing: you say what you think of it, and leave the next word to them.";
+
+/// How the talker is told it may mark its words: after the persona, in every ask. Square brackets:
+/// its model writes its own calls in angle ones, so taught `<nod>` it also wrote a function's call
+/// as text (`<move name="happy_wiggle">Like this!</move>`), which did nothing. "Do a happy
+/// wiggle" worked 0 times in 8, and 8 with square ones; all asks, 220 in 232, and 231 (24 Dec).
+pub fn note() -> String {
+    format!(
+        "\n\nYour body and your light speak with you. Where a person's body would move with a \
+phrase, write the move's name in square brackets just before that phrase: \"[nod] Yeah, I saw \
+that.\" \"Oh! [curious] What's in the box?\" \"[warm] I'm glad you're back.\" In a short \
+answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
+second sentence begins with a move or a light that acts out what happens in it, each time another \
+one. \"[look_left] Far down the road came a little cart.\" \"[peek] She opened the door, just a crack.\" \
+\"[shock] Bang! The lid flew off.\" \"[dim] And then it was very, very quiet.\" What you say your body or your light does, its mark does: \
+\"[dim] I'll turn my light down for you.\" The names are never heard. The moves: {}. The \
+lights: {}.\n{MOMENTS}",
+        crate::acts::offered().join(", "),
+        LIGHTS.join(", ")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all(pieces: &[&str]) -> Vec<Bit> {
+        let mut marks = Marks::default();
+        let mut out: Vec<Bit> = Vec::new();
+        let bits: Vec<Bit> = pieces.iter().flat_map(|piece| marks.push(piece)).collect();
+        for bit in bits.into_iter().chain(marks.finish()) {
+            match (out.last_mut(), bit) {
+                (Some(Bit::Text(text)), Bit::Text(more)) => text.push_str(&more),
+                (_, bit) => out.push(bit),
+            }
+        }
+        out
+    }
+
+    /// A story is told with the whole body (the PM's 04:34 on #12464, 24 Dec): a move or a light at every second
+    /// sentence, each at its own sentence and all within what one answer may carry.
+    #[test]
+    fn a_story_has_a_move_at_every_second_sentence() {
+        let moves = ["look_left", "peek", "shock", "dim", "lean"];
+        let part = |n: usize| format!("[{}] Up he went. He looked around. ", moves[n % 5]);
+        let story: String = (0..30).map(part).collect();
+        let (words, found) = split(&story);
+        assert_eq!(
+            words,
+            "Up he went. He looked around. ".repeat(30).trim_end()
+        );
+        assert!(found.len() <= pai_msgs::WordMark::MOST);
+        let at: Vec<usize> = found.iter().map(|(_, at)| *at).collect();
+        assert_eq!(at, (0..30).map(|n| n * 30).collect::<Vec<_>>());
+        assert!(note().contains("A story, or anything long, you tell with your whole body"));
+    }
+
+    #[test]
+    fn a_mark_comes_out_of_the_words_however_the_text_is_cut() {
+        let whole = "<nod> Yeah, I saw that. <happy_wiggle> So good!";
+        let want = [
+            Bit::Mark(Marked::Move("nod")),
+            Bit::Text("Yeah, I saw that. ".into()),
+            Bit::Mark(Marked::Move("happy_wiggle")),
+            Bit::Text("So good!".into()),
+        ];
+        assert_eq!(all(&[whole]), want);
+        let letters: Vec<String> = whole.chars().map(String::from).collect();
+        let letters: Vec<&str> = letters.iter().map(String::as_str).collect();
+        assert_eq!(all(&letters), want);
+    }
+
+    /// The talker writes them in square brackets, and an old one's angle ones still read the same.
+    #[test]
+    fn a_mark_reads_the_same_in_square_and_angle_brackets() {
+        for text in ["[nod] Yeah. [warm] Hi!", "<nod> Yeah. <warm> Hi!"] {
+            let marks = vec![(Marked::Move("nod"), 0), (Marked::Light("warm"), 6)];
+            assert_eq!(split(text), ("Yeah. Hi!".into(), marks), "{text}");
+        }
+        assert_eq!(split("[quiet]"), (String::new(), vec![(Marked::Quiet, 0)]));
+        assert_eq!(split("[thoughtful tilt] Hm."), ("Hm.".into(), Vec::new()));
+        assert_eq!(Marks::default().cleaned("[nod] Yeah."), "<nod> Yeah.");
+    }
+
+    #[test]
+    fn an_unknown_name_is_never_words_and_a_lone_bracket_is() {
+        assert_eq!(
+            split("Hi <spin_around> there"),
+            ("Hi there".into(), Vec::new())
+        );
+        assert_eq!(split("Is 3 < 5?").0, "Is 3 < 5?");
+        assert_eq!(split("a <b").0, "a <b");
+        assert_eq!(split("a<<nod>b").0, "a<b");
+    }
+
+    /// What the lamp read out on 24 Dec (the PM's 00:20 on #12464): a script's directions.
+    #[test]
+    fn a_stage_direction_is_never_words_and_a_stressed_word_is() {
+        for (written, said) in [
+            ("*tilts* *light* *body* Is that coffee?", "Is that coffee?"),
+            ("*Tilts head*. Is that coffee?", "Is that coffee?"),
+            ("*Tilts.* *Light.* *Body.*\nHi!", "Hi!"),
+            ("[tilts head] Hi! [light: warm]", "Hi!"),
+            ("<tilts head> Hi! <Look up> <nods/>", "Hi!"),
+            ("<think>Okay, <b>so</b> they\nask.</think>\n\nHi!", "Hi!"),
+            ("Hi! <think>and it never closes", "Hi!"),
+            ("Oh! *perks up* You're back.", "Oh! You're back."),
+            (
+                "Please do *not touch* the stove.",
+                "Please do not touch the stove.",
+            ),
+            ("*Do not touch* the stove.", "Do not touch the stove."),
+            ("I *really love* that.", "I really love that."),
+            (
+                "My favourite is *The Little Prince*.",
+                "My favourite is The Little Prince.",
+            ),
+            ("Try *The Hobbit* or *Dune*.", "Try The Hobbit or Dune."),
+            (
+                "It's by *Pink Floyd*, I think.",
+                "It's by Pink Floyd, I think.",
+            ),
+            (
+                "*Pride and Prejudice* is by Jane Austen.",
+                "Pride and Prejudice is by Jane Austen.",
+            ),
+            ("*Tilts head* Is it?", "Is it?"),
+            ("*Tilts. Light. Body.* Is that coffee?", "Is that coffee?"),
+            ("*Leans toward Dee* Hi!", "Hi!"),
+            ("*The Lord of the Rings*.", "The Lord of the Rings."),
+            ("*Tilts head*, hm.", "hm."),
+            ("<Think>So.</Think> Hi!", "Hi!"),
+            ("<thinking>So <b>.</thinking>Hi!", "Hi!"),
+            ("I *love <nod> it", "I love it"),
+            ("I *love* that.", "I love that."),
+            ("*What* is that?", "What is that?"),
+            ("*Wow*! So **very** big.", "Wow! So very big."),
+            (
+                "It was (I think) blue. (Just kidding.)",
+                "It was (I think) blue. (Just kidding.)",
+            ),
+            ("3 * 4 is 12.", "3 * 4 is 12."),
+            ("Left open *like this", "Left open like this"),
+        ] {
+            assert_eq!(split(written).0, said, "{written}");
+            let letters: Vec<String> = written.chars().map(String::from).collect();
+            let letters: Vec<&str> = letters.iter().map(String::as_str).collect();
+            let text: String = all(&letters)
+                .into_iter()
+                .filter_map(|bit| match bit {
+                    Bit::Text(text) => Some(text),
+                    Bit::Mark(_) => None,
+                })
+                .collect();
+            assert_eq!(text.trim(), said, "{written}");
+        }
+    }
+
+    /// Letters are counted, not bytes, and the marks after the last word stand at its end.
+    #[test]
+    fn where_a_mark_stands_is_counted_in_characters() {
+        let (words, marks) = split("Chào bạn! <warm> Oh. <shy>");
+        assert_eq!(words, "Chào bạn! Oh.");
+        assert_eq!(
+            marks,
+            [(Marked::Light("warm"), 10), (Marked::Move("shy"), 13)]
+        );
+        assert_eq!(split("<quiet>"), (String::new(), vec![(Marked::Quiet, 0)]));
+    }
+
+    /// Every mark the talker is taught by example is one that does something.
+    #[test]
+    fn the_moments_it_is_taught_by_mark_only_what_it_has() {
+        let note = note();
+        for name in note
+            .split('[')
+            .skip(1)
+            .filter_map(|rest| rest.split_once(']'))
+        {
+            let marked = split(&format!("[{}] a", name.0)).1;
+            assert!(marked[0].0.act().is_some(), "{}", name.0);
+        }
+        assert!(note.contains("[sad] I'm so sorry"), "{note}");
+    }
+}

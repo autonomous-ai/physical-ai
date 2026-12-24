@@ -925,6 +925,10 @@ pub enum Waiting {
     /// An audio device went mid-run (#8269): a session waits up to 10 s
     /// for it to come back (`GONE_AT_START`), the microphone closed.
     DeviceGone,
+    /// The voice's own reading says open, and `gate/senses` doesn't: shut
+    /// for a reason the voice doesn't hold itself, unheard, stale or not
+    /// `pai-gate`'s ([`crate::gate_senses`]). A mute nobody chose.
+    Gate,
 }
 
 /// A switch unread for this long while the voice waits is said to be
@@ -941,7 +945,12 @@ impl Waiting {
     /// case is named, so a new one must be placed here (Fifth on #1565).
     pub fn closed(self) -> bool {
         match self {
-            Self::Switch | Self::Muted | Self::Asleep | Self::Unreadable | Self::DeviceGone => true,
+            Self::Switch
+            | Self::Muted
+            | Self::Asleep
+            | Self::Unreadable
+            | Self::DeviceGone
+            | Self::Gate => true,
             Self::Reading | Self::Opening => false,
         }
     }
@@ -985,6 +994,7 @@ pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
         Waiting::Unreadable => (Level::Warn, "until the privacy switch can be read"),
         Waiting::Reading => (Level::Ok, "(reading the privacy switch)"),
         Waiting::DeviceGone => (Level::Warn, DEVICE_GONE_WAITING),
+        Waiting::Gate => (Level::Warn, GATE_WAITING),
         Waiting::Opening => {
             let opening = Diagnostic::ok(SOURCE).with("link", "connecting");
             return if owed {
@@ -1002,6 +1012,10 @@ pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
     };
     report.with("link", "closed")
 }
+
+/// What the voice's health says while its own reading is open and
+/// `gate/senses` is not ([`Waiting::Gate`]).
+pub const GATE_WAITING: &str = "(until pai-gate says the senses may open)";
 
 /// What the voice's health says while it waits for a device gone mid-run
 /// (#8269), and once it is not back in time.
@@ -1310,6 +1324,8 @@ pub struct BusOut {
     said: Publisher,
     /// `voice/line` (#4209): each line the lamp says, once.
     line: Publisher,
+    /// `voice/phrase`: when the marked phrases of the lamp's words play.
+    phrase: Publisher,
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
     replying: Option<(u64, String, u64)>,
@@ -1405,6 +1421,11 @@ impl BusOut {
             heard: bus.publisher_declared(heard, &Speech::declaration(), SOURCE)?,
             said: bus.publisher_declared(said, &Speech::declaration(), SOURCE)?,
             line: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), SOURCE)?,
+            phrase: bus.publisher_declared(
+                pai_msgs::VoicePhrase::TOPIC,
+                &pai_msgs::VoicePhrase::declaration(),
+                SOURCE,
+            )?,
             replying: None,
             reply_alone: false,
             reply_verbatim: false,
@@ -1627,9 +1648,8 @@ impl BusOut {
     /// it was heard in: the one whose input began last
     /// ([`Self::input_started`]), if one has. The service does not say which
     /// turn its text of what was heard is of; a piece it writes only after
-    /// the next turn's input began is taken as that next turn's. The
-    /// Policy's decision about the words carries the number, and the lamp's
-    /// actions are paired with it (`crate::policy_holds`).
+    /// the next turn's input began is taken as that next turn's, and its
+    /// readers pair what they decide of the words with it by that number.
     pub fn heard(&mut self, text: &str, finished: bool, now_us: u64) {
         crate::bus_out::loud(
             self.heard
@@ -1698,6 +1718,16 @@ impl BusOut {
         held.1.push_str(text);
         held.2 = now_us;
         let _ = finished;
+    }
+
+    /// When the marked phrases of the lamp's words play (`voice/phrase`).
+    pub fn phrases(&mut self, told: Vec<pai_msgs::VoicePhrase>, now_us: u64) {
+        for phrase in told {
+            crate::bus_out::loud(
+                self.phrase.publish_json(now_us, &phrase),
+                self.phrase.topic(),
+            );
+        }
     }
 
     /// The reply to `request` has played out: told as its line, `cut` if
@@ -1781,6 +1811,9 @@ impl BusOut {
         if text.is_empty() {
             return;
         }
+        if let Some(told) = say_told(app, ask) {
+            eprintln!("{told}");
+        }
         let line = SaidLine {
             text: text.to_owned(),
             by,
@@ -1793,6 +1826,19 @@ impl BusOut {
         };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
+}
+
+/// The journal's line for an asked line as it begins to play, never its
+/// words: no request plays it, so nothing else there says it was said
+/// (24 Dec, #12464). None for a line no ask named.
+fn say_told(app: Option<&str>, ask: Option<&str>) -> Option<String> {
+    ask.map(|ask| {
+        format!(
+            "pai-voice: says ask {} from {}",
+            ask.escape_debug(),
+            app.unwrap_or("-").escape_debug()
+        )
+    })
 }
 
 fn speech(request: Option<u64>, text: &str, finished: bool) -> Speech {
@@ -1808,6 +1854,21 @@ fn speech(request: Option<u64>, text: &str, finished: bool) -> Speech {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// An asked line says in the journal that it plays, with its ask on one
+    /// line whatever an app named it; a line nobody asked for says nothing.
+    #[test]
+    fn an_asked_line_is_told_as_it_plays() {
+        assert_eq!(
+            say_told(Some("mind"), Some("d-1-216-s1")).as_deref(),
+            Some("pai-voice: says ask d-1-216-s1 from mind")
+        );
+        assert_eq!(
+            say_told(None, Some("a\nb")).as_deref(),
+            Some("pai-voice: says ask a\\nb from -")
+        );
+        assert_eq!(say_told(Some("timer"), None), None);
+    }
 
     /// #7267, Seventh's read on #7288: a turn that handed work over ends
     /// as that hand-over (its tools and time added), so the latest decision
@@ -2207,6 +2268,7 @@ mod tests {
             Waiting::Muted,
             Waiting::Asleep,
             Waiting::Unreadable,
+            Waiting::Gate,
         ] {
             assert!(closed.closed(), "{closed:?}");
         }

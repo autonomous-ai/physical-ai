@@ -1,7 +1,7 @@
 """A scripted Brain v3 story for the virtual lamp: the topics a brain view reads, with no brain behind them.
 
 `pai sim --brain-demo` plays one story of `LENGTH` seconds, again and again. Its shapes are the contract's
-(os/docs/brain-v3-contract.md, 0.1): `world/state` with `self` and `open`, `skills/impulses`, `policy/decisions`,
+(os/docs/brain-v3-contract.md): `world/state` with `self`, `here` and `turn` (0.35), `skills/impulses`, `policy/decisions`,
 `mind/decision`, `robot/outcome`. No words and no names are on any of them. Times are microseconds on one monotonic
 clock (`_us`); an id is an opaque string that the cause carries to its outcome.
 
@@ -27,8 +27,10 @@ TOPICS = {
     "robot/outcome": "event",
 }
 
-# The person's openness to a word, from this second on (`world/state.open`).
-OPEN = [(0, "away"), (4, "arrived"), (9, "busy"), (16, "settled"), (31, "to_me"), (40, "settled"), (54, "away")]
+# Whether someone is here, from this second on (`world/state.here`): a fact, and never whether it is a good moment.
+HERE = [(0, False), (4, True), (54, False)]
+# Where the line a person is saying to the lamp is, from this second on (`world/state.turn`; None: no line is open).
+TURN = [(0, None), (30, "speaking"), (31, "pausing"), (32, None)]
 # The body's stand and its share, from this second on (`self.posture`).
 POSTURE = [(0, "folded", 0), (5, "rising", 40), (8, "standing", 100), (55, "folding", 50), (58, "folded", 0)]
 # How the lamp feels, from this second on: awake, energy and warmth, each 0 to 1 (`pai_msgs::SelfMood`). Its `felt`
@@ -146,8 +148,8 @@ def posture(n: int, t: float, base_us: int) -> dict:
 
 
 def world(n: int, t: float, base_us: int) -> dict:
-    """The brain's part of `world/state` at second t: `open` and `self` (doing, last, mood, needs, health, posture,
-    waiting); the sim's own fields are kept beside it."""
+    """The brain's part of `world/state` at second t: `here`, `turn` while a line is open, and `self` (doing, last,
+    mood, needs, health, posture, waiting); the sim's own fields are kept beside it."""
     stand, share = _until(POSTURE, t)[1:]
     _, awake, energy, warmth = _until(MOOD, t)
     company, rest, curiosity = _until(NEEDS, t)[1:]
@@ -158,8 +160,12 @@ def world(n: int, t: float, base_us: int) -> dict:
                          "outcome": message["outcome"], "why": message["why"]})
     held = impulses(n, t, base_us)
     waiting = [{"kind": f"{each['kind']}:{each['skill']}", "since_us": each["since_us"]} for each in held["impulses"]] if held else []
+    since, someone = _until(HERE, t)
+    turn_since, state = _until(TURN, t)
+    turn = {"turn": {"state": state, "since_us": base_us + int(turn_since * 1_000_000)}} if state else {}
     return {
-        "open": _until(OPEN, t)[1],
+        "here": {"someone": someone, "since_us": base_us + int(since * 1_000_000)},
+        **turn,
         "self": {
             "doing": [{"who": who, "what": what, "since_us": base_us + int(since * 1_000_000)}
                       for who, what, since, until in _doing() if since <= t < until],
@@ -221,7 +227,9 @@ class Feed:
         """world/state: the sim's own fields (if its room has said any) with the brain's beside them."""
         if self.player is not None:
             self.player.brain_world = brain
-        self.bridge.emit("world/state", dict(self.bridge.kept.get("world/state") or {}, **brain), keep=True)
+        own = dict(self.bridge.kept.get("world/state") or {})
+        own.pop("turn", None)  # a line that ended is left out, so the one kept from before must not stay
+        self.bridge.emit("world/state", {**own, **brain}, keep=True)
 
     def start(self) -> "Feed":
         threading.Thread(target=self.run, name="simulated brain feed", daemon=True).start()

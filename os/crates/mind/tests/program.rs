@@ -63,12 +63,15 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
         .unwrap();
     let clock = root.path().join("scene-clock");
     let ahead = 600_000_000;
+    // Renamed into place: a running mind never reads it half written, which ends it.
+    let next = root.path().join("scene-clock.next");
     let set = || {
         std::fs::write(
-            &clock,
+            &next,
             format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
         )
         .unwrap();
+        std::fs::rename(&next, &clock).unwrap();
     };
     set();
     let reading = clock.clone();
@@ -153,7 +156,7 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
         world
             .publish_json(
                 desk.now().monotonic_us,
-                &serde_json::json!({"open": "to_me", "self": {"posture": {"stand": "standing"}}}),
+                &serde_json::json!({"conversation_open": true, "self": {"posture": {"stand": "standing"}}}),
             )
             .unwrap();
         answer = say(listen, "are you standing?").filter(|answer| answer.contains("[DONE]"));
@@ -178,7 +181,7 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
     // The desk's moment reached the model: the mind took the scene's world view as this boot's.
     let asked = standin.asked();
     let system = asked[0].body["messages"][0]["content"].as_str().unwrap();
-    assert!(system.contains(r#""open":"to_me""#), "{system}");
+    assert!(system.contains(r#""conversation_open":true"#), "{system}");
     assert!(
         asked[0].scene_us.is_some(),
         "the scripted model follows the same clock"

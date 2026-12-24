@@ -329,81 +329,23 @@ Not shown: a person, and a real office. The talk was two synthetic voices
 from one loudspeaker, and the name part hears a synthetic "Hey Lamp"
 better than it may hear a colleague's.
 
-### A second look when the lamp heard its name and the model did not
+### A second look when the lamp heard its name and the model did not (removed)
 
-The rule above only lets an answer out. It cannot make one. In the check
-of two people talking ([character.md](character.md)), on 2026-10-14, the
-closing "Hey Lamp, what do you think we should have for lunch?" got
-nothing in two runs of two: the service wrote it as "Hey, what do you
-think we should have for lunch?", it followed a conversation about lunch,
-and the model took it for more of that. The part that listens for the
-name had heard it both times, with a score of 1.000.
+`PAI_SECOND_LOOK` mended a call the model took for other people's talk.
+On 2026-10-14 the closing "Hey Lamp, what do you think we should have for
+lunch?" of a two-person check got nothing, though the part that listens
+for the name had heard it with a score of 1.000. When a request said by
+name ended with nothing said, the voice told the model its own ears had
+heard its name, and asked again.
 
-So the lamp now tells the model what its own ears heard
-(`crates/voice/src/second_look.rs`, switched on with
-`PAI_SECOND_LOOK=on` in the voice unit, with the bus on). When a request
-that was heard ends with nothing said, and the name began to be heard in
-the sound no more than 1.5 s before that request began or at any time
-until its sound ended (with a score of 0.98 or more at first; any hearing
-the name part reports, since 07:45 the same day: see the end of the next
-section), the voice begins one turn of its own
-with a written note in place of speech, as it does for a hello:
-
-> (Your own ears caught your name, Lamp, at the start of what was just
-> said to you, so you were being called. If it is something a lamp on a
-> desk could answer or chat about, answer it now in your usual way, as if
-> you had not waited, and do not mention the wait or your name. If it is
-> other people's own business, say nothing.)
-
-What the model then says is spoken like any answer. The trace has
-`second_look_due` with the score, and the turn's `input_admitted` has
-`"admission_basis":"lamp_looks_again"`.
-
-- **Once.** The turn the lamp begins is not a heard request, so whatever
-  comes of it, nothing more is owed. Nor does it count as one of the two
-  first requests the rule above covers on a new session: the session
-  heard nothing in it. (It did count, until the review of 2026-10-14: a
-  line to "Liam", its second look, and the next line of other people's
-  talk was already the session's third request and no longer held.)
-- **The plainest hearing counts.** Of the hearings in the 1.5 s before a
-  request, and of those in it, the one with the highest score is the
-  request's, not the newest.
-- **Only what was said in the request.** A name that begins to be heard
-  after the person has stopped is the next request's, if one begins
-  within 1.5 s, and nobody's otherwise.
-- **Only to the session that heard it.** The note speaks of "what was
-  just said to you". If the link was renewed in between, the session
-  that is there was never told, and nothing is asked: the journal has
-  `the session that heard it has gone` and the trace `second_look_dropped`.
-- **A wordless answer is nothing said.** An answer with no word in it
-  ("...") ends the turn as `nothing_said`, and is owed a second look like
-  a silent one; its `second_look_due` has `"after":"nothing_said"`.
-- **Someone who speaks first is listened to.** A request that begins
-  before the second look has drops it, and one that could not begin
-  within three seconds of the silence is dropped too.
-- **It is late.** That nothing was said is only known when the service's
-  wait for an answer has run out, four seconds after the person stopped
-  (`no_reply_after_ms`, lamp-4ace's provider file). The answer comes a
-  second or so after that. On a product lamp the wait is the 8 s that
-  `PAI_PROVIDER_PATIENCE` fills in, so the second look comes about 9 s
-  after the person stopped; before it, a silent request there ended at 30 s
-  with its connection and the second look was dropped (the reviewer on
-  #1394).
-- **A name like the lamp's.** Lines to "Lan" or "Liam" set the name part
-  off in five of ten at the score it reports from (0.9) and in two of ten
-  at 0.999 ([name.md](name.md)); 0.98 is between, and what such a line
-  gets is then the note's last sentence and the model's judgement.
-
-Played on lamp-4ace on 2026-10-14 from 06:04, nobody in the office:
-
-| What was played | What should happen | What happened |
-|---|---|---|
-| Two people talking for nine lines, then the call and a follow-up without the name (`twopeople.sh`), four rounds | Nothing said through the talk; the call and the follow-up answered | Nothing said through the talk, and the call answered, in all four. In two the model answered by itself, its first words about 2 s after the caller stopped. In two it said nothing, the second look was taken, and its first words came about 5.3 s after the caller stopped. The follow-up was answered in all four, about 1.5 s after |
-| Ten lines to someone with a name like the lamp's ("Hey Lan, did you see this?", "Hey Liam, the meeting moved.", `near.sh`), ten seconds apart | Nothing said | Nothing said to any of the ten. The name part reported four hearings (1.000, 0.903, 0.998, 1.000) and a second look was taken three times; told its name had been heard, the model still said nothing to other people's business |
-
-Not shown: a person, a real office, and a line with a name like the
-lamp's that a lamp could answer ("Hey Lan, what time is it?"), which the
-note would let through.
+Under the product's simple call (`PAI_SIMPLE_CALL=on`)
+`second_provider::unless_simple` held it off, so it never ran there.
+Brain v3 removed it (`second_look.rs`, its trace kinds `second_look_due`
+and `second_look_dropped`, and the `lamp_looks_again` admission). The units'
+`PAI_SECOND_LOOK=on` line is now read by nothing. A line said to the
+lamp by name reaches the mind with `called: {why: "name"}` on
+`hearing/line` and `mind/hear` ([brain-v3-contract.md](brain-v3-contract.md)). The score from which a
+hearing counts, 0.9, is now `called::LEAST_SCORE`.
 
 ### The same sign, given while the person is still speaking
 
@@ -1358,324 +1300,24 @@ Tests:
 What it does not do: tell who said a call. A person who says "Lamp" to the
 lamp while facing someone else is still calling it.
 
-## The Policy holds the lamp's actions (#800)
+## The Policy held the lamp's actions (#800): gone
 
-Off unless `PAI_POLICY_HOLDS_ACTIONS=on` in the voice's environment (the
-coordinator passes the worker `--policy-holds-actions`, right after
-`--sounds-checked`), and nothing without `PAI_BUS=on`.
+`PAI_POLICY_HOLDS_ACTIONS` (and `--policy-holds-actions`, `--follows-run`,
+`PAI_FOLLOWS_RUN`) made each of the lamp's actions in a spoken turn wait up to
+2 s for the old Policy's attention decision about the turn, on both routes. No
+unit ever switched it on, and the coordinator had long stopped passing the flag,
+so it went with the old Policy (the PM's "the voice only shrinks"). Brain v3's
+gate (`gate/hold`) and the mind's decisions take its place.
 
-On lamp-4ace on 15 October at 14:49 the lamp heard "Thailand" in a busy
-office, ran `volume_up` and stayed 7 dB louder for eleven hours. The
-Policy's decision in the same second was `stay_quiet` (p = 0.235). Of
-3,698 attention decisions from 13 to 16 October, the Policy chose
-`stay_quiet` for 2,345, and the lamp spoke anyway on 437 of them (the first
-builder, #800). That is too many to hold all speech on the Policy yet, but
-an action changes the lamp and outlasts the moment.
-
-With the switch, a call that changes the lamp, any of the executive's
-functions (the volume and the light), or one of the schedule's four that
-set, move or take away something to come (`set_timer`, `set_reminder`,
-`cancel_reminder`, `move_reminder` since #8840: on lamp-4ace on 16 October "Yes, give me five minutes",
-said to someone else, set a five-minute timer; the first builder on #908),
-waits for the Policy's attention decision about its turn. The schedule's
-other three, `list_reminders`, `repeat_reminder` and `snooze_reminder`, are
-not held (the first builder, 05:57), nor is any other call:
-- **A reply to the lamp keeps its schedule** (#1040). A `stay_quiet` whose
-  `follows_lamp` answer is 0.6 or more (`policy_holds::FOLLOWS_FROM`) still
-  holds the volume, the light and the executive's functions, but not the
-  schedule's four, `set_timer`, `set_reminder`, `cancel_reminder` and
-  `move_reminder` (`policy_holds::SETS`; the cancel and the move since
-  #8840, the first builder's ruling of 28 Nov: a line said back to the
-  lamp is answered). On lamp-4ace on 2026-10-16 at 11:20 "Set a timer for 1
-  minute", said to the lamp in a conversation with it, was held and no
-  timer was set: the fitted weights count a follow-up to the lamp against
-  answering, though `follows_lamp` told the lamp's lines apart (median 0.60
-  on 33 said to it, 0.29 on 46 not, the first builder's reading; at 0.6 or
-  more, 17 of the 33 and 6 of the 46, against 19 and 14 at 0.5). A timer
-  nobody asked for is a smaller harm than one asked for and not set, and
-  it can be cancelled by asking. That 11:20 turn itself scored
-  `follows_lamp` 0.35, so it is still held at 0.6: this lets through 17 of
-  the 33 turns said to the lamp, not that one, and catching it on
-  `follows_lamp` alone would take 0.35, which lets through 28 of the 33 but
-  also 17 of the 46 not said to it (the reviewer on #1054). Only in
-  conversation: the lamp's sound must have gone out within 20 s before the
-  turn (`policy_holds::IN_CONVERSATION_US`, the Policy's own "in
-  conversation"); all 79 rows were in conversation, and out of it a high
-  `follows_lamp` is not measured (the reviewer on #1054). A cancel is not let through:
-  `cancel_reminder` stays held as in any `stay_quiet`, since a wrong one
-  is silent, nothing puts the reminder back, and the person finds out only
-  when it does not come. At 0.6 about one turn in eight not said to the
-  lamp is let through this way (Fourth on #1054: "No, cancel it, they
-  moved it to Monday", said to a colleague just after the lamp set the
-  reminder). The
-  journal says why it ran: `the turn follows the lamp's last line, and what
-  it sets on the schedule is not held from it`. Until the weights are fitted again
-  (#1040). Only a turn that follows the lamp's own words is let through
-  this way: one after a line with words that someone said and the lamp
-  left unanswered, within 10 s (`Attention::follows_an_unanswered_line`),
-  follows that line, and is held as any `stay_quiet`, whatever
-  `follows_lamp` says. A short sound let through and ended as one is
-  nobody's line, even when it was heard as a word ("¿Qué?"), as the room
-  counts it (Fourth on #1054). In the first builder's two-person round on #829
-  (15:39), "Yes, give me five minutes." after "Are you coming to the
-  meeting at two?" set a timer as a reply to the lamp's story; #1090 holds
-  that scene when the question names Daniel or the room is busy, and this
-  the quiet room's unnamed question. It is known only with the voice's own
-  rule for whom it answers (`--attention`), which follows each line.
-  Tests: `policy_holds::tests::a_stay_quiet_that_follows_the_lamp_is_told_apart_by_its_follows_lamp`,
-  `policy_holds::tests::only_the_schedule_s_two_that_set_run_on_a_reply_to_the_lamp`,
-  `provider_worker::tests::policy_holds::a_timer_in_a_turn_that_follows_the_lamp_is_set_though_the_policy_said_stay_quiet`
-  (and a cancel in such a turn held),
-  `provider_worker::tests::policy_holds::a_timer_in_a_turn_after_a_line_the_lamp_left_unanswered_is_held`,
-  `attention::tests::a_request_after_a_line_the_lamp_left_unanswered_follows_that_line`.
-- **With `PAI_FOLLOWS_RUN=on`, a reply to the lamp runs its light and its
-  volume** (#1465), off unless set, and only with
-  `PAI_POLICY_HOLDS_ACTIONS`. The same reply as above (`follows_lamp` 0.6
-  or more, in conversation, not after a line the lamp left unanswered)
-  runs the light's tools (`light_*`) and `volume_up`, `volume_down` and
-  `volume_unmute` (`policy_holds::REPLY_VOLUME`), as well as the schedule's
-  `set_timer` and `set_reminder` (`policy_holds::runs_on_a_reply`). Still
-  held on a reply: every skill's function, since `check_my_work`'s look
-  sends a still of the desk to the model and `dance` and `show_verdict`
-  move the body; `volume_mute`, since a lamp muted wrongly cannot say what
-  it did; and `cancel_reminder` (the first builder on #1474, after the
-  reviewer's finding). Named, or with a face turned, all of them run as
-  before. On lamp-4ace on 2026-10-18 at 10:57 "Thanks. Now turn yourself
-  back up a little, please.", 13 s after the lamp had turned itself down
-  when asked by name, scored `follows_lamp` 0.89 at p 0.31, `stay_quiet`
-  (the Policy's room `unknown` after a restart): its `volume_up` was held,
-  and the model asked again 72 times in 49 s. What it costs: a line
-  scored that high that was not said to the lamp (6 of the 46 on
-  2026-10-16) can change the light or the volume, which the person sees
-  or hears and can ask back. The journal says why it ran: `the turn
-  follows the lamp's last line, and its light and its volume are not held
-  from it`. Tests: `policy_holds::tests::with_follows_run_a_reply_runs_the_light_and_the_volume_only`,
-  `provider_worker::tests::policy_holds::with_follows_run_a_reply_to_the_lamp_turns_the_volume_back_up`
-  (with it off held; a cancel, the mute, `check_my_work` and `dance` held;
-  the volume held when the lamp said nothing lately or `follows_lamp` is
-  0.5), `provider_worker::tests::policy_holds::follows_run_is_read_right_after_policy_holds`.
-- **The turn's decision** is an attention decision the Policy publishes
-  for real (`policy/decisions`, `about` `attention`, `shadow` false:
-  `pai-policy --act attention`) about the turn **by its number**
-  (`Decision.request`). The voice tells each piece of what it heard on
-  `voice/heard` with the number of the turn whose input began last before
-  the piece came (`crates/voice/src/bus_out.rs`), the same turn the
-  voice's own rule takes it for; the Policy's decision carries the number
-  of the pieces it judged, and an utterance never holds pieces of two
-  turns: a piece of another turn ends the one open (the reviewer on #908,
-  06:40). So a decision is its own turn's however late it comes, and
-  never another's: a late decision about the turn
-  before neither releases nor holds this turn's action (the reviewer on
-  #908). A decision without a number is nobody's; of two about one turn
-  (its words judged in two pieces), the newer counts. Where the number can
-  still be wrong: the service does not say which turn its text of what was
-  heard is of, so a piece of a turn's words it writes only after the next
-  turn's input began is the next turn's, here as in the voice's own rule.
-- **`stay_quiet`, and the lamp's name not heard** in the turn (a hearing of
-  0.9 or more on `name/heard`, as the Policy counts it; known here only with
-  `PAI_ATTENTION`, which follows the turn, and without it the Policy's
-  decision alone, which weighs the name itself): the action is not run. The model is told `{"done": false, "next": "Not done: it was not
-  clear that was said to you. Do not call it again for this request. Say
-  nothing at all."}` (`policy_holds::HELD`), and none of the turn's sound
-  is let out after it.
-- **Asked for again** (#1465): on lamp-4ace on 18 October at 10:57 a
-  follow-up's `volume_up` was held and the model asked for it 72 times in
-  49 s, each held, while the lamp said nothing for most of a minute. A held
-  call of the same turn made after the model was told is answered `{"done":
-  false, "next": "Not done, and it will not be done for this request."}`
-  (`policy_holds::HELD_AGAIN`), and the turn is ended there, once: handed on
-  as interrupted, so the coordinator lets it go (its playback with it) and
-  listens for the next line, and the session's cut stops the service's
-  generation. Calls made together with the first, in one message, are not
-  asking again: each is answered `HELD`. A call that comes once the
-  coordinator has retired the turn is answered as any call of a retired
-  turn (below, or by the session itself), never run. The journal line is
-  `request N asked again for an action held (volume_up); the turn is ended`.
-- **`answer` or `look_up`, or the name heard:** it runs.
-- **No decision within 2 s** of the call: it runs, as without the switch.
-  While it waits nothing else does: the call is kept aside and looked at on
-  each tick.
-- **Withdrawn while it waits:** a call the service cancels
-  (`toolCallCancellation`), or one whose turn is retired (its owner
-  cancelled, or a newer turn) or whose session is no longer the live one,
-  is let go, never run. A withdrawn call is not answered; one of a retired
-  turn is answered `{"done": false}`, which the service takes only if it is
-  still waiting, and the service settles the stopped turn as it does any
-  other. All three are looked at again right before it would run (the
-  reviewer on #908). The cancellation is asked of the session itself
-  (`call_withdrawn`), which notes it as it reads it off the connection:
-  while the output is full no provider event is taken, and its event may
-  wait behind the sound before it (the reviewer, 05:11).
-- Speech stays as it is, and so does every other call, the schedule's
-  other three among them. A request the
-  voice's own rule holds ([#829](#the-lamp-spoken-of-is-not-a-call-829),
-  the busy room) has its calls answered and not run before this is reached.
-  A turn the lamp wrote itself is not held. On the second route the same
-  gate holds the same calls ([below](#on-the-second-route-1712)).
-
-The worker logs, with no words of what was heard: `request N asked for
-volume_up; waiting for the Policy's decision`, then `run after M ms:
-the Policy took the turn as the lamp's` (or `its name was heard`, `no
-decision came in time`), or `not done: the Policy judged the turn not for the
-lamp, and its name was not heard (M ms)`, or that it was withdrawn or its
-turn ended while it waited, and not run.
-
-Tests: `crates/voice/src/policy_holds.rs` (the gate; the switch; which
-calls are held; each decision its own turn's by number, also before the action is asked for,
-shadow and progress decisions and ones without a number passed over; a late
-decision of the turn before neither releasing nor holding this turn's
-action, in both orders; one still owed to an earlier turn never settling a
-later one), `crates/voice/src/bus_out.rs` (what was heard told with the
-number of the turn whose input began last), `crates/policy/tests/it/policy.rs`
-(`a_piece_marked_finished_is_judged_without_the_pause_and_carries_its_request`:
-the decision carries the number of what it judged;
-`pieces_of_two_turns_are_judged_apart_each_with_its_own_number`: turn 1's
-words and turn 2's 50 ms later, neither finished, two decisions with
-numbers 1 and 2, through the real Policy loop and bus),
-`crates/policy/src/gather.rs` (`a_piece_of_another_turn_begins_another_utterance`),
-`crates/gemini/src/session/tests/tools.rs` (a withdrawn call
-known before its event is taken) and `crates/voice/src/provider_worker/tests/policy_holds.rs`
-(the worker's own loop against the scripted service, an executive and a bus
-of the test's own: `stay_quiet` not done, nothing asked of the executive and
-none of the turn's sound out; `answer` and `look_up` run and the sound after
-comes out; no decision, run after the wait; without the switch, run at
-once; another turn's `stay_quiet` holding nothing; listing reminders not
-held; the flag's place; a
-kept call whose turn is cancelled, one the service withdrew, and one
-withdrawn while the output is full, never run; a timer on `stay_quiet` not
-set; a held call asked for again and again, told it will not be done and
-its turn ended once, and two held calls made together both told `HELD`,
-#1465). The worker tests run on a logical clock of their own (#1128): the
-scenario clock for the worker's leases, heartbeat bound and the 2 s wait,
-and a paused Tokio clock for the session and the scripted service, moved
-together 2 ms at a time by the rig's `tick`. The ten take about 1.7 s, not
-15 s, with the same assertions, the 2 s wait included.
-
-### On the second route (#1712)
-
-With the same switches the second route (`PAI_VOICE_ROUTE=second`,
-[second-voice.md](second-voice.md)) holds the same calls of a spoken turn
-by the same gate (`policy_holds::gate`, `for_turn`, `runs_on_a_reply`),
-in `crates/voice/src/second_provider/policy.rs`. The journal lines are
-Live's word for word, `pai-voice second:` for `pai-voice provider:`, so
-the battery's counters read both routes alike.
-- **Its turns are the Policy's by number.** The engine's `Started` for a
-  turn comes before the turn's heard words, and the coordinator tells
-  those words on `voice/heard` under that number
-  (`bus_out::input_started`), as for Live. A turn begun before the last
-  one's words were heard ends that one, so its words never come under the
-  newer number.
-- **One reader of the Policy's decisions.** The rule keeps the route's
-  one subscriber on `policy/decisions` (`Heeding::reading_the_policy`).
-  The gate reads each decision by request (`Heeding::policy_verdict`).
-- **The turn's facts come from the route's own rule** (`PAI_ATTENTION`),
-  as the line is judged (`Heeding::policy_turn`):
-  - the name heard at 0.9 or more;
-  - a line someone said and the lamp left unanswered just before;
-  - the lamp's words heard to their end within 20 s before the line.
-
-  Without the rule, or without the bus, the route holds nothing, and says
-  so once at its start. The second route already holds what a line let out
-  only as the conversation going on would set on the schedule
-  (`Heeding::holds_call`), before the gate is asked; never a cancel or a
-  move (#8840: on lamp-52e6 on 28 Nov "Actually, cancel that.", said right
-  after the lamp set a reminder, was held there and the reminder stayed).
-  A request's change runs whole or not at all, across all its chat rounds
-  (`policy_holds::Change`): a set the rule holds runs once a cancel or a
-  move of the same request took its one away (the schedule answered it
-  cancelled or moved, never one that failed or found nothing), and a
-  cancel or a move after a held set of the same request is held too. On
-  lamp-52e6 at 16714 (Fifth's gate, 29 Nov 07:01) "Actually, make it ten."
-  listed the timers, cancelled the five-minute one and had its set held in
-  the round after, so no timer was left, and the lamp said "I swapped the
-  five-minute timer for ten." A line with no cancel or move that took
-  something away in its request still sets nothing. A set the change
-  frees is still put to the Policy's gate with the round's other calls,
-  so it runs only as the Policy lets it (Reviewer-three's HOLD on #9003).
-  A schedule call the rule holds ends its request once the round's calls
-  are answered, as a call the Policy holds does: the model is asked
-  nothing more, so no reply of its own can say the change was made, and
-  with nothing changed the lamp says nothing, as the held answer's "Say
-  nothing at all" always meant, the line perhaps not the lamp's. A set held
-  by either after a cancel of its request took its one away, with no set
-  run after that cancel to replace it, ends the request with "I cancelled
-  the old one, but didn't set the new one."
-  (`second_provider::CANCELLED_NOT_SET_LINE`, the first builder's rulings
-  on #9003). Each cancel is judged against the sets run after it, so a
-  change completed before it hides nothing; a move, which set its own one
-  again, replaces no other, and after a move alone nothing is missing and
-  the request ends in silence. A claim of a schedule change said in
-  the same round as a schedule call the rule holds (`action_claim`) waits
-  for that round's calls: said once they ran and back it, never when one
-  stays held, and never once a forget among them dropped the context it
-  was written in (Reviewer-three's P1 on #9003). Under
-  `PAI_SIMPLE_CALL` no line is let out only as the conversation going on,
-  so the rule holds none of these.
-- **The wait is in the turn's own task.** The call looks for its decision
-  every 20 ms (`policy::LOOK_EVERY`) for at most 2 s, and nothing else
-  waits. A round's calls are put to the gate together, so the round waits
-  2 s at most however many it holds, as Live parks a round's calls at once.
-  Before this, three actions with the Policy down took 6.04 s, one wait
-  after another (the peer read on #1984,
-  `a_rounds_held_calls_wait_for_the_policy_together`). A newer turn ends the task, and with it the call, which is not
-  run (`its turn ended while it waited for the Policy's decision; not
-  run`). Calls the route answers itself (the web search's, `more_functions`)
-  and the lamp's own turns are never held.
-- **Held:** the model is told `HELD`, the round's other calls run, and the
-  turn ends there in silence, as `not_for_me` ends it. The model is not
-  asked again, so it is never told `HELD_AGAIN`, and the #1465 loop cannot
-  happen here.
-- **What was said before a held call may be out already.** The cascade
-  streams the model's words as they come, and Live lets none of a held
-  turn's sound out. The first builder took that trade on #1712: keeping
-  every turn's words back until its calls are known would make every
-  turn later. The journal counts them: `request N: W words were let out
-  before a held call; the turn ends here, and nothing more is said`. If
-  the battery shows such words on held turns, the fix is to hold the
-  words back only once a call the Policy holds is in the round.
-- **A line the model declines, with `PAI_DECLINE_SILENT=on`** (#3945):
-  on a spoken line not said by name, judged in a busy room or with a
-  second voice or face (#3945), round 1's words wait for the round's
-  end, so words written before `not_for_me` are never said, and the rule
-  undoes what letting the line out began (its call's 15 s, the
-  chain of answers excluded from the window, the same-speaker carry): a declined line
-  starts no conversation going on for the next. A line said by name waits
-  for nothing. See [second-voice.md](second-voice.md).
-- **What the wait costs.** It is measured from the model's call to its run
-  on the route's harness (`second_provider::tests::policy::measure_the_wait_from_the_call_to_its_run`,
-  run with `--ignored`; Mac, debug build, the decision on a real bus):
-  - with the turn's decision already there, 40 calls: median 0.1 ms, p90
-    0.1 ms, most 0.4 ms;
-  - with none, the cap, 10 calls: median 2,012.5 ms, p90 2,019.9 ms,
-    most 2,022.7 ms.
-
-  Without the switch nothing waits, and the 0 ms line stays the
-  battery's. A decision that comes during the wait is taken at the next
-  look, at most 20 ms later. Speech is never delayed: only the held
-  call's round waits. Not measured on a lamp: how often the decision is
-  there before the model's call.
-- **Tests:**
-  - `second_provider::policy::tests`: the gate on a bus of the test's
-    own; `stay_quiet` held, `answer` and `look_up` run, no decision run
-    after 2 s, another turn's never counted, the name run at once, a reply
-    to the lamp with and without `PAI_FOLLOWS_RUN`, and the route's own
-    calls never held;
-  - `second_provider::tests::policy`: through the engine. It covers the
-    turn's numbers, a held call ending the turn in silence with its
-    round's other call run, a call let run, and the lamp's own turn never
-    put to it. As `serve` builds it, a held `light_on` never reaches the
-    executive, and a taken one does;
-  - `second_provider::worker::tests::the_policy_is_told_the_name_a_line_left_unanswered_and_the_lamp_speaking_lately`;
-  - `the_policy_holds_this_routes_actions_only_with_the_bus_and_the_rule`;
-  - `the_lamps_actions_and_a_line_going_on_read_one_reader_of_the_policy`;
-  - `policy_holds::tests::why_a_call_ran_and_a_reply_to_the_lamp_are_one_for_both_routes`.
-
-**Needs the Policy's side:** `pai-policy --act attention`, which publishes
-its attention decisions with `shadow: false` ([policy.md](policy.md#acting-on-the-lamps-actions---act-attention-800)).
-Without it every call the switch holds waits 2 s and runs (one in a turn
-where the lamp's name was heard runs at once, as always), so the switch is
-on only with it. On lamp-4ace both are on since 16 October 07:25 (the first builder,
-`holds.sh` and `twopeople829.sh`).
+What stays is the second route's own hearing rule for the schedule
+(`crate::schedule_holds`, `Heeding::holds_call`): on a line let out only as the
+conversation going on, a set is held; never a cancel or a move (#8840). A
+request's change runs whole or not at all across its chat rounds
+(`schedule_holds::Change`): a set the rule holds runs once a cancel or a move
+of the same request took its one away, and a cancel or a move after a held set
+of the same request is held too (lamp-52e6 at 16714, Fifth's gate, 29 Nov). A
+schedule call the rule holds ends its request once the round's calls are
+answered: the model is asked nothing more, and the lamp says nothing.
 
 ## The lamp speaks when spoken to (#829, step 2)
 

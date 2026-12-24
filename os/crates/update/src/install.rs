@@ -53,14 +53,20 @@ macro_rules! embedded {
 /// the unit, its drop-ins and the folders removed. `pai-addons`, the add-ons'
 /// judge, decided nothing and is gone (Brain v3, 20 Dec 2026); no lamp ever
 /// turned add-ons on. `pai-policy`, the old decision model, is gone with it
-/// (the owner's split, 20 Dec 2026): its choice is `pai-choice`'s now, and
-/// its state folder (the decisions it logged) goes with its program.
+/// (the owner's split, 20 Dec 2026), and its state folder (the decisions it
+/// logged) goes with its program. `pai-choice`, which took its choice, is
+/// gone too (the owner's ruling, 23 Dec 2026: the brain decides, and each
+/// part takes its own action from the stream's step). `pai-mood` is gone
+/// too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep rule, the feeling
+/// and `mood/state` are `pai-thought`'s. It kept nothing on disk.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
         "pai-policy.service",
         &["/opt/pai/policy", "/var/lib/pai-policy"],
     ),
+    ("pai-choice.service", &["/opt/pai/choice"]),
+    ("pai-mood.service", &["/opt/pai/mood"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -93,8 +99,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-tasks.service"),
     // The person's linked services (Queue #4710): root's, off unless set.
     embedded!("pai-services.service"),
-    // The lamp's inner state (#1670); off unless set.
-    embedded!("pai-mood.service"),
     // One snapshot of the moment for the other parts (#9154, docs/world.md).
     embedded!("pai-world.service"),
     // Who the lamp attends to, for the world view (Brain v3, docs/attention-focus.md).
@@ -104,10 +108,21 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // The hard stops: the privacy slide and sleep, said as gate/senses and gate/hold (Brain v3,
     // docs/brain-v3.md). Nothing obeys them yet.
     embedded!("pai-gate.service"),
+    // Which light the ring shows at rest, which the voice draws (Brain v3, docs/light.md).
+    embedded!("pai-light.service"),
     // What a person did after each act, for the choice and the mood (Brain v3, docs/learn.md).
     embedded!("pai-learn.service"),
-    // Brain v3's choice: which impulse goes, when, and how (docs/brain-v3.md), split out of pai-policy.
-    embedded!("pai-choice.service"),
+    // Brain v3's shared action layer: one turn for each device, by rank (docs/act.md), in pai-choice's place.
+    embedded!("pai-act.service"),
+    // Brain v3's mind: the talker, which answers every line the voice hands it on `mind/hear`
+    // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
+    embedded!("pai-mind.service"),
+    // The Dec 22 design's stream, which thinks all the time (docs/thought.md).
+    embedded!("pai-thought.service"),
+    // The one writer of `call/verdict`: whether a heard line is for the lamp (docs/call.md).
+    embedded!("pai-call.service"),
+    // Quick web look-ups for the mind and the voice (docs/mind.md, "Quick web searches").
+    embedded!("pai-search.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
@@ -153,6 +168,9 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // set up (#806, #811).
     embedded!("pai-setup.service"),
     embedded!("pai-setup-reset.service"),
+    // The owner's language on the bus at each start of the lamp (#10709's
+    // A41): a one-shot in the target, setup/language kept for pai-skills.
+    embedded!("pai-setup-language.service"),
     embedded!("pai-setup-done.path"),
     // Root's helpers for what the app changes after setup, without a reset
     // (#1959, #2853): the names' and zone's, and the Wi-Fi's with its boot
@@ -198,6 +216,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
 /// holds this list equal to `pai_cloud::reports::UNITS`, including the
 /// helpers installed by setup. No prefix drop-in reaches unlisted units.
 pub const EXIT_NOTE_UNITS: &[&str] = &[
+    "pai-act.service",
     "pai-actions.service",
     "pai-air-clock.service",
     "pai-air.service",
@@ -208,7 +227,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
-    "pai-choice.service",
+    "pai-call.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",
@@ -220,8 +239,9 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-health.service",
     "pai-keeper-restart@.service",
     "pai-learn.service",
+    "pai-light.service",
     "pai-memory.service",
-    "pai-mood.service",
+    "pai-mind.service",
     "pai-name.service",
     "pai-npu.service",
     "pai-peek.service",
@@ -231,11 +251,13 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-records.service",
     "pai-region.service",
     "pai-schedule.service",
+    "pai-search.service",
     "pai-seen.service",
     "pai-selftest.service",
     "pai-services.service",
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
+    "pai-setup-language.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
     "pai-setup-wifi-restore.service",
@@ -244,6 +266,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-skills-manage@.service",
     "pai-skills.service",
     "pai-tasks.service",
+    "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",
@@ -313,8 +336,8 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
-    // The lamp's own lean and look for company (Brain v3): Mood raises them
-    // on `mood/impulses`, and the choice alone starts them.
+    // The lamp's own lean and look for company (Brain v3): the stream
+    // asks for them by name.
     "company-lean",
     "company-look",
 ];
@@ -605,6 +628,8 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "7fae6c3c99fd97f3fd365b7a42cd0c16aab1066a03c14f1f16289f4452dcca5b", // the stream's descriptions of what it saw today, /var/lib/pai-thought
+    "7791b1ec131bbfc1a34dec3b047fb3d004a5fb6c4d5e5ed72063cbefadabd643", // contract 0.19: a person's mute kept by the gate, /var/lib/pai-gate, wiped as the voice's
     "e58b9d1e819132883b31b43cd2c7a2ed4c28ae0882972de1122b577bdf3f8b78", // #10758: the reasoning agents' own model key, /etc/pai/voice/agents
     "709ce2c6200ed65c16f4d76355aa00d2a6be81991de0a0535c095d7a40b9c578",
     "c601cfee399fdb338d145cea3d296cb2cbdfa56c367fee6ca74dcf951e72e333", // #10966 renamed product
@@ -4256,8 +4281,9 @@ mod tests {
             assert!(part(text).is_some(), "{name} starts through a current link");
         }
         // Setup, its reset, the waking face, its recovery (#3020) and
-        // setup's four helpers (the names', the Wi-Fi's and its boot
-        // restore, and the own keys', #8367) share one binary, and so do the air and its bus clock,
+        // setup's five helpers (the names', the Wi-Fi's and its boot
+        // restore, the own keys', #8367, and the owner's language at boot,
+        // #10709's A41) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
         // helper (#2892), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
@@ -4265,7 +4291,7 @@ mod tests {
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 16,
+            services - 17,
             "every product service is a part"
         );
         for part in &parts {

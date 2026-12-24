@@ -22,4 +22,26 @@ khởi động. Nếu tệp đã chọn bị thiếu hoặc không hợp lệ, c
 với mã 1 và không dùng lại mô hình mặc định. Đường dẫn tương đối hoặc tùy
 chọn lặp lại khiến chương trình thoát với mã 2.
 
+Khi chương trình bị chậm, `ago_ms` tính cả thời gian âm thanh nằm chờ, nên
+tên gọi được gắn đúng câu đã nói. Dòng nhật ký mỗi phút kết thúc bằng
+`behind_ms`, lần chờ lâu nhất trong phút.
+
 [Xem tài liệu tiếng Anh](../name.md)
+
+Với `--step-ms 10`, tám lưới bước dùng chung phần việc của
+`embedding_model.onnx` (`embed.rs`). Mô hình gồm các lớp tích chập không đệm
+theo thời gian, và cứ tám khung lại cho một embedding. Mỗi lưới chạy mô hình
+theo dòng cho riêng mình (`Net`), mỗi khung vào chỉ tính các hàng mới. Các
+hàng đã tính được giữ chung (`Shared`) cùng với chính các hàng đầu vào của
+nó; lưới nào đến với đúng các hàng đầu vào đó thì lấy lại, không tính nữa.
+Khi có tiếng nói cạnh khoảng gần như im lặng, khung của các lưới có thể khác
+nhau. Khi đó lưới ấy chỉ tính lại các hàng nằm trên khung khác, nên mọi điểm
+số vẫn như khi chạy cả mô hình, chỉ lệch do làm tròn (dưới 0,0001).
+
+Các lớp được đọc từ chính tệp mô hình. Khi tải, kết quả được so với mô hình
+chạy nguyên khối. Nếu sai lệch quá 1 phần 10.000, mọi lưới chạy cả mô hình
+như trước, và dòng khởi động ghi `embedding=whole(...)`. Trên Mac 3, một bản
+thu văn phòng nhiều tiếng nói mất 2,0 ms mỗi bước (trước đó 4,5), bản thu yên
+tĩnh vẫn 1,7 ms, và mọi dòng kết quả giống hệt. Dòng `last minute:` đếm
+`rows_worked_in_all=` (hàng đã tính) và `rows_shared_in_all=` (hàng lấy lại
+từ lưới khác).

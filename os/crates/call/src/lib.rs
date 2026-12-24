@@ -1,9 +1,9 @@
 //! pai-call: was the lamp called? (Brain v3, `docs/call.md`).
 //!
 //! For each line a person begins (`hearing/turn`), one verdict on
-//! `call/verdict`, said before the line's words are known. Its rules are
-//! the voice's own under the product's simple call (the contract's "When a
-//! line is called"). A line is called:
+//! `call/verdict`. Three things call a line faster than a thought could, by
+//! the voice's own rules under the product's simple call (the contract's
+//! "When a line is called"); for any other line the brain decides:
 //!
 //! - by a **tap**: a tap of the head or a press of the main button let go no
 //!   more than [`TAPPED_BEFORE_US`] before the line began, or while it is
@@ -15,21 +15,31 @@
 //!   of a line called by its name or a tap (a stop ends that carry);
 //! - by its **name**: `pai-name` heard it at [`LEAST_SCORE`] or more, begun
 //!   no earlier than [`NAME_BEFORE_US`] before the line and no later than
-//!   [`NAME_AT_THE_START_US`] into it.
+//!   [`NAME_AT_THE_START_US`] into it, or its words open with "Hey Lamp", or
+//!   with nearly that where the name was nearly heard ([`NEAR_SCORE`]);
+//! - with none of these, by the **brain**: the stream says the line is for the
+//!   lamp (`thought/listening`). No rule of this program's weighs it.
 //!
 //! A tap or the window decides at once, at the line's first sign. The name
-//! decides as soon as its hearing is read. A line with neither is not
-//! called once a hearing begun in time would have been said
-//! ([`NAME_SAID_WITHIN_US`] after [`NAME_AT_THE_START_US`]). Each line is
+//! decides as soon as its hearing is read. A line with neither waits for the
+//! stream, and is not called [`STREAM_WITHIN_US`] after its end. Each line is
 //! judged exactly once, and a line first seen already ended is not judged:
 //! its sound is gone.
 //!
-//! It never reads words, and it has no topic yet for a turn a paired
-//! computer opened or the lamp opened itself: the voice calls those lines
-//! itself. The voice's check for "Hey Lamp" in the transcribed words is the
-//! bridge until the detector alone is good enough (the PM, 21 Dec 08:10),
-//! and stays in the voice, because it needs the words.
-use pai_msgs::{CallVerdict, Called, CalledWhy, TurnState, Voice, Went};
+//! It also says what was meant (`kind`): **start**, a call by its name;
+//! **stop** or **pause**, said while the lamp speaks, moves or runs a skill. Each is heard by a
+//! model first (`name/heard`, `stop/heard`), and by the line's words
+//! (`hearing/line`) when no model heard it. A stop or a pause is a verdict of
+//! its own, said at once, and is not a line to answer.
+//!
+//! It has no topic yet for a turn a paired computer opened or the lamp opened
+//! itself: the voice calls those lines itself.
+mod asked;
+pub use asked::opens_with;
+
+use pai_msgs::{
+    CallKind, CallVerdict, Called, CalledWhy, HearingLine, ThoughtListening, TurnState, Voice, Went,
+};
 use std::collections::VecDeque;
 
 /// The bus name pai-call publishes under.
@@ -43,6 +53,21 @@ pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 /// The least a hearing scores to call the lamp: the voice's bar.
 pub const LEAST_SCORE: f32 = 0.9;
+/// A hearing under the bar, but this high, calls a line whose words are a
+/// greeting alone, or a greeting and a word begun as the name is ("Hey,
+/// Lap"): the sound and the words each nearly have the call. On lamp-dbda on
+/// 24 Dec, 4 of 16 "Hey Lamp"s scored 0.850 to 0.869, and only one was
+/// written as such. With any word after the greeting, "Hey man" and "Hello
+/// Max" called too, 4 of 112 such lines (hear-m2, #12464). It goes with the
+/// words' bridge.
+pub const NEAR_SCORE: f32 = 0.8;
+/// A stop word heard no more than this before the name's start is the name
+/// itself: "Hey Lamp" sets the stop model off. On the test lamp on 24 Dec it
+/// did in 4 of 8 calls, and 3 were never answered (hear-m2, #12464): the stop
+/// 0.2 to 0.3 s into those lines, and the name's start told as 0.4 to 0.5 s
+/// into them. After the name's start it is a stop: in a quick "Hey Lamp,
+/// stop" by a computer's voice it was heard 0.04 to 0.23 s after it.
+const BEFORE_THE_NAME_US: u64 = 500_000;
 /// The name counts for a line if it began to be heard no more than this
 /// before the line began: the name is the first thing said, and the voice
 /// takes a moment to be sure someone is speaking. The voice's own.
@@ -51,11 +76,6 @@ pub const NAME_BEFORE_US: u64 = 1_500_000;
 /// opening: the voice's widest, for "Hey, … Lamp." with a pause in it (a
 /// played one was heard 1.93 s in, 26 Nov).
 pub const NAME_AT_THE_START_US: u64 = 2_500_000;
-/// `pai-name` says a hearing once its score falls, up to this long after it
-/// began: a line waits this much longer for a hearing begun in time. This
-/// and [`NAME_AT_THE_START_US`] make the one new number, the 3.3 s a line
-/// nothing calls waits: the real-person session sets it.
-pub const NAME_SAID_WITHIN_US: u64 = 800_000;
 /// A line begun within this of where the lamp's words ended goes on with
 /// the conversation: the product owner's 20 s window, which any answer
 /// renews and a stop keeps.
@@ -67,18 +87,39 @@ pub const CALL_CARRIES_US: u64 = 15_000_000;
 /// A tap calls a line begun no more than this after it was let go: the tap
 /// asks the lamp to listen, and the person may take a breath first.
 pub const TAPPED_BEFORE_US: u64 = 8_000_000;
+/// A tap let go no more than this into a line calls it. A later one, while
+/// the line waits for the stream, is for the next line.
+pub const TAPPED_INTO_US: u64 = 3_300_000;
 /// A tap let go longer ago than this, by the time it is read, is not taken.
 pub const TAP_FRESH_US: u64 = 2_000_000;
 /// A tap whose hand arrived no later than this after the lamp was last seen
 /// speaking stopped it, and is no call.
 pub const STOPPED_SPEECH_US: u64 = 40_000;
+/// A line waits this long after its end for the stream's step. Its words come
+/// up to 3 s after its end, the step under way is never cut for them, and only
+/// the next one answers: with steps of 4.9 s (tests-9674, 24 Dec) that is
+/// 12.8 s. At 8 s its yes could come too late, and the answer was let go: the
+/// lamp said nothing.
+pub const STREAM_WITHIN_US: u64 = 14_000_000;
+/// A line begun no more than this before a stop the model heard is the line
+/// that said it.
+const HEARD_BEFORE_LINE_US: u64 = 1_500_000;
+/// A line the voice never said began is timed by its words, which come this
+/// long at most after a stop the model heard in it: 1.8 and 2.0 s in two on
+/// the test lamp, 24 Dec.
+const HEARD_BEFORE_WORDS_US: u64 = 3_000_000;
+/// A line whose end is never said is given up this long after it began.
+const LINE_LONGEST_US: u64 = 60_000_000;
 /// Lines remembered, judged or not, so a line said again every 100 ms on
 /// `hearing/turn` is judged once.
 const LINES_KEPT: usize = 32;
-/// Hearings of the name remembered.
-const HEARINGS_KEPT: usize = 16;
+/// Hearings of the name remembered, near ones too.
+const HEARINGS_KEPT: usize = 64;
 /// Taps remembered.
 const TAPS_KEPT: usize = 8;
+/// A stop this soon after its body or a skill was last seen acting is still
+/// for that: a word takes most of a second to be heard.
+const ACTED_US: u64 = 1_000_000;
 
 /// A line as `hearing/turn` gave it.
 #[derive(Debug)]
@@ -88,8 +129,39 @@ struct Line {
     judged: bool,
     /// Begun while the lamp spoke.
     over_words: bool,
+    /// Its body moved or a skill ran as it began, or before it ended: the
+    /// lamp turns to who speaks, and they say stop.
+    over_a_move: bool,
     /// Called by its name or a tap: its end starts the call's carry.
     a_call: bool,
+    /// When it ended, once said.
+    ended_us: Option<u64>,
+    /// The stream took it as said to the lamp.
+    for_the_lamp: bool,
+    /// How its words open.
+    opening: asked::Opening,
+    /// Typed on the lamp itself, so for the lamp.
+    typed: bool,
+    /// Begun while the lamp's words were paused.
+    in_a_pause: bool,
+    /// The stop or pause heard in it so far.
+    asked: Option<CallKind>,
+    /// It was asked of the lamp's words, not of its body or a skill alone.
+    asked_of_words: bool,
+    /// That pause was a hearing that couldn't say "stop" from "wait", and
+    /// its words haven't told yet.
+    unsure: bool,
+    /// When a model last heard a stop or a pause in it.
+    stop_at_us: Option<u64>,
+}
+
+/// A stop or a pause a model heard before its line had begun.
+#[derive(Clone, Copy, Debug)]
+struct BeforeALine {
+    kind: CallKind,
+    unsure: bool,
+    of_words: bool,
+    at_us: u64,
 }
 
 /// Was the lamp called? Fed what is read, it gives each line's verdict
@@ -111,6 +183,17 @@ pub struct Call {
     /// its name or a tap (its verdict, until its end is read). None after a
     /// stop.
     called_us: Option<u64>,
+    /// When the speech going on began.
+    speech_began_us: Option<u64>,
+    /// When the lamp was last told to pause, until it speaks again or stops.
+    paused_us: Option<u64>,
+    /// When its body last moved or a skill last ran.
+    acted_us: Option<u64>,
+    /// The last stop or pause a model heard before its line had begun.
+    before_a_line: Option<BeforeALine>,
+    /// Verdicts to say beside each line's first: a stop, a pause, or a line
+    /// that asked more than the stop heard in it.
+    more: Vec<CallVerdict>,
 }
 
 impl Call {
@@ -122,26 +205,267 @@ impl Call {
     /// `since_us`, unless it is first seen ended. A call's end starts its
     /// carry.
     pub fn turn(&mut self, line: &str, state: TurnState, since_us: u64) {
-        if let Some(known) = self.lines.iter().find(|known| known.id == line) {
-            if state == TurnState::Ended && known.a_call && self.called_us.is_some() {
-                self.called_us = Some(since_us);
+        if let Some(known) = self.lines.iter_mut().find(|known| known.id == line) {
+            if state == TurnState::Ended {
+                known.ended_us.get_or_insert(since_us);
+                if known.a_call && self.called_us.is_some() {
+                    self.called_us = Some(since_us);
+                }
             }
             return;
+        }
+        // A model can hear "stop" before the voice is sure someone speaks.
+        // The line it was the start of asked it.
+        let asked = self.before_a_line.filter(|heard| {
+            since_us <= heard.at_us && heard.at_us - since_us <= HEARD_BEFORE_LINE_US
+        });
+        if asked.is_some() {
+            self.before_a_line = None;
         }
         self.lines.push_back(Line {
             id: line.to_owned(),
             start_us: since_us,
             // Its sound is gone: nothing waits on its verdict.
             judged: state == TurnState::Ended,
-            over_words: self.speaking,
+            over_words: self.speaking || asked.is_some_and(|heard| heard.of_words),
+            over_a_move: self.acts(since_us) || asked.is_some_and(|heard| !heard.of_words),
             a_call: false,
+            ended_us: None,
+            for_the_lamp: false,
+            opening: asked::Opening::default(),
+            typed: false,
+            in_a_pause: self.paused_us.is_some(),
+            asked: asked.map(|heard| heard.kind),
+            asked_of_words: asked.is_some_and(|heard| heard.of_words),
+            unsure: asked.is_some_and(|heard| heard.unsure),
+            stop_at_us: asked.map(|heard| heard.at_us),
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
         }
+        self.take_back_pauses();
     }
 
-    /// The lamp's name heard (`name/heard`), begun at `began_us`.
+    /// What the stream took a line for (`thought/listening`). Only a yes
+    /// calls it: after a no, a later step may still take it as for the lamp.
+    pub fn thought(&mut self, heard: &ThoughtListening) {
+        if heard.for_me
+            && let Some(line) = self.lines.iter_mut().find(|line| line.id == heard.line)
+        {
+            line.for_the_lamp = true;
+        }
+    }
+
+    /// A stop or a pause heard by the model (`stop/heard`), read at `now_us`.
+    /// Only while the lamp speaks, moves or runs a skill, in a line begun over
+    /// one of them, or a stop while it is paused: at any other time they are
+    /// ordinary words. Over a move alone it asks nothing of the voice, so it
+    /// opens no window, and a line that only sounded like one is judged as any
+    /// other: talk in the room beside a moving lamp is not for it. The
+    /// line's start counts, not only the voice's state now: the voice cuts
+    /// its words at the person's first sound, before the model hears the
+    /// whole word (the owner's first stop, 23 Dec 11:24, cut as he began).
+    ///
+    /// With no word named (`None`), the model couldn't say which: a pause,
+    /// `unsure` (contract 0.67), so the lamp goes still at once, body and
+    /// voice. The line's words then make it a stop, or say it was none.
+    pub fn stop_heard(&mut self, word: Option<CallKind>, now_us: u64) {
+        let unsure = word.is_none();
+        let kind = word.unwrap_or(CallKind::Pause);
+        let open = self.lines.iter().rposition(|line| line.ended_us.is_none());
+        let over = self.speaking || open.is_some_and(|index| self.lines[index].over_words);
+        let acts = self.acts(now_us) || open.is_some_and(|index| self.lines[index].over_a_move);
+        let wanted = match kind {
+            CallKind::Stop => over || acts || self.paused_us.is_some(),
+            CallKind::Pause if over => self.paused_us.is_none(),
+            CallKind::Pause => acts,
+            CallKind::Start => false,
+        };
+        if !wanted {
+            return;
+        }
+        match open {
+            Some(index) => {
+                let line = &mut self.lines[index];
+                line.unsure = unsure && line.asked.is_none();
+                line.stop_at_us = Some(now_us);
+                self.ask(index, kind, over, now_us);
+            }
+            None => {
+                self.before_a_line = Some(BeforeALine {
+                    kind,
+                    unsure,
+                    of_words: over,
+                    at_us: now_us,
+                });
+                self.pause_words(kind, over, now_us);
+                self.say(String::new(), now_us, kind, unsure, now_us);
+            }
+        }
+    }
+
+    /// A line's words, once it is over (`hearing/line`), read at `now_us`:
+    /// the backup for what no model heard, and what tells "stop" from "stop,
+    /// and what time is it".
+    pub fn words(&mut self, heard: &HearingLine, now_us: u64) {
+        let Some(words) = heard.words.as_deref().filter(|_| heard.r#final) else {
+            return;
+        };
+        // A line whose start was never read (it was over between two looks, or
+        // this program began after it) begins with its words.
+        if !self.lines.iter().any(|line| line.id == heard.line) {
+            let start_us = self
+                .before_a_line
+                .map(|stop| stop.at_us)
+                .filter(|at_us| {
+                    heard
+                        .start_us
+                        .checked_sub(*at_us)
+                        .is_some_and(|after_us| after_us <= HEARD_BEFORE_WORDS_US)
+                })
+                .unwrap_or(heard.start_us);
+            self.turn(&heard.line, TurnState::Speaking, start_us);
+            self.turn(&heard.line, TurnState::Ended, now_us);
+        }
+        let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
+            return;
+        };
+        let line = &mut self.lines[index];
+        // The sound and the words agree on a stop: what else is in a short
+        // line is the name, written wrong.
+        let kind = asked::stop_or_pause(words)
+            .or_else(|| line.stop_at_us.and_then(|_| asked::ends_in_one(words)));
+        line.typed = heard.called.why == Some(CalledWhy::Typed);
+        match (line.asked, kind) {
+            // One word, or none: the stop itself, written wrong ("Top."). What
+            // the model heard stands, and the line is never answered. Not so
+            // if it may have been a stop and the word is the lamp's name.
+            (Some(_), None)
+                if words.split_whitespace().nth(1).is_none()
+                    && !(line.unsure && asked::only_the_name(words)) => {}
+            // The same over a move alone, where it may be talk in the room:
+            // judged as if the model had heard nothing.
+            (Some(_), None) if !line.asked_of_words => {
+                line.asked = None;
+                line.unsure = false;
+                line.judged = false;
+                line.opening = asked::opening(words);
+            }
+            // It asked more than the stop the model heard, or the model was
+            // wrong: a line begun over the lamp's words is answered.
+            (Some(_), None) => {
+                line.asked = None;
+                line.unsure = false;
+                line.judged = true;
+                let verdict = CallVerdict {
+                    line: line.id.clone(),
+                    called: Called {
+                        open: true,
+                        why: Some(CalledWhy::Window),
+                    },
+                    score: None,
+                    waited_ms: waited_ms(line.start_us, now_us),
+                    at_us: now_us,
+                    kind: None,
+                    unsure: false,
+                };
+                self.more.push(verdict);
+            }
+            // It was "wait": the pause stands, and the body needn't hold. Not
+            // the pause again, which a reader would act on twice.
+            (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => {
+                line.unsure = false;
+                let verdict = CallVerdict {
+                    line: line.id.clone(),
+                    called: Called {
+                        open: false,
+                        why: None,
+                    },
+                    score: None,
+                    waited_ms: waited_ms(line.start_us, now_us),
+                    at_us: now_us,
+                    kind: None,
+                    unsure: false,
+                };
+                self.more.push(verdict);
+            }
+            (_, Some(kind)) => {
+                if kind == CallKind::Stop {
+                    line.unsure = false;
+                }
+                // Words come after the line's end. If the lamp has begun to
+                // say something else since, the stop was not for that.
+                let new_speech = self.speaking
+                    && self
+                        .speech_began_us
+                        .is_some_and(|began_us| began_us > line.start_us);
+                let wanted = match kind {
+                    // A stop just after its words, the lamp quiet, has nothing
+                    // to ask (the owner's third, 23 Dec: 11 s after the second).
+                    CallKind::Stop => {
+                        line.over_words
+                            || line.over_a_move
+                            || line.in_a_pause
+                            || self.words_ended_us.is_some_and(|ended_us| {
+                                line.start_us >= ended_us && line.start_us - ended_us <= WINDOW_US
+                            })
+                    }
+                    // "Wait" said in a pause keeps it: quiet, not an "okay".
+                    _ if self.paused_us.is_some() => line.in_a_pause || line.over_a_move,
+                    _ => line.over_words || line.over_a_move,
+                };
+                let of_words = line.over_words || line.in_a_pause;
+                if wanted && !new_speech {
+                    self.ask(index, kind, of_words, now_us);
+                }
+            }
+            (None, None) => line.opening = asked::opening(words),
+        }
+    }
+
+    /// The line at `index` asked for a stop or a pause: said at once, once,
+    /// though a stop still counts after a pause ("wait, stop").
+    fn ask(&mut self, index: usize, kind: CallKind, of_words: bool, now_us: u64) {
+        let line = &mut self.lines[index];
+        if line.asked == Some(kind) || line.asked == Some(CallKind::Stop) {
+            return;
+        }
+        line.asked = Some(kind);
+        line.asked_of_words |= of_words;
+        line.judged = true;
+        let (id, start_us, unsure) = (line.id.clone(), line.start_us, line.unsure);
+        self.pause_words(kind, of_words, now_us);
+        self.say(id, start_us, kind, unsure, now_us);
+    }
+
+    /// A pause of the lamp's words runs from now, and a stop ends one. A
+    /// pause of its body alone leaves its words as they were.
+    fn pause_words(&mut self, kind: CallKind, of_words: bool, now_us: u64) {
+        match kind {
+            CallKind::Pause if of_words => self.paused_us = Some(now_us),
+            CallKind::Pause => {}
+            _ => self.paused_us = None,
+        }
+    }
+
+    /// A stop or a pause: acted on, never answered.
+    fn say(&mut self, line: String, start_us: u64, kind: CallKind, unsure: bool, now_us: u64) {
+        self.more.push(CallVerdict {
+            line,
+            called: Called {
+                open: false,
+                why: None,
+            },
+            score: None,
+            waited_ms: waited_ms(start_us, now_us),
+            at_us: now_us,
+            kind: Some(kind),
+            unsure,
+        });
+    }
+
+    /// The lamp's name heard (`name/heard`), or nearly (`name/near`), begun at
+    /// `began_us`.
     pub fn heard(&mut self, score: f32, began_us: u64) {
         if !score.is_finite() {
             return;
@@ -149,6 +473,38 @@ impl Call {
         self.hearings.push_back((began_us, score.clamp(0.0, 1.0)));
         while self.hearings.len() > HEARINGS_KEPT {
             self.hearings.pop_front();
+        }
+        self.take_back_pauses();
+    }
+
+    /// Whether a stop word heard at `at_us` was the name, heard at its bar.
+    fn is_the_name(&self, at_us: u64) -> bool {
+        self.hearings.iter().any(|&(began_us, score)| {
+            score >= LEAST_SCORE
+                && at_us.saturating_add(BEFORE_THE_NAME_US) >= began_us
+                && at_us <= began_us
+        })
+    }
+
+    /// A pause that may have been a stop, and was the name: taken back, and
+    /// its line judged as any other. It doesn't wait for the line's words,
+    /// which may not come while the answer is held for the pause.
+    fn take_back_pauses(&mut self) {
+        for index in 0..self.lines.len() {
+            let line = &self.lines[index];
+            let the_name = line.unsure
+                && line.asked == Some(CallKind::Pause)
+                && line.stop_at_us.is_some_and(|at_us| self.is_the_name(at_us));
+            if !the_name {
+                continue;
+            }
+            let line = &mut self.lines[index];
+            line.asked = None;
+            line.unsure = false;
+            line.judged = false;
+            if line.asked_of_words {
+                self.paused_us = None;
+            }
         }
     }
 
@@ -175,10 +531,30 @@ impl Call {
 
     /// What the voice is doing (`voice/state`), read at `now_us`.
     pub fn voice(&mut self, state: Voice, now_us: u64) {
+        let spoke = self.speaking;
         self.speaking = state == Voice::Speaking;
+        if self.speaking && !spoke {
+            self.speech_began_us = Some(now_us);
+            self.paused_us = None;
+        }
         if self.speaking {
             self.speaking_seen_us = Some(now_us);
         }
+    }
+
+    /// Its body moves or a skill runs (`body/posture`, `skills/events`), at
+    /// `now_us`.
+    pub fn acting(&mut self, now_us: u64) {
+        self.acted_us = Some(now_us);
+        for line in &mut self.lines {
+            line.over_a_move |= line.ended_us.is_none();
+        }
+    }
+
+    /// Whether it acts at `at_us`, or did a moment before.
+    fn acts(&self, at_us: u64) -> bool {
+        self.acted_us
+            .is_some_and(|acted_us| at_us <= acted_us.saturating_add(ACTED_US))
     }
 
     /// How the lamp's words ended (the voice's acts on `robot/outcome`),
@@ -195,6 +571,21 @@ impl Call {
         }
     }
 
+    /// The best hearing of the name in `line`'s window, when it was under the
+    /// bar ([`LEAST_SCORE`]): only the line's words can make that a call.
+    pub fn nearly_named(&self, line: &str) -> Option<f32> {
+        let line = self.lines.iter().find(|known| known.id == line)?;
+        self.best_hearing(line.start_us)
+            .filter(|&score| score < LEAST_SCORE)
+    }
+
+    /// Whether the stop or pause a model heard in `line` stands: false once its
+    /// words, or the name, took it back. None if no model heard one in it.
+    pub fn stop_stands(&self, line: &str) -> Option<bool> {
+        let line = self.lines.iter().find(|known| known.id == line)?;
+        line.stop_at_us.map(|_| line.asked.is_some())
+    }
+
     /// Lines begun and not judged yet.
     pub fn waiting(&self) -> usize {
         self.lines.iter().filter(|line| !line.judged).count()
@@ -203,72 +594,104 @@ impl Call {
     /// The verdicts due at `now_us`, each line's once, in the order the
     /// lines began.
     pub fn take(&mut self, now_us: u64) -> Vec<CallVerdict> {
-        let mut verdicts = Vec::new();
-        let waiting: Vec<(usize, u64, bool)> = self
-            .lines
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| !line.judged)
-            .map(|(index, line)| (index, line.start_us, line.over_words))
-            .collect();
-        for (index, start_us, over_words) in waiting {
-            let Some((called, score)) = self.judge(start_us, over_words, now_us) else {
+        let mut verdicts = std::mem::take(&mut self.more);
+        for index in 0..self.lines.len() {
+            let line = &self.lines[index];
+            if line.judged {
+                continue;
+            }
+            let start_us = line.start_us;
+            let Some((called, score)) = self.judge(line, now_us) else {
                 continue;
             };
-            let a_call = matches!(called.why, Some(CalledWhy::Name | CalledWhy::Touch));
+            let a_call = matches!(
+                called.why,
+                Some(CalledWhy::Name | CalledWhy::Touch | CalledWhy::Typed)
+            );
             if a_call {
-                self.called_us = Some(now_us);
+                self.called_us = Some(line.ended_us.unwrap_or(now_us));
             }
+            let kind = (called.why == Some(CalledWhy::Name)).then_some(CallKind::Start);
             let line = &mut self.lines[index];
             line.judged = true;
             line.a_call = a_call;
-            let waited_ms = now_us.saturating_sub(start_us) / 1_000;
             verdicts.push(CallVerdict {
                 line: line.id.clone(),
                 called,
                 score,
-                waited_ms: u32::try_from(waited_ms).unwrap_or(u32::MAX),
+                waited_ms: waited_ms(start_us, now_us),
                 at_us: now_us,
+                kind,
+                unsure: line.unsure,
             });
         }
         verdicts
     }
 
-    /// The verdict on a line begun at `start_us` (`over_words`: while the
-    /// lamp spoke), at `now_us`, and the best hearing of the name in its
-    /// window, called or not (a near miss shows, for the detector's tuning).
-    /// None while it can still be called by its name.
-    fn judge(&self, start_us: u64, over_words: bool, now_us: u64) -> Option<(Called, Option<f32>)> {
-        let score = self
-            .hearings
+    /// The best hearing of the name in the window of a line begun at
+    /// `start_us`.
+    fn best_hearing(&self, start_us: u64) -> Option<f32> {
+        self.hearings
             .iter()
             .filter(|&&(began_us, _)| {
                 began_us.saturating_add(NAME_BEFORE_US) >= start_us
                     && began_us <= start_us.saturating_add(NAME_AT_THE_START_US)
             })
             .map(|&(_, score)| score)
-            .reduce(f32::max);
-        let tapped = self
-            .taps
-            .iter()
-            .any(|&at_us| at_us <= now_us && at_us.saturating_add(TAPPED_BEFORE_US) >= start_us);
+            .reduce(f32::max)
+    }
+
+    /// The verdict on `line` at `now_us`, and the best hearing of the name
+    /// in its window, called or not (a near miss shows, for the detector's
+    /// tuning). None while it can still be called.
+    fn judge(&self, line: &Line, now_us: u64) -> Option<(Called, Option<f32>)> {
+        // The start of a stop or a pause already said.
+        if line.asked.is_some() {
+            let called = Called {
+                open: false,
+                why: None,
+            };
+            return Some((called, None));
+        }
+        let (start_us, over_words) = (line.start_us, line.over_words);
+        let score = self.best_hearing(start_us);
+        let tapped = self.taps.iter().any(|&at_us| {
+            at_us <= start_us.saturating_add(TAPPED_INTO_US)
+                && at_us.saturating_add(TAPPED_BEFORE_US) >= start_us
+        });
+        // Only what ended before the line began: what the lamp says while the
+        // line waits for the stream is not a conversation it was begun in.
+        let since = |at: Option<u64>, within: u64| {
+            at.and_then(|at_us| start_us.checked_sub(at_us))
+                .is_some_and(|gone_us| gone_us <= within)
+        };
         let going_on = over_words
-            || self
-                .words_ended_us
-                .is_some_and(|ended_us| start_us.saturating_sub(ended_us) <= WINDOW_US)
-            || self
-                .called_us
-                .is_some_and(|called_us| start_us.saturating_sub(called_us) <= CALL_CARRIES_US);
-        let why = if tapped {
+            || since(self.words_ended_us, WINDOW_US)
+            || since(self.paused_us, WINDOW_US)
+            || since(self.called_us, CALL_CARRIES_US);
+        let why = if line.typed {
+            Some(CalledWhy::Typed)
+        } else if tapped {
             Some(CalledWhy::Touch)
         } else if going_on {
             Some(CalledWhy::Window)
-        } else if score.is_some_and(|score| score >= LEAST_SCORE) {
+        } else if line.opening.names
+            || score.is_some_and(|score| {
+                score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
+            })
+        {
             Some(CalledWhy::Name)
-        } else if now_us >= start_us.saturating_add(NAME_AT_THE_START_US + NAME_SAID_WITHIN_US) {
-            None
+        } else if line.for_the_lamp {
+            Some(CalledWhy::ForMe)
         } else {
-            return None;
+            let until_us = line.ended_us.map_or_else(
+                || start_us.saturating_add(LINE_LONGEST_US),
+                |at_us| at_us.saturating_add(STREAM_WITHIN_US),
+            );
+            if now_us < until_us {
+                return None;
+            }
+            None
         };
         Some((
             Called {
@@ -278,6 +701,11 @@ impl Call {
             score,
         ))
     }
+}
+
+/// From `start_us` to `now_us`, as a verdict says it.
+fn waited_ms(start_us: u64, now_us: u64) -> u32 {
+    u32::try_from(now_us.saturating_sub(start_us) / 1_000).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]

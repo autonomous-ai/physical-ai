@@ -20,7 +20,6 @@ mod tts;
 mod watch;
 pub mod weather;
 
-pub(crate) use chat::AgentChat;
 pub use chat::{
     Chat, ChatEvent, ChatStream, Declare, Force, Forced, GEMINI_REASONING, MOST_CALLS, Message,
     Narrow, ToolCall, cache_counts,
@@ -354,55 +353,6 @@ pub(crate) async fn post_chat(
     Ok(response)
 }
 
-/// An RFC 3339 time (`2026-11-17T00:00:00Z`, `…+07:00`, with or without
-/// fractions of a second) as seconds since 1970 UTC; nothing for anything
-/// else.
-pub(crate) fn unix_of(text: &str) -> Option<i64> {
-    let days = crate::local_time::day_of(text.get(..10)?)?;
-    let rest = text.get(10..)?.strip_prefix(['T', 't'])?;
-    let bytes = rest.as_bytes();
-    if bytes.len() < 9 || bytes[2] != b':' || bytes[5] != b':' {
-        return None;
-    }
-    let part = |range: std::ops::Range<usize>| -> Option<i64> {
-        let digits = rest.get(range)?;
-        digits
-            .bytes()
-            .all(|byte| byte.is_ascii_digit())
-            .then(|| digits.parse().ok())?
-    };
-    let (hour, minute, second) = (part(0..2)?, part(3..5)?, part(6..8)?);
-    if hour > 23 || minute > 59 || second > 60 {
-        return None;
-    }
-    let mut zone = &rest[8..];
-    if let Some(fraction) = zone.strip_prefix('.') {
-        zone = fraction.trim_start_matches(|c: char| c.is_ascii_digit());
-    }
-    let east = match zone {
-        "Z" | "z" => 0,
-        _ => {
-            let sign = match zone.as_bytes().first()? {
-                b'+' => 1,
-                b'-' => -1,
-                _ => return None,
-            };
-            let zone_part = |range: std::ops::Range<usize>| -> Option<i64> {
-                let digits = zone.get(range)?;
-                digits
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit())
-                    .then(|| digits.parse().ok())?
-            };
-            if zone.len() != 6 || zone.as_bytes()[3] != b':' {
-                return None;
-            }
-            sign * (zone_part(1..3)? * 3_600 + zone_part(4..6)? * 60)
-        }
-    };
-    Some(days * 86_400 + hour * 3_600 + minute * 60 + second - east)
-}
-
 /// Whether Gemini's 400 refuses the key (#8420): its OpenAI-compatible
 /// endpoint says "Please pass a valid API key" (seen live on 24 Nov, as an
 /// object or a one-item array), its native API `API_KEY_INVALID`. Any other
@@ -452,11 +402,14 @@ fn usage_limit(
     if error["code"].as_str() != Some("usage_limit") {
         return None;
     }
-    let reset = error["reset_at"].as_str().and_then(unix_of).or_else(|| {
-        retry_after
-            .filter(|seconds| *seconds <= MOST_RETRY_AFTER)
-            .map(|seconds| now + seconds as i64)
-    });
+    let reset = error["reset_at"]
+        .as_str()
+        .and_then(pai_local_time::unix_of)
+        .or_else(|| {
+            retry_after
+                .filter(|seconds| *seconds <= MOST_RETRY_AFTER)
+                .map(|seconds| now + seconds as i64)
+        });
     Some(reset)
 }
 
@@ -1099,27 +1052,6 @@ mod tests {
         assert_eq!(usage_limit(429, b"<html>Too Many</html>", None, now), None);
         let burst = br#"{"error":{"code":"rate_limit_exceeded"}}"#;
         assert_eq!(usage_limit(429, burst, Some(1), now), None);
-    }
-
-    #[test]
-    fn rfc_3339_times_are_read_and_anything_else_is_not() {
-        for text in [
-            "2026-11-17T00:00:00Z",
-            "2026-11-17T00:00:00.123Z",
-            "2026-11-17T07:00:00+07:00",
-            "2026-11-16T19:00:00-05:00",
-        ] {
-            assert_eq!(unix_of(text), Some(1_794_873_600), "{text}");
-        }
-        for text in [
-            "",
-            "tomorrow",
-            "2026-11-17",
-            "2026-11-17T25:00:00Z",
-            "2026-11-17T00:00:00",
-        ] {
-            assert_eq!(unix_of(text), None, "{text}");
-        }
     }
 
     #[test]

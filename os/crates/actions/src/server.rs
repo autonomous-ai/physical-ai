@@ -78,7 +78,10 @@ fn forget_asked(request: &Value) -> Option<&str> {
 const CALLERS: &[Writer] = &[
     Writer::new("pai-voice.service", "root"),
     // The mind asks as every actor's caller (brain-v3-contract.md 0.4).
-    Writer::new("pai-mind.service", "root"),
+    Writer::new("pai-mind.service", "pai"),
+    // The shared action layer (`pai-act`) sets the stream's timers (`set_timer`), carrying out a
+    // step's `timer` in place of `pai-choice` (the Dec 22 build, piece I).
+    Writer::new("pai-act.service", "pai"),
     Writer::new("pai-control.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-cloud.service", "pai"),
@@ -906,3 +909,16 @@ fn serve_configured<S: Mixer, L: Light>(
 #[cfg(test)]
 #[path = "server_action_reports_tests.rs"]
 mod action_report_tests;
+
+#[cfg(test)]
+mod callers {
+    use super::*;
+
+    /// The stream's timers go through `actions/call` (the Dec 22 build, piece I): a step's `timer`
+    /// is `set_timer` from the shared action layer, `pai-act`, as the talker's is from `pai-mind`.
+    #[test]
+    fn the_stream_may_set_a_timer() {
+        assert!(CALLERS.contains(&Writer::new("pai-act.service", "pai")));
+        assert!(CALLERS.contains(&Writer::new("pai-mind.service", "pai")));
+    }
+}

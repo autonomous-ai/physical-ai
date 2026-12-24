@@ -3,7 +3,9 @@
 //! and the news the moment should give (Brain v3: the world view grows).
 use super::*;
 use crate::World;
-use crate::contract::{Actor, FocusWhy, Opening, SelfDoing, Stand, Went, WorldEventKind};
+use crate::contract::{
+    Actor, FocusWhy, SelfDoing, Stand, TurnState, Went, WorldEventKind, WorldHere,
+};
 use crate::read::{Clock, Counts, Input, feed};
 use pai_bus::{Header, Kind, Message};
 use pai_msgs::{AirFeel, ClockStamp, SelfHand, TouchGesture, TouchIntent, TouchSource};
@@ -50,6 +52,11 @@ impl Replay {
             world: World::new(),
             counts: Counts::default(),
         }
+    }
+
+    fn kinds(&mut self) -> Vec<WorldEventKind> {
+        let news = self.world.take_events();
+        news.iter().map(|event| event.kind).collect()
     }
 
     fn feed(&mut self, input: Input, source: &str, at: u64, value: Value) -> &mut Self {
@@ -647,8 +654,9 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
         Input::Posture,
         "posture",
         T0,
-        json!({ "stand": "standing", "share": 100, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
-                "moving": false, "at_us": T0 }),
+        json!({ "stand": "standing", "share": 30, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
+                "moving": false, "at_us": T0, "since_us": T0 - 5 * S,
+                "asked": { "share": 30, "at_unix_ms": 1_797_763_919_208u64 }, "by_hand": true }),
     );
     run.feed(
         Input::Touch,
@@ -665,7 +673,17 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
     );
     let view = run.world.view(T0 + 2 * S, false);
     let posture = view.lamp.clone().unwrap().posture.unwrap();
-    assert_eq!((posture.stand, posture.share), (Stand::Standing, 100));
+    assert_eq!((posture.stand, posture.share), (Stand::Standing, 30));
+    // Since when it stands, and the stand a person asked (contract 0.82).
+    assert_eq!(posture.since_us, T0 - 5 * S);
+    assert_eq!(
+        posture.asked,
+        Some(pai_msgs::AskedStand {
+            share: 30,
+            at_unix_ms: 1_797_763_919_208
+        })
+    );
+    assert!(posture.by_hand);
     let touch = view.touch.unwrap();
     assert_eq!((touch.kind, touch.ms_ago), (TouchGesture::Stroke, 2_000));
     let air = view.air.unwrap();
@@ -688,59 +706,371 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
 }
 
 #[test]
-fn open_follows_a_person_from_away_to_arrived_settled_busy_and_to_me() {
+fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
     let mut run = Replay::new();
-    assert_eq!(run.world.view(T0, false).open, None, "nothing known");
+    assert_eq!(run.world.view(T0, false).here, None, "nothing known");
     run.presence(T0, false, 300);
-    assert_eq!(run.world.view(T0, false).open, Some(Opening::Away));
+    let here = |someone, since_us| Some(WorldHere { someone, since_us });
+    assert_eq!(run.world.view(T0, false).here, here(false, T0));
     run.presence(T0 + S, true, 0);
-    assert_eq!(run.world.view(T0 + S, false).open, Some(Opening::Arrived));
     run.presence(T0 + 12 * S, true, 0);
-    assert_eq!(
-        run.world.view(T0 + 12 * S, false).open,
-        Some(Opening::Settled)
+    let view = run.world.view(T0 + 12 * S, false);
+    assert_eq!(view.here, here(true, T0 + S), "since they came");
+    assert!(
+        serde_json::to_value(&view).unwrap().get("open").is_none(),
+        "whether it is a good moment is the stream's to say"
     );
-    // Talking, and not to the lamp.
-    run.feed(
-        Input::Heard,
-        "voice",
-        T0 + 13 * S,
-        json!({ "text": "hm", "finished": false }),
-    );
-    assert_eq!(run.world.view(T0 + 13 * S, false).open, Some(Opening::Busy));
-    // A turn with the lamp.
     run.voice(T0 + 14 * S, "listening");
-    assert_eq!(run.world.view(T0 + 14 * S, false).open, Some(Opening::ToMe));
     run.feed(
         Input::HearingTurn,
         "voice",
         T0 + 14 * S + 500 * MS,
         json!({ "line": "l1", "state": "pausing", "since_us": T0 + 14 * S }),
     );
+    let turn = run.world.view(T0 + 14 * S + 600 * MS, false).turn.unwrap();
     assert_eq!(
-        run.world.view(T0 + 14 * S + 600 * MS, false).open,
-        Some(Opening::Paused)
+        (turn.state, turn.since_us),
+        (TurnState::Pausing, T0 + 14 * S)
     );
-    assert_eq!(
-        run.world.view(T0 + 15 * S + 200 * MS, false).open,
-        Some(Opening::ToMe),
-        "a pause not said again is over"
-    );
+    let later = run.world.view(T0 + 15 * S + 200 * MS, false);
+    assert_eq!(later.turn, None, "a pause not said again is over");
+    assert_eq!(later.here, None, "presence not said for 3 s is not known");
     run.voice(T0 + 16 * S, "resting");
-    // Gone: held 20 s, then nobody.
-    for s in 17..=45 {
+    // Gone: held 20 s, then a minute more, then nobody.
+    for s in 17..=100 {
         run.presence(T0 + s * S, false, u32::try_from(s - 16).unwrap());
     }
-    assert_eq!(run.world.view(T0 + 45 * S, false).open, Some(Opening::Away));
-    let kinds: Vec<_> = run.world.take_events().iter().map(|e| e.kind).collect();
+    assert!(!run.world.view(T0 + 100 * S, false).here.unwrap().someone);
     assert_eq!(
-        kinds,
+        run.kinds(),
         [
             WorldEventKind::Arrived,
             WorldEventKind::Paused,
-            WorldEventKind::Left
+            WorldEventKind::Conversation,
+            WorldEventKind::Left,
+            WorldEventKind::ConversationOver,
         ]
     );
+}
+
+/// The eyes' faces said at `at`, and the picture looked at then.
+fn seen(run: &mut Replay, at: u64, faces: &[Value]) -> Vec<(WorldEventKind, Option<String>)> {
+    run.feed(Input::Faces, "eyes", at, json!({ "faces": faces }));
+    run.world.view(at, false);
+    let news = run.world.take_events();
+    assert!(news.iter().all(|event| event.check().is_ok()), "{news:?}");
+    news.into_iter().map(|e| (e.kind, e.r#ref)).collect()
+}
+
+#[test]
+fn a_face_that_comes_turns_and_moves_back_is_told_once_each_and_a_flicker_never() {
+    use WorldEventKind as Kind;
+    let of = |kind| (kind, Some("f1".to_owned()));
+    let mut run = Replay::new();
+    assert_eq!(seen(&mut run, T0, &[]), []);
+    let near = [face_json("f1", 0.3, true, None)];
+    assert_eq!(seen(&mut run, T0 + S, &near), [], "not until it has held");
+    assert_eq!(
+        seen(&mut run, T0 + S + 500 * MS, &near),
+        [of(Kind::FaceCame), of(Kind::Facing), of(Kind::Near)]
+    );
+    assert_eq!(seen(&mut run, T0 + 2 * S, &near), [], "told once");
+    // One bad frame, and a face lost for a second.
+    let away = [face_json("f1", 0.3, false, None)];
+    assert_eq!(seen(&mut run, T0 + 3 * S, &away), []);
+    assert_eq!(seen(&mut run, T0 + 3 * S + 100 * MS, &near), []);
+    assert_eq!(seen(&mut run, T0 + 4 * S, &[]), []);
+    assert_eq!(seen(&mut run, T0 + 5 * S, &near), []);
+    // He turns away, then moves back.
+    assert_eq!(seen(&mut run, T0 + 6 * S, &away), []);
+    assert_eq!(seen(&mut run, T0 + 7 * S, &away), [of(Kind::FacingAway)]);
+    let back = [face_json("f1", 0.05, false, None)];
+    assert_eq!(seen(&mut run, T0 + 8 * S, &back), []);
+    assert_eq!(seen(&mut run, T0 + 9 * S, &back), [of(Kind::MovedBack)]);
+    assert_eq!(seen(&mut run, T0 + 10 * S, &[]), []);
+    assert_eq!(seen(&mut run, T0 + 12 * S, &[]), [of(Kind::FaceGone)]);
+    assert_eq!(seen(&mut run, T0 + 14 * S, &[]), []);
+}
+
+#[test]
+fn the_lamps_own_voice_in_the_ears_is_nobody_talking() {
+    use pai_msgs::OwnVoiceEvidence::{Clear, Present};
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let speech = |at: u64, own_voice| {
+        let scored = pai_msgs::SoundClasses::Scored {
+            model_id: "yamnet-fixture-v1".into(),
+            window: pai_msgs::SoundWindow {
+                start_us: at - S,
+                end_us: at,
+                completed_us: at,
+                capture_epoch: 1,
+            },
+            scores: pai_msgs::SoundScores {
+                speech: 0.9,
+                music: 0.0,
+                laughter: 0.0,
+                door: 0.0,
+                footsteps: 0.0,
+            },
+            own_voice,
+            styles: Vec::new(),
+        };
+        serde_json::to_value(scored).unwrap()
+    };
+    run.feed(Input::Sound, "ears", T0 + S, speech(T0 + S, Present));
+    assert!(!run.world.view(T0 + S, false).state.someone_talking);
+    assert_eq!(run.kinds(), []);
+    run.feed(Input::Sound, "ears", T0 + 2 * S, speech(T0 + 2 * S, Clear));
+    assert!(run.world.view(T0 + 2 * S, false).state.someone_talking);
+    assert_eq!(run.kinds(), [WorldEventKind::Talking]);
+}
+
+/// Someone arriving is one moment: their face is told with it, not half a
+/// second later, when it would cut the thought the arrival began.
+#[test]
+fn an_arrival_and_its_face_are_told_together() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    run.presence(T0, false, 60);
+    run.world.view(T0, false);
+    run.kinds();
+    run.presence(T0 + S, true, 0);
+    let near = json!({"faces": [face_json("f1", 0.3, true, None)]});
+    run.feed(Input::Faces, "eyes", T0 + S, near);
+    run.world.view(T0 + S, false);
+    assert_eq!(
+        run.kinds(),
+        [Kind::Arrived, Kind::FaceCame, Kind::Facing, Kind::Near]
+    );
+}
+
+/// One second at the desk: presence and the faces said, and the picture's
+/// news.
+fn desk_second(run: &mut Replay, at: u64, nobody_s: u32, faces: &[Value]) -> Vec<WorldEventKind> {
+    run.presence(at, nobody_s == 0, nobody_s);
+    let news = seen(run, at, faces);
+    news.into_iter().map(|(kind, _)| kind).collect()
+}
+
+/// The product owner's desk, 23 Dec: his face lost for a while as the head
+/// turned, found again under a new id, and he was told "you're back".
+#[test]
+fn a_face_lost_and_found_at_the_desk_is_one_stay() {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    let me = |id| [face_json(id, 0.3, true, None)];
+    for s in 1..=10 {
+        desk_second(&mut run, T0 + s * S, 0, &me("f1"));
+    }
+    for s in 11..=60 {
+        let nobody = u32::try_from(s - 10).unwrap();
+        assert_eq!(desk_second(&mut run, T0 + s * S, nobody, &[]), [], "{s} s");
+    }
+    for s in 61..=70 {
+        assert_eq!(desk_second(&mut run, T0 + s * S, 0, &me("f9")), [], "{s} s");
+    }
+    let view = run.world.view(T0 + 70 * S, false);
+    let here = view.here.unwrap();
+    assert_eq!((here.someone, here.since_us), (true, T0 + S), "one stay");
+    assert_eq!(view.people[0].track, "f1");
+    assert_eq!(view.people[0].here_s, 69);
+}
+
+/// Someone really gone is told once, and whoever comes next has arrived.
+#[test]
+fn a_leaving_is_told_after_the_stay_and_the_next_face_is_new() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    desk_second(&mut run, T0 + S, 0, &[face_json("f1", 0.3, true, None)]);
+    let mut gone = Vec::new();
+    for s in 2..=100 {
+        gone.extend(desk_second(
+            &mut run,
+            T0 + s * S,
+            u32::try_from(s - 1).unwrap(),
+            &[],
+        ));
+    }
+    gone.sort_by_key(|kind| *kind == Kind::Left);
+    assert_eq!(gone, [Kind::FaceGone, Kind::Left]);
+    let news = desk_second(
+        &mut run,
+        T0 + 101 * S,
+        0,
+        &[face_json("f2", 0.3, true, None)],
+    );
+    assert!(news.contains(&Kind::Arrived), "{news:?}");
+    assert!(news.contains(&Kind::FaceCame), "{news:?}");
+    let view = run.world.view(T0 + 101 * S, false);
+    assert_eq!(view.people[0].track, "f2");
+}
+
+/// With two in view, a new face may be either's or a third's: a new one.
+#[test]
+fn a_new_face_after_two_is_nobodys_return() {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    let two = [
+        face_json("f1", 0.3, true, None),
+        face_json("f2", 0.2, true, None),
+    ];
+    desk_second(&mut run, T0 + S, 0, &two);
+    desk_second(&mut run, T0 + 2 * S, 1, &[]);
+    desk_second(&mut run, T0 + 3 * S, 0, &[face_json("f3", 0.3, true, None)]);
+    let view = run.world.view(T0 + 3 * S, false);
+    assert_eq!(view.people[0].track, "f3");
+}
+
+/// The lamp speaking first opens the window for an answer. That is its own
+/// doing: only a person's part in it makes it a conversation.
+#[test]
+fn the_lamps_own_words_are_no_conversation_until_a_person_joins() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.voice(T0 + S, "speaking");
+    assert!(run.world.view(T0 + S, false).state.conversation_open);
+    run.voice(T0 + 2 * S, "resting");
+    run.world.view(T0 + 2 * S, false);
+    run.world.view(T0 + 40 * S, false);
+    assert!(!run.kinds().contains(&WorldEventKind::Conversation));
+    // Again, and this time a person answers.
+    run.voice(T0 + 41 * S, "speaking");
+    run.world.view(T0 + 41 * S, false);
+    run.voice(T0 + 42 * S, "listening");
+    let turn = json!({"line": "l-1", "state": "speaking", "since_us": T0 + 42 * S, "request": 1});
+    run.feed(Input::HearingTurn, "voice", T0 + 42 * S, turn);
+    run.world.view(T0 + 42 * S, false);
+    assert!(run.kinds().contains(&WorldEventKind::Conversation));
+    run.voice(T0 + 43 * S, "resting");
+    run.world.view(T0 + 80 * S, false);
+    assert!(run.kinds().contains(&WorldEventKind::ConversationOver));
+}
+
+/// A room where people talk among themselves, a line every 3 s: each line
+/// brings events, and none starts a step of the stream (#12464). Its name
+/// does, each time, also with the conversation it opened still going.
+#[test]
+fn a_line_among_people_starts_no_step_and_its_name_does_each_time() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let line = |run: &mut Replay, n: u64| {
+        let at = T0 + n * 3 * S;
+        let turn = |state: &str, since: u64| json!({"line": format!("l-{n}"), "state": state, "since_us": since, "request": n});
+        run.voice(at, "listening");
+        run.feed(
+            Input::Heard,
+            "voice",
+            at,
+            json!({"text": "so", "finished": false}),
+        );
+        run.feed(Input::HearingTurn, "voice", at, turn("speaking", at));
+        run.world.view(at, false);
+        let pause = at + 500 * MS;
+        run.feed(Input::HearingTurn, "voice", pause, turn("pausing", pause));
+        run.world.view(pause, false);
+        let end = at + S;
+        run.feed(Input::HearingTurn, "voice", end, turn("ended", end));
+        run.voice(end, "resting");
+        for look in 0..20 {
+            run.world.view(end + look * 100 * MS, false);
+        }
+    };
+    for n in 1..=10 {
+        line(&mut run, n);
+        let kinds = run.kinds();
+        assert!(kinds.contains(&WorldEventKind::Talking), "{kinds:?}");
+        assert!(kinds.contains(&WorldEventKind::Paused), "{kinds:?}");
+        assert!(kinds.contains(&WorldEventKind::Conversation), "{kinds:?}");
+        assert!(!kinds.iter().any(|kind| kind.starts_a_step()), "{kinds:?}");
+    }
+    for n in 0..2 {
+        let at = T0 + 40 * S + n * 5 * S;
+        run.feed(
+            Input::NameHeard,
+            "name",
+            at,
+            json!({"score": 0.9, "ago_ms": 400}),
+        );
+        run.world.view(at, false);
+        let kinds = run.kinds();
+        let steps: Vec<_> = kinds.iter().filter(|kind| kind.starts_a_step()).collect();
+        assert_eq!(steps, [&WorldEventKind::Called], "call {n}: {kinds:?}");
+    }
+}
+
+/// A line said by someone turned to the lamp is one event, its id the ref,
+/// which the stream steps on at once; said by someone looking away, with a
+/// still mouth, or with nobody there, it is none (#12464 c7973968596).
+#[test]
+fn a_line_said_turned_to_the_lamp_is_told_once_and_any_other_is_not() {
+    let line = |run: &mut Replay, id: &str, is_final: bool, start: u64, at: u64| {
+        let said = json!({"line": id, "final": is_final, "called": {"open": false},
+            "start_us": start, "words": "a private thing"});
+        run.feed(Input::HearingLine, "voice", at, said);
+        run.world.view(at, false);
+        run.world.take_events()
+    };
+    // The face through a line of 2 s, looked at each 500 ms.
+    let told = |facing: bool, mouth: Option<&str>| {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        for look in 0..5 {
+            let at = T0 + look * 500 * MS;
+            let faces = json!({"faces": [face_json("f1", 0.4, facing, mouth)]});
+            run.feed(Input::Faces, "eyes", at, faces);
+            run.world.view(at, false);
+        }
+        run.world.take_events();
+        let opened = line(&mut run, "l-1", false, T0, T0 + 100 * MS);
+        assert!(opened.is_empty(), "a line still open: {opened:?}");
+        let over = line(&mut run, "l-1", true, T0, T0 + 2 * S);
+        // The same face, long after: a line then has its own looks.
+        let later = line(&mut run, "l-2", true, T0 + 60 * S, T0 + 62 * S);
+        assert!(!later.iter().any(|e| e.kind == WorldEventKind::FacedLine));
+        assert!(!format!("{over:?}").contains("private"));
+        over.into_iter()
+            .filter(|event| event.kind == WorldEventKind::FacedLine)
+            .collect::<Vec<_>>()
+    };
+    for mouth in [Some("yes"), Some("unknown"), None] {
+        let events = told(true, mouth);
+        assert_eq!(events.len(), 1, "{mouth:?}");
+        assert_eq!(events[0].r#ref.as_deref(), Some("l-1"));
+        assert!(events[0].kind.starts_a_step() && events[0].check().is_ok());
+    }
+    assert!(told(true, Some("no")).is_empty(), "a still mouth");
+    assert!(told(false, Some("yes")).is_empty(), "looking away");
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    assert!(line(&mut run, "l-1", true, T0, T0 + S).is_empty(), "nobody");
+}
+
+#[test]
+fn a_switch_and_the_room_are_told_as_they_change_and_what_was_there_at_the_start_is_not() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    let mute = |run: &mut Replay, at, muted: bool| {
+        run.feed(Input::Mute, "voice", at, json!({ "muted": muted }));
+    };
+    mute(&mut run, T0, true);
+    run.world.view(T0, true);
+    assert_eq!(run.kinds(), [], "how it began is no change");
+    mute(&mut run, T0 + S, false);
+    run.world.view(T0 + S, true);
+    assert_eq!(run.kinds(), [Kind::Unmuted]);
+    let room = |state: &str| json!({ "state": state });
+    run.feed(Input::Room, "voice", T0 + S, room("quiet"));
+    run.world.view(T0 + S + MS, true);
+    assert_eq!(run.kinds(), [], "a room first known is no change");
+    run.feed(Input::Room, "voice", T0 + 2 * S, room("busy"));
+    run.world.view(T0 + 2 * S, false);
+    assert_eq!(run.kinds(), [Kind::RoomBusy, Kind::QuietHoursOver]);
+    for n in 0..20 {
+        run.world.view(T0 + 2 * S + n * 100 * MS, false);
+    }
+    assert_eq!(run.kinds(), [], "nothing changed, nothing told");
 }
 
 #[test]
@@ -757,7 +1087,7 @@ fn a_reader_of_todays_world_state_reads_the_grown_one_as_before() {
     let today: WorldState = serde_json::from_value(json.clone()).unwrap();
     assert_eq!(today, view.state);
     assert!(today.check().is_ok());
-    assert_eq!(json["open"], "settled");
+    assert_eq!(json["here"]["someone"], true);
     assert_eq!(json["self"]["doing"][0]["what"], "nod");
     assert!(
         json.get("touch").is_none() && json.get("air").is_none(),
@@ -777,12 +1107,12 @@ fn a_view_is_said_on_change_at_most_ten_times_a_second_and_each_second() {
         T0,
         touch_event(TouchGesture::Tap, true),
     );
-    let first = cadence.take(run.world.view(T0, false), T0).unwrap();
+    let first = cadence.take(run.world.view(T0, false), T0, false).unwrap();
     assert_eq!(first.state.seq, 1);
     // Only the touch's age moved: not news.
     assert!(
         cadence
-            .take(run.world.view(T0 + 300 * MS, false), T0 + 300 * MS)
+            .take(run.world.view(T0 + 300 * MS, false), T0 + 300 * MS, false)
             .is_none()
     );
     // A change 50 ms after the last one said waits for the limit.
@@ -792,35 +1122,43 @@ fn a_view_is_said_on_change_at_most_ten_times_a_second_and_each_second() {
     );
     assert!(
         cadence
-            .take(run.world.view(T0 + 350 * MS, false), T0 + 350 * MS)
+            .take(run.world.view(T0 + 350 * MS, false), T0 + 350 * MS, false)
             .is_some(),
         "300 ms since the last"
     );
     run.gesture(T0 + 360 * MS, json!({ "name": "nod", "state": "over" }));
     assert!(
         cadence
-            .take(run.world.view(T0 + 400 * MS, false), T0 + 400 * MS)
+            .take(run.world.view(T0 + 400 * MS, false), T0 + 400 * MS, false)
             .is_none(),
         "50 ms since the last"
     );
     let held = cadence
-        .take(run.world.view(T0 + 450 * MS, false), T0 + 450 * MS)
+        .take(run.world.view(T0 + 450 * MS, false), T0 + 450 * MS, false)
         .unwrap();
     assert_eq!(held.state.seq, 3);
     assert!(held.lamp.clone().unwrap().doing.is_empty());
     assert!(
         cadence
-            .take(run.world.view(T0 + S, false), T0 + S)
+            .take(run.world.view(T0 + S, false), T0 + S, false)
             .is_none()
     );
     assert_eq!(
         cadence
-            .take(run.world.view(T0 + 1_450 * MS, false), T0 + 1_450 * MS)
+            .take(
+                run.world.view(T0 + 1_450 * MS, false),
+                T0 + 1_450 * MS,
+                false
+            )
             .unwrap()
             .state
             .seq,
         4
     );
+    // An event is about to be said: the state that holds it goes first.
+    let now = T0 + 1_460 * MS;
+    let held = cadence.take(run.world.view(now, false), now, true);
+    assert_eq!(held.unwrap().state.seq, 5);
 }
 
 #[test]
@@ -1102,18 +1440,12 @@ fn at_most_four_people_are_held() {
 }
 
 #[test]
-fn the_lamps_mood_needs_and_health_show_while_fresh() {
+fn the_lamps_mood_and_health_show_while_fresh() {
     let mut run = Replay::new();
-    let mood = |needs: Option<Value>| {
-        let mut mood = json!({ "stamp": { "clock_id": "mono", "at_us": T0, "sequence": 1 },
-            "session_id": "m1", "awake": 0.8, "energy": 0.5, "warmth": 0.6, "asleep": false,
-            "familiarity": "unknown", "felt": { "kind": "glad", "until_us": T0 + 5 * S } });
-        if let Some(needs) = needs {
-            mood["needs"] = needs;
-        }
-        mood
-    };
-    run.feed(Input::Mood, "mood", T0, mood(None));
+    let mood = json!({ "stamp": { "clock_id": "mono", "at_us": T0, "sequence": 1 },
+        "session_id": "m1", "awake": 0.8, "energy": 0.5, "warmth": 0.6, "asleep": false,
+        "familiarity": "unknown", "felt": { "kind": "glad", "until_us": T0 + 5 * S } });
+    run.feed(Input::Mood, "thought", T0, mood);
     run.feed(
         Input::Health,
         "health",
@@ -1127,49 +1459,10 @@ fn the_lamps_mood_needs_and_health_show_while_fresh() {
     let felt = me.mood.unwrap();
     assert_eq!((felt.awake, felt.energy, felt.warmth), (0.8, 0.5, 0.6));
     assert_eq!(felt.felt, None, "what the lamp felt stays in mood/state");
-    assert!(me.needs.is_none(), "pai-mood says no needs yet");
     assert_eq!(
         me.health.as_deref(),
         Some("warn:body"),
         "no words of the message"
-    );
-    run.feed(
-        Input::Mood,
-        "mood",
-        T0 + 2 * S,
-        mood(Some(
-            json!({ "company": 0.7, "rest": 0.1, "curiosity": 0.3 }),
-        )),
-    );
-    let needs = run
-        .world
-        .view(T0 + 2 * S, false)
-        .lamp
-        .clone()
-        .unwrap()
-        .needs
-        .unwrap();
-    assert_eq!(
-        (needs.company, needs.rest, needs.curiosity),
-        (0.7, 0.1, 0.3)
-    );
-    // A need outside 0 to 1 is not one.
-    run.feed(
-        Input::Mood,
-        "mood",
-        T0 + 3 * S,
-        mood(Some(
-            json!({ "company": 7.0, "rest": 0.1, "curiosity": 0.3 }),
-        )),
-    );
-    assert!(
-        run.world
-            .view(T0 + 3 * S, false)
-            .lamp
-            .clone()
-            .unwrap()
-            .needs
-            .is_none()
     );
     let later = run.world.view(T0 + 10 * S, false).lamp.clone().unwrap();
     assert!(later.mood.is_none() && later.health.is_some());
@@ -1558,27 +1851,15 @@ fn desk(run: &mut Replay, at: u64, yes: bool) {
 }
 
 #[test]
-fn on_a_call_sets_open_busy_and_world_state_carries_no_activity_kind() {
+fn what_a_person_is_doing_changes_nothing_in_the_picture_or_its_events() {
     let mut run = Replay::new();
     desk(&mut run, T0, true);
-    desk(&mut run, T0 + 11 * S, true);
-    assert_eq!(
-        run.world.view(T0 + 11 * S, false).open,
-        Some(Opening::Settled)
-    );
-    let at = T0 + 12 * S;
-    desk(&mut run, at, true);
-    run.feed(Input::DoingNow, "eyes", at, doing("on_a_call", 0.8));
-    let view = run.world.view(at, false);
-    assert_eq!(view.open, Some(Opening::Busy));
-    let json = serde_json::to_string(&view).unwrap();
-    assert!(
-        !json.contains("on_a_call") && !json.contains("\"doing\":\""),
-        "{json}"
-    );
-    // Another kind is no reason to be busy.
-    run.feed(Input::DoingNow, "eyes", at + S, doing("reading", 0.9));
-    assert_eq!(run.world.view(at + S, false).open, Some(Opening::Settled));
+    let before = run.world.view(T0, false);
+    run.feed(Input::DoingNow, "eyes", T0, doing("on_a_call", 0.8));
+    let view = run.world.view(T0, false);
+    assert!(same_view(&before, &view), "{view:?}");
+    assert_eq!(run.kinds(), []);
+    assert!(!serde_json::to_string(&view).unwrap().contains("on_a_call"));
 }
 
 #[test]
@@ -1627,7 +1908,6 @@ fn a_reading_older_than_fifteen_seconds_is_dropped() {
         T0 + 15 * S,
         json!({ "faces": [face_json("f1", 0.22, true, None)] }),
     );
-    assert_eq!(run.world.view(T0 + 15 * S, false).open, Some(Opening::Busy));
     assert_eq!(run.world.doing_view(T0 + 15 * S).kind, "on_a_call");
     run.presence(T0 + 16 * S, true, 0);
     run.feed(
@@ -1635,10 +1915,6 @@ fn a_reading_older_than_fifteen_seconds_is_dropped() {
         "eyes",
         T0 + 16 * S,
         json!({ "faces": [face_json("f1", 0.22, true, None)] }),
-    );
-    assert_eq!(
-        run.world.view(T0 + 16 * S, false).open,
-        Some(Opening::Settled)
     );
     assert_eq!(run.world.doing_view(T0 + 16 * S), WorldDoing::cleared());
 }
@@ -1650,7 +1926,6 @@ fn a_lapsed_seen_activity_yes_drops_the_reading_at_once_and_for_good() {
     desk(&mut run, T0, false);
     run.feed(Input::DoingNow, "eyes", T0, doing("on_a_call", 0.8));
     assert_eq!(run.world.doing_view(T0), WorldDoing::cleared());
-    assert_ne!(run.world.view(T0, false).open, Some(Opening::Busy));
 
     // A yes, then a no: cleared at once.
     let mut run = Replay::new();
@@ -1659,7 +1934,6 @@ fn a_lapsed_seen_activity_yes_drops_the_reading_at_once_and_for_good() {
     assert_eq!(run.world.doing_view(T0).kind, "on_a_call");
     run.feed(Input::Consent, "voice", T0 + S, consents(false));
     assert_eq!(run.world.doing_view(T0 + S), WorldDoing::cleared());
-    assert_ne!(run.world.view(T0 + S, false).open, Some(Opening::Busy));
     // A yes said again does not bring back the reading from before.
     run.feed(Input::Consent, "voice", T0 + 2 * S, consents(true));
     assert_eq!(run.world.doing_view(T0 + 2 * S), WorldDoing::cleared());
@@ -1698,4 +1972,523 @@ fn world_doing_is_said_at_once_on_a_change_and_each_second_but_not_for_its_age()
         cadence.take(WorldDoing::cleared(), T0 + S + MS).is_some(),
         "a clear at once"
     );
+}
+
+/// A window of `ears/classes` ending at `at`, with this laughter score and
+/// what is known of the lamp's own voice in it.
+fn sound(at: u64, laughter: f32, own_voice: pai_msgs::OwnVoiceEvidence) -> Value {
+    serde_json::to_value(pai_msgs::SoundClasses::Scored {
+        model_id: "yamnet-fixture-v1".into(),
+        window: pai_msgs::SoundWindow {
+            start_us: at - S,
+            end_us: at,
+            completed_us: at,
+            capture_epoch: 1,
+        },
+        scores: pai_msgs::SoundScores {
+            speech: 0.1,
+            music: 0.0,
+            laughter,
+            door: 0.0,
+            footsteps: 0.0,
+        },
+        own_voice,
+        styles: Vec::new(),
+    })
+    .unwrap()
+}
+
+/// `pai-ears` marks a window the lamp spoke into `present` and any other
+/// `unknown`, never `clear` (`classes.rs`): an unknown one is a laugh only
+/// while the world knows the lamp was quiet through it (Reviewer 4's HOLD on
+/// #12369).
+#[test]
+fn a_laugh_not_known_clear_of_the_lamp_counts_only_while_the_lamp_was_quiet() {
+    use pai_msgs::OwnVoiceEvidence::Unknown;
+    let mut run = Replay::new();
+    let laugh = |run: &mut Replay, at: u64| {
+        run.feed(Input::Sound, "ears", at, sound(at, 0.3, Unknown));
+    };
+    // The voice's state not known: no laugh.
+    laugh(&mut run, T0);
+    assert_eq!(laughs(&mut run), 0);
+    // Speaking: no laugh.
+    run.voice(T0 + S, "speaking");
+    laugh(&mut run, T0 + 2 * S);
+    assert_eq!(laughs(&mut run), 0);
+    // Its words ended inside the window, or within half a second before it:
+    // still its own.
+    run.voice(T0 + 3 * S, "resting");
+    laugh(&mut run, T0 + 4 * S);
+    laugh(&mut run, T0 + 4 * S + 400 * MS);
+    assert_eq!(laughs(&mut run), 0);
+    // Resting, the words well before the window: a laugh.
+    laugh(&mut run, T0 + 5 * S);
+    assert_eq!(laughs(&mut run), 1);
+    assert!(run.world.view(T0 + 5 * S, false).heard.is_some());
+    // The voice's state gone stale is not known again.
+    let late = T0 + 20 * S;
+    laugh(&mut run, late);
+    assert_eq!(laughs(&mut run), 0);
+}
+
+/// A window every half second from `from` to `to`, all with this music
+/// score.
+fn music(run: &mut Replay, from: u64, to: u64, score: f32, own_voice: pai_msgs::OwnVoiceEvidence) {
+    let mut at = from;
+    while at <= to {
+        let mut window = sound(at, 0.0, own_voice);
+        window["scores"]["music"] = json!(score);
+        run.feed(Input::Sound, "ears", at, window);
+        at += 500 * MS;
+    }
+}
+
+/// How long music has played, as the picture tells it.
+fn playing(run: &mut Replay, at: u64) -> Option<u64> {
+    run.world.view(at, false).heard?.music_playing_s
+}
+
+/// Contract 0.102: music in the room reaches the picture as
+/// `heard.music_playing_s` once it has played ten seconds, and goes when it
+/// ends.
+#[test]
+fn music_that_goes_on_shows_in_the_picture_while_it_plays() {
+    use pai_msgs::OwnVoiceEvidence::Clear;
+    let mut run = Replay::new();
+    // At the bar is no music, and a ringtone is over too soon to be told.
+    music(&mut run, T0, T0 + 20 * S, 0.6, Clear);
+    assert_eq!(playing(&mut run, T0 + 20 * S), None);
+    let ring = T0 + 21 * S;
+    music(&mut run, ring, ring + 9 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, ring + 9 * S), None);
+    music(&mut run, ring + 10 * S, ring + 16 * S, 0.0, Clear);
+    // Music that goes on is told from ten seconds in, with its age.
+    let song = ring + 20 * S;
+    music(&mut run, song, song + 9 * S + 500 * MS, 0.9, Clear);
+    assert_eq!(playing(&mut run, song + 9 * S + 500 * MS), None);
+    let before = run.world.view(song + 9 * S + 500 * MS, false);
+    music(&mut run, song + 10 * S, song + 10 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, song + 10 * S), Some(10));
+    // Its start is a new moment, said at once. Its age alone isn't.
+    let told = run.world.view(song + 10 * S, false);
+    assert!(!same_view(&before, &told));
+    assert!(same_view(&told, &run.world.view(song + 11 * S, false)));
+    // A quiet bar doesn't end it, nor start its age again.
+    music(
+        &mut run,
+        song + 10 * S + 500 * MS,
+        song + 15 * S,
+        0.1,
+        Clear,
+    );
+    music(
+        &mut run,
+        song + 15 * S + 500 * MS,
+        song + 30 * S,
+        0.9,
+        Clear,
+    );
+    assert_eq!(playing(&mut run, song + 30 * S), Some(30));
+    // Five seconds without it do.
+    music(
+        &mut run,
+        song + 30 * S + 500 * MS,
+        song + 35 * S,
+        0.1,
+        Clear,
+    );
+    assert!(playing(&mut run, song + 35 * S).is_some());
+    music(
+        &mut run,
+        song + 35 * S + 500 * MS,
+        song + 35 * S + 500 * MS,
+        0.1,
+        Clear,
+    );
+    assert_eq!(playing(&mut run, song + 35 * S + 500 * MS), None);
+    // No event comes of any of it: the next step sees it in the picture.
+    assert!(run.world.take_events().is_empty());
+}
+
+/// The lamp's own sound, a recording it was asked to play among it
+/// (`voice/state` says `speaking` then), is never music in the room. The
+/// room's music plays on under the lamp's words.
+#[test]
+fn the_lamps_own_sound_is_no_music_and_does_not_end_the_rooms() {
+    use pai_msgs::OwnVoiceEvidence::{Clear, Present, Unknown};
+    let mut run = Replay::new();
+    music(&mut run, T0, T0 + 15 * S, 0.9, Present);
+    assert_eq!(playing(&mut run, T0 + 15 * S), None);
+    // Not known clear of it, and the voice not known quiet.
+    music(&mut run, T0 + 16 * S, T0 + 30 * S, 0.9, Unknown);
+    assert_eq!(playing(&mut run, T0 + 30 * S), None);
+    // The voice resting: the room's.
+    let song = T0 + 40 * S;
+    for n in 0..13 {
+        run.voice(song + n * S, "resting");
+        music(
+            &mut run,
+            song + n * S + 100 * MS,
+            song + n * S + 600 * MS,
+            0.9,
+            Unknown,
+        );
+    }
+    assert_eq!(playing(&mut run, song + 12 * S + 600 * MS), Some(12));
+    // The lamp talks over it for 8 s: the ears hear mostly its words.
+    let words = song + 13 * S;
+    run.voice(words, "speaking");
+    music(&mut run, words, words + 8 * S, 0.1, Present);
+    assert_eq!(playing(&mut run, words + 8 * S), Some(20));
+    // A quiet bar on both sides of its words doesn't end the music either.
+    let quiet = words + 9 * S;
+    music(&mut run, quiet, quiet + S, 0.1, Clear);
+    music(&mut run, quiet + 2 * S, quiet + 8 * S, 0.1, Present);
+    music(&mut run, quiet + 9 * S, quiet + 10 * S, 0.1, Clear);
+    assert!(playing(&mut run, quiet + 10 * S).is_some());
+    // Not heard for over a minute, every window perhaps the lamp's own: not
+    // known to play, and never told on and on.
+    let heard = quiet + 11 * S;
+    music(&mut run, heard, heard, 0.9, Clear);
+    music(&mut run, heard + S, heard + 60 * S, 0.9, Unknown);
+    assert!(playing(&mut run, heard + 60 * S).is_some());
+    music(&mut run, heard + 61 * S, heard + 61 * S, 0.9, Unknown);
+    assert_eq!(playing(&mut run, heard + 61 * S), None);
+}
+
+/// The music's likeliest styles come with it, as the ears order them: only
+/// once music is told, the newest order kept through a window that has none,
+/// and gone with the music.
+#[test]
+fn the_musics_likeliest_styles_come_with_it_in_the_ears_order() {
+    use pai_msgs::OwnVoiceEvidence::Clear;
+    let mut run = Replay::new();
+    let song = |run: &mut Replay, from: u64, to: u64, styles: Value| {
+        let mut at = from;
+        while at <= to {
+            let mut window = sound(at, 0.0, Clear);
+            window["scores"]["music"] = json!(0.9);
+            window["styles"] = styles.clone();
+            run.feed(Input::Sound, "ears", at, window);
+            at += 500 * MS;
+        }
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let view = serde_json::to_value(run.world.view(at, false)).unwrap();
+        view["heard"]["music_style_guess_best_first"].clone()
+    };
+    let first = json!(["jazz", "classical", "rock", "hip_hop"]);
+    song(&mut run, T0, T0 + 5 * S, json!([]));
+    song(&mut run, T0 + 5 * S + 500 * MS, T0 + 9 * S, first.clone());
+    assert!(told(&mut run, T0 + 9 * S).is_null(), "no music told yet");
+    song(&mut run, T0 + 9 * S + 500 * MS, T0 + 12 * S, json!([]));
+    assert_eq!(told(&mut run, T0 + 12 * S), first);
+    // Another order is told, and isn't a new moment by itself.
+    let before = run.world.view(T0 + 12 * S, false);
+    let next = json!(["rock", "jazz", "classical", "hip_hop"]);
+    song(&mut run, T0 + 12 * S + 500 * MS, T0 + 13 * S, next.clone());
+    assert_eq!(told(&mut run, T0 + 13 * S), next);
+    assert!(same_view(&before, &run.world.view(T0 + 13 * S, false)));
+    // Over with the music, and the next music doesn't start with it.
+    music(&mut run, T0 + 14 * S, T0 + 20 * S, 0.0, Clear);
+    assert!(run.world.view(T0 + 20 * S, false).heard.is_none());
+    music(&mut run, T0 + 21 * S, T0 + 32 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, T0 + 32 * S), Some(11));
+    assert!(told(&mut run, T0 + 32 * S).is_null());
+}
+
+/// With no window of the room's sound (a mute, the slide, no `pai-ears`)
+/// music isn't known to play, and what comes after begins its age again.
+#[test]
+fn music_is_not_known_with_the_ears_shut() {
+    use pai_msgs::OwnVoiceEvidence::Clear;
+    let mut run = Replay::new();
+    music(&mut run, T0, T0 + 20 * S, 0.9, Clear);
+    assert!(playing(&mut run, T0 + 23 * S).is_some());
+    assert_eq!(playing(&mut run, T0 + 23 * S + MS), None);
+    let open = T0 + 60 * S;
+    music(&mut run, open, open + 5 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, open + 5 * S), None);
+    music(&mut run, open + 5 * S + 500 * MS, open + 12 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, open + 12 * S), Some(12));
+}
+
+/// The `laughed` events said since the last look.
+fn laughs(run: &mut Replay) -> usize {
+    run.world
+        .take_events()
+        .iter()
+        .filter(|event| event.kind == WorldEventKind::Laughed)
+        .count()
+}
+
+/// A gesture as the eyes say it on `humans/gestures`.
+fn gesture_seen(kind: &str) -> Value {
+    json!({"kind": kind, "x": 0.31, "y": 0.42, "size": 0.07, "confidence": 0.93, "from": "hand"})
+}
+
+/// A hand raised to the lamp is told once, on `world/events`, and shows in
+/// the picture as an age for a minute. Nothing of where it was or how sure
+/// the eyes were is kept, and a kind the eyes don't say yet is not taken.
+#[test]
+fn a_raised_hand_is_told_once_and_shows_in_the_picture_for_a_minute() {
+    let mut run = Replay::new();
+    let raised = |run: &mut Replay| {
+        run.world
+            .take_events()
+            .into_iter()
+            .filter(|event| event.kind == WorldEventKind::HandRaised)
+            .collect::<Vec<_>>()
+    };
+    assert!(run.world.view(T0, false).seen.is_none(), "nothing seen");
+    for kind in ["thumbs_up", "index_up", "wave"] {
+        run.feed(Input::HandRaised, "eyes", T0, gesture_seen(kind));
+    }
+    assert!(run.world.view(T0, false).seen.is_none());
+    assert!(raised(&mut run).is_empty());
+    let at = T0 + S;
+    run.feed(Input::HandRaised, "eyes", at, gesture_seen("raised_hand"));
+    let told = raised(&mut run);
+    assert_eq!(told.len(), 1);
+    assert_eq!((told[0].at_us, &told[0].r#ref), (at, &None));
+    assert!(told[0].kind.starts_a_step() && !told[0].kind.is_the_lamps_own());
+    // The other hand up in the same look, and the hand lost and found again
+    // soon after, are the same moment: no new event, and the age starts again.
+    for more in [at, at + 2 * S] {
+        run.feed(Input::HandRaised, "eyes", more, gesture_seen("raised_hand"));
+    }
+    assert!(raised(&mut run).is_empty());
+    let view = run.world.view(at + 3 * S, false);
+    assert_eq!(
+        serde_json::to_value(&view).unwrap()["seen"],
+        json!({"raised_hand_ms_ago": 1_000})
+    );
+    // The one line of what is new says it from when it went up.
+    assert_eq!(view.news.as_deref(), Some("someone raised a hand 3 s ago"));
+    // Its age alone isn't a new moment; its going is.
+    assert!(same_view(&view, &run.world.view(at + 4 * S, false)));
+    // Raised again, it is told again and the minute starts again.
+    let again = at + 30 * S;
+    run.feed(
+        Input::HandRaised,
+        "eyes",
+        again,
+        gesture_seen("raised_hand"),
+    );
+    assert_eq!(raised(&mut run).len(), 1);
+    let last = run.world.view(again + 60 * S, false);
+    assert!(last.seen.is_some());
+    let gone = run.world.view(again + 60 * S + MS, false);
+    assert!(gone.seen.is_none());
+    assert!(!same_view(&last, &gone));
+}
+
+/// A short sudden sound is told once, on `world/events`, and in the line of
+/// what is new, so the stream steps on it. A longer one (a voice beginning, a
+/// chair) isn't told, nor one while the lamp's own gesture plays.
+#[test]
+fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
+    let mut run = Replay::new();
+    let sudden = |short: bool| {
+        json!({"peak_db": -18.1, "floor_db": -52.7, "loud_ms": if short { 60 } else { 280 },
+               "short": short, "ago_ms": 300})
+    };
+    let told = |run: &mut Replay| {
+        run.world
+            .take_events()
+            .into_iter()
+            .filter(|event| event.kind == WorldEventKind::SuddenSound)
+            .collect::<Vec<_>>()
+    };
+    run.feed(Input::Sudden, "ears", T0, sudden(false));
+    assert!(told(&mut run).is_empty(), "not a short one");
+    let at = T0 + S;
+    run.feed(Input::Sudden, "ears", at, sudden(true));
+    let first = told(&mut run);
+    assert_eq!(first.len(), 1);
+    assert_eq!((first[0].at_us, &first[0].r#ref), (at, &None));
+    assert!(first[0].kind.starts_a_step() && !first[0].kind.is_the_lamps_own());
+    assert_eq!(
+        run.world.view(at + 2 * S, false).news.as_deref(),
+        Some("there was a sudden sound 2 s ago")
+    );
+    // Its rattle, soon after, is the same sound.
+    run.feed(Input::Sudden, "ears", at + 2 * S, sudden(true));
+    assert!(told(&mut run).is_empty());
+    // While the lamp's own gesture plays it may be its motors.
+    let nod = |state: &str| json!({"name": "nod", "state": state});
+    run.gesture(at + 10 * S, nod("began"));
+    run.feed(Input::Sudden, "ears", at + 11 * S, sudden(true));
+    assert!(told(&mut run).is_empty(), "its own motors");
+    run.gesture(at + 12 * S, nod("over"));
+    // Its last click is said 300 ms after it began, so after the end.
+    run.feed(Input::Sudden, "ears", at + 12 * S + 100 * MS, sudden(true));
+    assert!(told(&mut run).is_empty(), "its own last click");
+    run.feed(Input::Sudden, "ears", at + 13 * S, sudden(true));
+    assert_eq!(told(&mut run).len(), 1);
+    // A gesture whose end was lost doesn't deafen it for good.
+    run.gesture(at + 20 * S, nod("began"));
+    run.feed(Input::Sudden, "ears", at + 41 * S, sudden(true));
+    assert_eq!(told(&mut run).len(), 1);
+}
+
+/// `pai-body` and `pai-air` stamp by the time since they started, the ears by
+/// the machine's clock: a gesture, a hand and the air count from when they come.
+#[test]
+fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
+    let mut run = Replay::new();
+    let came = |run: &mut Replay, input: Input, source: &str, now_us: u64, value: Value| {
+        let message = message(input, source, 5 * S, value);
+        let clock = Clock {
+            boot: None,
+            now_us,
+            now_unix_ms: 1_900_000_000_000,
+        };
+        feed(&mut run.world, input, &message, clock, &mut run.counts);
+    };
+    let sudden = json!({"peak_db": -18.1, "floor_db": -52.7, "loud_ms": 60, "short": true,
+                        "ago_ms": 300});
+    let told = |run: &mut Replay| {
+        let events = run.world.take_events();
+        events
+            .iter()
+            .any(|event| event.kind == WorldEventKind::SuddenSound)
+    };
+    let nod = |state: &str| json!({"name": "nod", "state": state});
+    came(&mut run, Input::Gesture, "body", T0, nod("began"));
+    run.feed(Input::Sudden, "ears", T0 + S, sudden.clone());
+    assert!(!told(&mut run), "its own motors");
+    came(&mut run, Input::Gesture, "body", T0 + 2 * S, nod("over"));
+    run.feed(Input::Sudden, "ears", T0 + 2 * S + 100 * MS, sudden.clone());
+    assert!(!told(&mut run), "its own last click");
+    run.feed(Input::Sudden, "ears", T0 + 10 * S, sudden);
+    assert!(told(&mut run));
+
+    let at = T0 + 20 * S;
+    let hand = json!({"pushed": true, "since_us": 5 * S});
+    came(&mut run, Input::Hand, "body", at, hand);
+    let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
+                        "temperature": 24.0, "co2_ppm": 1_300, "feel": "stuffy" });
+    came(&mut run, Input::Air, "air", at, air);
+    let view = run.world.view(at + 100 * MS, false);
+    assert_eq!(view.lamp.unwrap().hand.map(|hand| hand.since_us), Some(at));
+    assert!(view.air.is_some());
+}
+
+/// The Dec 22 build, piece 16: a laugh in the room reaches the picture as
+/// `heard.laughed_ms_ago`, and its start is one `laughed` event, which the
+/// stream steps on.
+#[test]
+fn a_laugh_is_told_once_and_shows_in_the_picture_for_a_minute() {
+    use pai_msgs::OwnVoiceEvidence::{Clear, Present};
+    let mut run = Replay::new();
+    assert!(run.world.view(T0, false).heard.is_none(), "nothing heard");
+    // Under the bar, or with the lamp's own voice in it: no laugh, since the
+    // lamp could be hearing itself.
+    run.feed(Input::Sound, "ears", T0, sound(T0, 0.04, Clear));
+    run.feed(Input::Sound, "ears", T0, sound(T0, 0.9, Present));
+    assert!(run.world.view(T0, false).heard.is_none());
+    assert_eq!(laughs(&mut run), 0);
+    // A laugh over three windows is one event, and its age shows.
+    for n in 0..3 {
+        let at = T0 + S + n * 500 * MS;
+        run.feed(Input::Sound, "ears", at, sound(at, 0.3, Clear));
+    }
+    assert_eq!(laughs(&mut run), 1);
+    let heard = run.world.view(T0 + 4 * S, false).heard.unwrap();
+    assert_eq!(heard.laughed_ms_ago, Some(2_000));
+    // Its age alone isn't a new moment.
+    assert!(same_view(
+        &run.world.view(T0 + 4 * S, false),
+        &run.world.view(T0 + 5 * S, false)
+    ));
+    // Another after a quiet is a new laugh.
+    let again = T0 + 10 * S;
+    run.feed(Input::Sound, "ears", again, sound(again, 0.3, Clear));
+    assert_eq!(laughs(&mut run), 1);
+    // It shows for a minute after the last, then goes.
+    assert!(run.world.view(again + 60 * S, false).heard.is_some());
+    assert!(run.world.view(again + 60 * S + MS, false).heard.is_none());
+}
+
+/// The PM's 22:30, 23 Dec: how long since anyone spoke, to the lamp or not, however long the quiet
+/// is. A line of the room's noise, with no words in it, is nobody speaking.
+#[test]
+fn how_long_since_anyone_spoke_is_told_however_long_the_quiet() {
+    let mut run = Replay::new();
+    let line = |at: u64, words: Value| {
+        json!({"line": "l-1", "final": true, "called": {"by": "none"},
+               "start_us": at - S, "words": words})
+    };
+    run.feed(Input::HearingLine, "voice", T0, line(T0, Value::Null));
+    assert!(run.world.view(T0, false).heard.is_none(), "noise");
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        line(T0 + S, json!("dear Anna")),
+    );
+    let ago = |run: &mut Replay, at: u64| run.world.view(at, false).heard.unwrap().spoke_ms_ago;
+    assert_eq!(ago(&mut run, T0 + 3 * S), Some(2_000));
+    assert_eq!(ago(&mut run, T0 + 1_801 * S), Some(1_800_000));
+    // Its age alone isn't a new moment, and none of the words are in the picture.
+    assert!(same_view(
+        &run.world.view(T0 + 1_801 * S, false),
+        &run.world.view(T0 + 1_802 * S, false)
+    ));
+    let told = serde_json::to_string(&run.world.view(T0 + 2 * S, false)).unwrap();
+    assert!(!told.contains("Anna"), "{told}");
+    // Noise after it doesn't start the count again, and neither does `voice/heard` alone: it still
+    // carries the lamp's own voice heard back, which `hearing/line` takes out of the words.
+    let later = T0 + 1_810 * S;
+    run.feed(Input::HearingLine, "voice", later, line(later, Value::Null));
+    assert_eq!(ago(&mut run, later), Some(1_809_000));
+    let heard = json!({"request": 1, "text": "hello", "finished": false});
+    run.feed(Input::Heard, "voice", later, heard);
+    assert_eq!(ago(&mut run, later + S), Some(1_810_000));
+}
+
+/// What changed in the last half minute, in one line, each kind once with its age; the lamp's own
+/// acts aren't news.
+#[test]
+fn the_news_is_one_short_line_of_what_changed_lately() {
+    let mut run = Replay::new();
+    assert_eq!(run.world.view(T0, false).news, None);
+    run.world.grown.event(WorldEventKind::Laughed, T0, None);
+    run.world.grown.event(WorldEventKind::Outcome, T0, None);
+    run.world.grown.event(WorldEventKind::Facing, T0 + S, None);
+    run.world
+        .grown
+        .event(WorldEventKind::Laughed, T0 + 5 * S, None);
+    let view = run.world.view(T0 + 5 * S, false);
+    assert_eq!(
+        view.news.as_deref(),
+        Some("someone turned to you 4 s ago, someone laughed just now")
+    );
+    view.check().unwrap();
+    assert_eq!(
+        run.world.view(T0 + 32 * S, false).news.as_deref(),
+        Some("someone laughed 27 s ago")
+    );
+    assert_eq!(run.world.view(T0 + 36 * S, false).news, None);
+}
+
+/// The four longest changes there are fit the line's bound.
+#[test]
+fn the_longest_news_fits() {
+    let mut run = Replay::new();
+    for kind in [
+        WorldEventKind::FaceGone,
+        WorldEventKind::ConversationOver,
+        WorldEventKind::SlideOpen,
+        WorldEventKind::Known,
+        WorldEventKind::HandOn,
+        WorldEventKind::SlideShut,
+    ] {
+        run.world.grown.event(kind, T0, None);
+    }
+    let view = run.world.view(T0 + 29 * S, false);
+    assert_eq!(view.news.as_ref().unwrap().split(", ").count(), 4);
+    view.check().unwrap();
 }

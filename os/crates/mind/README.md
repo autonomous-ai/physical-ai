@@ -10,8 +10,9 @@ One handler, `Mind::hear`, serves two doors:
 - **The voice's hand-over** ([second-voice.md](../../docs/second-voice.md), "Local agent as the
   mind"): a loopback chat-completions endpoint, `POST /v1/chat/completions` on `--listen`
   (default `127.0.0.1:18454`). The voice sends the final line as one user message with model
-  `lamp-mind`, streaming on, and speaks the answer as it streams back. Point the voice at it with
-  `PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=http://127.0.0.1:18454/v1`. It takes a line from
+  `lamp-mind`, streaming on, and speaks the answer as it streams back. The voice itself no longer
+  uses it: it hands every line by `mind/hear` (`PAI_SECOND_AGENT_URL=bus:mind/hear`, its only way);
+  the eval (`pai-mind-eval`) and the virtual lamp's stand-in voice still do. It takes a line from
   the voice alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
   cgroup), because the mind acts at the person's priority. A caller in no service (a login
@@ -46,9 +47,9 @@ failure by its short code: never the words.
 
 ## Moments
 
-`mind/moment` (private, `pai-choice.service` as `pai`, and off Linux or in the virtual lamp's container (`LAMPOS_CONTAINER=1`) the mind's own user; `pai_msgs::MindMomentRequest`): the choice lets
+`mind/moment` (private, `pai-act.service` as `pai`, and off Linux or in the virtual lamp's container (`LAMPOS_CONTAINER=1`) the mind's own user; `pai_msgs::MindMomentRequest`): the choice lets
 the impulses with words through at an opening (`{impulses, opening, deadline_ms}`) and asks the mind
-to say them. The mind reads the standing impulses (`skills/impulses` and `mood/impulses`, kept),
+to say them. The mind reads the standing impulses (`skills/impulses`, kept),
 takes the asked ones with words that are a `moment` or the lamp's `own` (the hello, its line for
 company), words them in one model call from their skill, kind and facts (numbers and states only)
 and the world view, and says them through the voice (`voice/say`, `skill: mind`, exact). It answers
@@ -64,7 +65,7 @@ skill plain. Past the deadline, or with the voice refusing, nothing is said and 
 choice runs the skill itself, and the lamp never says one thing twice. The decision goes out with
 `cause: moment` and the first taken impulse as `cause_id`.
 
-`voice/say` takes the mind only once the voice names `pai-mind.service` (as root) among its callers:
+`voice/say` takes the mind only once the voice names `pai-mind.service` (as `pai`) among its callers:
 one line in pai-voice, asked of the Vision lead. What a person is doing (`world/doing`, contract 0.5)
 is not read yet: the choice holds an impulse while the person is busy, and it never reaches the
 model.
@@ -75,7 +76,7 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 
 | Function | Ask | Actor | In the decision |
 |---|---|---|---|
-| `move` (the contract's `BodyMoveRequest::NAMED`: `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`) | `body/move` | `pai-body` | `body` · `move` · the move |
+| `move` (any of the contract's `BodyMoveRequest::NAMED`, the names every body plays, v1's recorded moves such as `happy_wiggle` among them) | `body/move` | `pai-body` | `body` · `move` · the move |
 | `run_skill` (a name; arguments numbers, yes or no and short names only) | `skills/run` | `pai-skills` | `skills` · `run` · the skill |
 | `set_pose` (`normal`, `lower` or `sit`: the Pose skill's function and heights, held to `skills/pose/skill.toml` by a test; the gate holds it as a move) | `skills/run`, `{skill: "pose", args: {pose}}` (contract 0.15) | `pai-skills` | `skills` · `run` · `pose` |
 | each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `actions/call` (`{op: call, name, args}`) | `pai-actions` | `actions` · its name · a single short value |
@@ -105,6 +106,10 @@ the actor's `why`), or `started` when none has come yet.
 The line after a cut-in is told of it (`src/repair.rs`, checklist test 161): the voice's
 `robot/outcome` ending the mind's own words `cut` by the person (a say, `by: person`, or pai-world's
 `reply`) marks that decision, and the next line within `CUT_HEARD` (20 s) gets `CUT_NOTE`, once.
+
+A cut that no words came of (`mind/hear` with empty `words` and a `cut`, contract 0.110) is the
+model's too (`Held::for_no_words`): told what was heard and what was not, it goes on with the rest,
+asks whether they said something, or stays quiet. It gets no functions, and a failure says nothing.
 
 ## The twelve rules
 
@@ -233,13 +238,13 @@ literal, for the scripted model on the same machine. Without `--second-config` i
 line fails at once, saying so. The settings and the key are read as the voice reads its private
 files: not a link, owned by this user or root, written by their owner alone, and small; a file that
 doesn't parse is named by where, never with its contents. An answer's body is read to its end after
-`[DONE]`, so its connection is kept for the next line, and as a talk begins (the world view's `open`
-turns to `arrived`, `to_me` or `paused`) a connection idle 20 s is opened again ahead of the line, as
+`[DONE]`, so its connection is kept for the next line, and as a talk begins (the world view
+shows someone just come, a conversation open or a line being said) a connection idle 20 s is opened again ahead of the line, as
 the voice warms its chat.
 
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--clock-file FILE --boot-id ID]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE [--key-file FILE]] [--clock-file FILE --boot-id ID]
 
 `--clock-file` with `--boot-id` (both or neither) runs it on another clock, as the virtual lamp's
 scripted desk does (`pai-sim scene-clock DIR`: `DIR/scene-clock` and `pai-sim-scene`), as
@@ -249,8 +254,9 @@ impulse's date) are its. What an actor judges stays on the host's clock, as the 
 claim's `until_us` and `clock_id` (the kernel's boot id), and `voice/say`'s `start_before_us`. `pai-sim run --brain` passes them when the run's scene
 clock was made ahead (#11949, Brain Loop's).
 
-`pai-mind.service` here is its unit. It stays beside the crate, not in `deploy/product`, until the
-mind joins the product build. `pai-sim run DIR` starts it when the binary is beside pai-sim, with
+`deploy/product/pai-mind.service` is its unit. It runs the mind as `pai`, with the voice's settings and
+key, and the person's own model keys, as its credentials (`--second-config %d/second --key-file %d/key
+--own-keys %d`). `pai-sim run DIR` starts it when the binary is beside pai-sim, with
 `DIR/mind/second.json` as its settings when that file is there.
 
 ## Not yet

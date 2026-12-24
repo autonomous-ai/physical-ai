@@ -211,11 +211,11 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
     skills=/var/lib/pai/skills
   fi
   ( [ "$runsteps" != yes ] || export PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev
-    PAI_SKILLS_ASK=skip PAI_SKILL_ROUTINES=on PAI_OUTPUT_CAPS=on PAI_LIGHT_REQUESTS=on PAI_SKILL_READS=on PAI_PRIVATE_ROOM=on PAI_TOLD_WHEN_ASKED=on PAI_REQUESTED_AUDIO=on \
+    PAI_SKILL_ROUTINES=on PAI_OUTPUT_CAPS=on PAI_LIGHT_REQUESTS=on PAI_SKILL_READS=on PAI_PRIVATE_ROOM=on PAI_TOLD_WHEN_ASKED=on PAI_REQUESTED_AUDIO=on \
     exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/pai-skills.log" 2>&1 ) &
   SKILLSPID=$!; part_started "$SKILLSPID" pai-skills
-  # The choice, pai-choice, is pai-sim's to start, as on every virtual lamp (#11992); pai-policy is gone (#11999).
+  # The action layer, pai-act, is pai-sim's to start, as on every virtual lamp; pai-policy and pai-choice are gone (#11999, 23 Dec 2026).
 fi
 
 # A program of yours is NOT paired here, behind your back: it pairs the way it pairs with a real lamp, with a code. `pair.mjs` (run by the launcher with
@@ -305,7 +305,7 @@ if [ "$runsteps" = yes ]; then
     --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/pai-tasks/store --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
   AGENTPIDS+=($!); part_started "$!" pai-tasks
   if [ -z "$SKILLSPID" ]; then # no pai-skills above (this image lacks a part): one for the run steps alone
-    PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_ASK=skip PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev \
+    PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev \
       /usr/local/bin/pai-skills --dir /var/lib/pai/skills --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" \
       --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/pai-skills.log" 2>&1 &
     AGENTPIDS+=($!); part_started "$!" pai-skills
@@ -363,7 +363,7 @@ if [ "$KIT_SWITCH" = on ] && [ -x /usr/local/bin/pai-bridge ]; then
   KITFLAG="$dir/kit-switch/on/developer.conf"
   for _ in $(seq 1 100); do [ -f "$KITFLAG" ] && break; sleep 0.2; done
   /usr/local/bin/pai-bridge --bind 127.0.0.1 --port 8765 --bus-root "$dir/bus" --apps "$apps" --kit-flag "$KITFLAG" >> "$PRIV/bridge.log" 2>&1 &
-  KITPIDS+=($!)
+  KITPIDS+=($!); part_started "$!" pai-bridge
   node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" 8765 &
   KITPIDS+=($!)
 fi

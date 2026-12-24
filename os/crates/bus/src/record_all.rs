@@ -26,7 +26,11 @@
 //! The bus is looked at again every [`LOOK_FOR_TOPICS`] for topics that
 //! appeared. A topic shows once it is declared, subscribed to or published;
 //! one that is never declared shows only with its first message, which is
-//! then not recorded. Every product topic is declared.
+//! then not recorded. Every product topic is declared. A service's `request`
+//! is listened to only once its server has started: the folder it listens in
+//! is its own to make, and one made here, by root on a bench, would keep a
+//! private service out of it. A call sent before then has nobody to take it,
+//! and is not recorded.
 //!
 //! `recv_us` is the bus's monotonic clock when the message was read: the
 //! host's, or the scripted desk's with `--clock-file` and `--boot-id`
@@ -153,7 +157,19 @@ pub fn notice_word(notice: Notice) -> &'static str {
     }
 }
 
-/// Subscribes to every topic on `bus` not yet read. A topic this process
+/// A service's `request` nobody has listened to yet: to subscribe would make
+/// its `subs` folder, which its server must own to start. Looked at again. A
+/// service has its `reply` beside it; a plain topic that ends the same
+/// (`act/request`, `light/request`) has none, and is recorded at once.
+fn waits_for_its_server(bus: &Bus, topic: &str) -> bool {
+    let there = |topic: &str| fs::symlink_metadata(bus.root().join(topic)).is_ok();
+    topic.strip_suffix("/request").is_some_and(|service| {
+        there(&format!("{service}/reply")) && !there(&format!("{topic}/subs"))
+    })
+}
+
+/// Subscribes to every topic on `bus` not yet read, a service's `request`
+/// once its server listens ([`waits_for_its_server`]). A topic this process
 /// may not read (a private one) is said once and left.
 fn listen(
     bus: &Bus,
@@ -162,9 +178,10 @@ fn listen(
     refused: &mut usize,
 ) -> io::Result<()> {
     for topic in bus.topics()? {
-        if !seen.insert(topic.name.clone()) {
+        if seen.contains(&topic.name) || waits_for_its_server(bus, &topic.name) {
             continue;
         }
+        seen.insert(topic.name.clone());
         match bus.subscribe(&topic.name, "record") {
             Ok(subscriber) => ears.push(Ear {
                 subscriber,

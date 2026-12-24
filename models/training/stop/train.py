@@ -176,7 +176,7 @@ def scores_of(model: Listener, x: torch.Tensor) -> np.ndarray:
     out = []
     with torch.inference_mode():
         for i in range(0, len(x), 16384):
-            out.append(torch.sigmoid(model.logits(x[i : i + 16384].float())).numpy())
+            out.append(torch.sigmoid(model.logits(x[i : i + 16384].to(model.mean.device).float())).cpu().numpy())
     model.train()
     return np.concatenate(out) if out else np.zeros(0)
 
@@ -226,6 +226,11 @@ def main() -> None:
     p.add_argument("--against", type=float, default=3.0, help="weight of a negative input against a target input in the loss")
     p.add_argument("--out", default=str(MODEL_DIR / "stop.onnx"))
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--device", default="cpu", help="cpu, as models/stop's was made, or mps for a Mac's GPU: much faster, not the same last bits")
+    p.add_argument("--office", type=float, default=0.0, help="the share of the talk half drawn from office-*.npz (make_data.py office)")
+    p.add_argument("--over", type=float, default=0.0, help="the share of targets drawn from those under another voice (0: as they come)")
+    p.add_argument("--talk", default="talk-*", help="which talk files to train on")
+    p.add_argument("--words", default="words-*", help="which words files to train on")
     p.add_argument("--inputs", default=str(INPUTS), help="the folder of inputs (models/training/name passes its own)")
     p.add_argument("--leave-out-way", type=int, default=0, help="models/training/name: leave out the calls of this way (3, a bare Lamp)")
     args = p.parse_args()
@@ -233,8 +238,9 @@ def main() -> None:
     rng = np.random.default_rng(args.seed)
 
     folder = Path(args.inputs)
-    words = load("words-*.npz", folder)
-    talk = load("talk-*.npz", folder)
+    words = load(args.words + ".npz", folder)
+    talk = load(args.talk + ".npz", folder)
+    office = torch.from_numpy(load("office-*.npz", folder)["x"]) if args.office else None
     check = load("check-[0-9]*.npz", folder)
     check["since"] = steps_since_first(check["x"])
     check_talk = load("check-talk-*.npz", folder)
@@ -252,6 +258,9 @@ def main() -> None:
         kept &= ~leave
         wy = np.where(leave, -1, wy)
     pos = np.flatnonzero(kept)
+    under = pos[(wl[pos] <= 50) | (words["suppressed"][pos] == 1)]
+    clear = pos[(wl[pos] > 50) & (words["suppressed"][pos] != 1)]
+    print(f"targets under a voice: {len(under)} of {len(pos)}")
     near = np.flatnonzero(wy == 0)
     wx = torch.from_numpy(words["x"])
     tx = torch.from_numpy(talk["x"])
@@ -266,11 +275,11 @@ def main() -> None:
     sample = np.concatenate([words["x"][rng.choice(len(wy), 20000)], talk["x"][rng.choice(len(tx), 20000)]]).astype(np.float32)
     mean = sample.mean(axis=(0, 1))
     scale = sample.std(axis=(0, 1)) + 1e-3
-    model = Listener(args.hidden, mean, scale, args.shape)
+    model = Listener(args.hidden, mean, scale, args.shape).to(args.device)
     opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-3)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=2e-3, total_steps=args.steps, pct_start=0.1)
     loss_fn = torch.nn.BCEWithLogitsLoss(reduction="none")
-    noise_scale = torch.from_numpy(scale.astype(np.float32)) * 0.05
+    noise_scale = torch.from_numpy(scale.astype(np.float32)).to(args.device) * 0.05
     q = args.batch // 4
     hard_talk = hard_near = None
     for step in range(args.steps):
@@ -281,18 +290,22 @@ def main() -> None:
             order = np.argsort(ns)[-max(1000, len(ns) // 50) :]
             hard_near = near[order]
             print(f"step {step}: hard negatives from talk score {ts[hard_talk].min():.3f} and up, from words {ns[order].min():.3f} and up", flush=True)
-        bp = wx[rng.choice(pos, q)]
+        n = round(args.over * q)
+        bp = wx[np.concatenate([rng.choice(under, n), rng.choice(clear, q - n)]) if n else rng.choice(pos, q)]
         if hard_near is not None:
             bn = torch.cat([wx[rng.choice(near, q // 2)], wx[rng.choice(hard_near, q - q // 2)]])
             bt = torch.cat([tx[rng.choice(len(tx), q)], tx[rng.choice(hard_talk, q)]])
         else:
             bn = wx[rng.choice(near, q)]
             bt = tx[rng.choice(len(tx), 2 * q)]
-        x = torch.cat([bp, bn, bt]).float()
-        y = torch.cat([torch.ones(len(bp)), torch.zeros(len(bn) + len(bt))])
+        if office is not None:
+            n = round(args.office * len(bt))
+            bt = torch.cat([bt[n:], office[rng.choice(len(office), n)]])
+        x = torch.cat([bp, bn, bt]).to(args.device).float()
+        y = torch.cat([torch.ones(len(bp)), torch.zeros(len(bn) + len(bt))]).to(args.device)
         x = x + torch.randn_like(x) * noise_scale
         loss = loss_fn(model.logits(x), y)
-        weight = torch.where(y > 0, torch.tensor(1.0), torch.tensor(args.against))
+        weight = torch.where(y > 0, 1.0, args.against)
         loss = (loss * weight).mean()
         opt.zero_grad()
         loss.backward()
@@ -303,6 +316,7 @@ def main() -> None:
             line = "  ".join(f"{k}: " + "/".join(f"{x:.2f}" for x in r.values()) for k, r in v.items() if k in (0.5, 0.9, 0.98))
             print(f"step {step + 1} loss {loss.item():.4f} | thr: FA-per-h/" + "/".join(list(v[0.5])[1:]) + f" {line}", flush=True)
     model.eval()
+    model.cpu()
     out = Path(args.out)
     export(model, out)
     runs = Path(args.inputs).parent / "runs"

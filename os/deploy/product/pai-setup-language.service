@@ -1,0 +1,26 @@
+# The owner's language on the bus (#10709's A41, lampOS/docs/setup.md): at each start of the lamp, setup
+# publishes the language file's code as the kept `setup/language`, since the bus folder starts empty at boot.
+# The change helper publishes it itself after a new language from the app. pai-skills reads the topic.
+[Unit]
+Description=lampOS setup: the owner's language on the bus at each start of the lamp
+PartOf=pai.target
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# Active once it has published, as the target's other one-shots, so a restart of the target publishes again.
+RemainAfterExit=yes
+# Root, as setup's other units: it reads setup's configuration for where the language file is.
+User=root
+ExecStart=/opt/pai/setup/current/pai-setup language --config /etc/pai/setup/serve.json --bus-root /run/pai-bus --enable
+# It writes only the topic under the bus: the whole file system is read-only to it but the bus; no home, its
+# own /tmp, and nothing it starts gains privileges.
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=pai.target

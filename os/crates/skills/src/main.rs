@@ -16,13 +16,14 @@ macro_rules! eprintln {
 
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
-    ActFor, BodyGesture, Decision, GestureState, Hand, LampDid, Light, LightOutranked,
-    LightReached, LightRequest, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation,
-    SkillEvent, SkillStage, Speech, StandAsked, Voice, VoiceState,
+    ActFor, BodyGesture, GestureState, Hand, LampDid, Light, LightOutranked, LightReached,
+    LightRequest, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation, SkillEvent,
+    SkillStage, Speech, StandAsked, Voice, VoiceState,
 };
 use pai_skills::glow::{GLOW_EVERY, Glow, Glows, REQUESTS_ENVIRONMENT};
 use pai_skills::requested_audio::{self, Authority};
 use pai_skills::routine::Permit;
+use pai_skills::stops::{self, Stops};
 use pai_skills::watch::{self, Out, Outs, Watches};
 use pai_skills::{
     Admission, BODY_REQUESTS_ENVIRONMENT, CLIP_GAP_US, Call, Engine, Permissions, Run, body_ask,
@@ -55,6 +56,7 @@ const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-sock
                      pai-skills environment [--units DIR]\n       \
                      pai-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar\n       \
                      pai-skills remove [--dir DIR] [--state-dir DIR] NAME\n       \
+                     pai-skills say-folder [--dir DIR] (skills/folder said, #10709)\n       \
                      pai-skills list [--refusals] [--dir DIR]\n       \
                      pai-skills pack [--out DIR] [--key-file PRIVATE [--author]] SKILL_DIR\n       \
                      pai-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
@@ -128,16 +130,6 @@ fn holding(skill: &str, number: u64) -> bool {
 fn end_hold(skill: &str) {
     new_hold(skill);
 }
-/// How long an ask waits for the Policy: its own 2 s from the receipt
-/// (#958), and a little for the bus each way.
-const ASK_WAIT: Duration = Duration::from_millis(2_500);
-/// How often a reminder the Policy holds is asked again: well inside the
-/// voice's `reminder_waits::HOLD_LIVES_US` (6 s), so its wait stays.
-const ASK_AGAIN: Duration = Duration::from_secs(2);
-/// The longest a held reminder is asked again, from its first ask: the
-/// voice's own cap (`reminder_waits::POLICY_WAITS_AT_MOST_US`), after which
-/// it says the reminder itself.
-const HELD_AT_MOST: Duration = Duration::from_secs(120);
 /// The longest a tool's run waits for the voice to begin the model's line,
 /// for steps after the say.
 const SPEAK_BEGIN: Duration = Duration::from_secs(5);
@@ -163,6 +155,9 @@ struct Sockets {
     /// Whose run these are for, and what that skill may use: checked where
     /// each call is sent. The program's own, before a run, may use nothing.
     may: May,
+    /// Whether a mood, a gesture or a move goes on `body/request`
+    /// ([`named_on_bus`], #10709), else on the mood socket ([`ask_body`]).
+    body_on_bus: bool,
 }
 
 /// A run's skill and its `[permissions]`, checked where each call leaves
@@ -216,7 +211,7 @@ fn main() -> ExitCode {
         Some("test") => return test(&given[1..]),
         Some("check") => return check(&given[1..]),
         Some("environment") => return environment(&given[1..]),
-        Some(command @ ("install" | "remove" | "list" | "pack" | "asked")) => {
+        Some(command @ ("install" | "remove" | "list" | "pack" | "asked" | "say-folder")) => {
             return manage(command, &given[1..]);
         }
         _ => {}
@@ -241,6 +236,7 @@ fn main() -> ExitCode {
         actions: pai_skills::actions::Actions::socket("/run/pai-actions/call.sock".into()),
         say: "/run/pai-say/say.sock".into(),
         may: May::default(),
+        body_on_bus: named_on_bus(),
     };
     let mut arguments = given.iter();
     while let Some(flag) = arguments.next() {
@@ -367,11 +363,9 @@ fn main() -> ExitCode {
     // ignores, never a flag that would end it.
     let dev_dir = flag_or_environment(dev_dir, DEV_DIR_ENVIRONMENT);
     let tasks_socket = flag_or_environment(tasks_socket, TASKS_SOCKET_ENVIRONMENT);
-    let ask = pai_env::var("PAI_SKILLS_ASK").unwrap_or_default();
     let options = Options {
         tools,
         state,
-        ask,
         light_requests: pai_env::var(REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         body_requests: pai_env::var(BODY_REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
@@ -605,8 +599,19 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
         *flag = value.into();
     }
     let done = match (command, named.as_slice()) {
-        ("install", [from]) => package::install(&dir, Some(&state), Path::new(from)),
-        ("remove", [name]) => package::remove(&dir, Some(&state), name),
+        ("install", [from]) => {
+            let done = package::install(&dir, Some(&state), Path::new(from));
+            say_folder_or_journal(&dir);
+            done
+        }
+        ("remove", [name]) => {
+            let done = package::remove(&dir, Some(&state), name);
+            say_folder_or_journal(&dir);
+            done
+        }
+        // A folder written by neither writer (sync-skills.sh, a trial's
+        // copy by hand) said, so the running program loads it now.
+        ("say-folder", []) => say_folder(&dir),
         ("list", []) if refusals => package::refusals(&dir),
         ("list", []) => package::list(&dir).map(|listed| listed.trim_end().to_owned()),
         // The manage helper (#1722): one request on the standard input, its
@@ -692,7 +697,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 key_file,
                 channel: web,
             });
-            return match package::asked(
+            let answered = package::asked(
                 &dir,
                 Path::new(pai_voice::made_skill::DIRECTORY),
                 &state,
@@ -707,7 +712,11 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 }),
                 std::io::stdin(),
                 std::io::stdout(),
-            ) {
+            );
+            // Whatever was asked: after a request that changed nothing the
+            // folder is what the bus keeps, and nothing is said.
+            say_folder_or_journal(&dir);
+            return match answered {
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::FAILURE,
                 Err(error) => {
@@ -759,30 +768,73 @@ fn asked_folders(push: Option<PathBuf>, dev: Option<PathBuf>) -> (PathBuf, PathB
     )
 }
 
-/// What the folder holds, to see that it changed: every file but the tests,
-/// with its size and when it was written.
-fn fingerprint(dir: &Path) -> Vec<(PathBuf, u64, Option<SystemTime>)> {
-    let mut found = Vec::new();
-    let mut folders = vec![dir.to_path_buf()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            // A Mac's `._NAME` files are not the skill's: no reload for them.
-            if pai_skills::hidden(&path) {
-                continue;
-            }
-            let Ok(meta) = entry.metadata() else { continue };
-            if meta.is_dir() {
-                if entry.file_name() != "tests" {
-                    folders.push(path);
-                }
-            } else {
-                found.push((path, meta.len(), meta.modified().ok()));
-            }
-        }
+/// What the skills folder `dir` holds, to see that it changed: as the
+/// manage helper and lamp-update say it on `skills/folder` (#10709) when
+/// they name `dir`, so the folder is read again when a writer says it
+/// changed. With nothing said (no writer since the lamp started), or another
+/// folder said, the folder looked at here, as before the topic: the
+/// fallback, not counted on the bus.
+fn folder_now(bus: &Bus, dir: &Path) -> String {
+    bus.latest(pai_msgs::SkillFolder::TOPIC)
+        .ok()
+        .flatten()
+        .and_then(|message| message.parse::<pai_msgs::SkillFolder>().ok())
+        .filter(|said| Path::new(&said.folder) == dir)
+        .map_or_else(
+            || pai_msgs::folder_fingerprint(dir),
+            |said| said.fingerprint,
+        )
+}
+
+/// The manage helper's `skills/folder` (#10709), and `say-folder`'s: `dir`
+/// as it is after an install, a remove or a request, said on the bus
+/// (`PAI_BUS_ROOT`, the lamp's by default) when it changed, so the running
+/// program reads it again ([`pai_update::product_skills::say_folder`]).
+/// Only the product's folder is said on the lamp's bus: another `--dir`
+/// (a developer's by hand) is said only on a bus `PAI_BUS_ROOT` names, a
+/// test's or a desktop lamp's, so it never stands for the lamp's folder.
+fn say_folder(dir: &Path) -> Result<String, String> {
+    // The lamp's bus by its name or by the real folder its name links to,
+    // compared as paths, a trailing `/` aside.
+    let own_bus = pai_env::var_os(pai_bus::ROOT_VARIABLE).is_some_and(|root| {
+        let root = Path::new(&root);
+        let lamp = Path::new(pai_bus::DEFAULT_ROOT);
+        let real = |path: &Path| std::fs::canonicalize(path).ok();
+        !root.as_os_str().is_empty()
+            && !root.components().eq(lamp.components())
+            && real(lamp).is_none_or(|lamp| real(root) != Some(lamp))
+    });
+    if dir != Path::new(SKILLS_DIR) && !own_bus {
+        return Ok(format!(
+            "skills/folder not said: {} is not the product's skills folder",
+            dir.display()
+        ));
     }
-    found.sort();
-    found
+    Bus::from_environment()
+        .and_then(|bus| {
+            pai_update::product_skills::say_folder(
+                &bus,
+                &dir.to_string_lossy(),
+                dir,
+                "skills_manage",
+            )
+        })
+        .map(|said| {
+            format!(
+                "skills/folder {} for {}",
+                if said { "said" } else { "already said so" },
+                dir.display()
+            )
+        })
+        .map_err(|error| format!("skills/folder not said: {error}"))
+}
+
+/// [`say_folder`] after an install, a remove or a request: a failure is a
+/// journal line; the request's own answer stands.
+fn say_folder_or_journal(dir: &Path) {
+    if let Err(why) = say_folder(dir) {
+        eprintln!("pai-skills: {why}");
+    }
 }
 
 /// Each due chance a gate dropped, one line in the journal (#2602).
@@ -1003,8 +1055,6 @@ struct Options {
     /// turned off are kept across a restart (#1685); without it, until the
     /// program stops.
     state: Option<PathBuf>,
-    /// `PAI_SKILLS_ASK`: `skip`, `policy`, or anything else for nothing done.
-    ask: String,
     /// `PAI_LIGHT_REQUESTS=on`: a skill's light is asked of the ring.
     light_requests: bool,
     /// `PAI_BODY_REQUESTS=on`: a skill's gestures and moves say who asks,
@@ -1100,21 +1150,15 @@ fn wake_pipe() -> io::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
     Ok((read, write))
 }
 
-/// Until a topic's or the Policy's socket is readable, the wake is written,
-/// or `wait` passes; at once if one already holds a datagram read ahead
-/// ([`wait_on`]). The wake is emptied.
-fn wait_any(
-    subscribers: &[Subscriber],
-    answers: Option<&Subscriber>,
-    woken: &std::os::fd::OwnedFd,
-    wait: Duration,
-) {
+/// Until a topic's socket is readable, the wake is written, or `wait`
+/// passes; at once if one already holds a datagram read ahead ([`wait_on`]).
+/// The wake is emptied.
+fn wait_any(subscribers: &[Subscriber], woken: &std::os::fd::OwnedFd, wait: Duration) {
     use std::os::fd::AsFd;
     let mut drained = [0u8; 64];
-    if !subscribers.iter().chain(answers).any(Subscriber::holds) {
+    if !subscribers.iter().any(Subscriber::holds) {
         let sockets: Vec<_> = subscribers
             .iter()
-            .chain(answers)
             .map(|subscriber| subscriber.as_fd())
             .collect();
         wait_on(&sockets, woken, wait);
@@ -1225,8 +1269,7 @@ fn clock_control(path: &Path, skips: Waking<Skip>) -> io::Result<()> {
 }
 
 /// The skips a test asked for: what was published before each is taken in
-/// first, on the clock as it was, and the Policy's answers with it; then the
-/// clock moves on, and an ask it made late is given up, before the skip is
+/// first, on the clock as it was; then the clock moves on before the skip is
 /// answered.
 fn take_skips(
     skips: &mpsc::Receiver<Skip>,
@@ -1235,19 +1278,14 @@ fn take_skips(
     runs: &mut Runs,
     out: &mut Publisher,
     runner: &Runner,
-    asking: &mut Asking,
 ) {
     while let Ok((by, done)) = skips.try_recv() {
         for subscriber in subscribers.iter_mut() {
             while let Some(message) = receive(subscriber, Duration::ZERO) {
-                observe(&message, engine, runs, out, runner, asking);
+                observe(&message, engine, runs, out, runner);
             }
         }
-        answer_asks(asking, engine, runs, out, runner);
         let skipped = clock::skip(by);
-        // The asks now late are given up before any answer that came since.
-        give_up_late(&mut asking.waiting, out);
-        answer_asks(asking, engine, runs, out, runner);
         let _ = done.send(skipped);
     }
 }
@@ -1274,6 +1312,7 @@ fn serve(
     options: &Options,
 ) -> io::Result<()> {
     eprintln!("{}", look_route(&sockets.gaze));
+    eprintln!("{}", request_route(sockets));
     let tools = options.tools.as_deref();
     // The tools' folder is kept through a restart for its holds
     // (`RuntimeDirectoryPreserve=restart`, `pai_skills::holds`), and with it
@@ -1285,7 +1324,6 @@ fn serve(
     if let Some(tools) = tools {
         forget_tools(tools);
     }
-    let (skip_ask, ask_policy) = (options.ask == "skip", options.ask == "policy");
     // Read once, at the start (`pai_skills::journal`): on, the skills that
     // read `humans/doing_more` are named in the journal.
     if pai_skills::journal::labels() {
@@ -1422,7 +1460,7 @@ fn serve(
         }
         (Some(manager), Some(client))
     };
-    let mut engine = Engine::new(Vec::new(), skip_ask);
+    let mut engine = Engine::new(Vec::new());
     // The character's energy level, read as the body reads it (#6893): a
     // `lively` trigger's cooldown and rearm follow it.
     let mut energy = Some(pai_body::energy_in::EnergyIn::on(bus.clone()));
@@ -1531,31 +1569,30 @@ fn serve(
             );
         }
     }
+    // Every skill folder as this program loads it, read for pai-cloud on
+    // `skills/catalog` (#10709): pai-cloud never loads a folder itself
+    // (`pai_skills::catalog`).
+    let served = pai_bus::service::Server::bind_private(
+        &asks,
+        pai_skills::catalog::SKILLS_CATALOG,
+        pai_skills::catalog::SKILLS_CATALOG_TYPE,
+        "skills",
+        &pai_skills::catalog::callers(),
+    )
+    .and_then(|server| {
+        pai_skills::catalog::serve(server, dir.to_path_buf(), options.dev_dir.clone())
+    });
+    if let Err(error) = served {
+        eprintln!(
+            "pai-skills: {} not served: {error}",
+            pai_skills::catalog::SKILLS_CATALOG
+        );
+    }
     if let Some(path) = &options.daily_state {
         match pai_skills::daily::Journal::open(path) {
             Ok(journal) => engine = engine.with_daily_journal(journal),
             Err(error) => eprintln!("pai-skills: daily chances disabled: {error}"),
         }
-    }
-    // The Policy's gate (#958): asks out on `skills/ask`, its answers in on
-    // `policy/decisions`, by the ask's number. The ask's wire is #958's
-    // `pai_msgs::SkillAsk`, written here as JSON until it is on pai-voice.
-    // With PAI_SKILLS_ASK=skip too: a skill whose [ask] is the Policy's
-    // `hello` is asked still (`pai_skills::asks_anyway`, the first builder,
-    // 30 Oct, on the launch testers' findings).
-    let mut gate = None;
-    if ask_policy {
-        engine = engine.asking_the_policy();
-    }
-    if ask_policy || skip_ask {
-        gate = Some((
-            bus.publisher_declared(
-                "skills/ask",
-                &Declaration::new("pai_msgs/SkillAsk", 1, Kind::Event),
-                "skills",
-            )?,
-            bus.subscribe(Decision::TOPIC, "skills")?,
-        ));
     }
     // Brain v3's impulses: always on, as the choice (pai-choice) is.
     match ImpulseSide::open(&bus, &asks, &waker) {
@@ -1563,23 +1600,6 @@ fn serve(
         Err(error) => eprintln!(
             "pai-skills: impulses not raised, Reminders and Welcome back run on their own: {error}"
         ),
-    }
-    // Runs waiting for the Policy's answer, by the ask's number.
-    let mut asking = Asking {
-        gate,
-        waiting: HashMap::new(),
-        last: 0,
-        holding: Holding {
-            on: false,
-            ..Holding::default()
-        },
-    };
-    if asking.holding.on && asking.gate.is_some() {
-        eprintln!(
-            "pai-skills: a reminder the Policy holds is asked again every {} s, for at most {} s",
-            ASK_AGAIN.as_secs(),
-            HELD_AT_MOST.as_secs()
-        );
     }
     // A told answer a restart dropped while it waited to be said:
     // said once, at this start (#7180).
@@ -1641,9 +1661,18 @@ fn serve(
             retaken: HashMap::new(),
         }),
     };
+    let host_bus = asks;
     let (ask, asks) = waking::<ToolAsk>(&waker);
     if let Some(tools) = tools {
         listen(tools, ask.clone(), audio.clone(), runner.bus.clone())?;
+        // The voice's own calls, on the bus (#10709 F4 F5), on the host's
+        // clock as any ask.
+        if let Err(error) = serve_voice_calls(&host_bus, ask.clone(), audio.clone()) {
+            eprintln!(
+                "pai-skills: {} not served: {error}",
+                pai_ipc::skills_call::SKILLS_CALL
+            );
+        }
     }
     let (skip, skips) = waking::<Skip>(&waker);
     if let Some(path) = &options.clock_control {
@@ -1658,6 +1687,10 @@ fn serve(
         DID.with(|did| did.borrow_mut().on = true);
         // Brain v3: a run `gate/hold` holds is not started.
         pai_skills::gate::start(&bus);
+        // Brain v3: a person's stop ends every run under way.
+        if let Err(error) = pai_skills::stops::listen(&bus) {
+            eprintln!("pai-skills: gate/stop is not read, so a stop ends no run here: {error}");
+        }
         // Brain v3: and each is this actor's own robot/outcome. On a scene's
         // clock its times are the scene's and its headers say so, as the
         // impulses' own outcome (`one-clock`).
@@ -1681,29 +1714,9 @@ fn serve(
     let mut shed_said: HashSet<String> = HashSet::new();
     // What the needs check told (#9668), each line once a run.
     let mut needs_said: HashSet<String> = HashSet::new();
-    // Night sleep's live claim (#940): said at each
-    // reload, every minute and when its rest path goes down or comes back,
-    // so Expression knows the night is a skill's. Its third part is why the
-    // skill cannot rest: no claim then (#2744). Its clock says when, and
-    // what the journal is told ([`pai_skills::routine::ClaimClock`]).
-    let mut claim = Some((
-        bus.publisher_declared(
-            pai_msgs::ExpressionSleepClaim::TOPIC,
-            &pai_msgs::ExpressionSleepClaim::declaration(),
-            pai_msgs::ExpressionSleepClaim::SOURCE,
-        )?,
-        pai_skills::routine::ClaimClock::default(),
-    ));
     eprintln!(
-        "pai-skills: skills from {}, the Policy's ask {}, a skill's light {}",
+        "pai-skills: skills from {}, a skill's own trigger offered to the stream, run on skills/run, a skill's light {}",
         dir.display(),
-        if skip_ask {
-            "skipped, but for the hello, asked on skills/ask"
-        } else if ask_policy {
-            "asked on skills/ask"
-        } else {
-            "not asked: nothing is done"
-        },
         if runner.glows.is_some() {
             "asked of the ring on light/request"
         } else {
@@ -1760,6 +1773,11 @@ fn serve(
             }
             // A read done waits only for its local day (#5288).
             engine.done(&skill);
+            if let Some(before) = runs.ran_before.remove(&skill)
+                && WaitingLine::taken_back(&skill)
+            {
+                engine.tool_not_run(&skill, before);
+            }
             runs.done(&skill, &engine, &mut out, &runner);
         }
         take_skips(
@@ -1769,10 +1787,7 @@ fn serve(
             &mut runs,
             &mut out,
             &runner,
-            &mut asking,
         );
-        answer_asks(&mut asking, &mut engine, &mut runs, &mut out, &runner);
-        ask_again(&mut asking, &engine, &runner, &mut out);
         // The owner's desk-noticing yes covers the four seen reactions
         // (the owner's call, 23 Nov on #7668): taken from `consent/state` as
         // pai-seen takes it, at every turn of this loop (one atomic read),
@@ -1812,9 +1827,9 @@ fn serve(
                 .lock()
                 .unwrap()
                 .scanned(&scan, unchanged, pai_ipc::monotonic_us());
-            let mut print = fingerprint(dir);
+            let mut print = vec![folder_now(&runner.bus, dir)];
             if let Some(dev) = &options.dev_dir {
-                print.extend(fingerprint(dev));
+                print.push(pai_msgs::folder_fingerprint(dev));
             }
             // The owner's yes to a pushed skill seeing the picture: the app's
             // on, kept for that computer and SHA-256 in the developer folder.
@@ -1823,13 +1838,11 @@ fn serve(
                 .as_deref()
                 .map(package::picture_yes)
                 .unwrap_or_default();
-            print.extend(picture_yes.iter().map(|name| {
-                (
-                    PathBuf::from(format!("{}:{name}", pai_skills::ON_FILE)),
-                    0,
-                    None,
-                )
-            }));
+            print.extend(
+                picture_yes
+                    .iter()
+                    .map(|name| format!("{}:{name}", pai_skills::ON_FILE)),
+            );
             // Reload on marker changes even when robot/health is absent or unchanged.
             let parts =
                 pai_skills::Parts::on_bus(Path::new(pai_skills::PARTS_DIR), Some(&runner.bus));
@@ -1907,10 +1920,6 @@ fn serve(
                 }
                 let names: Vec<&str> = skills.iter().map(|skill| skill.name.as_str()).collect();
                 eprintln!("pai-skills: loaded {names:?}");
-                // A changed folder may change night sleep's claim: said now.
-                if let Some((_, night_clock)) = &mut claim {
-                    night_clock.reload();
-                }
                 if let Some(manager) = &mut routines {
                     manager.reload_skills(&skills, pai_ipc::monotonic_us());
                 }
@@ -2043,30 +2052,6 @@ fn serve(
             // Whether the lamp rested last night, for a `yields_to` (#1672).
             engine.rested(manager.rested_day());
         }
-        // After the manager's tick, so the claim reads this tick's receipt.
-        if let Some((publisher, night_clock)) = &mut claim {
-            let at = pai_ipc::monotonic_us();
-            let now_down = routines
-                .as_ref()
-                .and_then(|manager| manager.cannot_rest(pai_skills::routine::NIGHT_SLEEP));
-            let tick = night_clock.tick(at, now_down);
-            if let Some(line) = tick.line {
-                eprintln!("pai-skills: {line}");
-            }
-            if tick.say {
-                let stopped = engine.stopped(pai_skills::routine::NIGHT_SLEEP, clock::now_us());
-                if let Some(night) =
-                    pai_skills::routine::sleep_claim(dir, stopped, night_clock.cannot_rest())
-                {
-                    match publisher.publish_json(at, &night) {
-                        Ok(_) => night_clock.said(at),
-                        Err(error) => {
-                            eprintln!("pai-skills: night sleep's claim not said: {error}")
-                        }
-                    }
-                }
-            }
-        }
         if let Some(energy) = energy.as_mut() {
             let level = energy.level();
             engine.set_energy(level);
@@ -2074,31 +2059,16 @@ fn serve(
         }
         let made = engine.clock_tick(now_us);
         say_dropped(&mut engine);
-        dispatch(made, &mut runs, &mut out, &runner, &mut asking);
-        privacy_to_skills(&mut engine, &mut runs, &mut out, &runner, &mut asking);
+        dispatch(made, &mut runs, &mut out, &runner);
+        privacy_to_skills(&mut engine, &mut runs, &mut out, &runner);
         for run in engine.tick(now_us) {
             handle(run, &mut runs, &mut out, &runner);
         }
         impulse_turn(&mut engine, &mut runs, &mut out, &runner);
-        // One wait for any topic's message, the Policy's answer, or a call,
-        // a skip or a run's end (the wake), not each topic in its turn: a
-        // tool call waited out the turn of whichever topic the loop was on
-        // (#1806). While the Policy is asked, its answers are looked for
-        // every 5 ms, so a late one is given up on time.
-        let wait = if asking.waiting.is_empty() {
-            asking.holding.next().map_or(WAIT_AT_MOST, |next| {
-                next.saturating_duration_since(clock::now())
-                    .clamp(Duration::from_millis(5), WAIT_AT_MOST)
-            })
-        } else {
-            Duration::from_millis(5)
-        };
-        wait_any(
-            &subscribers,
-            asking.gate.as_ref().map(|(_, answers)| answers),
-            &woken,
-            clock::poll(wait),
-        );
+        // One wait for any topic's message, a call, a skip or a run's end
+        // (the wake), not each topic in its turn: a tool call waited out the
+        // turn of whichever topic the loop was on (#1806).
+        wait_any(&subscribers, &woken, clock::poll(WAIT_AT_MOST));
         take_skips(
             &skips,
             &mut subscribers,
@@ -2106,7 +2076,6 @@ fn serve(
             &mut runs,
             &mut out,
             &runner,
-            &mut asking,
         );
         while let Ok(call) = asks.try_recv() {
             // What was heard before the call, read first: `[again]` asks
@@ -2116,14 +2085,7 @@ fn serve(
                 .filter(|subscriber| subscriber.topic() == Speech::TOPICS[0])
             {
                 while let Some(message) = receive(subscriber, Duration::ZERO) {
-                    observe(
-                        &message,
-                        &mut engine,
-                        &mut runs,
-                        &mut out,
-                        &runner,
-                        &mut asking,
-                    );
+                    observe(&message, &mut engine, &mut runs, &mut out, &runner);
                 }
             }
             if call.0 == RUN_NOW {
@@ -2132,20 +2094,11 @@ fn serve(
                 tool_call(call, &mut engine, &mut runs.busy, &mut out, &runner, &audio);
             }
         }
-        answer_asks(&mut asking, &mut engine, &mut runs, &mut out, &runner);
-        ask_again(&mut asking, &engine, &runner, &mut out);
         // A message a topic, as its turn did; one waiting still makes the
         // next wait end at once.
         for subscriber in &mut subscribers {
             if let Some(message) = receive(subscriber, Duration::ZERO) {
-                observe(
-                    &message,
-                    &mut engine,
-                    &mut runs,
-                    &mut out,
-                    &runner,
-                    &mut asking,
-                );
+                observe(&message, &mut engine, &mut runs, &mut out, &runner);
             }
         }
         // A held run whose trigger topic went silent ends.
@@ -2172,6 +2125,10 @@ const ROBOT_OUTCOME: &str = "robot/outcome";
 const ROBOT_OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
 /// How long the main loop has to answer an ask its server thread passed on.
 const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
+/// How long a person's ask waits for the lamp's own run of that skill to end, once that run's
+/// line is taken back ([`WaitingLine`]): less than [`RUN_ANSWER_WITHIN`], so nothing is made for
+/// an ask already answered.
+const GIVES_WAY_WITHIN: Duration = Duration::from_millis(800);
 
 /// One `skills/brief` ask (contract 0.7: the mind alone asks, and the reply
 /// is words, so the service is private), passed to the main loop, which
@@ -2186,6 +2143,8 @@ struct BriefAsk {
 struct RunAsk {
     body: serde_json::Value,
     answer: mpsc::Sender<serde_json::Value>,
+    /// As it reached the main loop.
+    since: Instant,
 }
 
 /// The program's side of the impulses: what is raised, the `skills/run`
@@ -2196,6 +2155,8 @@ struct ImpulseSide {
     topic: Publisher,
     outcomes: Publisher,
     asks: mpsc::Receiver<RunAsk>,
+    /// A person's asks waiting for the lamp's own run of that skill to end ([`Self::waits`]).
+    waiting: Vec<RunAsk>,
     /// `skills/brief` asks, answered from the skills as loaded now.
     briefs: mpsc::Receiver<BriefAsk>,
     /// This process's start, and the direct acts begun, for their ids.
@@ -2221,6 +2182,14 @@ struct ImpulseSide {
     /// impulse.
     minds: Subscriber,
     decided: HashMap<String, String>,
+    /// The runs each skill's own trigger made, by skill, oldest first, the newest for each
+    /// item (one for a skill without items): offered to the stream, never started by itself
+    /// ([`dispatch`]). `skills/run` runs the oldest whose step the ask names, or any, while
+    /// its moment still holds, with the moment's details ([`Engine::still`]).
+    offered: HashMap<String, VecDeque<Run>>,
+    /// The due reminders started, by Schedule's id and delivery
+    /// ([`pai_skills::impulses::said_again`]).
+    reminders_said: Vec<pai_skills::impulses::Due>,
 }
 
 impl ImpulseSide {
@@ -2249,6 +2218,7 @@ impl ImpulseSide {
                             let ask = RunAsk {
                                 body: request.body.clone(),
                                 answer,
+                                since: Instant::now(),
                             };
                             if asks_in.send(ask).is_err() {
                                 return;
@@ -2290,6 +2260,7 @@ impl ImpulseSide {
             topic,
             outcomes,
             asks,
+            waiting: Vec::new(),
             briefs,
             tag: start_tag(),
             directs: 0,
@@ -2299,6 +2270,8 @@ impl ImpulseSide {
             heard: bus.subscribe(ROBOT_OUTCOME, "skills_impulses")?,
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
             decided: HashMap::new(),
+            offered: HashMap::new(),
+            reminders_said: Vec::new(),
         })
     }
 
@@ -2364,7 +2337,7 @@ impl ImpulseSide {
     /// A direct act that wasn't made, told at once: `dropped`, `why`, its id
     /// as ask and cause, checked as the contract's `RobotOutcome`.
     fn told_dropped(&mut self, id: &str, what: &str, why: &str, by: Option<&str>) {
-        let at_us = pai_ipc::monotonic_us().max(1);
+        let at_us = clock::stamp_us().max(1);
         let told = pai_skills::impulses::dropped_outcome(id, what, why, by, at_us);
         self.tell_outcome(at_us, &told);
     }
@@ -2375,7 +2348,7 @@ impl ImpulseSide {
     /// cause ([`Asked::of`], as its run would be), `what` the `run` a run's
     /// outcome names, `why` the refusal's code, `by` the gate when it held.
     fn told_refused(&mut self, body: &serde_json::Value, answer: &serde_json::Value) {
-        let at_us = pai_ipc::monotonic_us().max(1);
+        let at_us = clock::stamp_us().max(1);
         let told = refused_outcome(body, answer, at_us);
         self.tell_outcome(at_us, &told);
     }
@@ -2389,6 +2362,25 @@ impl ImpulseSide {
         if let Err(error) = self.outcomes.publish_json(at_us, told) {
             eprintln!("pai-skills: robot/outcome not written: {error}");
         }
+    }
+
+    /// Whether `ask` waits a moment for the skill's run under way to end: a person's, and that run
+    /// is one the lamp started itself, which gives way as its first line still waited. The ask is
+    /// then a run of its own, with its own choices and note.
+    fn waits(&self, ask: &RunAsk, runs: &Runs) -> bool {
+        let Some(skill) = ask.body["skill"].as_str() else {
+            return false;
+        };
+        (self.running.contains_key(skill) || runs.busy.contains(skill))
+            && ask.since.elapsed() < GIVES_WAY_WITHIN
+            && asked_for(&ask.body, ActFor::Own) == ActFor::Person
+            && pai_skills::impulses::claim_refused(
+                &ask.body["claim"],
+                pai_bus::kernel_boot_id(),
+                pai_ipc::monotonic_us(),
+            )
+            .is_none()
+            && WaitingLine::gives_way(skill)
     }
 
     /// One `skills/run` ask: `{id, cause, claim, skill, impulse, args: {plain,
@@ -2417,6 +2409,16 @@ impl ImpulseSide {
         // One run a skill: a second ask while one is under way (a restart
         // of the asker, a renewal gap) starts nothing.
         if self.running.contains_key(skill) || runs.busy.contains(skill) {
+            // Said as a run not made always was: the skill's events show it.
+            publish(
+                out,
+                SkillEvent {
+                    skill: skill.to_owned(),
+                    stage: SkillStage::Done,
+                    why: "not made: its last run is still under way".into(),
+                    allowed: None,
+                },
+            );
             return refuse("under_way");
         }
         let Some(id) = body["impulse"].as_str() else {
@@ -2459,9 +2461,33 @@ impl ImpulseSide {
             let Some(held) = raised.run.as_ref() else {
                 return refuse("no_run");
             };
-            let calls = engine
-                .still(held, clock::now_us())
-                .unwrap_or_else(|| held.calls.clone());
+            // A reminder is owed for as long as Schedule offers it, its
+            // trigger or not. Any other owed run (an item's news) is made
+            // only while its item still holds, as a queued item's was.
+            let still = engine.still(held, clock::now_us());
+            let calls = match still {
+                Some(calls) => calls,
+                None if raised.due.is_some() => held.calls.clone(),
+                None => {
+                    let item = matches!(held.from, Some((_, Some(_))));
+                    self.impulses.withdraw_id(id);
+                    publish(
+                        out,
+                        SkillEvent {
+                            skill: skill.to_owned(),
+                            stage: SkillStage::Done,
+                            why: if item {
+                                "not made: its item no longer holds as its turn came"
+                            } else {
+                                "not made: its trigger no longer holds as it was let through"
+                            }
+                            .into(),
+                            allowed: None,
+                        },
+                    );
+                    return refuse("no_longer_holds");
+                }
+            };
             (Run::made(skill, Vec::new(), calls.clone()), calls)
         } else {
             let Some(run) = self.impulses.take_run(id) else {
@@ -2469,6 +2495,22 @@ impl ImpulseSide {
             };
             let Some(calls) = engine.still(&run, clock::now_us()) else {
                 self.impulses.forget_greeting(id);
+                // Said as a queued item's was: its item (or its trigger) no
+                // longer holds when the choice lets it through.
+                let why = if matches!(run.from, Some((_, Some(_)))) {
+                    "not made: its item no longer holds as its turn came"
+                } else {
+                    "not made: its trigger no longer holds as it was let through"
+                };
+                publish(
+                    out,
+                    SkillEvent {
+                        skill: skill.to_owned(),
+                        stage: SkillStage::Done,
+                        why: why.into(),
+                        allowed: None,
+                    },
+                );
                 return refuse("no_longer_holds");
             };
             (run, calls)
@@ -2476,6 +2518,15 @@ impl ImpulseSide {
         let mut calls = calls;
         // The mind words it itself: the look and the light, without the say.
         leave_out_the_say(body, &mut calls);
+        // Its answer, as the Policy's was told: the choice let it through.
+        let mut run = run;
+        run.events.push(SkillEvent {
+            skill: skill.to_owned(),
+            stage: SkillStage::Answered,
+            why: format!("let through by the choice on skills/run ({id})"),
+            allowed: Some(true),
+        });
+        publish_events(&mut run, out);
         engine.made(skill, clock::now_us());
         self.running
             .insert(skill.to_owned(), Asked::of(body, Some(id)));
@@ -2499,11 +2550,65 @@ impl ImpulseSide {
         let Some(skill) = body["skill"].as_str() else {
             return refuse("no_skill");
         };
-        if pai_skills::impulses::raises(skill) {
+        // A reminder is said when Schedule says it's due, never on another part's word.
+        if skill == pai_skills::impulses::REMINDERS {
             return refuse("gone");
         }
         let now_us = clock::now_us();
-        let (mut run, by_function) = match made_for(engine, skill, id, &body["args"], now_us) {
+        // The run its own trigger offered, while its moment still holds, with the moment's
+        // details: when the ask names that step (`args.on`), or none.
+        let on = body["args"]["on"].as_str();
+        let mut offered: Option<Run> = None;
+        let mut item_left = false;
+        if let Some(queue) = self.offered.get_mut(skill) {
+            if let Some(at) = queue
+                .iter()
+                .position(|run| on.is_none_or(|on| step_of(engine, run) == Some(on)))
+                && let Some(run) = queue.remove(at)
+            {
+                match engine.still(&run, now_us) {
+                    // The trigger's own run, its calls made again now: a moment, as it was.
+                    Some(calls) if !calls.is_empty() => {
+                        let mut run = run;
+                        run.calls = calls;
+                        offered = Some(run);
+                    }
+                    // An item that left before its turn: let go, as a queued item's was.
+                    _ => item_left = run.from.as_ref().is_some_and(|(_, item)| item.is_some()),
+                }
+            }
+            if queue.is_empty() {
+                self.offered.remove(skill);
+            }
+        }
+        if item_left {
+            publish(
+                out,
+                SkillEvent {
+                    skill: skill.to_owned(),
+                    stage: SkillStage::Done,
+                    why: "not made: its item no longer holds as its turn came".into(),
+                    allowed: None,
+                },
+            );
+            return refuse("no_longer_holds");
+        }
+        let was_offered = offered.is_some();
+        let made = match offered {
+            Some(mut run) => {
+                // Its answer, as the Policy's was told: the stream asked for it.
+                run.events = vec![SkillEvent {
+                    skill: skill.to_owned(),
+                    stage: SkillStage::Answered,
+                    why: String::new(),
+                    allowed: Some(true),
+                }];
+                run.ask = None;
+                Ok((run, false))
+            }
+            _ => made_for(engine, skill, id, &body["args"], now_us),
+        };
+        let (mut run, by_function) = match made {
             Ok(made) => made,
             Err(why) => {
                 eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
@@ -2514,16 +2619,31 @@ impl ImpulseSide {
         for event in &mut run.events {
             event.why = "let through on skills/run".into();
         }
-        // What waits for the person's own yes at its tool (rule R12: work
-        // handed to an agent, a linked service written or read) is never
-        // started on another part's word.
-        if run.calls.iter().any(|call| {
-            matches!(
-                call,
-                Call::Task(_) | Call::ServiceWrite(_) | Call::ServiceRead(_)
-            )
+        // Whose it is, by the whole run: what is owed stays owed with its say
+        // left out for the mind.
+        let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
+        // A linked service written or read waits for the person's own yes at its tool (rule
+        // R12), never started on another part's word. Work handed to an agent goes on a
+        // person's ask the mind gave the skill's function (the PM's ruling, 23 Dec: the model
+        // decides, by no words of the person's), and on nobody else's. Its hand-over still
+        // holds the owner's yes for the folder and its grants, and the day's bounds.
+        let persons = by_function && act == ActFor::Person;
+        if run.calls.iter().any(|call| match call {
+            Call::ServiceWrite(_) | Call::ServiceRead(_) => true,
+            Call::Task(_) => !persons,
+            _ => false,
         }) {
             return refuse("needs_owner");
+        }
+        let tasks: Vec<Call> = run
+            .calls
+            .iter()
+            .filter(|call| matches!(call, Call::Task(_)))
+            .cloned()
+            .collect();
+        if let Some(why) = tasks_refused(skill, &tasks, &runner.tasks.borrow()) {
+            eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
+            return refuse("task_not_run");
         }
         // What a function's call is refused before it is a run (`tool_call`) is refused here
         // too, whichever way the skill is run.
@@ -2537,24 +2657,72 @@ impl ImpulseSide {
             eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
             return refuse(why);
         }
-        // Whose it is, by the whole run: what is owed stays owed with its say
-        // left out for the mind.
-        let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
         let mut calls = run.calls.clone();
         leave_out_the_say(body, &mut calls);
+        let mut note = None;
+        if by_function && act == ActFor::Person {
+            note = leave_out_the_note(&mut calls)
+                // One that comes with the lamp makes what was asked, and its note is only a cue
+                // for a line beside it, which the mind says itself; an installed one's is what
+                // its developer wrote to be said. One made here is untrusted words.
+                .filter(|_| {
+                    !engine.comes_with_the_lamp(skill) && !runner.made.borrow().contains(skill)
+                })
+                // What is started is always said, so a person can stop it.
+                .or_else(|| (!tasks.is_empty()).then(|| WORK_STARTED.to_owned()));
+        }
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
         }
-        // Past every refusal: a function's run marked as one (its `[again]` counts from here),
-        // any other as asked by voice.
-        if by_function {
+        // Past every refusal: an offered run told as let through and made as its trigger's
+        // (its waits count from here), a function's run marked as one (its `[again]` counts
+        // from here), any other as asked by voice.
+        if was_offered {
+            publish_events(&mut run, out);
+            engine.made(skill, now_us);
+        } else if by_function {
+            runs.ran_before
+                .insert(skill.to_owned(), engine.tool_ran_at(skill));
             engine.tool_ran(skill, now_us);
         } else {
             engine.ran_now(skill, now_us);
         }
+        // A person waits for what it finds, as at the voice's own call of its function
+        // (`tool_call`): its answer lifts the quiet, and its failure is told. Never marked as
+        // named aloud: each of its writes keeps its yes.
+        mark_voice_asked(
+            skill,
+            &tasks,
+            true,
+            pai_voice::person::private_room(),
+            unix_ms(),
+        );
         self.running.insert(skill.to_owned(), Asked::of(body, id));
+        // Nothing but the note for the asker's line: given back with the answer, as the voice's
+        // own call is told it (`tool_call`), and the run is over.
+        if by_function
+            && act == ActFor::Person
+            && !runner.made.borrow().contains(skill)
+            && let [Call::Say(note)] = calls.as_slice()
+        {
+            publish_events(&mut run, out);
+            publish(
+                out,
+                SkillEvent {
+                    skill: skill.to_owned(),
+                    stage: SkillStage::Done,
+                    why: "note given to its asker".into(),
+                    allowed: None,
+                },
+            );
+            self.run_ended(skill, "");
+            return json!({"accepted": true, "next": note});
+        }
         start_or_queue(run, calls, true, runs, out, runner);
-        json!({"accepted": true})
+        match note {
+            Some(note) => json!({"accepted": true, "next": note}),
+            None => json!({"accepted": true}),
+        }
     }
 
     /// A run `skills/run` let through ended: its outcome, with the ask's id
@@ -2604,6 +2772,33 @@ fn leave_out_the_say(body: &serde_json::Value, calls: &mut Vec<Call>) {
             )
         });
     }
+}
+
+/// The note given back for work handed to an agent when its skill has none of its own to give.
+const WORK_STARTED: &str =
+    "You've started this. Say in a few words what you're starting; what it finds comes later.";
+
+/// A function's run a person asked of the mind: its `say` is the note for the line of whoever
+/// called it, and the mind says that line itself, so what the run makes goes at once, never held
+/// for a spoken line (the PM's ruling, 23 Dec: "stand up" never reached the body, its note never
+/// begun under the mind's own answer). The note left out, if any. A run that makes nothing but
+/// words keeps them: its note is the answer, and goes back to the mind to word.
+fn leave_out_the_note(calls: &mut Vec<Call>) -> Option<String> {
+    let words = |call: &Call| {
+        matches!(
+            call,
+            Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
+        )
+    };
+    if !calls.iter().any(|call| !words(call) && *call != Call::Look) {
+        return None;
+    }
+    let note = calls.iter().find_map(|call| match call {
+        Call::Say(note) => Some(note.clone()),
+        _ => None,
+    });
+    calls.retain(|call| !words(call));
+    note
 }
 
 /// Whose a `skills/run` ask is, as the gate weighs it: a person's when its
@@ -2759,18 +2954,102 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
     let ask: pai_msgs::SkillsBriefRequest =
         serde_json::from_value(body.clone()).map_err(|_| "bad_request".to_owned())?;
     ask.check().map_err(|_| "bad_request".to_owned())?;
-    let reply = pai_msgs::SkillsBriefReply {
-        brief: engine.brief(&ask.skill).map(str::to_owned),
+    let reply = if ask.all {
+        pai_msgs::SkillsBriefReply {
+            brief: None,
+            skills: listed(engine),
+        }
+    } else {
+        pai_msgs::SkillsBriefReply {
+            brief: engine.brief(&ask.skill).map(str::to_owned),
+            skills: Vec::new(),
+        }
     };
     reply.check().map_err(|_| "bad_brief".to_owned())?;
     serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
 }
 
-/// Who may ask `skills/brief`: the mind (its unit runs as root, #11810);
-/// off Linux or in the virtual lamp's container, pai-skills' own user too,
-/// as `skills/run` takes it.
+/// The name of the step (its trigger's) `run` was made on, if it has one.
+fn step_of<'a>(engine: &'a Engine, run: &Run) -> Option<&'a str> {
+    let (index, _) = run.from.as_ref()?;
+    engine
+        .skills()
+        .iter()
+        .find(|skill| skill.name == run.skill)?
+        .triggers
+        .get(*index)?
+        .name
+        .as_deref()
+}
+
+/// The stream's list (contract 0.36, `all`): every skill its owner hasn't
+/// turned off, what it does (its `SKILL.md` description, else its brief) in
+/// one line, and its steps by name when it has several, for `args.on`.
+fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
+    let mut list = Vec::new();
+    // A reminder is said when Schedule says it's due, never asked (`skills/run` refuses it).
+    for skill in engine
+        .skills()
+        .iter()
+        .filter(|skill| skill.enabled && skill.name != pai_skills::impulses::REMINDERS)
+    {
+        let does =
+            one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
+        let Some(does) = does else { continue };
+        let mut on: Vec<String> = Vec::new();
+        if skill.triggers.len() > 1 {
+            for name in skill
+                .triggers
+                .iter()
+                .filter_map(|trigger| trigger.name.as_ref())
+            {
+                if !on.contains(name) {
+                    on.push(name.clone());
+                }
+            }
+        }
+        let listed = pai_msgs::SkillListed {
+            skill: skill.name.clone(),
+            does,
+            on,
+        };
+        // One the contract refuses (a name not in its shape) is left out, not the whole list.
+        if listed.check().is_ok() {
+            list.push(listed);
+        }
+    }
+    list
+}
+
+/// `text` as one line of at most [`pai_msgs::SkillsBriefReply::BRIEF_MOST`] bytes, cut at a
+/// word with an ellipsis when longer; none when blank.
+fn one_line(text: &str) -> Option<String> {
+    let most = pai_msgs::SkillsBriefReply::BRIEF_MOST;
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.is_empty() {
+        return None;
+    }
+    if line.len() <= most {
+        return Some(line);
+    }
+    let room = most - "…".len();
+    let mut cut = room;
+    while !line.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    let head = &line[..cut];
+    let head = head.rsplit_once(' ').map_or(head, |(words, _)| words);
+    Some(format!("{head}…"))
+}
+
+/// Who may ask `skills/brief`: the mind (its unit runs as `pai`) and the stream
+/// (`pai-thought`, for its opening's list); off Linux or in the virtual lamp's container,
+/// pai-skills' own user too, as `skills/run` takes it.
 fn skills_brief_callers() -> Vec<pai_bus::Writer> {
-    pai_skills::with_own_user(vec![pai_bus::Writer::new("pai-mind.service", "root")])
+    pai_skills::with_own_user(vec![
+        pai_bus::Writer::new("pai-mind.service", "pai"),
+        pai_bus::Writer::new("pai-thought.service", "root"),
+    ])
 }
 
 /// What `tool_call` refuses before a call is a run, for a run `skills/run` makes: a skill that
@@ -2831,21 +3110,25 @@ fn made_for(
         Some(function) => engine
             .tool_with_requested_audio(&function, args, now_us, false)
             .map(|run| (run, true)),
-        None => engine.run_now(skill, now_us).map(|run| (run, false)),
+        // `args.on` names which of its steps, for a skill with several (contract 0.36).
+        None => engine
+            .run_now_on(skill, args["on"].as_str(), now_us)
+            .map(|run| (run, false)),
     }
 }
 
-/// Who may ask `skills/run`: the choice and the mind, by their units. Off
+/// Who may ask `skills/run`: the action layer and the mind, by their units. Off
 /// Linux no kernel names a caller, and the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
 /// `mind/hear` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
-        // The choice, its own program (pai-choice, split out of pai-policy).
-        pai_bus::Writer::new("pai-choice.service", "pai"),
-        // The mind runs as root, as the voice does (its unit, #11810).
-        pai_bus::Writer::new("pai-mind.service", "root"),
+        // The shared action layer, which carries the stream's `skill` acts out
+        // (`pai-act`, in pai-choice's place since it was retired, 23 Dec 2026).
+        pai_bus::Writer::new("pai-act.service", "pai"),
+        // The mind runs as pai, its key a credential of its unit.
+        pai_bus::Writer::new("pai-mind.service", "pai"),
     ])
 }
 
@@ -2860,15 +3143,6 @@ fn start_tag() -> String {
         format!("{ms:x}-{:x}", std::process::id())
     })
     .clone()
-}
-
-/// A run of a skill that raises impulses, from [`dispatch`].
-fn raise_impulse(run: Run) {
-    IMPULSES.with(|slot| {
-        if let Some(side) = slot.borrow_mut().as_mut() {
-            side.pending.push(run);
-        }
-    });
 }
 
 /// The impulses' turn of the loop: raise what came, let go what passed,
@@ -2951,8 +3225,19 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
                 side.impulses.withdraw(&skill);
             }
         }
-        while let Ok(ask) = side.asks.try_recv() {
-            let answer = side.run(&ask.body, engine, runs, out, runner);
+        let mut asks = std::mem::take(&mut side.waiting);
+        asks.extend(side.asks.try_iter());
+        for ask in asks {
+            if side.waits(&ask, runs) {
+                side.waiting.push(ask);
+                continue;
+            }
+            // Its asker was told, or is about to be: never run after that.
+            let answer = if ask.since.elapsed() < GIVES_WAY_WITHIN {
+                side.run(&ask.body, engine, runs, out, runner)
+            } else {
+                json!({"accepted": false, "why": "under_way"})
+            };
             if answer["accepted"] != true {
                 eprintln!(
                     "pai-skills: skills/run refused for {}: {}",
@@ -2981,51 +3266,6 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
     });
 }
 
-/// The Policy's gate, when it is asked: where the asks go and its answers
-/// come from, the runs waiting for an answer by the ask's number, and the
-/// last ask's number.
-struct Asking {
-    gate: Option<(Publisher, Subscriber)>,
-    waiting: HashMap<u64, (pai_skills::Run, Instant)>,
-    last: u64,
-    /// `PAI_REMINDER_WAITS_FOR_POLICY`: the reminders the Policy holds.
-    holding: Holding,
-}
-
-/// With `PAI_REMINDER_WAITS_FOR_POLICY`, a reminder's questions to the
-/// Policy, by ask number, and the runs it holds, to be asked again.
-#[derive(Default)]
-struct Holding {
-    on: bool,
-    /// A reminder ask's question, when the reminder was first asked, and how
-    /// many times it was asked again.
-    questions: HashMap<u64, (serde_json::Value, Instant, u32)>,
-    held: Vec<Held>,
-}
-
-/// A reminder the Policy answered `wait`: its question, its run, when it was
-/// first asked, and when it is asked again.
-struct Held {
-    question: serde_json::Value,
-    run: pai_skills::Run,
-    first: Instant,
-    again: Instant,
-    /// How many times it was asked again: only the first `wait` is said.
-    asked: u32,
-}
-
-impl Holding {
-    /// Whether `question` is a reminder's, kept to be asked again.
-    fn keeps(&self, question: &serde_json::Value) -> bool {
-        self.on && question["act"] == "reminder"
-    }
-
-    /// When the next held reminder is asked again, if any.
-    fn next(&self) -> Option<Instant> {
-        self.held.iter().map(|held| held.again).min()
-    }
-}
-
 /// The next message of one subscriber, within `wait`.
 fn receive(subscriber: &mut Subscriber, wait: Duration) -> Option<pai_bus::Message> {
     match subscriber.recv(wait) {
@@ -3045,14 +3285,13 @@ fn observe(
     runs: &mut Runs,
     out: &mut Publisher,
     runner: &Runner,
-    asking: &mut Asking,
 ) {
     // Received now, on the program's clock: the publisher's own stamps are
     // on its clock, not this one.
     let now_us = clock::now_us();
     sample_clock(engine, runner, now_us);
     // The slide as it is now, before this message is judged (#7668).
-    privacy_to_skills(engine, runs, out, runner, asking);
+    privacy_to_skills(engine, runs, out, runner);
     if message.header.topic == Speech::TOPICS[0]
         && let Some(turn) = message
             .parse::<Speech>()
@@ -3105,84 +3344,111 @@ fn observe(
         );
         watched(outs, &mut watching, out, runner);
     }
-    dispatch(made, runs, out, runner, asking);
+    dispatch(made, runs, out, runner);
 }
 
-fn dispatch(
-    made: Vec<Run>,
-    runs: &mut Runs,
-    out: &mut Publisher,
-    runner: &Runner,
-    asking: &mut Asking,
-) {
+fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
+    // The Dec 22 design: in the program, the stream (`pai-thought`) picks when a skill runs,
+    // by `skills/run`. A skill's own trigger starts nothing but what keeps its own clock
+    // ([`pai_skills::impulses::keeps_own_clock`]: a warning, a reminder the person set) and the
+    // lamp's own sleep, which is asked of nobody (`ask` none). A test's runner without the
+    // program's side runs every skill as before.
+    let stream_picks = IMPULSES.with(|side| side.borrow().is_some());
     for mut run in made {
         publish_events(&mut run, out);
-        // Brain v3: a skill that raises impulses (`impulses::raises`:
-        // Reminders, Welcome back, Music sway, the four seen reactions) raises one in place of running
-        // (or asking `skills/ask`): the choice lets it through.
-        if pai_skills::impulses::raises(&run.skill)
+        if stream_picks
             && run.from.is_some()
-            && IMPULSES.with(|side| side.borrow().is_some())
+            && (run.ask.is_some() || pai_skills::impulses::direct(&run.skill).is_some())
+            && !pai_skills::impulses::keeps_own_clock(&run.skill)
         {
-            raise_impulse(run);
+            // Offered, not made: `skills/run` runs it while its moment holds
+            // (`ImpulseSide::offered`). Its events so far (triggered, asked) are told; its answer
+            // and end come when the stream asks for it.
+            eprintln!(
+                "pai-skills: skill:{}: offered: the stream picks when a skill runs",
+                run.skill
+            );
+            IMPULSES.with(|slot| {
+                if let Some(side) = slot.borrow_mut().as_mut() {
+                    let item = run.from.as_ref().and_then(|(_, item)| item.clone());
+                    let queue = side.offered.entry(run.skill.clone()).or_default();
+                    match &item {
+                        // Each item keeps its own, the newest for it.
+                        Some(_) => queue.retain(|kept| {
+                            kept.from.as_ref().and_then(|(_, item)| item.as_ref()) != item.as_ref()
+                        }),
+                        None => queue.clear(),
+                    }
+                    queue.push_back(run);
+                    while queue.len() > 16 {
+                        queue.pop_front();
+                    }
+                }
+            });
             continue;
         }
         // Brain v3 (contract 0.7): the four that ask their actor directly
         // run as before, with their own id, unless `gate/hold` holds them.
+        // Nobody weighs them, so their question goes.
         if let Some(direct) = pai_skills::impulses::direct(&run.skill)
             && run.from.is_some()
-            && !IMPULSES.with(|side| {
+        {
+            let begins = IMPULSES.with(|side| {
                 side.borrow_mut()
                     .as_mut()
                     .is_none_or(|side| side.direct_begins(&run, direct))
-            })
-        {
+            });
+            if begins {
+                run.ask = None;
+                handle(run, runs, out, runner);
+            }
             continue;
         }
-        if let (Some(mut question), Some((asks, _))) = (run.ask.take(), &mut asking.gate) {
-            // A hello is asked for whom it is, as the memory knows them, so
-            // that the Policy holds one an hour to each person (the first
-            // builder, 30 Oct): a known face's id, as the eyes last pushed it
-            // (#10152), never its name; none for a face not known.
-            if question["act"] == pai_skills::HELLO
-                && let Some(person) = runner
-                    .watching
-                    .borrow()
-                    .eyes
-                    .now()
-                    .person(KNOWN_FRESH, Instant::now())
-            {
-                question["person"] = json!(person);
+        // Brain v3: what a skill starts by itself (a run made with its
+        // question) is raised as an impulse in place of running: the choice
+        // (pai-choice) lets it through at a good moment, or not.
+        if run.ask.is_some() && run.from.is_some() {
+            if stream_picks {
+                // A due reminder the person set: said in its own words when Schedule says it's
+                // due, as its plain way was, `gate/hold` weighing it at its start. Once for each
+                // delivery Schedule offers: its trigger firing again starts nothing.
+                let due = runner
+                    .bus
+                    .latest(pai_msgs::ScheduleDue::TOPIC)
+                    .ok()
+                    .flatten()
+                    .and_then(|message| {
+                        serde_json::from_slice::<serde_json::Value>(&message.payload).ok()
+                    })
+                    .as_ref()
+                    .and_then(pai_skills::impulses::Due::oldest);
+                let again = due.as_ref().is_some_and(|due| {
+                    IMPULSES.with(|slot| {
+                        slot.borrow_mut().as_mut().is_some_and(|side| {
+                            pai_skills::impulses::said_again(&mut side.reminders_said, due)
+                        })
+                    })
+                });
+                if again {
+                    eprintln!(
+                        "pai-skills: skill:{}: not said again: this delivery was already started",
+                        run.skill
+                    );
+                    continue;
+                }
+                run.ask = None;
+                handle(run, runs, out, runner);
+            } else {
+                // No impulses, no choice to weigh it: nothing the lamp
+                // starts by itself is done unweighed.
+                eprintln!(
+                    "pai-skills: skill:{}: not done: no skills/impulses to raise it on",
+                    run.skill
+                );
             }
-            let kept = asking.holding.keeps(&question).then(|| question.clone());
-            if kept.is_some() {
-                // A new ask for the skill's reminder takes the place of one
-                // held: the newest due is the one asked about.
-                asking
-                    .holding
-                    .held
-                    .retain(|held| held.run.skill != run.skill);
-            }
-            ask_policy_for(
-                question,
-                run,
-                asks,
-                &runner.bus,
-                &mut asking.last,
-                &mut asking.waiting,
-                out,
-            );
-            if let Some(question) = kept
-                && asking.waiting.contains_key(&asking.last)
-            {
-                asking
-                    .holding
-                    .questions
-                    .insert(asking.last, (question, clock::now(), 0));
-            }
-        } else {
-            handle(run, runs, out, runner);
+            continue;
         }
+        handle(run, runs, out, runner);
     }
 }
 
@@ -3213,6 +3479,10 @@ struct Runs {
     /// By skill, what its run under way tells once its body and light are
     /// made: with a say, once the voice began it.
     begun: HashMap<String, mpsc::Receiver<()>>,
+    /// By skill, when its function had last run before its run under way (`[again]`'s clock):
+    /// given back when that run ends with its line taken back, so a dance never made is not
+    /// "just danced" ([`WaitingLine`]).
+    ran_before: HashMap<String, Option<u64>>,
 }
 
 impl Runs {
@@ -3234,6 +3504,7 @@ impl Runs {
     /// and the one after it is tried.
     fn done(&mut self, skill: &str, engine: &Engine, out: &mut Publisher, runner: &Runner) {
         self.busy.remove(skill);
+        WaitingLine::done(skill);
         while let Some(run) = self.queued.get_mut(skill).and_then(VecDeque::pop_front) {
             match engine.still(&run, clock::now_us()) {
                 Some(calls) if !calls.is_empty() => {
@@ -3639,13 +3910,7 @@ fn lets_pass(engine: &mut Engine, skill: &str, lease: Option<&serde_json::Value>
 /// The privacy switch told to the skills that read it (`drops_kept`,
 /// #7668), on a change only, before a message is judged and at each turn
 /// of the loop.
-fn privacy_to_skills(
-    engine: &mut Engine,
-    runs: &mut Runs,
-    out: &mut Publisher,
-    runner: &Runner,
-    asking: &mut Asking,
-) {
+fn privacy_to_skills(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
     if !engine.reads_privacy() {
         return;
     }
@@ -3654,7 +3919,7 @@ fn privacy_to_skills(
     let lease = said_lately::<serde_json::Value>(&runner.bus, watch::PRIVACY);
     let closed = closed_for_skills(lease.as_ref());
     let made = engine.privacy(closed, clock::now_us());
-    dispatch(made, runs, out, runner, asking);
+    dispatch(made, runs, out, runner);
 }
 
 /// A watch's tool called: committed first, so a caller that gave up turns
@@ -4187,236 +4452,6 @@ fn start(
     made_rx
 }
 
-/// Puts a run's question to the Policy and keeps the run until it answers.
-fn ask_policy_for(
-    mut question: serde_json::Value,
-    run: pai_skills::Run,
-    asks: &mut Publisher,
-    bus: &Bus,
-    last: &mut u64,
-    waiting: &mut HashMap<u64, (pai_skills::Run, Instant)>,
-    out: &mut Publisher,
-) {
-    // Nobody to answer (pai-policy down, or without --gate): no at once.
-    if bus
-        .subscribers("skills/ask")
-        .is_ok_and(|subs| subs.is_empty())
-    {
-        publish(
-            out,
-            SkillEvent {
-                skill: run.skill,
-                stage: SkillStage::Answered,
-                why: "not asked: nobody is subscribed to skills/ask (pai-policy --gate)".into(),
-                allowed: Some(false),
-            },
-        );
-        return;
-    }
-    // The ask's number: this clock in µs, never 0 and always above the last.
-    let number = (*last + 1).max(clock::now_us());
-    *last = number;
-    question["ask"] = json!(number);
-    match asks.publish_json(1, &question) {
-        Ok(_) => {
-            waiting.insert(number, (run, clock::now() + ASK_WAIT));
-        }
-        Err(error) => publish(
-            out,
-            SkillEvent {
-                skill: run.skill,
-                stage: SkillStage::Answered,
-                why: format!("not asked: skills/ask was not written ({error})"),
-                allowed: Some(false),
-            },
-        ),
-    }
-}
-
-/// The Policy's answers to the asks waiting: a `say_now` not in shadow
-/// starts the run, made again now, if its trigger still holds. Anything
-/// else, or nothing within `ASK_WAIT`, leaves it undone.
-fn answer_asks(
-    asking: &mut Asking,
-    engine: &mut Engine,
-    runs: &mut Runs,
-    out: &mut Publisher,
-    runner: &Runner,
-) {
-    let Asking {
-        gate,
-        waiting,
-        holding,
-        ..
-    } = asking;
-    let Some((_, answers)) = gate.as_mut() else {
-        return;
-    };
-    while let Ok(Some(message)) = answers.recv(Duration::ZERO) {
-        let Ok(decision) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
-            continue;
-        };
-        let Some((number, (run, _))) = decision["ask"]
-            .as_u64()
-            .and_then(|number| waiting.remove(&number).map(|waiting| (number, waiting)))
-        else {
-            continue;
-        };
-        let choice = decision["choice"].as_str().unwrap_or("");
-        // `PAI_REMINDER_WAITS_FOR_POLICY`: a reminder the Policy holds is
-        // kept and asked again, within `HELD_AT_MOST` of its first ask.
-        let kept = holding.questions.remove(&number);
-        if choice == "wait"
-            && let Some((question, first, asked)) = kept
-            && clock::now().saturating_duration_since(first) < HELD_AT_MOST
-        {
-            // Said once, at its first `wait`; the asks again are quiet until
-            // the Policy lets it go or it is let go (Seventh's P3 on #9186).
-            if asked == 0 {
-                publish(
-                    out,
-                    SkillEvent {
-                        skill: run.skill.clone(),
-                        stage: SkillStage::Answered,
-                        why: format!(
-                            "the Policy answered wait ({}, by {}): a reminder the person set, asked again every {} s while it holds it",
-                            decision["about"].as_str().unwrap_or("?"),
-                            decision["by"].as_str().unwrap_or("?"),
-                            ASK_AGAIN.as_secs()
-                        ),
-                        allowed: Some(false),
-                    },
-                );
-            }
-            holding.held.push(Held {
-                question,
-                run,
-                first,
-                again: clock::now() + ASK_AGAIN,
-                asked,
-            });
-            continue;
-        }
-        // A decision without `shadow` counts as one in shadow: "would say".
-        let shadow = decision["shadow"].as_bool() != Some(false);
-        let mut why = format!(
-            "the Policy answered {choice} ({}, by {})",
-            decision["about"].as_str().unwrap_or("?"),
-            decision["by"].as_str().unwrap_or("?")
-        );
-        let mut calls = None;
-        if choice == "say_now" && shadow {
-            why += " in shadow: nothing is done";
-        } else if choice == "say_now" {
-            calls = engine.still(&run, clock::now_us());
-            if calls.is_none() {
-                why += ", but its trigger no longer holds: nothing is done";
-            }
-        }
-        publish(
-            out,
-            SkillEvent {
-                skill: run.skill.clone(),
-                stage: SkillStage::Answered,
-                why,
-                allowed: Some(calls.is_some()),
-            },
-        );
-        if let Some(calls) = calls.filter(|calls| !calls.is_empty()) {
-            // A `[rest]` watches from here whether it is noticed (#1685).
-            engine.made(&run.skill, clock::now_us());
-            start_or_queue(run, calls, false, runs, out, runner);
-        }
-    }
-    give_up_late(waiting, out);
-    // An ask given up on drops its kept question too.
-    holding
-        .questions
-        .retain(|number, _| waiting.contains_key(number));
-}
-
-/// `PAI_REMINDER_WAITS_FOR_POLICY`: each reminder the Policy holds whose
-/// time has come is asked again, while its trigger still holds; one whose
-/// trigger does not hold now waits for the next time. Past `HELD_AT_MOST`
-/// from its first ask it is let go: the voice says it itself then.
-fn ask_again(asking: &mut Asking, engine: &Engine, runner: &Runner, out: &mut Publisher) {
-    let Asking {
-        gate,
-        waiting,
-        last,
-        holding,
-    } = asking;
-    let Some((asks, _)) = gate.as_mut() else {
-        holding.held.clear();
-        return;
-    };
-    let now = clock::now();
-    let (due, rest): (Vec<Held>, Vec<Held>) = std::mem::take(&mut holding.held)
-        .into_iter()
-        .partition(|held| held.again <= now);
-    holding.held = rest;
-    for mut held in due {
-        if now.saturating_duration_since(held.first) >= HELD_AT_MOST {
-            publish(
-                out,
-                SkillEvent {
-                    skill: held.run.skill,
-                    stage: SkillStage::Answered,
-                    why: format!(
-                        "the Policy held the reminder {} s, asked {} times: let go, the voice says it",
-                        HELD_AT_MOST.as_secs(),
-                        held.asked + 1
-                    ),
-                    allowed: Some(false),
-                },
-            );
-            continue;
-        }
-        if engine.still(&held.run, clock::now_us()).is_none() {
-            held.again = now + ASK_AGAIN;
-            holding.held.push(held);
-            continue;
-        }
-        ask_policy_for(
-            held.question.clone(),
-            held.run,
-            asks,
-            &runner.bus,
-            last,
-            waiting,
-            out,
-        );
-        if waiting.contains_key(last) {
-            holding
-                .questions
-                .insert(*last, (held.question, held.first, held.asked + 1));
-        }
-    }
-}
-
-/// The asks waiting past their `ASK_WAIT`, given up: nothing is done.
-fn give_up_late(waiting: &mut HashMap<u64, (pai_skills::Run, Instant)>, out: &mut Publisher) {
-    let now = clock::now();
-    let late: Vec<u64> = waiting
-        .iter()
-        .filter(|(_, (_, until))| *until <= now)
-        .map(|(number, _)| *number)
-        .collect();
-    for number in late {
-        if let Some((run, _)) = waiting.remove(&number) {
-            publish(
-                out,
-                SkillEvent {
-                    skill: run.skill,
-                    stage: SkillStage::Answered,
-                    why: "the Policy did not answer in time: nothing is done".into(),
-                    allowed: Some(false),
-                },
-            );
-        }
-    }
-}
-
 /// A call of a skill's tool from the voice, its arguments, where its
 /// answer goes, whether the peer that asked it is the voice, and whether
 /// the voice says the owner named the skill (#8475,
@@ -4433,7 +4468,9 @@ type ToolAsk = (
 );
 
 /// The name a made skill's run now is asked by on the main loop, from the
-/// call socket's `run` op alone ([`listen`]): no tool's call can name it.
+/// voice's `run` op alone, which comes on `skills/call` ([`answer_call`],
+/// served by both [`serve_voice_calls`] and [`listen`]): no tool's call can
+/// name it.
 const RUN_NOW: &str = "skills.run_now";
 
 /// Marks `skill`'s run, its steps `calls`, as asked by voice at `now_ms`
@@ -4521,8 +4558,9 @@ fn run_now_refused(
 }
 
 /// A skill made on this lamp run once now, as its owner asked by voice
-/// (the call socket's `run` op, the voice's alone, which asked whose line
-/// it was: `pai_voice::made_run`). Only a made skill's (`made: here`),
+/// (the `run` op on `skills/call`, [`answer_call`], the voice's alone,
+/// which asked whose line it was: `pai_voice::made_run`). Only a made
+/// skill's (`made: here`),
 /// loaded, on, not under way, its steps as its trigger would make them
 /// ([`pai_skills::Engine::run_now`]) and nothing [`run_now_refused`]
 /// refuses; then started as a trigger's run is ([`start`]), so every bound
@@ -5218,11 +5256,228 @@ impl Drop for CallReceipt<'_> {
     }
 }
 
+/// One call line answered, as `DIR/call.sock` ([`listen`]) and the voice's
+/// private `skills/call` ([`serve_voice_calls`]) both answer it: the answer
+/// line, and whether the call reached the main loop and was given up there
+/// (late). `voice`: the caller is pai-voice's unit, by the kernel's naming
+/// (the socket's [`peer_unit`], or the bus's named caller).
+fn answer_call(
+    call: serde_json::Value,
+    voice: bool,
+    asks: &Waking<ToolAsk>,
+    audio: &Mutex<Authority>,
+    bus: &Bus,
+) -> (serde_json::Value, bool) {
+    if matches!(
+        call["op"].as_str(),
+        Some("audio_authorize" | "audio_finish")
+    ) {
+        if !voice {
+            eprintln!(
+                "pai-skills: {} refused: the peer is not the voice",
+                call["op"].as_str().unwrap_or_default()
+            );
+            return (json!({"ok": false, "error": watch::NOT_THE_VOICE}), false);
+        }
+        let result = serde_json::from_value::<RequestedAudioOperation>(call)
+            .map_err(|_| "invalid private audio operation".to_owned())
+            .and_then(|op| audio.lock().unwrap().operation(op, pai_ipc::monotonic_us()));
+        let answer = match result {
+            Ok(result) => json!({"ok":true,"result":result}),
+            Err(error) => json!({"ok":false,"error":error}),
+        };
+        return (answer, false);
+    }
+    let context = match call.get("requested_audio_context") {
+        None => None,
+        // Another program's context is no receipt of the voice:
+        // dropped, so the call answers as with none.
+        Some(_) if !voice => {
+            eprintln!(
+                "pai-skills: a requested audio context from a peer that is not the voice dropped"
+            );
+            None
+        }
+        Some(context) => match serde_json::from_value::<RequestedAudioContext>(context.clone()) {
+            Ok(context) if context.check().is_ok() => Some(context),
+            _ => {
+                return (
+                    json!({"ok":false,"error":"invalid requested audio context"}),
+                    false,
+                );
+            }
+        },
+    };
+    // Another program's call is served only on a fresh privacy
+    // reading that permits capture: a missing or stale one is
+    // private too. The voice holds its own turns to privacy.
+    if !voice
+        && call["op"].as_str() == Some("call")
+        && let Some(why) = pai_skills::routine::private_for_others(bus)
+    {
+        eprintln!("pai-skills: a call from a peer that is not the voice refused: {why}");
+        let error = format!("{}: {why}", watch::PRIVATE_FOR_OTHERS);
+        return (json!({"ok": false, "error": error}), false);
+    }
+    // The skill run under way stopped, as the person asked by
+    // voice (#8475 part 2): only the voice's, as a run now is;
+    // answered here, never through the main loop.
+    if call["op"].as_str() == Some(pai_skills::task::CANCEL_OP) {
+        let answer = cancel_run(
+            voice,
+            call["skill"].as_str(),
+            TASKS_SOCKET.get().map(PathBuf::as_path),
+        );
+        return (answer, false);
+    }
+    let (reply, told) = mpsc::channel();
+    let admission = Admission::default();
+    // The owner named the skill.
+    // the voice's word alone, which reads its own record of the
+    // owner's spoken asks; never another peer's, never `args`.
+    // Or it is the owner's newest make (#10046): it runs, never
+    // as asked aloud.
+    let named = pai_skills::Named::of(
+        voice && call[pai_voice::tools::SPOKEN_ASK].as_bool() == Some(true),
+        call[pai_voice::tools::JUST_MADE].as_str().filter(|_| voice),
+    );
+    let mut args = call["args"].clone();
+    let name = match call["op"].as_str() {
+        // A made skill run now, as its owner asked by voice
+        // (`pai_voice::made_run`): only the voice's, which
+        // asked whose line it was.
+        Some(pai_voice::made_run::OP) => {
+            if !voice {
+                eprintln!("pai-skills: a run asked by a peer that is not the voice refused");
+                return (
+                    json!({"ok": false, "error": pai_voice::made_run::NOT_THE_VOICE}),
+                    false,
+                );
+            }
+            args = json!({ "skill": call["skill"] });
+            Some(RUN_NOW.to_owned())
+        }
+        Some("call") => call["name"]
+            .as_str()
+            .filter(|name| !matches!(*name, "guard.on" | "guard.off" | RUN_NOW))
+            .map(str::to_owned),
+        _ => None,
+    };
+    // Whether the call reached the main loop: one that never
+    // did (no name, a name refused here) is `refused`, not late.
+    let mut sent = false;
+    let result = name
+        .filter(|name| {
+            sent = asks
+                .send((
+                    name.clone(),
+                    args.clone(),
+                    context.clone(),
+                    reply,
+                    admission.clone(),
+                    voice,
+                    named,
+                ))
+                .is_ok();
+            sent
+        })
+        .and_then(|_| match told.recv_timeout(TOOL_TIMEOUT) {
+            Ok(result) => Some(result),
+            // Late: given up, unless the loop committed first,
+            // whose answer is then being sent.
+            Err(_) if admission.cancel() => None,
+            Err(_) => told.recv_timeout(TOOL_TIMEOUT).ok(),
+        });
+    let late = sent && result.is_none();
+    let line = match result {
+        Some(result) => match result.get("error") {
+            Some(error) => json!({"ok": false, "error": error}),
+            None => json!({"ok": true, "result": result}),
+        },
+        None => json!({"ok": false, "error": "My skills did not answer in time."}),
+    };
+    (line, late)
+}
+
+/// pai-voice's calls to the skills (#10709 F4 F5) on the private
+/// `skills/call` ([`pai_ipc::skills_call`]): the voice's tool
+/// calls, its made runs and its stops, as it sent them on `call.sock`, with
+/// the answer line its socket gave as the reply. Only pai-voice's unit, as
+/// root, is taken ([`skills_call_callers`]), so every call is the voice's.
+/// One call at a time, as the socket's listener answers. A body over the
+/// socket's line bound ([`pai_ipc::skills_call::MOST_CALL_BYTES`]) is the
+/// socket's cut line. `audio_authorize` and `audio_finish` stay on
+/// `call.sock` alone ([`AUDIO_ON_THE_SOCKET`]).
+fn serve_voice_calls(
+    bus: &Bus,
+    asks: Waking<ToolAsk>,
+    audio: Arc<Mutex<Authority>>,
+) -> io::Result<()> {
+    let mut server = pai_bus::service::Server::bind_private(
+        bus,
+        pai_ipc::skills_call::SKILLS_CALL,
+        pai_ipc::skills_call::SKILLS_CALL_TYPE,
+        "skills",
+        &skills_call_callers(),
+    )?;
+    let bus = bus.clone();
+    std::thread::Builder::new()
+        .name("skills-call".into())
+        .spawn(move || {
+            loop {
+                match server.recv(Duration::from_millis(200)) {
+                    Ok(Some(mut request)) => {
+                        let call = std::mem::take(&mut request.body);
+                        let most = pai_ipc::skills_call::MOST_CALL_BYTES;
+                        let call = if call.to_string().len() as u64 > most {
+                            serde_json::Value::Null
+                        } else {
+                            call
+                        };
+                        let audio_op = matches!(
+                            call["op"].as_str(),
+                            Some("audio_authorize" | "audio_finish")
+                        );
+                        let line = match audio_op {
+                            true => json!({"ok": false, "error": AUDIO_ON_THE_SOCKET}),
+                            false => answer_call(call, true, &asks, &audio, &bus).0,
+                        };
+                        if let Err(error) = server.reply(request, Ok(line)) {
+                            eprintln!("pai-skills: skills/call not answered: {error}");
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("pai-skills: skills/call: {error}");
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
+                }
+            }
+        })?;
+    Ok(())
+}
+
+/// `skills/call`'s refusal of the requested audio's own ops, which are the
+/// voice's socket receipts and stay on `call.sock`.
+const AUDIO_ON_THE_SOCKET: &str = "audio_authorize and audio_finish are taken on call.sock alone";
+
+/// Who may ask `skills/call`: pai-voice's unit, which runs as root. Off
+/// Linux and in the virtual lamp's container, this program's own user too,
+/// as [`skills_run_callers`]: no kernel names a unit there, and every call
+/// taken is the voice's (`voice` true in [`answer_call`]), as a socket peer
+/// is with `PAI_SKILLS_ANY_ASKER=on`. No product unit runs so.
+fn skills_call_callers() -> Vec<pai_bus::Writer> {
+    pai_skills::with_own_user(pai_ipc::skills_call::CALLERS.to_vec())
+}
+
 /// Listens on `dir/call.sock` as the actions part does: one line in
 /// (`{"op":"call","name":...,"args":{...}}`), one line out, the main loop
 /// answering. On a lamp `dir` is the unit's `--tools-dir`, so this is
-/// /run/pai-skills/call.sock, which pai-voice and pai-tasks dial (a private
-/// path between programs, still to go onto the bus: paths.tsv, `move`).
+/// /run/pai-skills/call.sock, which pai-tasks dials, and pai-voice for its
+/// `audio_authorize` and `audio_finish` alone (a private path between
+/// programs, still to go onto the bus: paths.tsv, `move`). The voice's
+/// calls, made runs and stops are on `skills/call` ([`serve_voice_calls`],
+/// #10709 F4 F5), answered by the same [`answer_call`].
 /// The path guard (os/tools/private-path-check) finds that whole path only
 /// on the line above, as the code joins it at run time: keep it there until
 /// the socket moves onto the bus.
@@ -5254,7 +5509,8 @@ fn listen(
                 stream.set_read_timeout(Some(TOOL_TIMEOUT))?;
                 stream.set_write_timeout(Some(TOOL_TIMEOUT))?;
                 let mut line = String::new();
-                BufReader::new((&stream).take(8_192)).read_line(&mut line)?;
+                BufReader::new((&stream).take(pai_ipc::skills_call::MOST_CALL_BYTES))
+                    .read_line(&mut line)?;
                 let call: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
                 let (voice, unit) = peer_unit(&stream);
                 // A brain's call (another program's `call`) said on
@@ -5263,153 +5519,7 @@ fn listen(
                     .then_some(())
                     .and(receipts.as_ref())
                     .map(|receipts| CallReceipt::new(receipts, unit.as_deref(), line.len()));
-                if matches!(
-                    call["op"].as_str(),
-                    Some("audio_authorize" | "audio_finish")
-                ) {
-                    if !voice {
-                        eprintln!(
-                            "pai-skills: {} refused: the peer is not the voice",
-                            call["op"].as_str().unwrap_or_default()
-                        );
-                        return writeln!(
-                            &stream,
-                            "{}",
-                            json!({"ok": false, "error": watch::NOT_THE_VOICE})
-                        );
-                    }
-                    let result = serde_json::from_value::<RequestedAudioOperation>(call)
-                        .map_err(|_| "invalid private audio operation".to_owned())
-                        .and_then(|op| {
-                            audio.lock().unwrap().operation(op, pai_ipc::monotonic_us())
-                        });
-                    let answer = match result {
-                        Ok(result) => json!({"ok":true,"result":result}),
-                        Err(error) => json!({"ok":false,"error":error}),
-                    };
-                    return writeln!(&stream, "{answer}");
-                }
-                let context = match call.get("requested_audio_context") {
-                    None => None,
-                    // Another program's context is no receipt of the voice:
-                    // dropped, so the call answers as with none.
-                    Some(_) if !voice => {
-                        eprintln!(
-                            "pai-skills: a requested audio context from a peer that is not the voice dropped"
-                        );
-                        None
-                    }
-                    Some(context) => {
-                        match serde_json::from_value::<RequestedAudioContext>(context.clone()) {
-                            Ok(context) if context.check().is_ok() => Some(context),
-                            _ => {
-                                return writeln!(
-                                    &stream,
-                                    "{}",
-                                    json!({"ok":false,"error":"invalid requested audio context"})
-                                );
-                            }
-                        }
-                    }
-                };
-                // Another program's call is served only on a fresh privacy
-                // reading that permits capture: a missing or stale one is
-                // private too. The voice holds its own turns to privacy.
-                if !voice
-                    && call["op"].as_str() == Some("call")
-                    && let Some(why) = pai_skills::routine::private_for_others(&bus)
-                {
-                    eprintln!(
-                        "pai-skills: a call from a peer that is not the voice refused: {why}"
-                    );
-                    let error = format!("{}: {why}", watch::PRIVATE_FOR_OTHERS);
-                    let line = json!({"ok": false, "error": error}).to_string();
-                    let written = writeln!(&stream, "{line}");
-                    if let Some(receipt) = receipt.as_mut() {
-                        receipt.answered("refused", &line, &written);
-                    }
-                    return written;
-                }
-                // The skill run under way stopped, as the person asked by
-                // voice (#8475 part 2): only the voice's, as a run now is;
-                // answered here, never through the main loop.
-                if call["op"].as_str() == Some(pai_skills::task::CANCEL_OP) {
-                    let answer = cancel_run(
-                        voice,
-                        call["skill"].as_str(),
-                        TASKS_SOCKET.get().map(PathBuf::as_path),
-                    );
-                    return writeln!(&stream, "{answer}");
-                }
-                let (reply, told) = mpsc::channel();
-                let admission = Admission::default();
-                // The owner named the skill.
-                // the voice's word alone, which reads its own record of the
-                // owner's spoken asks; never another peer's, never `args`.
-                // Or it is the owner's newest make (#10046): it runs, never
-                // as asked aloud.
-                let named = pai_skills::Named::of(
-                    voice && call[pai_voice::tools::SPOKEN_ASK].as_bool() == Some(true),
-                    call[pai_voice::tools::JUST_MADE].as_str().filter(|_| voice),
-                );
-                let mut args = call["args"].clone();
-                let name = match call["op"].as_str() {
-                    // A made skill run now, as its owner asked by voice
-                    // (`pai_voice::made_run`): only the voice's, which
-                    // asked whose line it was.
-                    Some(pai_voice::made_run::OP) => {
-                        if !voice {
-                            eprintln!(
-                                "pai-skills: a run asked by a peer that is not the voice refused"
-                            );
-                            return writeln!(
-                                &stream,
-                                "{}",
-                                json!({"ok": false, "error": pai_voice::made_run::NOT_THE_VOICE})
-                            );
-                        }
-                        args = json!({ "skill": call["skill"] });
-                        Some(RUN_NOW.to_owned())
-                    }
-                    Some("call") => call["name"]
-                        .as_str()
-                        .filter(|name| !matches!(*name, "guard.on" | "guard.off" | RUN_NOW))
-                        .map(str::to_owned),
-                    _ => None,
-                };
-                // Whether the call reached the main loop: one that never
-                // did (no name, a name refused here) is `refused`, not late.
-                let mut sent = false;
-                let result = name
-                    .filter(|name| {
-                        sent = asks
-                            .send((
-                                name.clone(),
-                                args.clone(),
-                                context.clone(),
-                                reply,
-                                admission.clone(),
-                                voice,
-                                named,
-                            ))
-                            .is_ok();
-                        sent
-                    })
-                    .and_then(|_| match told.recv_timeout(TOOL_TIMEOUT) {
-                        Ok(result) => Some(result),
-                        // Late: given up, unless the loop committed first,
-                        // whose answer is then being sent.
-                        Err(_) if admission.cancel() => None,
-                        Err(_) => told.recv_timeout(TOOL_TIMEOUT).ok(),
-                    });
-                let late = sent && result.is_none();
-                let line = match result {
-                    Some(result) => match result.get("error") {
-                        Some(error) => json!({"ok": false, "error": error}),
-                        None => json!({"ok": true, "result": result}),
-                    },
-                    None => json!({"ok": false, "error": "My skills did not answer in time."}),
-                };
+                let (line, late) = answer_call(call, voice, &asks, &audio, &bus);
                 let text = line.to_string();
                 let written = writeln!(&stream, "{text}");
                 if let Some(receipt) = receipt.as_mut() {
@@ -5857,6 +5967,20 @@ fn says_no(heard: &str) -> bool {
         })
 }
 
+/// Whether the owner's language, as setup keeps it on the bus
+/// (`setup/language`, #10709's A41: published at each start of the lamp and
+/// after each new language), is one other than English. None kept yet, or
+/// one that can't be read or isn't setup's, is English, as no language file
+/// was. Read where the ask is decided, so a language set since is followed.
+fn owner_speaks_other_than_english(bus: &Bus) -> bool {
+    bus.latest(pai_msgs::SetupLanguage::TOPIC)
+        .ok()
+        .flatten()
+        .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok())
+        .filter(|language| language.check().is_ok())
+        .is_some_and(|language| language.other_than_english())
+}
+
 fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), String> {
     use pai_body::first_stand;
     let lines = sockets
@@ -5867,7 +5991,7 @@ fn yes_to_turn_off(skill: &str, sockets: &Sockets, bus: &Bus) -> Result<(), Stri
     if let Some(refused) = sockets.may.refuses(&Call::Say(String::new())) {
         return Err(refused);
     }
-    if first_stand::speaks_other_than_english(first_stand::language_text().as_deref()) {
+    if owner_speaks_other_than_english(bus) {
         return Err("a spoken yes is heard in English words only".into());
     }
     // Subscribed before the ask, so no line after it is missed.
@@ -6161,6 +6285,7 @@ fn perform(
     // its trigger ends, told that end.
     (made, end): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
 ) -> String {
+    let stops = Stops::for_run(skill);
     if calls == [Call::PrepareUnplug] {
         let _ = made.send(());
         return prepare_unplug(skill, sockets, bus);
@@ -6321,12 +6446,31 @@ fn perform(
                     clock::sleep,
                     |line| eprintln!("pai-skills: skill:{skill}: {line}"),
                 ),
-                None => say(&sockets.say, what, skill, asking, rest_permits, on_begun),
+                None => {
+                    let waits = WaitingLine::of(skill, calls, stops);
+                    let outcome = say_with(
+                        &sockets.say,
+                        what,
+                        skill,
+                        asking,
+                        rest_permits,
+                        &mut on_begun,
+                        waits.as_ref().map(|waits| &waits.line.ask),
+                    );
+                    // A person asked for the skill while the line waited: theirs is made instead.
+                    if waits.is_some_and(|waits| waits.gave_way()) {
+                        format!("{outcome}, superseded by a person's ask")
+                    } else {
+                        outcome
+                    }
+                }
             };
             said.extend(begun);
             said.push(outcome);
             // Nothing after a say never begun, as nothing with it.
-            if was_begun {
+            if was_begun && stops.came() {
+                said.push(format!("{}: nothing after the line is made", stops::WHY));
+            } else if was_begun {
                 act(
                     &after,
                     sockets,
@@ -6360,6 +6504,8 @@ fn perform(
                         "the line was cut (the voice went from speaking to listening): nothing after it is made"
                             .into(),
                     );
+                } else if stops.came() {
+                    said.push(format!("{}: nothing after the line is made", stops::WHY));
                 } else {
                     act(
                         &after,
@@ -6373,32 +6519,11 @@ fn perform(
                     );
                 }
             }
-            wait_out(skill, calls, bus, changed.lasting_us, &mut said);
+            wait_out(skill, calls, bus, changed.lasting_us, stops, &mut said);
         }
     }
     if let Some(last) = played.last.as_mut() {
-        clock::sleep(last.until().saturating_duration_since(clock::now()));
-        // The last clip has no next to wait on it: one the body dropped or
-        // ended meanwhile is said here, why and who holds the body (#940).
-        // Only for a run that named itself to the body
-        // (`PAI_BODY_REQUESTS=on`) and a drop the body told
-        // (`--arbitration on`): with both off, a run says what it always
-        // did (the reviewer on #1473).
-        let named = last.source.is_some();
-        if let Some(gestures) = last.gestures.as_mut().filter(|_| named) {
-            while let Ok(Some(message)) = gestures.recv(Duration::ZERO) {
-                if let Ok(gesture) = message.parse::<BodyGesture>()
-                    && gesture.state == GestureState::Dropped
-                    && gesture.why.is_some()
-                    // A long dance's first, handed on to its second.
-                    && gesture.why.as_deref() != Some(pai_body::moves::HANDED_ON)
-                    && is_clip(&gesture, &last.name, last.source.as_deref())
-                {
-                    said.push(dropped(&gesture));
-                    break;
-                }
-            }
-        }
+        said.extend(rest_with(last, stops));
     }
     // A light held until its trigger ends (a dim, or a colour such as a
     // pale breath, #1681) waits for that end, however long, the ring's
@@ -6408,8 +6533,7 @@ fn perform(
     });
     let held_until_ends = held.is_some();
     if let Some(end) = held {
-        let _ = end.recv();
-        said.push("held until its trigger ended".into());
+        said.push(trigger_ended(&end, stops));
     }
     match glow {
         Some(glow) => said.extend(glow.give_back()),
@@ -6587,7 +6711,7 @@ fn act(
                 (Call::Gesture(name), Some(skill)) => {
                     let ask = json!({ "gesture": name, "source": format!("skill:{skill}") });
                     let text = lively(ask, &sockets.may).to_string();
-                    told_body(&format!("gesture {name}"), &text, &sockets.mood)
+                    told_body(bus, &format!("gesture {name}"), &text, sockets)
                 }
                 _ => make(call, sockets, bus, asker),
             },
@@ -6597,9 +6721,9 @@ fn act(
 
 /// A light show (#1679): each frame's light in turn, asked of the ring with
 /// `PAI_LIGHT_REQUESTS=on` or set through the actions part, held its while.
-/// It stops before a frame once the body was pushed, the lamp paused, or
-/// words of a later turn were heard (someone spoke: the lamp stops and
-/// listens), as a search does ([`SearchStop`]). The voice listening alone
+/// It stops before a frame once a person said stop, the body was pushed,
+/// the lamp paused, or words of a later turn were heard (someone spoke: the
+/// lamp stops and listens), as a search does ([`SearchStop`]). The voice listening alone
 /// does not stop it: on lamp-52e6 a line of room sound, 0 words heard,
 /// stopped a show in its third frame (#5744). What it showed is given back
 /// with the run's light.
@@ -6611,7 +6735,7 @@ fn show(
     glow: &mut Option<Glow>,
 ) -> String {
     // Subscribed before the first frame: words heard during it are kept.
-    let mut stop = SearchStop::new(bus);
+    let mut stop = SearchStop::new(bus, Stops::for_run(&sockets.may.skill));
     let mut shown = 0;
     for frame in frames {
         if let Some(why) = stop.why(bus) {
@@ -6663,7 +6787,16 @@ const SHOW_LOOKS: Duration = Duration::from_millis(200);
 /// The run's while, slept out. A search's (its pose held until someone
 /// speaks, #1685) ends within a fifth of a second of the voice listening to
 /// someone: its pose is let go, and the light then given back.
-fn wait_out(skill: &str, calls: &[Call], bus: &Bus, lasting_us: u64, said: &mut Vec<String>) {
+///
+/// Any run's ends as soon on a person's stop.
+fn wait_out(
+    skill: &str,
+    calls: &[Call],
+    bus: &Bus,
+    lasting_us: u64,
+    stops: Stops,
+    said: &mut Vec<String>,
+) {
     let until_spoken = calls.iter().any(|call| {
         matches!(
             call,
@@ -6673,12 +6806,15 @@ fn wait_out(skill: &str, calls: &[Call], bus: &Bus, lasting_us: u64, said: &mut 
             }
         )
     });
+    let until = clock::now() + Duration::from_micros(lasting_us);
     if !until_spoken {
-        clock::sleep(Duration::from_micros(lasting_us));
+        if rest_until(until, stops) {
+            end_hold(skill);
+            said.push(format!("{}: its while ended", stops::WHY));
+        }
         return;
     }
-    let until = clock::now() + Duration::from_micros(lasting_us);
-    let mut stop = SearchStop::new(bus);
+    let mut stop = SearchStop::new(bus, stops);
     while clock::now() < until {
         // Words heard, the lamp paused or the body pushed ends it (the
         // peer read on #1766; a line of no words does not, #1871).
@@ -6691,13 +6827,97 @@ fn wait_out(skill: &str, calls: &[Call], bus: &Bus, lasting_us: u64, said: &mut 
     }
 }
 
+/// Waits for a held light's trigger to end, or for a person's stop: which.
+fn trigger_ended(end: &mpsc::Receiver<()>, stops: Stops) -> String {
+    loop {
+        match end.recv_timeout(SHOW_LOOKS) {
+            Err(mpsc::RecvTimeoutError::Timeout) if stops.came() => {
+                return format!("{}: no longer held", stops::WHY);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            _ => return "held until its trigger ended".into(),
+        }
+    }
+}
+
+/// Sleeps until `until`, or until a person's stop: whether one came.
+fn rest_until(until: Instant, stops: Stops) -> bool {
+    while clock::now() < until {
+        if stops.came() {
+            return true;
+        }
+        clock::sleep(SHOW_LOOKS.min(until.saturating_duration_since(clock::now())));
+    }
+    false
+}
+
+/// Waits while the run's last clip plays: until the body says on `body/gesture` that it ended, a
+/// person's stop, or its longest length. A dance ended after a second must not keep its light on
+/// and its skill `under_way` for the rest of the length it never played. What to say of a clip the
+/// body dropped or ended for another: why, and who holds the body (#940).
+///
+/// On a lamp a run doesn't name itself and `body/gesture` gives only the move's name and state
+/// (`PAI_BODY_REQUESTS` and `--arbitration` off), so the move is known by its name; the body plays
+/// one at a time. What became of it is said only by a run that named itself (the reviewer on
+/// #1473). With no end said, the wait is the clip's longest length.
+fn rest_with(last: &mut Sent, stops: Stops) -> Option<String> {
+    let mut why = None;
+    let mut began = false;
+    loop {
+        let heard = last
+            .gestures
+            .as_mut()
+            .and_then(|gestures| gestures.recv(Duration::ZERO).ok().flatten());
+        // Everything said so far is read before the wait ends, on a stop too.
+        let Some(message) = heard else {
+            if clock::now() >= last.until() || stops.came() {
+                break;
+            }
+            clock::sleep(SHOW_LOOKS.min(last.until().saturating_duration_since(clock::now())));
+            continue;
+        };
+        let Ok(gesture) = message.parse::<BodyGesture>() else {
+            continue;
+        };
+        if !is_clip(&gesture, &last.name, last.source.as_deref()) {
+            continue;
+        }
+        match gesture.state {
+            GestureState::Began => {
+                began = true;
+                last.behind = None;
+            }
+            // Handed on to the next motion is an end like any other; only a drop the body gave a
+            // reason for is said (`--arbitration on`).
+            GestureState::Dropped
+                if why.is_none()
+                    && last.source.is_some()
+                    && gesture.why.is_some()
+                    && gesture.why.as_deref() != Some(pai_body::moves::HANDED_ON) =>
+            {
+                why = Some(dropped(&gesture));
+            }
+            // The end of a clip asked before this one, under the same name.
+            GestureState::Over if !began && last.behind.is_none() => continue,
+            GestureState::Over | GestureState::Dropped => {}
+        }
+        // A long dance's first ends before its second begins, under the same name.
+        if last.behind == Some(false) {
+            last.behind = Some(true);
+        } else if gesture.state != GestureState::Began {
+            break;
+        }
+    }
+    why
+}
+
 /// The newest turn heard on `voice/heard`, as the main loop read it, with
 /// the voice's boot it was heard from: the bus keeps no latest of an event
 /// topic. Read before each call (#2179).
 static NEWEST_HEARD: Mutex<Option<(String, u64)>> = Mutex::new(None);
 
-/// What ends a search (#1685): the body pushed, the lamp paused, or words
-/// heard. The voice listening is not enough: on lamp-52e6 a line of office
+/// What ends a search (#1685): a person's stop, the body pushed, the lamp
+/// paused, or words heard. The voice listening is not enough: on lamp-52e6 a line of office
 /// noise, 0 words heard, ended a search after its first look (Fifth's row 3,
 /// #1871). Words of the turn that asked for the search, or an earlier one,
 /// do not end it: on Live the last pieces of the asking line can come after
@@ -6709,10 +6929,11 @@ struct SearchStop {
     /// The turn of the newest words heard as the search began, and the
     /// voice boot it was heard from.
     asked: Option<(String, u64)>,
+    stops: Stops,
 }
 
 impl SearchStop {
-    fn new(bus: &Bus) -> Self {
+    fn new(bus: &Bus, stops: Stops) -> Self {
         static SEARCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = SEARCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let heard = bus
@@ -6723,10 +6944,17 @@ impl SearchStop {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone();
-        Self { heard, asked }
+        Self {
+            heard,
+            asked,
+            stops,
+        }
     }
 
     fn why(&mut self, bus: &Bus) -> Option<String> {
+        if self.stops.came() {
+            return Some(stops::WHY.into());
+        }
         if let Some(why) = body_stopped(bus) {
             return Some(why);
         }
@@ -6915,7 +7143,8 @@ fn held_until(sent: &mut Sent, bus: &Bus, begun: bool) -> Option<String> {
 /// Neither within CUT_SETTLES, or the voice not known: cut.
 fn spoken(bus: &Bus) -> (String, bool) {
     // Subscribed before the line: words heard over it are kept for the cut.
-    let mut heard = SearchStop::new(bus);
+    // Only its words are read here ([`SearchStop::words`]).
+    let mut heard = SearchStop::new(bus, Stops::for_run(""));
     let state = || said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.state);
     let asked = clock::now();
     let elapsed = |since: Instant| clock::now().saturating_duration_since(since);
@@ -7238,11 +7467,15 @@ thread_local! {
 const SERVICES_SOCKET: &str = "/run/pai-services/tools/call.sock";
 /// Where a test or a lamp may name another services socket.
 const SERVICES_SOCKET_ENVIRONMENT: &str = "PAI_SKILLS_SERVICES_SOCKET";
-/// The file with the owner's name as typed at setup, readable by this
-/// program: the product's `LoadCredential=owner:/etc/pai/person/name`
-/// gives it as `%d/owner` (#5288). Unset, no owner is known and no skill
-/// reads a service.
-const OWNER_FILE_ENVIRONMENT: &str = "PAI_SKILLS_OWNER_FILE";
+/// Memory, the only server of `memory/person` this program takes an answer
+/// from: the request folder is the bus group's, so another of the group
+/// could bind there first (#10709's A42).
+const MEMORY: &[pai_bus::service::Writer] = &[pai_bus::service::Writer::new(
+    "pai-memory.service",
+    "pai-memory",
+)];
+/// The longest the owner's name is waited for, the first time a room asks.
+const OWNER_WITHIN: Duration = Duration::from_secs(2);
 /// The longest a service's read is waited for: `pai-services`' own 20 s,
 /// and room for the line.
 const SERVICES_TIMEOUT: Duration = Duration::from_secs(30);
@@ -7377,10 +7610,6 @@ fn lamp_room(
     local_time: Option<Arc<pai_local_time::LocalTime>>,
     quiet: Option<(u16, u16)>,
 ) -> LampRoom {
-    let owner = pai_env::var_os(OWNER_FILE_ENVIRONMENT)
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .and_then(|path| pai_voice::person::read(&path).ok().flatten());
     let services = pai_env::var_os(SERVICES_SOCKET_ENVIRONMENT)
         .map_or_else(|| PathBuf::from(SERVICES_SOCKET), PathBuf::from);
     LampRoom {
@@ -7389,10 +7618,38 @@ fn lamp_room(
         services,
         bus,
         who_bus,
-        owner,
+        owner: None,
         local_time,
         quiet,
         quiet_lifted: None,
+    }
+}
+
+/// The owner's name as typed at setup, asked of memory's private
+/// `memory/person` the first time a room judges its gate (#5288; #10709's
+/// A42: a name passes between programs only as a private service). Memory
+/// down, slow, or with no name is none: no owner is known, and the read
+/// stops there. The name is never logged.
+fn owner_asked(bus: &Bus) -> Option<String> {
+    use pai_msgs::memory_person::{Person, SERVICE, TYPE, ask_owner};
+    // Never an earlier start's id: memory keeps its last answers by id, and
+    // a reused one would be given the old name.
+    let call = pai_ipc::actions_call::call_id("skills-person");
+    let answer = pai_bus::service::Client::new_private_from(bus, SERVICE, TYPE, "skills", MEMORY)
+        .and_then(|mut client| client.call(&call, &ask_owner(), OWNER_WITHIN));
+    match answer.map(serde_json::from_value::<Person>) {
+        Ok(Ok(person)) if person.check().is_ok() => person.name,
+        Ok(_) => {
+            eprintln!("pai-skills: memory's answer for the owner's name was not one");
+            None
+        }
+        Err(error) => {
+            eprintln!(
+                "pai-skills: the owner's name was not had from memory: {}",
+                error.kind()
+            );
+            None
+        }
     }
 }
 
@@ -8185,8 +8442,9 @@ fn quiet_stop(skill: &str, sent: &Result<String, pai_skills::service_write::Unru
 /// answer (#8475 part 2): the voice's own call waits on it.
 const CANCEL_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// The call socket's [`pai_skills::task::CANCEL_OP`] (#8475 part 2): the
-/// voice's alone (`voice`), as a run now is; any other peer is refused
+/// The voice's [`pai_skills::task::CANCEL_OP`] on `skills/call`
+/// ([`answer_call`], #8475 part 2): the voice's alone (`voice`), as a run
+/// now is; any other peer is refused
 /// ([`pai_skills::task::CANCEL_NOT_THE_VOICE`]) and nothing is sent. No
 /// `skill` named: nothing is sent or stopped. One
 /// `{"op":"cancel","skill":"<name>"}` line to pai-tasks at `socket`, its answer
@@ -8290,14 +8548,122 @@ impl SayHandle {
     /// Takes the ask back if the voice hasn't begun it: cancelled on its
     /// connection when written, never written when not yet.
     fn take_back_unless_begun(&self) {
+        self.take_back(|| {});
+    }
+
+    fn was_taken_back(&self) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .taken_back
+    }
+
+    /// [`Self::take_back_unless_begun`], `first` called before the voice is told: whether it is
+    /// taken back, now or before.
+    fn take_back(&self, first: impl FnOnce()) -> bool {
         let mut held = self.0.lock().unwrap_or_else(|poison| poison.into_inner());
         // Taken back once only: a stop (#8475) and the answer may both ask.
         if held.begun || held.taken_back {
-            return;
+            return held.taken_back;
         }
         held.taken_back = true;
+        first();
         if let Some(stream) = held.stream.as_ref() {
             let _ = writeln!(&*stream, "{}", pai_voice::say::CANCEL_LINE);
+        }
+        true
+    }
+}
+
+/// The first line of a run the lamp started itself, while the voice may hold it: a talk holds such
+/// a line until a minute after it ends, and the run waits inside it. A dance waited 5 minutes so on
+/// the test lamp (24 Dec), past five stops, and every dance asked for meanwhile was refused as under
+/// way. So a person's stop, or a person's ask for the same skill, takes the line back, which ends the
+/// run with nothing made; the ask is then made as a run of its own ([`ImpulseSide::waits`]). An owed
+/// line (a reminder's) waits as it did.
+struct WaitingLine {
+    line: Arc<Waiting>,
+    /// Dropped as the wait is over: its stop's watch ends with it.
+    _watch: mpsc::Sender<()>,
+}
+
+#[derive(Default)]
+struct Waiting {
+    ask: SayHandle,
+    /// A person asked for the skill meanwhile.
+    asked: std::sync::atomic::AtomicBool,
+}
+
+/// By skill, the first line of its run under way ([`WaitingLine`]), until that run is done.
+static WAITING_LINES: Mutex<Option<HashMap<String, Arc<Waiting>>>> = Mutex::new(None);
+
+impl WaitingLine {
+    /// How soon a stop ends the wait.
+    const STOPS_WITHIN: Duration = Duration::from_millis(50);
+
+    fn of(skill: &str, calls: &[Call], stops: Stops) -> Option<Self> {
+        if pai_skills::gate::lamps(calls) != ActFor::Own {
+            return None;
+        }
+        let line = Arc::new(Waiting::default());
+        WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .get_or_insert_with(HashMap::new)
+            .insert(skill.to_owned(), Arc::clone(&line));
+        let (watch, over) = mpsc::channel::<()>();
+        let watched = Arc::clone(&line);
+        std::thread::spawn(move || {
+            while over.recv_timeout(Self::STOPS_WITHIN) == Err(mpsc::RecvTimeoutError::Timeout) {
+                if stops.came() {
+                    return watched.ask.take_back_unless_begun();
+                }
+            }
+        });
+        Some(Self {
+            line,
+            _watch: watch,
+        })
+    }
+
+    /// Whether the line was taken back for a person who asked for the skill.
+    fn gave_way(&self) -> bool {
+        self.line.asked.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// A person asked for `skill`, whose run is under way: whether that run is ending with nothing
+    /// made, its line taken back by this ask, one before it, or a stop.
+    fn gives_way(skill: &str) -> bool {
+        let line = WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .as_ref()
+            .and_then(|lines| lines.get(skill).cloned());
+        line.is_some_and(|line| {
+            line.ask.take_back(|| {
+                line.asked.store(true, std::sync::atomic::Ordering::Release);
+            })
+        })
+    }
+
+    /// Whether the line of `skill`'s run was taken back, so nothing of that run was made.
+    fn taken_back(skill: &str) -> bool {
+        WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .as_ref()
+            .and_then(|lines| lines.get(skill))
+            .is_some_and(|line| line.ask.was_taken_back())
+    }
+
+    /// `skill`'s run is done: nothing of it waits.
+    fn done(skill: &str) {
+        if let Some(lines) = WAITING_LINES
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .as_mut()
+        {
+            lines.remove(skill);
         }
     }
 }
@@ -8454,8 +8820,11 @@ struct LampRoom {
     /// The bus root the eyes are asked on (`eyes/who`), whether the owner
     /// is in view as the read's gate is judged (on the read's own thread).
     who_bus: Option<PathBuf>,
-    /// The owner's name as typed at setup, if known.
-    owner: Option<String>,
+    /// The owner's name as typed at setup, if known: `None` until the
+    /// room's gate is first judged, when memory is asked once
+    /// ([`owner_asked`]), so a room that never judges one (a task step's)
+    /// asks nothing (Builder 3's P3 on #12163).
+    owner: Option<Option<String>>,
     local_time: Option<Arc<pai_local_time::LocalTime>>,
     /// The skill's own `[quiet]`.
     quiet: Option<(u16, u16)>,
@@ -8483,7 +8852,16 @@ impl pai_skills::service_read::Room for LampRoom {
             .map(|faces| faces.faces.len());
         // The eyes' known face at the lamp, fresh, asked now: the owner's
         // own.
-        let owner_in_view = match (&self.owner, &self.who_bus) {
+        // The owner's name, asked of memory the first time, only with the
+        // eyes to ask: without them no owner is known anyway.
+        let owner = match &self.who_bus {
+            Some(_) => self
+                .owner
+                .get_or_insert_with(|| owner_asked(&self.bus))
+                .clone(),
+            None => None,
+        };
+        let owner_in_view = match (&owner, &self.who_bus) {
             (Some(owner), Some(socket)) => pai_skills::known::heard_now(socket)
                 .name(pai_skills::known::MARK_FRESH, Instant::now())
                 .is_some_and(|name| name.trim().to_lowercase() == owner.trim().to_lowercase()),
@@ -8525,7 +8903,7 @@ impl pai_skills::service_read::Room for LampRoom {
         );
         let quiet = pai_voice::told_when_asked::quiet_holds(quiet, self.quiet_lifted, now_ms);
         pai_skills::service_read::Seen {
-            owner_known: self.owner.is_some() && self.who_bus.is_some(),
+            owner_known: owner.is_some() && self.who_bus.is_some(),
             faces,
             owner_in_view,
             heard_ago,
@@ -8664,19 +9042,73 @@ fn lively(mut ask: serde_json::Value, may: &May) -> serde_json::Value {
     ask
 }
 
-/// One datagram to the body, and how that went.
-fn told_body(what: &str, text: &str, path: &Path) -> String {
-    let sent = UnixDatagram::unbound().and_then(|body| body.send_to(text.as_bytes(), path));
-    match sent {
-        Ok(_) => format!("{what}: told the body"),
+/// One request to the body ([`ask_body`]), and how that went.
+fn told_body(bus: &Bus, what: &str, text: &str, sockets: &Sockets) -> String {
+    match ask_body(bus, text, &sockets.mood, sockets.body_on_bus) {
+        Ok(()) => format!("{what}: told the body"),
         Err(error) => format!("{what}: the body was not reached ({error})"),
+    }
+}
+
+/// A mood, a gesture or a move sent whole, as the mood socket's JSON
+/// `text`: with `on_bus` ([`Sockets::body_on_bus`], #10709) an event on
+/// `body/request`, else, and where pai-body is not on the topic, a datagram
+/// on its mood socket `mood`, as before.
+fn ask_body(bus: &Bus, text: &str, mood: &Path, on_bus: bool) -> io::Result<()> {
+    if on_bus && ask_body_on_bus(bus, text)? {
+        return Ok(());
+    }
+    UnixDatagram::unbound()
+        .and_then(|body| body.send_to(text.as_bytes(), mood))
+        .map(drop)
+}
+
+/// [`ask_body`] on `body/request`: whether pai-body's own subscriber is on
+/// the topic (`pai_msgs::body_command::REQUESTS_READER`; a tap, a recording
+/// or the bridge is no body), and an error when it is and did not take it.
+fn ask_body_on_bus(bus: &Bus, text: &str) -> io::Result<bool> {
+    use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC, request};
+    let mut out = bus.publisher_declared(REQUESTS_TOPIC, &request(), "skills")?;
+    out.publish_bytes(pai_ipc::monotonic_us(), pai_bus::JSON, text.as_bytes())?;
+    let Some(body) = out
+        .subscribers()
+        .into_iter()
+        .find(|subscriber| subscriber.socket.split('.').next() == Some(REQUESTS_READER))
+    else {
+        return Ok(false);
+    };
+    if body.delivered == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
+            format!(
+                "the body did not take {REQUESTS_TOPIC} (dropped {})",
+                body.dropped
+            ),
+        ));
+    }
+    Ok(true)
+}
+
+/// The journal's line for where a skill's moods, gestures and moves go
+/// ([`Sockets::body_on_bus`]), said at the start beside [`look_route`].
+fn request_route(sockets: &Sockets) -> String {
+    if sockets.body_on_bus {
+        format!(
+            "pai-skills: a skill's moods, gestures and moves go on {} (the mood socket while pai-body is not on it)",
+            pai_msgs::body_command::REQUESTS_TOPIC
+        )
+    } else {
+        format!(
+            "pai-skills: a skill's moods, gestures and moves go on {}",
+            sockets.mood.display()
+        )
     }
 }
 
 /// Makes one call and says how it went. A gesture or a move says it is
 /// `asker`'s, a skill's name, with `PAI_BODY_REQUESTS=on` (#940).
 fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> String {
-    let tell = |what: &str, text: String, path: &Path| told_body(what, &text, path);
+    let tell = |what: &str, text: String| told_body(bus, what, &text, sockets);
     let actions =
         |what: &str, name: &str, args: serde_json::Value| match action(sockets, name, args) {
             Ok(answer) => format!("{what}: {answer}"),
@@ -8696,12 +9128,10 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
         Call::Gesture(name) => tell(
             &format!("gesture {name}"),
             body_ask(lively(json!({ "gesture": name }), &sockets.may), asker),
-            &sockets.mood,
         ),
         Call::Move(clip) => tell(
             &format!("move {}", clip.name),
             body_ask(lively(json!({ "move": clip }), &sockets.may), asker),
-            &sockets.mood,
         ),
         Call::Light {
             colour,
@@ -8761,34 +9191,37 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
                 ask["toward"] = json!(toward);
             }
             let (path, text) = (sockets.mood.clone(), ask.to_string());
+            let on_bus = sockets.body_on_bus;
             let skill = sockets.may.skill.clone();
             let number = new_hold(&skill);
             let what = match toward {
                 Some(toward) => format!("mood {mood} toward {toward}"),
                 None => format!("mood {mood}"),
             };
-            let first = tell(&what, text.clone(), &path);
+            let first = tell(&what, text.clone());
             let until = clock::now() + Duration::from_micros(*lasting_us);
             // A search's pose looks every fifth of a second and is let go
             // once someone speaks, the lamp is paused or the body pushed
             // (#1685); any other, each second.
             let (until_spoken, bus) = (*until_spoken, bus.clone());
             let looks = if until_spoken { SHOW_LOOKS } else { MOOD_EVERY };
+            // The body ends the pose on a person's stop itself; asked again
+            // here a second later it would only come back.
+            let stops = Stops::for_run(&skill);
             std::thread::spawn(move || {
-                let mut stop = until_spoken.then(|| SearchStop::new(&bus));
+                let mut stop = until_spoken.then(|| SearchStop::new(&bus, stops));
                 let mut next = clock::now() + MOOD_EVERY;
                 while next < until {
                     clock::sleep(looks.min(next.saturating_duration_since(clock::now())));
                     if !holding(&skill, number) {
                         break;
                     }
-                    if stop.as_mut().and_then(|stop| stop.why(&bus)).is_some() {
+                    if stops.came() || stop.as_mut().and_then(|stop| stop.why(&bus)).is_some() {
                         end_hold(&skill);
                         break;
                     }
                     if clock::now() >= next {
-                        let _ = UnixDatagram::unbound()
-                            .and_then(|body| body.send_to(text.as_bytes(), &path));
+                        let _ = ask_body(&bus, &text, &path, on_bus);
                         next += MOOD_EVERY;
                     }
                 }
@@ -8851,7 +9284,7 @@ fn stand(share: u8, bus: &Bus) -> String {
 /// A look at the face at `x`, `y` (-1 to 1 from the middle) of height
 /// `size` asked of the body: on `body/gaze_command` where pai-body can name
 /// this program as its sender ([`named_on_bus`], #10709), else, as before, a
-/// datagram on its gaze socket `gaze`, as pai-eyes still sends its faces.
+/// datagram on its gaze socket `gaze`.
 fn look(bus: &Bus, gaze: &Path, sight: (f32, f32, f32)) -> io::Result<()> {
     if named_on_bus() {
         return look_on_bus(bus, sight);
@@ -9043,6 +9476,90 @@ fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde
 mod tests {
     use super::*;
 
+    /// A person's stop ends a run's while and a light held until its trigger
+    /// ends, each within a look; with no stop both last.
+    #[test]
+    fn a_stop_ends_a_runs_while() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        let stops = Stops::counted(&COUNT, false);
+        let began = Instant::now();
+        assert!(!rest_until(began + Duration::from_millis(300), stops));
+        assert!(began.elapsed() >= Duration::from_millis(300));
+        let (ends, end) = mpsc::channel();
+        ends.send(()).unwrap();
+        assert_eq!(trigger_ended(&end, stops), "held until its trigger ended");
+        COUNT.fetch_add(1, Ordering::Release);
+        let began = Instant::now();
+        assert!(rest_until(began + Duration::from_secs(60), stops));
+        assert_eq!(
+            trigger_ended(&end, stops),
+            "a person's stop: no longer held",
+            "its trigger still holds"
+        );
+        assert!(began.elapsed() < Duration::from_secs(1));
+    }
+
+    /// `skills/run` takes the action layer's asks and the mind's, each from
+    /// its own unit and user: on a lamp the kernel names them, so a skill
+    /// the stream asks through `pai-act` runs, and the retired choice's unit
+    /// asks nothing (Reviewer 1 on #12548).
+    #[test]
+    fn skills_run_takes_the_action_layer_and_the_mind() {
+        let callers = skills_run_callers();
+        assert!(callers.contains(&pai_bus::Writer::new("pai-act.service", "pai")));
+        assert!(callers.contains(&pai_bus::Writer::new("pai-mind.service", "pai")));
+        assert!(
+            !callers.contains(&pai_bus::Writer::new("pai-choice.service", "pai")),
+            "the retired choice still asks skills/run"
+        );
+    }
+
+    /// #10709's A42: the owner's name is memory's `memory/person`; with no
+    /// memory on the bus, no owner is known, at once and with no name.
+    #[test]
+    fn no_memory_on_the_bus_is_no_owner() {
+        let dir = tempfile::Builder::new()
+            .prefix("mp")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let started = Instant::now();
+        assert_eq!(owner_asked(&bus), None);
+        assert!(started.elapsed() <= OWNER_WITHIN + Duration::from_secs(1));
+    }
+
+    /// #10709's A41: the turn-off's spoken yes reads the owner's language
+    /// from setup's kept `setup/language`, never the file. None kept, `en`,
+    /// or a value not setup's is English, as no file was; any other of
+    /// setup's codes is not, so no English yes is asked.
+    #[test]
+    fn the_owners_language_is_read_from_setups_kept_topic() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        assert!(!owner_speaks_other_than_english(&bus));
+        let mut setup = bus
+            .publisher_declared(
+                pai_msgs::SetupLanguage::TOPIC,
+                &pai_msgs::SetupLanguage::declaration(),
+                "setup",
+            )
+            .unwrap();
+        let mut keep = |language: serde_json::Value| {
+            setup
+                .publish_json(pai_ipc::monotonic_us(), &json!({ "language": language }))
+                .unwrap();
+        };
+        keep(json!("vi"));
+        assert!(owner_speaks_other_than_english(&bus));
+        keep(json!("en"));
+        assert!(!owner_speaks_other_than_english(&bus));
+        keep(json!(null));
+        assert!(!owner_speaks_other_than_english(&bus));
+        keep(json!("xx"));
+        assert!(!owner_speaks_other_than_english(&bus));
+    }
+
     /// #10683: only a skill's own trigger run's note is asked as a moment;
     /// a run a person asked for, exact words and a made skill's say never.
     #[test]
@@ -9146,13 +9663,7 @@ mod tests {
         let mut fired = pai_skills::Run::made("welcome-back", Vec::new(), calls());
         fired.from = Some((0, None));
         let mut runs = Runs::default();
-        let mut asking = Asking {
-            gate: None,
-            waiting: HashMap::new(),
-            last: 0,
-            holding: Holding::default(),
-        };
-        dispatch(vec![fired], &mut runs, &mut out, &runner, &mut asking);
+        dispatch(vec![fired], &mut runs, &mut out, &runner);
         let ask = asked.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(ask["note"], "Say hello.");
         assert_eq!(ask["moment"], true, "{ask}");
@@ -9227,7 +9738,7 @@ mod tests {
             ),
         ] {
             let skill = pai_skills::load_with(&root.join("rest-your-eyes"), true).unwrap();
-            let mut engine = Engine::new(vec![skill], true);
+            let mut engine = Engine::new(vec![skill]);
             engine.clock(0, 0, 36_000_000);
             let mut tries: Vec<u64> = Vec::new();
             for second in 0..=95 * 60u64 {
@@ -9290,7 +9801,7 @@ mod tests {
             .chain(&["stuffy-air", "smoky-air"])
             .map(|name| pai_skills::load_with(&root.join(name), true).unwrap())
             .collect();
-        let mut engine = Engine::new(skills, true);
+        let mut engine = Engine::new(skills);
         let closed = json!({"permitted": false});
         let open = json!({"permitted": true});
         for name in members.iter().chain(&["stuffy-air"]) {
@@ -9459,7 +9970,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: None,
             quiet: Some((22 * 60, 7 * 60)),
             quiet_lifted: None,
@@ -9515,7 +10026,7 @@ mod tests {
             // No owner's face enrolled: news is given up at once here (its
             // quiet-hours drop is `service_read`'s test), never answered.
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -9640,7 +10151,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: Some(local),
             quiet: Some((minute, (minute + 2) % (24 * 60))),
             quiet_lifted: None,
@@ -9723,7 +10234,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -9777,7 +10288,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -9841,7 +10352,7 @@ mod tests {
             services: dir.path().join("call.sock"),
             bus: bus.clone(),
             who_bus: None,
-            owner: None,
+            owner: Some(None),
             local_time: None,
             quiet: None,
             quiet_lifted: None,
@@ -10074,7 +10585,7 @@ mod tests {
         let local = pai_local_time::LocalTime::Offset(0);
         let wall = 1_767_225_600_000 + 6 * 3_600_000;
         for (windowed, enabled) in [(false, true), (true, false)] {
-            let mut engine = Engine::new(vec![clock_fixture(windowed, enabled)], true);
+            let mut engine = Engine::new(vec![clock_fixture(windowed, enabled)]);
             assert_eq!(
                 update_clock(&mut engine, &local, 0, wall, false, || panic!(
                     "unexpected kernel query"
@@ -10094,7 +10605,7 @@ mod tests {
         let local = pai_local_time::LocalTime::Offset(0);
         let wall = 1_767_225_600_000 + 6 * 3_600_000;
         for synchronized in [None, Some(false), Some(true)] {
-            let mut engine = Engine::new(vec![clock_fixture(true, true)], true);
+            let mut engine = Engine::new(vec![clock_fixture(true, true)]);
             let sample = update_clock(&mut engine, &local, 0, wall, false, || synchronized);
             assert_eq!(sample.is_some(), synchronized == Some(true));
             let runs = engine.observe("fixture/state", 0, br#"{"ready":true}"#, None);
@@ -10103,7 +10614,7 @@ mod tests {
                 usize::from(synchronized == Some(true))
             );
         }
-        let mut engine = Engine::new(vec![clock_fixture(true, true)], true);
+        let mut engine = Engine::new(vec![clock_fixture(true, true)]);
         assert_eq!(
             update_clock(&mut engine, &local, 0, wall, true, || panic!(
                 "explicit override needs no kernel query"
@@ -10130,11 +10641,11 @@ mod tests {
         let wall = 1_767_225_600_000 + 6 * 3_600_000;
         let waiting = Cell::new(false);
         for (windowed, enabled) in [(false, true), (true, false)] {
-            let engine = Engine::new(vec![clock_fixture(windowed, enabled)], true);
+            let engine = Engine::new(vec![clock_fixture(windowed, enabled)]);
             assert_eq!(clock_diagnostic(&engine, None, &waiting), None);
         }
 
-        let mut engine = Engine::new(vec![clock_fixture(true, true)], true);
+        let mut engine = Engine::new(vec![clock_fixture(true, true)]);
         // A configured schedule with no local clock has the same visible
         // reason to wait as a configured zone whose clock is untrusted.
         assert!(clock_diagnostic(&engine, None, &waiting).is_some());
@@ -10154,7 +10665,7 @@ mod tests {
         assert!(clock_diagnostic(&engine, trusted, &waiting).is_some());
         assert_eq!(clock_diagnostic(&engine, trusted, &waiting), None);
 
-        let disabled = Engine::new(vec![clock_fixture(true, false)], true);
+        let disabled = Engine::new(vec![clock_fixture(true, false)]);
         assert_eq!(clock_diagnostic(&disabled, None, &waiting), None);
         assert!(clock_diagnostic(&engine, None, &waiting).is_some());
         assert_eq!(clock_diagnostic(&engine, None, &waiting), None);
@@ -10280,6 +10791,114 @@ mod tests {
         assert!(refused.is_none(), "one sent as another unit is not");
     }
 
+    /// #10709, C8: on `body/request` only pai-body's own subscriber counts
+    /// as the body (a tap is none), and it gets the mood socket's JSON byte
+    /// for byte, as an event.
+    #[test]
+    fn a_body_request_reaches_only_the_bodys_own_subscriber() {
+        use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC};
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let text = r#"{"gesture":"nod","source":"skill:music-sway","priority":"skill"}"#;
+        assert!(
+            !ask_body_on_bus(&bus, text).unwrap(),
+            "no body on the topic"
+        );
+        let _tap = bus.subscribe(REQUESTS_TOPIC, "tap").unwrap();
+        assert!(!ask_body_on_bus(&bus, text).unwrap(), "a tap is no body");
+        let mut body = bus
+            .subscribe_passing_callers(REQUESTS_TOPIC, REQUESTS_READER)
+            .unwrap();
+        assert!(ask_body_on_bus(&bus, text).unwrap());
+        let (message, _sender) = body.recv_from(Duration::from_secs(2)).unwrap().unwrap();
+        assert_eq!(
+            message.header.kind,
+            Kind::Event,
+            "never kept: a kept value names no sender"
+        );
+        assert_eq!(message.header.enc, pai_bus::JSON);
+        assert_eq!(message.payload, text.as_bytes());
+    }
+
+    /// #10709, C8: with the route on the bus, a gesture and a mood held (its
+    /// first send and its say-again a second later) go on `body/request`,
+    /// and nothing on the mood socket; with pai-body not on the topic, the
+    /// same gesture goes on the mood socket.
+    #[test]
+    fn a_gesture_and_a_mood_hold_take_the_bus_route_and_fall_back_to_the_socket() {
+        use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC};
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                ..Permissions::default()
+            },
+        );
+        sockets.may.skill = "c8-route".into();
+        sockets.body_on_bus = true;
+        let socket = UnixDatagram::bind(&sockets.mood).unwrap();
+        socket.set_nonblocking(true).unwrap();
+        let mut datagram = [0u8; 256];
+        let nod = Call::Gesture("nod".into());
+        assert_eq!(
+            make(&nod, &sockets, &bus, None),
+            "gesture nod: told the body"
+        );
+        let length = socket.recv(&mut datagram).unwrap();
+        assert_eq!(
+            &datagram[..length],
+            br#"{"gesture":"nod"}"#,
+            "no body on the topic"
+        );
+        let mut body = bus
+            .subscribe_passing_callers(REQUESTS_TOPIC, REQUESTS_READER)
+            .unwrap();
+        let mut next = || {
+            let (message, _) = body.recv_from(Duration::from_secs(3)).unwrap().unwrap();
+            String::from_utf8(message.payload).unwrap()
+        };
+        assert_eq!(
+            make(&nod, &sockets, &bus, None),
+            "gesture nod: told the body"
+        );
+        assert_eq!(next(), r#"{"gesture":"nod"}"#);
+        let hold = Call::Mood {
+            mood: "reading".into(),
+            lasting_us: 1_500_000,
+            toward: None,
+            until_spoken: false,
+        };
+        assert_eq!(
+            make(&hold, &sockets, &bus, None),
+            "mood reading: told the body, held 1 s"
+        );
+        let reading = r#"{"level":0,"mood":"reading"}"#;
+        assert_eq!(next(), reading, "the first send");
+        assert_eq!(next(), reading, "said again a second later");
+        assert_eq!(
+            socket.recv(&mut datagram).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock,
+            "nothing on the mood socket"
+        );
+    }
+
+    /// #10709: the journal says where a skill's moods, gestures and moves go.
+    #[test]
+    fn the_requests_route_is_said() {
+        let mut sockets = nowhere(Path::new("/run/pai-body"), Permissions::default());
+        assert_eq!(
+            request_route(&sockets),
+            "pai-skills: a skill's moods, gestures and moves go on /run/pai-body/mood.sock"
+        );
+        sockets.body_on_bus = true;
+        assert_eq!(
+            request_route(&sockets),
+            "pai-skills: a skill's moods, gestures and moves go on body/request (the mood socket while pai-body is not on it)"
+        );
+    }
+
     /// #10709: the journal says which way a skill's look goes; a test is
     /// never pai-skills.service, so here the gaze socket.
     #[test]
@@ -10342,6 +10961,7 @@ mod tests {
                 lively: false,
                 moment: false,
             },
+            body_on_bus: false,
         }
     }
 
@@ -11291,6 +11911,187 @@ mod tests {
         assert!(left > Duration::from_millis(7_500), "{left:?}");
     }
 
+    /// A run lasts as long as its last clip really plays: a dance the body ended after a second, or
+    /// one that is over, frees the skill and its light at once; a long dance only with its second.
+    #[test]
+    fn a_run_ends_when_the_body_says_its_last_clip_ended() {
+        use GestureState::{Began, Dropped, Over};
+        let cut = Some("ended: by conversation");
+        let handed_on = Some(pai_body::moves::HANDED_ON);
+        let dance = Some("skill:dance");
+        let left = "the body dropped dance_groove (ended: by conversation, held by the stream)";
+        // The clip's asker, whether it is a long dance's second, what the body says of it and by
+        // whom it was asked, whether the run ends early, and what it says.
+        type Said<'a> = &'a [(GestureState, Option<&'a str>, Option<&'a str>)];
+        type Case<'a> = (Option<&'a str>, bool, Said<'a>, bool, Option<&'a str>);
+        let cases: [Case; 12] = [
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Dropped, cut, dance)],
+                true,
+                Some(left),
+            ),
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Over, None, dance)],
+                true,
+                None,
+            ),
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Dropped, handed_on, dance)],
+                true,
+                None,
+            ),
+            // As on a lamp: the run and the body name nobody, and nothing more is said.
+            (
+                None,
+                false,
+                &[(Began, None, None), (Dropped, None, None)],
+                true,
+                None,
+            ),
+            (None, false, &[(Dropped, None, None)], true, None),
+            // Still playing; the end of an earlier clip; another asker's end.
+            (dance, false, &[(Began, None, dance)], false, None),
+            (dance, false, &[(Over, None, dance)], false, None),
+            (
+                dance,
+                false,
+                &[(Began, None, dance), (Dropped, cut, Some("mind"))],
+                false,
+                None,
+            ),
+            (
+                None,
+                false,
+                &[(Began, None, None), (Over, None, None)],
+                true,
+                None,
+            ),
+            // A long dance: its first's end is not the run's.
+            (
+                dance,
+                true,
+                &[(Dropped, handed_on, dance), (Began, None, dance)],
+                false,
+                None,
+            ),
+            (
+                dance,
+                true,
+                &[
+                    (Over, None, dance),
+                    (Began, None, dance),
+                    (Dropped, cut, dance),
+                ],
+                true,
+                Some(left),
+            ),
+            (
+                dance,
+                true,
+                &[(Dropped, cut, dance), (Dropped, cut, dance)],
+                true,
+                Some(left),
+            ),
+        ];
+        static UNSTOPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let stops = Stops::counted(&UNSTOPPED, false);
+        for (n, (source, long, says, early, said)) in cases.into_iter().enumerate() {
+            let dir = tempfile::tempdir().unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let mut body = bus
+                .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+                .unwrap();
+            let mut last = Sent {
+                gestures: body_gestures(&bus),
+                behind: long.then_some(false),
+                at: clock::now(),
+                rest: Duration::from_millis(1_500),
+                name: "dance_groove".into(),
+                source: source.map(str::to_owned),
+            };
+            for (state, why, whose) in says {
+                let event = BodyGesture {
+                    name: "dance_groove".into(),
+                    state: *state,
+                    source: whose.map(str::to_owned),
+                    why: why.map(str::to_owned),
+                    by: why.map(|_| "the stream".to_owned()),
+                    mark: None,
+                };
+                body.publish_json(1, &event).unwrap();
+            }
+            let told = rest_with(&mut last, stops);
+            assert_eq!(told.as_deref(), said, "case {n}");
+            assert_eq!(clock::now() < last.until(), early, "case {n}");
+        }
+    }
+
+    /// "Do a dance" as a lamp plays it: one clip, asked with no name (`PAI_BODY_REQUESTS` off),
+    /// ended by the body after a moment, which says its name and state alone. The run ends then.
+    #[test]
+    fn one_dance_cut_short_on_a_lamp_frees_its_skill() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut says = bus
+            .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+            .unwrap();
+        let sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                ..Permissions::default()
+            },
+        );
+        let body = UnixDatagram::bind(&sockets.mood).unwrap();
+        body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut played = Played {
+            dancer: Some("dance".into()),
+            ..Played::default()
+        };
+        act(
+            &[Call::Gesture("dance_groove".into())],
+            &sockets,
+            &bus,
+            None,
+            &mut Changed::default(),
+            &mut played,
+            &mut None,
+            &mut Vec::new(),
+        );
+        let mut datagram = [0u8; 256];
+        let length = body.recv(&mut datagram).unwrap();
+        assert_eq!(&datagram[..length], br#"{"gesture":"dance_groove"}"#);
+        let cut = std::thread::spawn(move || {
+            for state in [GestureState::Began, GestureState::Dropped] {
+                let event = BodyGesture {
+                    name: "dance_groove".into(),
+                    state,
+                    source: None,
+                    why: None,
+                    by: None,
+                    mark: None,
+                };
+                says.publish_json(1, &event).unwrap();
+                clock::sleep(Duration::from_millis(300));
+            }
+        });
+        static UNSTOPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let mut last = played.last.unwrap();
+        assert_eq!(
+            rest_with(&mut last, Stops::counted(&UNSTOPPED, false)),
+            None
+        );
+        let left = last.until().saturating_duration_since(clock::now());
+        assert!(left > Duration::from_secs(4), "{left:?}");
+        cut.join().unwrap();
+    }
+
     /// A long dance's second dance is sent as soon as the body says the first
     /// began, so the body can lay it over the first. Any other clip asked
     /// twice still waits for the body to say the first is over.
@@ -11756,6 +12557,119 @@ mod tests {
             // Never told that its body was made: the sender is gone.
             assert!(told.recv().is_err());
         }
+    }
+
+    /// The voice, holding a line as it does while a person talks: once the asker takes it back it
+    /// answers `dropped`. Gives what it was sent after the ask.
+    fn voice_that_holds(say: &Path, asked: mpsc::Sender<()>) -> std::thread::JoinHandle<String> {
+        let voice = UnixListener::bind(say).unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = voice.accept().unwrap();
+            let mut lines = BufReader::new(stream.try_clone().unwrap());
+            let (mut ask, mut then) = (String::new(), String::new());
+            lines.read_line(&mut ask).unwrap();
+            asked.send(()).unwrap();
+            lines.read_line(&mut then).unwrap();
+            let dropped = json!({"outcome": "dropped", "why": pai_voice::say::STOPPED_BY_ASKER});
+            writeln!(stream, "{dropped}").unwrap();
+            then
+        })
+    }
+
+    /// The lamp's own dance waited 5 minutes for a talk to end, its line first (24 Dec): a person
+    /// who asks for one ends it with nothing made, so theirs can run.
+    #[test]
+    fn a_run_waiting_for_its_line_gives_way_to_a_persons_ask() {
+        let dir = tempfile::Builder::new()
+            .prefix("wl")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                speak: true,
+                ..Permissions::default()
+            },
+        );
+        let body = UnixDatagram::bind(&sockets.mood).unwrap();
+        body.set_nonblocking(true).unwrap();
+        let (asked, waits) = mpsc::channel();
+        let voice = voice_that_holds(&sockets.say, asked);
+        let skill = "waits-to-dance";
+        let person = std::thread::spawn(move || {
+            waits.recv_timeout(Duration::from_secs(5)).unwrap();
+            // Twice: the run is ending for the second ask too.
+            WaitingLine::gives_way(skill) && WaitingLine::gives_way(skill)
+        });
+        let (made, _told) = mpsc::channel();
+        let said = perform(
+            skill,
+            (
+                &[Call::Say("Dance!".into()), Call::Gesture("nod".into())],
+                &[],
+                &[],
+            ),
+            &sockets,
+            &bus,
+            None,
+            (None, false, false),
+            (made, None),
+        );
+        assert_eq!(voice.join().unwrap().trim(), pai_voice::say::CANCEL_LINE);
+        assert!(person.join().unwrap(), "it kept waiting");
+        assert!(body.recv(&mut [0; 512]).is_err(), "it moved: {said}");
+        let (outcome, why, ..) = pai_skills::impulses::run_ended(&said);
+        assert_eq!(
+            (outcome, why.as_deref()),
+            ("dropped", Some("superseded")),
+            "{said}"
+        );
+        WaitingLine::done(skill);
+        assert!(!WaitingLine::gives_way(skill), "nothing waits any more");
+    }
+
+    /// A person's stop ends the wait and nothing is said; an owed line (a reminder's) isn't watched
+    /// at all; and a line the voice has begun is never taken back.
+    #[test]
+    fn a_persons_stop_ends_a_run_waiting_for_its_line() {
+        static STOPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let stops = Stops::counted(&STOPS, false);
+        let own = [Call::Say("Dance!".into())];
+        let owed = [Call::SayFrom(pai_skills::Source::Tasks, Some(1))];
+        assert!(WaitingLine::of("owes-a-line", &owed, stops).is_none());
+        let begun = WaitingLine::of("has-begun", &own, stops).unwrap();
+        begun.line.ask.begun();
+        assert!(!WaitingLine::gives_way("has-begun"));
+        assert!(!begun.gave_way());
+
+        let dir = tempfile::Builder::new()
+            .prefix("ws")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let socket = dir.path().join("say.sock");
+        let (asked, held) = mpsc::channel();
+        let voice = voice_that_holds(&socket, asked);
+        let waits = WaitingLine::of("is-stopped", &own, stops).unwrap();
+        std::thread::spawn(move || {
+            held.recv_timeout(Duration::from_secs(5)).unwrap();
+            STOPS.fetch_add(1, std::sync::atomic::Ordering::Release);
+        });
+        let outcome = say_with(
+            &socket,
+            "say",
+            "is-stopped",
+            json!({"note": "Dance!"}),
+            &[],
+            || panic!("never begun"),
+            Some(&waits.line.ask),
+        );
+        assert_eq!(voice.join().unwrap().trim(), pai_voice::say::CANCEL_LINE);
+        assert!(outcome.starts_with("say: dropped"), "{outcome}");
+        assert!(!waits.gave_way(), "a stop, not an ask");
+        // An ask right after the stop waits for that run's end too.
+        assert!(WaitingLine::gives_way("is-stopped"));
     }
 
     /// An already awake morning (the first builder's ruling on
@@ -12389,20 +13303,6 @@ mod tests {
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
         let mut runs = Runs::default();
-        let mut asking = Asking {
-            gate: Some((
-                bus.publisher_declared(
-                    "skills/ask",
-                    &Declaration::new("pai_msgs/SkillAsk", 1, Kind::Event),
-                    "skills",
-                )
-                .unwrap(),
-                bus.subscribe(Decision::TOPIC, "skills").unwrap(),
-            )),
-            waiting: HashMap::new(),
-            last: 0,
-            holding: Holding::default(),
-        };
         let fired = || {
             let mut run = pai_skills::Run::made("light-out", vec![], vec![]);
             run.from = Some((0, None));
@@ -12410,9 +13310,8 @@ mod tests {
             run
         };
         for _ in 0..2 {
-            dispatch(vec![fired()], &mut runs, &mut out, &runner, &mut asking);
+            dispatch(vec![fired()], &mut runs, &mut out, &runner);
         }
-        assert!(asking.waiting.is_empty());
         IMPULSES.with(|slot| {
             let slot = slot.borrow();
             let side = slot.as_ref().unwrap();
@@ -12503,11 +13402,11 @@ mod tests {
         );
     }
 
-    /// A direct act the gate holds at its start (#11902's one rule, in
-    /// `start()`) is told once, `dropped`, `held`, `by` the gate, under its
-    /// own id as ask and cause, and leaves no ask open.
+    /// A direct act's own trigger (Light out's) starts nothing in the program once the stream
+    /// picks when a skill runs (the Dec 22 design): no actor is asked, its run is offered to
+    /// the stream, and no ask is left open. Only a warning, which the gate never holds, still starts itself.
     #[test]
-    fn a_direct_act_the_gate_holds_is_told_once_under_its_own_id() {
+    fn a_direct_acts_own_trigger_starts_nothing_once_the_stream_picks_when() {
         let dir = tempfile::Builder::new()
             .prefix("dh")
             .tempdir_in("/tmp")
@@ -12548,54 +13447,26 @@ mod tests {
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
-        pai_skills::gate::start(&bus);
-        let mut hold = bus
-            .publisher_declared(
-                pai_msgs::GateHold::TOPIC,
-                &pai_msgs::GateHold::declaration(),
-                "gate",
-            )
-            .unwrap();
-        hold.publish_json(
-            pai_ipc::monotonic_us(),
-            &pai_msgs::GateHold {
-                scopes: vec!["own".into()],
-                why: Some("asleep".into()),
-            },
-        )
-        .unwrap();
         let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
         let mut runs = Runs::default();
-        let mut asking = Asking {
-            gate: None,
-            waiting: HashMap::new(),
-            last: 0,
-            holding: Holding::default(),
-        };
-        // One step, so the run reaches its start, where the gate is read.
+        // Light out's own trigger made a run: in the program, the stream (`skills/run`) picks
+        // when a skill runs, so it is not made: it is offered.
         let mut run = pai_skills::Run::made("light-out", vec![], vec![Call::Gesture("nod".into())]);
         run.from = Some((0, None));
-        dispatch(vec![run], &mut runs, &mut out, &runner, &mut asking);
-        let mut told = Vec::new();
-        while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
-            told.push(serde_json::from_slice::<serde_json::Value>(&message.payload).unwrap());
-        }
-        assert_eq!(told.len(), 1, "{told:?}");
-        let id = told[0]["ask"].as_str().unwrap();
-        assert!(id.starts_with("light-out-"), "{id}");
-        assert_eq!(told[0]["cause"], id);
-        assert_eq!(told[0]["outcome"], "dropped");
-        assert_eq!(told[0]["why"], pai_skills::gate::HELD);
-        assert_eq!(told[0]["by"], pai_skills::gate::BY);
-        assert_eq!(told[0]["what"], "light");
+        dispatch(vec![run], &mut runs, &mut out, &runner);
+        assert!(
+            outcomes.recv(Duration::from_millis(300)).unwrap().is_none(),
+            "nothing was asked of an actor"
+        );
         IMPULSES.with(|slot| {
             let slot = slot.borrow();
             let side = slot.as_ref().unwrap();
             assert!(!side.running.contains_key("light-out"));
             assert!(!side.pending_direct.contains_key("light-out"));
+            assert!(side.offered.contains_key("light-out"));
         });
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
     }
@@ -12737,18 +13608,11 @@ mod tests {
                 vec![Call::Say("Time for a sip.".into())],
             )
         };
-        let mut asking = Asking {
-            gate: None,
-            waiting: HashMap::new(),
-            last: 0,
-            holding: Holding::default(),
-        };
         dispatch(
             vec![fired("room/activity has held for 2820 s")],
             &mut runs,
             &mut out,
             &runner,
-            &mut asking,
         );
         // A second run of the skill while the first is under way is refused
         // at once, told Refused with its own reason, and says nothing of the
@@ -12758,7 +13622,6 @@ mod tests {
             &mut runs,
             &mut out,
             &runner,
-            &mut asking,
         );
         let refused = next_told();
         assert_eq!(refused.outcome, pai_msgs::DidOutcome::Refused);
@@ -12777,13 +13640,7 @@ mod tests {
         first.queue = true;
         let mut second = fired("room/activity has held for 20 s");
         second.queue = true;
-        dispatch(
-            vec![first, second],
-            &mut runs,
-            &mut out,
-            &runner,
-            &mut asking,
-        );
+        dispatch(vec![first, second], &mut runs, &mut out, &runner);
         let waiting = &runs.queued["sip-of-water"];
         assert_eq!(waiting.len(), 2);
         assert_eq!(
@@ -13909,13 +14766,34 @@ mod tests {
         pai_skills::replayed_calls(&skills_dir().join("feelings"), case).unwrap()
     }
 
-    /// The feelings skill's three recorded cases: each one's clip, and the
-    /// period of its breath, if it breathes. Their runs last 12, 8 and 20 s.
-    const FEELINGS_RUNS: [(&str, &str, Option<u64>); 3] = [
-        ("glad-lifts-and-breathes-warm", "glad-lift", Some(6000)),
-        ("lively-perks-and-breathes-quicker", "perk", Some(4000)),
-        ("low-droops-and-dims", "low-droop", None),
+    /// The feelings skill's three recorded cases, each with its clip.
+    const FEELINGS_RUNS: [(&str, &str); 3] = [
+        ("glad-lifts", "glad-lift"),
+        ("lively-perks", "perk"),
+        ("low-droops", "low-droop"),
     ];
+
+    /// `case` with a short breathing light after its move. The skill asks for
+    /// none since pai-expression shows the feeling in the ring; a skill that
+    /// reads what stays on the lamp and does ask is hidden all the same.
+    fn with_a_light(case: &str) -> Vec<Call> {
+        let mut calls = feelings_case(case);
+        calls.push(Call::Relative {
+            warmer: 1,
+            dimmer: 1,
+            lasting: Some("1s".into()),
+            breathe_ms: Some(4000),
+            warm_at_dimmest: true,
+        });
+        calls
+    }
+
+    /// The feelings skill as it loads, let use the light too.
+    fn feelings_with_a_light() -> pai_skills::Skill {
+        let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        feelings.permissions.light = true;
+        feelings
+    }
 
     /// The feelings skill's runs as a trigger held them (#1671), each of its
     /// three recorded cases: the move goes to the body as `unnamed`, so
@@ -13931,13 +14809,12 @@ mod tests {
             hidden_skills(&[feelings, welcome]),
             HashSet::from(["feelings".to_owned()])
         );
-        // Each on its own bus and thread: the runs last 12, 8 and 20 s.
+        // Each on its own bus and thread: each run lasts a second or more.
         std::thread::scope(|scope| {
-            for (case, clip, breath) in FEELINGS_RUNS {
+            for (case, clip) in FEELINGS_RUNS {
                 scope.spawn(move || {
-                    let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
-                    let mut rig = HidingRig::new(&[feelings]);
-                    let calls = feelings_case(case);
+                    let mut rig = HidingRig::new(&[feelings_with_a_light()]);
+                    let calls = with_a_light(case);
                     assert!(
                         calls
                             .iter()
@@ -13951,10 +14828,7 @@ mod tests {
                         "{case}: {whole}"
                     );
                     assert!(!whole.contains(clip), "{case}: {whole}");
-                    if let Some(ms) = breath {
-                        let breathing = format!("breathing every {ms} ms");
-                        assert!(whole.contains(&breathing), "{case}: {whole}");
-                    }
+                    assert!(whole.contains("breathing every 4000 ms"), "{case}: {whole}");
                     assert_eq!(told.said, pai_skills::HIDDEN_DONE, "{case}");
                     assert_eq!(told.moves, ["unnamed"], "{case}");
                     assert_eq!(
@@ -13973,7 +14847,7 @@ mod tests {
     fn a_feelings_move_asked_by_voice_is_named_as_ever() {
         let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
         let mut rig = HidingRig::new(&[feelings]);
-        let perk: Vec<Call> = feelings_case("lively-perks-and-breathes-quicker")
+        let perk: Vec<Call> = feelings_case("lively-perks")
             .into_iter()
             .filter(|call| matches!(call, Call::Move(_)))
             .collect();
@@ -13996,12 +14870,12 @@ mod tests {
     fn a_hidden_run_whose_move_is_refused_names_no_clip() {
         // Each on its own bus and thread, as above.
         std::thread::scope(|scope| {
-            for (case, clip, _) in FEELINGS_RUNS {
+            for (case, clip) in FEELINGS_RUNS {
                 scope.spawn(move || {
-                    let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+                    let mut feelings = feelings_with_a_light();
                     feelings.permissions.body = false;
                     let mut rig = HidingRig::new(&[feelings]);
-                    let told = rig.run("feelings", feelings_case(case), true);
+                    let told = rig.run("feelings", with_a_light(case), true);
                     let whole = &told.whole;
                     assert!(whole.contains("body.move: refused"), "{case}: {whole}");
                     assert!(!whole.contains(clip), "{case}: {whole}");
@@ -14053,7 +14927,7 @@ mod tests {
     fn a_persons_stand_through_the_mind_runs_pose_at_the_height_asked() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let pose = pai_skills::load_with(&root.join("pose"), true).unwrap();
-        let mut engine = Engine::new(vec![pose], true);
+        let mut engine = Engine::new(vec![pose]);
         let stands = |run: &pai_skills::Run| -> Vec<u8> {
             run.calls
                 .iter()
@@ -14069,21 +14943,14 @@ mod tests {
             assert!(by_function, "{pose}");
             assert_eq!(stands(&run), [share], "{pose}");
         }
-        // No height given: only its line, which the mind words itself, so no stand moves.
+        // No height given: no stand moves.
         let (run, _) = made_for(&mut engine, "pose", None, &json!(null), 1).unwrap();
         assert!(stands(&run).is_empty());
         // A height it doesn't have is refused as the function refuses it.
         assert!(made_for(&mut engine, "pose", None, &json!({"pose": "taller"}), 1).is_err());
         // Another part's impulse goes by the skill's steps (`run_now`), never as a person's call:
-        // Pose's only step is its line, so its args choose no height.
-        let made = made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1);
-        eprintln!(
-            "impulse: {:?}",
-            made.as_ref().map(|(run, by)| (&run.calls, by))
-        );
-        let (run, by_function) = made.expect("Pose's steps, its line");
-        assert!(!by_function);
-        assert!(stands(&run).is_empty());
+        // Pose has none, so it is refused, and its args choose no height.
+        assert!(made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1).is_err());
     }
 
     /// A function's run made for `skills/run` isn't marked as run until it starts: one refused
@@ -14093,7 +14960,7 @@ mod tests {
     fn a_functions_run_for_skills_run_is_marked_only_once_it_starts() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let dance = pai_skills::load_with(&root.join("dance"), true).unwrap();
-        let mut engine = Engine::new(vec![dance], true);
+        let mut engine = Engine::new(vec![dance]);
         let (_, by_function) = made_for(&mut engine, "dance", None, &json!(null), 1_000).unwrap();
         assert!(by_function);
         assert_eq!(engine.tool_ran_at("dance"), None, "made, not run");
@@ -14122,7 +14989,7 @@ mod tests {
             permissions: unplug.permissions.clone(),
             ..May::default()
         };
-        let engine = Engine::new(vec![looks.clone(), unplug.clone(), pose.clone()], true);
+        let engine = Engine::new(vec![looks.clone(), unplug.clone(), pose.clone()]);
         let nothing = May::default();
         // An installable skill that looks: the owner hasn't said yes to its camera.
         assert!(looks.looks());

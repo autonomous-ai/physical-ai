@@ -159,7 +159,7 @@ mô hình đưa ra theo câu «Yes.» đó là lựa chọn của chính mô hì
 giờ là của người đó, và cũng được đánh dấu là không nêu tên, nên với bộ nhớ Days đèn hỏi là thứ nào thay vì
 quên nó theo id (P2 của Reviewer-lead trên #6692). Một lệnh quên được giữ chạy theo
 câu đồng ý đó và lệnh quên của tuyến Live (`PAI_VOICE_ROUTE=gemini`) đi qua
-cùng bước kiểm tra trong `tools::run_call_with_scope`, trong phạm vi của họ
+cùng bước kiểm tra trong `tools::run_call_routed`, trong phạm vi của họ
 hay của phòng.
 
 ## Nhật ký dừng sau một lệnh quên, rồi chạy lại
@@ -572,6 +572,12 @@ Voice báo câu trả lời là `partial` (chưa đủ) khi phần của ngườ
 phòng có `more`; với memory cũ không có `more`, khi hai phần cộng lại đủ sáu kết
 quả; và khi phần của căn phòng không được hỏi vì phần của người đó đã dùng hết
 hạn mức. Khi đó mô hình không được nói những ngày còn lại không có gì.
+
+## Điều đã kể xếp trước điều đã hỏi (`told_first`)
+
+`pai-mind` gửi `"told_first":true` trong mọi `recall`: khi tìm theo từ, các lượt mà câu nghe được
+kết thúc bằng "?" đứng sau mọi kết quả khớp khác, để một câu hỏi được hỏi nhiều lần không tự chiếm hết
+phần gợi lại của chính nó. Các mục, `limit` và `max_bytes` không đổi. Không có trường này thì như trước.
 
 ## Lời sửa mới hơn xếp trước (`newer_first`)
 
@@ -1639,8 +1645,8 @@ cuộc trò chuyện này», khiến mô hình không hỏi phần đầu của 
 chuyện dài, nay đã nằm trong ghi chú cuộc trò chuyện. Khi có thể giao việc
 (có khai báo tasks part), mô tả `recall` còn nói chuyện gì đã xảy ra với
 việc giao trước đó là việc của nó: gọi nó cho từng việc được hỏi, kể cả khi
-cuộc trò chuyện này đã kể về những việc khác, và không bao giờ kể một kết
-quả mà không lệnh gọi nào đưa ra
+cuộc trò chuyện này đã kể về những việc khác, trừ khi một dòng được đưa (một
+episode đã kể của họ) nói rõ kết quả, và không bao giờ đoán kết quả
 (`remember::RECALL_TASKS_TOLD`, #10672). Trong ROW của #10703 trên Alex
 ngày 19/12, các câu trả lời không gọi `recall`, phần lớn là giữa cuộc trò
 chuyện sau khi đã kể các việc khác, đã kể những kết quả mà chúng chưa đọc.
@@ -1651,7 +1657,17 @@ hai của sản phẩm có 16.384. Danh sách và các câu trả lời «không
 đó, sau các lệnh của bộ nhớ (`worker::RECALL_BEFORE_NOT_KNOWING`): trước khi
 nói không biết hay không nhớ điều gì về đời sống của họ, gọi `recall` trước,
 chỉ nói «tôi không nhớ» khi nó không tìm thấy gì, và chỉ dùng những gì tìm
-được để trả lời điều họ hỏi (không bao giờ kể ra khi không được hỏi). Một câu
+được để trả lời điều họ hỏi (không bao giờ kể ra khi không được hỏi). Trước
+khi kể một việc từ cuộc trò chuyện trước đã ra sao, chẳng hạn việc đã giao,
+nó cũng gọi `recall`, trừ khi một dòng được đưa đã nói rõ, và không bao giờ
+đoán (#10672: trong ROW agent-task OpenClaw trên Jade ngày 24/12, 7 trong
+11 câu trượt kể kết quả của một việc cũ mà không gọi gì, trong khi bộ nhớ
+giữ đúng kết quả; quy tắc trước chỉ đòi `recall` trước câu «không biết»;
+#10672 comment 8005727667, memory-builder
+`kit-agenttasks-pai/out-at2-261224-002304-361f`). Chưa đo trên đèn. Ghi chú
+trước các dòng đã kể cũng vậy: khi không dòng nào nói rõ câu trả lời, gọi
+`recall` trước khi kể chuyện gì đã xảy ra hay việc gì đã ra sao, không chỉ
+trước khi nói «không nhớ»; câu trả lời khác không hỏi gì trước. Một câu
 đùa, một sự thật, giờ giấc hay chuyện phiếm không hỏi gì trước, nên một lượt
 bình thường không có vòng `recall` trước âm thanh đầu tiên. Đó là lời cho mô
 hình, không phải một bảo đảm; memory vẫn chỉ tìm trong phạm vi của người hỏi.
@@ -2065,7 +2081,7 @@ công tắc ấy tắt, và khi đó không có ngoại lệ:
 một lệnh quên trên câu như vậy, của họ vì chỉ có mặt họ trong
 khung hình hoặc được gọi tên muộn trên một câu nhận là của căn phòng
 (`ScopeLease::reached_by_one_face`), không được hỏi tới ký ức nào, của họ hay
-của căn phòng (`tools::run_call_with_scope`), khi chỉ bật `PAI_PERSON_SCOPE_ONE_FACE`. Lệnh
+của căn phòng (`tools::run_call_routed`), khi chỉ bật `PAI_PERSON_SCOPE_ONE_FACE`. Lệnh
 quên nêu điều gì (`about`) hoặc điều nào (`source_id`) được trả lời
 `ONE_FACE_NAMED_FORGET`, nên đèn nói sẽ quên điều đó khi thấy họ nói, và nhờ
 họ nhìn vào đèn rồi nói lại (#5627, từ lần đọc #5608 của Thirteen: trước đó nó
@@ -2632,7 +2648,15 @@ Các dòng được kể của lượt giữ thứ hạng lần tìm của ký �
 thấy (sở thích, lời hứa, mạch chuyện) được kể ở đúng chỗ theo thứ hạng của nó,
 không bao giờ bị đưa lên trước (#10529; trước đây `PAI_MEMORY_NOTICED_IN_RANK`
 đưa chúng lên trước sau khi lấy 6 dòng đầu, còn khi tắt thì một điều xếp dưới
-mức 6 chiếm chỗ trước).
+mức 6 chiếm chỗ trước). Trong lần tìm của chính người hỏi, một episode còn hiệu
+lực của họ (một observation do lượt chạy ban đêm tạo, `nightly.kind` "episode")
+cũng được kể như vậy, khi chung một chữ, «noticed about them»: episode riêng tư
+được đánh dấu là của riêng họ, episode chứa bí mật thì không bao giờ; lần tìm
+của căn phòng không kể episode nào (#10672: một việc giao cho agent cũ hơn số
+ngày được giữ chỉ còn trong episode của đêm đó, và mô hình chỉ biết khi nó gọi
+`recall`; test `remember::tests::their_own_episode_is_told_and_the_rooms_is_not`).
+Episode vốn đã nằm trong câu trả lời của lần tìm, trong cùng giới hạn 20 mục và
+8.192 byte, nên không lấy chỗ của dòng nào khác.
 
 ## Một lời «có» nói lại sau khi đã xong (`PAI_MEMORY_DONE_YES_AGAIN`, #8570)
 
@@ -2790,7 +2814,15 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
 Quyền riêng tư (`private_kind`): không giữ sức khoẻ, thuốc men, tiền bạc hay
 chuyện riêng của người khác, trừ khi mọi nguồn mục đó dẫn đều là điều người
 đó đã nhờ đèn ghi nhớ (hoặc mục dựa trên điều đó); một điều đã giữ lẫn giữa các
-trao đổi là chưa đủ. Kiểm tra bằng danh sách từ tiếng Anh và tiếng Việt
+trao đổi là chưa đủ. Một ngoại lệ (#10672, quyết định của chủ ngày 20/12): chủ
+đề và tóm tắt của một episode được nhắc những điều đó khi mọi bản ghi nó bao
+gồm là điều đã giữ hoặc việc chính người đó giao cho agent của họ
+(`nightly::own_task`: tin báo của việc, `agent_task` kèm `agent_asks`, hoặc
+lượt trao đổi họ giao việc, trong phạm vi riêng của một người đã biết, không
+có dòng `speakers` nào ghi tên người khác; tin báo mà người đó đáp lại bằng lời
+về sức khoẻ hay tiền bạc thì không tính). Cảm xúc của episode và mọi loại
+mục khác vẫn chỉ theo điều đã giữ; chuyện trong phòng, lời nghe lỏm và lời của
+người khác không bao giờ là việc giao cho agent. Kiểm tra bằng danh sách từ tiếng Anh và tiếng Việt
 (`nightly::private`), là lớp chặn dự phòng sau lời nhắc; một cách diễn đạt
 khác có thể lọt. Dòng `relationship` chỉ gồm tên và quan hệ, tối đa 8 từ;
 không có loại `worry`.
@@ -3103,7 +3135,8 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
   bị), `grounded` (dưới một
   phần ba từ nội dung có trong các mục được dẫn: mô hình tóm tắt, không thêm
   gì), `private_kind` (kiểm tra từ sức khoẻ và tiền bạc của lượt ban đêm,
-  trừ khi mọi mục được dẫn dựa trên một điều được giữ), `full`, `done`.
+  trừ khi mọi mục được dẫn dựa trên một điều được giữ, hoặc là một episode
+  chỉ dựa trên điều được giữ và việc chính người đó giao cho agent), `full`, `done`.
 - **Lưu** như một quan sát `entries` (`category='chapter'`, ngày là Chủ nhật
   của tuần) với dòng `nightly_items` (`kind='chapter'`, hết hạn 90 ngày sau
   Chủ nhật) và các cạnh `sources` tới mọi mục việc đã đưa, được dẫn hay
@@ -3573,6 +3606,7 @@ thông báo `memory/forgot`. Các chương trình đang dùng socket không cầ
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `remember` |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `recall` |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service chạy bằng root | `forget`, `forget_last`, `forget_all`, `forget_person` hoặc `forget_said` |
+| `memory/forget` | như trên | pai-mind.service chạy bằng `pai` (Brain v3, contract 0.105) | Chỉ `{op: forget_about, about: [[từ]]}`: lời nói, điều đã giữ và dòng trên các trang của căn phòng có đủ mọi từ của chủ đề |
 | `memory/forget` | như trên | pai-cloud.service chạy bằng pai | Chỉ `forget_person` kèm mã người đã biết |
 | `memory/forget` | như trên | pai-control.service chạy bằng pai | Chỉ `forget_app_facts` kèm nguồn của ứng dụng đã cài |
 

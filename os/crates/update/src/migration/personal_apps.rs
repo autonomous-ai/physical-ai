@@ -95,7 +95,7 @@ body = {{ gesture = "{gesture}" }}
         for skill in &loaded {
             assert!(pai_skills::made_by_ask(skill, &dir.join(&skill.name)));
         }
-        let mut engine = pai_skills::Engine::new(loaded, true);
+        let mut engine = pai_skills::Engine::new(loaded);
         assert_eq!(engine.keep_off_in(&prefs).unwrap(), ["my-nod"]);
         assert!(engine.run_now("my-happy", 1).is_ok());
         assert!(matches!(engine.run_now("my-nod", 1), Err(e) if e.contains("turned off")));

@@ -1448,7 +1448,9 @@ fn every_part_of_the_brain_has_a_product_unit() {
             named.push(name);
         }
     }
-    assert!(named.len() >= 12, "the table names {named:?}");
+    // A floor that the table was found and read: 11 since `pai-choice` was
+    // retired (#12548).
+    assert!(named.len() >= 11, "the table names {named:?}");
     let units: Vec<&str> = PRODUCT.iter().map(|(name, _)| *name).collect();
     for name in &named {
         let unit = format!("{name}.service");
@@ -1667,8 +1669,12 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
         }
     }
     // 38 since pai-addons and pai-policy, two of them, were retired (Brain v3,
-    // 20 Dec 2026), with pai-choice added.
-    assert_eq!(gated.len(), 38, "{gated:?}");
+    // 20 Dec 2026), with pai-choice added; 40 with pai-light and the owner's language
+    // published at boot (pai-setup-language, #10709's A41); 39 since pai-mood
+    // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
+    // product by ruling 1 of 23 Dec 2026, and pai-act in pai-choice's place; 43 with
+    // pai-search, the mind's web look-ups.
+    assert_eq!(gated.len(), 43, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -1708,7 +1714,7 @@ fn every_start_of_the_voice_starts_the_waking_face() {
 #[test]
 fn root_units_write_only_what_their_work_needs() {
     // (unit, what it writes, its own /tmp)
-    let rows: [(&str, &[&str], bool); 2] = [
+    let rows: [(&str, &[&str], bool); 3] = [
         // The release socket, in its runtime directory, and the ring's
         // device: nothing else (crates/setup/src/wake.rs). No PrivateTmp:
         // it would order this early unit after the /tmp mounts and
@@ -1718,6 +1724,9 @@ fn root_units_write_only_what_their_work_needs() {
         // Its subscriber's socket under the bus; the reset is detached
         // (below), so the wipe is not this unit's to write.
         ("pai-setup-reset.service", &["/run/pai-bus"], true),
+        // The kept `setup/language` under the bus, and nothing else
+        // (#10709's A41).
+        ("pai-setup-language.service", &["/run/pai-bus"], true),
     ];
     // The reset's wipe, stop and reboot run in a unit of their own
     // (`start_reset`), so watch-reset's sandbox never has to hold them.
@@ -2478,9 +2487,10 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
             "{owner}"
         );
     }
-    // The owner's setup name, for the read's gate, in pai-skills alone:
-    // a blank fallback first, so a lamp whose name setup removed skips the
-    // read ("no owner") and still starts the unit. One newline, never empty:
+    // The owner's setup name, in pai-memory alone (#10709's A42: pai-skills
+    // asks it on `memory/person`, a private service, for the read's gate):
+    // a blank fallback first, so a lamp whose name setup removed answers no
+    // name and still starts the unit. One newline, never empty:
     // systemd 252 fails an empty SetCredential= at CREDENTIALS with the file
     // missing (lamp-75c9, 5 Nov), so no product unit has one.
     for (unit, text) in install::PRODUCT {
@@ -2497,17 +2507,23 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
         let owner = [
             "SetCredential=owner:\\n",
             "LoadCredential=owner:/etc/pai/person/name",
-            "Environment=PAI_SKILLS_OWNER_FILE=%d/owner",
         ]
         .map(|line| service.iter().filter(|set| **set == line).count());
-        let wanted = usize::from(*unit == "pai-skills.service");
-        assert_eq!(owner, [wanted; 3], "{unit}");
+        let wanted = usize::from(*unit == "pai-memory.service");
+        assert_eq!(owner, [wanted; 2], "{unit}");
         assert_eq!(
             service
                 .iter()
-                .filter(|line| line.contains("PAI_SKILLS_OWNER_FILE"))
+                .filter(|line| line.starts_with("ExecStart=")
+                    && line.ends_with(" --owner-file %d/owner"))
                 .count(),
             wanted,
+            "{unit}"
+        );
+        assert!(
+            !service
+                .iter()
+                .any(|line| line.contains("PAI_SKILLS_OWNER_FILE")),
             "{unit}"
         );
     }
@@ -2517,8 +2533,8 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
 /// three units that read it, `pai-voice` (makes the skill, both routes),
 /// `pai-skills` and its manage helper (a made say's cooldown at least a
 /// minute as it is put on, `made_skill::capped`), each once, and
-/// `pai-cloud`, whose skills page loads skills as pai-skills does
-/// (16 Nov); no other product unit names it: with it on in the voice
+/// `pai-cloud`, whose Share packs a skill as pai-skills loads it
+/// (16 Nov; #10709); no other product unit names it: with it on in the voice
 /// alone, a made say under an hour apart would be refused at install.
 #[test]
 fn the_product_loosens_a_made_skill_alike_in_its_three_units() {
@@ -3162,17 +3178,19 @@ fn the_product_counts_an_app_paired_computers_notes_beside_the_service_records()
     assert_eq!(seen, 1, "pai-voice.service is a product unit");
 }
 
-/// The skills page loads skills as pai-skills does (16 Nov, lamp build
-/// 13329: a connector skill pai-skills ran was listed "Doesn't load:
-/// grants: \"gmail-read\" is not a grant"). `pai-cloud` answers
-/// `skills.list` with `pai_skills::load_each` in its own process, and the
-/// loader reads these switches from that process: a `do.task`'s connector
+/// Share packs a skill as pai-skills loads it (16 Nov, lamp build 13329:
+/// a connector skill pai-skills ran was listed "Doesn't load: grants:
+/// \"gmail-read\" is not a grant", when the skills page loaded skills in
+/// `pai-cloud`; it asks pai-skills on `skills/catalog` now, #10709).
+/// `pai-cloud`'s Share packs a skill with `pai_skills::package::pack`,
+/// which loads it in its own process, and the loader reads these switches
+/// from that process: a `do.task`'s connector
 /// grants (`task::grants_of`), a made skill's own code and an uploaded
 /// agent skill (`task::origin_refuses`), a write step, a made skill's
 /// lamp-written limits left out (`shed_made_manners`). Each is set `on` once in both units, and so is the
 /// network grant (`PAI_TASK_NET`, read by `grants_of` too, #7200).
 #[test]
-fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
+fn share_packs_skills_with_pai_skills_own_switches() {
     let loading = [
         pai_skills::task::AGENT_SERVICES_ENVIRONMENT,
         pai_skills::task::MADE_ENVIRONMENT,
@@ -3859,25 +3877,47 @@ fn the_product_keeps_a_role_a_seen_person_gives() {
 /// readiness needs all four, so every one of their units sets it.
 #[test]
 fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
-    // #5777's P3: Skills reads the owner's language as the voice does, so
-    // an owner who speaks another language is never asked for an English yes.
-    let language = |name: &str| {
-        let unit = install::PRODUCT
+    // #5777's P3: Skills knows the owner's language, so an owner who speaks
+    // another language is never asked for an English yes. Since #10709's A41
+    // it reads setup's kept `setup/language`, never the file: the product
+    // publishes it at each start of the lamp, from the configuration the
+    // change helper (which publishes each new language) reads too.
+    let unit_text = |name: &str| {
+        install::PRODUCT
             .iter()
             .find(|(unit, _)| *unit == name)
             .unwrap()
-            .1;
-        section(unit, "Service")
+            .1
+    };
+    let language = |name: &str| {
+        section(unit_text(name), "Service")
             .into_iter()
             .find(|line| line.starts_with("Environment=PAI_LANGUAGE_FILE="))
             .map(str::to_owned)
     };
     assert!(language("pai-voice.service").is_some());
+    assert_eq!(language("pai-skills.service"), None);
+    let config = |name: &str, command: &str| {
+        let exec = section(unit_text(name), "Service")
+            .into_iter()
+            .find(|line| line.starts_with("ExecStart="))
+            .unwrap();
+        assert!(exec.contains(&format!("/pai-setup {command} ")), "{exec}");
+        exec.split_once(" --config ")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .to_owned()
+    };
     assert_eq!(
-        language("pai-skills.service"),
-        language("pai-voice.service"),
-        "pai-skills reads no owner's language"
+        config("pai-setup-language.service", "language"),
+        config("pai-setup-change@.service", "change")
     );
+    let publish = unit_text("pai-setup-language.service");
+    assert!(section(publish, "Service").contains(&"Type=oneshot"));
+    assert!(section(publish, "Install").contains(&"WantedBy=pai.target"));
     for name in [
         "pai-body.service",
         "pai-expression.service",
@@ -5969,12 +6009,6 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
             "{arg}"
         );
     }
-    let mood = include_str!("../../../deploy/product/pai-mood.service");
-    assert!(mood.lines().any(
-        |line| line.starts_with("ExecStart=") && line.contains("pai-mood serve --zone system")
-    ));
-    assert!(!mood.contains("PAI_MOOD"));
-    assert!(!mood.contains("--enable"));
 }
 
 /// A light show a person asks for comes with the product (#5745): Light

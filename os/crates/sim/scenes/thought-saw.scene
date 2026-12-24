@@ -1,0 +1,10 @@
+# What the lamp sees reaches the stream, and nothing does once the camera is shut (the product owner: "stream images directly to
+# Qwen 4"; `camera/glimpse`, contract 0.73, in place of `eyes/saw`, dropped with it). Someone sits and writes; the stream asks the
+# head to look down; the camera opens at 9 s, with the kit's test picture as its newest frame, and shuts at 30 s, as a mute or the
+# slide does it. The stream's asks between carry a picture; none before or after does.
+# Run it with `pai-sim run DIR --brain --thought-script thought-saw.thought.json`, at real time.
+0:05 arrive
+0:08 sit
+0:09 camera open
+0:30 camera shut
+0:45 end

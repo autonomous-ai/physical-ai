@@ -157,7 +157,9 @@ person's light kept across a restart `/var/lib/pai/light` (emptied)
 `/var/lib/pai-journal`, a first-time setup's and the last two boots' (#5144,
 #5358, install.md), the
 voice's software mute and sleep from the head (`/var/lib/pai/voice/mute`,
-`--controls-mute`, #711), the
+`--controls-mute`, #711) and the same mute as the gate keeps it
+(`/var/lib/pai-gate`, brain-v3-contract.md 0.19), what the stream saw today, in
+words (`/var/lib/pai-thought`, [thought.md](thought.md#what-it-saw-today)), the
 policy's log `/var/lib/pai-policy`, the person's parts of Harness under
 the tasks part's home (`/var/lib/pai-tasks/.harness/` `auth`,
 `connections`, `computer-id`, `cli/data`, `agent-messages`, `hook-routes`
@@ -1029,6 +1031,27 @@ refusal never holds the value asked, and the
 journal says what changed, never a name ("the person's name was changed (8
 characters)"); a zone is said.
 
+### The owner's language on the bus (#10709's A41)
+
+Setup publishes the owner's language as the kept `setup/language`
+(`pai_msgs::SetupLanguage`, `{"language": "vi"}`, or `null` when there is no
+language file or it names none of the 8 codes). The change helper publishes it
+after each new language, from the app or asked out loud, before it answers,
+so a reader asked right after `success` already has it, and before any
+restart waits. `pai-setup-language.service`, a one-shot in `pai.target`,
+publishes it again at each start of the lamp, because `/run/pai-bus` starts
+empty at boot (`pai-setup language --config FILE --bus-root /run/pai-bus
+--enable`; without `--enable` it only prints the value).
+
+The value has no lifespan and nothing renews it, since setup has no resident
+program. It stays until the next publish. `pai-skills` reads it for the
+turn-off's spoken yes, which is heard in English words only, `pai-control`
+for the welcome's and the hello's `lamp.language`, and `pai-cloud` for
+`system.info`'s `host.language`. With no value each takes English, as it did
+when there was no file. The voice and the first stand still read the language
+file. Each moves to this topic in its
+own pull request (the PM's ruling on #10709).
+
 **The app's restart and shutdown** (#2193, #3697) are asked on the same
 helper, as the lines `{"restart":"lamp"}` and `{"shutdown":"lamp"}`
 (`pai_keeper::restart`'s requests, answers and update lock, one copy with
@@ -1047,7 +1070,7 @@ own (a restart always, a shutdown with `PAI_SHUTDOWN`; cloud.md).
 
 | Change | Checked | Written | Who follows, and how |
 |---|---|---|---|
-| The person's name | trimmed, at most 64 characters, no control character, line or paragraph separator or direction mark (the voice's own rule); `""` removes it | `/etc/pai/person/name`, 600 root, as setup writes it; removed for `""` | the voice reads it again at each hello and each new session: nothing restarts. The second route's owner-only and by-default notes read it again for each reply (#4461). The Live route (`PAI_VOICE_ROUTE` other than `second`, not the product's) reads it once, at the voice's start, so there a change or the owner's forget holds only from the voice's next start (the Reviewer-lead's P3 on #4476) |
+| The person's name | trimmed, at most 64 characters, no control character, line or paragraph separator or direction mark (the voice's own rule); `""` removes it | `/etc/pai/person/name`, 600 root, as setup writes it; removed for `""` | the voice reads it again at each hello and each new session: nothing restarts. The second route's owner-only and by-default notes read it again for each reply (#4461). The Live route (`PAI_VOICE_ROUTE` other than `second`, not the product's) reads it once, at the voice's start, so there a change or the owner's forget holds only from the voice's next start (the Reviewer-lead's P3 on #4476). Memory's copy, which `pai-skills` asks on `memory/person` for a made skill's read, is taken at memory's start too, so a rename holds there from memory's next start, and the old name fails closed meanwhile (`memory.md` "The owner's name") |
 | The lamp's name in the app | the same, and not empty | `/etc/pai/setup/display-name`, 644 root (`display_name` in the settings), one line | `pai-cloud` reads it at each `system.info` as `host.device_name`. **It never changes what the lamp answers to: the wake word stays "Lamp"** |
 | The time zone | an IANA name the lamp's zone data has (`zone_known`, as setup) **and** the parts' bundled zone data has, else refused, so `zone.env` and `/etc/localtime` never disagree | `/etc/localtime`, `/etc/timezone` and `/etc/pai/zone.env`, as setup writes them | the voice, memory, Expression and skills follow `/etc/localtime` at each reading. `pai-schedule` takes `PAI_ZONE` at start, so after a zone that changed `zone.env` the helper waits for the lamp to be quiet, as an update does before it restarts the voice (`pai_update::quiet`: resting, nobody heard and nothing said for 45 s), then for no update at work, taking lamp-update's lock and holding it through `systemctl try-restart pai-schedule.service` (`change::quiet_and_unlocked`): a round puts its build back when a unit it restarted changes process in its watch (`updates.md` step 9), so the zone's restart never falls in one; while an update holds the lock it looks again 10 s later, after the quiet again. The zone's files are written before the wait, so a round running then reads the new `zone.env` at its own restart of `pai-schedule`, which is the person's zone, with no extra restart in its watch; and a round `serve` starts while the helper holds the lock (a few seconds, as for the app's restart and shutdown) ends `not-quiet` ("another lamp-update is at work"), as after no quiet moment, so neither the app's update page nor an update alert says it failed, and the next round tries again (Second's and Reviewer-two's P3s on #4490; `updates.md`). It waits at most 30 minutes in all; then schedule keeps the old zone until it next starts, and the journal says so. Reminders already set keep the zone they were set in (`schedule.md`) |
 | The owner's language (#4473, `language.set`) | exactly `en`, `vi`, `ja`, `zh` or `ko`, else refused, "language must be one of en, vi, ja, zh, ko", with the file untouched. lamp-update's lock is taken first, so no round's watch sees the voice restart: held (by the change before it, until the voice has restarted, or by an update), it is waited for, looked for every 1 s, at most 8 s (`change::CLOSE_LOCK_MOST`, under pai-cloud's 10 s wait), so a change made while the last one is still applying applies after it and the app hears `success` (#5394); still held then, refused, "the lamp is still applying a change; try again in a moment", and nothing written; otherwise held through the write and the voice's restart, and let go at once when the language is the same | `/etc/pai/setup/language`, 644 root, one line, staged and renamed into place as setup writes it, before the answer, so `host.language` reads it at once | the voice reads it at start (`PAI_LANGUAGE_FILE`), so after a language that changed the file the helper waits for the voice to rest between turns (5 s resting, nobody heard, nothing said; at most 45 s, then all the same, as the app's restart) and runs `systemctl try-restart pai-voice.service`. The same language again restarts nothing. `pai-cloud` keeps running, so `system.info`, `mic.get` and the link stay answered through it |
@@ -1763,7 +1786,9 @@ It never prints the name.
 keeper's release to carry; `BUILD` stands for the build's directory.
 `pai-setup.service` is started by the keeper alone, when the marker is
 missing, and is never part of `pai.target`. `pai-setup-reset.service` is
-part of `pai.target`: it watches for the reset while the lamp runs. Both run
+part of `pai.target`: it watches for the reset while the lamp runs. `pai-setup-language.service`
+(`deploy/product/`) is part of `pai.target` too: it publishes the owner's
+language on the bus at each start, and writes only under `/run/pai-bus`. Both run
 as root: the radio scripts, wpa_supplicant's file, `/etc/localtime` and nginx
 for the first; the person's stores, which belong to several parts, the keeper's
 stop and the reboot for the second.

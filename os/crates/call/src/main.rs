@@ -1,26 +1,32 @@
 //! pai-call: reads the lines a person begins (`hearing/turn`), the lamp's
 //! name heard (`name/heard`), taps of its head and presses of its main
-//! button (`controls/touch`), whether it speaks (`voice/state`) and how its
-//! words ended (`robot/outcome`), and says once for each line,
+//! button (`controls/touch`), whether it speaks (`voice/state`), how its
+//! words ended (`robot/outcome`) and what the stream took a line for
+//! (`thought/listening`, from `pai-thought` alone), and says once for each line,
 //! on `call/verdict`, whether it was called and why (`docs/call.md`). It
 //! runs until SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_call::{Call, PUBLISHER, SUBSCRIBER};
+use pai_call::{Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
-    Actor, CallVerdict, Diagnostic, HearingTurn, Level, NameHeard, RobotOutcome, TouchEvent,
+    Acting, Actor, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine, HearingTurn, Level,
+    NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord, ThoughtListening, TouchEvent,
     TouchGesture, TouchSource, VoiceState,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "call";
-const USAGE: &str = "usage: pai-call [--bus-root ABSOLUTE_DIR]\n\
-  --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
+const USAGE: &str = "usage: pai-call [--bus-root ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+  --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
+  --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
+                desk does (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): its\n\
+                stamps, its judging of others' and its own time are the file's\n\
+                (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id";
 /// Nothing waiting on any topic: rest this long before looking again. A
 /// verdict is due at most this late after what decides it is read.
 const REST: Duration = Duration::from_millis(10);
@@ -74,20 +80,123 @@ fn a_tap(touch: &TouchEvent) -> bool {
         && matches!(touch.source, TouchSource::Head | TouchSource::Primary)
 }
 
-fn run(root: PathBuf) -> std::io::Result<()> {
-    let bus = Bus::new(root)?;
+/// The stop words heard in the sound, taken from `pai-stop` alone, as the kernel names it (Linux,
+/// every lamp): one makes the lamp go still at once.
+#[cfg(target_os = "linux")]
+fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(
+        StopHeard::TOPIC,
+        SUBSCRIBER,
+        StopHeard::TYPE,
+        StopHeard::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a sender: read by its type alone.
+#[cfg(not(target_os = "linux"))]
+fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
+}
+
+/// What the stream took each line for, taken from `pai-thought` alone, as the kernel names it
+/// (Linux, every lamp): it decides that a line is answered.
+#[cfg(target_os = "linux")]
+fn listening(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(
+        ThoughtListening::TOPIC,
+        SUBSCRIBER,
+        ThoughtListening::TYPE,
+        ThoughtListening::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a sender: read by its type alone.
+#[cfg(not(target_os = "linux"))]
+fn listening(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(ThoughtListening::TOPIC, SUBSCRIBER, ThoughtListening::TYPE)
+}
+
+/// Another clock to run on: a file of `MONOTONIC_US WALL_MS`, and its boot id.
+struct Clock {
+    file: PathBuf,
+    boot: String,
+}
+
+/// The clock file read at each use, its last good reading kept: a file gone
+/// or half there mid-run (the scene's folder removed) holds the time where it
+/// was, never sends it back to nothing (as `pai-posture`).
+struct Reading {
+    file: PathBuf,
+    last: Mutex<(u64, u64)>,
+}
+
+impl Reading {
+    fn read(file: &Path) -> Option<(u64, u64)> {
+        let text = std::fs::read_to_string(file).ok()?;
+        let mut words = text.split_whitespace();
+        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+    }
+
+    /// `(monotonic_us, wall_ms)` now.
+    fn now(&self) -> (u64, u64) {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(read) = Self::read(&self.file) {
+            *last = read;
+        }
+        *last
+    }
+}
+
+fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
+    let mut bus = Bus::new(root)?;
+    // This process's time: the host's monotonic clock, or the file's.
+    let clock_now: Box<dyn Fn() -> u64> = match &clock {
+        None => Box::new(monotonic_us),
+        Some(clock) => {
+            let Some(first) = Reading::read(&clock.file) else {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!(
+                        "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
+                        clock.file.display()
+                    ),
+                ));
+            };
+            let reading = Arc::new(Reading {
+                file: clock.file.clone(),
+                last: Mutex::new(first),
+            });
+            let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+            bus = bus
+                .clocks(move || wall.now().1, move || monotonic.now().0)
+                .boot_id(Some(&clock.boot));
+            Box::new(move || reading.now().0)
+        }
+    };
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    let mut nears = bus.subscribe_typed(NameHeard::NEAR_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
+    let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
+    let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
+    let mut acting = Acting::new();
+    let mut stops = stop_words(&bus)?;
+    let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
+    let mut thought = listening(&bus)?;
     let mut out =
         bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
+    if clock.is_some() {
+        // The header says whose time it is, so the scene's checks see one clock.
+        out.stamp_monotonic_clock();
+        diagnostics.stamp_monotonic_clock();
+    }
     let mut call = Call::new();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
@@ -97,17 +206,39 @@ fn run(root: PathBuf) -> std::io::Result<()> {
         // A line's start, a tap's times and the words' end are the
         // publishers' own, on the host's monotonic clock as the contract has
         // them. A hearing is timed by when it is read, less how long before
-        // the name began. Whether the lamp speaks is read first, so a line
-        // or a tap read with it is judged by it.
+        // the name began. Whether the lamp speaks or acts is read first, so a
+        // line or a tap read with it is judged by it.
         let mut any = take(&mut voice, &mut counts, |message| {
             match message.parse::<VoiceState>() {
                 Ok(state) => {
-                    call.voice(state.state, monotonic_us());
+                    call.voice(state.state, clock_now());
                     true
                 }
                 Err(_) => false,
             }
         });
+        any |= take(&mut posture, &mut counts, |message| {
+            match message.parse::<BodyPosture>() {
+                Ok(body) if body.check().is_ok() => {
+                    acting.posture(&body, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut skills, &mut counts, |message| {
+            match message.parse::<SkillEvent>() {
+                Ok(event) if event.check().is_ok() => {
+                    acting.skill(&event, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        let now_us = clock_now();
+        if acting.moves(now_us) == Some(true) || acting.runs(now_us) {
+            call.acting(now_us);
+        }
         any |= take(&mut turns, &mut counts, |message| {
             match message.parse::<HearingTurn>() {
                 Ok(turn) if turn.check().is_ok() => {
@@ -121,7 +252,73 @@ fn run(root: PathBuf) -> std::io::Result<()> {
             match message.parse::<NameHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
                     let ago_us = u64::from(heard.ago_ms) * 1_000;
-                    call.heard(heard.score, monotonic_us().saturating_sub(ago_us));
+                    call.heard(heard.score, clock_now().saturating_sub(ago_us));
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut nears, &mut counts, |message| {
+            match message.parse::<NameHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    // One at the bar is on `name/heard` too, with its own start.
+                    if heard.score < LEAST_SCORE {
+                        let ago_us = u64::from(heard.ago_ms) * 1_000;
+                        call.heard(heard.score, clock_now().saturating_sub(ago_us));
+                    }
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut stops, &mut counts, |message| {
+            match message.parse::<StopHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    // With no word it is a pause, unsure until the line's words tell.
+                    let word = heard.word.map(|word| match word {
+                        StopWord::Stop => CallKind::Stop,
+                        StopWord::Pause => CallKind::Pause,
+                    });
+                    call.stop_heard(word, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut lines, &mut counts, |message| {
+            match message.parse::<HearingLine>() {
+                Ok(line) if line.check().is_ok() => {
+                    let before = call.stop_stands(&line.line).filter(|_| line.r#final);
+                    call.words(&line, clock_now());
+                    // Why a near hearing called or didn't: how its words open, by
+                    // kind, never which words (hear-m2, #12464, 24 Dec: 0.899 and
+                    // 0.843 didn't, and nothing told why).
+                    if line.r#final
+                        && let Some(score) = call.nearly_named(&line.line)
+                    {
+                        eprintln!(
+                            "pai-call: line {} nearly had its name ({score:.3}), and opens with {}",
+                            line.line,
+                            pai_call::opens_with(line.words.as_deref().unwrap_or_default())
+                        );
+                    }
+                    // Whether the words came, and lifted the pause: on the test lamp
+                    // they didn't in 7 of 7 lines with the name (hear-m2, #12464,
+                    // 24 Dec). How many words, never which.
+                    if let Some(stood) = before {
+                        let stands = call.stop_stands(&line.line) == Some(true);
+                        let words = line.words.as_deref().unwrap_or_default();
+                        eprintln!(
+                            "pai-call: line {} is over with {} words, a stop heard in it: {}",
+                            line.line,
+                            words.split_whitespace().count(),
+                            match (stood, stands) {
+                                (_, true) => "it stands",
+                                (true, false) => "the words took it back",
+                                (false, false) => "taken back before them",
+                            }
+                        );
+                    }
                     true
                 }
                 _ => false,
@@ -132,7 +329,7 @@ fn run(root: PathBuf) -> std::io::Result<()> {
                 Ok(touch) => {
                     if a_tap(&touch) {
                         let released_us = touch.released_us.unwrap_or(touch.observed_us);
-                        if !call.tapped(touch.began_us, released_us, monotonic_us()) {
+                        if !call.tapped(touch.began_us, released_us, clock_now()) {
                             eprintln!(
                                 "pai-call: a tap that stopped the lamp's speech, or read too late, is no call"
                             );
@@ -156,7 +353,18 @@ fn run(root: PathBuf) -> std::io::Result<()> {
                 Err(_) => false,
             }
         });
-        let now_us = monotonic_us();
+        any |= take(
+            &mut thought,
+            &mut counts,
+            |message| match message.parse::<ThoughtListening>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    call.thought(&heard);
+                    true
+                }
+                _ => false,
+            },
+        );
+        let now_us = clock_now();
         for verdict in call.take(now_us) {
             if verdict.check().is_err() {
                 continue;
@@ -166,16 +374,22 @@ fn run(root: PathBuf) -> std::io::Result<()> {
             } else {
                 counts.not_called += 1;
             }
-            let judged = match verdict.called.why {
-                Some(why) => format!("called by {why:?}"),
-                None => "not called".to_owned(),
+            let judged = match (verdict.kind, verdict.called.why) {
+                (Some(kind @ (CallKind::Stop | CallKind::Pause)), _) => format!("asked: {kind:?}"),
+                (_, Some(why)) => format!("called by {why:?}"),
+                (_, None) => "not called".to_owned(),
             };
             let best = verdict
                 .score
                 .map_or_else(|| "none".to_owned(), |score| format!("{score:.3}"));
             eprintln!(
                 "pai-call: line {} {judged} after {} ms (best hearing {best})",
-                verdict.line, verdict.waited_ms
+                if verdict.line.is_empty() {
+                    "not begun yet:"
+                } else {
+                    &verdict.line
+                },
+                verdict.waited_ms
             );
             let _ = out.publish_json(now_us, &verdict);
         }
@@ -202,7 +416,7 @@ fn run(root: PathBuf) -> std::io::Result<()> {
     }
     // Stopped on purpose: pai-health forgets the part rather than count its
     // silence as a part that stopped working.
-    let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));
+    let _ = diagnostics.publish_json(clock_now(), &Diagnostic::stopping(HEALTH_NAME));
     eprintln!("pai-call: stopped on purpose");
     Ok(())
 }
@@ -211,10 +425,13 @@ fn main() -> ExitCode {
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
+    let (mut clock_file, mut boot) = (None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
+            ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
+            ("--boot-id", Some(value)) => boot = Some(value),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -225,7 +442,15 @@ fn main() -> ExitCode {
         eprintln!("pai-call: --bus-root must be absolute\n{USAGE}");
         return ExitCode::from(2);
     }
-    match run(root) {
+    let clock = match (clock_file, boot) {
+        (None, None) => None,
+        (Some(file), Some(boot)) => Some(Clock { file, boot }),
+        _ => {
+            eprintln!("pai-call: --clock-file and --boot-id go together\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(root, clock) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-call: stopped: {error}");

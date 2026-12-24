@@ -104,7 +104,7 @@ impl Language {
     /// (`system/domain/device.go`'s `elevenLabsVoicesByLang`) for vi, ja and
     /// zh. V1 had no Korean voice: Kanna is a Korean native speaker's pick
     /// from a listening test (#4473, 30 Oct). V1 had no French voice
-    /// either (#8381): French speaks in English's default, Rachel, on
+    /// either (#8381): French speaks in Rachel, English's default until 23 Dec 2026, on
     /// [`SPEECH_MODEL`], which speaks French, until a French speaker's
     /// listening test picks one. V1 had no Danish voice either (#9703): Danish
     /// speaks in the same Rachel on [`SPEECH_MODEL`], which speaks Danish,
@@ -137,15 +137,6 @@ impl Language {
     /// backchannels. Without them it is not listened to.
     pub fn has_stop_words(self) -> bool {
         self == Self::Vietnamese
-    }
-
-    /// Whether it is written in the Latin script, as English is: #926's
-    /// check for a turn heard in another script still holds for it.
-    pub fn latin_script(self) -> bool {
-        matches!(
-            self,
-            Self::Vietnamese | Self::French | Self::Danish | Self::Spanish
-        )
     }
 
     /// Said once when the lamp starts speaking it.
@@ -669,20 +660,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Désolée, je ne l'ai pas fait. Vous pouvez me redemander ?",
             "Undskyld, det har jeg ikke gjort. Vil du bede mig om det igen?",
             "Perdón, eso todavía no lo hice. ¿Me lo pides otra vez?",
-        ],
-    ),
-    // What it says when a request ends at a set held after a cancel of the
-    // same request took its old one away (#9003, the first builder's words).
-    (
-        crate::second_provider::CANCELLED_NOT_SET_LINE,
-        [
-            "Mình đã hủy cái cũ, nhưng chưa đặt cái mới.",
-            "前のは取り消したけど、新しいのはまだ設定していないよ。",
-            "旧的我已经取消了，但还没有设置新的。",
-            "이전 건 취소했지만, 새 건 아직 설정하지 않았어요.",
-            "J'ai annulé l'ancien, mais je n'ai pas réglé le nouveau.",
-            "Jeg har annulleret den gamle, men jeg har ikke sat den nye.",
-            "Cancelé el anterior, pero todavía no programé el nuevo.",
         ],
     ),
     // What it says when a live figure could not be looked up

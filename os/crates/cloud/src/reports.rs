@@ -114,6 +114,7 @@ pub const SELFTEST_PARTS: &[&str] = &[
 /// The units a report may name: the product's `lamp-*.service` files
 /// (`deploy/product/`). A test holds the two the same.
 pub const UNITS: &[&str] = &[
+    "pai-act.service",
     "pai-actions.service",
     "pai-air-clock.service",
     "pai-air.service",
@@ -124,7 +125,7 @@ pub const UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
-    "pai-choice.service",
+    "pai-call.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",
@@ -136,8 +137,9 @@ pub const UNITS: &[&str] = &[
     "pai-health.service",
     "pai-keeper-restart@.service",
     "pai-learn.service",
+    "pai-light.service",
     "pai-memory.service",
-    "pai-mood.service",
+    "pai-mind.service",
     "pai-name.service",
     "pai-npu.service",
     "pai-peek.service",
@@ -147,11 +149,13 @@ pub const UNITS: &[&str] = &[
     "pai-records.service",
     "pai-region.service",
     "pai-schedule.service",
+    "pai-search.service",
     "pai-seen.service",
     "pai-selftest.service",
     "pai-services.service",
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
+    "pai-setup-language.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
     "pai-setup-wifi-restore.service",
@@ -160,6 +164,7 @@ pub const UNITS: &[&str] = &[
     "pai-skills-manage@.service",
     "pai-skills.service",
     "pai-tasks.service",
+    "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",
@@ -3717,7 +3722,7 @@ pub(crate) mod tests {
             .add(NOW - 86_400, &skills::read(&skill_places, NOW).unwrap());
         fs::write(
             skill_places
-                .folder
+                .manage
                 .with_file_name(pai_skills::usage::RUNS_FILE),
             runs_file(9, 7).to_string(),
         )
@@ -3826,7 +3831,6 @@ pub(crate) mod tests {
         skills::Places {
             localtime: runs_file.with_file_name("no-localtime"),
             timezone: runs_file.with_file_name("no-timezone"),
-            folder: page.folder,
             state: page.state,
             voice,
             manage: page.manage,
@@ -3873,7 +3877,7 @@ pub(crate) mod tests {
         reports.kept.skills.add(NOW - 86_400, &first);
         fs::write(
             skill_places
-                .folder
+                .manage
                 .with_file_name(pai_skills::usage::RUNS_FILE),
             runs_file(9, 7).to_string(),
         )

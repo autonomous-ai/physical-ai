@@ -1,0 +1,8 @@
+# Mood lively from 40 s to 60 s: the quick perk, once, at 40 s.
+clock = "10:00"
+
+[[expect]]
+at = "40s"
+within = "1s"
+call = "body.move"
+args = { move = "perk" }

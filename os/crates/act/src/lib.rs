@@ -1,0 +1,1477 @@
+//! `pai-act`, the shared action layer (the design page's row 19, the
+//! Curious Lamp, 23 Dec 2026). The lamp's own minds, the stream
+//! (`pai-thought`), the reflexes (`pai-attention`, `pai-expression`) and the
+//! talker, each say what they want done on `act/request`. `pai-act` gives
+//! each device one turn at a time by one fixed rank ([`pai_msgs::rank`],
+//! [`turns`]) and is the one writer of what the lamp's minds ask the parts:
+//!
+//! - `body`: `body/move`, by name.
+//! - `light`: `light/request`.
+//! - `talk`: `mind/moment`'s `talk`: the talker words it.
+//! - `skill`: `skills/run`.
+//! - `task`, `note`, `timer`: passed over as not carried yet, until their
+//!   parts' asks are agreed.
+//!
+//! It decides nothing about meaning: no word lists, no paces, no caps (the
+//! product owner, 23 Dec 2026). Only safety and privacy hold: an unheard or
+//! stale gate, a `gate/hold`, the mute and the slide. Each act's outcome
+//! comes on `robot/outcome` under the request's id, and `act/turns` says
+//! what became of each request, with codes and never words.
+//!
+//! A person's own paths (the app's light, a paired computer's moves) keep
+//! their own ways to the parts, above the rank.
+
+pub mod opening;
+pub mod phrases;
+pub mod turns;
+
+use pai_bus::{Bus, Subscriber, service::Client};
+use pai_msgs::{ActRequest, ActTurn, BodyLease, GateHold, LeaseState, Priority, Went};
+use serde_json::{Value, json};
+use std::{
+    collections::VecDeque,
+    io,
+    sync::mpsc::{self, Receiver, Sender},
+    thread,
+    time::Duration,
+};
+
+/// How it names itself in its asks' claims.
+pub const SOURCE: &str = "pai-act";
+/// How it names itself on the bus, as a publisher and a caller: a bus name
+/// is `[a-z][a-z0-9_]`.
+pub const BUS_NAME: &str = "act";
+/// The talker's service and the skills', with the types they are declared as.
+pub const MIND_MOMENT_SERVICE: &str = "mind/moment";
+pub const MIND_MOMENT_TYPE: &str = "pai_msgs/MindMoment";
+pub const SKILLS_RUN_SERVICE: &str = "skills/run";
+pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
+pub const ACTIONS_CALL_SERVICE: &str = "actions/call";
+pub const ACTIONS_CALL_TYPE: &str = "pai_msgs/ActionsCall";
+/// A line called for the talker is what the stream's next steps are about
+/// for this long: a step takes a few seconds, and one may wait behind another.
+const TALKERS_LINE_US: u64 = 15_000_000;
+/// A timer waits this long before it is judged: `pai-call` takes a line as the stream's (`for_me`) only
+/// from the same step that asks the timer, so its verdict comes just after the ask.
+const TIMER_WAITS_US: u64 = 1_000_000;
+/// A kept topic not renewed in this long is taken as gone.
+const STALE_US: u64 = 3_000_000;
+/// The newest verdicts kept, by line, for a talk that answers a line.
+const VERDICTS_KEPT: usize = 32;
+/// A talk is worded and begun within this or not at all.
+pub const TALK_WITHIN_MS: u64 = 3_000;
+/// The talker answers by its deadline; past this more, its answer is lost.
+const TALK_ANSWER_GRACE_MS: u64 = 1_500;
+/// How long a part has to take or refuse an ask.
+const ACT_WAIT: Duration = Duration::from_millis(1_500);
+/// `gate/hold`'s one writer, as `gate/senses`' (`GateSenses::WRITERS`): what
+/// holds the lamp for safety and privacy counts only from `pai-gate`.
+pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-gate.service", "pai")];
+/// `voice/phrase`'s one writer, `pai-voice`: each marked phrase as it begins
+/// to sound, and each speech as it ends.
+pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-voice.service", "root")];
+
+/// What the asks' thread sends back: an act, taken or refused by its part.
+struct Answer {
+    id: String,
+    accepted: bool,
+    why: String,
+}
+
+/// The action layer on the bus.
+pub struct Act {
+    turns: turns::Turns,
+    /// The moves and lights waiting for their phrase.
+    phrases: phrases::Phrases,
+    note: Box<dyn Fn(String) + Send>,
+    requests: Subscriber,
+    senses: Subscriber,
+    hold: Subscriber,
+    world: Subscriber,
+    /// `light/state`: the person's own light, which `dim` and `lift` go from.
+    own_light: Subscriber,
+    verdicts: Subscriber,
+    outcomes: Subscriber,
+    lease: Subscriber,
+    spoken: Subscriber,
+    stops: Subscriber,
+    lights: pai_bus::Publisher,
+    told: pai_bus::Publisher,
+    /// `policy/decisions`, written until 10 January for the SDK's apps.
+    decisions: pai_bus::Publisher,
+    parts: Sender<turns::Ask>,
+    answers: Receiver<Answer>,
+    senses_at: Option<(u64, bool)>,
+    hold_at: Option<(u64, Vec<String>)>,
+    world_at: Option<(u64, Vec<String>)>,
+    /// The opening `world/state` last said, when it said one.
+    opening_at: Option<(u64, pai_msgs::Opening)>,
+    /// `body/lease`, when last read: whether a paired computer holds the head.
+    lease_at: Option<(u64, bool)>,
+    /// The last person's stop read: each is acted on once. None until the
+    /// first is read.
+    stopped: Option<String>,
+    /// The newest light asked at each claim, and when that claim ends: what a
+    /// stop gives back.
+    lit: Vec<Lit>,
+    /// `call/verdict`'s newest verdicts, by line: whether each was called.
+    lines: VecDeque<(String, bool)>,
+    /// The newest line called for the lamp: why, and when.
+    called: Option<(pai_msgs::CalledWhy, u64)>,
+    timers: Timers,
+}
+
+impl Act {
+    /// Opens its readers (`act/request` from its writers alone, the gate,
+    /// `world/state`, `call/verdict` from `pai-call` alone, `robot/outcome`)
+    /// and its writers (`light/request`, `act/turns`, and the asks' thread)
+    /// on `bus`. `note` is told what is worth a journal line: codes, never
+    /// words.
+    pub fn open(bus: &Bus, note: Box<dyn Fn(String) + Send>) -> io::Result<Self> {
+        Self::open_on(bus, bus, note)
+    }
+
+    /// As [`Act::open`], its asks of the parts (`body/move`, `mind/moment`,
+    /// `skills/run`) going out on `asks`: on a scene, the bus on the host's
+    /// clock. Every part's server judges a call by the host's clock, so one
+    /// stamped on the scene's reads as another boot's and is dropped with no
+    /// answer.
+    pub fn open_on(bus: &Bus, asks: &Bus, note: Box<dyn Fn(String) + Send>) -> io::Result<Self> {
+        let (answers_in, answers) = mpsc::channel();
+        Ok(Self {
+            turns: turns::Turns::new(),
+            phrases: phrases::Phrases::default(),
+            note,
+            requests: one_writer(
+                bus,
+                ActRequest::TOPIC,
+                ActRequest::TYPE,
+                ActRequest::WRITERS,
+            )?,
+            senses: one_writer(
+                bus,
+                pai_msgs::GateSenses::TOPIC,
+                pai_msgs::GateSenses::TYPE,
+                pai_msgs::GateSenses::WRITERS,
+            )?,
+            hold: one_writer(bus, GateHold::TOPIC, GateHold::TYPE, GATE_HOLD_WRITERS)?,
+            world: bus.subscribe("world/state", BUS_NAME)?,
+            own_light: bus.subscribe(pai_msgs::Light::TOPICS[1], BUS_NAME)?,
+            verdicts: one_writer(
+                bus,
+                pai_msgs::CallVerdict::TOPIC,
+                pai_msgs::CallVerdict::TYPE,
+                pai_msgs::CallVerdict::WRITERS,
+            )?,
+            outcomes: bus.subscribe(pai_msgs::RobotOutcome::TOPIC, BUS_NAME)?,
+            // The body's lease (`pai-body` alone): while a paired computer
+            // holds the head, the lamp's own minds wait for it.
+            lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
+            // The phrases the lamp speaks, as they begin (`pai-voice` alone).
+            spoken: one_writer(
+                bus,
+                pai_msgs::VoicePhrase::TOPIC,
+                pai_msgs::VoicePhrase::TYPE,
+                VOICE_PHRASE_WRITERS,
+            )?,
+            // A person's stop (`pai-gate` alone): every turn ends, and nothing
+            // asked before it goes.
+            stops: one_writer(
+                bus,
+                pai_msgs::GateStop::TOPIC,
+                pai_msgs::GateStop::TYPE,
+                pai_msgs::GateStop::WRITERS,
+            )?,
+            lights: bus.publisher_declared(
+                pai_msgs::LightRequest::TOPIC,
+                &pai_msgs::LightRequest::declaration(),
+                BUS_NAME,
+            )?,
+            told: bus.publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), BUS_NAME)?,
+            decisions: bus.publisher_declared(
+                pai_msgs::Decision::TOPIC,
+                &pai_msgs::Decision::declaration(),
+                BUS_NAME,
+            )?,
+            parts: parts(asks.clone(), answers_in),
+            answers,
+            senses_at: None,
+            hold_at: None,
+            world_at: None,
+            opening_at: None,
+            lease_at: None,
+            stopped: None,
+            lit: Vec::new(),
+            lines: VecDeque::new(),
+            called: None,
+            timers: Timers::default(),
+        })
+    }
+
+    /// On a scene's clock: what it says of its own (`act/turns`,
+    /// `policy/decisions`) is stamped on that clock, so a reader on it judges
+    /// them by it, as every other part on the scene is. `light/request` keeps
+    /// the host's, as every claim on a scene does. Returns whether the bus
+    /// knows a boot to stamp with.
+    pub fn stamp_on_scene_clock(&mut self) -> bool {
+        let told = self.told.stamp_monotonic_clock();
+        let decisions = self.decisions.stamp_monotonic_clock();
+        told && decisions
+    }
+
+    /// One turn of the loop at `now_us`, never blocking: reads what came,
+    /// gives each new request its turn or passes it over, and sends a step's
+    /// next move when its turn comes.
+    pub fn poll(&mut self, now_us: u64) {
+        self.read(now_us);
+        let gate = self.gate(now_us);
+        while let Ok(Some(message)) = self.requests.recv(Duration::ZERO) {
+            let request = match message.parse::<ActRequest>() {
+                Ok(request) if request.check().is_ok() => request,
+                Ok(_) => {
+                    (self.note)("act/request: a request out of its bounds, passed over".into());
+                    continue;
+                }
+                Err(error) => {
+                    (self.note)(format!("act/request not read: {error}"));
+                    continue;
+                }
+            };
+            if request.when.is_some() {
+                let taken = self
+                    .phrases
+                    .wait(&request, now_us)
+                    .map_or(turns::Taken::Waits, turns::Taken::Passed);
+                self.taken(&request, taken, now_us);
+                continue;
+            }
+            if request.action.kind == pai_msgs::ActionKind::Timer
+                && request.from == pai_msgs::ActFrom::Thought
+            {
+                self.timers.waiting.push_back((request.clone(), now_us));
+                self.taken(&request, turns::Taken::Waits, now_us);
+                continue;
+            }
+            let lines = &self.lines;
+            let verdict = |line: &str| {
+                lines
+                    .iter()
+                    .find(|(id, _)| id == line)
+                    .map(|(_, open)| *open)
+            };
+            let taken = self.turns.request(&request, &gate, &verdict, now_us);
+            self.taken(&request, taken, now_us);
+        }
+        for (request, passed) in self.timers.due(self.called, now_us) {
+            let taken = match passed {
+                Some(why) => turns::Taken::Passed(why),
+                None => self.turns.request(&request, &gate, &|_| None, now_us),
+            };
+            if matches!(taken, turns::Taken::Given(_)) {
+                self.timers.set(&request);
+            }
+            self.taken(&request, taken, now_us);
+        }
+        // The moves whose phrase begins now take their turn like any other's.
+        for out in self.phrases.poll(now_us) {
+            let (request, taken) = match out {
+                phrases::Out::Goes(request) => {
+                    let taken = self.turns.request(&request, &gate, &|_| None, now_us);
+                    (request, taken)
+                }
+                phrases::Out::Passed(request, why) => (request, turns::Taken::Passed(why)),
+            };
+            self.taken(&request, taken, now_us);
+        }
+        let lines = &self.lines;
+        let verdict = |line: &str| {
+            lines
+                .iter()
+                .find(|(id, _)| id == line)
+                .map(|(_, open)| *open)
+        };
+        for (request, taken) in self.turns.poll(&gate, &verdict, now_us) {
+            match request {
+                Some(request) => self.taken(&request, taken, now_us),
+                None => {
+                    if let turns::Taken::Given(ask) = taken {
+                        (self.note)(format!("act/request {}: the next move goes", ask.id()));
+                        self.send(ask, now_us);
+                    }
+                }
+            }
+        }
+        // A step's later moves that waited behind a turn that ended or was
+        // taken: each is told, so every request has its line.
+        for (request, why) in self.turns.passed_over() {
+            self.taken(&request, turns::Taken::Passed(why), now_us);
+        }
+    }
+
+    /// What became of a request: sent, told on `act/turns`, and journaled.
+    fn taken(&mut self, request: &ActRequest, taken: turns::Taken, now_us: u64) {
+        match taken {
+            turns::Taken::Given(ask) => {
+                self.tell(request, "given", None, now_us);
+                self.send(ask, now_us);
+            }
+            turns::Taken::Renewed(ask) => {
+                if let Some(ask) = ask {
+                    self.send(ask, now_us);
+                }
+            }
+            turns::Taken::Follows => self.tell(request, "follows", None, now_us),
+            turns::Taken::Waits => self.tell(request, "waits", None, now_us),
+            turns::Taken::Passed(why) => {
+                (self.note)(format!(
+                    "act/request {}: {:?} passed over ({why})",
+                    request.id, request.action.kind
+                ));
+                // Off the lamp, `act/turns` never says a line wasn't for
+                // the lamp: that would tell someone said something to
+                // someone else. The journal keeps the exact reason.
+                let told = if why == "not_for_lamp" { "held" } else { why };
+                self.tell(request, "passed", Some(told), now_us);
+                for act in self.turns.left_of(request, why) {
+                    let gate = self.gate(now_us);
+                    let taken = self.turns.request(&act, &gate, &|_| None, now_us);
+                    self.taken(&act, taken, now_us);
+                }
+            }
+        }
+    }
+
+    /// One act to its part: the light on `light/request` at once, what isn't
+    /// carried yet let go, the rest on the asks' thread.
+    fn send(&mut self, ask: turns::Ask, now_us: u64) {
+        match ask {
+            turns::Ask::Light {
+                id,
+                cause,
+                light,
+                pattern,
+                fade_ms,
+                lasts_us,
+                back,
+                priority,
+            } => {
+                lit(
+                    &mut self.lit,
+                    priority,
+                    &light,
+                    back,
+                    pai_ipc::monotonic_us().saturating_add(lasts_us),
+                );
+                let shown = Shown {
+                    light,
+                    pattern,
+                    fade_ms,
+                    lasts_us,
+                    back,
+                };
+                if let Err(error) = light_request(&id, cause.as_deref(), shown, priority)
+                    .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
+                {
+                    (self.note)(format!("act/request {id}: light not sent: {error}"));
+                }
+            }
+            turns::Ask::Other { id, kind } => {
+                (self.note)(format!("act/request {id}: {kind:?} not carried yet"));
+                let gate = self.gate(now_us);
+                self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
+            }
+            ask => {
+                let _ = self.parts.send(ask);
+            }
+        }
+    }
+
+    /// What became of a request, on `act/turns`.
+    fn tell(&mut self, request: &ActRequest, turn: &str, why: Option<&str>, now_us: u64) {
+        let told = ActTurn {
+            id: request.id.clone(),
+            cause: request.cause.clone(),
+            from: request.from,
+            kind: request.action.kind,
+            turn: turn.into(),
+            why: why.map(str::to_owned),
+            at_us: now_us,
+        };
+        if let Err(error) = told.check() {
+            (self.note)(format!("act/turns {}: not said: {}", told.id, error.0));
+            return;
+        }
+        if let Err(error) = self.told.publish_json(now_us, &told) {
+            (self.note)(format!("act/turns not written: {error}"));
+        }
+        self.decide(request, turn, why, now_us);
+    }
+
+    /// The same turn as `policy/decisions` says it, until 10 January (the
+    /// PM's 18:23 on #12464): the whole `ImpulseDecision` the rc12 SDK's apps
+    /// read, one for each request's turn and never one for a heard line.
+    /// `impulse` is the request's id and `why` a code, so no words go in it.
+    /// The opening is the world view's (`opening::from_world`), kept for the
+    /// record; with none fresh, no record is written.
+    fn decide(&mut self, request: &ActRequest, turn: &str, why: Option<&str>, now_us: u64) {
+        let Some(opening) = self
+            .opening_at
+            .filter(|(at, _)| now_us.saturating_sub(*at) <= STALE_US)
+            .map(|(_, opening)| opening)
+        else {
+            return;
+        };
+        let Some(decided) = decision(request, turn, why, opening) else {
+            return;
+        };
+        if let Err(error) = decided.check() {
+            (self.note)(format!(
+                "policy/decisions {}: not said: {}",
+                request.id, error.0
+            ));
+            return;
+        }
+        if let Err(error) = self.decisions.publish_json(now_us, &decided) {
+            (self.note)(format!("policy/decisions not written: {error}"));
+        }
+    }
+
+    /// The gate and the world's holds as last read, at `now_us`: a kept
+    /// topic gone stale is unheard.
+    fn gate(&self, now_us: u64) -> turns::Gate {
+        let fresh = |at: u64| now_us.saturating_sub(at) <= STALE_US;
+        turns::Gate {
+            senses_open: self
+                .senses_at
+                .as_ref()
+                .filter(|(at, _)| fresh(*at))
+                .map(|(_, open)| *open),
+            hold: self
+                .hold_at
+                .as_ref()
+                .filter(|(at, _)| fresh(*at))
+                .map(|(_, scopes)| GateHold {
+                    scopes: scopes.clone(),
+                    why: None,
+                }),
+            world_holds: self
+                .world_at
+                .as_ref()
+                .filter(|(at, _)| fresh(*at))
+                .map(|(_, holds)| holds.clone())
+                .unwrap_or_default(),
+            head_leased: self
+                .lease_at
+                .as_ref()
+                .is_some_and(|(at, held)| fresh(*at) && *held),
+        }
+    }
+
+    /// Everything that came since the last read, at `now_us`.
+    fn read(&mut self, now_us: u64) {
+        if let Some(read) = newest::<Value>(&mut self.senses, &*self.note) {
+            self.senses_at = Some((now_us, read["open"] == true));
+        }
+        if let Some(read) = newest::<Value>(&mut self.hold, &*self.note) {
+            let scopes = read["scopes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|scope| scope.as_str().map(str::to_owned))
+                .collect();
+            self.hold_at = Some((now_us, scopes));
+        }
+        if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
+            self.world_at = Some((now_us, world_holds(&world)));
+            self.opening_at = opening::from_world(&world).map(|opening| (now_us, opening));
+        }
+        if let Some(light) = newest::<pai_msgs::Light>(&mut self.own_light, &*self.note) {
+            self.turns.person_light(light);
+        }
+        if let Some(lease) = newest::<BodyLease>(&mut self.lease, &*self.note) {
+            // The computer's hold stands while someone talks to the lamp too
+            // (`suspended`): it ranks above speaking (the PM's 10:46).
+            let held = lease.state != LeaseState::Free;
+            self.lease_at = Some((now_us, held));
+        }
+        if let Some(stop) = newest::<pai_msgs::GateStop>(&mut self.stops, &*self.note)
+            && stop.check().is_ok()
+            && self.stopped.as_deref() != Some(stop.id.as_str())
+        {
+            // The kept stop found at the start counts only if it is fresh
+            // (`GateStop::FRESH`), so a late start never stops for an old one.
+            // A stop said while running is new by its id: it is judged by
+            // that alone, since on a scene the gate's clock is the scene's.
+            let first = self.stopped.is_none();
+            if !first || stop.fresh(now_us) {
+                self.stop(&stop, now_us);
+            } else {
+                self.stopped = Some(stop.id);
+            }
+        }
+        while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
+            if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
+                if let Some(why) = verdict.called.why {
+                    self.called = Some((why, verdict.at_us));
+                }
+                judged(&mut self.lines, verdict);
+            }
+        }
+        while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
+            match message.parse::<Value>() {
+                Ok(said) => {
+                    phrase(&mut self.phrases, &said);
+                    if said["ended"] == "cut"
+                        && let Some(of) = said["of"].as_str()
+                    {
+                        self.turns.speech_cut(of);
+                    }
+                }
+                Err(error) => (self.note)(format!("voice/phrase not read: {error}")),
+            }
+        }
+        let gate = self.gate(now_us);
+        let mut next = Vec::new();
+        while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
+            if let Ok(outcome) = message.parse::<pai_msgs::RobotOutcome>() {
+                next.extend(
+                    self.turns
+                        .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
+                );
+            }
+        }
+        while let Ok(answer) = self.answers.try_recv() {
+            if !answer.accepted {
+                self.timers.running.retain(|timer| timer.id != answer.id);
+                (self.note)(format!(
+                    "act/request {}: refused ({})",
+                    answer.id, answer.why
+                ));
+                self.turns
+                    .outcome(&answer.id, &Went::Dropped, &gate, now_us);
+            }
+        }
+        for ask in next {
+            (self.note)(format!("act/request {}: the next move goes", ask.id()));
+            self.send(ask, now_us);
+        }
+    }
+
+    /// A person's stop (`gate/stop`): every turn ends and nothing asked
+    /// before it goes. What waited (a step's later moves, a talk waiting for
+    /// its verdict, a move waiting for its phrase) is told passed over as `held`, as the gate holds `all`
+    /// just after a stop.
+    fn stop(&mut self, stop: &pai_msgs::GateStop, now_us: u64) {
+        self.stopped = Some(stop.id.clone());
+        let mut dropped = self.turns.stop(stop.at_us);
+        dropped.extend(self.phrases.clear());
+        (self.note)(format!(
+            "gate/stop {}: every turn ends, {} waiting passed over",
+            stop.id,
+            dropped.len()
+        ));
+        for request in &dropped {
+            self.tell(request, "passed", Some("held"), now_us);
+        }
+        // The lights its turns asked are given back, as `settle` gives one
+        // back: the claim asked again, already lapsed. A person's own light,
+        // the app's, a computer's and the mood's are other askers' claims, and
+        // a stop leaves them (Peter-actor's 18:56 on #12464).
+        for (priority, light) in still_lit(&mut self.lit, pai_ipc::monotonic_us()) {
+            let shown = Shown {
+                light,
+                pattern: None,
+                fade_ms: None,
+                lasts_us: 0,
+                back: true,
+            };
+            if let Err(error) = light_request(&stop.id, None, shown, priority)
+                .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
+            {
+                (self.note)(format!(
+                    "gate/stop {}: light not given back: {error}",
+                    stop.id
+                ));
+            }
+        }
+    }
+}
+
+/// A request's turn as `policy/decisions`' `ImpulseDecision`, with blue's
+/// fields (c7989697619): given is `go` (to the talker for a talk, to the
+/// skills' way for the rest, by its claim's length), `follows` and `waits`
+/// are `wait`, and passed is `dropped` with its code. None for a turn this
+/// layer doesn't tell.
+pub fn decision(
+    request: &ActRequest,
+    turn: &str,
+    why: Option<&str>,
+    opening: pai_msgs::Opening,
+) -> Option<pai_msgs::ImpulseDecision> {
+    use pai_msgs::{DecisionTo, ImpulseVerdict};
+    let (verdict, why) = match turn {
+        "given" => (ImpulseVerdict::Go, "given"),
+        "follows" | "waits" => (ImpulseVerdict::Wait, turn),
+        "passed" => (ImpulseVerdict::Dropped, why.unwrap_or("passed")),
+        _ => return None,
+    };
+    let go = verdict == ImpulseVerdict::Go;
+    Some(pai_msgs::ImpulseDecision {
+        decision: pai_msgs::Decision {
+            about: pai_msgs::ImpulseDecision::ABOUT.into(),
+            choice: verdict.as_str().into(),
+            probability: if go { 1.0 } else { 0.0 },
+            answers: Default::default(),
+            by: "rule".into(),
+            took_ms: 0,
+            shadow: false,
+            request: None,
+            task: None,
+            arrival: None,
+            ask: None,
+            proposal: None,
+        },
+        impulse: request.id.clone(),
+        verdict,
+        why: why.into(),
+        to: go.then_some(if request.action.kind == pai_msgs::ActionKind::Talk {
+            DecisionTo::Mind
+        } else {
+            DecisionTo::Skill
+        }),
+        opening,
+        deadline_ms: go.then(|| {
+            u32::try_from(turns::holds_us(request.action.kind) / 1_000).unwrap_or(u32::MAX)
+        }),
+    })
+}
+
+/// One `voice/phrase`: a phrase begins (`of`, `mark`, `at_us`), or its speech
+/// is over (`of`, `ended`: `done` or `cut`). Anything else says nothing.
+fn phrase(phrases: &mut phrases::Phrases, said: &Value) {
+    let Some(of) = said["of"].as_str() else {
+        return;
+    };
+    if let Some(how) = said["ended"].as_str() {
+        phrases.ends(of, how == "cut");
+    } else if let (Some(mark), Some(at_us)) = (said["mark"].as_str(), said["at_us"].as_u64()) {
+        phrases.begins(of, mark, at_us);
+    }
+}
+
+/// `world/state`'s holds, by scope: `hold[]`, and the voice's mute and the
+/// slide as a hold on speaking.
+fn world_holds(world: &Value) -> Vec<String> {
+    let mut holds: Vec<String> = world["hold"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|hold| hold["scope"].as_str().unwrap_or("all").to_owned())
+        .collect();
+    if world["muted"] == true || world["privacy"] == "closed" {
+        holds.push("speak".into());
+    }
+    holds
+}
+
+/// The newest message waiting on a kept topic, read as `T`.
+fn newest<T: serde::de::DeserializeOwned>(
+    subscriber: &mut Subscriber,
+    note: &dyn Fn(String),
+) -> Option<T> {
+    let mut newest = None;
+    while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
+        match serde_json::from_slice(&message.payload) {
+            Ok(read) => newest = Some(read),
+            Err(error) => note(format!("{} not read: {error}", subscriber.topic())),
+        }
+    }
+    newest
+}
+
+/// A topic read from its writers, as the kernel names them (Linux, every
+/// lamp). Off Linux no kernel names a sender, so the check can't be made:
+/// there it is read by its type alone.
+#[cfg(target_os = "linux")]
+fn one_writer(
+    bus: &Bus,
+    topic: &str,
+    type_name: &str,
+    writers: &'static [pai_bus::Writer],
+) -> io::Result<Subscriber> {
+    bus.subscribe_from(topic, BUS_NAME, type_name, writers)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn one_writer(
+    bus: &Bus,
+    topic: &str,
+    type_name: &str,
+    _writers: &'static [pai_bus::Writer],
+) -> io::Result<Subscriber> {
+    bus.subscribe_typed(topic, BUS_NAME, type_name)
+}
+
+/// An act's claim at `priority`, on the host's clock as every part judges a
+/// claim, for as long as a turn holds ([`turns::HOLDS_US`]).
+fn claim(priority: Priority) -> pai_msgs::Claim {
+    claim_for(priority, turns::HOLDS_US)
+}
+
+/// The claim `pai-act` asks at `priority`, for `holds_us` from now.
+fn claim_for(priority: Priority, holds_us: u64) -> pai_msgs::Claim {
+    pai_msgs::Claim {
+        source: SOURCE.into(),
+        priority,
+        clock_id: pai_bus::kernel_boot_id().unwrap_or("host").to_owned(),
+        until_us: pai_ipc::monotonic_us() + holds_us,
+    }
+}
+
+/// A light `pai-act` asked, at its claim, until the claim ends.
+#[derive(Clone, Debug, PartialEq)]
+struct Lit {
+    priority: Priority,
+    light: serde_json::Map<String, Value>,
+    until_us: u64,
+}
+
+/// A light sent at `priority` until `until_us`: the newest at each claim is
+/// kept, as the ring keeps it; one given back leaves nothing to give back.
+fn lit(
+    lit: &mut Vec<Lit>,
+    priority: Priority,
+    light: &serde_json::Map<String, Value>,
+    back: bool,
+    until_us: u64,
+) {
+    lit.retain(|kept| kept.priority != priority);
+    if !back {
+        lit.push(Lit {
+            priority,
+            light: light.clone(),
+            until_us,
+        });
+    }
+}
+
+/// The lights whose claim still holds at `now_us`, each to be given back,
+/// and none kept after.
+fn still_lit(lit: &mut Vec<Lit>, now_us: u64) -> Vec<(Priority, serde_json::Map<String, Value>)> {
+    std::mem::take(lit)
+        .into_iter()
+        .filter(|kept| kept.until_us > now_us)
+        .map(|kept| (kept.priority, kept.light))
+        .collect()
+}
+
+/// A light as the action layer asks it: what the ring shows, how it moves
+/// and fades, for how long, and whether it is given back.
+struct Shown {
+    light: serde_json::Map<String, Value>,
+    pattern: Option<Value>,
+    fade_ms: Option<u64>,
+    lasts_us: u64,
+    back: bool,
+}
+
+/// A light as `light/request`, checked as the ring checks it. One given
+/// `back` is asked again with its time already passed and no id of its own:
+/// it ends the light it gives back, and is never told as dropped.
+fn light_request(
+    id: &str,
+    cause: Option<&str>,
+    shown: Shown,
+    priority: Priority,
+) -> io::Result<pai_msgs::LightRequest> {
+    let bad = |error: String| io::Error::new(io::ErrorKind::InvalidData, error);
+    let mut claim = claim(priority);
+    claim.until_us = pai_ipc::monotonic_us().saturating_add(shown.lasts_us);
+    let mut asked = if shown.back {
+        claim.until_us = pai_ipc::monotonic_us();
+        json!({"claim": claim, "light": shown.light})
+    } else {
+        json!({"claim": claim, "light": shown.light, "id": id, "cause": cause})
+    };
+    if let Some(pattern) = shown.pattern {
+        asked["pattern"] = pattern;
+    }
+    if let Some(fade_ms) = shown.fade_ms {
+        asked["fade_ms"] = Value::from(fade_ms);
+    }
+    let request: pai_msgs::LightRequest =
+        serde_json::from_value(asked).map_err(|error| bad(error.to_string()))?;
+    request.check().map_err(|error| bad(error.0))?;
+    Ok(request)
+}
+
+/// A thread that asks each act of its part in turn: the head (`body/move`),
+/// the talker (`mind/moment`) and the skills (`skills/run`). What became of
+/// each goes back as an [`Answer`]; how it went comes on `robot/outcome`.
+fn parts(bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
+    let (asks_in, asks) = mpsc::channel::<turns::Ask>();
+    let _ = thread::Builder::new()
+        .name("act-parts".into())
+        .spawn(move || {
+            let mut body = None::<Client>;
+            let mut skills = None::<Client>;
+            let mut mind = None::<Client>;
+            let mut actions = None::<Client>;
+            for ask in asks {
+                let id = ask.id().to_owned();
+                let clients = Clients {
+                    body: &mut body,
+                    skills: &mut skills,
+                    mind: &mut mind,
+                    actions: &mut actions,
+                };
+                let (accepted, why) = act(&bus, clients, ask);
+                if answers.send(Answer { id, accepted, why }).is_err() {
+                    return;
+                }
+            }
+        });
+    asks_in
+}
+
+/// The parts' clients, each made when first needed and dropped when a call
+/// fails.
+struct Clients<'a> {
+    body: &'a mut Option<Client>,
+    skills: &'a mut Option<Client>,
+    mind: &'a mut Option<Client>,
+    actions: &'a mut Option<Client>,
+}
+
+/// What a part's reply says: taken, or refused with its short code. A
+/// failed call leaves the client in doubt: a new one next time.
+fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> (bool, String) {
+    match reply {
+        Ok(reply) if reply["accepted"] == true || reply["ok"] == true => (true, String::new()),
+        Ok(reply) => (false, reply["why"].as_str().unwrap_or("refused").to_owned()),
+        Err(error) => {
+            *slot = None;
+            (false, error.to_string())
+        }
+    }
+}
+
+/// One act asked of its part: taken, or refused with a short code.
+fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
+    use turns::Ask;
+    match ask {
+        Ask::Move {
+            id,
+            cause,
+            name,
+            level,
+            priority,
+        } => {
+            // A move holds its claim long enough to play whole from a fold.
+            let mut asked = json!({"id": id, "cause": cause,
+                "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name});
+            if let Some(level) = level {
+                asked["level"] = Value::from(level);
+            }
+            let reply = held(clients.body, || {
+                Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)
+            })
+            .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.body)
+        }
+        Ask::Skill {
+            id,
+            cause,
+            skill,
+            args,
+            priority,
+        } => {
+            let asked = json!({"id": id, "cause": cause, "claim": claim(priority),
+                "skill": skill, "impulse": null, "args": args});
+            let reply = held(clients.skills, || skills_client(bus))
+                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.skills)
+        }
+        Ask::Talk {
+            id,
+            what,
+            answers,
+            args,
+            ..
+        } => {
+            // The talker words it (`mind/moment`'s `talk`): its reply takes
+            // the talk's id, and says whether it spoke.
+            let talk = talk_of(&id, &what, answers.as_deref(), args);
+            let asked = json!({"impulses": [], "opening": "settled",
+                "deadline_ms": TALK_WITHIN_MS, "talk": talk});
+            let limit = Duration::from_millis(TALK_WITHIN_MS + TALK_ANSWER_GRACE_MS);
+            match held(clients.mind, || mind_client(bus))
+                .and_then(|client| client.call(&id, &asked, limit))
+            {
+                Ok(reply) if taken_of(&reply).contains(&id) && reply["said"] == true => {
+                    (true, String::new())
+                }
+                Ok(_) => (false, "not_said".into()),
+                Err(error) => {
+                    *clients.mind = None;
+                    (false, error.to_string())
+                }
+            }
+        }
+        Ask::Timer {
+            id,
+            cause,
+            label,
+            seconds,
+            priority,
+        } => {
+            let asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
+            let reply = held(clients.actions, || actions_client(bus))
+                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.actions)
+        }
+        // The light is sent at once, and the rest isn't carried yet.
+        Ask::Light { .. } | Ask::Other { .. } => (false, "not_here".into()),
+    }
+}
+
+/// A talk as `mind/moment` takes it. The work its step had for the agent (`args.task`) goes as the
+/// talk's own `task` (contract 0.109): the talker offers it, and starts nothing without a yes.
+fn talk_of(
+    id: &str,
+    what: &str,
+    answers: Option<&str>,
+    mut args: serde_json::Map<String, Value>,
+) -> Value {
+    let work = args.remove(pai_msgs::MindTalk::TASK);
+    let mut talk = json!({"id": id, "what": what, "answers": answers});
+    if !args.is_empty() {
+        talk["args"] = Value::Object(args);
+    }
+    if let Some(work) = work {
+        talk["task"] = work;
+    }
+    talk
+}
+
+/// The ids a talker's answer says it took.
+fn taken_of(reply: &Value) -> Vec<String> {
+    reply["taken"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| id.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The client in `slot`, made by `make` when there is none.
+fn held(
+    slot: &mut Option<Client>,
+    make: impl FnOnce() -> io::Result<Client>,
+) -> io::Result<&mut Client> {
+    if slot.is_none() {
+        *slot = Some(make()?);
+    }
+    Ok(slot.as_mut().expect("made above"))
+}
+
+/// `mind/moment` is private: on a lamp only pai-mind's answer is taken, as
+/// the kernel names it (it runs as `pai`).
+fn mind_client(bus: &Bus) -> io::Result<Client> {
+    const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+    pai_ipc::private_call::client(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, BUS_NAME, MIND)
+}
+
+/// `skills/run` is private: on a lamp only pai-skills' answer is taken.
+fn skills_client(bus: &Bus) -> io::Result<Client> {
+    const SKILLS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-skills.service", "pai")];
+    pai_ipc::private_call::client(bus, SKILLS_RUN_SERVICE, SKILLS_RUN_TYPE, BUS_NAME, SKILLS)
+}
+
+/// `actions/call` is private: on a lamp only pai-actions' answer is taken.
+fn actions_client(bus: &Bus) -> io::Result<Client> {
+    const ACTIONS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "pai")];
+    pai_ipc::private_call::client(
+        bus,
+        ACTIONS_CALL_SERVICE,
+        ACTIONS_CALL_TYPE,
+        BUS_NAME,
+        ACTIONS,
+    )
+}
+
+/// A timer as `pai-actions`' `set_timer` takes it, as the talker asks one.
+fn timer_call(
+    id: &str,
+    cause: Option<&str>,
+    label: &str,
+    seconds: u64,
+    priority: Priority,
+) -> Value {
+    json!({"op": "call", "name": "set_timer", "args": {"text": label, "seconds": seconds},
+        "id": id, "cause": cause, "claim": claim(priority)})
+}
+
+/// Whether the stream's timer is the talker's to set: a line called by the name, the window, a touch
+/// or typing goes to the talker, which sets what it asks by itself, and the stream hears the same
+/// line and may ask it too. A line the stream alone called (`for_me`) has no talker's tools behind it.
+fn talker_has_it(request: &ActRequest, called: Option<(pai_msgs::CalledWhy, u64)>) -> bool {
+    use pai_msgs::CalledWhy;
+    called.is_some_and(|(why, at_us)| {
+        !matches!(why, CalledWhy::ForMe | CalledWhy::Computer)
+            && request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US
+    })
+}
+
+/// The stream's timers: those just asked, and those set and still running.
+#[derive(Default)]
+struct Timers {
+    /// Each since when: judged [`TIMER_WAITS_US`] later.
+    waiting: VecDeque<(ActRequest, u64)>,
+    running: Vec<Running>,
+}
+
+struct Running {
+    id: String,
+    label: String,
+    until_us: u64,
+}
+
+impl Timers {
+    /// The timers judged now, each with why it isn't set, if it isn't. The stream thinks on after it
+    /// set one, and may ask it again: one with the label of a timer still running is that one.
+    fn due(
+        &mut self,
+        called: Option<(pai_msgs::CalledWhy, u64)>,
+        now_us: u64,
+    ) -> Vec<(ActRequest, Option<&'static str>)> {
+        self.running.retain(|timer| timer.until_us > now_us);
+        let mut due = Vec::new();
+        while let Some((_, since)) = self.waiting.front()
+            && now_us.saturating_sub(*since) >= TIMER_WAITS_US
+            && let Some((request, _)) = self.waiting.pop_front()
+        {
+            let label = label_of(&request);
+            let again = self.running.iter().any(|timer| timer.label == label)
+                || due.iter().any(|(other, passed): &(ActRequest, Option<_>)| {
+                    passed.is_none() && label_of(other) == label
+                });
+            let passed = if talker_has_it(&request, called) {
+                Some("not_ours")
+            } else {
+                again.then_some("seen")
+            };
+            due.push((request, passed));
+        }
+        due
+    }
+
+    /// `request` was sent to be set.
+    fn set(&mut self, request: &ActRequest) {
+        let seconds = request.action.args.get("seconds").and_then(Value::as_u64);
+        self.running.push(Running {
+            id: request.id.clone(),
+            label: label_of(request),
+            until_us: request
+                .at_us
+                .saturating_add(seconds.unwrap_or(0).saturating_mul(1_000_000)),
+        });
+    }
+}
+
+fn label_of(request: &ActRequest) -> String {
+    request.action.what.trim().to_lowercase()
+}
+
+/// `pai-call`'s newest verdict on a line. A pause it is still unsure of (`unsure`: "Hey Lamp" itself
+/// can sound like a stop) decides nothing: a talk answering the line waits for the next verdict, up to
+/// [`turns::VERDICT_WITHIN_US`], and isn't passed over for good.
+fn judged(lines: &mut VecDeque<(String, bool)>, verdict: pai_msgs::CallVerdict) {
+    lines.retain(|(id, _)| *id != verdict.line);
+    if verdict.unsure && !verdict.called.open {
+        return;
+    }
+    lines.push_back((verdict.line, verdict.called.open));
+    while lines.len() > VERDICTS_KEPT {
+        lines.pop_front();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    /// Each turn says itself on `policy/decisions` as the rc12 SDK reads it
+    /// (blue's fields, the PM's 18:23): the whole `ImpulseDecision`, its
+    /// `impulse` the request's id and its `why` a code, never words.
+    #[test]
+    fn each_turn_says_itself_as_an_impulse_decision_for_the_sdks_apps() {
+        use pai_msgs::{ImpulseVerdict, Opening};
+        let ask = |id: &str, kind: &str, what: &str| -> ActRequest {
+            serde_json::from_value(
+                json!({"id": id, "at_us": 1, "cause": "s1", "from": "thought",
+                "action": {"kind": kind, "what": what}}),
+            )
+            .unwrap()
+        };
+        let talk = decision(
+            &ask("s1-0", "talk", "tell him the time"),
+            "given",
+            None,
+            Opening::ToMe,
+        )
+        .unwrap();
+        talk.check().unwrap();
+        assert_eq!(talk.verdict, ImpulseVerdict::Go);
+        assert_eq!(talk.to, Some(pai_msgs::DecisionTo::Mind));
+        assert_eq!(talk.deadline_ms, Some(10_000));
+        let wire = serde_json::to_value(&talk).unwrap();
+        assert_eq!(
+            (
+                &wire["about"],
+                &wire["choice"],
+                &wire["probability"],
+                &wire["by"]
+            ),
+            (&json!("impulse"), &json!("go"), &json!(1.0), &json!("rule"))
+        );
+        assert_eq!(
+            (&wire["took_ms"], &wire["shadow"]),
+            (&json!(0), &json!(false))
+        );
+        assert_eq!(wire["answers"], json!({}));
+        assert_eq!(
+            (&wire["impulse"], &wire["opening"]),
+            (&json!("s1-0"), &json!("to_me"))
+        );
+        assert!(!wire.to_string().contains("time"), "no words: {wire}");
+        let nod = decision(&ask("s1-1", "body", "nod"), "given", None, Opening::Settled).unwrap();
+        assert_eq!(
+            (nod.to, nod.deadline_ms),
+            (Some(pai_msgs::DecisionTo::Skill), Some(20_000))
+        );
+        for (turn, why, verdict, said) in [
+            ("follows", None, ImpulseVerdict::Wait, "follows"),
+            ("waits", None, ImpulseVerdict::Wait, "waits"),
+            ("passed", Some("busy"), ImpulseVerdict::Dropped, "busy"),
+            ("passed", Some("held"), ImpulseVerdict::Dropped, "held"),
+        ] {
+            let decided = decision(&ask("s2-0", "body", "nod"), turn, why, Opening::Busy).unwrap();
+            decided.check().unwrap();
+            assert_eq!(
+                (decided.verdict, decided.why.as_str()),
+                (verdict, said),
+                "{turn}"
+            );
+            assert_eq!(
+                (
+                    decided.to,
+                    decided.deadline_ms,
+                    decided.decision.probability
+                ),
+                (None, None, 0.0)
+            );
+        }
+        assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
+    }
+
+    /// A step's work for the agent reaches the talker as the talk's own `task`, beside the package.
+    #[test]
+    fn a_talk_takes_its_steps_work_to_the_talker() {
+        let args = json!({"light": "warm", "task": "find a pancake recipe"});
+        let Value::Object(args) = args else {
+            unreachable!()
+        };
+        let talk = talk_of("s1-0", "tell him you can", Some("l-1"), args);
+        assert_eq!(
+            talk,
+            json!({"id": "s1-0", "what": "tell him you can", "answers": "l-1",
+                   "args": {"light": "warm"}, "task": "find a pancake recipe"})
+        );
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        talk.check().unwrap();
+        let plain = talk_of("s1-0", "greet him", None, Default::default());
+        assert_eq!(
+            plain,
+            json!({"id": "s1-0", "what": "greet him", "answers": null})
+        );
+    }
+
+    /// The stream's timer is set by `pai-actions`, but not when the talker had
+    /// the line: it sets that one itself.
+    #[test]
+    fn a_timer_is_asked_once_by_the_stream_or_by_the_talker() {
+        use pai_msgs::CalledWhy;
+        let asked = |id: &str, what: &str| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": 20_000_000, "cause": "s1",
+                "from": "thought",
+                "action": {"kind": "timer", "what": what, "args": {"seconds": 600}}}))
+            .unwrap()
+        };
+        let timer = asked("s1-1", "tea");
+        assert_eq!(timer.check(), Ok(()));
+        for (called, talkers) in [
+            (None, false),
+            (Some((CalledWhy::ForMe, 17_000_000)), false),
+            (Some((CalledWhy::Name, 17_000_000)), true),
+            (Some((CalledWhy::Window, 17_000_000)), true),
+            (Some((CalledWhy::Name, 4_000_000)), false),
+            // A program's note, which asks no timer.
+            (Some((CalledWhy::Computer, 17_000_000)), false),
+        ] {
+            assert_eq!(talker_has_it(&timer, called), talkers, "{called:?}");
+        }
+        // The stream's own yes comes just after its timer, so that waits a moment for it: a line called
+        // by the name shortly before isn't what it is about.
+        const S: u64 = 1_000_000;
+        let mut timers = Timers::default();
+        timers.waiting.push_back((timer.clone(), 20 * S));
+        assert!(
+            timers
+                .due(Some((CalledWhy::Name, 12 * S)), 20 * S)
+                .is_empty()
+        );
+        let for_me = Some((CalledWhy::ForMe, 20 * S + 1));
+        assert_eq!(timers.due(for_me, 21 * S), [(timer.clone(), None)]);
+        timers.set(&timer);
+        // Asked again by its next steps while it runs, it is the same timer; another label is not.
+        for (id, what) in [("s2-0", "Tea"), ("s2-1", "eggs"), ("s2-2", "eggs")] {
+            timers.waiting.push_back((asked(id, what), 25 * S));
+        }
+        let why: Vec<_> = timers
+            .due(for_me, 26 * S)
+            .into_iter()
+            .map(|due| due.1)
+            .collect();
+        assert_eq!(why, [Some("seen"), None, Some("seen")]);
+        // Once it rang, tea may be timed again.
+        timers.waiting.push_back((asked("s9-0", "tea"), 620 * S));
+        let why: Vec<_> = timers
+            .due(for_me, 621 * S)
+            .into_iter()
+            .map(|due| due.1)
+            .collect();
+        assert_eq!(why, [None]);
+        let call = timer_call("s1-1", Some("s1"), "tea", 600, Priority::Conversation);
+        assert_eq!(
+            (&call["op"], &call["name"], &call["args"]),
+            (
+                &json!("call"),
+                &json!("set_timer"),
+                &json!({"text": "tea", "seconds": 600})
+            )
+        );
+    }
+
+    /// A talk is not lost to a pause that turns out to be the lamp's name
+    /// (24 Dec, three calls on the test lamp).
+    #[test]
+    fn a_pause_that_may_be_no_stop_leaves_its_line_undecided() {
+        let verdict = |open: bool, unsure: bool| -> pai_msgs::CallVerdict {
+            serde_json::from_value(json!({
+                "line": "l-1",
+                "called": if open { json!({"open": true, "why": "name"}) } else { json!({"open": false}) },
+                "waited_ms": 250, "at_us": 1,
+                "kind": if unsure { json!("pause") } else { json!(null) },
+                "unsure": unsure,
+            }))
+            .unwrap()
+        };
+        let said = |lines: &VecDeque<(String, bool)>| lines.back().map(|(_, open)| *open);
+        let mut lines = VecDeque::new();
+        judged(&mut lines, verdict(false, true));
+        assert_eq!(said(&lines), None, "in doubt");
+        judged(&mut lines, verdict(true, false));
+        assert_eq!(said(&lines), Some(true), "it was the name");
+        // In doubt again after it was called: its answer waits, and isn't lost.
+        judged(&mut lines, verdict(false, true));
+        assert_eq!(said(&lines), None);
+        judged(&mut lines, verdict(false, false));
+        assert_eq!(said(&lines), Some(false), "it was a stop");
+    }
+
+    /// `voice/phrase` as the voice says it: a phrase as it begins, then the
+    /// speech's end. One with neither says nothing.
+    #[test]
+    fn a_phrase_and_the_speechs_end_are_read_off_the_bus() {
+        let asked = |id: &str, mark: &str| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": 1, "from": "talk",
+                "action": {"kind": "light", "what": "warm"}, "when": {"of": "l-7", "mark": mark}}))
+            .unwrap()
+        };
+        let mut waiting = phrases::Phrases::default();
+        for (id, mark) in [("a1", "m1"), ("a2", "m2")] {
+            assert_eq!(waiting.wait(&asked(id, mark), 0), None);
+        }
+        phrase(&mut waiting, &json!({"of": "l-7"}));
+        phrase(&mut waiting, &json!({"mark": "m1", "at_us": 5}));
+        assert!(waiting.poll(10).is_empty());
+        phrase(
+            &mut waiting,
+            &json!({"of": "l-7", "mark": "m1", "at_us": 20}),
+        );
+        assert_eq!(waiting.poll(20), [phrases::Out::Goes(asked("a1", "m1"))]);
+        phrase(&mut waiting, &json!({"of": "l-7", "ended": "cut"}));
+        assert_eq!(
+            waiting.poll(30),
+            [phrases::Out::Passed(asked("a2", "m2"), "speech_over")]
+        );
+    }
+
+    /// A stop gives back the lights `pai-act` asked whose claims still hold,
+    /// the newest at each claim, and nothing it already gave back or that
+    /// lapsed (Peter-actor's 18:56 on #12464).
+    #[test]
+    fn a_stop_gives_back_the_lights_its_turns_asked() {
+        let mut kept = Vec::new();
+        let warm = warm();
+        let mut blue = warm.clone();
+        blue.insert("colour".into(), json!("blue"));
+        lit(&mut kept, Priority::Skill, &warm, false, 100);
+        lit(&mut kept, Priority::Skill, &blue, false, 200);
+        lit(&mut kept, Priority::Idle, &warm, false, 50);
+        lit(&mut kept, Priority::Conversation, &warm, false, 300);
+        lit(&mut kept, Priority::Conversation, &warm, true, 300);
+        let back = still_lit(&mut kept, 60);
+        assert_eq!(back, vec![(Priority::Skill, blue)]);
+        assert!(kept.is_empty());
+        assert!(still_lit(&mut kept, 60).is_empty());
+        // Given back as `settle` is: the claim asked again, already lapsed.
+        let shown = Shown {
+            light: warm,
+            pattern: None,
+            fade_ms: None,
+            lasts_us: 0,
+            back: true,
+        };
+        let request = light_request("stop-1", None, shown, Priority::Skill).unwrap();
+        assert!(request.claim.until_us <= pai_ipc::monotonic_us());
+        assert_eq!(request.claim.priority, Priority::Skill);
+    }
+
+    /// What holds the lamp for safety and privacy, and the head's lease, are
+    /// taken from their one writer alone: a `held` from another unit is
+    /// never read, so it keeps no mind off the head.
+    #[test]
+    fn a_lease_or_a_hold_from_another_unit_changes_nothing() {
+        assert_eq!(
+            BodyLease::WRITERS,
+            &[pai_bus::Writer::new("pai-body.service", "pai")]
+        );
+        assert_eq!(GATE_HOLD_WRITERS, pai_msgs::GateSenses::WRITERS);
+        let root = std::path::PathBuf::from(format!("/tmp/pact-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root)
+            .unwrap()
+            .rescan_every(Duration::from_millis(5));
+        // As root in the test, the one name a Mac can take: the writer list
+        // is checked by unit, as on a lamp.
+        const AS_ROOT: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-body.service", "root")];
+        let as_body = Arc::new(AtomicBool::new(false));
+        let naming = Arc::clone(&as_body);
+        let mut reader = bus
+            .subscribe_from_naming(
+                BodyLease::TOPIC,
+                BUS_NAME,
+                BodyLease::TYPE,
+                AS_ROOT,
+                Box::new(move |_| {
+                    let unit = if naming.load(Ordering::Acquire) {
+                        "pai-body.service"
+                    } else {
+                        "pai-skills.service"
+                    };
+                    Some(pai_bus::caller::Caller {
+                        pid: std::process::id(),
+                        uid: 0,
+                        unit: Some(unit.to_owned()),
+                    })
+                }),
+            )
+            .unwrap();
+        let mut writer = bus
+            .publisher_declared(BodyLease::TOPIC, &BodyLease::declaration(), "body")
+            .unwrap();
+        let held = json!({"state": "held", "why": null, "since_us": 1});
+        writer.publish_json(pai_ipc::monotonic_us(), &held).unwrap();
+        assert!(
+            reader.recv(Duration::from_millis(500)).unwrap().is_none(),
+            "a lease from pai-skills was read"
+        );
+        as_body.store(true, Ordering::Release);
+        writer.publish_json(pai_ipc::monotonic_us(), &held).unwrap();
+        assert!(reader.recv(Duration::from_millis(500)).unwrap().is_some());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn warm() -> serde_json::Map<String, Value> {
+        json!({"on": true, "colour": "warm", "level": 3})
+            .as_object()
+            .unwrap()
+            .clone()
+    }
+
+    /// A light is an ask of its own, with its id and cause, so the ring
+    /// tells how it went; a `settle` gives the light back with no id and its
+    /// claim already lapsed, and is never told itself as dropped.
+    #[test]
+    fn a_settle_gives_the_light_back_with_no_id_of_its_own() {
+        let shown = |back: bool, lasts_us: u64| Shown {
+            light: warm(),
+            pattern: None,
+            fade_ms: None,
+            lasts_us,
+            back,
+        };
+        let asked = light_request(
+            "s1-0",
+            Some("s1"),
+            shown(false, turns::HOLDS_US),
+            Priority::Skill,
+        )
+        .unwrap();
+        assert_eq!(asked.id.as_deref(), Some("s1-0"));
+        assert_eq!(asked.cause.as_deref(), Some("s1"));
+        assert_eq!(asked.claim.source, SOURCE);
+        assert_eq!(asked.claim.priority, Priority::Skill);
+        assert!(asked.claim.until_us > pai_ipc::monotonic_us());
+        let back = light_request(
+            "s2-0",
+            Some("s2"),
+            shown(true, turns::HOLDS_US),
+            Priority::Idle,
+        )
+        .unwrap();
+        assert_eq!(back.id, None);
+        assert_eq!(back.cause, None);
+        assert!(back.claim.until_us <= pai_ipc::monotonic_us());
+        // Its own length, movement and fade, as the ring checks them.
+        let mut notice = shown(false, 1_500_000);
+        notice.pattern = Some(json!({"kind": "breathe", "period_ms": 4000, "low": 1}));
+        notice.fade_ms = Some(1_000);
+        let asked = light_request("n1", Some("arrive"), notice, Priority::Idle).unwrap();
+        assert!(asked.claim.until_us <= pai_ipc::monotonic_us() + 1_500_000);
+        assert!(asked.pattern.is_some());
+        assert_eq!(asked.fade_ms, Some(1_000));
+    }
+
+    /// The world's holds: `hold[]` by scope, and the mute and the slide as a
+    /// hold on speaking.
+    #[test]
+    fn the_worlds_holds_name_their_scopes_and_the_mute_holds_speech() {
+        assert!(world_holds(&json!({})).is_empty());
+        assert_eq!(
+            world_holds(&json!({"hold": [{"scope": "move", "why": "asleep"}, {"why": "x"}]})),
+            ["move", "all"]
+        );
+        assert_eq!(world_holds(&json!({"muted": true})), ["speak"]);
+        assert_eq!(world_holds(&json!({"privacy": "closed"})), ["speak"]);
+    }
+}

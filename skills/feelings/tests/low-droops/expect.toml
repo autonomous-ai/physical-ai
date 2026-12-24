@@ -1,0 +1,9 @@
+# Mood low from 40 s for its two-minute spell: the small droop, once for
+# the spell, at 40 s.
+clock = "10:00"
+
+[[expect]]
+at = "40s"
+within = "1s"
+call = "body.move"
+args = { move = "low-droop" }

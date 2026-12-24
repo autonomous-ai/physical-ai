@@ -729,6 +729,7 @@ impl TtsCache {
         // within the cap.
         let feed = Feed::for_line(2 * MOST_FRAMES as usize);
         feed.push(&first);
+        feed.piece_over();
         let cache = Arc::clone(self);
         let rest = pieces[1..].to_vec();
         let voice = voice.map(str::to_owned);
@@ -811,6 +812,7 @@ impl TtsCache {
             };
             match self.stream_piece(piece, lamps_only, feed, &mut tell) {
                 Ok((said_in, samples)) => {
+                    feed.piece_over();
                     lamps_only |= said_in != SaidIn::Own;
                     last = samples;
                 }
@@ -963,6 +965,7 @@ impl TtsCache {
                     lamps_only |= said_in != SaidIn::Own;
                     last = samples.len();
                     feed.push(&samples);
+                    feed.piece_over();
                 }
                 Err(why) => {
                     eprintln!(
@@ -1219,6 +1222,28 @@ const MARKS: [&[char]; 2] = [&['.', '!', '?'], &[',', ';', ':']];
 /// then clause ends, then between words, every word kept in its order.
 pub fn pieces(line: &str) -> Vec<String> {
     split(line, &MARKS)
+}
+
+/// `line` cut where its `pieces` are, with every space of its own that
+/// they leave out: a character of `line` has the same place in these.
+pub fn as_written(line: &str, pieces: &[String]) -> Vec<String> {
+    let mut rest = line;
+    let last = pieces.len().saturating_sub(1);
+    let cut = pieces.iter().enumerate().map(|(at, piece)| {
+        let mut owed = piece.chars().filter(|c| !c.is_whitespace()).count();
+        let end = rest
+            .char_indices()
+            .find(|(_, c)| {
+                let over = owed == 0 && !c.is_whitespace();
+                owed -= usize::from(owed > 0 && !c.is_whitespace());
+                over
+            })
+            .map_or(rest.len(), |(end, _)| end);
+        let (own, after) = rest.split_at(if at == last { rest.len() } else { end });
+        rest = after;
+        own.to_owned()
+    });
+    cut.collect()
 }
 
 /// `text` within [`MOST_PIECE_CHARS`]: whole when it fits, else its units

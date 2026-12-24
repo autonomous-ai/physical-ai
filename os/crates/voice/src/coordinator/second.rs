@@ -117,12 +117,12 @@ pub(super) fn request_of(command: &ProviderInput) -> u64 {
         | ProviderInput::Called { request, .. }
         | ProviderInput::Voiced { request, .. }
         | ProviderInput::Paused { request, .. }
-        | ProviderInput::PauseJoin { request, .. }
         | ProviderInput::StopWords { request, .. }
         | ProviderInput::CountOnly { request, .. }
         | ProviderInput::StepCall { request, .. }
         | ProviderInput::SetupInput { request, .. }
         | ProviderInput::Onboarding { request, .. }
+        | ProviderInput::LampSaid { request, .. }
         | ProviderInput::TurnOpened { request, .. }
         | ProviderInput::LookHeld { request, .. }
         | ProviderInput::LookLetGo { request, .. }
@@ -1733,6 +1733,7 @@ mod tests {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         }
     }
 

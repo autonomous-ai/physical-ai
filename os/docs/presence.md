@@ -427,7 +427,7 @@ out on lamps where nobody has watched it. A test holds the install's skills to e
 | Once | Once each time the desk is left (`rearm = "ends"`) | It never goes out again until someone came back |
 | Not in a turn | Only while `voice/state` is `resting`; ten minutes that come while the lamp speaks (a reminder into an empty room) wait up to an hour for it to rest (`wait = "1h"`) | |
 | Not at night | Never starts from 23:00 to 06:00, the lamp's local time (`[quiet]`), Expression's night (`sleep.night` in the product catalogue) | The night is the lamp's sleep (below). A desk left since the night goes out at 06:00 |
-| Ask | `[ask] policy = "light"`, an `unprompted` act for the Policy's gate; the product skips the ask (`PAI_SKILLS_ASK=skip`) | |
+| Ask | `[ask] policy = "light"`; on Brain v3 Light out is one of the four that never raise an impulse and ask their actor, the light, directly (contract 0.7, [skills.md](skills.md), "The ask") | |
 
 **The ring's fade** (`pai_msgs::LightRequest::fade_ms`, 1 to 60 s, #1677).
 A skill's `out` step asks the ring on `light/request` for the light shown,

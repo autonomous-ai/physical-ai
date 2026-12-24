@@ -264,6 +264,63 @@ impl LightRequest {
     }
 }
 
+/// What the ring of light shows at rest (`light/show`), as `pai-light` settled
+/// it from `light/command` and every `light/request`: the person's own light,
+/// and the one light asked for that is shown over it, while its claim holds.
+/// Its reader draws it and settles nothing itself. A `light/show` past its
+/// lifetime says nothing: a request in it is shown no longer, whatever its
+/// claim has left.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LightShow {
+    /// The person's own light, as last asked for on `light/command`. Absent
+    /// while nobody has asked since the lamp started: the reader goes on with
+    /// the one it kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<Light>,
+    /// When they asked for it, as the bus stamped that `light/command` (wall
+    /// clock): another time is the person asking again. Always with a
+    /// `person`, never without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_at_ms: Option<u64>,
+    /// The request shown over the person's light, as it was asked: it is
+    /// shown while its `claim` holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<LightRequest>,
+    /// When `request` was last taken, on its claim's clock: another time is
+    /// a renewal. Always with a `request`, never without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_at_us: Option<u64>,
+}
+
+impl LightShow {
+    pub const TYPE: &str = "pai_msgs/LightShow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "light/show";
+    /// Said again this often when nothing changes.
+    pub const EVERY_MS: u64 = 1_000;
+    /// What one says holds this long after it was said.
+    pub const LASTS_MS: u64 = 3_000;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.person.is_some() != self.person_at_ms.is_some() {
+            return Err(Invalid(
+                "the person's light goes with when they asked for it".into(),
+            ));
+        }
+        if self.request.is_some() != self.taken_at_us.is_some() {
+            return Err(Invalid(
+                "a request shown goes with when it was taken".into(),
+            ));
+        }
+        self.person.as_ref().map_or(Ok(()), Light::check)?;
+        self.request.as_ref().map_or(Ok(()), LightRequest::check)
+    }
+}
+
 /// A light asked for on `light/request` that the ring has shown at rest long
 /// enough to have eased in (`light/reached`): said then, and again after
 /// each renewal while it is shown, so its asker can wait for it (a skill's
@@ -324,6 +381,7 @@ impl LightOutranked {
 pub fn arbitration_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (LightRequest::TOPIC, LightRequest::declaration()),
+        (LightShow::TOPIC, LightShow::declaration()),
         (LightReached::TOPIC, LightReached::declaration()),
         (LightOutranked::TOPIC, LightOutranked::declaration()),
         (RingMark::TOPIC, RingMark::declaration()),
@@ -382,11 +440,11 @@ impl RingMark {
 
 /// The ring drew a computer's mark (`light/mark_drawn`): said by the ring
 /// for each asker whose mark ([`RingMark`]) was in a frame it showed, at
-/// most every [`RingMarkDrawn::EVERY_US`] each. pai-control sends a camera
-/// frame only within a second of one for that asker, so a mark asked but
-/// not drawn (the ring's authority lapsed, its ceiling at 0, the shutdown's
-/// warning, its marks never started) stops the pictures: it fails closed
-/// (Thirteen's P2 on #4521).
+/// most every [`RingMarkDrawn::EVERY_US`] each. `pai-seen` passes a frame only
+/// within a second of one for its mark, so a mark asked but not drawn (the
+/// ring's authority lapsed, its ceiling at 0, the shutdown's warning, its
+/// marks never started) stops its frames (Thirteen's P2 on #4521).
+/// `pai-control` does not wait for it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RingMarkDrawn {
     /// The asker, as its mark's claim named it (`control:<client>`).

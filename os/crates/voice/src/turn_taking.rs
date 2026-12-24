@@ -53,32 +53,6 @@ pub const NEAR_ASKER_DB: f32 = 6.0;
 /// Blocks of talk in the clear a yield needs before it is judged against
 /// the asker: as many as commit it (`Confirmation::speech_blocks`).
 pub const NEAR_ASKER_BLOCKS: usize = 6;
-/// The effective [`CUT_IN_OVER_BED_ENVIRONMENT`] switch, given what stop
-/// words are heard (`PAI_STOP_WORDS`), and the voice's one journal line at
-/// start about it. It takes effect only with `heard-always`, whose stop
-/// listener hears every block the lamp speaks and stops the answer as the
-/// hand does, including when no yield is in force.
-#[cfg(test)]
-pub fn over_bed_switch(
-    on: bool,
-    listen: crate::stop_words::Listen,
-) -> (bool, Option<&'static str>) {
-    match (on, listen == crate::stop_words::Listen::Always) {
-        (false, _) => (false, None),
-        (true, true) => (
-            true,
-            Some(
-                "pai-voice: cut-ins over a bed: in a room busy as the answer began, talk alone ends no answer, only a stop word, the lamp's name, a tap or the button",
-            ),
-        ),
-        (true, false) => (
-            false,
-            Some(
-                "pai-voice: cut-in over a bed: off, it needs PAI_STOP_WORDS=heard-always (a \"Stop.\" must be heard whether or not the lamp has paused)",
-            ),
-        ),
-    }
-}
 
 /// Hearing older than this withholds nothing. Capture blocks arrive every
 /// 10 ms; a muted or stalled microphone must not hold a reply back.
@@ -178,8 +152,6 @@ struct Duplex {
     stop_committed: bool,
     /// When the latest block was heard.
     listened_at_us: u64,
-    /// See [`PlaybackMask::room_talk`].
-    room_talk: bool,
     /// the near-asker rule: see [`NEAR_ASKER_DB`].
     near_asker: bool,
     /// The level of the person the reply answers, in dBFS before
@@ -244,7 +216,7 @@ pub(crate) struct PlaybackMask {
     /// only, off unless set.
     listen_gaps: Option<crate::listen_gaps::ListenGaps>,
     /// With onset fade (#5076), the gain the last reply
-    /// chunk ended at; with the duplex mask only, off unless set.
+    /// chunk ended at; every duplex mask's.
     onset_fade: Option<f32>,
 }
 impl PlaybackMask {
@@ -285,12 +257,14 @@ impl PlaybackMask {
                 blind: true,
                 stop_committed: false,
                 listened_at_us: 0,
-                room_talk: false,
                 near_asker: false,
                 asker_db: None,
                 yield_clear_db: Vec::new(),
                 under_asker_db: None,
             }),
+            // The yield fades (Dec 22 build, piece 11): from the first block
+            // heard over the reply, as #5076 measured, with no switch.
+            onset_fade: Some(1.0),
             ..Self::new(TurnTaking::V1Baseline)
         }
     }
@@ -311,21 +285,19 @@ impl PlaybackMask {
     pub fn listen_gaps(&mut self) -> Option<&mut crate::listen_gaps::ListenGaps> {
         self.listen_gaps.as_mut()
     }
-    /// The reply is lowered to [`ONSET_FADE_FLOOR`] from the first block
-    /// heard over it that could make a yield, until the yield is decided
-    /// (onset fade, #5076). A yield or a commit then stops the
-    /// speaker as before; a run that comes to nothing brings the reply back
-    /// over [`ONSET_FADE_RISE_CHUNKS`]. Only with ears.
+    /// A test that reads the reply's samples back one by one keeps them at
+    /// full level: the fade is every duplex mask's (Dec 22 build).
     #[cfg(test)]
-    pub fn fade_at_onset(&mut self) {
-        if self.duplex.is_some() {
-            self.onset_fade = Some(1.0);
-        }
+    pub fn without_onset_fade(&mut self) {
+        self.onset_fade = None;
     }
     /// `samples`, the reply's next chunk for the speaker, at the fade's
-    /// level ([`Self::fade_at_onset`]): ramped across the chunk from where
-    /// the last one ended, so the speaker never steps. As they are with the
-    /// switch off, or at full level.
+    /// level (onset fade, #5076, every duplex mask's since the Dec 22
+    /// build): lowered to [`ONSET_FADE_FLOOR`] from the first block heard
+    /// over the reply that could make a yield, until the yield is decided,
+    /// and back over [`ONSET_FADE_RISE_CHUNKS`] when the run comes to
+    /// nothing. Ramped across the chunk from where the last one ended, so the
+    /// speaker never steps. As they are without ears, or at full level.
     pub fn fade(&mut self, samples: &mut [i16]) {
         let (Some(gain), Some(duplex)) = (self.onset_fade.as_mut(), self.duplex.as_ref()) else {
             return;
@@ -384,30 +356,10 @@ impl PlaybackMask {
             duplex.asker_db = level;
         }
     }
-    /// the busy-room rule (#4868), and whether the room was busy as
-    /// the reply in hand began: see `Interruption::over_bed`. Set for every
-    /// block. Only with ears.
-    pub fn over_bed(&mut self, on: bool, busy: bool) {
-        if let Some(duplex) = self.duplex.as_mut() {
-            duplex.interruption.over_bed(on, busy);
-        }
-    }
     /// How far under the asker the talk of the latest yield let go as the
     /// room's was, in dB, for the record.
     pub fn under_asker_db(&self) -> Option<f32> {
         self.duplex.as_ref()?.under_asker_db
-    }
-    /// the lamp's own line over talk (#2602): the lamp's own line is sounding
-    /// in a room busy as it began, so talk over it is the room's and makes it
-    /// yield no more: withheld, its audio left the speaker playing zeros, a
-    /// playback gap. The talk is still heard as a person's and judged as a
-    /// candidate (the lamp's name, a face turned to it), and a stop heard by
-    /// its own listener still yields. Set for every block; a yield already
-    /// in force runs on.
-    pub fn room_talk(&mut self, on: bool) {
-        if let Some(duplex) = self.duplex.as_mut() {
-            duplex.room_talk = on;
-        }
     }
     /// Remember enough hearing for a yield's first words (#828): every
     /// block of a candidate that reaches back is checked against it before
@@ -556,7 +508,6 @@ impl PlaybackMask {
         // before the lamp has accumulated any earlier matches.
         let heard = duplex.hearing.heard(probability, evidence);
         duplex.margin.observe(heard, evidence);
-        let may_yield = speaking && (duplex.interruption.force_pending() || !duplex.room_talk);
         let was_yielded = duplex.interruption.yielded();
         // The talk in the clear in a yield against the asker (#3967).
         if !was_yielded {
@@ -577,7 +528,7 @@ impl PlaybackMask {
         }
         let step = duplex
             .interruption
-            .observe_evidence(heard, evidence, may_yield);
+            .observe_evidence(heard, evidence, speaking);
         if step == Step::Yield {
             duplex.under_asker_db = None;
         }
@@ -730,19 +681,6 @@ impl PlaybackMask {
             .trigger_sequence
             .saturating_sub(u64::from(START_BLOCKS) - 1)
             .max(1)
-    }
-    /// Whether every block of `candidate`'s onset was heard and none of them
-    /// over the lamp: a sound that never made the lamp yield, which the
-    /// duplex rules pass as it is (#4868: the busy-room rule judges it
-    /// in the coordinator).
-    pub(crate) fn plain_onset(&self, candidate: &Candidate) -> bool {
-        self.hearing().and_then(|duplex| {
-            Self::heard_over(
-                duplex,
-                Self::onset_first(candidate),
-                candidate.trigger_sequence,
-            )
-        }) == Some(false)
     }
     /// Whether this capture block was judged with evidence.
     fn was_heard(&self, sequence: u64) -> bool {
@@ -1256,7 +1194,6 @@ fn invalid(message: &'static str) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stop_words::Listen;
     /// #5536: masked speech is told once per utterance, not per block.
     #[test]
     fn masked_speech_is_told_once_per_utterance() {
@@ -2029,179 +1966,6 @@ mod tests {
         // No asker's level known, or the switch off: as before.
         assert_eq!(cut_in(true, None).0, [Step::Yield, Step::Commit]);
         assert_eq!(cut_in(false, Some(-12.0)).0, [Step::Yield, Step::Commit]);
-    }
-
-    /// #4868 (the busy-room rule): the mask hands the switch and the
-    /// busy room to its yields: talk in the clear after a yield in a room
-    /// busy as the reply began resumes the answer at the yield's deadline;
-    /// in a quiet room, or without the switch, it commits as before.
-    #[test]
-    fn talk_over_a_room_busy_before_the_answer_resumes_it_with_the_switch() {
-        let cut_in = |on: bool, busy: bool| {
-            let mut mask = PlaybackMask::duplex();
-            mask.over_bed(on, busy);
-            let mut sequence = 1;
-            let mut steps = hear(
-                &mut mask,
-                &mut sequence,
-                ONSET,
-                0.9,
-                &evidence(0, OVER),
-                true,
-            );
-            hear(&mut mask, &mut sequence, 30, 0.1, &evidence(10, None), true);
-            steps.extend(hear(
-                &mut mask,
-                &mut sequence,
-                120,
-                0.9,
-                &evidence(40, None),
-                true,
-            ));
-            steps.into_iter().map(|(_, step)| step).collect::<Vec<_>>()
-        };
-        assert_eq!(cut_in(true, true), [Step::Yield, Step::Resume]);
-        assert_eq!(cut_in(true, false), [Step::Yield, Step::Commit]);
-        assert_eq!(cut_in(false, true), [Step::Yield, Step::Commit]);
-    }
-
-    /// #4868: the busy-room rule without stop words heard always is
-    /// inert: a bed after a busy-room yield commits by rule (a) as without
-    /// the switch, and the start line says the switch is off and why. With
-    /// `heard`, too: its stop is heard only in a yield (the second reader's
-    /// HOLD on #4872).
-    #[test]
-    fn the_over_bed_switch_without_stop_words_is_inert() {
-        assert_eq!(
-            over_bed_switch(true, Listen::InYields),
-            over_bed_switch(true, Listen::Off)
-        );
-        let (on, line) = over_bed_switch(true, Listen::Off);
-        let mut mask = PlaybackMask::duplex();
-        mask.over_bed(on, true);
-        let mut sequence = 1;
-        let mut steps = hear(
-            &mut mask,
-            &mut sequence,
-            ONSET,
-            0.9,
-            &evidence(0, OVER),
-            true,
-        );
-        hear(&mut mask, &mut sequence, 30, 0.1, &evidence(10, None), true);
-        steps.extend(hear(
-            &mut mask,
-            &mut sequence,
-            120,
-            0.9,
-            &evidence(40, None),
-            true,
-        ));
-        let steps = steps.into_iter().map(|(_, step)| step).collect::<Vec<_>>();
-        assert_eq!(steps, [Step::Yield, Step::Commit]);
-        let line = line.expect("one start line");
-        assert!(
-            line.contains("off") && line.contains("PAI_STOP_WORDS=heard-always"),
-            "{line}"
-        );
-        assert!(over_bed_switch(true, Listen::Always).0);
-        assert_eq!(over_bed_switch(false, Listen::Always), (false, None));
-    }
-
-    /// Scripted words for a stop listener: whatever is set is heard next.
-    struct Said(std::sync::Arc<std::sync::Mutex<Option<String>>>);
-
-    impl crate::stop_words::Ears for Said {
-        fn ready(&mut self) {}
-        fn hear(&mut self, _: u64, _: &[i16]) {}
-        fn finalize(&mut self) {}
-        fn words(&mut self) -> Option<String> {
-            self.0.lock().unwrap().take()
-        }
-        fn forget(&mut self) {}
-        fn rest(&mut self) {}
-    }
-
-    /// A stop still works after multiple busy room resumes.
-    #[test]
-    fn after_two_busy_bed_resumes_a_stop_over_the_lamp_still_stops_the_answer() {
-        use crate::stop_words::{StopWords, Tell};
-        let mut checked = 0;
-        for listen in [Listen::InYields, Listen::Always] {
-            let (on, _) = over_bed_switch(true, listen);
-            if !on {
-                continue;
-            }
-            checked += 1;
-            let said = std::sync::Arc::new(std::sync::Mutex::new(None));
-            let ears = Box::new(Said(std::sync::Arc::clone(&said)));
-            let mut words = if listen == Listen::Always {
-                StopWords::always_counted(ears, None)
-            } else {
-                StopWords::new(ears)
-            };
-            let mut mask = PlaybackMask::duplex();
-            let mut sequence = 1;
-            // One block for both, as the voice hears it; whether the answer
-            // was stopped: by a heard stop or a commit.
-            let mut block = |mask: &mut PlaybackMask, probability: f32, evidence: &EchoEvidence| {
-                mask.over_bed(on, true);
-                let step = mask
-                    .listen(
-                        sequence,
-                        probability,
-                        Some(evidence),
-                        true,
-                        sequence * 10_000,
-                    )
-                    .unwrap()
-                    .step;
-                let tell = words.block(
-                    true,
-                    true,
-                    mask.yield_in_force(),
-                    mask.still_blocks(),
-                    None,
-                    sequence * 10_000,
-                    &[1; 160],
-                );
-                if words.take_asked() {
-                    mask.words_asked();
-                }
-                match tell {
-                    Tell::Await => mask.await_words(),
-                    Tell::Words {
-                        stop, backchannel, ..
-                    } => mask.words(stop, backchannel),
-                    Tell::Nothing | Tell::Unheard | Tell::Waited { .. } => {}
-                }
-                sequence += 1;
-                (step, words.spoken_stop() || step == Step::Commit)
-            };
-            for _ in 0..2 {
-                let mut steps = Vec::new();
-                for _ in 0..ONSET {
-                    steps.push(block(&mut mask, 0.9, &evidence(0, OVER)).0);
-                }
-                for _ in 0..30 {
-                    steps.push(block(&mut mask, 0.1, &evidence(10, None)).0);
-                }
-                for _ in 0..120 {
-                    steps.push(block(&mut mask, 0.9, &evidence(40, None)).0);
-                }
-                steps.retain(|step| *step != Step::Carry);
-                assert_eq!(steps, [Step::Yield, Step::Resume], "{listen:?}");
-            }
-            assert_eq!(mask.duplex_summary(), Some((2, 0, 2)));
-            // A person says "Stop." over the lamp, 2 s later at most.
-            *said.lock().unwrap() = Some("Stop.".into());
-            let stopped = (0..200).any(|_| block(&mut mask, 0.9, &evidence(0, OVER)).1);
-            assert!(
-                stopped,
-                "{listen:?}: a Stop after two bed resumes stops the answer"
-            );
-        }
-        assert!(checked > 0);
     }
 
     #[test]

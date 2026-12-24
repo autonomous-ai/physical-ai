@@ -395,8 +395,8 @@ in conversation labelled as well (#873's `pai-policy-replay --again …
 and `attention::tests::the_next_judgement_raises_a_reply_to_the_lamp_in_conversation_only`.
 
 **The rule alone for kinds it is certain of: `--rule-decides` (#705).**
-A call the voice holds for the Policy's decision (`PAI_POLICY_HOLDS_ACTIONS`)
-waits for Jev's answer: 0.55 s median and 0.97 s p90 on lamp-4ace on
+A call the voice held for the Policy's decision (`PAI_POLICY_HOLDS_ACTIONS`,
+gone with the old Policy since) waited for Jev's answer: 0.55 s median and 0.97 s p90 on lamp-4ace on
 18 Oct, which left a held call waiting 0.18 s median and 0.47 s p90, and
 the rule (`attention::fallback`) would have said the same on 45 of the 51
 that waited. With `--rule-decides KIND[;KIND…]`, an attention question of
@@ -442,8 +442,8 @@ log, to be laid beside what the lamp did.
 With `--act attention` the attention decisions are published, and written
 down, with `shadow: false`; the start line says `shadow=false` and
 `act=attention`, and so does the diagnostics' `shadow`. The voice, with
-`PAI_POLICY_HOLDS_ACTIONS=on`
-([attention.md](attention.md#the-policy-holds-the-lamps-actions-800)), then
+`PAI_POLICY_HOLDS_ACTIONS=on` (gone since)
+([attention.md](attention.md#the-policy-held-the-lamps-actions-800-gone)), then
 holds each call that changes the lamp (the volume, the light) or sets or
 takes away a timer or reminder until its turn's decision, paired by the
 turn's number (`request`): on `stay_quiet` with the lamp's name not heard
@@ -746,8 +746,8 @@ the service its own copy (`LoadCredential`); the log is in
 **The hello on a home lamp** (the first builder, 30 Oct, on the launch
 testers' findings and on #4625): the product unit passes `--zone system
 --hello --act hello --gate --hello-by-rule --rules`, so Welcome back's hello, which
-pai-skills asks on `skills/ask` even with `PAI_SKILLS_ASK=skip`
-([skills.md](skills.md)), is decided here by the hard rules alone (talking,
+pai-skills asked on `skills/ask` (on Brain v3 that ask switch is gone and
+`pai-choice` weighs every triggered run, [skills.md](skills.md)), is decided here by the hard rules alone (talking,
 twenty minutes since the last hello, one an hour to each person, kept
 rules): a pass is `say_now` at once, with no wait for the model. The judge
 is still asked for each pass, in shadow, off the answer's path, and its
@@ -1255,8 +1255,9 @@ and test were not changed by this task.
 
 The core loop (#9152; its terms and target are `core-loop.md`, #9156) makes the
 policy the one chooser for everything the lamp starts itself. The skills already
-propose on `skills/ask` and wait for the decision that names their ask
-(`PAI_SKILLS_ASK=policy`, [skills.md](skills.md)). With `--gate-by-rule` the
+propose on `skills/ask` and wait for the decision that names their ask (on
+Brain v3 the ask switch is gone and `pai-choice` weighs every triggered
+run, [skills.md](skills.md)). With `--gate-by-rule` the
 moment question decides those asks by rules, in milliseconds, with no model asked.
 It reads the person's goals and keeps a budget of nudges, and the hello question
 holds a greeting by the same goals.
@@ -1731,7 +1732,7 @@ when the lamp speaks first, and until now it decided nothing. **Off unless
   published with `shadow: true` as before, in the same process. The log
   line of each progress decision says `"shadow":false`; the log is written
   for every question either way.
-- **Who acts on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on`
+- **Who acted on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on` (gone with the old Policy since)
   ([tasks.md](tasks.md#the-voices-side-of-progress-news-752)): a `say_now`
   at most 60 s old, of the store and about the newest change `tasks/status`
   shows, is fetched and told under the voice's own gates. A `wait` does

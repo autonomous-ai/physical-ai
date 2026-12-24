@@ -954,6 +954,41 @@ fn a_claimed_asks_line_names_its_call_id_and_todays_lines_name_none() {
     f.no_outcome();
 }
 
+/// Contract 0.94: a say's `marks` go beside its line, never in it or on
+/// `voice/line`; one that doesn't read is left out, and the line is still
+/// taken.
+#[test]
+fn a_says_marks_go_beside_its_line_and_a_bad_one_never_costs_the_line() {
+    let mut f = Fixture::as_unit(MIND);
+    for (call_id, marks, kept) in [
+        (
+            "one",
+            json!([{"id": "m1", "at": 0}, {"id": "m2", "at": 10}]),
+            2,
+        ),
+        (
+            "two",
+            json!([{"id": "two words", "at": 0}, {"at": 3}, {"id": "m2", "at": 1}]),
+            1,
+        ),
+        ("three", json!("m1"), 0),
+    ] {
+        let mut body = goal();
+        body["cause"] = json!("line-1");
+        body["marks"] = marks;
+        f.start_with(call_id, &body);
+        let line = &f.says.waiting.last().unwrap().request.line;
+        assert_eq!(
+            line.marks.as_ref().map_or(0, |marks| marks.len()),
+            kept,
+            "{call_id}"
+        );
+        // `take` checks that the words are the line's alone.
+        f.take().answer(Outcome::Spoken);
+        assert_eq!(told(&f.outcome()).0, call_id);
+    }
+}
+
 /// Brain v3: the lamp's own say is not taken while `gate/hold` holds its
 /// speech (`own`, `all` or `speak`): refused `held`, and a Brain v3 ask told
 /// `dropped` by the gate, once. A move's or a light's hold doesn't hold it.
@@ -1059,4 +1094,55 @@ fn a_persons_an_owed_and_a_weighed_say_are_never_held() {
         f.start_with("asked", &body);
         f.no_outcome();
     }
+}
+
+/// The talker's own ask, as `pai-mind` makes it, read by the voice's own reader: a field one side
+/// adds and the other doesn't know refuses the whole line, and the lamp says nothing (Reviewer 4
+/// on #12775).
+#[test]
+fn the_talkers_own_say_is_one_the_voice_reads() {
+    use pai_mind::acts::Actors as _;
+    let path = PathBuf::from(format!("/tmp/vsaym{}", std::process::id()));
+    fs::create_dir(&path).unwrap();
+    let _root = Root(path.clone());
+    let bus = Bus::new(&path).unwrap();
+    let mut server = pai_bus::action::Server::bind_private_for_test(
+        &bus,
+        "voice/say",
+        "pai_msgs/Say",
+        "voice",
+        &[pai_bus::service::Writer::new("pai-mind.service", "root")],
+        pai_bus::caller::Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let actors = pai_mind::acts::BusActors::with_outcomes(bus, Default::default());
+    let asked = std::thread::spawn(move || {
+        actors.say(
+            "d-1-s1",
+            "d-1",
+            "It smells great.",
+            &[pai_msgs::WordMark {
+                id: "m1".into(),
+                at: 3,
+            }],
+            false,
+            Duration::from_secs(3),
+        )
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let goal = loop {
+        if let Some(goal) = server.recv_goal(Duration::from_millis(100)).unwrap() {
+            break goal;
+        }
+        assert!(Instant::now() < deadline, "no ask came");
+    };
+    let (mut body, _, _) = ask::split(&goal.body).unwrap();
+    assert_eq!(marks(&mut body).unwrap().len(), 1);
+    assert!(line(&body, "pai-mind.service").is_ok(), "{body}");
+    server.accept(goal).unwrap();
+    assert!(asked.join().unwrap().is_ok());
 }

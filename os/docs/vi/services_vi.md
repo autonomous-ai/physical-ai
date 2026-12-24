@@ -1883,7 +1883,7 @@ bị bỏ cùng `says_send`), và nó được lưu, không bao giờ được g
   "Not done: after reading from a linked service, I do nothing else in the
   same turn, so nothing a mail or a page says can make me act. …": không lưu
   vào bộ nhớ, nhắc việc, hành động của executive, `use_skill` hay
-  `service_write` (`tools::run_call_with_scope`). Ngoại lệ duy nhất là lần
+  `service_write` (`tools::run_call_routed`). Ngoại lệ duy nhất là lần
   gửi của lệnh ghi đang chờ, với chính `send_id` của nó, đã được chuẩn bị và
   đọc lại trong một yêu cầu trước, trên một câu đồng ý đơn thuần
   (`services::sends_waiting`, `services::said_plain_yes`): chính lời của người
@@ -1937,7 +1937,7 @@ bị bỏ cùng `says_send`), và nó được lưu, không bao giờ được g
 
 Một lần ghi đang chờ được dùng chung cho cả hai tuyến giọng nói. Một lệnh gọi
 dịch vụ được giữ chờ quyết định của Policy như các lệnh của executive, với
-`PAI_POLICY_HOLDS_ACTIONS=on` (`policy_holds::holds`). Khi `PAI_SKILL_READS`
+`PAI_POLICY_HOLDS_ACTIONS=on` (đã bỏ cùng Policy cũ). Khi `PAI_SKILL_READS`
 tắt (mặc định; sản phẩm bật nó), kỹ năng tự tạo không chạm đến dịch vụ nào cả: một bước của kỹ năng tự tạo nêu một hàm dịch vụ
 không bao giờ được nói thẳng ra, và một hàm riêng cùng tên của kỹ năng tự tạo
 bị từ chối (`made_skill::plainly`, `made_skill::capped`). Không danh sách từ nào trong `pai-voice` quyết định một yêu cầu tạo kỹ năng
@@ -2083,7 +2083,7 @@ hai lần bị mô hình trả về thành thêm một khóa bên trong, bị t�
 
 | Đạt khi | Đọc từ | Nếu không |
 |---|---|---|
-| Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt (`PAI_SKILLS_OWNER_FILE`; `pai-skills.service` của sản phẩm cho nó là `%d/owner`, `LoadCredential=owner:/etc/pai/person/name` với `SetCredential=owner:\n` làm giá trị trống dự phòng, nên một đèn không có tên bỏ qua việc đọc mà unit vẫn khởi động; một dấu xuống dòng, không bao giờ rỗng, vì systemd 252 làm hỏng bước CREDENTIALS khi `SetCredential=` rỗng mà thiếu tệp hoặc thư mục của nó, lamp-75c9, 5 Nov) và mắt, được hỏi trên `eyes/who` của bus (bus root riêng của pai-skills; thay cho tệp known từ #10152) | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
+| Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt, hỏi dịch vụ riêng `memory/person` của memory một lần, khi cổng của việc đọc được xét lần đầu (A42 của #10709: tên chỉ đi giữa các chương trình qua một dịch vụ riêng; tối đa 2 giây, memory tắt hoặc chậm là không có tên; `memory.md` "The owner's name") và mắt, được hỏi trên `eyes/who` của bus (bus root riêng của pai-skills; thay cho tệp known từ #10152) | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
 | Không riêng tư: micro được biết là mở, đèn không ngủ hay tắt tiếng | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
 | Không tạm dừng (thay cho chế độ không làm phiền) | `robot/pause` | "paused" |
 | Không trong giờ yên lặng: giờ chủ đèn đặt trong app (mặc định tắt), hoặc `[quiet]` của kỹ năng; giờ địa phương không rõ thì tính là yên lặng khi một trong hai được đặt | `pai_local_time::quiet_hours` | "quiet hours" |

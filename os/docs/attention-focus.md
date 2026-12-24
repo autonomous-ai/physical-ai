@@ -6,8 +6,8 @@ topic was proposed on #11791 for the contract.
 
 `pai-attention` keeps one focus: the face the lamp attends to, and why. It
 reads four topics and says two: the focus, and the head's aim from it
-([Aiming the head](#aiming-the-head)). The eyes' own datagram to the body
-still goes too, until it is taken out (the vision lead's step, #11258).
+([Aiming the head](#aiming-the-head)). The eyes send the body
+no aim of their own.
 
 | Reads | For |
 |---|---|
@@ -97,6 +97,19 @@ aim was:
   or top, 1 right or bottom), its height as a share of the picture's, and
   `turned` 0 (the faces don't carry where the nose is, and the body doesn't
   read it).
+- **A person whose face isn't in the picture, when that look has no face at
+  all:** where their head must be, from the eyes' body points
+  (`humans/bodies/tracked`, read in the last 500 ms; the surest body). That's the
+  head's own points (nose, eyes, ears) when the model is sure of any (score 0.3
+  or more). Else it's above the shoulders, 0.6 of their width over the line
+  between them (about 25 cm over 40 cm), with the 4:3 picture's width taken
+  into its height. A head above the picture is aimed at its top edge (`y` −1),
+  so the head tilts up until the face is in the look, and the face then takes
+  over. Its `size` is the face the shoulders' width gives (half of it), and
+  only someone near is aimed at (0.15, as for a face; with one shoulder seen,
+  just that). This is the product owner's case at the desk (23 Dec): leaning
+  close, the picture cut at the chin, and the head stayed put with no face to
+  follow. The focus is unchanged, since it is faces only.
 - **Else no face,** `{"face":null}`: nobody in view, a focus across the room
   (under 0.15 of the picture's height, the line the eyes' own aim drew), or a
   focused face missing from this look. The focus holds such a face for 1 s,
@@ -109,16 +122,62 @@ took the largest near face, and during an answer the one seen asking.
 
 On the scene clock the aim is stamped on it, as the focus is.
 
-**One aim at a time in the body.** Until the eyes' datagram goes, the body
-gets two aims a look. While `body/gaze_command` has said anything in the last
-second, the body takes only its word and drops the datagrams
-(`pai_body::targets::Aims`, [body.md](body.md)); a second after pai-attention's
-last word, the eyes' aim is taken again.
+**When the looks stop.** The camera closed, or failed, with the last aim at
+someone: 2 s after the last look pai-attention says `{"face":null}` once
+(`LOOKS_STOPPED_US`). The body counts someone as there until it is told nobody
+is, and stays up for them, so without this it would stay up for a person who
+left while the camera was closed.
+
+**One aim at a time in the body.** `pai-eyes` sends the body no aim of its
+own (it did, one datagram a look, until 23 Dec). This is meant: one aim, no
+second opinion. So `pai-attention` is needed for all the body does with a
+face. While it is stopped, the head follows nobody, and a folded lamp doesn't
+stand up for someone who sits down in front of it; if it failed while aiming at
+someone, the body counts them as there until it is back. Its unit
+restarts it 10 s after a failure, and gives up after five in 10 minutes. The
+body still has its gaze socket: for the simulator's stand-in face, a skill's
+look where no unit names the sender, and the developer bridge's `body/gaze`. While
+`body/gaze_command` has said anything in the last second, the body takes only
+its word and drops the socket's datagrams (`pai_body::targets::Aims`,
+[body.md](body.md)).
+
+## Asking for the turn
+
+Turning to someone is asked of the shared action layer, as row 19 of the
+design has it (the PM's 14:50 on #12464, 23 Dec): `pai-attention` sends
+`act/request` (`from: "attention"`, which `pai-act` ranks 3, before the
+talker, the stream and the reflexes) with the action `{"kind": "body",
+"what": "look", "args": {"why", "lasts_ms"}}`, the shape `pai-act` takes
+(#12651): `why` is the focus's reason (`called`, `arrived` or `speaking`), and
+`lasts_ms` how long the turn holds, 2,000 (the gaze's own turn). The `cause` is
+always `attention`: to `pai-act` every turn to someone is then one plan, so a
+turn to a second person (B starts speaking while A's arrival holds the head)
+follows the first's, where a different cause at the same rank would be passed
+over as `busy` and B left with no claim against the stream's moves:
+
+- **When:** once, each time the focus moves to another person who called,
+  came or speaks, or the person it holds calls the lamp. A call is over 15 s
+  after it with no conversation open; the same person's next call then asks
+  again, though they never left.
+- **Never for `facing`:** someone simply sitting there is no turn, so a nod
+  while they talk still plays.
+- **Not again** while the same person is held for the same reason. With
+  nobody in view the last ask is forgotten, so someone who comes back is
+  turned to again.
+- **Its id** is `attention-<boot>-<at_us>-<n>`: the first 8 letters and digits
+  of the kernel's boot id (the scene's with `--clock-file`), when it asks, and
+  a count since it started. The time keeps it unique when `pai-attention`
+  starts again on the same boot and counts from 1: `pai-act` passes over an id
+  it has seen.
+
+`pai-act` then gives the head to that turn for its claim's length, passes
+the stream's and the reflexes' body moves over as `busy`, and cuts a lower
+move under way by asking `look_at_face` at `conversation`. The gaze stream
+itself is unchanged: the body follows it as before. The diagnostics count the
+asks (`asked`).
 
 ## Next
 
 - The contract's page gets the topic's row (Builder 4's P2 on #11817: the PM's
   call, 0.3), and gets `body/gaze_command`'s row with `pai-attention` its
   writer of the aim, as the design's table has it.
-- The eyes' datagram to the body's `gaze.sock` goes, so the aim has one
-  writer (the vision lead's, #11258).

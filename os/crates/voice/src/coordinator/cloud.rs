@@ -193,12 +193,12 @@ impl CloudRequest {
             | ProviderInput::Called { .. }
             | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
-            | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::CountOnly { .. }
             | ProviderInput::StepCall { .. }
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
+            | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::LookHeld { .. }
             | ProviderInput::LookLetGo { .. }
@@ -232,12 +232,12 @@ impl CloudRequest {
             | ProviderInput::Called { .. }
             | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
-            | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::CountOnly { .. }
             | ProviderInput::StepCall { .. }
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
+            | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::LookHeld { .. }
             | ProviderInput::LookLetGo { .. }

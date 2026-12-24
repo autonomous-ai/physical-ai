@@ -4,7 +4,7 @@
 //! 20 ms and a hearing is a few bytes, a few times a minute at most.
 
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::NameHeard;
+use pai_msgs::{HearingTurn, NameHeard};
 use std::{io, time::Duration};
 
 /// A hearing whose name began longer ago than this is not a call to turn
@@ -15,6 +15,10 @@ const FRESH_MS: u32 = 1_500;
 /// The body's end of `name/heard`.
 pub struct NameIn {
     heard: Subscriber,
+    /// `hearing/turn`, said every 100 ms while a person's line is open: the
+    /// sign that a line the voice opens came from sound (`body::Asked::heard`).
+    /// None when it can't be subscribed: then no line counts as heard.
+    lines: Option<Subscriber>,
 }
 
 impl NameIn {
@@ -26,6 +30,16 @@ impl NameIn {
                 crate::bus_out::SOURCE,
                 NameHeard::TYPE,
             )?,
+            lines: bus
+                .subscribe_typed(
+                    HearingTurn::TOPIC,
+                    crate::bus_out::SOURCE,
+                    HearingTurn::TYPE,
+                )
+                .inspect_err(|error| {
+                    eprintln!("pai-body: no line opened from rest is a call: {error}")
+                })
+                .ok(),
         })
     }
 
@@ -41,6 +55,29 @@ impl NameIn {
                 .is_ok_and(|heard| fresh(&heard));
         }
         called
+    }
+}
+
+impl NameIn {
+    /// Whether a person's line was heard since the last look (a sound
+    /// `hearing/turn` came). Never waits.
+    pub fn heard_line(&mut self) -> bool {
+        let Some(lines) = self.lines.as_mut() else {
+            return false;
+        };
+        let mut heard = false;
+        for _ in 0..8 {
+            let Ok(Some(message)) = lines.recv(Duration::ZERO) else {
+                break;
+            };
+            // `recv` passes an expired turn over already; said again here
+            // so that a turn kept from before the body started never counts.
+            heard |= !message.expired
+                && message
+                    .parse::<HearingTurn>()
+                    .is_ok_and(|turn| turn.check().is_ok());
+        }
+        heard
     }
 }
 

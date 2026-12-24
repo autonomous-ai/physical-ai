@@ -102,6 +102,27 @@ fn judged(
     verdict
 }
 
+/// With no detector hearing, no face and no window, "Hey, Hi or Hello Lamp"
+/// at the line's start is answered (the product owner's base rule); another
+/// spelling or place is held.
+#[test]
+fn hey_hi_or_hello_lamp_by_its_words_alone_is_answered() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for (heard, answered) in [
+        ("Hey Lamp, what time is it?", true),
+        ("Hi Lamp, what time is it?", true),
+        ("Hello, Lamp. What time is it?", true),
+        ("Hi Lamb, what time is it?", false),
+        ("Hello, what time is it?", false),
+        ("Tell her hello, Lamp.", false),
+    ] {
+        let mut heeding = heeding(true, None);
+        let nothing = signs(None, crate::room_told::Room::Unknown, vec![]);
+        let held = judged(&mut heeding, 1, monotonic_us(), heard, nothing);
+        assert_eq!(held.is_none(), answered, "{heard}: {held:?}");
+    }
+}
+
 #[test]
 fn simple_call_removes_the_decline_tool() {
     assert!(!decline_offered(true, true));
@@ -1127,6 +1148,30 @@ fn simple_call_the_words_shadow_never_mends_the_words() {
     );
 }
 
+/// The name nearly heard, and nearly written after a greeting, calls: the line
+/// is answered as fast as one heard at the bar. Neither calls it alone.
+#[test]
+fn simple_call_a_name_nearly_heard_and_nearly_written_calls() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for (near, heard, verdict) in [
+        (Some(0.85), "Hey, Lap, what time is it?", None),
+        (Some(0.8), "Um, hey.", None),
+        (Some(0.85), "Hey man, what time is it?", held),
+        (Some(0.85), "Hello Max, what time is it?", held),
+        (Some(0.79), "Hey, Lap, what time is it?", held),
+        (Some(0.89), "What time is it?", held),
+        (None, "Hey, Lap, what time is it?", held),
+    ] {
+        let mut heeding = heeding(true, None);
+        heeding.name_words_near = near;
+        let signs = signs(None, Room::Unknown, Vec::new());
+        let judged = judged(&mut heeding, 9, monotonic_us(), heard, signs);
+        assert_eq!(judged, verdict, "{near:?} {heard}");
+    }
+}
+
 /// A line judged with the words rule (`PAI_NAME_WORDS`): pai-name's steps
 /// in its window (each `(us into the line, score)`), the hearing pai-name
 /// itself said, if any, the line's own words, and its wake segment's second
@@ -1720,59 +1765,6 @@ mod same_caller {
     }
 }
 
-/// #9697, a guard (Core Loop's read on #10380): under `PAI_SIMPLE_CALL`,
-/// were the lamp asking again on an unclear line (`asking_again`, set by
-/// hand here: the product's `unless_simple` strips `--ask-unclear` under the
-/// simple call today), a line the one rule holds as no call gets no reply of
-/// any kind. Without the guard attention still records it as unclear
-/// (another script, or a number alone) though the simple verdict set that
-/// hold aside, so the route would send `Unclear` and the coordinator would
-/// say "Sorry?". A line let out in the window keeps its record.
-#[test]
-fn simple_call_a_held_line_is_never_left_unclear_for_the_coordinator_to_ask_again() {
-    let _one = crate::provider_worker::tests::one_thread();
-    use crate::room_told::Room;
-    let going_on = || Signs {
-        room: Room::Quiet,
-        going_on: true,
-        lamp_asked: false,
-        turned: None,
-        names: Vec::new(),
-        near: false,
-        continues_from: None,
-        soft_lead_us: 0,
-    };
-    let now = monotonic_us();
-    let said = (now.saturating_sub(2 * S), now.saturating_sub(S));
-    for (request, heard) in [(1, "नमस्ते, आप कैसे हैं?"), (2, "47")] {
-        // No answer of the lamp's within 20 s: the one rule holds the line.
-        let mut heeding = heeding(true, None);
-        heeding.asking_again(false);
-        assert_eq!(
-            judged_over(&mut heeding, request, said, heard, going_on()),
-            Some(crate::second_provider::SIMPLE_HELD),
-            "{heard:?}"
-        );
-        assert_eq!(
-            heeding.unclear(request),
-            None,
-            "{heard:?}: held by the simple call, so nothing asks again"
-        );
-        // Inside the window (the lamp's words ended 5 s before): let out as
-        // the conversation going on, its unclear record kept, as before.
-        let mut inside = self::heeding(true, Some(5));
-        inside.asking_again(false);
-        assert!(
-            judged_over(&mut inside, request, said, heard, going_on()).is_none(),
-            "{heard:?}: let out in the window"
-        );
-        assert!(
-            inside.unclear(request).is_some(),
-            "{heard:?}: a line let out keeps its unclear record, as before"
-        );
-    }
-}
-
 #[test]
 fn simple_call_uses_the_installed_robots_full_name_without_a_detector_score() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -1794,5 +1786,31 @@ fn simple_call_uses_the_installed_robots_full_name_without_a_detector_score() {
             signs(None, crate::room_told::Room::Unknown, vec![]),
         );
         assert_eq!(verdict.is_none(), admitted, "{line}: {verdict:?}");
+    }
+}
+
+/// While `pai-call` runs, it says who is answered: a follow-up only it knows
+/// of is let out, and one only the voice's own window has is held.
+#[test]
+fn simple_call_follows_pai_calls_verdict() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    for (ended_ago_s, called, why) in [
+        (46, true, None),
+        (5, false, Some(crate::second_provider::SIMPLE_HELD)),
+    ] {
+        let mut heeding = heeding(true, Some(ended_ago_s));
+        let now = monotonic_us();
+        heeding.following_pai_call(Arc::new(Mutex::new(crate::call_in::Calls::for_test(
+            9,
+            now.saturating_sub(S),
+            called,
+        ))));
+        let none = signs(None, Room::Unknown, vec![]);
+        assert_eq!(
+            judged(&mut heeding, 9, now, "And tomorrow?", none),
+            why,
+            "{ended_ago_s} s"
+        );
     }
 }

@@ -1264,7 +1264,6 @@ impl Peers {
                     | ProviderInput::Called { .. }
                     | ProviderInput::Voiced { .. }
                     | ProviderInput::Paused { .. }
-                    | ProviderInput::PauseJoin { .. }
                     | ProviderInput::StopWords { .. }
                     | ProviderInput::CountOnly { .. }
                     | ProviderInput::StepCall { .. }
@@ -1272,6 +1271,7 @@ impl Peers {
                     | ProviderInput::Onboarding { .. }
                     | ProviderInput::LongMakeHeard { .. }
                     | ProviderInput::WalkUnderWay { .. }
+                    | ProviderInput::LampSaid { .. }
                     | ProviderInput::TurnOpened { .. }
                     | ProviderInput::LookHeld { .. }
                     | ProviderInput::LookLetGo { .. },

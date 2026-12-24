@@ -40,6 +40,8 @@ fn every_name_pai_learn_takes_on_the_bus_is_one_the_bus_takes() {
             (RobotOutcome::TOPIC, RobotOutcome::TYPE),
             (HearingLine::TOPIC, HearingLine::TYPE),
             (WorldEvent::TOPIC, WorldEvent::TYPE),
+            // The list's learner (contract 0.100): a list made across a forget isn't written.
+            (pai_msgs::MemoryForgot::TOPIC, pai_msgs::MemoryForgot::TYPE),
         ] {
             if let Err(error) = bus.subscribe_typed(topic, name, type_name) {
                 panic!("the bus refuses subscriber {name:?} on {topic}: {error}");
@@ -131,6 +133,8 @@ fn it_notes_a_cut_in_answer_and_stops_cleanly() {
                 },
                 who: None,
                 start_us: now - 1_000_000,
+                words: None,
+                sound: None,
             },
         )
         .unwrap();
@@ -296,6 +300,8 @@ fn on_a_scenes_clock_its_notes_are_the_scenes_and_a_host_outcome_is_dated_there(
         },
         who: None,
         start_us,
+        words: None,
+        sound: None,
     };
     until("received", 0, &mut learn);
 

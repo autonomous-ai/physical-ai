@@ -1,0 +1,13 @@
+# The sound first, its word a second later: with the word first, `pai-call` knows what was said and holds nothing. On a lamp
+# the line has begun before its sound and its words come after (Hearing c7993931499); a `say` here is a line and its words
+# at once, so the word is a line of its own, and the body's hold ends by itself after about 3 s.
+# The hold (PM 13:16; World c7982162668, #12618's scene word; Hearing's #12617): while the lamp answers a long question,
+# a stop or a wait is heard in the sound with no word named, and a second later its words say "stop": held at once, then
+# `gate/stop`, the lamp quiet and nothing said for 10 s. Run it with `pai-sim run DIR --brain --mind-script
+# first-stop.model.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me about the history of lamps.
+0:22 stop sound
+0:23 say stop
+0:45 end

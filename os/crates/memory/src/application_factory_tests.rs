@@ -33,6 +33,7 @@ impl Scratch {
             bus_root: bus.then(|| self.0.join("b")),
             forget: None,
             scene_clock: None,
+            owner_file: None,
         }
     }
 }

@@ -631,7 +631,6 @@ fn run_with_notice_policy(
                                     | ProviderInput::Called { .. }
                                     | ProviderInput::Voiced { .. }
                                     | ProviderInput::Paused { .. }
-                                    | ProviderInput::PauseJoin { .. }
                                     | ProviderInput::StopWords { .. }
                                     | ProviderInput::CountOnly { .. }
                                     | ProviderInput::StepCall { .. }
@@ -639,6 +638,7 @@ fn run_with_notice_policy(
                                     | ProviderInput::Onboarding { .. }
                                     | ProviderInput::LongMakeHeard { .. }
                                     | ProviderInput::WalkUnderWay { .. }
+                                    | ProviderInput::LampSaid { .. }
                                     | ProviderInput::TurnOpened { .. }
                                     | ProviderInput::LookHeld { .. }
                                     | ProviderInput::LookLetGo { .. },

@@ -1,0 +1,7 @@
+# A look at him stays on him (piece Q, the PM's 12:25 on #12464). He sits at the right of the picture; once the lamp is up
+# and at rest the stream asks the head to look at him. `look_at_face` turns out and back in 1.6 s, and the gaze is to follow
+# his face from then on: 2 to 4 s after the look is done the head is still turned to him, not back in front.
+# Run it with `pai-sim run DIR --brain --thought-script thought-look-stays.thought.json`.
+0:05 arrive right stays
+0:08 sit
+0:55 end

@@ -412,6 +412,20 @@ def look_done(messages, line, heard, start_ms, end_ms):
     return False
 
 
+def nobody_to_look_at(messages, start_ms, end_ms):
+    """For a look asked with nobody in view: whether a look_at_face was dropped `no_face`, and how many of
+    the body's call glances (`move.called`) played from the line's start to the next line."""
+    no_face, called = False, 0
+    for ms, t, pl in messages:
+        if t != "robot/outcome" or pl.get("who") != "body" or not start_ms <= ms < end_ms:
+            continue
+        if pl.get("what") == "move.look_at_face" and pl.get("outcome") == "dropped" and pl.get("why") == "no_face":
+            no_face = True
+        elif pl.get("what") == "move.called" and pl.get("outcome") == "did":
+            called += 1
+    return no_face, called
+
+
 # pai-tasks' acts that start a task: `run` is the bus goal's (the mind's and, later, the voice's), `work` and
 # `confirm` its socket's (os/crates/tasks, TASK_ACTS). Its `cancel` and `stop` end one.
 TASK_STARTS = {"run", "work", "confirm"}
@@ -561,7 +575,21 @@ def analyze(recording_lines, journal_rows, played, spec):
         # none (a mind's words), every finished thing said before the next played line.
         said = answers(messages, lambda ms, pl: p["end_ms"] <= ms < nxt
                        and (pl.get("request") is None or r["request"] is None or pl.get("request") == r["request"]))
+        if not said and r["request"] is not None:
+            # A line heard in two parts ("Hey Lamp," then the question) is answered under the second
+            # request. With nothing under the turn's own, the answers under another request in this
+            # line's window are this line's (Hearing (Dec 22), #11876 c7969335099).
+            said = answers(messages, lambda ms, pl: p["end_ms"] <= ms < nxt and pl.get("request") is not None)
+            r["said_under_other_request"] = bool(said)
         r["said_n"] = len(said)
+        # Beside said_n, counts only: every voice/said piece in the window whatever its request, and the
+        # finished answers left out because they carry another request (a reply's id the turn didn't log).
+        in_window = [pl for ms, t, pl in messages if t == "voice/said" and p["end_ms"] <= ms < nxt]
+        r["said_pieces_n"] = len(in_window)
+        r["said_other_request_n"] = sum(1 for pl in in_window if pl.get("finished") and pl.get("request") is not None
+                                        and r["request"] is not None and pl.get("request") != r["request"])
+        # Heard on hearing/line at all (B's route; A's voice logs its turn instead), named or not.
+        r["heard_line"] = line_of(messages, p["end_ms"]) is not None
         r["said_ok"] = said_matches(expect, said, p["end_ms"], p.get("tz_min", 0))
         r["said_expected"] = bool(expect.get("said_time") or expect.get("said_any"))
         # Beside the verdict, numbers and names only (the PM's 09:56 on #11876: the check or the lamp?):
@@ -598,6 +626,9 @@ def analyze(recording_lines, journal_rows, played, spec):
             r["line"] = line_of(messages, p["end_ms"])
             r["act_done"] = by_voice or look_done(messages, r["line"], r["request"] is not None, p["end_ms"], nxt)
             r["act_by"] = "voice call" if by_voice else ("robot/outcome" if r["act_done"] else None)
+            # With nobody in view there is no face to look at: look_at_face drops no_face, and the living
+            # answer is the call's glance toward the voice, let go (Builder 4, #12464 c7972727136).
+            r["look_no_face"], r["called_n"] = nobody_to_look_at(messages, p["start_ms"], nxt)
         elif act == "task":
             # A: the voice's calls and its hand-over and news lines. B: the mind's asks and pai-tasks' robot/outcome.
             mine = [msg for ms, _, _, msg in voice if p["end_ms"] <= ms < nxt]

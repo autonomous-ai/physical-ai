@@ -1,0 +1,150 @@
+//! Whether the lamp is acting without a word: its body moves, or a skill
+//! runs (`body/posture`, `skills/events`). `pai-stop` listens then and
+//! `pai-call` takes a stop then, as both do while the lamp speaks.
+use crate::{BodyPosture, SkillEvent, SkillStage};
+
+/// A run nobody has said is done is taken for over after this long.
+const RUN_MOST_US: u64 = 600_000_000;
+/// Said as done for an ask refused because the skill already runs: that run
+/// goes on.
+const STILL_UNDER_WAY: &str = "its last run is still under way";
+
+/// Fed what is read, it tells whether the lamp is acting.
+#[derive(Debug, Default)]
+pub struct Acting {
+    /// The last posture: whether a joint turned, and when it was read.
+    posture: Option<(bool, u64)>,
+    /// The skills let run and not done yet, and since when.
+    runs: Vec<(String, u64)>,
+}
+
+impl Acting {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `body/posture`, read at `now_us`.
+    pub fn posture(&mut self, posture: &BodyPosture, now_us: u64) {
+        self.posture = Some((posture.moving, now_us));
+    }
+
+    /// `skills/events`, read at `now_us`.
+    pub fn skill(&mut self, event: &SkillEvent, now_us: u64) {
+        match event.stage {
+            SkillStage::Answered if event.allowed == Some(true) => {
+                self.runs.retain(|(skill, _)| *skill != event.skill);
+                self.runs.push((event.skill.clone(), now_us));
+            }
+            SkillStage::Done if !event.why.contains(STILL_UNDER_WAY) => {
+                self.runs.retain(|(skill, _)| *skill != event.skill);
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether a joint is turning. `None` when nothing has said for
+    /// [`BodyPosture::LASTS`].
+    pub fn moves(&self, now_us: u64) -> Option<bool> {
+        let lasts_us = BodyPosture::LASTS.as_micros() as u64;
+        self.posture
+            .filter(|&(_, at_us)| now_us.saturating_sub(at_us) <= lasts_us)
+            .map(|(moving, _)| moving)
+    }
+
+    /// Whether a skill runs.
+    pub fn runs(&self, now_us: u64) -> bool {
+        self.runs
+            .iter()
+            .any(|&(_, since_us)| now_us.saturating_sub(since_us) <= RUN_MOST_US)
+    }
+
+    /// Whether a skill moves the lamp, as a dance does. Its breath moves it too,
+    /// for much of the day, and there is nothing in it to stop.
+    pub fn performs(&self, now_us: u64) -> bool {
+        self.moves(now_us) == Some(true) && self.runs(now_us)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Aim, Stand};
+
+    const S: u64 = 1_000_000;
+
+    fn posture(moving: bool) -> BodyPosture {
+        BodyPosture {
+            stand: Stand::Standing,
+            share: 100,
+            aim: Aim {
+                yaw_rad: 0.0,
+                pitch_rad: 0.0,
+            },
+            moving,
+            at_us: 1,
+            since_us: 1,
+            asked: None,
+            by_hand: false,
+        }
+    }
+
+    fn event(skill: &str, stage: SkillStage, why: &str) -> SkillEvent {
+        SkillEvent {
+            skill: skill.into(),
+            stage,
+            why: why.into(),
+            allowed: (stage == SkillStage::Answered).then_some(true),
+        }
+    }
+
+    #[test]
+    fn a_body_nobody_tells_of_is_not_called_still() {
+        let mut acting = Acting::new();
+        assert_eq!(acting.moves(S), None);
+        acting.posture(&posture(true), 10 * S);
+        assert_eq!(acting.moves(11 * S), Some(true));
+        acting.posture(&posture(false), 12 * S);
+        assert_eq!(acting.moves(15 * S), Some(false));
+        assert_eq!(acting.moves(15 * S + 1), None);
+    }
+
+    #[test]
+    fn a_skill_runs_from_its_yes_to_its_done() {
+        let mut acting = Acting::new();
+        acting.skill(&event("dance", SkillStage::Asked, ""), S);
+        assert!(!acting.runs(S));
+        acting.skill(&event("dance", SkillStage::Answered, ""), 2 * S);
+        acting.skill(&event("timer", SkillStage::Done, ""), 3 * S);
+        assert!(acting.runs(3 * S));
+        let refused = format!("not made: {STILL_UNDER_WAY}");
+        acting.skill(&event("dance", SkillStage::Done, &refused), 4 * S);
+        assert!(acting.runs(4 * S), "the first run goes on");
+        acting.skill(&event("dance", SkillStage::Done, "moved"), 5 * S);
+        assert!(!acting.runs(5 * S));
+        acting.skill(&event("dance", SkillStage::Answered, ""), 6 * S);
+        assert!(!acting.runs(6 * S + RUN_MOST_US + 1), "never said done");
+    }
+
+    #[test]
+    fn it_performs_only_while_a_skill_moves_it() {
+        let mut acting = Acting::new();
+        acting.posture(&posture(true), S);
+        assert!(!acting.performs(S), "it breathes");
+        acting.skill(&event("dance", SkillStage::Answered, ""), S);
+        assert!(acting.performs(S));
+        acting.posture(&posture(false), 2 * S);
+        assert!(!acting.performs(2 * S), "a skill of words alone");
+        acting.posture(&posture(true), 3 * S);
+        assert!(!acting.performs(6 * S + 1), "nothing says it moves");
+        acting.posture(&posture(true), 7 * S);
+        acting.skill(&event("dance", SkillStage::Done, "moved"), 7 * S);
+        assert!(!acting.performs(7 * S));
+    }
+
+    #[test]
+    fn a_refused_ask_is_said_in_the_skills_words() {
+        let skills = concat!(env!("CARGO_MANIFEST_DIR"), "/../skills/src/main.rs");
+        let skills = std::fs::read_to_string(skills).unwrap();
+        assert!(skills.contains(&format!("not made: {STILL_UNDER_WAY}")));
+    }
+}

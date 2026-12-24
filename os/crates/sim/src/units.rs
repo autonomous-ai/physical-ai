@@ -20,6 +20,12 @@ const PARTS: &[(&str, &str)] = &[
         "pai-actions",
         include_str!("../../../deploy/product/pai-actions.service"),
     ),
+    // The developer kit's door (`--kit`, the container): a program's asks reach the other parts from this unit,
+    // and the body lets a program's move play on through a hold by it, as on a lamp.
+    (
+        "pai-bridge",
+        include_str!("../../../deploy/product/pai-bridge.service"),
+    ),
     (
         "pai-body",
         include_str!("../../../deploy/product/pai-body.service"),
@@ -89,30 +95,43 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-gate.service"),
     ),
     (
+        "pai-light",
+        include_str!("../../../deploy/product/pai-light.service"),
+    ),
+    (
         "pai-attention",
         include_str!("../../../deploy/product/pai-attention.service"),
-    ),
-    (
-        "pai-mood",
-        include_str!("../../../deploy/product/pai-mood.service"),
-    ),
-    (
-        "pai-choice",
-        include_str!("../../../deploy/product/pai-choice.service"),
     ),
     (
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
     ),
-    // The choice asks `skills/run` and `mind/moment` privately: named, or
-    // refused (#11999, as `pai-policy` was before it).
+    // Brain v3's mind, in the product list since ruling 1 of 23 Dec 2026; the
+    // virtual lamp starts it with `--brain`.
     (
-        "pai-choice",
-        include_str!("../../../deploy/product/pai-choice.service"),
+        "pai-mind",
+        include_str!("../../../deploy/product/pai-mind.service"),
     ),
-    // Brain v3's mind keeps its unit beside its crate until it ships in the
-    // product list; the virtual lamp starts it with `--brain`.
-    ("pai-mind", include_str!("../../mind/pai-mind.service")),
+    // Its verdict is taken from its own unit alone (`CallVerdict::WRITERS`).
+    (
+        "pai-call",
+        include_str!("../../../deploy/product/pai-call.service"),
+    ),
+    // The stream (Dec 22); `thought/step` has its unit as its one writer.
+    (
+        "pai-thought",
+        include_str!("../../../deploy/product/pai-thought.service"),
+    ),
+    // The shared action layer: the parts take its asks by its name.
+    (
+        "pai-act",
+        include_str!("../../../deploy/product/pai-act.service"),
+    ),
+    // The mind's web look-ups: it takes `search/ask` answers from this unit alone.
+    (
+        "pai-search",
+        include_str!("../../../deploy/product/pai-search.service"),
+    ),
 ];
 
 /// The user a unit file runs its service as: its `User=`, or root without
@@ -195,6 +214,13 @@ pub fn standing_in(unit: &str, user: &str) {
     }
 }
 
+/// This process, already named as one part or none, says one more part's
+/// topics (a scene's stop sound, for pai-stop): a row beside its own in the
+/// table in the bus root `bus_root`.
+pub fn standing_in_too(bus_root: &Path, unit: &str, user: &str) -> io::Result<()> {
+    Table::at(bus_root.join(TABLE_FILE))?.standing_in_too(std::process::id(), unit, user)
+}
+
 /// The part `pid` ended: its row goes.
 pub fn ended(pid: u32) {
     if let Some(table) = TABLE
@@ -241,8 +267,15 @@ mod tests {
         let users: Vec<_> = PARTS.iter().map(|(p, u)| (*p, user_of(u))).collect();
         assert!(users.contains(&("pai-voice", "root")), "{users:?}");
         assert!(users.contains(&("pai-control", "pai")), "{users:?}");
+        assert!(users.contains(&("pai-bridge", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
-        assert!(users.contains(&("pai-mind", "root")), "{users:?}");
+        assert!(users.contains(&("pai-mind", "pai")), "{users:?}");
+        assert!(users.contains(&("pai-thought", "root")), "{users:?}");
+        // The stream's row is what the bus names as `thought/step`'s writer.
+        assert_eq!(
+            part_of(&Command::new("/opt/bin/pai-thought")),
+            Some(("pai-thought.service".into(), "root"))
+        );
         // A part run through the watching shell is its argument.
         let mut watched = Command::new("sh");
         watched.args([

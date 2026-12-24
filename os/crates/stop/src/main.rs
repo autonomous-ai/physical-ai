@@ -1,0 +1,415 @@
+//! `pai-stop`: listen to what the microphone hears, on the bus, for "stop",
+//! "wait" and "hold on", and say so at once on `stop/heard`, unless the
+//! lamp is saying the word itself. See `docs/stop-word.md`. It runs until
+//! SIGTERM or SIGINT, and then says that it stops on purpose.
+use pai_bus::{Bus, Message, Notice, Subscriber, monotonic_us};
+use pai_msgs::{
+    Acting, Audio, BodyPosture, Diagnostic, Level, LineSource, SaidLine, SkillEvent, Speech,
+    StopHeard, Voice as VoiceIs, VoicePlayout, VoiceState,
+};
+use pai_name::{
+    follows::{Follows, Source},
+    hear::{Hearer, STEP},
+    quiet::{LEAD, Quiet},
+    said::GAP,
+};
+use pai_stop::{
+    Bar, LEAST, LEAST_OVER_A_MOVE, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once,
+    STEP_MS, own::Own, speech::Speech as Speaks,
+};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+/// The name it publishes under, and reports as.
+const NAME: &str = "stop";
+/// What it listens to: the microphone with the lamp's own voice taken out.
+const SOUND: &str = "mic2/audio";
+/// The voice's text topic.
+const SAID: &str = "voice/said";
+const USAGE: &str = "usage: pai-stop --models ABSOLUTE_DIR [--bus-root ABSOLUTE_DIR]\n\
+  --models      a directory holding melspectrogram.onnx and embedding_model.onnx, pai-name's\n\
+  --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)";
+/// How often it says how it is on `diagnostics`.
+const REPORT: Duration = Duration::from_millis(950);
+/// The most messages taken from one topic before looking at the sound.
+const MOST_AT_ONCE: usize = 256;
+/// How far apart the scores are, in milliseconds.
+const SCORE_MS: usize = STEP / 16;
+
+fn log(line: &str) {
+    eprintln!("pai-stop: {line}");
+}
+
+/// Gives `feed` what is waiting on a topic, without waiting.
+fn take(subscriber: &mut Subscriber, mut feed: impl FnMut(&Message)) {
+    for _ in 0..MOST_AT_ONCE {
+        match subscriber.recv(Duration::ZERO) {
+            Ok(Some(message)) => feed(&message),
+            _ => break,
+        }
+    }
+}
+
+/// What the lamp says, read before each hearing is judged.
+struct Voice {
+    said: Subscriber,
+    lines: Subscriber,
+    playout: Subscriber,
+    state: Subscriber,
+    posture: Subscriber,
+    skills: Subscriber,
+    acting: Acting,
+    own: Own,
+    /// Until when the models run ([`LISTENS_ON_US`]).
+    listens_until_us: u64,
+    speaking: bool,
+    /// When the lamp last spoke: the bar is lower over its voice ([`Bar`]).
+    spoke_us: Option<u64>,
+}
+
+impl Voice {
+    fn on(bus: &Bus) -> std::io::Result<Self> {
+        Ok(Self {
+            said: bus.subscribe_typed(SAID, NAME, Speech::TYPE)?,
+            lines: bus.subscribe_typed(SaidLine::TOPIC, NAME, SaidLine::TYPE)?,
+            playout: bus.subscribe_typed(VoicePlayout::TOPIC, NAME, VoicePlayout::TYPE)?,
+            state: bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?,
+            posture: bus.subscribe_typed(BodyPosture::TOPIC, NAME, BodyPosture::TYPE)?,
+            skills: bus.subscribe_typed(SkillEvent::TOPIC, NAME, SkillEvent::TYPE)?,
+            acting: Acting::new(),
+            own: Own::new(),
+            listens_until_us: 0,
+            speaking: false,
+            spoke_us: None,
+        })
+    }
+
+    /// Whether the lamp speaks, moves or runs a skill, or did a moment ago.
+    fn listens(&self) -> bool {
+        let now_us = monotonic_us();
+        // A body nobody tells of may be moving.
+        now_us <= self.listens_until_us || self.acting.moves(now_us).is_none()
+    }
+
+    /// Whether the lamp speaks.
+    fn speaks(&self, now_us: u64) -> bool {
+        self.speaking || self.own.sounds_until_us().is_some_and(|us| now_us <= us)
+    }
+
+    /// What the lamp was doing as it heard a word, for the log.
+    fn doing(&self, now_us: u64) -> &'static str {
+        match self.acting.moves(now_us) {
+            _ if self.speaks(now_us) => "speaking",
+            Some(true) => "moving",
+            _ if self.acting.runs(now_us) => "skill",
+            None => "unknown",
+            Some(false) => "just_after",
+        }
+    }
+
+    fn read(&mut self) {
+        let speaking = &mut self.speaking;
+        take(&mut self.state, |message| {
+            if let Ok(state) = message.parse::<VoiceState>() {
+                *speaking = state.state == VoiceIs::Speaking;
+            }
+        });
+        let acting = &mut self.acting;
+        take(&mut self.posture, |message| {
+            if let Ok(posture) = message.parse::<BodyPosture>() {
+                acting.posture(&posture, monotonic_us());
+            }
+        });
+        take(&mut self.skills, |message| {
+            if let Ok(event) = message.parse::<SkillEvent>() {
+                acting.skill(&event, monotonic_us());
+            }
+        });
+        let own = &mut self.own;
+        take(&mut self.said, |message| {
+            if let Ok(Speech {
+                request: Some(request),
+                text,
+                ..
+            }) = message.parse()
+            {
+                own.said(request, &text);
+            }
+        });
+        take(&mut self.playout, |message| {
+            if let Ok(piece) = message.parse::<VoicePlayout>()
+                && piece.check().is_ok()
+            {
+                own.sounds(piece.request, piece.start_us, piece.end_us);
+            }
+        });
+        // After its sound: a reply's line comes once it has played.
+        take(&mut self.lines, |message| {
+            if let Ok(line) = message.parse::<SaidLine>() {
+                match (line.source, line.request) {
+                    (LineSource::Reply, Some(request)) if !line.cut => own.played(request),
+                    (LineSource::Reply, _) => {}
+                    _ => own.line(&line.text, monotonic_us()),
+                }
+            }
+        });
+        let now_us = monotonic_us();
+        if self.speaks(now_us) {
+            self.spoke_us = Some(now_us);
+        }
+        let moves = self.acting.moves(now_us) == Some(true);
+        if self.speaking || moves || self.acting.runs(now_us) {
+            self.listens_until_us = self.listens_until_us.max(now_us + LISTENS_ON_US);
+        }
+        if let Some(sounds_us) = self.own.sounds_until_us() {
+            self.listens_until_us = self.listens_until_us.max(sounds_us + LISTENS_ON_US);
+        }
+    }
+}
+
+/// Counted between two reports, and since it started.
+#[derive(Default)]
+struct Counts {
+    steps: u64,
+    busy: Duration,
+    lost: u64,
+    heard: u64,
+    own: u64,
+    /// The model's words with nobody speaking.
+    bare: u64,
+}
+
+fn report(
+    resting: bool,
+    coming: bool,
+    source_gone: bool,
+    failed: Option<&str>,
+    counts: &Counts,
+) -> Diagnostic {
+    let (level, message) = match failed {
+        Some(why) => (Level::Error, format!("its models stopped working: {why}")),
+        None if source_gone => (
+            Level::Warn,
+            "no sound reaches it: the voice is not putting the microphone's sound on the bus"
+                .to_owned(),
+        ),
+        None => (Level::Ok, String::new()),
+    };
+    let each_ms = counts.busy.as_secs_f64() * 1e3 / counts.steps.max(1) as f64;
+    Diagnostic::new(level, NAME, &message)
+        .with("resting", resting)
+        .with("sound", if coming { "coming" } else { "none" })
+        .with("heard", counts.heard)
+        .with("its_own_words", counts.own)
+        .with("no_speech", counts.bare)
+        .with("ms_a_step", format!("{each_ms:.1}"))
+        .with("sound_lost", counts.lost)
+}
+
+fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
+    let started = Instant::now();
+    let hearer = Hearer::load_stop(models, MODEL)
+        .and_then(|hearer| hearer.with_step_ms(STEP_MS))
+        .and_then(|hearer| hearer.with_lead(LEAD))
+        .map_err(std::io::Error::other)?;
+    let mut hearer = Quiet::new(hearer);
+    let bus = Bus::new(root)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
+    signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
+    let mut heard = bus.publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), NAME)?;
+    let mut health = bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
+    let mut voice = Voice::on(&bus)?;
+    let mut sound = bus.subscribe_typed(SOUND, NAME, Audio::TYPE)?;
+    log(&format!(
+        "started loaded_ms={} listening_to={SOUND} least={LEAST} over_its_voice={LEAST_OVER_ITS_VOICE} over_a_move={LEAST_OVER_A_MOVE} step_ms={STEP_MS}",
+        started.elapsed().as_millis()
+    ));
+    let mut bar = Bar::default();
+    let mut once = Once::default();
+    let mut bare = Once::default();
+    let mut speaks = Speaks::new();
+    let mut nears = Nears::default();
+    let mut source = Source::default();
+    let mut counts = Counts::default();
+    let mut last_sound: Option<Instant> = None;
+    let mut source_gone = false;
+    let mut failed: Option<String> = None;
+    let mut reported: Option<Instant> = None;
+    let mut resting = true;
+    while !stop.load(Ordering::Relaxed) {
+        let message = sound.recv(Duration::from_millis(100))?;
+        let now = Instant::now();
+        for notice in sound.notices() {
+            match notice {
+                Notice::SourceGone => source_gone = true,
+                Notice::SourceBack => source_gone = false,
+                _ => {}
+            }
+        }
+        voice.read();
+        if resting == voice.listens() {
+            resting = !resting;
+            // What it held is of before the rest.
+            hearer.forget();
+            bar.forget();
+            once.forget();
+            bare.forget();
+            speaks.forget();
+            nears = Nears::default();
+        }
+        if reported.is_none_or(|at| now.duration_since(at) >= REPORT) {
+            reported = Some(now);
+            let coming = last_sound.is_some_and(|at| now.duration_since(at) < GAP);
+            let _ = health.publish_json(
+                monotonic_us(),
+                &report(resting, coming, source_gone, failed.as_deref(), &counts),
+            );
+            // Alive while no word is heard, so that a quiet hour never
+            // takes the topic for gone (#891).
+            let _ = heard.alive();
+            (counts.steps, counts.busy, counts.lost) = (0, Duration::ZERO, 0);
+        }
+        if let Some(message) = message
+            && failed.is_none()
+        {
+            match Audio::split(&message.payload) {
+                Ok((header, samples))
+                    if header.sample_rate == 16_000
+                        && header.channels == 1
+                        && header.sample_format == Audio::S16LE
+                        && samples.len().is_multiple_of(2) =>
+                {
+                    let follows = source.block(
+                        &message.header.source,
+                        &message.header.boot,
+                        header.sequence,
+                        message.header.at_us,
+                    );
+                    if follows != Follows::On {
+                        counts.lost += u64::from(follows == Follows::Lost);
+                        hearer.forget();
+                        bar.forget();
+                        once.forget();
+                        bare.forget();
+                        speaks.forget();
+                        nears = Nears::default();
+                    }
+                    last_sound = Some(now);
+                    if resting {
+                        continue;
+                    }
+                    let block: Vec<i16> = samples
+                        .chunks_exact(2)
+                        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+                        .collect();
+                    speaks.hear(&block);
+                    match hearer.hear(&block) {
+                        Ok(given) => {
+                            counts.busy += now.elapsed();
+                            counts.steps += given.scores.len() as u64;
+                            let steps = given.scores.len();
+                            for (at, score) in given.scores.iter().enumerate() {
+                                let now_us = monotonic_us();
+                                let least = bar.at(
+                                    score.name,
+                                    voice.spoke_us,
+                                    voice.acting.performs(now_us),
+                                    now_us,
+                                );
+                                if let Some(best) = nears.score(score.name, least) {
+                                    log(&format!(
+                                        "near a stop word: score={best:.3} lamp={}",
+                                        voice.doing(now_us)
+                                    ));
+                                }
+                                // A word counts from the step there is
+                                // speech with it, if its score is still up.
+                                let spoke = speaks.spoke();
+                                if bare.score(score.name, least, now) && !spoke {
+                                    counts.bare += 1;
+                                    log(&format!(
+                                        "a stop word with no speech: score={:.3} lamp={}",
+                                        score.name,
+                                        voice.doing(monotonic_us())
+                                    ));
+                                }
+                                let with_speech = if spoke { score.name } else { 0.0 };
+                                if !once.score(with_speech, least, now) {
+                                    continue;
+                                }
+                                let score = score.name.clamp(0.0, 1.0);
+                                if let Some(own) = voice.own.word_at(monotonic_us()) {
+                                    counts.own += 1;
+                                    log(&format!(
+                                        "its own word: score={score:.3} heard_s={:.1} due_s={:.1} pace_learnt={}",
+                                        own.heard_s, own.due_s, own.learnt
+                                    ));
+                                    continue;
+                                }
+                                counts.heard += 1;
+                                let ago_ms =
+                                    u32::try_from((steps - 1 - at) * SCORE_MS).unwrap_or(u32::MAX);
+                                let _ = heard.publish_json(
+                                    monotonic_us(),
+                                    &StopHeard {
+                                        score,
+                                        ago_ms,
+                                        word: None,
+                                    },
+                                );
+                                log(&format!(
+                                    "heard a stop word: score={score:.3} lamp={}",
+                                    voice.doing(monotonic_us())
+                                ));
+                            }
+                        }
+                        Err(why) => {
+                            log(&format!("its models stopped working: {why}"));
+                            failed = Some(why);
+                        }
+                    }
+                }
+                // Not sound of the kind this listens to: passed over.
+                _ => counts.lost += 1,
+            }
+        }
+    }
+    // Stopped on purpose: pai-health forgets the part rather than count its
+    // silence as a part that stopped working.
+    let _ = health.publish_json(monotonic_us(), &Diagnostic::stopping(NAME));
+    log("stopped on purpose");
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let mut root = pai_env::var_os("PAI_BUS_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
+    let mut models = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--bus-root", Some(value)) => root = PathBuf::from(value),
+            ("--models", Some(value)) => models = Some(PathBuf::from(value)),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let Some(models) = models.filter(|models| models.is_absolute() && root.is_absolute()) else {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    };
+    match run(&models, root) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            log(&format!("stopped: {error}"));
+            ExitCode::FAILURE
+        }
+    }
+}

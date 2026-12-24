@@ -1,6 +1,7 @@
 //! `pai-voice`'s integration tests, one module a file, built as one binary so
 //! the crate is linked once for them, not once a file (#1806).
 mod admission;
+mod audio_loop_passes;
 mod call_wait;
 mod camera_config;
 mod camera_runtime;

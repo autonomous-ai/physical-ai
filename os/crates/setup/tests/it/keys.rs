@@ -953,8 +953,8 @@ fn with_the_switch_off_a_gemini_voice_key_changes_nothing() {
 /// writes: no other product unit loads the folder whole or names a voice's
 /// file, so no agent runtime and no other part running as `lampos`
 /// (`pai-cloud`, `pai-tasks`, the skills) can read them. Another unit may
-/// load a model service's own files one by one (#8742, pai-cloud), never a
-/// voice's.
+/// load a model service's own files one by one (#8742, pai-cloud; pai-mind),
+/// never a voice's.
 #[test]
 fn the_own_voice_keys_are_read_by_the_voice_alone() {
     for service in Service::VOICES {
@@ -998,6 +998,55 @@ fn the_own_voice_keys_are_read_by_the_voice_alone() {
     let keys_unit = include_str!("../../../../deploy/product/pai-setup-keys@.service");
     assert!(keys_unit.contains("User=root\n"));
     assert!(keys_unit.contains("ConfigurationDirectoryMode=0700\n"));
+}
+
+/// The mind runs as `pai`, so each of a model service's files the keys helper
+/// keeps for it is one credential of its unit, with a blank before it that
+/// starts it when the person set none (systemd 252), and named as the file is:
+/// `--own-keys %d` reads them as the folder's.
+#[test]
+fn the_minds_unit_loads_every_model_services_files() {
+    let unit = include_str!("../../../../deploy/product/pai-mind.service");
+    assert!(unit.contains("User=pai\n") && unit.contains(" --own-keys %d"));
+    let mut files = Vec::new();
+    for model in pai_msgs::own_model::PRECEDENCE {
+        files.push(format!("{}.key", model.id()));
+        if model.has_model_file() {
+            files.push(format!("{}.model", model.id()));
+        }
+    }
+    files.push("openai_compatible.url".to_owned());
+    files.push("deepseek.url".to_owned());
+    for file in &files {
+        let lines = format!(
+            "SetCredential={file}:\\n\nLoadCredential={file}:{}/{file}\n",
+            keys::FOLDER
+        );
+        assert!(unit.contains(&lines), "{file}");
+    }
+    assert_eq!(unit.matches(keys::FOLDER).count(), files.len());
+}
+
+/// A mind that ran as root left the folders it listened in as root's, and only
+/// their owner may bind them until a reboot clears `/run`: the unit gives each
+/// of its private services' folders to `pai` before the program starts.
+#[test]
+fn the_minds_unit_takes_over_every_folder_a_root_mind_left() {
+    let unit = include_str!("../../../../deploy/product/pai-mind.service");
+    let names: Vec<&str> = [
+        "mind/hear",
+        pai_msgs::MindWordsRequest::SERVICE,
+        pai_msgs::MindMomentRequest::SERVICE,
+    ]
+    .iter()
+    .map(|service| service.strip_prefix("mind/").unwrap())
+    .collect();
+    let step = unit
+        .lines()
+        .find(|line| line.starts_with("ExecStartPre=-+/bin/sh -c "))
+        .expect("the takeover step");
+    assert!(step.contains(&format!("; for s in {}; do ", names.join(" "))));
+    assert!(step.contains("/bin/chown -h pai:pai . ./subs"));
 }
 
 /// #8362 step 1b: a person's own model at an OpenAI-compatible endpoint (Grok
