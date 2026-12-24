@@ -3180,6 +3180,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         after_acts: false,
         id: "d-1".into(),
         cause_id: "l-41".into(),
+        note: false,
         told_acts: None,
         first: None,
         rounds: Vec::new(),
