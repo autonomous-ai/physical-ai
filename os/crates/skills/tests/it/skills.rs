@@ -6182,7 +6182,7 @@ fn a_dance_waits_for_the_line_plays_twice_and_gives_the_light_back_at_its_end() 
     assert!(
         gestures
             .iter()
-            .all(|(_, text)| text == r#"{"gesture":"nod"}"#)
+            .all(|(_, text)| text == r#"{"asked":true,"gesture":"nod"}"#)
     );
     // The first within 300 ms of the line's end (#999's target); the second
     // once the body said the first was over, at its length.
@@ -6311,7 +6311,7 @@ fn with_body_requests_each_gesture_a_skill_sends_says_who_asks() {
     for (_, text) in &gestures {
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(text).unwrap(),
-            serde_json::json!({"gesture": "nod", "source": "skill:nods", "priority": "skill"}),
+            serde_json::json!({"asked": true, "gesture": "nod", "source": "skill:nods", "priority": "skill"}),
         );
     }
 }
@@ -6684,7 +6684,7 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
     // The dance.
     let answer = call();
     assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(gesture(), r#"{"gesture":"acknowledge"}"#);
+    assert_eq!(gesture(), r#"{"asked":true,"gesture":"acknowledge"}"#);
     clock.skip(played);
     done();
     // A noise heard as "¿Qué?", and the model calls again: refused with the
@@ -6699,7 +6699,7 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
     let again = clock.now();
     let answer = call();
     assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(gesture(), r#"{"gesture":"acknowledge"}"#);
+    assert_eq!(gesture(), r#"{"asked":true,"gesture":"acknowledge"}"#);
     let sent = clock.now();
     // "One more!" 1 s into it, while it plays: refused with the model's
     // words, nothing more moves, and it is no run.
@@ -6719,7 +6719,7 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
     clock.skip_to(again + Duration::from_millis(6_300));
     let answer = call();
     assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(gesture(), r#"{"gesture":"acknowledge"}"#);
+    assert_eq!(gesture(), r#"{"asked":true,"gesture":"acknowledge"}"#);
 }
 
 /// A dim held while someone is in view, given back when they go (#1021).
