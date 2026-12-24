@@ -30,7 +30,8 @@
 # The Mac keeps its internet on Ethernet (first in the service order) while
 # its Wi-Fi joins each lamp's hotspot. Every unset lamp is at 192.168.100.1,
 # so each gets its own known_hosts and its hostname is read before anything
-# runs. Environment: LAMP_PASS (required), STEPS (steps.sh from lamp-voice),
+# runs. Environment: LAMP_PASS (required), STEPS (steps.sh from lamp-voice; not
+# given, a lamp with the renamed lampOS gets its own build's, steps-for.sh),
 # STEPS_SHA (its sha256, insisted on), PROMPTS (from make-prompts.sh),
 # STATE (default ~/.factory-lamp), RESET=yes (selftest), GAZE, NUDGE_TARGET, LAMP_COLOR (the lamp's
 # colour, typed by the lead each run; default charcoal).
@@ -48,7 +49,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 MODE=${1:-}; shift || true
 PASS=${LAMP_PASS:?set LAMP_PASS to the lamp password}
 PROMPTS=${PROMPTS:-$HERE/prompts}
-STEPS=${STEPS:-$HERE/steps.sh}
+STEPS_GIVEN=${STEPS:+yes}; STEPS=${STEPS:-$HERE/steps.sh}
 STATE=${STATE:-$HOME/.factory-lamp}
 mkdir -p "$STATE/records"
 say() { echo "factory-lamp: $*"; }
@@ -65,7 +66,7 @@ jump() {  # one root command on the jump
     "orangepi@$JUMP" "echo $(printf %q "$PASS") | sudo -S -p '' bash -c $(printf %q "$1")" 2>/dev/null
 }
 if [[ $MODE == start || $MODE == selftest ]]; then
-  [[ -f $STEPS ]] || die "no steps.sh at $STEPS"
+  [[ -f $STEPS || -z $STEPS_GIVEN ]] || die "no steps.sh at $STEPS"
   [[ -z ${STEPS_SHA:-} || $(shasum -a 256 "$STEPS" | cut -c1-64) == "$STEPS_SHA" ]] || die "steps.sh is not $STEPS_SHA"
 fi
 
@@ -113,24 +114,33 @@ catch wait r
 exit [lindex $r 3]
 EOF
 }
+# What a command on the lamp needs in front of it to go by the names lampOS has there (lamp-names.sh).
+NAMES=$(grep -v '^#' "$HERE/lamp-names.sh")
 # The kit: steps.sh (as steps.sh, checked by hash there), the tools, the prompts.
 kit() {
-  local stage want key=()
+  local stage want key=() names build
+  local STEPS=$STEPS
   # a run reads its own script as it goes: the kit is never replaced under one
   lamp "systemctl is-active -q factory-run && echo RUN-ON || true" | grep -q RUN-ON && { say "a factory run is on: the kit is not replaced"; return 1; }
+  if [[ -z $STEPS_GIVEN ]]; then
+    read -r names build <<<"$(lamp "$NAMES
+      echo \"lampos \$KIND \$(jq -r .installed.commit /var/lib/lampos-update/state.json)\"" | sed -n 's/^lampos //p' | tail -1)"
+    case $names in moved|born) STEPS=$(bash "$HERE/steps-for.sh" "$build") || return 1 ;; esac
+  fi
+  [[ -f $STEPS ]] || { say "no steps.sh at $STEPS, for lampOS's old names: STEPS=<file> gives it"; return 1; }
   stage=$(mktemp -d); cp "$STEPS" "$stage/steps.sh"
   # The Device Tests API key, from the Mac only, to the lamp's /run (gone at boot).
   [[ -s $STATE/device-tests.key ]] && { cp "$STATE/device-tests.key" "$stage/device-tests.key"; chmod 0600 "$stage/device-tests.key"; key=("$stage/device-tests.key"); }
   want=$(shasum -a 256 "$STEPS" | cut -c1-64)
   # HAT v2's lampOS setup (hatv2/), as one archive: scp copies files only.
   COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C "$HERE" -czf "$stage/hatv2.tgz" hatv2 2>/dev/null || { rm -rf "$stage"; return 1; }
-  put "$stage/steps.sh" "$HERE/factory-run.sh" "$HERE/lamp-updates.sh" "$HERE/lamp-guard.sh" "$HERE/factory-voice.py" "$HERE/head-nudge.py" \
+  put "$stage/steps.sh" "$HERE/factory-run.sh" "$HERE/lamp-names.sh" "$HERE/lamp-updates.sh" "$HERE/lamp-guard.sh" "$HERE/factory-voice.py" "$HERE/head-nudge.py" \
       "$HERE/input-check.py" "$HERE/ring-check.py" "$HERE/servo-calibrate.py" "$HERE/servo-stress.py" "$HERE/device-tests.sh" "$PROMPTS"/factory_*.wav \
       "$stage/hatv2.tgz" ${key[@]+"${key[@]}"} >/dev/null || { rm -rf "$stage"; return 1; }
   rm -rf "$stage"
   lamp "mkdir -p /var/lib/lamp-test/prompts && mv /tmp/factory_*.wav /var/lib/lamp-test/prompts/ &&
         rm -rf /home/orangepi/hatv2 && tar --no-same-owner -xzf /tmp/hatv2.tgz -C /home/orangepi 2>/dev/null && rm -f /tmp/hatv2.tgz &&
-        mv /tmp/steps.sh /tmp/factory-run.sh /tmp/lamp-updates.sh /tmp/lamp-guard.sh /tmp/factory-voice.py /tmp/head-nudge.py /tmp/input-check.py /tmp/ring-check.py /tmp/servo-calibrate.py /tmp/servo-stress.py /tmp/device-tests.sh /home/orangepi/ &&
+        mv /tmp/steps.sh /tmp/factory-run.sh /tmp/lamp-names.sh /tmp/lamp-updates.sh /tmp/lamp-guard.sh /tmp/factory-voice.py /tmp/head-nudge.py /tmp/input-check.py /tmp/ring-check.py /tmp/servo-calibrate.py /tmp/servo-stress.py /tmp/device-tests.sh /home/orangepi/ &&
         chmod 0755 /home/orangepi/steps.sh /home/orangepi/factory-run.sh /home/orangepi/device-tests.sh &&
         { [ ! -e /tmp/device-tests.key ] || { mkdir -p -m 0700 /run/lamp-test && mv /tmp/device-tests.key /run/lamp-test/ && chown root:root /run/lamp-test/device-tests.key && chmod 0600 /run/lamp-test/device-tests.key; }; } &&
         sha256sum /home/orangepi/steps.sh | grep -q ^$want" >/dev/null
@@ -214,7 +224,8 @@ selftest)
     [[ $id =~ ^[0-9a-f]{4}$ ]] || { say "$t: not a lamp ($n)"; exit; }
     # a lamp asked for by its ID must answer as that lamp, as follow checks (an IP names no lamp)
     [[ $t =~ ^[0-9.]+$ || $n == "lamp-$t" ]] || { say "$t: the lamp at $HOST says it is '$n': skipped"; exit; }
-    lamp "test -e /var/lib/lampos-setup/done" >/dev/null || { say "$n: not set up from the app"; exit; }
+    lamp "$NAMES
+      test -e \"\$SETUP_DONE\"" >/dev/null || { say "$n: not set up from the app"; exit; }
     kit || { say "$n: the kit could not be copied"; exit; }
     saved "$id"; sv=$?                       # RESET=yes resets the lamp by itself: what it holds so far
     # a lamp whose results did not reach this Mac is not reset (0 saved; 2 saved here, the backend later)
@@ -229,7 +240,8 @@ collect)
     elif [[ $t =~ ^[0-9a-f]{4}$ ]] && hotspot "$t"; then :
     else say "$t: not reachable (bench network or hotspot)"; continue; fi
     n=$(name)
-    lamp "cat /var/lib/lamp-test/factory.env 2>/dev/null; echo \"STATUS=\$(cat /var/lib/lamp-test/factory-run.status 2>/dev/null)\"; echo \"SET_UP=\$(test -e /var/lib/lampos-setup/done && echo yes || echo no)\"" \
+    lamp "$NAMES
+      cat /var/lib/lamp-test/factory.env 2>/dev/null; echo \"STATUS=\$(cat /var/lib/lamp-test/factory-run.status 2>/dev/null)\"; echo \"SET_UP=\$(test -e \"\$SETUP_DONE\" && echo yes || echo no)\"" \
       | grep -E '^[A-Z_0-9]+=' > "$STATE/records/$n.env"
     say "$n: $(grep -c . "$STATE/records/$n.env") lines in records/$n.env"
     rows+=("$n")

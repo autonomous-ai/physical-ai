@@ -9,6 +9,6 @@ for i in $(seq 900); do
   case "$s" in PASS*|FAIL*) break;; esac
   sleep 4
 done
-sshpass -p orangepi ssh $O $H 'P(){ echo orangepi | sudo -S -p "" "$@"; }; P grep -E "^(HEAD_PAD_LINES|SPEAKER_LEVEL|INPUTS|HEAD_REST|CAMERA_4B|SERVO_ACCEL_CAP|BUILD)=" /var/lib/lamp-test/factory.env | cut -c1-160; echo "body: $(systemctl is-active lamp-body)"; P journalctl -u lamp-body -n 60 --no-pager -o cat | tail -1 | cut -c1-180'; rc=$?
+sshpass -p orangepi ssh $O $H 'P(){ echo orangepi | sudo -S -p "" "$@"; }; P grep -E "^(HEAD_PAD_LINES|SPEAKER_LEVEL|INPUTS|HEAD_REST|CAMERA_4B|SERVO_ACCEL_CAP|BUILD)=" /var/lib/lamp-test/factory.env | cut -c1-160; B=$(bash /home/orangepi/lamp-names.sh | sed -n "s/^PRE=//p")-body; echo "body: $(systemctl is-active $B)"; P journalctl -u $B -n 60 --no-pager -o cat | tail -1 | cut -c1-180'; rc=$?
 python3 "$D/../tools/results.py" save "$1" "$2"
 exit $rc

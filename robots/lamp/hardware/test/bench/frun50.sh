@@ -1,5 +1,6 @@
 # usage: bash frun50.sh ID IP -- factory run for an accel-capped (50) lamp; drop-in written first (systemd reads it with the run's own first reload, once
-# the lamp's body is held off: a reload here could start it, with hands in the arm)
+# the lamp's body is held off: a reload here could start it, with hands in the arm). On the renamed lampOS (../tools/lamp-names.sh) the drop-in is pai-body's and
+# the steps are the lamp's own build's (../tools/steps-for.sh), at 50.
 LC=$(printf %s "${LAMP_COLOR:-charcoal}" | tr "[:upper:] " "[:lower:]-" | tr -cd "a-z0-9-"); LC=${LC:-charcoal}  # the lamp colour (the lead, each run)
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
 ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; S=$D
@@ -7,19 +8,24 @@ O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR
 # the hostname first, before anything is written: a wrong IP must never reach another lamp
 G='[ "$(hostname)" = lamp-'$ID' ] || { echo "this is $(hostname), not lamp-'$ID'"; exit 1; }'
 KIT=$(bash $T/kit-id.sh)   # and the board (END0), as frun.sh sends them
-e=$(sshpass -p orangepi ssh $O $H "$G"'; systemctl is-active -q factory-run && { echo "lamp-'$ID': a factory run is on already, nothing copied"; exit 1; }; rm -rf /tmp/fkit; mkdir -p /tmp/fkit/prompts; echo "end0 $(cat /sys/class/net/end0/address)"' 2>&1) || { echo "$e"; exit 1; }
+e=$(cat $T/lamp-names.sh $D/remote/start.sh | sshpass -p orangepi ssh $O $H "bash -s -- $ID" 2>&1) || { echo "$e"; exit 1; }
+read -r names build <<<"$(sed -n 's/^lampos //p' <<<"$e")"; PRE=lamp; S50=$S/steps-acc50.sh
+if [ "$names" != old ]; then
+  PRE=pai; own=$(bash $T/steps-for.sh "$build") && S50=$(mktemp -d)/steps-acc50.sh && trap 'rm -rf "${S50%/*}"' EXIT &&
+    sed 's/--servo-acceleration 60/--servo-acceleration 50/' "$own" > "$S50" && [ "$(grep -c -e '--servo-acceleration 50' "$S50")" = 1 ] || { echo "lamp-$ID: no steps at acceleration 50 for its lampOS; nothing copied"; exit 1; }
+fi
 e=$(sed -n 's/^end0 \([0-9a-f:]\{17\}\)$/\1/p' <<<"$e"); [ -n "$e" ] || echo "WARN lamp-$ID at $2: its end0 address cannot be read, so nothing tells this board from another of its name"
 [ "$e" = "${END0:-$e}" ] || { echo "the lamp-$ID at $2 is another board: its end0 is ${e:-not readable}, this run is for $END0; nothing copied"; exit 1; }
 END0=$e; OTHERS=; [ -z "$END0" ] || OTHERS=$(python3 $T/results.py boards "$ID" "$END0")
 [ -z "$OTHERS" ] || echo "WARN lamp-$ID is the name of another board too (end0 $OTHERS in this Mac's records); this one is $END0"
-sshpass -p orangepi scp -q $O $S/steps-acc50.sh $T/factory-run.sh $T/lamp-updates.sh $T/lamp-guard.sh $T/factory-voice.py $T/head-nudge.py $T/input-check.py $T/ring-check.py $T/servo-calibrate.py $T/servo-stress.py $T/device-tests.sh $H:/tmp/fkit/ && sshpass -p orangepi scp -q $O $K/prompts/*.wav $H:/tmp/fkit/prompts/ && \
+sshpass -p orangepi scp -q $O $S50 $T/factory-run.sh $T/lamp-names.sh $T/lamp-updates.sh $T/lamp-guard.sh $T/factory-voice.py $T/head-nudge.py $T/input-check.py $T/ring-check.py $T/servo-calibrate.py $T/servo-stress.py $T/device-tests.sh $H:/tmp/fkit/ && sshpass -p orangepi scp -q $O $K/prompts/*.wav $H:/tmp/fkit/prompts/ && \
 sshpass -p orangepi ssh $O $H "$G"'; P(){ echo orangepi | sudo -S -p "" "$@"; }; hostname
-ex=$(systemctl cat lamp-body | grep "^ExecStart=/" | tail -1); new=${ex/--servo-acceleration 60/--servo-acceleration 50}
-if [ "$new" != "$ex" ]; then printf "# lamp-'$ID' only: its servos cap acceleration at 50 (firmware), 5 Nov 2026\n[Service]\nExecStart=\n%s\n" "$new" > /tmp/zz-acc50.conf; P mkdir -p /etc/systemd/system/lamp-body.service.d; P cp /tmp/zz-acc50.conf /etc/systemd/system/lamp-body.service.d/zz-acceleration-50.conf; echo "drop-in written"; else echo "no 60 in ExecStart: drop-in not written"; fi
-cd /tmp/fkit && cp steps-acc50.sh /home/orangepi/steps.sh && cp factory-run.sh lamp-updates.sh lamp-guard.sh factory-voice.py head-nudge.py input-check.py ring-check.py servo-calibrate.py servo-stress.py device-tests.sh /home/orangepi/ && chmod 0755 /home/orangepi/steps.sh /home/orangepi/factory-run.sh /home/orangepi/device-tests.sh && P mkdir -p /var/lib/lamp-test/prompts && P cp prompts/*.wav /var/lib/lamp-test/prompts/
-P /home/orangepi/factory-run.sh note '$ID' "SERVO_ACCEL_CAP=50 servos cap acceleration at 50 (firmware); this lamp only runs at 50: steps.sh --servo-acceleration 50 + lamp-body drop-in zz-acceleration-50.conf"
+B='$PRE'-body; ex=$(systemctl cat $B | grep "^ExecStart=/" | tail -1); new=${ex/--servo-acceleration 60/--servo-acceleration 50}
+if [ "$new" != "$ex" ]; then printf "# lamp-'$ID' only: its servos cap acceleration at 50 (firmware), 5 Nov 2026\n[Service]\nExecStart=\n%s\n" "$new" > /tmp/zz-acc50.conf; P mkdir -p /etc/systemd/system/$B.service.d; P cp /tmp/zz-acc50.conf /etc/systemd/system/$B.service.d/zz-acceleration-50.conf; echo "drop-in written"; else echo "no 60 in ExecStart: drop-in not written"; fi
+cd /tmp/fkit && cp steps-acc50.sh /home/orangepi/steps.sh && cp factory-run.sh lamp-names.sh lamp-updates.sh lamp-guard.sh factory-voice.py head-nudge.py input-check.py ring-check.py servo-calibrate.py servo-stress.py device-tests.sh /home/orangepi/ && chmod 0755 /home/orangepi/steps.sh /home/orangepi/factory-run.sh /home/orangepi/device-tests.sh && P mkdir -p /var/lib/lamp-test/prompts && P cp prompts/*.wav /var/lib/lamp-test/prompts/
+P /home/orangepi/factory-run.sh note '$ID' "SERVO_ACCEL_CAP=50 servos cap acceleration at 50 (firmware); this lamp only runs at 50: steps.sh --servo-acceleration 50 + $B drop-in zz-acceleration-50.conf"
 P rm -f /var/lib/lamp-test/factory-run.status || exit 1; P systemctl reset-failed factory-run 2>/dev/null; P systemd-run --unit=factory-run --collect --setenv=SET_UP_OK=yes --setenv=GAZE=755,555 --setenv=NUDGE_TARGET=2010 --setenv=SPEAKER_LEVEL='${SPEAKER_LEVEL:-100%}' --setenv=LAMP_VOLUME='${LAMP_VOLUME:-70}' --setenv=CALIBRATE='${CALIBRATE:-no}' --setenv=LAMP_COLOR='$LC' --setenv=KIT='$KIT' --setenv=END0='$END0' --setenv=END0_OTHERS='$OTHERS' /home/orangepi/factory-run.sh unset '$ID' || { echo "factory-run did not start"; exit 1; }; sleep 5; P cat /var/lib/lamp-test/factory-run.status' || { echo "STOPPED: the factory run did not start"; exit 1; }
 for i in $(seq 100); do s=$(sshpass -p orangepi ssh $O $H "echo orangepi | sudo -S -p '' cat /var/lib/lamp-test/factory-run.status; systemctl is-active -q factory-run && echo RUN" 2>/dev/null); case "$s" in *RUN*) ;; PASS*|FAIL*) break;; esac; sleep 4; done; echo "RESULT: $s"
-sshpass -p orangepi ssh $O $H 'echo orangepi | sudo -S -p "" sh -c "grep -E \"^(CAMERA_4B|SPEAKER_LEVEL|INPUTS)=\" /var/lib/lamp-test/factory.env | cut -c1-70; grep \"stands at\" /var/lib/lamp-test/factory-run.log; grep -E \"^pad line [0-9]+: touch\" /var/lib/lamp-test/input-check.out; sleep 6; echo body \$(systemctl is-active lamp-body) \$(tr \"\\0\" \" \" < /proc/\$(systemctl show lamp-body -p MainPID --value)/cmdline 2>/dev/null | grep -o \"servo-acceleration [0-9]*\"); journalctl -u lamp-body --since -20s --no-pager -o cat | grep -oE \"it may stand|read back as[^\\\"]*|will not stand\" | tail -1"'; rc=$?
+sshpass -p orangepi ssh $O $H 'echo orangepi | sudo -S -p "" sh -c "grep -E \"^(CAMERA_4B|SPEAKER_LEVEL|INPUTS)=\" /var/lib/lamp-test/factory.env | cut -c1-70; grep \"stands at\" /var/lib/lamp-test/factory-run.log; grep -E \"^pad line [0-9]+: touch\" /var/lib/lamp-test/input-check.out; sleep 6; echo body \$(systemctl is-active '$PRE'-body) \$(tr \"\\0\" \" \" < /proc/\$(systemctl show '$PRE'-body -p MainPID --value)/cmdline 2>/dev/null | grep -o \"servo-acceleration [0-9]*\"); journalctl -u '$PRE'-body --since -20s --no-pager -o cat | grep -oE \"it may stand|read back as[^\\\"]*|will not stand\" | tail -1"'; rc=$?
 python3 "$D/../tools/results.py" save "$ID" "$2"
 exit $rc
