@@ -634,6 +634,10 @@ impl BodyMoveRequest {
     pub const TOPIC: &str = "body/move/request";
     /// Why an ask was dropped that said its `instead`: another ask's move plays than the one it named.
     pub const PLAYING: &str = "playing";
+    /// Up to the height in force: the lamp's own, or the one a person asked.
+    pub const STAND: &str = "stand";
+    /// Down to the folded pose.
+    pub const FOLD: &str = "fold";
     /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
     /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome
@@ -642,8 +646,11 @@ impl BodyMoveRequest {
     /// something new, a listener's `tilt`, a `perk_up` when someone comes and a playful `bob`,
     /// each at the asker's `level`; and fifteen of v1's recorded moves by v1's names (contract 0.65),
     /// played as recorded without a `level`. A body's own recorded moves may add more, but none
-    /// of these is refused for its name.
-    pub const NAMED: [&str; 43] = [
+    /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
+    /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it.
+    pub const NAMED: [&str; 45] = [
+        Self::STAND,
+        Self::FOLD,
         "nod",
         "headshake",
         "look_left",

@@ -33,6 +33,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     and `body/now`, from `pai-body` alone: what holds the lamp, the head's
     lease, and the body's own look to someone who called, count only from their
     one writer;
+  - `thought/now`, from `pai-thought` alone: whether the stream can think
+    ([below](#a-lamp-nobody-can-think-for));
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-call` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
@@ -307,3 +309,22 @@ it goes no further: `before_ended` when the move before it ended `cut`,
 own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live watch read it.
+
+## A lamp nobody can think for
+
+The stream chooses when the lamp stands and folds (`stand`, `fold`, contract 0.119). While it
+can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in its place
+(`fold.rs`), when all of these hold:
+
+- **The stream can't think:** `thought/now` says so, with why, or is older than its 3 s
+  (`pai-thought` is gone).
+- **Nobody is there:** `world/state`'s own word (`opening::from_world` reads `Away`). Not known
+  counts as nobody. With someone there the lamp stays as it is, so one failed step never folds it
+  in front of them.
+- **The lamp stands**, nothing plays or waits on the head, and nothing holds it.
+
+It asks once for each time the lamp stood up, as the lamp's own (`from: expression`, the lowest
+rank), so anything a person asks goes before it. With no fresh `world/state` it asks nothing.
+
+`act/now`'s `posture` keeps the last `stand` or `fold` that was done, with the line a person asked
+it in, if one did. It is lost when `pai-act` starts again.

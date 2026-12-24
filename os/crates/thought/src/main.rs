@@ -15,6 +15,7 @@ use pai_thought::moment::{self, Moments};
 use pai_thought::rest::Keeper;
 use pai_thought::seen::SeenDay;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
+use pai_thought::thinking::{Known, Thinking};
 use pai_thought::{door, route};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -370,7 +371,7 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
 }
 
 /// The view from the newest world state, the online word and the one sleep rule ([`Keeper`]).
-fn view(bus: &Bus, asleep: bool) -> View {
+fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
     let online = bus
         .latest(Online::TOPIC)
@@ -378,7 +379,14 @@ fn view(bus: &Bus, asleep: bool) -> View {
         .flatten()
         .and_then(|message| message.parse::<Online>().ok())
         .and_then(|online| online.online);
-    stream::view(world.as_ref(), online, Some(asleep))
+    (known.asleep, known.online, known.world) = (asleep, online, world.is_some());
+    let mut view = stream::view(world.as_ref(), online, Some(asleep));
+    let act = fresh_latest(bus, pai_msgs::ActNow::TOPIC)
+        .and_then(|act| serde_json::from_value::<pai_msgs::ActNow>(act).ok());
+    if let Some(act) = act.filter(|act| act.check().is_ok()) {
+        view.now.chosen(&act);
+    }
+    view
 }
 
 /// This start's mark in every step's id: the boot's id, short, and the wall clock in
@@ -599,9 +607,18 @@ fn run(args: Args) -> Result<(), String> {
             SOURCE,
         )
         .map_err(|error| format!("{}: {error}", ThoughtListening::TOPIC))?;
+    // Whether it can think, for `pai-act`: a lamp nobody can think for folds once nobody is there.
+    let mut thinks = bus
+        .publisher_declared(
+            pai_msgs::ThoughtNow::TOPIC,
+            &pai_msgs::ThoughtNow::declaration(),
+            SOURCE,
+        )
+        .map_err(|error| format!("{}: {error}", pai_msgs::ThoughtNow::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
         listening.stamp_monotonic_clock();
+        thinks.stamp_monotonic_clock();
         acts.stamp_monotonic_clock();
     }
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
@@ -610,6 +627,7 @@ fn run(args: Args) -> Result<(), String> {
     }
     eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
+        let mut thinking = Thinking::default();
         if let Some(chat) = &chat {
             // A real chat on the stream's own route, not the service's model list: a route or
             // a field it refuses shows here, before any step (#11876 c7968944048).
@@ -620,7 +638,10 @@ fn run(args: Args) -> Result<(), String> {
                     "pai-thought: its model answers (HTTP 200): a chat in {} ms",
                     began.elapsed().as_millis()
                 ),
-                Err(why) => eprintln!("pai-thought: its model can't be reached: {why}"),
+                Err(why) => {
+                    thinking.asked(false);
+                    eprintln!("pai-thought: its model can't be reached: {why}");
+                }
             }
         }
         let run = run_mark(
@@ -656,6 +677,7 @@ fn run(args: Args) -> Result<(), String> {
         // The rule's wakes: a fresh conversation on each.
         let mut waking = stream::Waking::default();
         let mut alive_us: Option<u64> = None;
+        let mut known = Known { model: stepping, ..Known::default() };
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
             if rest.ended() && !stop.load(Ordering::Relaxed) {
@@ -858,7 +880,7 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             let asleep = rest.asleep();
-            let mut view = view(&bus, asleep);
+            let mut view = view(&bus, asleep, &mut known);
             view.awake &= stepping;
             // Each wake starts a fresh conversation with what memory holds (the product owner's
             // one sleep rule, #12464 c7974470185): the pages asked again, as after a forget.
@@ -956,6 +978,11 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             for said in said {
+                match &said {
+                    Out::Step(..) | Out::Refused(..) => thinking.asked(true),
+                    Out::Failed(..) => thinking.asked(false),
+                    _ => {}
+                }
                 match said {
                     Out::Step(step, took) => {
                         eprintln!(
@@ -1017,6 +1044,11 @@ fn run(args: Args) -> Result<(), String> {
                          without, and pictures rest 10 min"
                     ),
                 }
+            }
+            if let Some(now_said) = thinking.say(known, now)
+                && let Err(error) = thinks.publish_json(now, &now_said)
+            {
+                eprintln!("pai-thought: {} not said: {error}", pai_msgs::ThoughtNow::TOPIC);
             }
             if seen_said.elapsed() >= Duration::from_secs(60) {
                 let (steps, seeing) = stream.take_seen_counts();

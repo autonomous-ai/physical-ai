@@ -352,6 +352,31 @@ Stage 1, seam 1 of the product owner's order of 24 December 2026 (#12464). Today
 
 **What can then go, in code:** the six ranks by sender and `busy`; in `pai-act` the fixed times a turn holds (20 s, 10 s) and a mark waits (2 s, 60 s), once every part tells how each ask ended; in `pai-body` `wins`, `socket_rank` and the rest of `claims.rs` that compares askers.
 
+## The lamp sits and stands because it chose to (0.119)
+
+Stage 2, the idle life (#12464). It builds on "One turn-giver, and it queues" (0.113). Today the lamp stands up and folds by the body's own clocks: it folds `--awake-seconds` (90) after the last mood, face or gesture, or 15 minutes (`QUIET_STAND`) after the last talk with a person still there. The stream is told how its body is, how high and for how long ("Your body: standing, 100% up, for 4 minutes"), but it has no way to stand up or to fold. Pose (`set_pose`) isn't one: it sets how high the lamp stands **when** it stands. It raises no folded lamp and folds no standing one.
+
+**What is added:** two names on `body/move`, `stand` and `fold`, on every body that can stand. They come from `pai-act` like every other move, and the opening lists them with the stream's other body moves.
+
+- **`stand`** raises the lamp to the height in force: its own, or the one a person asked for.
+- **`fold`** lowers it to its folded pose. What the body does once folded stays its own: with `--body v2`, torque off after two seconds with nothing asked.
+- **Each is a turn that ends when the lamp is there.** Its `robot/outcome` is `did` then, at once if it is there already, and `failed` with why if it can't get there. What was asked next follows.
+- **The posture then stays until something changes it.** No time ends it. These do:
+  - the next `stand` or `fold`, whoever asks it: the model knows whose the last one was (below);
+  - **a person**: spoken to, called by name or asked for a move, a folded lamp stands, as today. It doesn't fold in the middle of that by its own ask, since a person's ask goes first (0.113);
+  - **a move the lamp asks of itself while folded** stands it first, as today. It then stays up until it chooses to fold;
+  - **the body's own safety**: load, heat, a hand, a slump, unplugging, a pause and a hand's sleep fold it or hold it as today. A `stand` asked meanwhile ends `failed` with why (`paused`, `asleep`, `hand`, else `not_standing`), and isn't kept for later. Afterwards the lamp is as it is by nobody's choice, and goes by the body's own clocks until asked again.
+- **Who chose the posture is told, so the lamp's next thought doesn't undo what a person asked.** `act/now` gains `posture`, an act as its others (`what` is `stand` or `fold`; `asked_by`, the line of the person who asked; `from`; `since_us`, when it was done), or absent: the last of the two that ended `did`, from the request `pai-act` gave the turn to. The stream reads it beside `body/posture` ("Your body: folded, 0% up, for 1 min, because a person asked you to"), and decides. It is told only while it is still why: the body was already so as that move ended (`body/posture`'s `since_us` is no later than its own). A lamp that stood up since and folded for its safety has it from nobody. Absent when it isn't known, as after `pai-act` starts again. Nothing refuses the lamp's own `stand`.
+- **When nobody can choose, the lamp folds once nobody is there.** With a person there it stays as it is, so one failed step never folds it in front of them. Somebody there is `world/state`'s own word; a `world/state` that doesn't know counts as nobody. With no fresh `world/state` nothing is asked: `pai-world` starting again for a few seconds would fold the lamp in front of someone.
+  - **The stream can't think:** `pai-thought` is gone, asleep, offline or without a model, or its model doesn't answer (no internet, the usage limit). `pai-act` asks `fold`, after any turn that plays or waits, once for each time the lamp stood up, as the lamp's own and of the lowest rank.
+  - **`pai-act` is gone:** its `act/now` is older than it is good for. The body folds by itself, from `room/presence`, which it reads today.
+  - Once whoever was missing is back, the lamp stays folded until it is asked up.
+- **`thought/now`** (new; kept, on a change and each second, good for 3 s; `pai-thought` writes, `pai-act` reads): `{thinking: true | false, why, since_us}`, `why` only while it can't: `asleep`, `offline`, `no_model`, `no_world` (no fresh `world/state`) or `unanswered`. `unanswered` holds from an ask of the model that failed until one is answered. It is the fact missing today: only the journal says that the model doesn't answer.
+
+**What can then go, in `pai-body`:** the 90 s, the 15 minutes, and the 120 s for which someone just gone still counts as there. None goes before both cases above hold on a lamp: the internet cut, and `pai-act` stopped. Each goes in a commit of its own, filmed on a lamp before and after, and only once the stream is seen to use the two names. **What stays:** no standing on past 55 degrees at the shoulder or elbow, the strain guard's limits, and every fold for safety.
+
+**Not settled:** whether a face seen for a second and a half still raises a folded lamp by itself, as a reflex, or becomes the stream's own choice (asked of the PM, 24 December).
+
 ## Who settles the light, and who draws it
 
 `pai-light` takes `light/command` and `light/request`, settles which light shows at rest and says it on `light/show`. **The voice draws it for now,** with the turn's faces and the mute light, which never wait for `pai-light`. The ring itself moves to `pai-light` later.
