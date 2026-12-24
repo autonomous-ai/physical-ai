@@ -13810,13 +13810,21 @@ mod tests {
             "signals.stop",
             "happened",
             "memory",
+            "people",
+            "people.person",
         ] {
             assert!(reads("world/state", path), "{path}");
         }
         for path in ["felt", "felt.kind"] {
             assert!(reads("mood/state", path), "{path}");
         }
-        for path in ["self.mood.energy", "self.moods", "sel", "people", "here"] {
+        for path in [
+            "self.mood.energy",
+            "self.moods",
+            "sel",
+            "people.near",
+            "here",
+        ] {
             assert!(!reads("world/state", path), "{path}");
         }
         assert!(!reads("mood/state", "energy"));

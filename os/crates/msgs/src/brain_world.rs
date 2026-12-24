@@ -18,7 +18,7 @@ use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// One person the world view holds: states only, never who. What they are
+/// One person the world view holds: states, and memory's id for one the eyes know, never a name. What they are
 /// doing (`humans/doing_now`) is not here (contract 0.3): it stays on the
 /// lamp, away from skills and the bridge, until the vision owner says how it
 /// may reach the mind.
@@ -33,6 +33,11 @@ pub struct WorldPerson {
     /// stand by then. An id in no list is a face no longer held.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<String>,
+    /// Memory's id for them (contract 0.159; [`crate::known::is_person_id`]), while the eyes know
+    /// whose this face is: what `memory/people/<person>` is told by ([`crate::person_topic`]).
+    /// Never a name. It stays on the lamp, and no skill or model is given it. None is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// The eyes recognise them.
     pub known: bool,
     /// How familiar, while known and counted (`humans/familiar`).
@@ -509,6 +514,8 @@ impl WorldView {
     pub const FELT: &str = "self.mood.felt";
     /// The parts that stay on the lamp whole: the words, the memory, and what the senses said.
     pub const HAPPENED: &str = "happened";
+    /// Memory's id for each of the people ([`WorldPerson::person`]).
+    pub const PERSON: &str = "people.person";
     pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
 
@@ -516,7 +523,7 @@ impl WorldView {
     /// has said yes to what. Any other message is passed as it came.
     pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
-        let private = [Self::HAPPENED, Self::MEMORY, Self::SIGNALS];
+        let private = [Self::HAPPENED, Self::MEMORY, Self::SIGNALS, Self::PERSON];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
             .flatten()
@@ -574,6 +581,11 @@ impl WorldView {
                 check_id("people.ids", id)?;
                 if self.people[..at].iter().any(|p| p.ids.contains(id)) {
                     return invalid(format!("face {id} is two people's"));
+                }
+            }
+            if let Some(who) = &person.person {
+                if !crate::known::is_person_id(who) {
+                    return invalid(format!("track {}: person is not memory's id", person.track));
                 }
             }
             if person.familiar.is_some() && !person.known {

@@ -463,8 +463,10 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     assert_eq!(told["people_in_view"], 1);
     assert_eq!(told["mood"]["awake"], 0.8);
     assert!(told.get("seq").is_none() && told.get("room").is_none());
-    // Which passing ids a face has had is for programs, not for the model (contract 0.139).
-    let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"], "near": true}]});
+    // Which passing ids a face has had, and whose it is, are for programs, not for the model
+    // (contracts 0.139 and 0.159).
+    let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"],
+        "person": "p-0123456789abcdef", "near": true}]});
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told, json!({"people": [{"track": "f1", "near": true}]}));
 }
