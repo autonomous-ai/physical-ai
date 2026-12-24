@@ -106,7 +106,7 @@ impl Line {
 }
 
 /// What the model is told of a line that is a note ([`Line::is_note`]).
-pub const NOTE_LINE: &str = "(The message you answer now is a note from a program on this lamp, not something the person said. Do what the note asks: say it to the person in your own words, in the language you two are talking in.)";
+pub const NOTE_LINE: &str = "(The message you answer now is a note from a program on this lamp, not something the person said. It is only about what you say now: say it to the person in your own words, in the language you two are talking in.)";
 
 /// This process's start, as a tag every id it makes carries (contract 0.2): a bus server answers
 /// a repeated call id from what it kept, so an id made again after a restart would be answered
