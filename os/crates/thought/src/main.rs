@@ -172,21 +172,35 @@ fn hand_over(bus: &Bus, ready: &moment::Ready) {
 /// How long the stream waits at its start for `pai-skills` to give the skills' list.
 const SKILLS_WAIT: Duration = Duration::from_secs(5);
 
-/// Until `pai-skills` has given the list, it is asked again this often, in the background: at a
-/// switch every program starts at once, and a `pai-skills` slower than [`SKILLS_WAIT`] must not
-/// leave the stream without its skills until its own next start.
-const SKILLS_RETRY_EVERY: Duration = Duration::from_secs(30);
-
-/// When to ask `pai-skills` for the list again: only while it has not answered.
+/// When to ask `pai-skills` for the list again: only while it has not answered, in the background,
+/// as soon as memory is asked again (`day::Refresh`). At a switch every program starts at once, and
+/// a `pai-skills` slower than [`SKILLS_WAIT`] must not leave the stream without its skills.
 #[derive(Clone, Copy, Debug)]
 struct SkillsAsk {
     asked_at: std::time::Instant,
     answered: bool,
+    /// How long after the last ask the next comes.
+    retry: Duration,
 }
 
 impl SkillsAsk {
+    fn new(answered: bool, now: std::time::Instant) -> Self {
+        Self {
+            asked_at: now,
+            answered,
+            retry: pai_thought::day::RETRY_FIRST,
+        }
+    }
+
     fn due(&self, now: std::time::Instant) -> bool {
-        !self.answered && now.saturating_duration_since(self.asked_at) >= SKILLS_RETRY_EVERY
+        !self.answered && now.saturating_duration_since(self.asked_at) >= self.retry
+    }
+
+    /// An ask ended at `now`, answered or not.
+    fn ended(&mut self, answered: bool, now: std::time::Instant) {
+        self.asked_at = now;
+        self.answered = answered;
+        self.retry = pai_thought::day::longer(self.retry);
     }
 }
 
@@ -445,15 +459,9 @@ fn run(args: Args) -> Result<(), String> {
     // clock is taken: it closes the opening, after the record, and a forget keeps it.
     let skills = skills_listed(&bus, SKILLS_WAIT);
     if let Err(why) = &skills {
-        eprintln!(
-            "pai-thought: the skills' list not given yet: {why}; asked again every {} s",
-            SKILLS_RETRY_EVERY.as_secs()
-        );
+        eprintln!("pai-thought: the skills' list not given yet: {why}; asked again until it is");
     }
-    let mut skills_ask = SkillsAsk {
-        asked_at: std::time::Instant::now(),
-        answered: skills.is_ok(),
-    };
+    let mut skills_ask = SkillsAsk::new(skills.is_ok(), std::time::Instant::now());
     let skills = skills.ok().flatten();
     if let Some((file, boot)) = &args.clock {
         let reading =
@@ -754,9 +762,9 @@ fn run(args: Args) -> Result<(), String> {
             }
             if skills_asking.as_ref().is_some_and(|ask| ask.is_finished()) {
                 let finished = skills_asking.take().expect("an ask was under way");
-                skills_ask.asked_at = std::time::Instant::now();
-                if let Ok(Ok(skills)) = finished.await {
-                    skills_ask.answered = true;
+                let given = finished.await;
+                skills_ask.ended(matches!(given, Ok(Ok(_))), std::time::Instant::now());
+                if let Ok(Ok(skills)) = given {
                     base_opening = with_skills(&opening_alone, skills.as_deref());
                     stream.set_opening(pai_thought::day::with_day(
                         &base_opening,
@@ -1068,15 +1076,18 @@ mod tests {
     #[test]
     fn a_skills_list_not_given_at_start_is_asked_again_until_it_answers() {
         let start = std::time::Instant::now();
-        let mut ask = SkillsAsk {
-            asked_at: start,
-            answered: false,
-        };
-        assert!(!ask.due(start + SKILLS_RETRY_EVERY - Duration::from_millis(1)));
-        assert!(ask.due(start + SKILLS_RETRY_EVERY));
+        let mut ask = SkillsAsk::new(false, start);
+        let mut at = start;
+        for wait in [1, 2, 4, 8, 16, 30, 30] {
+            let wait = Duration::from_secs(wait);
+            assert!(!ask.due(at + wait - Duration::from_millis(1)));
+            at += wait;
+            assert!(ask.due(at), "{wait:?}");
+            ask.ended(false, at);
+        }
         // Once answered, a list or none, it is never asked again.
-        ask.answered = true;
-        assert!(!ask.due(start + SKILLS_RETRY_EVERY * 10));
+        ask.ended(true, at);
+        assert!(!ask.due(at + pai_thought::day::RETRY_EVERY * 10));
     }
 
     /// A list given late makes the same opening as one given at start, the day's parts kept.
