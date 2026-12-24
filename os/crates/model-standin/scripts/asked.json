@@ -4,6 +4,8 @@
     {"ends": "said: \"Thanks.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"go on\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"I need to focus\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"Stay where you are, please.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"you can sit still for a bit\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"stop the timer\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"and what day is it?\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"thanks, that is all.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},

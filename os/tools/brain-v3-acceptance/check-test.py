@@ -1737,9 +1737,9 @@ def judge_scene(leave=None, twice=None, timer_stops=False, bus_called=False, ear
 
 
 def asked_stop_scene(leave=None, said_us=None, went="cut", after=False, twice=False, kind=None, ended=True, unnamed="for_me", said=False):
-    """`seam-asked-stop`'s two lines, each over four moves: one called at 21 s, one the stream says is for the lamp at 56 s."""
+    """`seam-asked-stop`'s two lines, each over four moves: both for the lamp by the model's word, at 21 s and at 56 s."""
     r = Recording().world(4.0)
-    for name, at, text, why in (("called", 21, "Stay where you are, please.", "window"), ("unnamed", 56, "you can sit still for a bit", unnamed)):
+    for name, at, text, why in (("called", 21, "Stay where you are, please.", "for_me"), ("unnamed", 56, "you can sit still for a bit", unnamed)):
         start = at * S
         for k, what in enumerate(("nod", "lean", "nod", "lean")):
             r.add(at - 1, "act/request", {"id": f"{name}-{k}", "cause": name, "from": "thought", "action": {"kind": "body", "what": what}})
@@ -1762,13 +1762,13 @@ def asked_stop_scene(leave=None, said_us=None, went="cut", after=False, twice=Fa
 def asked_stop_test():
     run = lambda r: r.run("seam-asked-stop")
     expect("seam-asked-stop: passes", run(asked_stop_scene()), 0, "PASS called-cuts")
-    expect("seam-asked-stop: with no end said, as old as the line's start passes", run(asked_stop_scene(ended=False)), 0, "PASS called-when-asked")
+    expect("seam-asked-stop: a verdict with no end of its line fails", run(asked_stop_scene(ended=False)), 1, "FAIL called-when-asked")
     expect("seam-asked-stop: no stop for the called line fails", run(asked_stop_scene(leave="called")), 1, "FAIL called-stop")
     expect("seam-asked-stop: a stop as old as its answer fails", run(asked_stop_scene(said_us=22 * S)), 1, "FAIL called-when-asked")
     expect("seam-asked-stop: the move played on fails", run(asked_stop_scene(went="did")), 1, "FAIL called-cuts")
     expect("seam-asked-stop: the dance going on after it fails", run(asked_stop_scene(after=True)), 1, "FAIL called-nothing-after")
     expect("seam-asked-stop: two stops for one line fail", run(asked_stop_scene(twice=True)), 1, "FAIL called-one-stop")
-    expect("seam-asked-stop: a line `pai-call` stopped itself fails", run(asked_stop_scene(kind="stop")), 1, "FAIL called-judged")
+    expect("seam-asked-stop: a line the judge stopped itself fails", run(asked_stop_scene(kind="stop")), 1, "FAIL called-judged")
     expect("seam-asked-stop: words said after the stop fail", run(asked_stop_scene(said=True)), 1, "FAIL called-says-nothing")
     expect("seam-asked-stop: no stop for the line with no name fails", run(asked_stop_scene(leave="unnamed")), 1, "FAIL unnamed-stop")
     expect("seam-asked-stop: the line with no name never taken as the lamp's fails", run(asked_stop_scene(unnamed=None)), 1, "FAIL unnamed-judged")
