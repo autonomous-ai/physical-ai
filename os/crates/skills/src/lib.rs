@@ -2083,16 +2083,6 @@ impl SkillKind {
     }
 }
 
-/// The actions part's functions a skill's light steps call (a colour, a
-/// step brighter or dimmer) and its give-back (off again): what
-/// `light = true` lets it call.
-pub const LIGHT_ACTIONS: [&str; 4] = [
-    "light_colour",
-    "light_brighter",
-    "light_dimmer",
-    "light_off",
-];
-
 /// The most entries of each `[permissions]` list.
 const MOST_PERMITTED: usize = 32;
 
@@ -2376,14 +2366,8 @@ impl Permissions {
     /// Why a skill with these permissions may not call the actions part's
     /// function `name`, if not.
     pub fn refuses_action(&self, name: &str) -> Option<String> {
-        let light = self.light && LIGHT_ACTIONS.contains(&name);
-        (!light && !self.actions.iter().any(|given| given == name)).then(|| {
-            if LIGHT_ACTIONS.contains(&name) {
-                format!("the actions part's {name} needs light = true in [permissions]")
-            } else {
-                format!("the actions part's {name} is not in [permissions] actions")
-            }
-        })
+        (!self.actions.iter().any(|given| given == name))
+            .then(|| format!("the actions part's {name} is not in [permissions] actions"))
     }
 
     /// What they give, in words, for a list of skills: `nothing` for none.
@@ -3655,14 +3639,14 @@ pub enum Call {
     /// until the next. Made only with [`pai_body::stand_in::ENVIRONMENT`]
     /// on in pai-skills' environment.
     Stand(u8),
-    /// A colour, to the actions part's `light_colour`, then stepped to its
-    /// level; held for its while in a run with no say. With `keep`, it is
-    /// the person's light, set as they asked and never given back (#1679).
+    /// A colour at its level, asked of the ring; held for its while in a run
+    /// with no say. With `keep`, it is the person's light, asked through
+    /// `pai-act` as they asked and never given back (#1679).
     Light {
         colour: String,
         level: Option<u8>,
         lasting: Option<String>,
-        /// How it moves, asked of the ring with `PAI_LIGHT_REQUESTS=on`.
+        /// How it moves.
         pattern: Option<LightPattern>,
         keep: bool,
         /// Held until the trigger stops holding, then given back (#1681:
@@ -3696,14 +3680,13 @@ pub enum Call {
         name: String,
         frames: Vec<Frame>,
     },
-    /// Steps dimmer, to the actions part's `light_dimmer`; with
-    /// `until_ends`, held until the trigger stops holding, then given back.
+    /// Steps dimmer, asked of the ring; with `until_ends`, held until the trigger stops holding, then given back.
     Dim {
         steps: u8,
         until_ends: bool,
     },
-    /// The light goes out (#1677): asked of the ring only
-    /// (`PAI_LIGHT_REQUESTS=on`) as the light shown, off, faded into over
+    /// The light goes out (#1677): asked of the ring as the light shown, off,
+    /// faded into over
     /// `over_ms` when given; with `until_ends`, held until the trigger stops
     /// holding, then given back, and the person's light comes back by itself.
     Out {

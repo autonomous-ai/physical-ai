@@ -42,7 +42,6 @@ fn start(root: &Path) -> (Running, PathBuf, PathBuf) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("PAI_SKILLS_ANY_ASKER", "on");
     command.env("LAMPOS_CONTAINER", "1");
-    command.env_remove("PAI_LIGHT_REQUESTS");
     command.args([
         "--boot-id".as_ref(),
         "skills-call-test".as_ref(),

@@ -1,7 +1,6 @@
-//! The actions part as this program asks it (#10709): a run's light and its
-//! level steps, a skill's reminders and its output caps go on pai-actions'
-//! private service `actions/call` (`pai_ipc::actions_call`) where pai-actions
-//! can name this program as its caller ([`crate::named_on_bus`]), else, as before,
+//! The actions part as this program asks it (#10709): a skill's reminders and
+//! its output caps go on pai-actions' private service `actions/call`
+//! (`pai_ipc::actions_call`) where pai-actions can name this program as its caller ([`crate::named_on_bus`]), else, as before,
 //! as a line on its socket. The body is the same either way, and so is the
 //! answer.
 use pai_bus::{Bus, service::Calls};

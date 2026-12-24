@@ -14,7 +14,7 @@ use pai_skills::{
 use std::{
     ffi::OsStr,
     fs,
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, Write},
     os::unix::net::{UnixDatagram, UnixListener, UnixStream},
     path::{Path, PathBuf},
     process::{Child, Command},
@@ -1577,10 +1577,6 @@ fn the_permissions_refuse_every_call_and_action_they_do_not_give() {
     };
     assert_eq!(lit.refuses_reading("voice/state"), None);
     assert!(lit.refuses_reading("voice/heard").is_some());
-    for name in pai_skills::LIGHT_ACTIONS {
-        assert!(none.refuses_action(name).unwrap().contains("light = true"));
-        assert_eq!(lit.refuses_action(name), None);
-    }
     assert!(
         lit.refuses_action("volume_up")
             .unwrap()
@@ -1825,12 +1821,10 @@ impl Drop for Running {
 struct Seen {
     events: Vec<SkillEvent>,
     looked: Option<String>,
-    /// Each call to the actions part, in order.
-    lights: Vec<String>,
-    /// When each call to the actions part was answered.
-    lit_at: Vec<Instant>,
-    /// When the voice wrote each of its answers.
-    answered_at: Vec<Instant>,
+    /// Each call to the actions part, in order: never for a light.
+    actions: Vec<String>,
+    /// When the voice wrote each of its answers, on the host's clock.
+    answered_us: Vec<u64>,
     /// What the voice was asked to say.
     asked: Option<String>,
     /// What the body's mood socket was told, for a skill that holds a pose.
@@ -1839,14 +1833,65 @@ struct Seen {
     requests: Vec<LightRequest>,
 }
 
-/// How the program is to light (#940).
+impl Seen {
+    /// What the ring was asked for, in order ([`RingTold`]).
+    fn lights(&self) -> Vec<String> {
+        let mut told = RingTold::default();
+        self.requests
+            .iter()
+            .filter_map(|asked| told.told(asked))
+            .collect()
+    }
+}
+
+/// `light/request` as a person sees it: a colour and its level, `out`, or
+/// [`GIVEN_BACK`] for a light asked again with a time already passed. A
+/// light asked again to keep it is nothing new.
+#[derive(Default)]
+struct RingTold {
+    until_us: u64,
+    last: Option<String>,
+}
+
+const GIVEN_BACK: &str = "given back";
+
+impl RingTold {
+    fn told(&mut self, asked: &LightRequest) -> Option<String> {
+        // One claim holds longer than the one before it, but for the last.
+        let light = &asked.light;
+        let said = if asked.claim.until_us < self.until_us {
+            self.until_us = 0;
+            GIVEN_BACK.into()
+        } else {
+            self.until_us = asked.claim.until_us;
+            match light.on {
+                true => format!("{} {}", light.colour, light.level),
+                false => "out".into(),
+            }
+        };
+        (self.last.as_ref() != Some(&said)).then(|| {
+            self.last = Some(said.clone());
+            said
+        })
+    }
+}
+
+/// Every light asked of `ring` by now, as [`RingTold`] says it.
+fn lights_asked(ring: &mut pai_bus::Subscriber) -> Vec<String> {
+    let mut told = RingTold::default();
+    let mut lights = Vec::new();
+    while let Some(message) = ring.recv(Duration::ZERO).unwrap() {
+        lights.extend(told.told(&message.parse().unwrap()));
+    }
+    lights
+}
+
+/// The ring a skill's light is asked of (#940).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Ring {
-    /// Without `PAI_LIGHT_REQUESTS`: through the actions part.
-    Off,
-    /// With it, and a ring that takes `light/request`.
+    /// It takes `light/request`.
     Asked,
-    /// With it, and nothing that takes `light/request`.
+    /// Nothing takes `light/request`.
     Deaf,
 }
 
@@ -1857,8 +1902,8 @@ enum After {
     /// Nobody in view 300 ms after the faces: before it, the light as
     /// someone else set it, if one is given.
     Leaves(Option<Light>),
-    /// The skill's folder removed once the first call to the actions part
-    /// is answered, and the reload waited for.
+    /// The skill's folder removed once the ring is first asked for a light,
+    /// and the reload waited for.
     Removed,
     /// Release the voice's answer only after this many busy refusals have
     /// been observed, so a waiting run does not depend on reply timing.
@@ -1888,8 +1933,7 @@ fn the_program(skip: bool, answers: &'static [&'static str]) -> Seen {
 }
 
 /// The same with this skill, the light blue at `level`, `faces` lists with a
-/// face 50 ms apart, until `wanted` events have come. The actions part
-/// keeps a light as the real one does, and says it on `light/state`.
+/// face 50 ms apart, until `wanted` events have come.
 fn the_program_with(
     skill: &str,
     skip: bool,
@@ -1898,7 +1942,7 @@ fn the_program_with(
     faces: usize,
     wanted: usize,
 ) -> Seen {
-    the_program_on(skill, skip, answers, level, faces, wanted, Ring::Off)
+    the_program_on(skill, skip, answers, level, faces, wanted, Ring::Asked)
 }
 
 /// The same, lighting as `lighting` says.
@@ -1941,7 +1985,7 @@ fn the_program_then(
         level,
         faces,
         wanted,
-        (Ring::Off, then.map_or(After::Nothing, After::Leaves)),
+        (Ring::Asked, then.map_or(After::Nothing, After::Leaves)),
         false,
     )
 }
@@ -1990,32 +2034,15 @@ fn the_program_timed(
         Clock::at(root)
     };
     let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
-    let (called, lights) = mpsc::channel();
-    let ring = bus.clone();
+    let (called, actions_called) = mpsc::channel();
     std::thread::spawn(move || {
-        let mut shown = ring
-            .publisher_declared("light/state", &Light::declaration(), "ring")
-            .unwrap();
-        let mut light = Light::new(true, "blue", level).unwrap();
         for stream in actions.incoming().flatten() {
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
-            let call: serde_json::Value = serde_json::from_str(&line).unwrap();
-            match call["name"].as_str().unwrap() {
-                "light_colour" => {
-                    light.on = true;
-                    light.colour = call["args"]["colour"].as_str().unwrap().into();
-                }
-                "light_dimmer" => light.level = light.level.saturating_sub(1).max(1),
-                "light_brighter" => light.level = (light.level + 1).min(5),
-                "light_off" => light.on = false,
-                _ => {}
-            }
-            shown.publish_json(1, &light).unwrap();
             (&stream)
                 .write_all(b"{\"ok\":true,\"result\":{}}\n")
                 .unwrap();
-            let _ = called.send((line, Instant::now()));
+            let _ = called.send(line);
         }
     });
     let voice = UnixListener::bind(root.join("say.sock")).unwrap();
@@ -2048,7 +2075,7 @@ fn the_program_timed(
                 (&stream)
                     .write_all(format!("{answer}\n").as_bytes())
                     .unwrap();
-                let _ = wrote.send(Instant::now());
+                let _ = wrote.send(pai_ipc::monotonic_us());
             }
             if release_after.is_some() {
                 return;
@@ -2075,11 +2102,7 @@ fn the_program_timed(
     command.args(clock.args());
     // With `skip`, a stand-in choice lets each impulse through at once.
     command.env(choice_standin::ENV.0, choice_standin::ENV.1);
-    command.env_remove("PAI_LIGHT_REQUESTS");
-    if lighting != Ring::Off {
-        command.env("PAI_LIGHT_REQUESTS", "on");
-        command.args(["--boot-id", "boot-test"]);
-    }
+    command.args(["--boot-id", "boot-test"]);
     let mut requests =
         (lighting == Ring::Asked).then(|| bus.subscribe(LightRequest::TOPIC, "ring").unwrap());
     // Its sound first, then the skill. On a clock the test moves, put in
@@ -2126,11 +2149,9 @@ fn the_program_timed(
     }
     let mut first = None;
     if let After::Removed = then {
-        first = Some(
-            lights
-                .recv_timeout(Duration::from_secs(5))
-                .expect("no call to the actions part before the removal"),
-        );
+        let ring = requests.as_mut().expect("a ring to ask");
+        first = ring.recv(Duration::from_secs(5)).unwrap();
+        assert!(first.is_some(), "no light asked before the removal");
         fs::remove_dir_all(root.join("skills/hello")).unwrap();
         clock.skip(RELOAD);
     }
@@ -2190,17 +2211,18 @@ fn the_program_timed(
     {
         moods.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
     }
-    let (lights, lit_at) = first.into_iter().chain(lights.try_iter()).unzip();
-    let mut asked_of_the_ring = Vec::new();
+    let mut asked_of_the_ring: Vec<LightRequest> = first
+        .iter()
+        .map(|message| message.parse().unwrap())
+        .collect();
     while let Some(Ok(Some(message))) = requests.as_mut().map(|ring| ring.recv(Duration::ZERO)) {
         asked_of_the_ring.push(message.parse().unwrap());
     }
     Seen {
         events: seen,
         looked,
-        lights,
-        lit_at,
-        answered_at: written.try_iter().collect(),
+        actions: actions_called.try_iter().collect(),
+        answered_us: written.try_iter().collect(),
         asked: asked.try_recv().ok(),
         moods,
         requests: asked_of_the_ring,
@@ -2220,7 +2242,7 @@ say = "Greet them."
 "#;
 
 #[test]
-fn a_dim_at_the_lowest_level_changes_nothing_and_is_given_back_as_nothing() {
+fn a_dim_steps_down_from_the_level_shown_never_below_the_lowest_and_is_given_back() {
     let seen = the_program_with(
         DIMS,
         true,
@@ -2229,13 +2251,8 @@ fn a_dim_at_the_lowest_level_changes_nothing_and_is_given_back_as_nothing() {
         1,
         4,
     );
-    let done = &seen.events[3].why;
-    assert!(
-        done.contains("light given back to on blue at 1: it already was"),
-        "{done}"
-    );
-    assert_eq!(seen.lights.len(), 1, "{:?}", seen.lights);
-    // At 3 the dim is given back with one step brighter.
+    assert_eq!(seen.lights(), ["blue 1", GIVEN_BACK]);
+    // At 3 it is one step down.
     let seen = the_program_with(
         DIMS,
         true,
@@ -2244,70 +2261,21 @@ fn a_dim_at_the_lowest_level_changes_nothing_and_is_given_back_as_nothing() {
         1,
         4,
     );
-    assert!(
-        seen.lights[1].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
-    assert_eq!(seen.lights.len(), 2, "{:?}", seen.lights);
+    assert_eq!(seen.lights(), ["blue 2", GIVEN_BACK]);
 }
 
-#[test]
-fn a_level_is_stepped_to_from_the_level_shown_and_given_back() {
-    let to_five = AT_ONCE.replace(
-        "light = { colour = \"warm\" }",
-        "light = { colour = \"warm\", level = 5 }",
-    );
-    let seen = the_program_with(
-        &to_five,
-        true,
-        &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#],
-        3,
-        1,
-        4,
-    );
-    let names: Vec<String> = seen
-        .lights
-        .iter()
-        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["name"].to_string())
-        .collect();
-    // Blue at 3: warm, two steps up to 5, then blue and two steps down to 3.
-    assert_eq!(
-        names,
-        [
-            "\"light_colour\"",
-            "\"light_brighter\"",
-            "\"light_brighter\"",
-            "\"light_colour\"",
-            "\"light_dimmer\"",
-            "\"light_dimmer\""
-        ],
-        "{:?}",
-        seen.lights
-    );
-    let done = &seen.events[3].why;
-    assert!(
-        done.contains("light warm: done, to level 5: done, done"),
-        "{done}"
-    );
-    assert!(
-        done.contains("light given back to on blue at 3: done, done, done"),
-        "{done}"
-    );
-}
-
-/// #940: with the switch, the light is asked of the ring from the skill
+/// #940: the light is asked of the ring from the skill
 /// and given back by asking with a time already passed; the actions part,
 /// which keeps the person's light, is never called.
 #[test]
-fn with_the_switch_a_skills_light_is_asked_of_the_ring_and_the_persons_never_touched() {
+fn a_skills_light_is_asked_of_the_ring_and_the_persons_never_touched() {
     let to_five = AT_ONCE.replace(
         "light = { colour = \"warm\" }",
         "light = { colour = \"warm\", level = 5 }",
     );
     let words = &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#];
     let seen = the_program_on(&to_five, true, words, 3, 1, 4, Ring::Asked);
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    assert!(seen.actions.is_empty(), "{:?}", seen.actions);
     let done = &seen.events[3].why;
     assert!(
         done.contains("light warm: asked of the ring at level 5"),
@@ -2337,20 +2305,20 @@ fn with_the_switch_a_skills_light_is_asked_of_the_ring_and_the_persons_never_tou
     let seen = the_program_on(AT_ONCE, true, words, 3, 1, 4, Ring::Asked);
     assert_eq!(seen.requests[0].light, Light::new(true, "warm", 3).unwrap());
     let seen = the_program_on(DIMS, true, words, 3, 1, 4, Ring::Asked);
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    assert!(seen.actions.is_empty(), "{:?}", seen.actions);
     assert_eq!(seen.requests[0].light, Light::new(true, "blue", 2).unwrap());
 }
 
-/// With the switch but no ring that takes requests, the light is left as it
+/// With no ring that takes requests, the light is left as it
 /// is, and the run says why.
 #[test]
-fn with_the_switch_and_nothing_to_take_it_the_light_is_left_and_the_run_says_why() {
+fn with_nothing_to_take_it_the_light_is_left_and_the_run_says_why() {
     let words = &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#];
     let seen = the_program_on(AT_ONCE, true, words, 3, 1, 4, Ring::Deaf);
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    assert!(seen.actions.is_empty(), "{:?}", seen.actions);
     let done = &seen.events[3].why;
     assert!(
-        done.contains("light warm: left alone, since nothing takes light/request (the ring needs PAI_LIGHT_REQUESTS=on)"),
+        done.contains("light warm: left alone, since nothing takes light/request"),
         "{done}"
     );
     assert!(!done.contains("given back"), "{done}");
@@ -2376,20 +2344,13 @@ fn a_dim_until_it_ends_stays_past_the_says_outcome_until_the_trigger_ends() {
         4,
         Some(None),
     );
-    assert_eq!(seen.lights.len(), 2, "{:?}", seen.lights);
-    assert!(seen.lights[0].contains("light_dimmer"), "{:?}", seen.lights);
-    assert!(
-        seen.lights[1].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
-    let outcome = *seen.answered_at.last().unwrap();
-    assert!(seen.lit_at[0] < outcome && outcome < seen.lit_at[1]);
+    assert_eq!(seen.lights(), ["blue 2", GIVEN_BACK]);
+    // It is given back with the time it was given back at, just passed.
+    let outcome = *seen.answered_us.last().unwrap();
+    assert!(outcome < seen.requests.last().unwrap().claim.until_us);
     let done = &seen.events[3].why;
     assert!(
-        done.contains(
-            "say: spoken; held until its trigger ended; light given back to on blue at 3: done"
-        ),
+        done.contains("say: spoken; held until its trigger ended; light given back: asked again"),
         "{done}"
     );
 }
@@ -2448,9 +2409,12 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     assert_eq!(seen.events[2].allowed, Some(true));
     let done = &seen.events[3].why;
     assert!(done.contains("look at the face: told the body"), "{done}");
-    assert!(done.contains("light warm: done"), "{done}");
+    assert!(
+        done.contains("light warm: asked of the ring at level 3"),
+        "{done}"
+    );
     assert!(done.contains("say: spoken"), "{done}");
-    assert!(done.contains("light given back to on blue at 3"), "{done}");
+    assert!(done.contains("light given back"), "{done}");
     // A trigger run's own note is asked as a moment (#10683).
     assert_eq!(
         seen.asked.as_deref(),
@@ -2462,13 +2426,7 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
         seen.looked.as_deref(),
         Some(r#"{"face":{"size":0.25,"turned":0.0,"x":0.0,"y":-0.25}}"#)
     );
-    assert_eq!(
-        seen.lights,
-        [
-            "{\"args\":{\"colour\":\"warm\"},\"name\":\"light_colour\",\"op\":\"call\"}\n",
-            "{\"args\":{\"colour\":\"blue\"},\"name\":\"light_colour\",\"op\":\"call\"}\n"
-        ]
-    );
+    assert_eq!(seen.lights(), ["warm 3", GIVEN_BACK]);
 }
 
 /// A skill whose words the voice keeps (#939, (c)): the reminder due.
@@ -2503,9 +2461,12 @@ fn a_say_from_the_voices_own_asks_for_it_by_source_and_moves_with_it() {
         )
     );
     let done = &seen.events[3].why;
-    assert!(done.contains("light warm: done"), "{done}");
+    assert!(
+        done.contains("light warm: asked of the ring at level 3"),
+        "{done}"
+    );
     assert!(done.contains("say: spoken"), "{done}");
-    assert!(done.contains("light given back to on blue at 3"), "{done}");
+    assert!(done.contains("light given back"), "{done}");
 }
 
 /// #938: the sound is asked of the voice's say service by its absolute
@@ -2531,9 +2492,12 @@ fn a_sound_is_asked_of_the_voice_and_its_refusal_is_said_in_the_event() {
     );
     assert!(asked.get("note").is_none());
     let done = &seen.events[3].why;
-    assert!(done.contains("light warm: done"), "{done}");
+    assert!(
+        done.contains("light warm: asked of the ring at level 3"),
+        "{done}"
+    );
     assert!(done.contains("sound: spoken"), "{done}");
-    assert!(done.contains("light given back to on blue at 3"), "{done}");
+    assert!(done.contains("light given back"), "{done}");
     let refused = the_program_with(
         CHIMES,
         true,
@@ -2546,7 +2510,10 @@ fn a_sound_is_asked_of_the_voice_and_its_refusal_is_said_in_the_event() {
         refused.events[3].why,
         "sound: refused (the lamp is speaking)"
     );
-    assert_eq!(refused.lights.len(), 0, "nothing made with a sound refused");
+    assert!(
+        refused.lights().is_empty(),
+        "nothing made with a sound refused"
+    );
 }
 
 /// A skill's reminder (#6066): its run asks the actions part for what is set
@@ -2573,8 +2540,8 @@ fn a_remind_step_is_made_through_the_actions_part() {
         done.contains("remind at 22:00: not set, what is set could not be read"),
         "{done}"
     );
-    assert_eq!(seen.lights.len(), 1, "{:?}", seen.lights);
-    let asked: serde_json::Value = serde_json::from_str(&seen.lights[0]).unwrap();
+    assert_eq!(seen.actions.len(), 1, "{:?}", seen.actions);
+    let asked: serde_json::Value = serde_json::from_str(&seen.actions[0]).unwrap();
     assert_eq!(asked["name"], "list_reminders");
     assert!(asked.get("caller").is_none());
     assert!(seen.asked.is_none(), "a remind says nothing itself");
@@ -2587,7 +2554,7 @@ fn a_say_never_begun_moves_nothing_and_changes_no_light() {
     let done = &seen.events[3].why;
     assert_eq!(done, "say: expired");
     assert!(seen.asked.is_some());
-    assert_eq!((seen.looked, seen.lights.len()), (None, 0));
+    assert_eq!((seen.lights().len(), seen.looked), (0, None));
 }
 
 /// With no choice to let it through, what a skill starts by itself is
@@ -2600,8 +2567,8 @@ fn the_program_does_nothing_without_the_choice() {
         [SkillStage::Triggered, SkillStage::Asked]
     );
     assert_eq!(
-        (seen.looked, seen.lights.len(), seen.asked),
-        (None, 0, None)
+        (seen.lights().len(), seen.looked, seen.asked),
+        (0, None, None)
     );
 }
 
@@ -4359,7 +4326,7 @@ fn a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go() {
         3,
         1,
         4,
-        (Ring::Off, After::Nothing),
+        (Ring::Asked, After::Nothing),
         true,
     );
     // Told at once when the say begins, then every second while it lasts:
@@ -4732,33 +4699,7 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
     let mut ring = bus
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
-    let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
-    let (called, lights) = mpsc::channel();
-    // The actions part, saying the colour it shows as the real one does.
-    let shown = bus.clone();
-    std::thread::spawn(move || {
-        let mut shown = shown
-            .publisher_declared("light/state", &Light::declaration(), "ring")
-            .unwrap();
-        for stream in actions.incoming().flatten() {
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let call: serde_json::Value = serde_json::from_str(&line).unwrap();
-            if let Some(colour) = call["args"]["colour"].as_str() {
-                shown
-                    .publish_json(1, &Light::new(true, colour, 3).unwrap())
-                    .unwrap();
-            }
-            // Counted before it is answered, as in
-            // `a_held_dim_asked_of_the_policy`: the runs' `done` follow the
-            // answers, and the calls are read after them (Tests' P3 on
-            // #4703).
-            let _ = called.send(line);
-            (&stream)
-                .write_all(b"{\"ok\":true,\"result\":{}}\n")
-                .unwrap();
-        }
-    });
+    let mut asked_of_the_ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
@@ -4769,8 +4710,6 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
                 root.join("skills").as_os_str(),
                 "--bus-root".as_ref(),
                 root.join("bus").as_os_str(),
-                "--actions-socket".as_ref(),
-                root.join("actions.sock").as_os_str(),
                 "--tools-dir".as_ref(),
                 tools.as_os_str(),
                 "--state-dir".as_ref(),
@@ -4861,311 +4800,12 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
         ]
     );
     assert!(seen[2].why.contains("still under way"), "{seen:?}");
-    let lights: Vec<String> = lights.try_iter().collect();
     // The page lit once, and after its second given back: nothing made for
     // the second call.
-    assert_eq!(lights.len(), 2, "{lights:?}");
-    assert!(
-        lights[0].contains("\"light_colour\"") && lights[0].contains("white"),
-        "{lights:?}"
+    assert_eq!(
+        lights_asked(&mut asked_of_the_ring),
+        ["white 3", GIVEN_BACK]
     );
-    assert!(lights[1].contains("blue"), "{lights:?}");
-}
-
-/// Cancels only during explicit fixture teardown. A scoped worker is joined
-/// before the child outside the scope is dropped, including on unwind.
-struct CancelActionReply(Arc<AtomicBool>);
-
-impl Drop for CancelActionReply {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum ActionReplyStage {
-    Listening,
-    PartialRequest,
-    RequestRead,
-    AckWriteFailed {
-        kind: io::ErrorKind,
-        raw_os_error: Option<i32>,
-    },
-}
-
-/// Witnesses for the two lifecycle controls, unused by the tool-call cohort.
-struct ActionReplyWatch {
-    stages: mpsc::SyncSender<ActionReplyStage>,
-    release_ack: Option<mpsc::Receiver<()>>,
-}
-
-/// One Actions request and its complete ACK. None means explicit teardown,
-/// never an I/O error. Separate absolute accept and exchange budgets keep
-/// partial requests and writes from renewing the wait indefinitely.
-fn one_action_reply(
-    listener: UnixListener,
-    cancelled: &AtomicBool,
-    watch: Option<ActionReplyWatch>,
-) -> io::Result<Option<serde_json::Value>> {
-    use rustix::event::{PollFd, PollFlags, Timespec, poll};
-
-    const SLICE: Duration = Duration::from_millis(20);
-    const ACK: &[u8] = b"{\"ok\":true,\"result\":{}}\n";
-    let remaining = |deadline: Instant| {
-        deadline
-            .checked_duration_since(Instant::now())
-            .filter(|left| !left.is_zero())
-            .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "Actions mock deadline"))
-    };
-    let record = |stage| -> io::Result<()> {
-        if let Some(watch) = &watch {
-            watch.stages.try_send(stage).map_err(io::Error::other)?;
-        }
-        Ok(())
-    };
-    listener.set_nonblocking(true)?;
-    record(ActionReplyStage::Listening)?;
-    // Longer than the unchanged 10 s registry wait; neither call waits here.
-    let accept_by = Instant::now() + Duration::from_secs(20);
-    let mut stream = loop {
-        if cancelled.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
-        let left = remaining(accept_by)?;
-        match listener.accept() {
-            Ok((stream, _)) => break stream,
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                pai_ipc::readable(&listener, left.min(SLICE))?;
-            }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        }
-    };
-    remaining(accept_by)?;
-    stream.set_nonblocking(false)?;
-    let exchange_by = Instant::now() + Duration::from_secs(2);
-    let mut line = Vec::new();
-    loop {
-        if cancelled.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
-        stream.set_read_timeout(Some(remaining(exchange_by)?.min(SLICE)))?;
-        let mut bytes = [0; 1_024];
-        let n = match stream.read(&mut bytes) {
-            Ok(0) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "Actions mock request ended before its newline",
-                ));
-            }
-            Ok(n) => n,
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::Interrupted
-                        | io::ErrorKind::WouldBlock
-                        | io::ErrorKind::TimedOut
-                ) =>
-            {
-                continue;
-            }
-            Err(error) => return Err(error),
-        };
-        remaining(exchange_by)?;
-        let first = line.is_empty();
-        line.extend_from_slice(&bytes[..n]);
-        if line.len() > 8_192 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Actions mock request too large",
-            ));
-        }
-        if line.contains(&b'\n') {
-            break;
-        }
-        if first {
-            record(ActionReplyStage::PartialRequest)?;
-        }
-    }
-    let request = serde_json::from_slice(&line)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    // Configure before the control may close the peer. The ACK's absolute
-    // budget is enforced around nonblocking writes and bounded POLLOUT waits.
-    stream.set_nonblocking(true)?;
-    record(ActionReplyStage::RequestRead)?;
-    if let Some(release) = watch.as_ref().and_then(|watch| watch.release_ack.as_ref()) {
-        loop {
-            if cancelled.load(Ordering::SeqCst) {
-                return Ok(None);
-            }
-            match release.recv_timeout(remaining(exchange_by)?.min(SLICE)) {
-                Ok(()) => break,
-                Err(mpsc::RecvTimeoutError::Timeout) => continue,
-                Err(error) => return Err(io::Error::other(error)),
-            }
-        }
-    }
-    let mut written = 0;
-    while written < ACK.len() {
-        if cancelled.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
-        remaining(exchange_by)?;
-        match stream.write(&ACK[written..]) {
-            Ok(0) => return Err(io::Error::new(io::ErrorKind::WriteZero, "Actions mock ACK")),
-            Ok(n) => written += n,
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                let timeout = Timespec::try_from(remaining(exchange_by)?.min(SLICE))
-                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
-                let mut ready = [PollFd::new(&stream, PollFlags::OUT)];
-                match poll(&mut ready, Some(&timeout)) {
-                    Ok(_) | Err(rustix::io::Errno::INTR) => {}
-                    Err(error) => return Err(error.into()),
-                }
-            }
-            Err(error) => {
-                record(ActionReplyStage::AckWriteFailed {
-                    kind: error.kind(),
-                    raw_os_error: error.raw_os_error(),
-                })?;
-                return Err(error);
-            }
-        }
-        remaining(exchange_by)?;
-    }
-    Ok(Some(request))
-}
-
-#[test]
-fn the_one_action_reply_reports_an_ack_write_error() {
-    let dir = tempfile::Builder::new()
-        .prefix("ak")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let socket = dir.path().join("actions.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let (stages, observed) = mpsc::sync_channel(4);
-    let (release, release_ack) = mpsc::sync_channel(1);
-    std::thread::scope(|scope| {
-        let _cancel = CancelActionReply(Arc::clone(&cancelled));
-        let worker = scope.spawn(move || {
-            one_action_reply(
-                listener,
-                &cancelled,
-                Some(ActionReplyWatch {
-                    stages,
-                    release_ack: Some(release_ack),
-                }),
-            )
-        });
-        let mut caller = UnixStream::connect(&socket).unwrap();
-        caller
-            .set_write_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
-        caller
-            .write_all(
-                b"{\"op\":\"call\",\"name\":\"light_colour\",\"args\":{\"colour\":\"white\"}}\n",
-            )
-            .unwrap();
-        assert_eq!(
-            observed.recv_timeout(Duration::from_secs(2)).unwrap(),
-            ActionReplyStage::Listening
-        );
-        // The whole request was read; close the peer before allowing the ACK.
-        loop {
-            match observed.recv_timeout(Duration::from_secs(2)).unwrap() {
-                ActionReplyStage::RequestRead => break,
-                ActionReplyStage::PartialRequest => {}
-                stage => panic!("unexpected stage: {stage:?}"),
-            }
-        }
-        drop(caller);
-        release.send(()).unwrap();
-        let error = worker.join().expect("Actions worker panicked").unwrap_err();
-        assert_eq!(
-            observed
-                .try_recv()
-                .expect("no actual ACK write failure witnessed"),
-            ActionReplyStage::AckWriteFailed {
-                kind: error.kind(),
-                raw_os_error: error.raw_os_error(),
-            }
-        );
-        assert!(
-            matches!(
-                error.kind(),
-                io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset
-            ),
-            "{error}"
-        );
-    });
-}
-
-#[test]
-fn the_one_action_reply_joins_on_unwind_before_connect_and_during_a_partial_request() {
-    for partial in [false, true] {
-        let dir = tempfile::Builder::new()
-            .prefix("au")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let socket = dir.path().join("actions.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let (stages, observed) = mpsc::sync_channel(4);
-        let (finished, outcome) = mpsc::sync_channel(1);
-        // Kept outside the unwinding scope: EOF must not stand in for cancel.
-        let mut caller = None;
-        let mut unwinding_at = None;
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            std::thread::scope(|scope| {
-                let _cancel = CancelActionReply(Arc::clone(&cancelled));
-                scope.spawn(move || {
-                    let result = one_action_reply(
-                        listener,
-                        &cancelled,
-                        Some(ActionReplyWatch {
-                            stages,
-                            release_ack: None,
-                        }),
-                    );
-                    finished.send(result).unwrap();
-                });
-                assert_eq!(
-                    observed.recv_timeout(Duration::from_secs(2)).unwrap(),
-                    ActionReplyStage::Listening
-                );
-                if partial {
-                    let mut stream = UnixStream::connect(&socket).unwrap();
-                    stream
-                        .set_write_timeout(Some(Duration::from_secs(2)))
-                        .unwrap();
-                    stream.write_all(b"{\"op\":").unwrap();
-                    caller = Some(stream);
-                    assert_eq!(
-                        observed.recv_timeout(Duration::from_secs(2)).unwrap(),
-                        ActionReplyStage::PartialRequest
-                    );
-                }
-                unwinding_at = Some(Instant::now());
-                panic!("deliberate Actions fixture unwind");
-            });
-        }));
-        let panic = result.expect_err("the fixture must unwind");
-        assert_eq!(
-            panic.downcast_ref::<&str>(),
-            Some(&"deliberate Actions fixture unwind")
-        );
-        // Returning from scope proves the worker joined; the result proves
-        // explicit cancellation, rather than timeout, EOF or a hidden panic.
-        assert_eq!(outcome.try_recv().unwrap().unwrap(), None);
-        assert!(
-            unwinding_at.unwrap().elapsed() < Duration::from_secs(2),
-            "partial={partial}: cleanup exceeded its bound"
-        );
-        drop(caller);
-    }
 }
 
 /// A skill whose tool only makes things: nothing to tell the model, so a
@@ -5183,77 +4823,64 @@ fn a_repeat_call_with_only_made_steps_is_refused_while_its_run_is_under_way() {
     let mut ring = bus
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
-    let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
+    let mut asked_of_the_ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
     let tools = root.join("tools");
-    // This child outlives the scope's worker, even if an assertion unwinds.
-    let mut running: Option<Running> = None;
-    let cancelled = Arc::new(AtomicBool::new(false));
-    std::thread::scope(|scope| {
-        let _cancel = CancelActionReply(Arc::clone(&cancelled));
-        let worker = scope.spawn(move || one_action_reply(actions, &cancelled, None));
-        running = Some(Running(
-            Command::new(env!("CARGO_BIN_EXE_pai-skills"))
-                .env("PAI_SKILLS_ANY_ASKER", "on")
-                .args([
-                    "--dir".as_ref(),
-                    root.join("skills").as_os_str(),
-                    "--bus-root".as_ref(),
-                    root.join("bus").as_os_str(),
-                    "--actions-socket".as_ref(),
-                    root.join("actions.sock").as_os_str(),
-                    "--tools-dir".as_ref(),
-                    tools.as_os_str(),
-                ])
-                .spawn()
-                .unwrap(),
-        ));
-        skill_with(
-            &root.join("skills"),
-            "glow",
-            &TUTOR
-                .replace("check_my_work", "glow")
-                .replace("look = true\n", "")
-                .replace(
-                    "say = \"Tutor: a hint or a question, never the answer.\"\n",
-                    "",
-                )
-                .replace("for = \"1s\"", "for = \"3s\""),
-        );
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !tools.join("tools.json").exists() {
-            assert!(Instant::now() < deadline, "no tools file");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let call = || {
-            let stream = std::os::unix::net::UnixStream::connect(tools.join("call.sock")).unwrap();
-            writeln!(&stream, r#"{{"op":"call","name":"glow","args":{{}}}}"#).unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            serde_json::from_str::<serde_json::Value>(&line).unwrap()
-        };
-        ring.publish_json(1, &Light::new(true, "blue", 3).unwrap())
-            .unwrap();
-        let first = call();
-        assert_eq!(first["ok"], true, "{first}");
-        assert_eq!(first["result"]["next"], "Done.");
-        // A tool without a look asks the voice for none.
-        assert!(first["result"].get("look").is_none(), "{first}");
-        let again = call();
-        assert_eq!(again["ok"], false, "{again}");
-        assert_eq!(again["error"], "I'm still doing that.");
-        // No wait was added before or between those calls. Join the initial
-        // exchange after both assertions, before Running can close its peer.
-        let made = worker
-            .join()
-            .expect("Actions worker panicked")
-            .expect("Actions exchange failed")
-            .expect("Actions exchange cancelled before teardown");
-        assert_eq!(
-            made,
-            serde_json::json!({"op":"call", "name":"light_colour", "args":{"colour":"white"}})
-        );
-    });
-    drop(running);
+    let _running = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
+            .args([
+                "--dir".as_ref(),
+                root.join("skills").as_os_str(),
+                "--bus-root".as_ref(),
+                root.join("bus").as_os_str(),
+                "--tools-dir".as_ref(),
+                tools.as_os_str(),
+            ])
+            .spawn()
+            .unwrap(),
+    );
+    skill_with(
+        &root.join("skills"),
+        "glow",
+        &TUTOR
+            .replace("check_my_work", "glow")
+            .replace("look = true\n", "")
+            .replace(
+                "say = \"Tutor: a hint or a question, never the answer.\"\n",
+                "",
+            )
+            .replace("for = \"1s\"", "for = \"3s\""),
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !tools.join("tools.json").exists() {
+        assert!(Instant::now() < deadline, "no tools file");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let call = || {
+        let stream = std::os::unix::net::UnixStream::connect(tools.join("call.sock")).unwrap();
+        writeln!(&stream, r#"{{"op":"call","name":"glow","args":{{}}}}"#).unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        serde_json::from_str::<serde_json::Value>(&line).unwrap()
+    };
+    ring.publish_json(1, &Light::new(true, "blue", 3).unwrap())
+        .unwrap();
+    let first = call();
+    assert_eq!(first["ok"], true, "{first}");
+    assert_eq!(first["result"]["next"], "Done.");
+    // A tool without a look asks the voice for none.
+    assert!(first["result"].get("look").is_none(), "{first}");
+    let again = call();
+    assert_eq!(again["ok"], false, "{again}");
+    assert_eq!(again["error"], "I'm still doing that.");
+    // The first call's light is asked beside its answer; the refused call asks for none.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut lights = Vec::new();
+    while lights.is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+        lights = lights_asked(&mut asked_of_the_ring);
+    }
+    assert_eq!(lights, ["white 3"]);
 }
 
 /// A repeat call while the run's light is still on holds its pose again,
@@ -5272,19 +4899,7 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     let mut ring = bus
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
-    let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
-    let (called, lights) = mpsc::channel();
-    std::thread::spawn(move || {
-        for stream in actions.incoming().flatten() {
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            // Kept before it is answered: a call answered was seen.
-            let _ = called.send(line);
-            (&stream)
-                .write_all(b"{\"ok\":true,\"result\":{}}\n")
-                .unwrap();
-        }
-    });
+    let mut asked_of_the_ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
     let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
     mood.set_read_timeout(Some(Duration::from_millis(200)))
         .unwrap();
@@ -5293,7 +4908,6 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env("PAI_SKILLS_ANY_ASKER", "on")
-            .env_remove("PAI_LIGHT_REQUESTS")
             .env_remove("PAI_BODY_REQUESTS")
             .args(["--boot-id", "boot-test"])
             .args([
@@ -5303,8 +4917,6 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
                 root.join("bus").as_os_str(),
                 "--mood-socket".as_ref(),
                 root.join("mood.sock").as_os_str(),
-                "--actions-socket".as_ref(),
-                root.join("actions.sock").as_os_str(),
                 "--tools-dir".as_ref(),
                 tools.as_os_str(),
                 "--state-dir".as_ref(),
@@ -5388,8 +5000,12 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     // voice asks the eyes as the answer's first audio plays, with the head
     // already moving, so the eyes wait for it to settle over the page.
     assert!(posed(), "the pose came after the answer");
-    let lit = lights.try_recv().expect("the light came after the answer");
-    assert!(lit.contains("white"), "{lit}");
+    let lit = asked_of_the_ring
+        .recv(Duration::ZERO)
+        .unwrap()
+        .expect("the light came after the answer");
+    let lit: LightRequest = lit.parse().unwrap();
+    assert_eq!(lit.light.colour, "white");
     let first = 1 + poses(Duration::from_millis(3_500), 2);
     // Let go: nothing said between the pose's end and the second call.
     let quiet = poses(Duration::from_millis(1_500), 0);
@@ -5400,8 +5016,12 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     assert_eq!((first, quiet, second), (3, 0, 3));
     // The light was made once, taken above: the second call made only the
     // pose.
-    let lights: Vec<String> = lights.try_iter().collect();
-    assert!(lights.is_empty(), "{lights:?}");
+    while let Some(message) = asked_of_the_ring.recv(Duration::ZERO).unwrap() {
+        // Only the first one, kept.
+        let kept: LightRequest = message.parse().unwrap();
+        assert_eq!((&kept.id, &kept.light), (&lit.id, &lit.light));
+        assert!(kept.claim.until_us > lit.claim.until_us, "{kept:?}");
+    }
 }
 
 #[test]
@@ -5900,7 +5520,7 @@ enum Line {
 /// stand-in body that drops a gesture sent while one plays and says on
 /// `body/gesture` what `says`: with `push`, a hand pushes the body 1 s into
 /// the first nod. When the voice stopped, each gesture the body began and
-/// when, the actions part's calls, the run's done event, and how many
+/// when, the lights asked of the ring, the run's done event, and how many
 /// gestures reached the body. No gesture is dropped for another playing.
 fn the_dance(
     push: bool,
@@ -5947,28 +5567,7 @@ fn the_dance_asking(
     skill_with(&root.join("skills"), "nods", NODS);
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
-    let (called, lights) = mpsc::channel();
-    let ring = bus.clone();
-    std::thread::spawn(move || {
-        let mut shown = ring
-            .publisher_declared("light/state", &Light::declaration(), "ring")
-            .unwrap();
-        let mut light = Light::new(true, "blue", 3).unwrap();
-        for stream in actions.incoming().flatten() {
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let call: serde_json::Value = serde_json::from_str(&line).unwrap();
-            if call["name"] == "light_colour" {
-                light.colour = call["args"]["colour"].as_str().unwrap().into();
-            }
-            shown.publish_json(1, &light).unwrap();
-            (&stream)
-                .write_all(b"{\"ok\":true,\"result\":{}}\n")
-                .unwrap();
-            let _ = called.send(line);
-        }
-    });
+    let mut ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
     let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
     let (moved, gestures) = mpsc::channel();
     let (lost, dropped) = mpsc::channel();
@@ -5985,8 +5584,6 @@ fn the_dance_asking(
             root.join("skills").as_os_str(),
             "--bus-root".as_ref(),
             root.join("bus").as_os_str(),
-            "--actions-socket".as_ref(),
-            root.join("actions.sock").as_os_str(),
             "--mood-socket".as_ref(),
             root.join("mood.sock").as_os_str(),
             "--tools-dir".as_ref(),
@@ -6048,7 +5645,7 @@ fn the_dance_asking(
     }
     // Nothing moves or lights while the lamp speaks its line.
     assert!(gestures.try_recv().is_err());
-    assert!(lights.try_recv().is_err());
+    assert!(ring.recv(Duration::ZERO).unwrap().is_none());
     // A line said to its end leaves the voice resting (lamp-06c1's asks 8,
     // 14 and 16); one spoken over, listening.
     let after = if ending == Line::Cut {
@@ -6114,7 +5711,7 @@ fn the_dance_asking(
     assert!(dropped.is_empty(), "dropped {dropped:?}; {}", done.why);
     played.extend(gestures.try_iter());
     reached += taken.try_iter().count();
-    (stopped, played, lights.try_iter().collect(), done, reached)
+    (stopped, played, lights_asked(&mut ring), done, reached)
 }
 
 #[test]
@@ -6137,13 +5734,9 @@ fn a_dance_waits_for_the_line_plays_twice_and_gives_the_light_back_at_its_end() 
         between >= nod && between < nod + Duration::from_millis(300),
         "{between:?}"
     );
-    assert!(lights[0].contains("warm"), "{lights:?}");
-    assert!(lights.last().unwrap().contains("blue"), "{lights:?}");
-    assert!(
-        done.why.contains("light given back to on blue at 3"),
-        "{}",
-        done.why
-    );
+    assert_eq!(lights[0], "warm 3", "{lights:?}");
+    assert_eq!(lights.last().unwrap(), GIVEN_BACK, "{lights:?}");
+    assert!(done.why.contains("light given back"), "{}", done.why);
 }
 
 #[test]
@@ -6273,7 +5866,7 @@ fn a_hand_on_the_body_ends_the_dance_and_the_clip_is_not_sent_again() {
         "{}",
         done.why
     );
-    assert!(lights.last().unwrap().contains("blue"), "{lights:?}");
+    assert_eq!(lights.last().unwrap(), GIVEN_BACK, "{lights:?}");
 }
 
 #[test]
@@ -6677,27 +6270,7 @@ policy = "nudge"
 light = { dim = 1, until = "ends" }
 "#;
 
-#[test]
-fn a_dim_until_it_ends_is_held_and_given_back_when_the_trigger_ends() {
-    let seen = the_program_then(DIM_WHILE, true, &[], 3, 1, 4, Some(None));
-    let done = &seen.events[3];
-    assert_eq!(done.stage, SkillStage::Done, "{:?}", seen.events);
-    assert!(
-        done.why.contains("held until its trigger ended")
-            && done.why.contains("light given back to on blue at 3"),
-        "{}",
-        done.why
-    );
-    assert_eq!(seen.lights.len(), 2, "{:?}", seen.lights);
-    assert!(seen.lights[0].contains("light_dimmer"), "{:?}", seen.lights);
-    assert!(
-        seen.lights[1].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
-}
-
-/// With the ring asked (#1132), a dim held until its trigger ends is asked
+/// A dim held until its trigger ends (#1132) is asked
 /// of the ring, kept while it holds, and given back the same way.
 #[test]
 fn a_dim_until_it_ends_asked_of_the_ring_is_given_back_when_the_trigger_ends() {
@@ -6711,9 +6284,14 @@ fn a_dim_until_it_ends_asked_of_the_ring_is_given_back_when_the_trigger_ends() {
         (Ring::Asked, After::Leaves(None)),
         false,
     );
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    assert!(seen.actions.is_empty(), "{:?}", seen.actions);
     let done = &seen.events[3].why;
-    assert!(done.contains("held until its trigger ended"), "{done}");
+    assert_eq!(seen.events[3].stage, SkillStage::Done, "{:?}", seen.events);
+    assert!(
+        done.contains("held until its trigger ended") && done.contains("light given back"),
+        "{done}"
+    );
+    assert_eq!(seen.lights(), ["blue 2", GIVEN_BACK]);
     assert!(seen.requests.len() >= 2, "{:?}", seen.requests);
     let (asked, back) = (&seen.requests[0], seen.requests.last().unwrap());
     assert_eq!(asked.light, Light::new(true, "blue", 2).unwrap());
@@ -6750,7 +6328,7 @@ fn the_light_going_out_is_asked_of_the_ring_with_its_fade_and_given_back_when_th
         (Ring::Asked, After::Leaves(None)),
         false,
     );
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    assert!(seen.actions.is_empty(), "{:?}", seen.actions);
     let done = &seen.events[3].why;
     assert!(
         done.contains("light out: asked of the ring, faded into over 30000 ms")
@@ -6770,25 +6348,33 @@ fn the_light_going_out_is_asked_of_the_ring_with_its_fade_and_given_back_when_th
     );
 }
 
-/// #1677: without the ring's switch the light is left alone, never turned
+/// #1677: with no ring to ask the light is left alone, never turned
 /// off as the person's own, and the run says why.
 #[test]
 fn without_the_ring_the_light_is_never_put_out() {
-    let seen = the_program_then(OUT_WHILE, true, &[], 3, 1, 4, Some(None));
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    let seen = the_program_timed(
+        OUT_WHILE,
+        true,
+        &[],
+        3,
+        1,
+        4,
+        (Ring::Deaf, After::Leaves(None)),
+        false,
+    );
+    assert!(seen.actions.is_empty(), "{:?}", seen.actions);
     let done = seen
         .events
         .iter()
         .find(|event| event.stage == SkillStage::Done)
         .expect("done");
     assert!(
-        done.why.contains(
-            "light out: left alone, since only the ring puts it out (PAI_LIGHT_REQUESTS=on)"
-        ),
+        done.why
+            .contains("light out: left alone, since nothing takes light/request"),
         "{}",
         done.why
     );
-    assert!(!done.why.contains("held until"), "{}", done.why);
+    assert!(!done.why.contains("given back"), "{}", done.why);
 }
 
 /// #1677: `out` is its own light step: only with `over` (1 to 60 s) and
@@ -6922,18 +6508,16 @@ fn a_blink_asked_of_a_made_skill_is_a_pulse_and_never_an_out_with_a_colour() {
     }
 }
 
+/// A light someone sets while a skill's is held is theirs: the run lets go
+/// of its own, and asks for no other in its place.
 #[test]
 fn a_light_someone_changed_while_it_was_held_is_left_as_it_is() {
     let theirs = Light::new(true, "red", 5).unwrap();
     let seen = the_program_then(DIM_WHILE, true, &[], 3, 1, 4, Some(Some(theirs)));
     let done = &seen.events[3];
-    assert!(
-        done.why
-            .contains("changed meanwhile or not known, so left as it is"),
-        "{}",
-        done.why
-    );
-    assert_eq!(seen.lights.len(), 1, "{:?}", seen.lights);
+    assert!(done.why.contains("light given back"), "{}", done.why);
+    assert_eq!(seen.lights(), ["blue 2", GIVEN_BACK]);
+    assert!(seen.actions.is_empty(), "{:?}", seen.actions);
 }
 
 /// A dim held while someone is in view, its skill's folder removed while
@@ -6948,24 +6532,17 @@ fn a_dim_held_until_it_ends_is_given_back_when_its_skill_is_removed() {
         3,
         1,
         4,
-        (Ring::Off, After::Removed),
+        (Ring::Asked, After::Removed),
         false,
     );
     let done = &seen.events[3];
     assert_eq!(done.stage, SkillStage::Done, "{:?}", seen.events);
     assert!(
-        done.why.contains("held until its trigger ended")
-            && done.why.contains("light given back to on blue at 3"),
+        done.why.contains("held until its trigger ended") && done.why.contains("light given back"),
         "{}",
         done.why
     );
-    assert_eq!(seen.lights.len(), 2, "{:?}", seen.lights);
-    assert!(seen.lights[0].contains("light_dimmer"), "{:?}", seen.lights);
-    assert!(
-        seen.lights[1].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
+    assert_eq!(seen.lights(), ["blue 2", GIVEN_BACK]);
 }
 
 /// #1681: a pale breath held while someone is in view (Not feeling well's
@@ -6995,7 +6572,7 @@ fn a_breath_until_it_ends_is_asked_of_the_ring_and_given_back_when_the_trigger_e
         (Ring::Asked, After::Leaves(None)),
         false,
     );
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    assert!(seen.actions.is_empty(), "{:?}", seen.actions);
     let done = &seen.events[3].why;
     assert!(
         done.contains(
@@ -7023,44 +6600,15 @@ fn a_breath_until_it_ends_is_asked_of_the_ring_and_given_back_when_the_trigger_e
     );
 }
 
-/// #1681: without the ring the breath is the actions part's steady pale
-/// light, held until the trigger ends and then given back.
-#[test]
-fn a_breath_until_it_ends_without_the_ring_is_held_steady_and_given_back() {
-    let seen = the_program_then(BREATH_WHILE, true, &[], 3, 1, 4, Some(None));
-    let done = &seen.events[3];
-    assert_eq!(done.stage, SkillStage::Done, "{:?}", seen.events);
-    assert!(
-        done.why.contains("steady: its pattern needs the ring's")
-            && done.why.contains("held until its trigger ended")
-            && done.why.contains("light given back to on blue at 3"),
-        "{}",
-        done.why
-    );
-    assert_eq!(seen.lights.len(), 4, "{:?}", seen.lights);
-    assert!(seen.lights[0].contains("\"white\""), "{:?}", seen.lights);
-    assert!(seen.lights[1].contains("light_dimmer"), "{:?}", seen.lights);
-    assert!(seen.lights[2].contains("\"blue\""), "{:?}", seen.lights);
-    assert!(
-        seen.lights[3].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
-}
-
 /// #1681: a light the person changed while the breath was held is theirs.
 #[test]
 fn a_light_changed_while_a_breath_was_held_is_left_as_it_is() {
     let theirs = Light::new(true, "red", 5).unwrap();
     let seen = the_program_then(BREATH_WHILE, true, &[], 3, 1, 4, Some(Some(theirs)));
     let done = &seen.events[3];
-    assert!(
-        done.why
-            .contains("changed meanwhile or not known, so left as it is"),
-        "{}",
-        done.why
-    );
-    assert_eq!(seen.lights.len(), 2, "{:?}", seen.lights);
+    assert!(done.why.contains("light given back"), "{}", done.why);
+    assert_eq!(seen.lights(), ["white 2", GIVEN_BACK]);
+    assert!(seen.actions.is_empty(), "{:?}", seen.actions);
 }
 
 /// #1681: the breath held, its skill's folder removed while the trigger
@@ -7074,24 +6622,17 @@ fn a_breath_held_until_it_ends_is_given_back_when_its_skill_is_removed() {
         3,
         1,
         4,
-        (Ring::Off, After::Removed),
+        (Ring::Asked, After::Removed),
         false,
     );
     let done = &seen.events[3];
     assert_eq!(done.stage, SkillStage::Done, "{:?}", seen.events);
     assert!(
-        done.why.contains("held until its trigger ended")
-            && done.why.contains("light given back to on blue at 3"),
+        done.why.contains("held until its trigger ended") && done.why.contains("light given back"),
         "{}",
         done.why
     );
-    assert_eq!(seen.lights.len(), 4, "{:?}", seen.lights);
-    assert!(seen.lights[2].contains("\"blue\""), "{:?}", seen.lights);
-    assert!(
-        seen.lights[3].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
+    assert_eq!(seen.lights(), ["white 2", GIVEN_BACK]);
 }
 
 /// #1681: a colour takes `until = "ends"`, held and named so; never with a
@@ -8264,8 +7805,10 @@ struct ToolProgram {
     tools: PathBuf,
     clock: Clock,
     mood: UnixDatagram,
-    /// Each call to the actions part, and each act asked of `pai-act`, in order.
-    lights: mpsc::Receiver<String>,
+    /// What is asked of the ring, and what was told of it so far.
+    ring: std::sync::Mutex<(pai_bus::Subscriber, RingTold)>,
+    /// Each colour a person keeps, as `pai-act` is asked for it.
+    kept: mpsc::Receiver<String>,
     /// `act/ask` is served while this is held.
     _acts: Arc<()>,
     voice: pai_bus::Publisher,
@@ -8347,10 +7890,8 @@ impl ToolProgram {
         let root = dir.path().to_owned();
         fs::create_dir(root.join("skills")).unwrap();
         let bus = Bus::new(root.join("bus")).unwrap();
-        let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
-        let (called, lights) = mpsc::channel();
-        // A light the person keeps is asked of `pai-act`, which has it made
-        // and shown before it answers.
+        let asked = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+        // `pai-act`, which has each act made and shown before it answers.
         let mut acts = pai_bus::service::Server::bind_private_for_test(
             &bus,
             ActAskReply::SERVICE,
@@ -8364,51 +7905,30 @@ impl ToolProgram {
             },
         )
         .unwrap();
+        let (called, kept) = mpsc::channel();
         let serving = Arc::new(());
         let served = Arc::downgrade(&serving);
-        let (kept, showing) = (called.clone(), bus.clone());
+        let shown = bus.clone();
         std::thread::spawn(move || {
-            let mut shown = showing
+            let mut shown = shown
                 .publisher_declared("light/state", &Light::declaration(), "ring")
                 .unwrap();
             while served.strong_count() > 0 {
                 let Ok(Some(call)) = acts.recv(Duration::from_millis(100)) else {
                     continue;
                 };
-                let args = call.body["action"]["args"].clone();
-                if let Some(colour) = args["colour"].as_str() {
+                if let Some(colour) = call.body["action"]["args"]["colour"].as_str() {
                     shown
                         .publish_json(1, &Light::new(true, colour, 3).unwrap())
                         .unwrap();
+                    // Kept before it is answered: a call answered was seen.
+                    let _ = called.send(colour.to_owned());
                 }
-                // Kept before it is answered: a call answered was seen.
-                let _ = kept.send(serde_json::json!({ "args": args }).to_string());
                 let given = ActAskReply {
                     turn: "given".into(),
                     ..ActAskReply::default()
                 };
                 acts.reply(call, Ok(serde_json::json!(given))).unwrap();
-            }
-        });
-        let shown = bus.clone();
-        std::thread::spawn(move || {
-            let mut shown = shown
-                .publisher_declared("light/state", &Light::declaration(), "ring")
-                .unwrap();
-            for stream in actions.incoming().flatten() {
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let call: serde_json::Value = serde_json::from_str(&line).unwrap();
-                if let Some(colour) = call["args"]["colour"].as_str() {
-                    shown
-                        .publish_json(1, &Light::new(true, colour, 3).unwrap())
-                        .unwrap();
-                }
-                // Kept before it is answered: a call answered was seen.
-                let _ = called.send(line);
-                (&stream)
-                    .write_all(b"{\"ok\":true,\"result\":{}}\n")
-                    .unwrap();
             }
         });
         let mut ring = bus
@@ -8467,7 +7987,8 @@ impl ToolProgram {
             tools,
             clock,
             mood,
-            lights,
+            ring: std::sync::Mutex::new((asked, RingTold::default())),
+            kept,
             _acts: serving,
             voice,
             heard: std::sync::Mutex::new(None),
@@ -8518,28 +8039,37 @@ impl ToolProgram {
         said
     }
 
-    /// The colours the actions part was asked for since the last look,
-    /// waiting up to five seconds for `least` of them.
+    /// The colours asked of the ring, or kept through `pai-act`, since the
+    /// last look, and [`GIVEN_BACK`] for one let go, waiting up to five
+    /// seconds for `least` of them.
     fn colours(&self, least: usize) -> Vec<String> {
         self.colours_within(least, Duration::from_secs(5))
     }
 
     /// The same, waiting at most `within`.
     fn colours_within(&self, least: usize, within: Duration) -> Vec<String> {
-        let colour = |line: String| {
-            let call: serde_json::Value = serde_json::from_str(&line).ok()?;
-            call["args"]["colour"].as_str().map(str::to_owned)
+        let mut ring = self.ring.lock().unwrap();
+        let (asked, told) = &mut *ring;
+        let mut look = |wait: Duration, colours: &mut Vec<String>| {
+            let mut wait = wait;
+            while let Some(message) = asked.recv(wait).unwrap() {
+                wait = Duration::ZERO;
+                let request: LightRequest = message.parse().unwrap();
+                colours.extend(told.told(&request).map(|said| match said.as_str() {
+                    GIVEN_BACK => said,
+                    _ => request.light.colour,
+                }));
+            }
+            colours.extend(self.kept.try_iter());
         };
         let deadline = Instant::now() + within;
         let mut colours = Vec::new();
         while colours.len() < least && Instant::now() < deadline {
-            if let Ok(line) = self.lights.recv_timeout(Duration::from_millis(50)) {
-                colours.extend(colour(line));
-            }
+            look(Duration::from_millis(50), &mut colours);
         }
         // And whatever else came with them.
         std::thread::sleep(Duration::from_millis(100));
-        colours.extend(self.lights.try_iter().filter_map(colour));
+        look(Duration::ZERO, &mut colours);
         colours
     }
 }
@@ -8562,8 +8092,8 @@ if_choice = ["relax"]
 light = { colour = "warm", keep = true }
 "#;
 
-/// #1679: a scene's light is the person's, kept: set through the actions
-/// part and never given back at the run's end. Another scene asked while
+/// #1679: a scene's light is the person's, kept: asked of `pai-act` and
+/// never given back at the run's end. Another scene asked while
 /// the first's pose is held sets its light at once and lets the pose go,
 /// so the head comes back up rather than staying down over the desk.
 #[test]
@@ -9011,8 +8541,7 @@ show = "short"
     program.clock.skip(Duration::from_millis(2_100));
     assert_eq!(program.colours(1), ["green"]);
     program.clock.skip(Duration::from_millis(2_100));
-    // Given back as it was: blue.
-    assert_eq!(program.colours(1), ["blue"]);
+    assert_eq!(program.colours(1), [GIVEN_BACK]);
     // Again, and someone speaks during its first frame: the next frame is
     // never shown, and the light is given back at once.
     assert_eq!(program.call("light_show", "{}")["ok"], true);
@@ -9032,7 +8561,7 @@ show = "short"
     // frame's two seconds end: a look at the frame's end alone is too late.
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [GIVEN_BACK]
     );
     program.clock.skip(Duration::from_secs(5));
     assert_eq!(program.colours(0), Vec::<String>::new());
@@ -9102,7 +8631,7 @@ fn a_line_with_no_words_does_not_stop_a_light_show() {
 #[test]
 fn a_later_turns_words_stop_a_light_show() {
     let (after, done) = show_over_a_line("stop", 24);
-    assert_eq!(after, ["blue"], "{}", done.why);
+    assert_eq!(after, [GIVEN_BACK], "{}", done.why);
     assert!(
         done.why
             .contains("show short: stopped in frame 1 of 3, someone spoke to the lamp"),
@@ -9723,7 +9252,7 @@ fn a_found_with_no_look_held_is_refused() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [GIVEN_BACK]
     );
     let after = program.call("look_for", r#"{"place":"found"}"#);
     assert_eq!(after["ok"], false, "{after}");
@@ -9923,7 +9452,7 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
     // Given back well before the search's ten seconds.
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [GIVEN_BACK]
     );
     let _before = program.said();
     assert_eq!(program.poses(Duration::from_secs(3)), Vec::<String>::new());
@@ -9986,7 +9515,7 @@ fn a_line_with_no_words_does_not_end_a_search() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [GIVEN_BACK]
     );
 }
 
@@ -10006,7 +9535,7 @@ fn words_after_the_voice_starts_again_end_a_search() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [GIVEN_BACK]
     );
 }
 
@@ -10033,7 +9562,7 @@ fn the_asking_lines_late_words_do_not_end_its_search() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [GIVEN_BACK]
     );
 }
 
@@ -10062,7 +9591,7 @@ fn a_pause_ends_a_search_its_pose_and_its_light() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        [GIVEN_BACK]
     );
     let _before = program.said();
     assert_eq!(program.poses(Duration::from_secs(3)), Vec::<String>::new());
@@ -10242,7 +9771,7 @@ fn a_searchs_pose_held_past_its_run_ends(paused: bool) {
     assert_eq!(program.call("look_for", r#"{"place":"right"}"#)["ok"], true);
     // The run's ten seconds end: its light given back, the right still held.
     let held = program.poses(Duration::from_secs(3));
-    assert_eq!(program.colours(1), ["blue"]);
+    assert_eq!(program.colours(1), [GIVEN_BACK]);
     assert!(
         held.iter().filter(|pose| *pose == right).count() >= 2,
         "{held:?}"
@@ -10682,9 +10211,12 @@ fn exact_words_reach_the_voice_unchanged_at_their_priority() {
     // its exact path.
     assert!(asked.get("exact").is_none(), "{asked}");
     let done = &seen.events[3].why;
-    assert!(done.contains("light warm: done"), "{done}");
+    assert!(
+        done.contains("light warm: asked of the ring at level 3"),
+        "{done}"
+    );
     assert!(done.contains("say: spoken"), "{done}");
-    assert!(done.contains("light given back to on blue at 3"), "{done}");
+    assert!(done.contains("light given back"), "{done}");
 }
 
 /// #5999: the skills' word-for-word lines (Smoky air's and each of Head
@@ -12157,7 +11689,6 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("PAI_LIGHT_REQUESTS", "on")
             .spawn()
             .unwrap(),
     );
@@ -12456,7 +11987,6 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("PAI_LIGHT_REQUESTS", "on")
             .spawn()
             .unwrap(),
     );
@@ -12659,7 +12189,6 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("PAI_LIGHT_REQUESTS", "on")
             .spawn()
             .unwrap(),
     );
@@ -12887,7 +12416,6 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("PAI_LIGHT_REQUESTS", "on")
             .spawn()
             .unwrap(),
     );
@@ -17365,7 +16893,7 @@ light = { colour = "warm" }
         let expired = the_program_with(&skill, true, &[r#"{"outcome":"expired"}"#], 3, 1, 4);
         assert_eq!(expired.events.len(), 4);
         assert_eq!(expired.events[3].why, "say: expired");
-        assert_eq!((expired.looked, expired.lights.len()), (None, 0));
+        assert_eq!((expired.lights().len(), expired.looked), (0, None));
         let ask: serde_json::Value =
             serde_json::from_str(expired.asked.as_deref().unwrap()).unwrap();
         assert_eq!(ask["from"], "schedule");
@@ -17385,7 +16913,7 @@ light = { colour = "warm" }
             begun.looked.as_deref(),
             Some(r#"{"face":{"size":0.25,"turned":0.0,"x":0.0,"y":-0.25}}"#)
         );
-        assert_eq!(begun.lights.len(), 2, "one light change and its return");
+        assert_eq!(begun.lights(), ["warm 3", GIVEN_BACK]);
         assert!(begun.events[3].why.contains("say: spoken"));
     }
 
@@ -17411,7 +16939,7 @@ light = { colour = "warm" }
             3,
             3,
             12,
-            (Ring::Off, After::VoiceAfterBusyRefusals(0)),
+            (Ring::Asked, After::VoiceAfterBusyRefusals(0)),
             false,
         );
         assert_eq!(
@@ -17430,7 +16958,7 @@ light = { colour = "warm" }
         );
         assert!(seen.asked.is_some());
         // Never a look or a light without a begun response.
-        assert_eq!((seen.looked, seen.lights.len()), (None, 0));
+        assert_eq!((seen.lights().len(), seen.looked), (0, None));
     }
 }
 
