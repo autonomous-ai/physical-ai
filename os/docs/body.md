@@ -3240,7 +3240,12 @@ report counts. It is held to what the generator promises the clips:
   Given a `--stand` and a map file (#7513), the body reads the lamp's own reach map
   (`tools/reach`, `reach_map.rs`; `PAI_BODY_REACH_MAP_FILE`, default `/var/lib/pai-body/reach-map.json`, root's and read
   only) and, at full height, says once per change in its journal when the pose it is about to write is outside it, 48 counts
-  in (back inside only 8 counts farther in). A read map also holds the whole pose where it was last written when a goal would put it outside (the map answers per pose, the other joints at their goals; a lamp already outside passes only goals no farther from the safe poses; nothing is held for a safety move, a fold, the way up or a hand). However the hold ends, back inside, a safety move such as a guard's sit-down, or a hand, it lets go eased: the pitch, shoulder and elbow go from where they were held by at most a clip's own step (`GESTURE_STEP`) in each 20 ms step, never the whole way at once; a joint a hand or a stall holds takes its goal as asked.
+  in (back inside only 8 counts farther in). **A gesture comes before the look under it:** V1's moves were recorded from a
+  level head, and laid over a look up at someone standing, `shock` and `happy_wiggle` went outside the map and were stopped half
+  way (Bench M2 (b) on #12872). So as a gesture begins, the body asks the map how high and how low the head may be held under all
+  its frames (`ReachMap::pitch_room`), the look gives way that far while it plays, and the head comes back to the face after it.
+  One that fits changes nothing, the turn to the side stays, and so does an app's own look. Test:
+  `a_look_up_gives_way_to_a_whole_body_gesture_and_comes_back`. A read map also holds the whole pose where it was last written when a goal would put it outside (the map answers per pose, the other joints at their goals; a lamp already outside passes only goals no farther from the safe poses; nothing is held for a safety move, a fold, the way up or a hand). However the hold ends, back inside, a safety move such as a guard's sit-down, or a hand, it lets go eased: the pitch, shoulder and elbow go from where they were held by at most a clip's own step (`GESTURE_STEP`) in each 20 ms step, never the whole way at once; a joint a hand or a stall holds takes its goal as asked.
   The app's reach (the person, 14:04 on 10 Nov, for the dev lamps
   75c9 and a63e first; on in the product since #7513's switch-on, the first builder's
   "on by default once one guard has landed": the body takes it only with the lamp's

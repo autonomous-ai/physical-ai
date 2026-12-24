@@ -8018,6 +8018,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut gesture_fates = std::mem::take(&mut bus.deferred);
     let mut handed_over = None;
     let mut gesture_now = [0.0f32; 5];
+    // How high and how low the head may be held under the gesture playing (counts), when the lamp's map
+    // bounds it.
+    let mut head_room: Option<(f32, f32)> = None;
     // When a gesture began over offsets something before it left (a shift at rest asked over), and those offsets: they ease
     // out under it over `EASE_OUT` rather than unwinding at `GESTURE_STEP`.
     let mut taken_over: Option<(Duration, [f32; 5])> = None;
@@ -10677,6 +10680,37 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 then
             });
+            // How high and how low the head may be held under it, so that the map holds none of it
+            // ([`Limits::reach_refuse`]): the look gives way that far, below. V1 played its moves from
+            // a level head, and here one was laid over a look up at a face: the map stopped the arm
+            // half way (Bench M2 (b) on #12872). A frame outside even with the head at home says
+            // nothing, and one with no move of the head or the arm (a look) is no gesture's.
+            head_room = limits
+                .reach_map
+                .filter(|_| {
+                    limits.reach_refuse
+                        && standing.is_some()
+                        && stand >= 1.0
+                        && clip.frames.iter().any(|frame| *frame != [0; 5])
+                })
+                .and_then(|map| {
+                    let rooms = clip.frames.iter().enumerate().filter_map(|(index, frame)| {
+                        let back = back_up(index);
+                        let arm = |joint: usize| {
+                            f64::from(pose[3 + joint])
+                                + f64::from(back[joint])
+                                + f64::from(frame[3 + joint])
+                        };
+                        let nod = f64::from(frame[0]);
+                        let (low, high) = map.pitch_room(crate::reach_map::Pose {
+                            shoulder: arm(0),
+                            elbow: arm(1),
+                            pitch: f64::from(home_now[0]) + nod,
+                        })?;
+                        Some(((low - nod) as f32, (high - nod) as f32))
+                    });
+                    rooms.reduce(|one, other| (one.0.max(other.0), one.1.min(other.1)))
+                });
             let at = Some((clip.name, frame.try_into().unwrap_or(u16::MAX), mm as f32));
             if mm > cog::CLIP_MM {
                 playing = None;
@@ -11780,6 +11814,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                     wanted
                 }
+            };
+            // Under a gesture the look gives way as far as the lamp's map needs, and comes back after
+            // it. In passing, so that the gaze doesn't follow the face up again. An app's own look
+            // stays where its holder has it.
+            let wanted = match head_room {
+                Some((least, most)) if index == 0 && playing.is_some() && aimed.is_none() => {
+                    let given = wanted.clamp(least, most);
+                    passing[0] += given - wanted;
+                    given
+                }
+                _ => wanted,
             };
             wanted_of[index] = wanted;
             if asleep[index] {

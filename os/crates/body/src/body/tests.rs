@@ -26469,6 +26469,104 @@ fn the_reach_map_on_never_holds_a_pause_fold_a_stop_or_a_hand() {
     }
 }
 
+/// A big gesture while the lamp looks up at someone standing (Bench M2 (b) on #12872): the map stopped
+/// the arm for half of `shock`, as the gesture was laid over the look. Now the look gives way as far as
+/// the map needs, the whole gesture is made, and the head is back on them after it.
+#[test]
+fn a_look_up_gives_way_to_a_whole_body_gesture_and_comes_back() {
+    let map: &'static crate::reach_map::ReachMap = Box::leak(Box::new(
+        crate::reach_map::ReachMap::parse(include_str!("../../fixtures/reach-map-4ace-v2.json"))
+            .unwrap(),
+    ));
+    let (home, asks_at) = ([1_772, 2_057, 2_034], Duration::from_secs(14));
+    let run = |clip: &'static Clip, up: f32| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(34));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            pitch_floor: 1_477,
+            reach_map: Some(map),
+            reach_refuse: true,
+            ..Limits::folded_with(Tuning {
+                reach: [220, 80, 1, 250],
+                speed: 800,
+                servo_speed: 1_000,
+                servo_acceleration: 150,
+            })
+            .unwrap()
+        };
+        let stand = [1_772, 2_057, 2_034, 2_545, 2_477];
+        let stand = Standing::new([2_050, 2_047], stand, 100, 4, 60, [950, 950]).unwrap();
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let head = Rc::new(Cell::new(f32::from(home[0])));
+        let head_now = head.clone();
+        let (mut once, mut last) = (Some(clip), Duration::ZERO);
+        let mut seen: Vec<(Duration, [u16; 3], [u16; 2], bool)> = Vec::new();
+        run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(home),
+            Some(stand),
+            Some(Looking::new([342, 200], [250, 170]).unwrap()),
+            || Some((Mood::Listening, 60)),
+            move || {
+                let now = time.get();
+                let looks = now.saturating_sub(last) >= Duration::from_millis(150);
+                if looks {
+                    last = now;
+                }
+                Asked {
+                    seen: looks.then(|| Seen {
+                        face: Some(crate::gaze::Sight {
+                            x: 0.0,
+                            y: ((f32::from(home[0]) - up - head_now.get()) / 200.0)
+                                .clamp(-1.0, 1.0),
+                            size: 0.2,
+                            turned: 0.0,
+                        }),
+                    }),
+                    gesture: (now >= asks_at).then(|| once.take()).flatten(),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| {
+                head.set(f32::from(glimpse.positions[0]));
+                seen.push((
+                    seen_at.get(),
+                    glimpse.goals,
+                    glimpse.arm_goals,
+                    glimpse.gesture == Some(clip.name),
+                ));
+            },
+        );
+        let at_rest = |from: Duration| seen.iter().rfind(|step| step.0 < from).unwrap().1[0];
+        let playing = || seen.iter().filter(|step| step.3);
+        let swing = |joint: usize| {
+            let goals = || playing().map(|step| step.2[joint]);
+            goals().max().unwrap() - goals().min().unwrap()
+        };
+        let end = playing().next_back().unwrap().0;
+        (
+            at_rest(asks_at),
+            at_rest(end + Duration::from_secs(6)),
+            [swing(0), swing(1)],
+        )
+    };
+    for name in ["shock", "happy_wiggle"] {
+        let clip = crate::v1_moves::played(name, None).unwrap();
+        let level = run(clip, 0.0);
+        let up = run(clip, 165.0);
+        eprintln!("{name}: level {level:?}, looking up {up:?}");
+        assert!(up.0 + 90 < level.0, "{name}: the head never looked up");
+        assert_eq!(up.2, level.2, "{name}: the arm was stopped on its way");
+        assert!(
+            up.0.abs_diff(up.1) <= 2,
+            "{name}: the look didn't come back"
+        );
+    }
+}
+
 /// Seventh's P2 on #9088: with a holding reach map and a map that holds nothing (every pose inside), a nod on a standing
 /// lamp leaves each step's wanted (`Glimpse::wanted`, what a hand's hold and the arrival judge against) and goals exactly as with
 /// no map. Before, the map's step wrote the pitch's goal (the wanted plus the nod's offset) to the wanted at every step.
