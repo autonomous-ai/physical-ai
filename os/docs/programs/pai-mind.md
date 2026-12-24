@@ -51,6 +51,7 @@ The lamp's words, and what it does because a person asked.
 | `apps/call` | – | `pai-control` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-world`; not yet: `pai-learn` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
+| `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-learn`, `pai-world` |
 
 ## Asks
 

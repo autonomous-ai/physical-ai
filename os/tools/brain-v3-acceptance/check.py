@@ -751,7 +751,8 @@ def aims_the_focus(messages, report, speed=1.0):
             wrong.append(aim)
     report.check(not wrong, "aims-the-focus",
                  f"each of {len(aims)} aims is the focused face's place, or none when it isn't near in the look"
-                 if not wrong else f"{len(wrong)} aims aren't the focused face ({ns(wrong)})")
+                 if not wrong else f"{len(wrong)} aims aren't the focused face ({ns(wrong)}); the first is at "
+                 f"{(wrong[0].payload or {}).get('face') or 'no face'}, with the focus on {tracks_at(wrong[0].at_us) or 'nobody'}")
 
 
 def answered_line(messages, report, text, requests):
