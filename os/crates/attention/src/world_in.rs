@@ -71,6 +71,9 @@ impl WorldIn {
                 // lamp, which is over now.
                 attention.line_settled(&turn.line);
             }
+        } else if let Some(line) = self.said_to_it.take() {
+            // The voice is gone in the middle of it: its end is never told.
+            attention.line_settled(&line);
         }
         if let Some(mind) = &signals.mind {
             self.attends(attention, mind, now_us);
@@ -370,6 +373,17 @@ mod tests {
                 }
                 assert_eq!(line(over, T0), None);
             }
+        }
+        // The voice goes in the middle of one: no turn is told any more.
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        for (turn, holds) in [(Some(turn("speaking")), true), (None, false)] {
+            let mut said = json!({ "faces": faces });
+            if let Some(turn) = turn {
+                said["turn"] = turn;
+                said["verdict"] = settled("l1", true);
+            }
+            world.feed(&mut attention, &picture(said), T0);
+            assert_eq!(attention.focus(T0).line.is_some(), holds);
         }
         let (mut attention, mut world) = (Attention::new(), WorldIn::default());
         for (verdict, holds) in [(None, true), (Some(settled("l1", false)), false)] {
