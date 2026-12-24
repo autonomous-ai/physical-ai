@@ -3,7 +3,7 @@
 # pitch over their whole range, shoulder and elbow as in the v2 stress, every read logged and copied to this Mac.
 #   servo-bench.sh ID IP loop    blocks of 25 min one after another, on the lamp by itself, until "stop"
 #   servo-bench.sh ID IP mode one              one joint at a time (the start)
-#   servo-bench.sh ID IP mode all [SPEED] [ACCEL] [low]   all five at once ("low": without the tall pose), 600 and 40; over 600 only with the base clamped or
+#   servo-bench.sh ID IP mode all [SPEED] [ACCEL] [low] [still=N]   all five at once ("low": without the tall pose; still=4: that servo holds still), 600 and 40; over 600 only with the base clamped or
 #                                3 kg on it (the lamp can tip): CLAMPED=yes says that a person has seen to it
 #   servo-bench.sh ID IP stop    the arm folds and lets go, the loop ends, its logs are copied here
 #   servo-bench.sh ID IP watch   says each new state; ends when the loop has ended, has a problem or is not reached for 15 min
@@ -24,7 +24,7 @@ loop)
   root "systemd-run --unit=servo-bench-loop --collect /bin/bash /home/orangepi/servo-bench-loop.sh $ID" || exit 1
   sleep 4; echo "$(on "cat $B/loop-status")"; exit ;;
 mode)
-  case ${4:-} in one) m="ALL=0" ;; all) m="ALL=1 SPEED=${5:-600} ACCEL=${6:-40} TALL=$([ "${7:-}" = low ] && echo 0 || echo 1)" ;; *) echo "mode one, or mode all [SPEED] [ACCEL] [low]"; exit 1 ;; esac
+  case ${4:-} in one) m="ALL=0" ;; all) m="ALL=1 SPEED=${5:-600} ACCEL=${6:-40} TALL=1 STILL="; for w in "${@:7}"; do case $w in low) m="${m/TALL=1/TALL=0}" ;; still=[145]) m="${m%STILL=*}STILL=${w#still=}" ;; *) echo "not known: $w"; exit 1 ;; esac; done ;; *) echo "mode one, or mode all [SPEED] [ACCEL] [low] [still=N]"; exit 1 ;; esac
   if [ "${4:-}" = all ] && [ "${5:-600}" -gt 600 ] && [ "${CLAMPED:-}" != yes ]; then echo "over 600 the lamp can tip: clamp its base or put 3 kg on it, then CLAMPED=yes"; exit 1; fi
   for f in "$T/servo-stress.py" "$T/servo-bench-sum.py" "$D/remote/servo-bench.sh"; do put "$f"; done
   on "echo $m | tr ' ' '\n' > /home/orangepi/servo-bench-mode" && root "sh -c 'install -m 644 /home/orangepi/servo-bench-mode $B/mode; touch $B/next'"

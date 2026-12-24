@@ -112,6 +112,9 @@ FAST = ALL and ALL_SPEED > SPEED; STUCK_SECS, RAMP_SECS, RAMP_VOLT = 0.5, 20.0, 
 # the lamp stood there by itself; 40 counts short of it, so nothing presses on a stop), and back
 ALL_ARM = ((150, 150) if FAST else (60, 60), (701, 342), (881, 1100), (1366, 1850), (881, 1100), (701, 342))
 ALL_TOP = 3
+ALL_STILL = {int(x) for x in os.environ.get("SERVO_STRESS_STILL", "").split(",") if x}   # of 1, 4, 5: held at home, for a wire that opens when it turns
+if ALL_STILL - {1, 4, 5}:
+    sys.exit("servo-stress: SERVO_STRESS_STILL is for servos 1, 4 and 5 only")
 if os.environ.get("SERVO_STRESS_TALL", "1") == "0":   # the arm no higher than the high stand: the elbow opens 30 degrees at most
     ALL_ARM, ALL_TOP = ALL_ARM[:2], 1
 if ALL and not (set(FULL) == {1, 4, 5} and os.environ.get("BODY_V2", "no") == "yes" and 100 <= ALL_SPEED <= 3400 and 1 <= ALL_ACCEL <= 254):
@@ -728,6 +731,7 @@ def all_at_once(secs):
     """All five at the same time: yaw, roll and nod each turn round as they arrive; the shoulder and
     elbow go up and down together, one step of ALL_ARM when both are there."""
     span = {1: SPAN[1], 4: SPAN[4], 5: (SPAN[5][0], FOLD[5] - LOW_NOD)}
+    span = {sid: ends for sid, ends in span.items() if sid not in ALL_STILL}
     to, since, was = {}, {}, {}
     step, there = [0], {}
     stepped = time.time()
@@ -756,6 +760,8 @@ def all_at_once(secs):
         if any(len(q) > 100 and sorted(q)[len(q) // 2] >= TEMP_MAX for q in hot_run.values()):
             say("hot on the move: " + ", ".join(f"servo {i} {sorted(q)[len(q) // 2]} C" for i, q in sorted(hot_run.items())) + "; folding for a clean read")
             hot_run.clear(); return
+        for sid in ALL_STILL:
+            sample(sid, dt)
         for sid in (*span, 2, 3):
             pos = sample(sid, dt)
             if pos is not None and (was[sid][0] is None or abs(pos - was[sid][0]) > 6):
@@ -789,7 +795,7 @@ if folded:
 MOVE_MIN = min(MINUTES, V2_MOVE_MIN) if BODY_V2 and not ALL else MINUTES
 if ALL:
     say(f"all five at once: speed {ALL_SPEED} counts a second, acceleration {ALL_ACCEL}")
-    record(ALL=f"all five at once, speed {ALL_SPEED}, acceleration {ALL_ACCEL}" + ("" if len(ALL_ARM) > 2 else ", no higher than the high stand"))
+    record(ALL=f"all five at once, speed {ALL_SPEED}, acceleration {ALL_ACCEL}" + ("" if len(ALL_ARM) > 2 else ", no higher than the high stand") + (f", servo {', '.join(map(str, sorted(ALL_STILL)))} held still" if ALL_STILL else ""))
 while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
     if ALL:
         low = V2_STANDS[0]
