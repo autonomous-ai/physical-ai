@@ -308,6 +308,13 @@ fn holder(why: &str, by: Option<Source>) -> Option<&'static str> {
     }
 }
 
+/// Why a clip ended and by whom, as `robot/outcome` tells it, from what `body/gesture` says of it:
+/// for the part whose clip it was, so its own outcome gives the same codes.
+pub fn told_end(why: Option<&str>, by: Option<&str>) -> (&'static str, Option<&'static str>) {
+    let why = why.unwrap_or("dropped");
+    (reason(why), holder(why, by.and_then(Source::new)))
+}
+
 #[derive(Default)]
 struct Ledger {
     playing: Option<Motion>,
