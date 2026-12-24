@@ -589,6 +589,16 @@ and once a second. `why` is `no_model` (no key), `asleep` (the sleep rule), `off
 failed, the start's chat included, and none has been answered since. An answer it can't use is
 still an answer. `pai-act` reads it ([act.md](act.md#a-lamp-nobody-can-think-for)).
 
+## `thought/attends`
+
+What the lamp attends to when nothing asks for its head (`attends.rs`, `pai_msgs::ThoughtAttends`,
+contract 0.140): `person`, `thing` or `nothing`, from a step's `attending` line (`record.rs`). It is
+held from the step that named it until a step names another; `still`, or the same one in the same
+words, goes on with its first time. A step without the line changes nothing, and neither does a line
+that can't be read. A wake and a forget end it, and it isn't said while the stream can't think. Which
+thing it is, in the model's words, is on `thought/step` (`attends.what`) alone. **The opening doesn't
+teach the line yet,** and no program reads the topic yet.
+
 ## `thought/step`
 
 `pai-thought` alone writes `thought/step` (contract 0.33, `pai_msgs::ThoughtStep`), one message per
