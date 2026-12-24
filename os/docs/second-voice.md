@@ -2023,7 +2023,10 @@ order is kept. A written turn is the same from the chat on.
     whether its newer owner's authority or that line's start comes first)
     and says nothing itself; its words go to the line once back, within
     2.5 s of its end, and are judged as above. Words later than that carry
-    nothing. A name by its words alone, with no `Called`, is known only
+    nothing. What counts is when the line began and when the words came,
+    however long the line itself then runs: until 24 Dec it was judged once
+    the line was over, so "Hey Lamp", a breath, "are you there?" lost its
+    name and was held back or answered twice. A name by its words alone, with no `Called`, is known only
     once they are back, so the kept sound's own carry is left as it was
     for it.
   - **Never carried** across sessions or privacy generations, after a

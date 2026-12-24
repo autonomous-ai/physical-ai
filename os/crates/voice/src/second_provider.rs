@@ -3077,8 +3077,11 @@ enum NameWords {
     /// The coordinator's call whose speech to text was still working when
     /// the next line began: its words come here once they are back
     /// ([`Marks::words_back`]), none if it failed.
-    Coming(tokio::sync::oneshot::Receiver<Option<NameSaid>>),
+    Coming(tokio::sync::oneshot::Receiver<Option<NameCame>>),
 }
+
+/// A name's words, and when they came back.
+type NameCame = (NameSaid, tokio::time::Instant);
 
 /// A line that is the lamp's name, while its answer waits for the line
 /// after it ([`NAME_CARRIES_FOR`], `PAI_SECOND_NAME_CARRIES`).
@@ -3117,6 +3120,8 @@ struct NameWait {
     /// after this go only to a line with no words of its own
     /// ([`WORDS_OUT_FOR`]).
     words_late_after: Option<tokio::time::Instant>,
+    /// The line it waits for began past [`Self::words_late_after`].
+    begun_late: bool,
 }
 
 /// How long a held name is kept past its wait for a line begun inside it
@@ -4912,7 +4917,7 @@ struct Marks {
     ended_at: Mutex<Option<tokio::time::Instant>>,
     /// Whether its words are back, and, when the line after it began first
     /// and waits for them, where they go ([`NameWords::Coming`]).
-    words_back: Mutex<(bool, Option<tokio::sync::oneshot::Sender<Option<NameSaid>>>)>,
+    words_back: Mutex<(bool, Option<tokio::sync::oneshot::Sender<Option<NameCame>>>)>,
     /// All its sound went first in the line after it, whose words hold its
     /// own ([`Engine::hear_out`]).
     in_the_next: AtomicBool,
@@ -10436,6 +10441,7 @@ impl Engine {
             until_us: u64::MAX,
             late_until: None,
             words_late_after: Some(carries_until),
+            begun_late: false,
         };
         if let Ok(mut waits) = self.shared.name_waits.lock() {
             *waits = Some(wait);
@@ -10505,7 +10511,10 @@ impl Engine {
         previous: Option<(u64, u64)>,
         after_stop: bool,
     ) -> Option<NameWait> {
-        let wait = self.shared.name_waits.lock().ok()?.take()?;
+        let mut wait = self.shared.name_waits.lock().ok()?.take()?;
+        wait.begun_late = wait
+            .words_late_after
+            .is_some_and(|late| tokio::time::Instant::now() > late);
         let carries = previous == Some((wait.request, wait.session))
             && wait.session == session
             && wait.privacy == privacy
@@ -11824,7 +11833,7 @@ async fn spoken(
         // call for the line they go to.
         let _ = tell.send(back.map(|words| {
             let called = !shared.call_words_over_wait || call_stands(&words);
-            (words, called)
+            ((words, called), tokio::time::Instant::now())
         }));
         return;
     }
@@ -12940,6 +12949,7 @@ async fn spoken(
             },
             late_until: None,
             words_late_after: None,
+            begun_late: false,
         };
         // The wait's end on the rule's clock: the carry runs from it to the
         // line's first sound, as the rule's own carry after a call does.
@@ -15947,6 +15957,7 @@ async fn said_by_the_name(
         );
     }
     let heard_before = name.heard;
+    let mut came = None;
     let (words, called) = match name.words {
         NameWords::Known(said) => said,
         // A line with words of its own waits only the call's 2.5 s for them,
@@ -15959,7 +15970,10 @@ async fn said_by_the_name(
         )
         .await
         {
-            Ok(Ok(Some(said))) => said,
+            Ok(Ok(Some((said, at)))) => {
+                came = Some(at);
+                said
+            }
             _ => {
                 eprintln!(
                     "pai-voice second: request {request}: request {}'s words did not come back in time: its name is not carried (PAI_SECOND_NAME_CARRIES)",
@@ -15972,9 +15986,18 @@ async fn said_by_the_name(
     // Past the call's 2.5 s (#9697): its words go only to a line with no
     // words of its own, which then is the call's; nothing of a second
     // person's can be joined to them, so no sign of one speaker is asked.
-    if let Some(late_after) = name.words_late_after
-        && tokio::time::Instant::now() > late_after
-    {
+    // A line with words of its own is judged here once it's over, so by when
+    // it began and when the call's words came, never by now: "are you there?"
+    // takes about 2.4 s, and was past the 2.5 s though it began at once
+    // (lamp-dbda, 24 Dec, 07:26:43 and 07:38:24).
+    let late = name.words_late_after.is_some_and(|late_after| {
+        if wordless {
+            tokio::time::Instant::now() > late_after
+        } else {
+            name.begun_late || came.is_some_and(|came| came > late_after)
+        }
+    });
+    if late {
         if !wordless {
             eprintln!(
                 "pai-voice second: request {request}: request {}'s words came, or this line began, past 2.5 s of its end, and this line has words of its own: not carried (#9697)",
