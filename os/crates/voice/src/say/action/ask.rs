@@ -183,6 +183,7 @@ impl Ask {
             by: by.filter(|_| outcome != Went::Did),
             at_us,
             took_ms: at_us.saturating_sub(asked_us) / 1_000,
+            undone: Vec::new(),
         }
     }
 }

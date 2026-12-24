@@ -189,6 +189,7 @@ impl acts::Actors for Stage {
                     by: None,
                     at_us: 1,
                     took_ms: after.as_millis() as u64,
+                    undone: Vec::new(),
                 });
             });
         }
@@ -5572,6 +5573,7 @@ fn words_ended(decision: &str, what: &str, went: Went, by: Option<&str>) -> Robo
         by: by.map(Into::into),
         at_us: 1,
         took_ms: 800,
+        undone: Vec::new(),
     }
 }
 

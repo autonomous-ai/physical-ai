@@ -117,6 +117,7 @@ mod tests {
             by: by.map(Into::into),
             at_us: 1,
             took_ms: 900,
+            undone: Vec::new(),
         }
     }
 

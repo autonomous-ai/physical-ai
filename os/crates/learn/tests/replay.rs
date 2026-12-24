@@ -79,6 +79,7 @@ fn act(ask: &str, went: Went, at_us: u64, took_ms: u64) -> RobotOutcome {
         by: (went != Went::Did).then(|| "voice".into()),
         at_us,
         took_ms,
+        undone: Vec::new(),
     }
 }
 

@@ -887,6 +887,7 @@ impl Door {
                         by: end.by.map(|s| s.as_str().to_owned()),
                         at_us: end.at,
                         took_ms: end.at.saturating_sub(since) / 1000,
+                        undone: Vec::new(),
                     };
                     debug_assert!(value.check().is_ok());
                     if outcomes.borrow_mut().publish(&mut value, end.at).is_err() {
@@ -911,6 +912,7 @@ impl Door {
                         by: None,
                         at_us: now,
                         took_ms: 0,
+                        undone: Vec::new(),
                     };
                     if value.check().is_ok()
                         && outcomes.borrow_mut().publish(&mut value, now).is_err()
@@ -1247,6 +1249,7 @@ mod simulated_tests {
             by: None,
             at_us: 0,
             took_ms: 600,
+            undone: Vec::new(),
         };
         outcomes.publish(&mut value, 123).unwrap();
         let message = told.recv(Duration::from_secs(3)).unwrap().unwrap();
