@@ -896,7 +896,6 @@ impl BusOut {
             age_ms,
         };
         let _ = self.faces.publish_json(now_us, &seen);
-        let seen = seen.faces;
         if let Some(presence) = self.presence.as_mut() {
             // The faces published (a box with some size in the picture),
             // each judged sure or near by the detector's own height, not
