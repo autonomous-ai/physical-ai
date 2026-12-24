@@ -268,17 +268,15 @@ fn a_cut_turn_lets_only_an_agent_make_run_on() {
 
 /// Heron's P3 on #7774: a turn cut before its minute marks the agent's
 /// make `making` at the cut, not when it ends, so a restart in between
-/// tells it as not finished; a turn that took its answer marks nothing.
+/// tells it as not finished.
 #[test]
 fn a_cut_turn_marks_the_make_making_at_the_cut() {
-    // The guard marks at the lamp's own clock.
     let now = crate::app_make::now_unix_ms();
     let dir = folder("cut-at-drop");
     begin(6_811_080, &dir.0);
     to_agent(6_811_080);
-    CutAtDrop::new(6_811_080).answered();
-    assert_eq!(read(&dir.0, now), None, "answered: no cut");
-    drop(CutAtDrop::new(6_811_080));
+    assert_eq!(read(&dir.0, now), None, "not cut");
+    assert!(cut(6_811_080, now));
     assert!(matches!(read(&dir.0, now), Some(State::Making { .. })));
     after_start(&dir.0, now + 1_000);
     assert!(matches!(
@@ -292,7 +290,7 @@ fn a_cut_turn_marks_the_make_making_at_the_cut() {
     // Not handed to the agent: as before, nothing marked at the cut.
     let other = folder("cut-at-drop-quick");
     begin(6_811_081, &other.0);
-    drop(CutAtDrop::new(6_811_081));
+    assert!(!cut(6_811_081, now));
     assert_eq!(read(&other.0, now), None);
     assert_eq!(settle(6_811_081), None);
 }

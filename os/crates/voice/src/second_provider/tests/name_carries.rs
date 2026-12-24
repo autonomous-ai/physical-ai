@@ -439,7 +439,7 @@ async fn a_name_carries_only_on_a_sign_of_one_speaker() {
             false => {
                 assert_eq!(
                     last_words(&asked[0]),
-                    Some(&Message::user("Lamp. I need a gift for my sister.")),
+                    Some(&Message::user("I need a gift for my sister.")),
                     "no sign of a second person, as the rule says it in a quiet room"
                 );
             }

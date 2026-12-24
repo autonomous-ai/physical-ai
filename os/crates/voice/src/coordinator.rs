@@ -4390,9 +4390,6 @@ fn provider_arguments(
     // Before the camera context, which the worker reads as the rest.
     arguments.extend(crate::sight::arguments_from_environment());
     arguments.extend(crate::thread::arguments_from_environment());
-    arguments.extend(crate::session_fact::arguments_from_environment());
-    arguments.extend(crate::air_told::arguments_from_environment());
-    arguments.extend(crate::health_told::arguments_from_environment());
     arguments.extend(crate::tools::arguments_from_environment());
     arguments.extend(crate::attention::arguments_from_environment());
     arguments.extend(crate::attention::passing_arguments_from_environment());

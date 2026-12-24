@@ -112,12 +112,8 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (look, flags) = crate::sight::take_look(flags)?;
     let (look_full, flags) = crate::sight::take_look_full(flags);
     let (thread, flags) = crate::thread::take_file(flags)?;
-    let (_, flags) = crate::session_fact::take(flags);
-    let (_, flags) = crate::room_told::take(flags);
     let (cut_ins_not_talk, flags) = crate::room_told::take_cut_ins(flags);
     let (room_file, flags) = crate::room_told::take_file(flags)?;
-    let (_, flags) = crate::air_told::take(flags);
-    let (_, flags) = crate::health_told::take(flags);
     let (mut tools, flags) = crate::tools::take(flags)?;
     let (attention, flags) = crate::attention::take(flags);
     let (attention_busy, flags) = crate::attention::take_busy(flags);

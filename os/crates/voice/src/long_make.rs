@@ -444,43 +444,6 @@ pub fn cut(request: u64, now_ms: u64) -> bool {
     agent && let_go(request, now_ms)
 }
 
-/// Held by the voice turn waiting on `request`'s make: dropped before
-/// [`Self::answered`], the turn was cut, and the make is let run on at
-/// once ([`cut`]), its `making` mark written then, not only when it ends;
-/// so a mute, sleep or worker restart before it ends tells it as not
-/// finished ([`after_start`]), never loses it untold. A make not handed to
-/// the agent yet goes as before (its end checks the cut again).
-pub struct CutAtDrop {
-    request: u64,
-    waiting: bool,
-}
-
-impl CutAtDrop {
-    /// The turn waits on `request`'s make.
-    pub fn new(request: u64) -> Self {
-        Self {
-            request,
-            waiting: true,
-        }
-    }
-
-    /// The turn took the make's answer: no cut.
-    pub fn answered(mut self) {
-        self.waiting = false;
-    }
-}
-
-impl Drop for CutAtDrop {
-    fn drop(&mut self) {
-        if self.waiting && cut(self.request, crate::app_make::now_unix_ms()) {
-            eprintln!(
-                "pai-voice: request {}: a long make's turn was cut before its minute: it runs on, marked making",
-                self.request
-            );
-        }
-    }
-}
-
 /// The voice turn waiting on `request`'s make lets it run on, at `now_ms`:
 /// true when it was still under way, its mark then kept `making` beside
 /// any other make's not told yet; false when it settled already, is no

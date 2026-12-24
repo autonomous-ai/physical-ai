@@ -10,9 +10,6 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-/// The removed switch's name, kept only as the label the second route's
-/// log lines carry and the coordinator passes on (always on since 11 Dec).
-pub const ENVIRONMENT: &str = "PAI_APP_TRIGGERS";
 /// How long `start_app` waits for the app to accept a request.
 pub const HOLD: Duration = Duration::from_secs(3);
 

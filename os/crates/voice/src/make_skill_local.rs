@@ -14220,24 +14220,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         crate::skill_recurring::set_on_here(None);
     }
 
-    /// Fifth's P3 on #8706 at 0484d043e6: the watch is told in words for
-    /// the model to judge, never matched, so a plain "how much is Bitcoin
-    /// now?" stays a read: no reader forces it to a make, nor the watch
-    /// either (the model's call, by meaning).
-    #[test]
-    fn a_price_asked_now_is_never_forced_to_a_make() {
-        for said in [
-            "How much is Bitcoin now?",
-            "Tell me when Bitcoin drops under ninety thousand.",
-        ] {
-            assert!(
-                !crate::tools::make_skill_asked::asks_to_make(said),
-                "{said}"
-            );
-            assert!(!crate::tools::make_skill_asked::make_asked(said), "{said}");
-        }
-    }
-
     /// #8002's ARM64 row: with every switch the product's `pai-voice`
     /// unit sets on that shapes `make_skill` (writes, tasks, code, the
     /// turn-off, the make at once, the core offer's undo and the repeat

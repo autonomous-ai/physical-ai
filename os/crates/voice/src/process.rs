@@ -1696,18 +1696,6 @@ fn worker_command(
             role,
             var(crate::remember::asked::ENVIRONMENT).as_deref(),
         ))
-        .envs(schedule_asked_worker_environment(
-            role,
-            var(crate::tools::schedule_asked::ENVIRONMENT).as_deref(),
-        ))
-        .envs(reminders_asked_worker_environment(
-            role,
-            var(crate::tools::reminders_asked::ENVIRONMENT).as_deref(),
-        ))
-        .envs(skill_asked_worker_environment(
-            role,
-            var(crate::tools::skill_asked::ENVIRONMENT).as_deref(),
-        ))
         .envs(skill_named_worker_environment(
             role,
             var(crate::skill_named::ENVIRONMENT).as_deref(),
@@ -1715,14 +1703,6 @@ fn worker_command(
         .envs(told_when_asked_worker_environment(
             role,
             var(crate::told_when_asked::ENVIRONMENT).as_deref(),
-        ))
-        .envs(app_triggers_worker_environment(
-            role,
-            var(crate::app_triggers::ENVIRONMENT).as_deref(),
-        ))
-        .envs(make_skill_asked_worker_environment(
-            role,
-            var(crate::tools::make_skill_asked::ENVIRONMENT).as_deref(),
         ))
         .envs(memory_observe_worker_environment(
             role,
@@ -2622,39 +2602,6 @@ fn memory_keep_asked_worker_environment(
         .then_some((crate::remember::asked::ENVIRONMENT, "on"))
 }
 
-// A plain ask for a timer or a reminder calls the function that sets it
-// (`tools::schedule_asked`), passed the same narrow way: the exact `on`, to
-// the second route, whose chat can be made to call a function.
-fn schedule_asked_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::tools::schedule_asked::ENVIRONMENT, "on"))
-}
-
-// A plain question about the person's reminders calls list_reminders
-// (`tools::reminders_asked`), passed the same narrow way: the exact `on`, to
-// the second route, whose chat can be made to call a function.
-fn reminders_asked_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::tools::reminders_asked::ENVIRONMENT, "on"))
-}
-
-// A plain ask for a light scene or a light show, or a plain question about
-// the lamp itself, calls its skill (`tools::skill_asked`), passed the same narrow way: the exact `on`, to the
-// second route, whose chat can be made to call a function.
-fn skill_asked_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::tools::skill_asked::ENVIRONMENT, "on"))
-}
-
 // A plain ask for an installed skill by its name calls it in round 1, in
 // code (`skill_named`, #6772), passed the same narrow way: the exact `on`,
 // to the second route alone.
@@ -2676,27 +2623,6 @@ fn told_when_asked_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::told_when_asked::ENVIRONMENT, "on"))
-}
-
-// Only the second route inherits an exact `on` for the old switch.
-// The worker keeps its name as the log label for `start_app` (#7415).
-fn app_triggers_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::app_triggers::ENVIRONMENT, "on"))
-}
-
-// A plain ask to make a skill calls make_skill (`tools::make_skill_asked`,
-// #6835), passed the same narrow way: the exact `on`, to the second route,
-// whose chat can be made to call a function.
-fn make_skill_asked_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::tools::make_skill_asked::ENVIRONMENT, "on"))
 }
 
 // The clock's switch (#830), passed the same narrow way: the exact `on`, to
@@ -2957,13 +2883,8 @@ fn second_route_worker_environment(
         crate::stop_words::KEYTERM_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
         pai_actions::schedule::ASKS_HOW_LONG_SWITCH,
-        // A keep claimed anywhere in a reply, read whole (#7878).
-        crate::remember::WHOLE_ENVIRONMENT,
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
         // A plain due reminder said as a fixed line (#9784).
-        // An empty answer to a line said by name asked again (#3704).
-        // A cut-in's prompt journaled, a debug switch (#6218).
-        crate::cut_in_prompt_log::ENVIRONMENT,
         crate::remember::HITS_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
         crate::remember::doubted::UNDOES_ENVIRONMENT,
@@ -2989,9 +2910,6 @@ fn second_route_worker_environment(
         crate::make_skill_agent::GUIDE_ENVIRONMENT,
         // With the make on the one run path (#7245).
         crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
-        // A make while another is made waits its turn (#7679).
-        // A standing trigger ask forced to make_skill (#10046).
-        crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
         // Every make straight to that agent (#7245).
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
         // A web watch on OpenClaw made the middle form's watch (#9798).
@@ -3293,8 +3211,6 @@ mod tests {
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
             pai_actions::schedule::ASKS_HOW_LONG_SWITCH,
-            crate::remember::WHOLE_ENVIRONMENT,
-            crate::cut_in_prompt_log::ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
             crate::remember::guest::ENVIRONMENT,
@@ -3306,7 +3222,6 @@ mod tests {
             crate::make_skill_agent::ENVIRONMENT,
             crate::make_skill_agent::GUIDE_ENVIRONMENT,
             crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
-            crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT,
             crate::make_no_cannot::ENVIRONMENT,
             crate::make_core_offer::ENVIRONMENT,
             crate::skill_recurring::STANDING_ENVIRONMENT,
@@ -3878,27 +3793,6 @@ mod tests {
                         "PAI_MEMORY_KEEP_ASKED",
                         ["second"].as_slice(),
                     ),
-                    // A plain ask for a timer or a reminder calls the
-                    // schedule: the second route alone.
-                    (
-                        schedule_asked_worker_environment,
-                        "PAI_SCHEDULE_ASKED",
-                        ["second"].as_slice(),
-                    ),
-                    // A plain question about the person's reminders calls
-                    // list_reminders: the second route alone.
-                    (
-                        reminders_asked_worker_environment,
-                        "PAI_REMINDERS_ASKED",
-                        ["second"].as_slice(),
-                    ),
-                    // A plain ask for a light scene or a light show calls
-                    // its skill: the second route alone.
-                    (
-                        skill_asked_worker_environment,
-                        "PAI_SKILL_ASKED",
-                        ["second"].as_slice(),
-                    ),
                     // A plain ask for a skill by its name calls it in code:
                     // the second route alone.
                     (
@@ -3911,20 +3805,6 @@ mod tests {
                     (
                         told_when_asked_worker_environment,
                         "PAI_TOLD_WHEN_ASKED",
-                        ["second"].as_slice(),
-                    ),
-                    // A final line that is a running app's trigger told to
-                    // it: the second route alone (#7415 piece 6).
-                    (
-                        app_triggers_worker_environment,
-                        "PAI_APP_TRIGGERS",
-                        ["second"].as_slice(),
-                    ),
-                    // A plain ask to make a skill calls make_skill: the
-                    // second route alone (#6835).
-                    (
-                        make_skill_asked_worker_environment,
-                        "PAI_MAKE_SKILL_ASKED",
                         ["second"].as_slice(),
                     ),
                     // The observation pass, the route with a model (#1693 (2)).
@@ -4193,13 +4073,8 @@ mod tests {
                     crate::remember::needs_face::ENVIRONMENT,
                     crate::remember::JOURNAL_RESUMES_ENVIRONMENT,
                     crate::remember::asked::ENVIRONMENT,
-                    crate::tools::schedule_asked::ENVIRONMENT,
-                    crate::tools::reminders_asked::ENVIRONMENT,
-                    crate::tools::skill_asked::ENVIRONMENT,
                     crate::skill_named::ENVIRONMENT,
                     crate::told_when_asked::ENVIRONMENT,
-                    crate::app_triggers::ENVIRONMENT,
-                    crate::tools::make_skill_asked::ENVIRONMENT,
                     crate::remember::THREADS_ENVIRONMENT,
                     crate::remember::EVENTS_ENVIRONMENT,
                     crate::remember::OBSERVE_ENVIRONMENT,
@@ -4286,8 +4161,6 @@ mod tests {
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == pai_actions::schedule::ASKS_HOW_LONG_SWITCH
-                    || name == crate::remember::WHOLE_ENVIRONMENT
-                    || name == crate::cut_in_prompt_log::ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
                     || name == crate::remember::doubted::UNDOES_ENVIRONMENT
                     || name == crate::remember::doubted::UNSURE_ENVIRONMENT
@@ -4300,7 +4173,6 @@ mod tests {
                     || name == crate::make_skill_agent::ENVIRONMENT
                     || name == crate::make_skill_agent::GUIDE_ENVIRONMENT
                     || name == crate::make_skill_agent::ONE_PATH_ENVIRONMENT
-                    || name == crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
                     || name == crate::make_skill_local::WEB_JUDGED_ENVIRONMENT
@@ -4427,14 +4299,12 @@ mod tests {
                 "second",
                 vec![
                     "CREDENTIALS_DIRECTORY=/run/credentials/pai-voice.service",
-                    "PAI_APP_TRIGGERS=on",
                     "PAI_ATTACHMENTS=on",
                     "PAI_CARE_LINE=on",
                     "PAI_CARE_LINES_FILE=/etc/pai/voice/care-lines.json",
                     "PAI_CARE_REGION=VN",
                     "PAI_CHOSEN_VOICE=on",
                     "PAI_CONVERSATION_SUMMARY=on",
-                    "PAI_CUT_IN_PROMPT_LOG=on",
                     "PAI_DESK_OWNER_HOLD=on",
                     "PAI_EYES_SPEAKING=on",
                     "PAI_FACES_AT_DESK_ONLY=on",
@@ -4448,7 +4318,6 @@ mod tests {
                     "PAI_FORGET_ASKED=off",
                     "PAI_JOIN_CUT_WORDS=on",
                     "PAI_JOIN_SAME_VOICE=on",
-                    "PAI_KEEP_CLAIM_WHOLE=on",
                     "PAI_KEEP_QUIETLY=on",
                     "PAI_KEEP_QUIETLY_ONE_FACE=on",
                     "PAI_KERNEL_CLOCK=on",
@@ -4466,7 +4335,6 @@ mod tests {
                     "PAI_MAKE_NO_CANNOT=on",
                     "PAI_MAKE_SKILL=on",
                     "PAI_MAKE_SKILL_AGENT=on",
-                    "PAI_MAKE_SKILL_ASKED=on",
                     "PAI_MAKE_STANDING_TOLD=on",
                     "PAI_MAKE_WATCH_ON_OPENCLAW=on",
                     "PAI_MAKE_WEB_JUDGED=on",
@@ -4520,10 +4388,8 @@ mod tests {
                     "PAI_PERSON_NAME_OWNER_ONLY=on",
                     "PAI_REFUSED_KEEP_KEEPS_EXCHANGE=on",
                     "PAI_REGION_FILE=/var/lib/pai-cloud/region",
-                    "PAI_REMINDERS_ASKED=on",
                     "PAI_SAID_TO_ME=on",
                     "PAI_SAID_TO_ME_NAME_IN_LINE=on",
-                    "PAI_SCHEDULE_ASKED=on",
                     "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
                     "PAI_SECOND_AGENT_URL=bus:mind/hear",
                     "PAI_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
@@ -4549,13 +4415,11 @@ mod tests {
                     "PAI_SESSION_PERSON=on",
                     "PAI_SHORT_LINE_TEXT=on",
                     "PAI_SIMPLE_CALL=on",
-                    "PAI_SKILL_ASKED=on",
                     "PAI_SKILL_ASK_SPEECH=on",
                     "PAI_SKILL_KEYTERM=on",
                     "PAI_SKILL_NAMED=on",
                     "PAI_SKILL_RECURRING_TOLD=on",
                     "PAI_SPEAKING_READ_LOOKS=on",
-                    "PAI_STANDING_MAKE_ASKED=on",
                     "PAI_STOP_WORDS_KEYTERM=on",
                     "PAI_TASKS_AFTER_NEWS=on",
                     "PAI_TASKS_BEHIND=on",

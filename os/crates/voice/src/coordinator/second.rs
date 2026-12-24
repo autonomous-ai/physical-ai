@@ -198,7 +198,7 @@ mod tests {
         };
         let given = arguments(&provider, second, &all).unwrap();
         assert_eq!(
-            given[..7],
+            given[..6],
             [
                 "/etc/provider.json",
                 "/etc/second.json",

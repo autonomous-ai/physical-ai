@@ -13456,10 +13456,6 @@ mod tests {
         let flags = strings(&[
             "--thread-file",
             "/run/pai-voice/thread.json",
-            "--session-fact",
-            "--room-facts",
-            "--air-facts",
-            "--health-facts",
             "--tools",
             "--actions-dir",
             "/run/lamp-exec",

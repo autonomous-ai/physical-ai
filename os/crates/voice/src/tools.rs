@@ -56,9 +56,6 @@ pub mod reminders_asked;
 #[path = "tools/skill_asked.rs"]
 pub mod skill_asked;
 
-#[path = "tools/make_skill_asked.rs"]
-pub mod make_skill_asked;
-
 #[path = "tools/walk_runtime.rs"]
 pub(crate) mod walk_runtime;
 
