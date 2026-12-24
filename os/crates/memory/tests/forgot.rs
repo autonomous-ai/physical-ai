@@ -174,7 +174,10 @@ fn what_is_told_of_a_person_is_emptied_before_their_forget_is_told() {
     ask(&mut client, json!({"op":"forget_all","person":PERSON}));
     let said = forgot.recv(Duration::from_secs(5)).unwrap().unwrap();
     let after = told();
-    assert_eq!(after.json().unwrap(), json!({"about":"","asked":[]}));
+    let emptied = after.json().unwrap();
+    let mark = &emptied["forgot"];
+    assert_eq!(emptied, json!({"about":"","asked":[],"forgot":mark}));
+    assert!(mark.is_string() && *mark != before["forgot"], "{emptied}");
     assert!(after.header.at_us <= said.header.at_us, "emptied first");
     drop(client);
     stopper.stop();

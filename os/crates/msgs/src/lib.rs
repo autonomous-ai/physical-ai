@@ -116,7 +116,7 @@ pub use people_topics::*;
 /// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
 pub mod memory_told;
 pub use memory_told::{
-    Chapter, MemoryPerson, MemoryToday, MemoryWeek, WeekDay, memory_told_topics,
+    Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay, memory_told_topics,
 };
 
 /// The topics whose messages never leave the lamp: a person's body sounds
@@ -3658,7 +3658,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(world_topics())
         .chain(brain_v3_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
-        .or_else(|| person_of_topic(topic).map(|_| MemoryPerson::declaration()))
+        .or_else(|| person_of_topic(topic).map(|_| MemoryOfPerson::declaration()))
 }
 
 /// Optional operational logs; the original first-topic inventory stays intact.
