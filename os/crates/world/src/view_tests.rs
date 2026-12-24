@@ -1383,6 +1383,16 @@ fn each_person_in_view_nearest_first_with_who_is_known_near_and_facing() {
     assert!(!nearest.known, "the recognition is 30 s old");
     assert_eq!(other.track, "f2");
     assert!(!other.near && !other.facing && !other.speaking);
+    // How far each is, for who reads it to judge (contract 0.129).
+    let heights = |people: &[pai_msgs::WorldPerson]| -> Vec<_> {
+        people.iter().map(|p| p.face_height_pct).collect()
+    };
+    assert_eq!(heights(&people), [Some(22), Some(8)]);
+    // Every look reads it a little otherwise: that alone is no new moment.
+    let view = run.world.view(T0 + 30 * S, false);
+    let mut nearer = view.clone();
+    nearer.people[0].face_height_pct = Some(23);
+    assert!(same_view(&view, &nearer));
     // Fresh: the recognition and its level are the nearest's.
     run.feed(
         Input::Familiar,
