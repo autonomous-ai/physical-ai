@@ -54,8 +54,18 @@ Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 `cause` the confirm's, when it carries one. `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
-pai-mind may ask `tasks/status`, `tasks/prepare` and `tasks/run` beside
-Voice, on Voice's route; not `tasks/cancel`. A refused goal is `dropped` with its code. A taken one is `did`,
+pai-mind and pai-act (the action layer, the one writer of the parts'
+asks, which carries a step's task in pai-choice's place) may ask `tasks/status`, `tasks/prepare` and
+`tasks/run` beside Voice, on Voice's route; not `tasks/cancel`. The voice
+and the mind hold the yes before a confirm. For pai-act, which carries what
+the stream asks, and the stream steps on everything it hears and sees,
+pai-tasks checks it itself: its confirm is refused, `dropped` with the code,
+unless the task is one pai-act prepared here (`not_offered`), its `cause` names a line (`no_yes`) other than
+the one it was prepared on (`same_line`), that line was called for the lamp
+on `call/verdict` and began after the offer, by the verdict's `waited_ms`
+(`not_called`), so the line that asked for the work is never its own yes.
+Only a start counts, never a person's stop or pause, nor a verdict with no line, and it came within
+`CONFIRM_MS` of it (`lapsed`). One yes starts an offer once. A refused goal is `dropped` with its code. A taken one is `did`,
 `cut` or `failed` as the task ends. An `uncertain` or `storage` answer to
 the confirm is `failed` with `uncertain`, since the work may run, and so
 is a goal that could not be taken after the confirm was committed.
@@ -82,6 +92,34 @@ only read the latter. lamp-update asks it on the bus first and on the app
 socket only when the bus gives no answer (no bus, or a pai-tasks one build
 apart that serves only the socket; `openclaw_install::Tasks`). Sign-in
 exchanges stay on their sockets.
+
+## The night's tidy for routines
+
+Once a day `pai-tasks` finds the owner's routines in their memory pages and
+writes them back as their page's `## Routines` section, for the stream's
+opening to read (`night_routines`; the PM's 08:37 and 14:03 on #12464). A
+routine is a fact, never a rule.
+
+- **When:** nobody has been seen or heard for 15 minutes by `world/state`, or
+  `mood/state` says the lamp has fallen asleep (it never does while sleep is
+  parked), and the last tidy was at least 20 hours before (the store's
+  `night-routines.last`, so a restart doesn't run it twice). A night whose
+  read or model failed tries again the next time nobody
+  is around.
+- **What it reads:** the owner's page and their last 14 days' pages, through
+  `memory/routines`' read (`{who, days}`), which `pai-memory` gives this unit
+  alone.
+- **What it asks:** the model, through pai-cloud's forwarder with its token, as
+  the watch judge does (`think`): the routines seen on 3 or more days, each a
+  line `- HH:MM DAYS: what`, at most 8, without names, health, money or other
+  people.
+- **A forget meanwhile:** the read's answer carries memory's count of forgets, and the write hands it back; memory refuses the write (`forgotten`) if the person or everyone was forgotten while the model was asked, so nothing drawn from forgotten pages is written.
+- **What it keeps:** only lines in that form (`pai_msgs::routines`). A reply
+  with none that doesn't say `none` writes nothing, so a bad night never
+  clears the section; `none` clears it.
+- **What it says:** one journal line, `[pai-tasks] night's tidy: N days read, M
+  routines written for the owner` or `nothing written (why)`, never a word of
+  the pages.
 
 ## What exists and what we take
 
@@ -8554,7 +8592,19 @@ corrected ask, read back again, and started only on a yes:
   the line goes to the model`). While a task waits, a line of only a plain
   yes or no is never held as a short sound, and one whose final words came
   back empty with a whole plain yes or no on the way is taken as said, as
-  for a waiting write (#6840). The Live route has no such hook yet. Tests:
+  for a waiting write (#6840). Words cut short and answered in a held
+  line's place (a line of no words, a line the rule held) are never taken
+  in code: the plain-yes and plain-no tests keep their one call site, the
+  line's own words. Their answer is told what waits, read from what
+  waits and never from words: a task waiting for its yes
+  (`agent_tasks::yes_waiting_note`, the same note a line's own words get
+  without a new ask), a write waiting for its send and work still open
+  (`second_provider::waiting_notes`, shared with the line's own words);
+  the model judges their yes or no and calls `confirm_agent_task` itself.
+  On the #10738 legs (lamp-74ff, 23 Dec) "Hey Lamp, yes, please." cut by
+  a line of no words reached the model as a bare yes told nothing waited,
+  it called nothing, and the task never started. The Live route has no
+  such hook yet. Tests:
   `a_whole_plain_yes_to_the_read_back_is_taken_in_code_and_nothing_else`,
   `a_plain_yes_taken_in_code_starts_it_once_and_the_models_confirm_is_a_no_op`,
   `a_yes_with_more_words_or_in_the_prepares_request_is_not_taken_in_code`,
@@ -8564,7 +8614,11 @@ corrected ask, read back again, and started only on a yes:
   `a_plain_yes_starts_the_task_though_the_model_calls_nothing`,
   `a_plain_no_drops_the_task_in_code`, `a_yes_with_more_in_it_goes_to_the_model`,
   `a_yes_over_the_lamps_voice_is_not_taken_in_code`,
-  `a_typed_yes_is_not_taken_in_code`. Not yet played on a lamp.
+  `a_typed_yes_is_not_taken_in_code`,
+  `a_yes_cut_by_a_line_of_no_words_reaches_the_model_told_the_task_waits`,
+  `a_yes_cut_by_a_line_of_no_words_starts_its_task_by_the_models_confirm`,
+  `a_no_cut_by_a_line_of_no_words_is_not_taken_in_code`. Not yet played on
+  a lamp.
 - **A spoken yes starts a task only after the lamp's line before it was
   heard whole (#11309).** On Nova (lamp-74ff, 17 Dec, kit-10766) task 6's
   read-back was cut after 1 of its 30 words by a 1-word sound that began

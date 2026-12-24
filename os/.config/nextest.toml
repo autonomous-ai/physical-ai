@@ -82,6 +82,11 @@ success-output = "final"
 # included. A filter given on the command line is intersected with this.
 [profile.pr]
 default-filter = 'all()'
+# A run goes on past a failed test, so one red run names every failure. On
+# 2026-12-24 #12789's stopped at a list test with 652 tests not run (all of
+# pai-world's among them), and each hidden failure would have cost another
+# build. The whole test run takes 16 min, so stopping early saves little.
+fail-fast = false
 
 # By hand: only the realtime group, e.g.
 #   cargo nextest run --release --workspace --profile realtime -j 1

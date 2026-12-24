@@ -97,28 +97,34 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-attention.service"),
     ),
     (
-        "pai-choice",
-        include_str!("../../../deploy/product/pai-choice.service"),
-    ),
-    (
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
     ),
-    // The choice asks `skills/run` and `mind/moment` privately: named, or
-    // refused (#11999, as `pai-policy` was before it).
+    // Brain v3's mind, in the product list since ruling 1 of 23 Dec 2026; the
+    // virtual lamp starts it with `--brain`.
     (
-        "pai-choice",
-        include_str!("../../../deploy/product/pai-choice.service"),
+        "pai-mind",
+        include_str!("../../../deploy/product/pai-mind.service"),
     ),
-    // Brain v3's mind keeps its unit beside its crate until it ships in the
-    // product list; the virtual lamp starts it with `--brain`.
-    ("pai-mind", include_str!("../../mind/pai-mind.service")),
     // Its verdict is taken from its own unit alone (`CallVerdict::WRITERS`).
-    ("pai-call", include_str!("../../call/pai-call.service")),
-    // The stream (Dec 22): its unit kept beside its crate, as the mind's; `thought/step` has that unit as its one writer.
+    (
+        "pai-call",
+        include_str!("../../../deploy/product/pai-call.service"),
+    ),
+    // The stream (Dec 22); `thought/step` has its unit as its one writer.
     (
         "pai-thought",
-        include_str!("../../thought/pai-thought.service"),
+        include_str!("../../../deploy/product/pai-thought.service"),
+    ),
+    // The shared action layer: the parts take its asks by its name.
+    (
+        "pai-act",
+        include_str!("../../../deploy/product/pai-act.service"),
+    ),
+    // The mind's web look-ups: it takes `search/ask` answers from this unit alone.
+    (
+        "pai-search",
+        include_str!("../../../deploy/product/pai-search.service"),
     ),
 ];
 

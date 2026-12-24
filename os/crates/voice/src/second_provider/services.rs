@@ -536,11 +536,16 @@ pub struct GeminiCall<'a> {
 }
 
 impl Net {
-    pub(crate) fn with_agent(config: SecondConfig) -> net::Result<Self> {
+    pub(crate) fn with_agent(mut config: SecondConfig) -> net::Result<Self> {
+        // The mind answers every line (ruling 1 of 23 Dec 2026), so a person's own model key
+        // has nothing to answer with here: it is left unused, said once, never refused. A
+        // product lamp has `PAI_OWN_KEYS=on`, and a refusal would stop its voice at each start.
         if config.hosted.own_chat.is_some() || config.hosted.own_deepseek.is_some() {
-            return Err(net::Error::Protocol(
-                "agent conflicts with own chat credentials",
-            ));
+            eprintln!(
+                "pai-voice: the mind answers every line: the person's own model key is left unused"
+            );
+            config.hosted.own_chat = None;
+            config.hosted.own_deepseek = None;
         }
         let url = config
             .agent_url
@@ -1303,6 +1308,8 @@ const PHONON_START_WITHIN: std::time::Duration = std::time::Duration::from_secs(
 /// which the answer's player says with the next piece, so the turn goes on
 /// and no sentence is silently dropped (#1844's C: before, the second
 /// failure failed the whole turn; #4338: before, the sentence was dropped).
+/// One refused by the service's own usage limit ([`net::Error::UsageLimit`])
+/// is not asked again, unless the person's own voice has to give way.
 /// A sentence begun and then lost fails as any does. The person's own
 /// ElevenLabs voice failing a sentence twice gives way to the lamp's own,
 /// which is asked for it once, after the one notice, and says every one
@@ -1364,6 +1371,15 @@ fn in_one_voice_near(
         }
         match tried {
             Ok(speech) => Ok(speech),
+            // The service's own usage limit: asked again, it only refuses
+            // again. The person's own voice still gives way to the lamp's.
+            Err(error @ net::Error::UsageLimit(_)) if !voice.speaks_the_persons() => {
+                eprintln!(
+                    "pai-voice second: {} refused a sentence ({error}); not asked again, the sentence could not be started",
+                    voice.name()
+                );
+                Err(net::Error::Timeout(UNSAID))
+            }
             Err(error) => {
                 let how = if voice.asks_fresh(turn) {
                     ", on a connection of its own"
@@ -1955,6 +1971,33 @@ pub(crate) mod tests {
             "not said, and said so: {results:?}"
         );
         assert_eq!(gemini_asked.await.unwrap(), 2, "asked twice, no more");
+    }
+
+    /// The service's usage limit in its own word (lamp-a63e, 23 Dec): a
+    /// sentence it refuses is not asked again, only [`UNSAID`].
+    #[tokio::test]
+    async fn a_sentence_refused_by_the_usage_limit_is_asked_once() {
+        const LIMIT: &str = "HTTP/1.1 429 Too Many Requests\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n";
+        let body = br#"{"error":{"code":"usage_limit","message":"day used"}}"#;
+        let (openai, asked) = servers(
+            vec![(LIMIT, body.to_vec()), (PCM, bytes(&[100, -100]))],
+            "k-limit",
+        )
+        .await;
+        let tts = Arc::new(Tts::with(TtsProvider::OpenAi, &openai, "k-limit", None).unwrap());
+        let results: Vec<_> = in_one_voice(
+            Voice::Configured(tts, "OpenAI"),
+            "Hello there.".into(),
+            None,
+        )
+        .collect()
+        .await;
+        assert!(
+            matches!(results.as_slice(), [Err(error)] if unsaid(error)),
+            "not said, and said so: {results:?}"
+        );
+        // One asking: a second would have been answered, and said.
+        asked.abort();
     }
 
     /// The same for the configured voice: once more, then [`UNSAID`].
@@ -3931,7 +3974,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn agent_requires_its_url_and_refuses_own_chat_credentials() {
+    fn agent_requires_its_url_and_leaves_own_chat_credentials_unused() {
         let route = config_at("agent-credentials", "private", "https://relay.invalid", "");
         assert!(matches!(
             Net::with_agent(route.clone()),
@@ -3943,14 +3986,17 @@ pub(crate) mod tests {
                     .then(|| crate::second_config::MIND_ON_THE_BUS.into())
             })
             .unwrap();
+        // A person's own model key never stops the voice: the mind answers, and the key is
+        // left unused (a product lamp has PAI_OWN_KEYS=on).
         own.hosted.own_deepseek = Some(own.llm_key.clone());
-        assert!(matches!(
-            Net::with_agent(own.clone()),
-            Err(net::Error::Protocol(_))
-        ));
+        let net = Net::with_agent(own.clone()).unwrap();
+        assert!(net.agent.is_some());
+        assert!(net.config.hosted.own_deepseek.is_none());
         own.hosted.own_deepseek = None;
         own.hosted.own_chat = Some(OwnChat::OpenAiCompatible);
-        assert!(matches!(Net::with_agent(own), Err(net::Error::Protocol(_))));
+        let net = Net::with_agent(own).unwrap();
+        assert!(net.agent.is_some());
+        assert!(net.config.hosted.own_chat.is_none());
     }
 
     const EVERY: Routable = Routable {

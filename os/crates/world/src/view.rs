@@ -8,14 +8,15 @@ use crate::changes::Changes;
 use crate::contract::{
     BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen, MoodSeen,
     RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
-    WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldSelf, WorldTouch, WorldTurn,
-    WorldView, to_code,
+    WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldSeen, WorldSelf, WorldTouch,
+    WorldTurn, WorldView, to_code,
 };
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, DoingNow, Faces, Health, HumanDoingNow, Level,
-    SpeakingState, TouchEvent, Voice, WorldDoing, WorldState, consent,
+    ActionDone, AirState, BodyGesture, ConsentState, DoingNow, Faces, Health, HumanDoingNow,
+    HumanGesture, HumanGestureKind, Level, MusicStyle, SpeakingState, SuddenSound, TouchEvent,
+    Voice, WorldDoing, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -38,6 +39,10 @@ pub const AIR_US: u64 = 15_000_000;
 pub const MOST_OFTEN_US: u64 = 100_000;
 /// At most this many events wait to be said.
 const EVENTS_KEPT: usize = 64;
+/// A change is in `news` this long after it.
+pub const NEWS_US: u64 = 30_000_000;
+/// At most this many changes are in `news`, the newest.
+const NEWS_KEPT: usize = 4;
 /// A face this tall a share of the picture is near enough to sit at the
 /// lamp: the voice's own bar for someone come to sit in front of it
 /// (`crates/voice/src/speak_up.rs`, `NEAR`).
@@ -65,6 +70,27 @@ pub const FACED_BEFORE_US: u64 = 1_000_000;
 const FACED_KEPT: usize = 256;
 /// A laugh after none for this long is a new one, told on `world/events`.
 pub const LAUGH_APART_US: u64 = 3_000_000;
+/// A sudden sound after none for this long is a new one: a door's slam and
+/// its rattle are one.
+pub const SUDDEN_APART_US: u64 = 3_000_000;
+/// A music score over this, in a window the lamp wasn't speaking in, is
+/// music: the music-sway skill's `above` (`skills/music-sway/skill.toml`).
+pub const MUSIC_ABOVE: f32 = 0.6;
+/// Music is over after this long without it, a quiet bar not ending it: the
+/// music-sway skill's `gap`.
+pub const MUSIC_GAP_US: u64 = 5_000_000;
+/// Music not heard for this long, the windows since all perhaps the lamp's
+/// own sound, isn't known to play any more: longer than most answers.
+pub const MUSIC_UNSURE_US: u64 = 60_000_000;
+/// With no window of the room's sound for this long (a mute, the slide,
+/// `pai-ears` gone), whether music plays is not known: twice what
+/// `ears/classes` lasts (`SoundClasses::declaration`).
+pub const SOUND_US: u64 = 3_000_000;
+
+/// A raised hand after none for this long is a new one, told on
+/// `world/events`: both hands up at once are two gestures of the eyes, and a
+/// hand they lost for most of a second and found again is another.
+pub const HAND_APART_US: u64 = 3_000_000;
 
 /// One face in view, as the world keeps it: no box, no picture.
 #[derive(Clone, Debug)]
@@ -73,6 +99,19 @@ struct FaceSeen {
     height: f32,
     facing: bool,
     speaking: Option<SpeakingState>,
+}
+
+/// Music in the room: its times, and its likeliest styles.
+#[derive(Clone, Debug)]
+struct MusicSeen {
+    since: u64,
+    /// The newest window it was in.
+    last: u64,
+    /// The first window without it since then, and since the lamp's own
+    /// sound.
+    missed: Option<u64>,
+    /// The newest order the ears told, likeliest first; none yet, empty.
+    styles: Vec<MusicStyle>,
 }
 
 /// The parts of the moment Brain v3 adds, as times and states.
@@ -124,10 +163,94 @@ pub(crate) struct Grown {
     focus: Option<(u64, FocusSeen)>,
     /// When a laugh was last heard.
     laughed_at: Option<u64>,
+    /// The music playing, however short yet.
+    music: Option<MusicSeen>,
+    /// When the ears' newest scores came, the lamp's own voice in them or not.
+    scored_at: Option<u64>,
+    /// When the eyes last said a raised hand.
+    hand_raised_at: Option<u64>,
+    /// When a short sudden sound was last heard.
+    sudden_at: Option<u64>,
+    /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
+    spoke_at: Option<u64>,
+    /// The newest changes `news` tells, each kind once.
+    news: VecDeque<(WorldEventKind, u64)>,
+}
+
+/// How `news` tells a change; nothing for the lamp's own doing, and for what the rest of the
+/// picture says better (where a line is, how long since anyone spoke).
+fn news_of(kind: WorldEventKind) -> Option<&'static str> {
+    use WorldEventKind as Kind;
+    Some(match kind {
+        Kind::Arrived => "someone arrived",
+        Kind::Left => "everyone left",
+        Kind::Touch => "you were touched",
+        Kind::HandOn => "a hand took hold of you",
+        Kind::HandOff => "the hand let go",
+        Kind::FaceCame => "a face came into view",
+        Kind::FaceGone => "a face went out of view",
+        Kind::Known => "you recognised someone",
+        Kind::Facing => "someone turned to you",
+        Kind::FacingAway => "someone turned away",
+        Kind::Near => "someone came close",
+        Kind::MovedBack => "someone moved back",
+        Kind::Laughed => "someone laughed",
+        Kind::HandRaised => "someone raised a hand",
+        Kind::SuddenSound => "there was a sudden sound",
+        Kind::Called => "someone said your name",
+        Kind::Conversation => "a talk with you began",
+        Kind::ConversationOver => "the talk with you ended",
+        Kind::RoomQuiet => "the room went quiet",
+        Kind::RoomBusy => "the room got busy",
+        Kind::Air => "the air changed",
+        Kind::TaskEnded => "a task ended",
+        Kind::Muted => "you were muted",
+        Kind::Unmuted => "you were unmuted",
+        Kind::SlideShut => "your microphone was shut",
+        Kind::SlideOpen => "your microphone was opened",
+        Kind::QuietHours => "quiet hours began",
+        Kind::QuietHoursOver => "quiet hours ended",
+        Kind::Outcome
+        | Kind::TaskBegan
+        | Kind::Paused
+        | Kind::Talking
+        | Kind::TalkingOver
+        | Kind::FacedLine
+        | Kind::Health => return None,
+    })
 }
 
 impl Grown {
+    /// A person's words heard at `at_us`.
+    pub(crate) fn spoke(&mut self, at_us: u64) {
+        self.spoke_at = self.spoke_at.max(Some(at_us));
+    }
+
+    /// What changed in the last [`NEWS_US`], oldest first, in one line.
+    fn news(&self, now_us: u64) -> Option<String> {
+        let told: Vec<String> = self
+            .news
+            .iter()
+            .filter_map(|(kind, at)| {
+                let ago = now_us.saturating_sub(*at);
+                let ago = (ago <= NEWS_US).then_some(ago / 1_000_000)?;
+                Some(match ago {
+                    0 => format!("{} just now", news_of(*kind)?),
+                    s => format!("{} {s} s ago", news_of(*kind)?),
+                })
+            })
+            .collect();
+        (!told.is_empty()).then(|| told.join(", "))
+    }
+
     fn event(&mut self, kind: WorldEventKind, at_us: u64, reference: Option<String>) {
+        if news_of(kind).is_some() {
+            self.news.retain(|(told, _)| *told != kind);
+            self.news.push_back((kind, at_us));
+            if self.news.len() > NEWS_KEPT {
+                self.news.pop_front();
+            }
+        }
         self.events.push(WorldEvent {
             kind,
             at_us,
@@ -366,12 +489,7 @@ impl World {
         lamp_quiet: bool,
         at_us: u64,
     ) {
-        let own = match own_voice {
-            pai_msgs::OwnVoiceEvidence::Clear => false,
-            pai_msgs::OwnVoiceEvidence::Present => true,
-            pai_msgs::OwnVoiceEvidence::Unknown => !lamp_quiet,
-        };
-        if score <= LAUGHTER_ABOVE || own {
+        if score <= LAUGHTER_ABOVE || lamps_own(own_voice, lamp_quiet) {
             return;
         }
         let apart = self
@@ -382,6 +500,100 @@ impl World {
             self.grown.event(WorldEventKind::Laughed, at_us, None);
         }
         self.grown.laughed_at = Some(at_us);
+    }
+
+    /// A window's music score (`ears/classes`). A window that may hold the
+    /// lamp's own sound, as in [`World::laughter`], says nothing either way:
+    /// it begins no music, and the room's music plays on under the lamp's
+    /// words, for [`MUSIC_UNSURE_US`] at most. A quiet bar shorter than
+    /// [`MUSIC_GAP_US`] doesn't end it, and a window with no styles in it
+    /// leaves the newest told.
+    pub fn music(
+        &mut self,
+        score: f32,
+        styles: &[MusicStyle],
+        own_voice: pai_msgs::OwnVoiceEvidence,
+        lamp_quiet: bool,
+        at_us: u64,
+    ) {
+        let before = self.grown.scored_at.replace(at_us);
+        if before.is_none_or(|at| at_us.saturating_sub(at) > SOUND_US) {
+            self.grown.music = None;
+        }
+        let playing = &mut self.grown.music;
+        if playing
+            .as_ref()
+            .is_some_and(|music| at_us.saturating_sub(music.last) > MUSIC_UNSURE_US)
+        {
+            *playing = None;
+        }
+        if lamps_own(own_voice, lamp_quiet) {
+            if let Some(music) = playing {
+                music.missed = None;
+            }
+            return;
+        }
+        if score > MUSIC_ABOVE {
+            let music = playing.get_or_insert(MusicSeen {
+                since: at_us,
+                last: at_us,
+                missed: None,
+                styles: Vec::new(),
+            });
+            music.last = at_us;
+            music.missed = None;
+            if !styles.is_empty() {
+                music.styles = styles.to_vec();
+            }
+        } else if let Some(music) = playing {
+            let missed = *music.missed.get_or_insert(at_us);
+            if at_us.saturating_sub(missed) >= MUSIC_GAP_US {
+                *playing = None;
+            }
+        }
+    }
+
+    /// A person's gesture the eyes saw (`humans/gestures`): a raised hand
+    /// after none for [`HAND_APART_US`] is a `hand_raised` event. The eyes say
+    /// a hand once, when it has been held long enough, and not again while
+    /// they follow it. Its time alone is kept: where the hand is and how sure
+    /// the eyes are, are dropped. The other kinds are not said yet and not
+    /// taken.
+    pub fn gesture_seen(&mut self, seen: &HumanGesture, at_us: u64) {
+        if seen.kind != HumanGestureKind::RaisedHand {
+            return;
+        }
+        let apart = self
+            .grown
+            .hand_raised_at
+            .is_none_or(|at| at_us.saturating_sub(at) > HAND_APART_US);
+        if apart {
+            self.grown.event(WorldEventKind::HandRaised, at_us, None);
+        }
+        self.grown.hand_raised_at = Some(at_us);
+    }
+
+    /// A sound that rose out of the room's quiet (`ears/sudden`, which says
+    /// none while the lamp speaks). Only a short one, as the startle takes
+    /// it: a knock, a clap, something dropped, and not a voice beginning or
+    /// a chair. One that began while a gesture of the lamp's own played isn't
+    /// told: it may be its motors, and a step on it could move the lamp
+    /// again. The ears say a sound `ago_ms` after it began, so a gesture's
+    /// last click comes after its end. One
+    /// after none for [`SUDDEN_APART_US`] is a `sudden_sound` event.
+    pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) {
+        let began = at_us.saturating_sub(u64::from(sound.ago_ms) * 1_000);
+        if !sound.short || self.grown.outcomes.gesturing(began, at_us) {
+            return;
+        }
+        let apart = self
+            .grown
+            .sudden_at
+            .is_none_or(|at| at_us.saturating_sub(at) > SUDDEN_APART_US);
+        if apart {
+            self.grown.event(WorldEventKind::SuddenSound, at_us, None);
+        }
+        self.grown.sudden_at = Some(at_us);
     }
 
     /// `air/state`.
@@ -524,6 +736,9 @@ impl World {
     /// lamp as it was said. A face whose mouth the eyes saw still did not say
     /// it: someone at the desk while others talk. A mouth not read counts.
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
+        if line.worded {
+            self.grown.spoke(at_us);
+        }
         let from = line.start_us.saturating_sub(FACED_BEFORE_US);
         let looks = &self.grown.faced;
         if line.r#final
@@ -585,6 +800,9 @@ impl World {
             .map(|(_, posture)| SelfPosture {
                 stand: posture.stand,
                 share: posture.share.min(100),
+                since_us: posture.since_us,
+                asked: posture.asked,
+                by_hand: posture.by_hand,
             });
         let hand = grown
             .hand
@@ -667,14 +885,33 @@ impl World {
                     why: focus.why?,
                 })
             });
-        let heard = self
-            .grown
-            .laughed_at
-            .filter(|at| fresh(*at, WorldHeard::LAUGH_KEPT_MS * 1_000))
-            .map(|at| WorldHeard {
-                laughed_ms_ago: Some(now_us.saturating_sub(at) / 1_000),
+        let ago = |at: u64| now_us.saturating_sub(at) / 1_000;
+        let music = grown
+            .music
+            .as_ref()
+            .filter(|_| grown.scored_at.is_some_and(|at| fresh(at, SOUND_US)))
+            .filter(|music| {
+                music.last.saturating_sub(music.since) >= WorldHeard::MUSIC_HELD_S * 1_000_000
             });
-        let view = WorldView {
+        let heard = WorldHeard {
+            laughed_ms_ago: grown
+                .laughed_at
+                .filter(|at| fresh(*at, WorldHeard::LAUGH_KEPT_MS * 1_000))
+                .map(ago),
+            spoke_ms_ago: grown.spoke_at.map(ago),
+            music_playing_s: music.map(|music| now_us.saturating_sub(music.since) / 1_000_000),
+            music_style_guess_best_first: music
+                .map(|music| music.styles.clone())
+                .unwrap_or_default(),
+        };
+        let heard = (heard != WorldHeard::default()).then_some(heard);
+        let seen = grown
+            .hand_raised_at
+            .filter(|at| fresh(*at, WorldSeen::HAND_KEPT_MS * 1_000))
+            .map(|at| WorldSeen {
+                raised_hand_ms_ago: Some(ago(at)),
+            });
+        let mut view = WorldView {
             state,
             people,
             here,
@@ -693,6 +930,8 @@ impl World {
             hold,
             focus,
             heard,
+            seen,
+            news: None,
         };
         let called = self
             .called_at
@@ -701,6 +940,8 @@ impl World {
         for (kind, about) in self.grown.changes.take(&view, person_in, now_us) {
             self.grown.event(kind, now_us, about);
         }
+        // Last: a change seen in this look is news in it.
+        view.news = self.grown.news(now_us);
         view
     }
 
@@ -787,7 +1028,8 @@ impl World {
 }
 
 /// Two views say the same moment: everything but when, which, how long ago
-/// the touch was, and how long each person has been there.
+/// the touch, a laugh or a word was, and how long each person has been there.
+/// `news` is told with the event it is made of.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
         && a.here == b.here
@@ -798,7 +1040,34 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.air == b.air
         && a.focus == b.focus
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
-        && a.heard.is_some() == b.heard.is_some()
+        && heard_same(a.heard.as_ref(), b.heard.as_ref())
+        && a.seen.is_some() == b.seen.is_some()
+}
+
+/// The same was heard: everything but how long ago, or for how long, and in
+/// what order the music's styles come.
+fn heard_same(a: Option<&WorldHeard>, b: Option<&WorldHeard>) -> bool {
+    let kinds = |heard: Option<&WorldHeard>| {
+        heard.map_or((false, false, false), |heard| {
+            (
+                heard.laughed_ms_ago.is_some(),
+                heard.spoke_ms_ago.is_some(),
+                heard.music_playing_s.is_some(),
+            )
+        })
+    };
+    kinds(a) == kinds(b)
+}
+
+/// Whether a window of the room's sound may be the lamp's own: marked so by
+/// `pai-ears`, or not known clear of it with the lamp not known quiet
+/// through it.
+fn lamps_own(own_voice: pai_msgs::OwnVoiceEvidence, lamp_quiet: bool) -> bool {
+    match own_voice {
+        pai_msgs::OwnVoiceEvidence::Clear => false,
+        pai_msgs::OwnVoiceEvidence::Present => true,
+        pai_msgs::OwnVoiceEvidence::Unknown => !lamp_quiet,
+    }
 }
 
 /// The same people: everything but how long each has been there.

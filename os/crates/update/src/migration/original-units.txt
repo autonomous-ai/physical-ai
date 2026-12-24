@@ -59,6 +59,10 @@ lamp-posture.service pai-posture.service
 lamp-gate.service pai-gate.service
 lamp-attention.service pai-attention.service
 lamp-learn.service pai-learn.service
-lamp-choice.service pai-choice.service
+lamp-act.service pai-act.service
 lamp-light.service pai-light.service
+lamp-mind.service pai-mind.service
+lamp-thought.service pai-thought.service
+lamp-call.service pai-call.service
+lamp-search.service pai-search.service
 lamp-setup-language.service pai-setup-language.service

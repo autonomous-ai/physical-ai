@@ -10,7 +10,9 @@ use crate::{Mind, Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Request, Server, Writer};
 use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
-use pai_msgs::{AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest};
+use pai_msgs::{
+    AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, WordMark,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -72,6 +74,9 @@ pub struct BusSenses {
     /// time on their own.
     asks: Bus,
     recall: Mutex<Option<Client>>,
+    /// `memory/page`'s client, for the learned list, apart from the recall's: they are asked at
+    /// once.
+    page: Mutex<Option<Client>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
     calls: AtomicU64,
@@ -141,6 +146,8 @@ struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
     forgets: Option<pai_bus::Subscriber>,
     kept: VecDeque<(u64, String, bool)>,
+    /// When the newest forget came: 0 before any.
+    forgot_us: u64,
 }
 
 impl SaidLately {
@@ -156,6 +163,7 @@ impl SaidLately {
             }),
             forgets,
             kept: VecDeque::new(),
+            forgot_us: 0,
         }
     }
 }
@@ -253,6 +261,7 @@ impl BusSenses {
             bus,
             asks,
             recall: Mutex::new(None),
+            page: Mutex::new(None),
             search: Mutex::new(None),
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, std::collections::HashMap::new())),
@@ -294,24 +303,42 @@ impl BusSenses {
     }
 
     fn client(&self) -> io::Result<Client> {
+        self.memory("memory/recall", "pai_msgs/Recall")
+    }
+
+    fn memory(&self, service: &str, kind: &str) -> io::Result<Client> {
         #[cfg(target_os = "linux")]
-        let client = Client::new_private_from(
-            &self.asks,
-            "memory/recall",
-            "pai_msgs/Recall",
-            SOURCE,
-            &[MEMORY],
-        );
+        let client = Client::new_private_from(&self.asks, service, kind, SOURCE, &[MEMORY]);
         // Off Linux no reply's sender is named, and a named server's reply is never taken.
         #[cfg(not(target_os = "linux"))]
-        let client = Client::new_private(&self.asks, "memory/recall", "pai_msgs/Recall", SOURCE);
+        let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
     }
 }
 
+/// `work` done with the client kept in `slot`, taken out for it and put back after (one kept at
+/// most), or with one `make` gives when none is kept or another call has it out: no call waits
+/// behind another for the lock. None when no client can be made.
+pub fn lent<C, R>(
+    slot: &Mutex<Option<C>>,
+    make: impl FnOnce() -> io::Result<C>,
+    work: impl FnOnce(&mut C) -> R,
+) -> Option<R> {
+    let kept = slot.lock().ok().and_then(|mut held| held.take());
+    let mut client = match kept {
+        Some(client) => client,
+        None => make().ok()?,
+    };
+    let done = work(&mut client);
+    if let Ok(mut held) = slot.lock() {
+        held.get_or_insert(client);
+    }
+    Some(done)
+}
+
 /// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
 /// they were said, the day before and the day after it ([`crate::time::said_day`]) when the
-/// lamp's zone and clock are known (`now`), or a kept thing.
+/// lamp's zone and clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
     let Some(entries) = reply["entries"].as_array() else {
         return Vec::new();
@@ -319,13 +346,16 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
     entries
         .iter()
         .filter_map(|entry| match entry["kind"].as_str() {
-            Some("kept") => entry["text"].as_str().map(|text| format!("kept: {text}")),
+            Some("kept") => entry["text"]
+                .as_str()
+                .map(|text| format!("kept{}: {text}", whose(entry))),
             Some("exchange") => {
                 let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
                 match (side("heard"), side("said")) {
                     (None, None) => None,
                     (heard, said) => Some(format!(
-                        "earlier{}, heard: {}; said: {}",
+                        "earlier{}{}, heard: {}; said: {}",
+                        whose(entry),
                         now.zip(entry["at_unix_ms"].as_u64())
                             .map(|((zone, now_ms), at)| format!(
                                 ", on {}",
@@ -340,6 +370,42 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
             _ => None,
         })
         .collect()
+}
+
+/// The recall by a line's words. As the voice asks it: a question's common words ("what", "my")
+/// find nothing on their own, and a word is found in its other forms ("chew" in "chewed"). What was
+/// told comes before what was asked, so a question asked often doesn't find only itself.
+pub fn recall_ask(words: &str) -> Value {
+    json!({
+        "op": "recall",
+        "query": words,
+        "limit": RECALL_ENTRIES,
+        "max_bytes": RECALL_BYTES,
+        "recall_v2": true,
+        "stem": true,
+        "told_first": true,
+    })
+}
+
+/// The `learned` page's sentences, one a line.
+pub fn learned_lines(reply: &Value) -> Vec<String> {
+    reply["text"]
+        .as_str()
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.strip_prefix("- "))
+        .map(|line| line.trim().to_owned())
+        .filter(|line| !line.is_empty())
+        .collect()
+}
+
+/// Whose a recalled entry is, against the person of this line: told only when memory knows.
+fn whose(entry: &Value) -> &'static str {
+    match entry["speaker"].as_str() {
+        Some("this") => ", from the person here now",
+        Some("other") => ", from somebody else",
+        _ => "",
+    }
 }
 
 /// Whether what memory recalled ahead of the line goes into the model's call. Off until memory
@@ -425,6 +491,25 @@ impl Senses for BusSenses {
         message.json().ok()
     }
 
+    /// Asked anew at every line, so a forget is gone from the very next one.
+    fn learned(&self) -> Vec<String> {
+        use pai_msgs::memory_page::{Page, SERVICE, TYPE};
+        let Ok(mut held) = self.page.lock() else {
+            return Vec::new();
+        };
+        if held.is_none() {
+            *held = self.memory(SERVICE, TYPE).ok();
+        }
+        let Some(client) = held.as_mut() else {
+            return Vec::new();
+        };
+        let id = crate::new_id("learned");
+        client
+            .call(&id, &json!({"page": Page::Learned.name()}), RECALL_LIMIT)
+            .map(|reply| learned_lines(&reply))
+            .unwrap_or_default()
+    }
+
     fn own_lines(&self) -> Vec<crate::Own> {
         let Ok(mut said) = self.said.lock() else {
             return Vec::new();
@@ -433,6 +518,7 @@ impl Senses for BusSenses {
             lines,
             forgets,
             kept,
+            forgot_us,
         } = &mut *said;
         if let Some(lines) = lines {
             while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
@@ -446,6 +532,7 @@ impl Senses for BusSenses {
         // Read after the lines, so a line is never kept past a forget that came after it.
         if let Some(forgets) = forgets {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *forgot_us = message.header.at_us.max(*forgot_us);
                 kept.retain(|(at_us, _, _)| *at_us > message.header.at_us);
             }
         }
@@ -458,10 +545,15 @@ impl Senses for BusSenses {
         kept.iter()
             .map(|(at_us, text, cut)| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+                theirs: false,
                 text: text.clone(),
                 cut: *cut,
             })
             .collect()
+    }
+
+    fn forgot_us(&self) -> u64 {
+        self.said.lock().map_or(0, |said| said.forgot_us)
     }
 
     fn aware(&self) -> Option<String> {
@@ -517,17 +609,20 @@ impl Senses for BusSenses {
 
     fn web_search(&self, query: &str) -> Result<Value, &'static str> {
         use crate::search;
-        let mut held = self.search.lock().map_err(|_| search::why::FAILED)?;
-        if held.is_none() {
-            *held = self.search_client().ok();
-        }
-        let client = held.as_mut().ok_or(search::why::UNAVAILABLE)?;
+        // The client is taken out for the call and put back after, so a second search (another
+        // line's, or the same answer's after a late one) never waits behind it: it makes its own
+        // (core-loop-m2's and Reviewer 4's P3 on #12185).
         let id = crate::new_id("search");
-        match client.call(&id, &search::ask_of(query), search::WITHIN) {
-            Ok(reply) => Ok(search::told(&reply)),
-            Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(search::why::LATE),
-            Err(_) => Err(search::why::UNAVAILABLE),
-        }
+        lent(
+            &self.search,
+            || self.search_client(),
+            |client| match client.call(&id, &search::ask_of(query), search::WITHIN) {
+                Ok(reply) => Ok(search::told(&reply)),
+                Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(search::why::LATE),
+                Err(_) => Err(search::why::UNAVAILABLE),
+            },
+        )
+        .unwrap_or(Err(search::why::UNAVAILABLE))
     }
     fn brief(&self, skill: &str) -> Option<String> {
         let Ok(mut held) = self.briefs.lock() else {
@@ -583,12 +678,7 @@ impl Senses for BusSenses {
             lines = ahead_lines(&reply, now);
         }
         let id = crate::new_id("recall");
-        let ask = json!({
-            "op": "recall",
-            "query": words,
-            "limit": RECALL_ENTRIES,
-            "max_bytes": RECALL_BYTES,
-        });
+        let ask = recall_ask(words);
         // Refused, away or late: answered without it.
         lines.extend(
             client
@@ -710,7 +800,8 @@ const KEPT: Duration = Duration::from_secs(10);
 /// What an answer's task tells the door.
 enum News {
     Piece(String),
-    Ended(AnswerEnd),
+    /// And, on the model's usage limit, when that ends if it said.
+    Ended(AnswerEnd, Option<Option<i64>>),
 }
 
 /// `mind/words` held until there are words, or until `until`.
@@ -727,11 +818,20 @@ struct Open {
     serial: u64,
     line: String,
     pieces: Vec<String>,
+    /// Where its marked phrases begin, each put here before the words it stands before.
+    marks: crate::WordMarks,
     ended: Option<(AnswerEnd, Instant)>,
+    /// It failed on the model's usage limit, which ends then, if that is known.
+    limit: Option<Option<i64>>,
     held: Option<Held>,
     /// When the caller last had a reply about this line: its taking, then each `mind/words`.
     replied: Instant,
     _stop: oneshot::Sender<()>,
+}
+
+fn chars(pieces: &[String]) -> u32 {
+    let all: usize = pieces.iter().map(|piece| piece.chars().count()).sum();
+    u32::try_from(all).unwrap_or(u32::MAX)
 }
 
 impl Open {
@@ -749,7 +849,29 @@ impl Open {
             .collect();
         let last = from + words.len() == self.pieces.len();
         let ended = self.ended.filter(|_| last).map(|(end, _)| end);
-        (!words.is_empty() || ended.is_some()).then_some(MindWordsReply { words, ended })
+        if words.is_empty() && ended.is_none() {
+            return None;
+        }
+        // Those that begin in these words, so an ask made again gives the same ones; with the end,
+        // those after the last word too.
+        let begin = chars(&self.pieces[..from]);
+        let end = begin.saturating_add(chars(&words));
+        let here = |mark: &&WordMark| {
+            mark.at >= begin && (mark.at < end || ended.is_some() && mark.at == end)
+        };
+        let marks = self
+            .marks
+            .lock()
+            .map(|marks| marks.iter().filter(here).cloned().collect())
+            .unwrap_or_default();
+        let limit = self.limit.filter(|_| ended.is_some());
+        Some(MindWordsReply {
+            words,
+            marks,
+            ended,
+            why: limit.map(|_| MindWordsReply::USAGE_LIMIT.to_owned()),
+            back_at: limit.flatten(),
+        })
     }
 
     /// The caller has gone: it asks for the words no more, or never did.
@@ -837,7 +959,10 @@ pub fn serve_on(
             if let Some(open) = answers.iter_mut().find(|open| open.serial == of) {
                 match news {
                     News::Piece(piece) => open.pieces.push(piece),
-                    News::Ended(end) => open.ended = Some((end, Instant::now())),
+                    News::Ended(end, limit) => {
+                        open.ended = Some((end, Instant::now()));
+                        open.limit = limit;
+                    }
                 }
             }
         }
@@ -847,7 +972,10 @@ pub fn serve_on(
             let told = open.told(held.from).or_else(|| {
                 (now >= held.until).then(|| MindWordsReply {
                     words: Vec::new(),
+                    marks: Vec::new(),
                     ended: None,
+                    why: None,
+                    back_at: None,
                 })
             });
             if let Some(told) = told
@@ -891,12 +1019,15 @@ pub fn serve_on(
                 serial,
                 line: line.line.clone(),
                 pieces: Vec::new(),
+                marks: crate::WordMarks::default(),
                 ended: None,
+                limit: None,
                 held: None,
                 replied: Instant::now(),
                 _stop: stop_tx,
             });
-            runtime.spawn(answer(mind.clone(), line, serial, news_tx.clone(), stop_rx));
+            let news = news_tx.clone();
+            runtime.spawn(answer(mind.clone(), line, serial, news, stop_rx));
         }
         if let Some(request) = asked {
             take_words(&mut words, request, &mut answers);
@@ -929,7 +1060,10 @@ async fn answer(
     mut stop: oneshot::Receiver<()>,
 ) {
     let (tx, mut rx) = mpsc::channel::<String>(16);
-    let handler = tokio::spawn(async move { mind.hear(line, tx).await });
+    // No marks for the voice yet, so a marked move goes at once: the voice reads an answer in its
+    // second worker's process and tells `voice/phrase` from the coordinator's, and a mark does not
+    // cross between the two. Told to wait, none of 37 ever went (Quiet 2 on #12464, 24 Dec).
+    let handler = tokio::spawn(async move { mind.hear_marked(line, tx, None).await });
     loop {
         let piece = tokio::select! {
             piece = rx.recv() => piece,
@@ -938,11 +1072,14 @@ async fn answer(
         let Some(piece) = piece else { break };
         let _ = news.send((serial, News::Piece(piece)));
     }
-    let end = match handler.await {
-        Ok(heard) => end_of(heard.ended),
-        Err(_) => AnswerEnd::Failed,
+    let (end, limit) = match handler.await {
+        Ok(heard) => (
+            end_of(heard.ended),
+            (heard.ended == crate::quiet::USAGE_LIMIT).then_some(heard.back_at),
+        ),
+        Err(_) => (AnswerEnd::Failed, None),
     };
-    let _ = news.send((serial, News::Ended(end)));
+    let _ = news.send((serial, News::Ended(end, limit)));
 }
 
 /// One `mind/words`: held for the words, a stop, or refused. Held even when there are words: the
@@ -960,7 +1097,10 @@ fn take_words(server: &mut Server, request: Request, answers: &mut Vec<Open>) {
         let stopped = answers.swap_remove(at);
         let told = MindWordsReply {
             words: Vec::new(),
+            marks: Vec::new(),
             ended: Some(stopped.ended.map_or(AnswerEnd::Cut, |(end, _)| end)),
+            why: None,
+            back_at: None,
         };
         return reply(server, name, request, said(&told));
     }

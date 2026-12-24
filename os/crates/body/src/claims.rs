@@ -210,13 +210,12 @@ fn admitted(
                 UNPLAYABLE
             })?,
         Some(_) => return Err(REFUSED),
-        None => clips::LOOKS
-            .iter()
-            .find(|clip| clip.name == ask.r#move)
+        None => clips::look(&ask.r#move, ask.level)
             .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
+            .or_else(|| crate::aim_run::marker(&ask.r#move))
             .or_else(|| clips::named(&ask.r#move))
             .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,
@@ -269,6 +268,8 @@ fn reason(why: &str) -> &'static str {
         "waiting"
     } else if why.contains("would tip") {
         "anti_tip"
+    } else if why == crate::aim_run::NOT_CLEAR {
+        "collides"
     } else if why == crate::moves::REPLACED {
         "replaced"
     } else if why.contains("servo reads in a row were missed") {
@@ -380,7 +381,16 @@ impl Ledger {
             let (outcome, why) = if cut {
                 (Went::Cut, Some("interrupted"))
             } else if glimpse.gesture_short {
-                (Went::Failed, Some("servo"))
+                // Held by the body's own bounds, it's the reach; a goal
+                // written and not followed is the servo's.
+                (
+                    Went::Failed,
+                    Some(if glimpse.gesture_held {
+                        "reach"
+                    } else {
+                        "servo"
+                    }),
+                )
             } else {
                 (Went::Did, None)
             };
@@ -684,6 +694,8 @@ impl Door {
         simulated: bool,
         mut outcomes: Outcomes,
     ) -> io::Result<Self> {
+        // The whole-arm looks' grid, made off the motor loop (`aim_run::warm`).
+        crate::aim_run::warm();
         let (send, asks) = mpsc::sync_channel(LIMIT);
         let (results, ends) = mpsc::sync_channel::<End>(LIMIT);
         let (legacy, events) = mpsc::sync_channel::<End>(256);
@@ -1103,5 +1115,11 @@ mod person_tests {
             wins((person, Source::new("mind")), mind(1), true),
             Some(false)
         );
+    }
+
+    /// A look refused as it would meet the lamp or the desk says so, not `held`.
+    #[test]
+    fn a_look_with_no_clear_way_is_told_as_collides() {
+        assert_eq!(super::reason(crate::aim_run::NOT_CLEAR), "collides");
     }
 }

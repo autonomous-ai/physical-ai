@@ -57,6 +57,7 @@ pub mod requested_audio;
 pub mod routine;
 pub mod service_read;
 pub mod service_write;
+pub mod stops;
 pub mod task;
 pub mod task_sure;
 pub mod unplug;
@@ -193,8 +194,9 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// 0.42): the words of every line heard in the room, said to the lamp or not,
 /// for the lamp's own thought. `thought/listening` and `call/verdict` are the
 /// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
-/// and whether it was to the lamp.
-pub const NEVER_READ: [&str; 23] = [
+/// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
+/// asks of `pai-act`, a talk's or a note's words among them.
+pub const NEVER_READ: [&str; 24] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -218,6 +220,7 @@ pub const NEVER_READ: [&str; 23] = [
     pai_msgs::HearingLine::TOPIC,
     pai_msgs::ThoughtListening::TOPIC,
     pai_msgs::CallVerdict::TOPIC,
+    pai_msgs::ActRequest::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
@@ -3658,7 +3661,7 @@ fn enabled_by_default() -> bool {
 pub enum Call {
     /// The body folds and proves it is safe before the skill says ready.
     PrepareUnplug,
-    /// To the body, in the form pai-eyes sends a face on the gaze socket
+    /// To the body, in the form pai-attention aims the head with
     /// (`body/gaze_command` on a lamp, the gaze socket elsewhere, #10709): its centre from
     /// the middle of the picture (-1 to 1) and its height as a share of it.
     /// Before a run it names no face.
@@ -10330,6 +10333,13 @@ impl Engine {
         &self.skills
     }
 
+    /// Whether `skill` ships with the lamp, rather than being put on by its owner.
+    pub fn comes_with_the_lamp(&self, skill: &str) -> bool {
+        self.skills
+            .iter()
+            .any(|loaded| loaded.name == skill && loaded.kind == SkillKind::Core)
+    }
+
     /// Why `skill` may not see the camera's picture at this call, beyond
     /// its `[permissions]`, or nothing. A core skill comes with the lamp;
     /// any other sees it only while the owner's yes is kept for it in
@@ -10337,11 +10347,7 @@ impl Engine {
     /// now: a yes taken back holds from the next call, nothing restarted.
     /// With no state folder no yes is kept, so none is given.
     pub fn picture_refused(&self, skill: &str) -> Option<String> {
-        if self
-            .skills
-            .iter()
-            .any(|loaded| loaded.name == skill && loaded.kind == SkillKind::Core)
-        {
+        if self.comes_with_the_lamp(skill) {
             return None;
         }
         let not_yet = || "the owner hasn't said yes to its camera".to_owned();
@@ -13049,6 +13055,9 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// [`tools_file`] with requested audio said by the caller, for
 /// deterministic tests. Package validation uses the loader and does not
 /// grant execution or advertisement.
+/// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
+/// which asks for it by that name on `skills/run`; a `[stop]` function and
+/// `stay_plugged_in` run no skill and aren't in it.
 /// Body and core metadata follow the same enabled/media filters and first
 /// emitted name as the tools; an omitted definition cannot add a body grant
 /// or core priority.
@@ -13066,6 +13075,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut moving: Vec<&str> = Vec::new();
     let mut core: Vec<&str> = Vec::new();
     let mut searches = serde_json::Map::new();
+    let mut runs = BTreeMap::new();
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
@@ -13073,6 +13083,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
         if let Some(name) = &skill.tool
             && !tools.iter().any(|tool| tool["name"] == *name)
         {
+            runs.insert(name.as_str(), skill.name.as_str());
             if skill.permissions.body {
                 moving.push(name);
             }
@@ -13337,6 +13348,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     }
     if !searches.is_empty() {
         file["searches"] = Value::Object(searches);
+    }
+    // For the talker, which runs a skill by its name on `skills/run`.
+    if !runs.is_empty() {
+        file["skills"] = json!(runs);
     }
     if !whens.is_empty() {
         // By name, as the tools are.

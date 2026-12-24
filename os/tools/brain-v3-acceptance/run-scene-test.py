@@ -7,6 +7,7 @@ is tested is the runner's own steps, in order, and what it never forgets."""
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import re
 import socket
@@ -115,16 +116,25 @@ class Table(unittest.TestCase):
                 if part.endswith(".json"):
                     self.assertTrue(os.path.isfile(part), (name, part))
 
+    def test_every_scripted_stream_answers_inside_the_lamps_wait(self):
+        # pai-mind's FIRST_WITHIN: a first word later than 8 s is `stalled`, no step. thought-cancel waits it out on purpose.
+        for name, spec in runner.SCENES.items():
+            for part in spec["run"]:
+                if part.endswith(".thought.json") and name != "thought-cancel":
+                    with open(part, encoding="utf-8") as script:
+                        for turn in json.load(script)["turns"]:
+                            self.assertLess(turn.get("first_ms", 0), 8000, name)
+
     def test_no_scene_plays_past_ten_times_and_the_timed_ones_at_one(self):
         for name, spec in runner.SCENES.items():
             self.assertTrue(0 < spec["speed"] <= 10, name)
-        for name in ("line", "posture", "reminder", "reminder-stalled", "hello-stalled", "task"):
+        for name in ("line", "posture", "reminder", "reminder-stalled", "task"):
             self.assertEqual(runner.SCENES[name]["speed"], 1, name)
 
-    def test_only_the_asleep_scene_is_made_at_night(self):
+    def test_only_the_sleep_scenes_are_made_at_night(self):
         # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
-        hours = {"hello-asleep": "23:30", "sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
-                 "sleep-muted": "14:00"}
+        hours = {"sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
+                 "sleep-muted": "14:00", "alone-awake": "14:00"}
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
 
@@ -137,7 +147,7 @@ class Table(unittest.TestCase):
         build, skills = runner.build_commands("/x/target/release")
         self.assertEqual(build[build.index("--features") + 1], "pai-bus/sim-paths,pai-sim/sim-paths")
         self.assertIn("--locked", build)
-        for program in ("pai-sim", "pai-choice", "pai-schedule", "pai-update"):
+        for program in ("pai-sim", "pai-call", "pai-schedule", "pai-update"):
             self.assertIn(program, build)
         self.assertEqual(skills[1], "product-skills")
         self.assertTrue(skills[-1].endswith("builtin-skills"))
@@ -163,7 +173,7 @@ class Table(unittest.TestCase):
                     sock.bind(("127.0.0.1", port))
 
     def test_the_run_takes_the_ports_it_was_given(self):
-        args = runner.run_command("hello", "/d", 1111, 2222)
+        args = runner.run_command("company-answered", "/d", 1111, 2222)
         self.assertEqual(args[:2], ["run", "/d"])
         self.assertIn("--kit=1111", args)
         self.assertEqual(args[args.index("--listen") + 1], "127.0.0.1:2222")
@@ -184,19 +194,19 @@ class Table(unittest.TestCase):
 
 class Runs(Bench):
     def test_a_passing_scene_exits_0_and_says_its_counts_and_the_recording(self):
-        code, out = self.go("hello-asleep")
+        code, out = self.go("company-answered")
         self.assertEqual(code, 0, out)
         folder = self.only_folder()
-        self.assertIn("hello-asleep: 2 PASS, 0 FAIL, 1 WARN", out)
+        self.assertIn("company-answered: 2 PASS, 0 FAIL, 1 WARN", out)
         self.assertIn(f"recording: {os.path.join(folder, 'rec.jsonl')}", out)
         self.assertTrue(os.path.isfile(os.path.join(folder, "rec.jsonl")))
 
     def test_it_uses_the_scenes_own_clock_speed_and_the_found_ports(self):
-        code, out = self.go("hello-asleep")
+        code, out = self.go("company-answered")
         self.assertEqual(code, 0, out)
         folder = self.only_folder()
         self.assertEqual(slurp(os.path.join(folder, "clock-args")).split(),
-                         ["scene-clock", folder, "--at", "23:30"])
+                         ["scene-clock", folder, "--at", "10:00"])
         run = slurp(os.path.join(folder, "run-args")).split()
         self.assertEqual(run[:2], ["run", folder])
         self.assertTrue(any(part.startswith("--kit=") and part[6:].isdigit() for part in run), run)
@@ -204,26 +214,26 @@ class Runs(Bench):
         self.assertIn("--brain", run)
         scene = slurp(os.path.join(folder, "scene-args")).split()
         self.assertEqual(scene[-2:], ["--speed", "10"])
-        self.assertTrue(scene[1].endswith("hello.scene"), scene)
+        self.assertTrue(scene[1].endswith("company-answered.scene"), scene)
 
     def test_a_failed_check_exits_1_and_says_which(self):
-        code, out = self.go("hello", STUB_CHECK_FAILS="1")
+        code, out = self.go("company-answered", STUB_CHECK_FAILS="1")
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL asleep: stand-in", out)
-        self.assertIn("hello: 2 PASS, 1 FAIL, 0 WARN", out)
+        self.assertIn("company-answered: 2 PASS, 1 FAIL, 0 WARN", out)
 
     def test_a_scene_that_does_not_play_exits_2(self):
-        code, out = self.go("hello", STUB_SCENE_RC="1")
+        code, out = self.go("company-answered", STUB_SCENE_RC="1")
         self.assertEqual(code, 2, out)
         self.assertIn("the scene did not play", out)
 
     def test_a_lamp_that_ends_at_once_exits_2_with_its_words(self):
-        code, out = self.go("hello", STUB_SIM_EXITS="1")
+        code, out = self.go("company-answered", STUB_SIM_EXITS="1")
         self.assertEqual(code, 2, out)
         self.assertIn("Address already in use", out)
 
     def test_a_build_without_sim_paths_exits_2(self):
-        code, out = self.go("hello", STUB_NO_LINE="1")
+        code, out = self.go("company-answered", STUB_NO_LINE="1")
         self.assertEqual(code, 2, out)
         self.assertIn("not a sim-paths build", out)
 
@@ -236,7 +246,7 @@ class Runs(Bench):
 
     def test_every_pid_it_started_is_recorded_and_ended(self):
         for expected in (0, 1):
-            code, out = self.go("hello", **({"STUB_CHECK_FAILS": "1"} if expected else {}))
+            code, out = self.go("company-answered", **({"STUB_CHECK_FAILS": "1"} if expected else {}))
             self.assertEqual(code, expected, out)
         for name in self.folders():
             lines = slurp(os.path.join(self.root, name, "pids")).split("\n")
@@ -247,7 +257,7 @@ class Runs(Bench):
                     os.kill(int(pid), 0)
 
     def test_pids_end_when_the_lamp_fails_too(self):
-        code, _ = self.go("hello", STUB_SCENE_RC="1")
+        code, _ = self.go("company-answered", STUB_SCENE_RC="1")
         self.assertEqual(code, 2)
         for line in slurp(os.path.join(self.only_folder(), "pids")).split("\n"):
             if line:
@@ -255,17 +265,17 @@ class Runs(Bench):
                     os.kill(int(line.split()[1]), 0)
 
     def test_the_folder_name_is_short_and_says_its_scene(self):
-        self.go("hello-slide-closed")
+        self.go("company-answered")
         folder = self.only_folder()
         self.assertLess(len(os.path.basename(folder)), 16)
-        self.assertEqual(slurp(os.path.join(folder, "scene")).strip(), "hello-slide-closed")
+        self.assertEqual(slurp(os.path.join(folder, "scene")).strip(), "company-answered")
         # 8x5090's own default (home 12 bytes + /.lampsim) leaves the lamp's longest socket under 103 bytes.
         longest = len("/home/system/.lampsim/") + len(os.path.basename(folder))
         self.assertLessEqual(longest + len("/bus/humans/faces/tracked/subs/attention.4194304.99.sock"), 103)
 
     def test_each_run_has_its_own_private_folder(self):
-        self.go("hello")
-        self.go("hello")
+        self.go("company-answered")
+        self.go("company-answered")
         names = self.folders()
         self.assertEqual(len(names), 2, names)
         for name in names:
@@ -273,7 +283,7 @@ class Runs(Bench):
         self.assertEqual(stat.S_IMODE(os.stat(self.root).st_mode), 0o700)
 
     def test_a_scene_past_ten_times_is_refused_before_anything_starts(self):
-        code, out = self.go("hello", "--speed", "30")
+        code, out = self.go("company-answered", "--speed", "30")
         self.assertEqual(code, 2, out)
         self.assertEqual(self.folders(), [])
 
@@ -281,7 +291,7 @@ class Runs(Bench):
         os.environ["HOME"] = self.temp.name
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = runner.main(["hello", "--no-build", "--bin", self.bin, "--root",
+            code = runner.main(["company-answered", "--no-build", "--bin", self.bin, "--root",
                                 os.path.join(self.temp.name, "a" * 80)])
         self.assertEqual(code, 2)
         self.assertIn("too long", out.getvalue())

@@ -155,8 +155,7 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
     let mut heard = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
-    // One line at a time across this whole process (`SPEAKING`): in the full suite these lines
-    // can wait behind other tests', so the windows and waits are wide (21 Dec).
+    // The windows and waits are wide, for a busy machine (21 Dec).
     let mut asked = minds_words("d-1", minds_claim("skill", 25_000_000), 20_000_000);
     // Its own expiry too, which `speak` judges from the take whatever the start window allows
     // (Reviewer 4 on #12195).
@@ -272,10 +271,8 @@ fn the_minds_say_on_the_hosts_clock_is_taken_while_the_voice_speaks_on_a_scenes(
                 })
         })
         .unwrap();
-    // The stand-in voice says one line at a time across this whole process (`SPEAKING`), so in
-    // the full suite this line can wait behind other tests' lines: its start window and the wait
-    // for it are wide (1 run in 4 on 8x5090, 3 in 12 here at 3 s, 21 Dec). What it tests is the
-    // two clocks, not how soon.
+    // Its start window and the wait for it are wide, for a busy machine (21 Dec): what it tests
+    // is the two clocks, not how soon.
     let mut asked = minds_words("d-9", minds_claim("skill", 25_000_000), 20_000_000);
     // Its own expiry too, which `speak` judges from the take whatever the start window allows
     // (Reviewer 4 on #12195).

@@ -13,9 +13,11 @@ use std::{io, path::Path, time::Duration};
 const VOICE: Writer = Writer::new("pai-voice.service", "root");
 const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 const CONTROL: Writer = Writer::new("pai-control.service", "pai");
-/// Brain v3's mind (`pai-mind`, root's as the voice is): it recalls, and
-/// takes what was recalled ahead of the turn (`crate::ahead`); it never
-/// writes.
+/// Brain v3's mind (`pai-mind`, root's as the voice is): it recalls, takes
+/// what was recalled ahead of the turn (`crate::ahead`), keeps what a person
+/// asks it to keep (`remember`) and journals each line it answers (`append`,
+/// on `memory/remember`: the talk has no other writer in Brain v3, the PM's
+/// 21:18 item 3 on #12464). It never forgets.
 const MIND: Writer = Writer::new("pai-mind.service", "root");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
@@ -24,6 +26,17 @@ const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
 /// `memory/recall` too. It reads and never writes.
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+/// The tasks' runner, the night's tidy among its runs: a person's routines (`memory/routines`).
+const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
+/// What `pai-learn` learns about the people (contract 0.100), root's as the
+/// stream is, since it reads the voice's model settings: it reads the talk
+/// that's new (`exchanges_after`, on `memory/recall`), reads its own list
+/// back (`memory/page`'s `learned`), and writes it (`learned`, on
+/// `memory/remember`), which replaces the `learned` page. Nothing else.
+const LEARN: Writer = Writer::new("pai-learn.service", "root");
+/// The shared action layer (the Dec 22 build, piece A): the one writer of each part's request, the
+/// stream's notes among them (`memory/note`).
+const ACT: Writer = Writer::new("pai-act.service", "pai");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
@@ -34,13 +47,25 @@ pub(super) enum Operation {
     Person,
     /// A page of what the lamp remembers, to the stream alone (piece 13).
     Page,
+    /// A person's routines, from the night's tidy in `pai-tasks` alone ("Routines").
+    Routines,
+    /// A note the stream keeps, from `pai-act` alone (piece I).
+    Note,
 }
 
 impl Operation {
     pub(super) fn descriptor(self) -> (&'static str, &'static str, &'static [Writer]) {
         match self {
-            Self::Remember => ("memory/remember", "pai_msgs/Remember", &[VOICE]),
-            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[VOICE, MIND, THOUGHT]),
+            Self::Remember => (
+                "memory/remember",
+                "pai_msgs/Remember",
+                &[VOICE, MIND, LEARN],
+            ),
+            Self::Recall => (
+                "memory/recall",
+                "pai_msgs/Recall",
+                &[VOICE, MIND, THOUGHT, LEARN],
+            ),
             Self::Forget => ("memory/forget", "pai_msgs/Forget", &[VOICE, CLOUD, CONTROL]),
             Self::Person => (
                 pai_msgs::memory_person::SERVICE,
@@ -50,7 +75,17 @@ impl Operation {
             Self::Page => (
                 pai_msgs::memory_page::SERVICE,
                 pai_msgs::memory_page::TYPE,
-                &[THOUGHT],
+                &[THOUGHT, MIND, LEARN],
+            ),
+            Self::Routines => (
+                pai_msgs::routines::SERVICE,
+                pai_msgs::routines::TYPE,
+                &[TASKS],
+            ),
+            Self::Note => (
+                pai_msgs::memory_note::SERVICE,
+                pai_msgs::memory_note::TYPE,
+                &[ACT],
             ),
         }
     }
@@ -77,6 +112,22 @@ impl Operation {
                 }
                 object.insert("op".into(), expected.into());
             }
+            // The mind's two writes, on the one write service: a thing kept
+            // (`remember`, the default) or a line it answered (`append`).
+            Self::Remember if unit == Some(MIND.unit) => match op {
+                None => {
+                    object.insert("op".into(), "remember".into());
+                }
+                Some("remember" | "append") => {}
+                Some(_) => return Err(denied()),
+            },
+            // `pai-learn`'s two reads of the store: the talk after the last
+            // exchange it read, in the scope asked (the room's when none),
+            // and each scope's last id, to begin near the newest.
+            // Its `learned` write never reaches the store (`Server::call`).
+            Self::Recall
+                if unit == Some(LEARN.unit)
+                    && matches!(op, Some("exchanges_after" | "history_issued")) => {}
             Self::Forget if unit == Some(VOICE.unit) => {
                 if !matches!(
                     op,
@@ -117,6 +168,39 @@ impl Operation {
     }
 }
 
+/// `pai-learn`'s `learned` ask.
+enum Learned {
+    /// `{"op": "learned", "begin": true}`: the list's mark, before the talk is read.
+    Begin,
+    /// `{"op": "learned", "from": MARK, "list": [text]}`: the list made since that mark.
+    List(u64, Vec<String>),
+}
+
+/// `body` as one of [`Learned`] exactly, at most [`crate::pages::MOST_LEARNED_ENTRIES`] texts;
+/// none for any other shape.
+fn learned_ask(body: &Value) -> Option<Learned> {
+    let ask = body.as_object()?;
+    if ask.get("op")?.as_str()? != "learned" {
+        return None;
+    }
+    if ask.len() == 2 && ask.get("begin") == Some(&Value::Bool(true)) {
+        return Some(Learned::Begin);
+    }
+    if ask.len() != 3 {
+        return None;
+    }
+    let from = ask.get("from")?.as_u64()?;
+    let list = ask.get("list")?.as_array()?;
+    if list.len() > crate::pages::MOST_LEARNED_ENTRIES {
+        return None;
+    }
+    let list: Option<Vec<String>> = list
+        .iter()
+        .map(|entry| entry.as_str().map(str::to_owned))
+        .collect();
+    Some(Learned::List(from, list?))
+}
+
 impl Server {
     pub fn bind_services(&mut self, root: &Path) -> io::Result<()> {
         let bus = Bus::new(root)?;
@@ -141,6 +225,8 @@ impl Server {
             Operation::Forget,
             Operation::Person,
             Operation::Page,
+            Operation::Routines,
+            Operation::Note,
         ] {
             services.push((op, bind(op)?));
         }
@@ -213,14 +299,39 @@ impl Server {
             }
             return;
         }
-        // A page (piece 13): only to `pai-thought`, from the pages, never
-        // the store. No page is an empty text, not an error.
+        // `pai-learn`'s list (contract 0.100): the whole `learned` page,
+        // replaced, from it alone; never the store, and nothing else of its.
+        if op == Operation::Remember && request.caller.unit.as_deref() == Some(LEARN.unit) {
+            let result = match (learned_ask(&request.body), self.pages.as_ref()) {
+                (Some(Learned::Begin), Some(pages)) => {
+                    Ok(serde_json::json!({"ok": true, "from": pages.list_mark()}))
+                }
+                // Something was forgotten since the talk was read.
+                (Some(Learned::List(from, _)), Some(pages)) if from != pages.list_mark() => {
+                    Err("forgotten".to_owned())
+                }
+                (Some(Learned::List(_, list)), Some(pages)) => pages
+                    .learned(&list)
+                    .map(|kept| serde_json::json!({"ok": true, "kept": kept}))
+                    .map_err(|_| "failed".to_owned()),
+                (Some(_), None) => Err("none".to_owned()),
+                (None, _) => Err("not allowed".to_owned()),
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
+        // A page (piece 13): to the stream, and to `pai-mind` and
+        // `pai-learn` (contract 0.100), from the pages, never the store. No
+        // page is an empty text, not an error.
         if op == Operation::Page {
             // The library took the call only from `THOUGHT`, unit and user: on a lamp by the
             // kernel's names (its uid, root's), on the virtual lamp by pai-sim's table, where a part
             // runs as the developer's own uid. So the unit is checked again here, as for a person's
             // name, and never a uid of its own.
-            let stream = request.caller.unit.as_deref() == Some(THOUGHT.unit);
+            let stream = [THOUGHT.unit, MIND.unit, LEARN.unit]
+                .contains(&request.caller.unit.as_deref().unwrap_or_default());
             let result = match (
                 stream,
                 pai_msgs::memory_page::Page::asked(&request.body),
@@ -234,6 +345,41 @@ impl Server {
                     }),
                 (true, Some(_), None) => Err("none".to_owned()),
                 _ => Err("not allowed".to_owned()),
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
+        // A note (piece I): only from `pai-act`, onto the pages, never the store. The unit is
+        // checked again here, as for a page, and never a uid of its own.
+        if op == Operation::Note {
+            let act = request.caller.unit.as_deref() == Some(ACT.unit);
+            let result = if act {
+                take_note(
+                    &request.body,
+                    self.pages.as_deref(),
+                    crate::pages::now_unix_ms(),
+                )
+            } else {
+                Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return;
+        }
+        // A person's routines ("Routines"): only from `pai-tasks`, onto the pages, never the
+        // store. The unit is checked again here, as for a page, and never a uid of its own.
+        if op == Operation::Routines {
+            let result = if request.caller.unit.as_deref() == Some(TASKS.unit) {
+                if request.body.get("days").is_some() {
+                    read_for_tidy(&request.body, self.pages.as_deref())
+                } else {
+                    take_routines(&request.body, self.pages.as_deref())
+                }
+            } else {
+                Err("not allowed".to_owned())
             };
             if self.services[index].1.reply(request, result).is_err() {
                 log("memory service reply failed");
@@ -270,6 +416,19 @@ impl Server {
             }
             return;
         }
+        // Whose each of a recall's entries is (the PM's 21:18 item 3, World's
+        // ask on #12464): every request is for one person, so every entry of
+        // an answer is the person the ask names (`this`), or the room's,
+        // `everyone`'s or every person's, whose speaker memory can't tell
+        // (`unknown`). Said on each entry, where the mind reads it.
+        let speaker = if op == Operation::Recall {
+            match request.body.get("person").and_then(Value::as_str) {
+                Some(person) if person != crate::Person::EVERYONE => Some("this"),
+                _ => Some("unknown"),
+            }
+        } else {
+            None
+        };
         let mut forgot = None;
         let result = op
             .line(request.caller.unit.as_deref(), request.body.take())
@@ -281,6 +440,15 @@ impl Server {
                 log(&answer.log);
                 forgot = answer.forgot;
                 op.result(&answer.line)
+            })
+            .map(|mut value| {
+                let entries = value.get_mut("entries").and_then(Value::as_array_mut);
+                if let (Some(speaker), Some(entries)) = (speaker, entries) {
+                    for entry in entries.iter_mut().filter_map(Value::as_object_mut) {
+                        entry.insert("speaker".into(), speaker.into());
+                    }
+                }
+                value
             });
         if self.services[index].1.reply(request, result).is_err() {
             log("memory service reply failed");
@@ -291,3 +459,100 @@ impl Server {
 
 #[cfg(test)]
 mod tests;
+
+/// A `memory/note` ask from `pai-act` (piece I), onto the pages at `at_unix_ms`: today's page, or
+/// the person's page when it is `about` them. The answer is `{taken}`, or `{taken: false, why}`
+/// (`full`, `none`, `failed`); an ask that isn't a note is a bad request.
+pub(super) fn take_note(
+    body: &Value,
+    pages: Option<&crate::pages::Pages>,
+    at_unix_ms: u64,
+) -> Result<Value, String> {
+    use pai_msgs::memory_note::{Answer, Note};
+    let note = serde_json::from_value::<Note>(body.clone())
+        .ok()
+        .filter(|note| note.check().is_ok())
+        .ok_or_else(|| "bad_request".to_owned())?;
+    let answer = match pages {
+        None => Answer {
+            taken: false,
+            why: Some("none".to_owned()),
+        },
+        Some(pages) => {
+            let text = note.what.trim();
+            let written = match &note.about {
+                Some(who) => pages.note_about(who, at_unix_ms, text),
+                None => pages.note(at_unix_ms, text),
+            };
+            match written {
+                Ok(true) => Answer {
+                    taken: true,
+                    why: None,
+                },
+                Ok(false) => Answer {
+                    taken: false,
+                    why: Some("full".to_owned()),
+                },
+                Err(_) => Answer {
+                    taken: false,
+                    why: Some("failed".to_owned()),
+                },
+            }
+        }
+    };
+    serde_json::to_value(answer).map_err(|_| "failed".to_owned())
+}
+
+/// The night's tidy's read on `memory/routines` (`{who, days}`, "Routines"): the person's page
+/// and their last days' pages, cut to fit one message; `none` with no pages.
+pub(super) fn read_for_tidy(
+    body: &Value,
+    pages: Option<&crate::pages::Pages>,
+) -> Result<Value, String> {
+    use pai_msgs::routines::Read;
+    let read =
+        serde_json::from_value::<Read>(body.clone()).map_err(|_| "bad_request".to_owned())?;
+    read.check().map_err(|_| "bad_request".to_owned())?;
+    let pages = pages.ok_or_else(|| "none".to_owned())?;
+    let answer = pages
+        .tidy_read(&read.who, read.days, crate::pages::now_unix_ms())
+        .map_err(|_| "failed".to_owned())?;
+    serde_json::to_value(answer).map_err(|_| "failed".to_owned())
+}
+
+/// A `memory/routines` ask from the night's tidy ("Routines"): the person's routines written whole
+/// as their page's section. `{taken}`, or `{taken: false, why}` (`full`, `none`, `failed`); an ask
+/// whose lines aren't routines in the one form is a bad request.
+pub(super) fn take_routines(
+    body: &Value,
+    pages: Option<&crate::pages::Pages>,
+) -> Result<Value, String> {
+    use pai_msgs::routines::{Answer, Ask};
+    let ask = serde_json::from_value::<Ask>(body.clone()).map_err(|_| "bad_request".to_owned())?;
+    let list = ask.check().map_err(|_| "bad_request".to_owned())?;
+    let answer = match pages
+        .map(|pages| pages.set_routines_unless_forgotten(&ask.who, &list, ask.forgets))
+    {
+        None => Answer {
+            taken: false,
+            why: Some("none".to_owned()),
+        },
+        Some(Ok(Some(true))) => Answer {
+            taken: true,
+            why: None,
+        },
+        Some(Ok(Some(false))) => Answer {
+            taken: false,
+            why: Some("full".to_owned()),
+        },
+        Some(Ok(None)) => Answer {
+            taken: false,
+            why: Some("forgotten".to_owned()),
+        },
+        Some(Err(_)) => Answer {
+            taken: false,
+            why: Some("failed".to_owned()),
+        },
+    };
+    serde_json::to_value(answer).map_err(|_| "failed".to_owned())
+}

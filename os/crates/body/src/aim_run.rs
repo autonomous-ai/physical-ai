@@ -1,0 +1,326 @@
+//! The whole-arm looks played on `body/move` (contract 0.71, piece Q; Builder 4's [`crate::aim`]):
+//! `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right`. The door takes a still marker for
+//! each ([`marker`]); the motor loop swaps it, as it swaps `look_at_face`'s, for the move made from
+//! the pose the lamp is in and the reach it has now ([`played`]): the base inside the body's own
+//! span (`own_yaw_reach`, up to 42 degrees), the head inside its bounds and the arm inside its
+//! window, each no farther than a gesture may take it. The body then holds it to its reach, speeds
+//! and V1's anti-tip rule as it plays, as every clip.
+//!
+//! A look any pose of which the CAD sweep doesn't call clear of the lamp and the desk
+//! ([`crate::collide`]) isn't made at all ([`played`] gives none): from another pose than the
+//! stand, or with little reach, the aim may find no clear pose, and the way there may cross one
+//! that isn't (Reviewer 4's HOLD on #12656; the PM's ruling 2, hardware safety).
+//!
+//! The aim's grid is made once, off the motor loop ([`warm`]): the first aim took 15 ms on M2,
+//! each one after under a millisecond.
+
+use crate::aim::{self, Look};
+use crate::clips::Clip;
+use crate::collide::{self, Sweep};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock, PoisonError};
+
+/// The markers the door takes, one for each move, still (every frame nothing).
+static MARKERS: [Clip; 5] = {
+    const STILL: &[[i16; 5]] = &[[0; 5], [0; 5]];
+    let mut all = [Clip {
+        name: "",
+        step_ms: aim::STEP_MS,
+        frames: STILL,
+    }; 5];
+    let mut index = 0;
+    while index < 5 {
+        all[index].name = aim::MOVES[index].0;
+        index += 1;
+    }
+    all
+};
+
+/// The door's marker for the whole-arm move `name`, if it is one.
+pub fn marker(name: &str) -> Option<&'static Clip> {
+    MARKERS.iter().find(|marker| marker.name == name)
+}
+
+/// The move's name and look, if `clip` is one of the markers.
+pub fn marked(clip: &Clip) -> Option<(&'static str, Look)> {
+    let marker = MARKERS.iter().find(|marker| std::ptr::eq(*marker, clip))?;
+    aim::named(marker.name).map(|look| (marker.name, look))
+}
+
+/// Builds the aim's grid once, on a thread of its own, so no motor step makes it.
+pub fn warm() {
+    static WARMED: OnceLock<()> = OnceLock::new();
+    WARMED.get_or_init(|| {
+        let _ = std::thread::Builder::new()
+            .name("aim-warm".into())
+            .spawn(|| {
+                let _ = aim::aim(aim::MOVES[0].1);
+            });
+    });
+}
+
+/// What the motor loop knows of the lamp's reach as a whole-arm look begins, for [`spans`].
+#[derive(Clone, Copy, Debug)]
+pub struct Reach {
+    /// Where the head and base are, as the motor loop commands them: pitch, roll, yaw.
+    pub head: [f32; 3],
+    /// Where the shoulder and the elbow were last written.
+    pub arm: [f32; 2],
+    /// The pose's home now (pitch, roll, yaw), around which the base's own span lies.
+    pub home: [f32; 3],
+    /// The body's own base span either way (`own_yaw_reach`).
+    pub own_yaw: (f32, f32),
+    /// How far a gesture may take each joint either way, a drawn move's order (pitch, roll, yaw,
+    /// shoulder, elbow).
+    pub gesture: ([f32; 5], [f32; 5]),
+    /// The pose's own bounds for the head and base (pitch, roll, yaw), least and most.
+    pub bounds: ([f32; 3], [f32; 3]),
+    /// The shoulder's and the elbow's windows.
+    pub arm_windows: [(u16, u16); 2],
+}
+
+/// The pose by servo ID (base yaw, shoulder, elbow, head roll, head pitch) and the span each joint
+/// is held to: the base within its own span around home and a gesture's reach around where it is;
+/// the shoulder and the elbow within a gesture's reach around where they are, inside their windows;
+/// the roll and the pitch within a gesture's reach, inside the pose's bounds.
+pub fn spans(reach: Reach) -> ([u16; crate::JOINT_COUNT], [[u16; 2]; crate::JOINT_COUNT]) {
+    let around = |at: f32, less: f32, more: f32, (least, most): (f32, f32)| -> [u16; 2] {
+        [
+            (at - less).max(least).clamp(0.0, 4_095.0) as u16,
+            (at + more).min(most).clamp(0.0, 4_095.0) as u16,
+        ]
+    };
+    let window = |index: usize| {
+        let (least, most) = reach.arm_windows[index];
+        (f32::from(least), f32::from(most))
+    };
+    let (head, arm) = (reach.head, reach.arm);
+    let (low, high) = reach.gesture;
+    let (least, most) = reach.bounds;
+    let (own_low, own_high) = reach.own_yaw;
+    let pose =
+        [head[2], arm[0], arm[1], head[1], head[0]].map(|at| at.round().clamp(0.0, 4_095.0) as u16);
+    let spans = [
+        around(
+            head[2],
+            own_low,
+            own_high,
+            (reach.home[2] - own_low, reach.home[2] + own_high),
+        ),
+        around(arm[0], low[3], high[3], window(0)),
+        around(arm[1], low[4], high[4], window(1)),
+        around(head[1], low[1], high[1], (least[1], most[1])),
+        around(head[0], low[0], high[0], (least[0], most[0])),
+    ];
+    (pose, spans)
+}
+
+/// The fate of a look with no clear way there, as the journal and `robot/outcome` tell it.
+pub const NOT_CLEAR: &str = "dropped: it would meet the lamp or the desk";
+
+/// How many moves are kept made: a lamp aims from a few poses, so few are ever made.
+const MOST_KEPT: usize = 256;
+
+/// Every frame, laid over `pose` (counts by servo ID), is a pose the sweep calls clear. The frames
+/// are in a drawn move's order: pitch, roll, yaw, shoulder, elbow.
+fn stays_clear(pose: [u16; crate::JOINT_COUNT], frames: &[[i16; 5]]) -> bool {
+    const SLOT: [usize; crate::JOINT_COUNT] = [2, 3, 4, 1, 0];
+    frames.iter().all(|frame| {
+        let at =
+            std::array::from_fn(|joint| f32::from(pose[joint]) + f32::from(frame[SLOT[joint]]));
+        collide::judge(at) == Sweep::Clear
+    })
+}
+
+/// The whole-arm move `look` from `pose` (counts by servo ID: base yaw, shoulder, elbow, head roll,
+/// head pitch) held to `spans` (the same order), named `name`, its way back open to a newer move
+/// (`blend::register`). None when any pose of it, the one it starts from too, isn't one the sweep
+/// calls clear. Each pose and span is made and judged once and kept, at most [`MOST_KEPT`].
+pub fn played(
+    name: &'static str,
+    look: Look,
+    pose: [u16; crate::JOINT_COUNT],
+    spans: [[u16; 2]; crate::JOINT_COUNT],
+) -> Option<&'static Clip> {
+    type Key = (
+        &'static str,
+        [u16; crate::JOINT_COUNT],
+        [[u16; 2]; crate::JOINT_COUNT],
+    );
+    static KEPT: OnceLock<Mutex<HashMap<Key, Option<&'static Clip>>>> = OnceLock::new();
+    let kept = KEPT.get_or_init(Default::default);
+    let key = (name, pose, spans);
+    if let Some(clip) = kept
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+    {
+        return *clip;
+    }
+    let drawn = aim::frames(look, pose, spans);
+    let clip = stays_clear(pose, &drawn.frames).then(|| {
+        let clip: &'static Clip = Box::leak(Box::new(Clip {
+            name,
+            step_ms: drawn.step_ms,
+            frames: Box::leak(drawn.frames.into_boxed_slice()),
+        }));
+        if let Some(at) = drawn.hand_over_at_ms {
+            crate::blend::register(clip, at);
+        }
+        clip
+    });
+    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    if kept.len() < MOST_KEPT {
+        kept.insert(key, clip);
+    }
+    clip
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_move_has_a_still_marker_the_loop_knows() {
+        for (name, look) in aim::MOVES {
+            let marker = marker(name).unwrap();
+            assert_eq!(marker.name, name);
+            assert!(marker.frames.iter().all(|frame| *frame == [0; 5]));
+            assert_eq!(marked(marker), Some((name, look)));
+        }
+        assert!(marker("look_left").is_none());
+        // Only the marker itself, never a clip of the same name and frames.
+        let copy = Clip {
+            ..*marker("aim_user").unwrap()
+        };
+        assert_eq!(marked(&copy), None);
+    }
+
+    /// Peter-actor's hold on #12656: each joint's span is the gesture's reach around where it is,
+    /// inside its own window or bounds, and the base's is also inside its own span around home,
+    /// so a span widened for any one joint fails here, whatever pose the lamp is in.
+    #[test]
+    fn each_joints_span_is_its_reach_around_it_inside_its_window() {
+        let reach = Reach {
+            head: [1_900.0, 2_044.0, 2_100.0],
+            arm: [2_650.0, 2_600.0],
+            home: [1_900.0, 2_044.0, 2_015.0],
+            own_yaw: (480.0, 480.0),
+            gesture: (
+                [398.0, 1.0, 250.0, 918.0, 875.0],
+                [1_016.0, 1.0, 250.0, 378.0, 378.0],
+            ),
+            bounds: ([1_670.0, 2_043.0, 1_535.0], [2_100.0, 2_045.0, 2_495.0]),
+            arm_windows: [(2_030, 2_700), (2_027, 2_650)],
+        };
+        let (pose, held) = super::spans(reach);
+        assert_eq!(pose, [2_100, 2_650, 2_600, 2_044, 1_900]);
+        // The base: 480 either side of where it is, but never past home ± 480.
+        assert_eq!(held[0], [1_620, 2_495]);
+        // The shoulder: 918 under and 378 over where it is, inside its window 2,030 to 2,700.
+        assert_eq!(held[1], [2_030, 2_700]);
+        // The elbow: inside its window 2,027 to 2,650.
+        assert_eq!(held[2], [2_027, 2_650]);
+        // The roll: one count either way, inside the pose's bounds.
+        assert_eq!(held[3], [2_043, 2_045]);
+        // The pitch: 398 up, 1,016 down, inside the pose's bounds 1,670 to 2,100.
+        assert_eq!(held[4], [1_670, 2_100]);
+        // A narrower window narrows only its own joint.
+        let tight = super::spans(Reach {
+            arm_windows: [(2_600, 2_660), (2_027, 2_650)],
+            ..reach
+        });
+        assert_eq!(tight.1[1], [2_600, 2_660]);
+        assert_eq!(tight.1[2], held[2]);
+        // A smaller gesture reach for the arm narrows it inside the window.
+        let short = super::spans(Reach {
+            gesture: (
+                [398.0, 1.0, 250.0, 100.0, 100.0],
+                [1_016.0, 1.0, 250.0, 50.0, 50.0],
+            ),
+            ..reach
+        });
+        assert_eq!((short.1[1], short.1[2]), ([2_550, 2_700], [2_500, 2_650]));
+    }
+
+    #[test]
+    fn a_move_is_made_once_for_a_pose_and_its_way_back_may_be_taken() {
+        let pose = [2015, 2650, 2600, 2044, 1900];
+        let (name, look) = aim::MOVES[3];
+        let first = played(name, look, pose, aim::STOPS).unwrap();
+        assert!(std::ptr::eq(
+            first,
+            played(name, look, pose, aim::STOPS).unwrap()
+        ));
+        assert_eq!(first.name, name);
+        assert_eq!(first.frames.first(), Some(&[0; 5]));
+        assert_eq!(first.frames.last(), Some(&[0; 5]));
+        assert!(crate::blend::hand_over_at(first).is_some());
+        // The base stays inside the span it is given.
+        let narrow = [
+            [1965, 2065],
+            aim::STOPS[1],
+            aim::STOPS[2],
+            aim::STOPS[3],
+            aim::STOPS[4],
+        ];
+        let held = played(name, look, pose, narrow).unwrap();
+        assert!(
+            held.frames
+                .iter()
+                .all(|frame| (-50..=50).contains(&frame[2])),
+            "{:?}",
+            held.frames
+        );
+    }
+
+    /// Reviewer 4's HOLD on #12656: from a pose other than the stand (the arm leaning, the head low),
+    /// with a reach too short to leave where the head may meet the lamp, the aim finds no clear pose:
+    /// no look is made, nor the second time it's asked.
+    #[test]
+    fn with_no_clear_pose_in_reach_no_look_is_made() {
+        let pose = [2_015, 2_900, 2_300, 2_044, 2_300];
+        assert_ne!(collide::judge(pose.map(f32::from)), Sweep::Clear);
+        let spans = pose.map(|at| [at - 40, at + 40]);
+        for (name, look) in aim::MOVES {
+            assert!(!aim::aim_inside(look, spans).clear, "{name}");
+            for _ in 0..2 {
+                assert!(played(name, look, pose, spans).is_none(), "{name}");
+            }
+        }
+    }
+
+    /// The pose it starts from and the pose it ends in are both clear, and the way between them isn't.
+    #[test]
+    fn a_look_whose_way_there_is_not_clear_is_not_made() {
+        let pose = [2_015, 2_950, 2_750, 2_044, 2_200];
+        assert_eq!(collide::judge(pose.map(f32::from)), Sweep::Clear);
+        let (name, look) = aim::MOVES[0];
+        assert!(aim::aim_inside(look, aim::STOPS).clear);
+        assert!(played(name, look, pose, aim::STOPS).is_none());
+    }
+
+    /// At every height the lamp stands or sits at, from the fold to its stand, each look still plays.
+    #[test]
+    fn from_the_fold_to_the_stand_every_look_is_made() {
+        for part in 0..=10_u16 {
+            let arm = [2_050 + 60 * part, 2_047 + 553 * part / 10];
+            for pitch in [1_760, 1_900, 2_000] {
+                let pose = [2_015, arm[0], arm[1], 2_044, pitch];
+                let spans = [
+                    [2_015 - 480, 2_015 + 480],
+                    [arm[0] - 350, arm[0] + 350],
+                    [arm[1] - 350, arm[1] + 350],
+                    [2_043, 2_045],
+                    [pitch - 200, pitch + 80],
+                ];
+                for (name, look) in aim::MOVES {
+                    assert!(
+                        played(name, look, pose, spans).is_some(),
+                        "{name} from {pose:?}"
+                    );
+                }
+            }
+        }
+    }
+}

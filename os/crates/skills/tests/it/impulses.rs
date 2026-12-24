@@ -33,6 +33,29 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// Waits until the program's loop has started. Until then it answers an ask `busy`, and still
+/// takes it, so the wait asks for a skill it doesn't have, on the host's clock.
+fn wait_until_started(host: &Bus) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    for attempt in 0.. {
+        let body = json!({"id": "warm", "cause": "warm", "skill": "no-such-skill", "impulse": null,
+            "claim": {"source": "mind", "priority": "person",
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": {}});
+        let answer: Result<Value, _> =
+            pai_bus::service::Client::new_private(host, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| {
+                    client.call(&format!("warm-{attempt}"), &body, Duration::from_secs(3))
+                });
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => return,
+            other => assert!(Instant::now() < deadline, "not started: {other:?}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
 fn hold(scope: &str) -> GateHold {
     GateHold {
         scopes: vec![scope.into()],
@@ -244,6 +267,7 @@ fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
 
     let mut ask = |call: &str, priority: &str| {
         // The service is there once the program is.
@@ -349,6 +373,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
 
     // The service is bound once the program is up: ask until it answers.
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -546,6 +571,7 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
+    wait_until_started(&host);
     thread::sleep(Duration::from_millis(500));
 
     // The stream's actor asks on the host's clock, and is answered there,
@@ -600,6 +626,12 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
         told.iter()
             .any(|(_, outcome)| outcome["ask"] == "choice-s-1"),
         "no outcome for the ask: {told:?}"
+    );
+    // A refused ask's outcome too: the wait's own asks, for a skill that isn't there.
+    assert!(
+        told.iter()
+            .any(|(_, outcome)| outcome["ask"] == "warm" && outcome["outcome"] == "dropped"),
+        "no outcome for the refused ask: {told:?}"
     );
     let host_now = pai_bus::monotonic_us();
     for (header, outcome) in &told {
@@ -778,6 +810,7 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         root.join("say.sock").as_os_str(),
     ]);
     let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
     // Down, then up: the second is refused `under_way` when the first never ends.
     for (n, (height, share)) in [("sit", 30), ("normal", 100)].into_iter().enumerate() {
         let id = format!("d-1-a{n}");
@@ -802,6 +835,8 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
             thread::sleep(Duration::from_millis(100));
         };
         assert_eq!(answer["accepted"], true, "{height}: {answer}");
+        // One that comes with the lamp: its note is a cue for a line the mind says itself.
+        assert!(answer["next"].is_null(), "{height}: {answer}");
         let taken = Instant::now();
         loop {
             let kept = bus.latest(pai_msgs::StandAsked::TOPIC).unwrap();
@@ -834,4 +869,225 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         0,
         "no line was asked"
     );
+}
+
+/// A person's "what can you do?", asked by the mind as the FAQ skill's function: the run is
+/// nothing but its note, the lamp's own words on it, which goes back to the mind with the answer
+/// to word itself. The voice is asked for no line, and the run ends at once.
+#[test]
+fn a_skill_that_is_only_its_note_gives_it_back_to_the_mind() {
+    let dir = tempfile::Builder::new()
+        .prefix("nt")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/faq"),
+        &root.join("skills/faq"),
+    );
+    let listener = UnixListener::bind(root.join("say.sock")).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-test".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    // Twice: the first is over by the second, never `under_way`.
+    for id in ["d-1-a1", "d-2-a1"] {
+        // Its start takes seconds, more on a busy machine.
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let answer = loop {
+            let body = json!({"id": id, "cause": "l-1", "skill": "faq", "impulse": null,
+                "claim": {"source": "mind", "priority": "person",
+                          "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                          "until_us": pai_bus::monotonic_us() + 10_000_000},
+                "args": {"topic": "abilities"}});
+            let answer: Result<Value, _> = pai_bus::service::Client::new_private(
+                &bus,
+                "skills/run",
+                "pai_msgs/SkillsRun",
+                "test",
+            )
+            .and_then(|mut client| client.call(id, &body, Duration::from_secs(3)));
+            match answer {
+                Ok(answer) if answer["why"] != "busy" => break answer,
+                other => assert!(Instant::now() < deadline, "{other:?}"),
+            }
+            thread::sleep(Duration::from_millis(100));
+        };
+        assert_eq!(answer["accepted"], true, "{answer}");
+        let note = answer["next"].as_str().unwrap();
+        assert!(note.starts_with("Answer their question"), "{note}");
+        assert!(note.contains("set timers and reminders"), "{note}");
+        let told = loop {
+            let message = outcomes
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("the run's end");
+            let told: Value = serde_json::from_slice(&message.payload).unwrap();
+            if told["ask"] == id {
+                break told;
+            }
+        };
+        assert_eq!(told["outcome"], "did", "{told}");
+        assert_eq!(told["cause"], "l-1", "{told}");
+    }
+    assert!(listener.accept().is_err(), "no line was asked");
+}
+
+/// A developer's skill that moves and lights beside its note (the tutorial's pep talk), asked by
+/// the mind as its function: the nod is made at once, and the note, what its developer wrote to
+/// be said, goes back with the answer. The voice is asked for no line.
+#[test]
+fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
+    let dir = tempfile::Builder::new()
+        .prefix("pt")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../sdk/guide/tutorials/skills/pep-talk"),
+        &root.join("skills/pep-talk"),
+    );
+    let listener = UnixListener::bind(root.join("say.sock")).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    // The body's socket for a clip.
+    let body = std::os::unix::net::UnixDatagram::bind(root.join("mood.sock")).unwrap();
+    body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env_remove("PAI_LIGHT_REQUESTS");
+    command.env_remove("PAI_BODY_REQUESTS");
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-test".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--mood-socket".as_ref(),
+        root.join("mood.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let answer = loop {
+        let body = json!({"id": "d-1-a1", "cause": "l-1", "skill": "pep-talk", "impulse": null,
+            "claim": {"source": "mind", "priority": "person",
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": {}});
+        let answer: Result<Value, _> =
+            pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| client.call("d-1-a1", &body, Duration::from_secs(3)));
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => break answer,
+            other => assert!(Instant::now() < deadline, "{other:?}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    assert_eq!(answer["accepted"], true, "{answer}");
+    let note = answer["next"].as_str().expect("its note");
+    assert!(
+        note.starts_with("Give the person a short pep talk"),
+        "{note}"
+    );
+    let mut clip = [0; 512];
+    let length = body.recv(&mut clip).expect("the nod, at once");
+    let clip = String::from_utf8_lossy(&clip[..length]);
+    assert!(clip.contains("nod"), "{clip}");
+    assert!(listener.accept().is_err(), "no line was asked");
+}
+
+/// The tutorial's evening plan, whose work goes to an agent, asked by the mind as its function:
+/// a person's ask starts it, and its note goes back so the lamp says what it is starting. The
+/// lamp's own ask never does.
+#[test]
+fn a_persons_ask_starts_a_skills_work_and_the_lamps_own_never_does() {
+    let dir = tempfile::Builder::new()
+        .prefix("w")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let guide = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../sdk/guide/tutorials/skills/evening-plan");
+    let skill = root.join("skills/evening-plan");
+    copy(&guide, &skill);
+    copy(&guide.join("scripts"), &skill.join("scripts"));
+    // Put on from the Store: only such a skill, or one its owner pushed, may carry a script.
+    let installed = pai_skills::package::Installed {
+        sha256: "ab".repeat(32),
+        manifest: pai_skills::package::Manifest {
+            format: 1,
+            name: "evening-plan".into(),
+            version: "1.0.0".into(),
+            files: Vec::new(),
+        },
+        from_store: true,
+    };
+    fs::write(
+        skill.join(pai_skills::package::INSTALLED_FROM),
+        serde_json::to_vec(&installed).unwrap(),
+    )
+    .unwrap();
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env("LAMPOS_CONTAINER", "1").args([
+        "--boot-id".as_ref(),
+        "impulses-test".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--state-dir".as_ref(),
+        root.as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let ask = |id: &str, priority: &str| loop {
+        let body = json!({"id": id, "cause": "l-1", "skill": "evening-plan", "impulse": null,
+            "claim": {"source": "mind", "priority": priority,
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": {}});
+        let answer: Result<Value, _> =
+            pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| client.call(id, &body, Duration::from_secs(3)));
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => break answer,
+            other => assert!(Instant::now() < deadline, "{other:?}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    let own = ask("d-1-a1", "skill");
+    assert_eq!(own["accepted"], false, "{own}");
+    assert_eq!(own["why"], "needs_owner", "{own}");
+    let persons = ask("d-2-a1", "person");
+    assert_eq!(persons["accepted"], true, "{persons}");
+    let note = persons["next"].as_str().expect("what to say");
+    assert!(note.contains("think it over"), "{note}");
 }

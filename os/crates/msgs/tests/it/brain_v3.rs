@@ -37,7 +37,63 @@ fn declared(topic: &str, declaration: Declaration) {
 
 fn posture() -> Value {
     json!({"stand": "standing", "share": 100, "aim": {"yaw_rad": 0.4, "pitch_rad": -0.1},
-           "moving": false, "at_us": 5})
+           "moving": false, "at_us": 5, "since_us": 3,
+           "asked": {"share": 30, "at_unix_ms": 1_797_763_919_208u64}, "by_hand": false})
+}
+
+#[test]
+fn a_lease_is_the_contracts_kept_each_second_and_from_the_body_alone() {
+    let held: BodyLease = contract(
+        json!({"state": "held", "since_us": 5}),
+        &["state", "since_us"],
+    );
+    assert_eq!((held.state, held.check()), (LeaseState::Held, Ok(())));
+    let lost: BodyLease = contract(
+        json!({"state": "free", "why": "lapsed", "since_us": 9}),
+        &["state", "since_us"],
+    );
+    assert_eq!(lost.check(), Ok(()));
+    let suspended: BodyLease = contract(
+        json!({"state": "suspended", "since_us": 7}),
+        &["state", "since_us"],
+    );
+    assert_eq!(suspended.state, LeaseState::Suspended);
+    // Only a free body says why; a why is a code; a time is never 0.
+    assert!(
+        BodyLease {
+            why: Some("hand".into()),
+            ..held.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        BodyLease {
+            why: Some("a hand".into()),
+            ..lost.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        BodyLease {
+            since_us: 0,
+            ..held
+        }
+        .check()
+        .is_err()
+    );
+    assert_eq!(BodyLease::WRITERS[0].unit, "pai-body.service");
+    let declaration = BodyLease::declaration();
+    assert_eq!(
+        (
+            declaration.kind,
+            declaration.period_ms,
+            declaration.lifespan_ms
+        ),
+        (Kind::Latest, Some(1_000), Some(3_000))
+    );
+    declared("body/lease", declaration);
 }
 
 #[test]
@@ -45,6 +101,23 @@ fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
     assert_eq!(read.stand, Stand::Standing);
     assert_eq!(read.check(), Ok(()));
+    // From a writer before 0.82: no since, no ask, still read.
+    let mut older = posture();
+    older.as_object_mut().unwrap().remove("since_us");
+    older.as_object_mut().unwrap().remove("asked");
+    older.as_object_mut().unwrap().remove("by_hand");
+    let older: BodyPosture = serde_json::from_value(older).unwrap();
+    assert_eq!(
+        (older.since_us, older.asked, older.by_hand),
+        (0, None, false)
+    );
+    assert_eq!(older.check(), Ok(()));
+    // None asked is written as null.
+    let none = BodyPosture {
+        asked: None,
+        ..read
+    };
+    assert_eq!(serde_json::to_value(none).unwrap()["asked"], Value::Null);
     for stand in ["folded", "rising", "standing", "folding"] {
         let mut value = posture();
         value["stand"] = json!(stand);
@@ -70,6 +143,24 @@ fn a_posture_is_the_contracts_and_kept_each_second() {
             ..read
         },
         BodyPosture { at_us: 0, ..read },
+        BodyPosture {
+            since_us: 6,
+            ..read
+        },
+        BodyPosture {
+            asked: Some(AskedStand {
+                share: 0,
+                at_unix_ms: 1,
+            }),
+            ..read
+        },
+        BodyPosture {
+            asked: Some(AskedStand {
+                share: 101,
+                at_unix_ms: 1,
+            }),
+            ..read
+        },
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
@@ -181,6 +272,14 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
         serde_json::from_value::<HearingTurn>(json!({"line": "l", "state": state, "since_us": 1}))
             .unwrap();
     }
+    // Whether it had words is an ended line's alone (0.78), and never which.
+    for (state, fits) in [("ended", true), ("speaking", false), ("pausing", false)] {
+        let turn: HearingTurn = serde_json::from_value(
+            json!({"line": "l", "state": state, "since_us": 1, "words": false}),
+        )
+        .unwrap();
+        assert_eq!(turn.check().is_ok(), fits, "{state}");
+    }
     assert!(
         HearingTurn {
             since_us: 0,
@@ -207,6 +306,49 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
         (Kind::Latest, None, Some(500))
     );
     declared("hearing/turn", declaration);
+}
+
+#[test]
+fn a_models_use_says_when_it_opened_and_how_a_reread_ended() {
+    let needed = ["model", "open", "why", "request"];
+    let opened: SttUse = contract(
+        json!({"model": "parakeet", "open": true, "why": "line", "request": 4}),
+        &needed,
+    );
+    let reread: SttUse = contract(
+        json!({"model": "nova", "open": false, "why": "reread", "request": 4,
+               "from_us": 9, "took_ms": 480, "used": true}),
+        &needed,
+    );
+    assert_eq!((opened.check(), reread.check()), (Ok(()), Ok(())));
+    for wrong in [
+        SttUse {
+            took_ms: Some(1),
+            ..opened
+        },
+        SttUse {
+            used: Some(true),
+            ..opened
+        },
+        SttUse {
+            from_us: Some(1),
+            ..opened
+        },
+        SttUse {
+            took_ms: None,
+            ..reread
+        },
+        SttUse {
+            used: None,
+            ..reread
+        },
+    ] {
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+    declared(
+        "voice/stt",
+        Declaration::new("pai_msgs/SttUse", 1, Kind::Event),
+    );
 }
 
 #[test]
@@ -355,6 +497,7 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
         assert!(bad.check().is_err(), "{bad:?}");
     }
     declared("call/verdict", CallVerdict::declaration());
+    declared("voice/phrase", pai_msgs::VoicePhrase::declaration());
 }
 
 fn reminder() -> Value {
@@ -604,12 +747,15 @@ fn view() -> Value {
         "here": {"someone": true, "since_us": 2},
         "turn": {"state": "pausing", "since_us": 4},
         "self": {"doing": [{"who": "body", "what": "breath", "since_us": 3}], "last": [{"ask": "say-3", "cause": "imp-1", "act": "say", "outcome": "did"}],
-                 "health": "ok", "posture": {"stand": "standing", "share": 100},
+                 "health": "ok", "posture": {"stand": "standing", "share": 100, "since_us": 0, "asked": null,
+                             "by_hand": false},
                  "waiting": [{"kind": "mind", "since_us": 4}],
                  "hand": {"pushed": true, "since_us": 5}},
         "touch": {"kind": "stroke", "ms_ago": 2000},
         "air": {"feel": "fine", "co2_ppm": 900},
-        "hold": [{"scope": "speak", "why": "quiet_hours"}]
+        "hold": [{"scope": "speak", "why": "quiet_hours"}],
+        "heard": {"laughed_ms_ago": 1500},
+        "seen": {"raised_hand_ms_ago": 900}
     });
     for (key, field) in more.as_object().unwrap() {
         value[key] = field.clone();
@@ -713,6 +859,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "laughed",
         "called",
         "faced_line",
+        "hand_raised",
+        "sudden_sound",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
@@ -729,7 +877,9 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 "touch",
                 "called",
                 "laughed",
-                "faced_line"
+                "faced_line",
+                "hand_raised",
+                "sudden_sound"
             ]
             .contains(&kind),
             "{kind}"
@@ -995,7 +1145,12 @@ fn an_answers_words_are_asked_for_piece_by_piece_until_it_ends() {
     };
     assert!(unnamed.check().is_err());
     let more: MindWordsReply = contract(json!({"words": ["It is ", "sunny."]}), &["words"]);
-    assert_eq!(more.ended, None);
+    assert_eq!((more.ended, more.marks.len()), (None, 0));
+    let marked: MindWordsReply = contract(
+        json!({"words": ["It is ", "sunny."], "marks": [{"id": "m1", "at": 6}]}),
+        &["words"],
+    );
+    assert_eq!(marked.marks[0].check(), Ok(()));
     for (said, end) in [
         ("whole", AnswerEnd::Whole),
         ("cut", AnswerEnd::Cut),
@@ -1263,6 +1418,7 @@ fn ids_and_lists_are_bounded() {
             id: "s1-0".into(),
             what: "greet him".into(),
             answers: None,
+            args: Default::default(),
         }),
         ..moment.clone()
     };
@@ -2105,6 +2261,48 @@ fn a_thought_step_is_the_contracts_with_nine_answers_and_its_actions() {
     assert_eq!(read.check(), Ok(()));
 }
 
+/// `pai-act`'s own: `act/turns` is its alone, and the rank is one fixed
+/// order, the reflexes before the talker, the talker before the stream, and
+/// breathing last.
+#[test]
+fn the_action_layers_rank_is_one_fixed_order_and_act_turns_is_its_own() {
+    declared("act/turns", ActTurn::declaration());
+    assert_eq!(
+        ActTurn::WRITERS,
+        &[pai_bus::Writer::new("pai-act.service", "pai")]
+    );
+    let order = [
+        ActFrom::App,
+        ActFrom::Attention,
+        ActFrom::Talk,
+        ActFrom::Thought,
+        ActFrom::Expression,
+    ];
+    for pair in order.windows(2) {
+        assert!(rank(pair[0]) < rank(pair[1]), "{pair:?}");
+    }
+    let turn = |turn: &str, why: Option<&str>| ActTurn {
+        id: "s1-0".into(),
+        cause: Some("s1".into()),
+        from: ActFrom::Thought,
+        kind: ActionKind::Body,
+        turn: turn.into(),
+        why: why.map(str::to_owned),
+        at_us: 1,
+    };
+    assert_eq!(turn("given", None).check(), Ok(()));
+    assert_eq!(turn("passed", Some("busy")).check(), Ok(()));
+    for bad in [
+        turn("passed", None),
+        turn("passed", Some("he said no")),
+        turn("passed", Some("not_for_lamp")),
+        turn("given", Some("busy")),
+        turn("maybe", None),
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+}
+
 #[test]
 fn a_thought_step_is_an_event_from_one_writer_that_stays_on_the_lamp() {
     let declaration = ThoughtStep::declaration();
@@ -2189,4 +2387,30 @@ fn a_thought_steps_text_and_actions_are_bounded() {
         json!("x".repeat(ThoughtStep::ARGS_BYTES_MOST)),
     );
     assert!(big_args.check().is_err());
+}
+
+/// A move or a light may name the phrase it goes with; a talk may not, and a
+/// request without one is as it was on the wire.
+#[test]
+fn only_a_move_or_a_light_goes_with_a_phrase() {
+    let ask = |kind: &str, when: serde_json::Value| -> pai_msgs::ActRequest {
+        let mut wire = serde_json::json!({"id": "a1", "at_us": 1, "cause": null, "from": "talk",
+            "action": {"kind": kind, "what": "nod"}});
+        if !when.is_null() {
+            wire["when"] = when;
+        }
+        serde_json::from_value(wire).unwrap()
+    };
+    let phrase = serde_json::json!({"of": "l-7", "mark": "m1"});
+    assert!(ask("body", phrase.clone()).check().is_ok());
+    assert!(ask("light", phrase.clone()).check().is_ok());
+    assert!(ask("talk", phrase.clone()).check().is_err());
+    assert!(
+        ask("body", serde_json::json!({"of": "", "mark": "m1"}))
+            .check()
+            .is_err()
+    );
+    let plain = ask("body", serde_json::Value::Null);
+    assert!(plain.check().is_ok());
+    assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
 }

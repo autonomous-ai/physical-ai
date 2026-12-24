@@ -58,6 +58,9 @@ struct State {
     saying: Option<Arc<AtomicBool>>,
     /// A person stopped the line being spoken ([`State::stop`]).
     stopped: bool,
+    /// One line is spoken at a time by this voice, whichever door asked for it. Each voice its
+    /// own, so two in one process (the tests) never wait for each other.
+    turn: Arc<Mutex<()>>,
 }
 
 impl State {
@@ -74,6 +77,7 @@ impl State {
             said_us: None,
             saying: None,
             stopped: false,
+            turn: Arc::default(),
         }
     }
 
@@ -443,10 +447,16 @@ fn silent_given(speaker: Option<std::ffi::OsString>, home: Option<std::path::Pat
     }
 }
 
+/// Whether this computer's own speakers play the lamp: only when a run asks, with `PAI_SIM_SPEAKER=on` (anything but `silent`).
+/// Tests run side by side once spoke aloud together in a room with real lamps (23 Dec). An open page plays its sound without it.
+pub fn host_heard() -> bool {
+    pai_env::var_os("PAI_SIM_SPEAKER").is_some_and(|value| value != "silent")
+}
+
 /// The host program that plays the stream's raw sound (24 kHz mono S16LE on its standard input), the first of the host's players
-/// that starts: `paplay`, `aplay`, `ffplay`. None (`PAI_SIM_SPEAKER=silent`, or no player): the blocks are counted, not played.
+/// that starts: `paplay`, `aplay`, `ffplay`. None (not asked for, [`host_heard`], or no player): the blocks are counted, not played.
 pub(crate) fn speaker_player() -> Option<std::process::Child> {
-    if silent() {
+    if !host_heard() {
         return None;
     }
     let players: [(&str, &[&str]); 3] = [
@@ -627,9 +637,6 @@ fn speaker_stream(
     Ok(())
 }
 
-/// One line is spoken at a time.
-static SPEAKING: Mutex<()> = Mutex::new(());
-
 /// Phonon, if its sound would be heard. With pai-sim's own page (`--page`) its sound goes to a tab and nowhere else, so with no tab
 /// holding the speaker it is left out and the host's engine speaks. Without that page (the container's, or this computer's speaker) it
 /// is heard as before.
@@ -696,8 +703,9 @@ fn say(
         wait_for_a_pause(bus, &cancelled);
     }
     // A second line waits its turn (and is let go if it is cancelled waiting).
+    let turn = Arc::clone(&locked(state).turn);
     let _turn = loop {
-        match SPEAKING.try_lock() {
+        match turn.try_lock() {
             Ok(guard) => break guard,
             // A line that panicked while speaking left no state to protect.
             Err(std::sync::TryLockError::Poisoned(poisoned)) => break poisoned.into_inner(),
@@ -900,7 +908,7 @@ fn play(path: &str, cancelled: &AtomicBool) {
             &["-nodisp", "-autoexit", "-loglevel", "quiet", path],
         ),
     ];
-    if silent() || !speak_with(&engines, "", cancelled) {
+    if !host_heard() || !speak_with(&engines, "", cancelled) {
         wait(Duration::from_millis(600), cancelled);
     }
 }
@@ -922,7 +930,15 @@ const ENGINES: &[(&str, &[&str])] = &[
 /// starts with `-` is words, not an option (`say -f FILE` would read a file
 /// aloud).
 fn speak(text: &str, cancelled: &AtomicBool) {
-    if silent() || !speak_with(ENGINES, text, cancelled) {
+    if !host_heard() {
+        static TOLD: std::sync::Once = std::sync::Once::new();
+        TOLD.call_once(|| {
+            eprintln!(
+                "pai-sim: the lamp's words are not spoken on this computer (PAI_SIM_SPEAKER=on speaks them)"
+            );
+        });
+    }
+    if !host_heard() || !speak_with(ENGINES, text, cancelled) {
         wait(silent_time(text), cancelled);
     }
 }
@@ -1557,8 +1573,13 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(1500));
             for topic in [VoiceProgress::TOPIC, RoomState::TOPIC] {
-                let said = bus.latest(topic).ok().flatten().is_some();
-                assert_eq!(said, asked, "{topic}, asked {asked}");
+                let said = || bus.latest(topic).ok().flatten().is_some();
+                // A busy machine may need longer to say it.
+                let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                while asked && !said() && std::time::Instant::now() < deadline {
+                    thread::sleep(Duration::from_millis(20));
+                }
+                assert_eq!(said(), asked, "{topic}, asked {asked}");
             }
             let _ = std::fs::remove_dir_all(&dir);
         }
@@ -1577,7 +1598,7 @@ mod tests {
             let (socket, bus) = (socket.clone(), bus.clone());
             thread::spawn(move || serve_say(&socket, &bus, false));
         }
-        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
         let mut accepted = Vec::new();
         // A lease lives 50 ms: one read late on a busy machine is passed over.
         while accepted.len() < 3 {
@@ -1657,7 +1678,7 @@ mod tests {
     /// A scene's `slide closed` and `slide open` are the lease's, at once, as the voice says a real slide.
     #[test]
     fn a_scenes_slide_is_the_leases() {
-        let dir = crate::test_root().join(format!("lss-{}", std::process::id()));
+        let dir = crate::test_root().join(format!("lsslide-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let clock = crate::scene::make_clock(&dir).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
@@ -1871,21 +1892,15 @@ mod tests {
         thread::spawn(move || {
             let _ = serve_actions(&path, &served);
         });
-        for _ in 0..100 {
-            if socket.exists() {
-                break;
-            }
-            thread::sleep(Duration::from_millis(20));
-        }
         let call = |name: &str, args: Value| -> Value {
-            let mut stream = UnixStream::connect(&socket).unwrap();
+            let mut stream = connect(&socket);
             writeln!(stream, "{}", json!({"name": name, "args": args})).unwrap();
             let mut line = String::new();
             BufReader::new(stream).read_line(&mut line).unwrap();
             serde_json::from_str(&line).unwrap()
         };
         let said = |told: &mut pai_bus::Subscriber| -> Option<SpeakerVolume> {
-            told.recv(Duration::from_millis(500))
+            told.recv(Duration::from_secs(2))
                 .unwrap()
                 .map(|m| serde_json::from_slice(&m.payload).unwrap())
         };
@@ -2249,8 +2264,8 @@ mod tests {
             "{heard}"
         );
         assert!(
-            !started(None, None).is_empty(),
-            "no setting and no file: heard"
+            started(None, None).is_empty(),
+            "no setting: nobody asked to hear it"
         );
         // A computer marked silent: nothing with no setting, heard for a speaker test.
         std::fs::write(home.join(".lampsim").join(MACHINE_SILENT), "").unwrap();

@@ -2922,6 +2922,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4af4763e553f916650b0bfe4b8d217d61c28607f6117e48b8ab5584d1138f22f"
 
 [[package]]
+name = "pai-act"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-ipc",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "signal-hook",
+]
+
+[[package]]
 name = "pai-actions"
 version = "0.1.0"
 dependencies = [
@@ -3070,19 +3082,6 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
  "rustix",
-]
-
-[[package]]
-name = "pai-choice"
-version = "0.1.0"
-dependencies = [
- "pai-bus",
- "pai-ipc",
- "pai-local-time",
- "pai-msgs",
- "serde",
- "serde_json",
- "signal-hook",
 ]
 
 [[package]]
@@ -3331,11 +3330,14 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-mind",
+ "pai-model-standin",
  "pai-msgs",
  "serde",
  "serde_json",
  "signal-hook",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -3665,6 +3667,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-search"
+version = "0.1.0"
+dependencies = [
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "pai-bus",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "pai-seen"
 version = "0.1.0"
 dependencies = [
@@ -3860,6 +3876,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-stop"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
+ "pai-name",
+ "serde_json",
+ "signal-hook",
+ "sonora-agc2",
+ "sonora-simd",
+]
+
+[[package]]
 name = "pai-surround"
 version = "0.1.0"
 dependencies = [
@@ -3923,6 +3953,7 @@ name = "pai-thought"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-local-time",
  "pai-mind",
  "pai-model-standin",
  "pai-msgs",

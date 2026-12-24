@@ -1,9 +1,11 @@
 //! Awake or asleep, and the feeling held: `mood/state`.
 //!
-//! One rule, with no clock and no model (the product owner's, 23 Dec 2026): someone seen or
-//! heard keeps the lamp awake; after [`SLEEP_AFTER_US`] of nobody it sleeps; someone who comes,
-//! its name, a touch or a reminder that comes due wakes it. It has a thread of its own, so it
-//! holds with no model and no network, and while the stream waits on an answer.
+//! The lamp stays awake and thinking: sleep is parked while the brain is built (the product
+//! owner's, 23 Dec 2026, 18:4x), so [`Keeper`] never lets it sleep. The parked rule, with no clock
+//! and no model: someone seen or heard keeps the lamp awake; after [`SLEEP_AFTER_US`] of nobody it
+//! sleeps; someone who comes, its name, a touch or a reminder that comes due wakes it. It has a
+//! thread of its own, so it holds with no model and no network, and while the stream waits on an
+//! answer.
 use crate::Failed;
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
@@ -16,20 +18,26 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Nobody seen or heard for this long, and it sleeps, at any hour.
+/// Nobody seen or heard for this long, and it sleeps, at any hour: the parked rule's.
 pub const SLEEP_AFTER_US: u64 = 15 * 60 * 1_000_000;
 /// A feeling goes this long after a step last named it.
 pub const FELT_HOLD_US: u64 = 90_000_000;
-/// The least a feeling stays before another takes its place: the head comes into one and goes
-/// from it over about two seconds each, so names that change each step would leave it bobbing.
-pub const FELT_STAYS_US: u64 = 30_000_000;
-/// `energy` and `warmth` at rest, and as each feeling holds: glad's are what a smile moved them
-/// by, and lively's goes half way to the quickest breath. They leave the lamp and `felt` doesn't,
-/// so low has calm's: no number may tell a program that someone here is low.
+/// The least a feeling stays before another takes its place: time for its own move, whose longest
+/// is a wiggle of about four seconds. No longer, or joy waits behind a curious look.
+pub const FELT_STAYS_US: u64 = 5_000_000;
+/// A feeling stays at least this long before `calm` ends it: long enough for the people in the
+/// room to see it, since most steps say `calm`.
+pub const CALM_WAITS_US: u64 = 20_000_000;
+/// `energy` and `warmth` at rest, and as each feeling holds: happy's are what a smile moved them
+/// by, and excited's gives the quickest breath. They leave the lamp and `felt` doesn't, so sad,
+/// scared, shy, sleepy and confused have calm's: no number may tell a program that someone
+/// here is low.
 const CALM: (f32, f32) = (0.30, 0.60);
-const GLAD: (f32, f32) = (0.40, 0.63);
-const LIVELY: (f32, f32) = (0.50, 0.60);
-const LOW: (f32, f32) = CALM;
+const HAPPY: (f32, f32) = (0.40, 0.63);
+const EXCITED: (f32, f32) = (0.70, 0.60);
+const PLAYFUL: (f32, f32) = (0.60, 0.63);
+const SURPRISED: (f32, f32) = (0.55, 0.60);
+const CURIOUS: (f32, f32) = (0.45, 0.55);
 /// The least sure `pai-name` is for its word to be the lamp's name.
 const NAME_SCORE: f32 = 0.9;
 const TICK: Duration = Duration::from_millis(50);
@@ -46,6 +54,8 @@ struct Held {
 /// The rule, on times it is given.
 #[derive(Debug)]
 pub struct Rest {
+    /// How long with nobody until it sleeps; `None`, never.
+    sleeps_after_us: Option<u64>,
     asleep: bool,
     /// When someone was last seen or heard, or woke it.
     around_us: u64,
@@ -57,8 +67,9 @@ pub struct Rest {
 
 impl Rest {
     /// It starts awake: a restart in the middle of a talk never bows.
-    pub fn new(now_us: u64) -> Self {
+    pub fn new(now_us: u64, sleeps_after_us: Option<u64>) -> Self {
         Self {
+            sleeps_after_us,
             asleep: false,
             around_us: now_us,
             held: None,
@@ -109,10 +120,21 @@ impl Rest {
         }
     }
 
+    /// A step named `calm`: the feeling held goes, once it has had its time.
+    pub fn calm(&mut self, now_us: u64) {
+        if self
+            .held
+            .is_some_and(|held| now_us.saturating_sub(held.since_us) >= CALM_WAITS_US)
+        {
+            self.held = None;
+        }
+    }
+
     /// Time passes. `busy`: the lamp is thinking of an answer or speaking, which puts sleep off
     /// to the end of its words and is nobody around.
     pub fn tick(&mut self, now_us: u64, busy: bool) {
-        if !self.asleep && !busy && now_us.saturating_sub(self.around_us) >= SLEEP_AFTER_US {
+        let alone_us = now_us.saturating_sub(self.around_us);
+        if !busy && self.sleeps_after_us.is_some_and(|after| alone_us >= after) {
             self.asleep = true;
         }
         if self
@@ -133,10 +155,19 @@ impl Rest {
             return (0.0, CALM.0, CALM.1);
         }
         let (energy, warmth) = match self.felt() {
-            Some(FeltKind::Glad) => GLAD,
-            Some(FeltKind::Lively) => LIVELY,
-            Some(FeltKind::Low) => LOW,
-            None => CALM,
+            Some(FeltKind::Happy | FeltKind::Amused) => HAPPY,
+            Some(FeltKind::Excited) => EXCITED,
+            Some(FeltKind::Playful) => PLAYFUL,
+            Some(FeltKind::Surprised) => SURPRISED,
+            Some(FeltKind::Curious) => CURIOUS,
+            Some(
+                FeltKind::Scared
+                | FeltKind::Shy
+                | FeltKind::Sad
+                | FeltKind::Sleepy
+                | FeltKind::Confused,
+            )
+            | None => CALM,
         };
         (1.0, energy, warmth)
     }
@@ -180,23 +211,23 @@ impl Rest {
     }
 }
 
-/// The feeling a step's mood answer names: the whole answer is the name, in any case. `calm`, an
-/// empty answer and anything outside the set name none: no word is looked for in it.
-pub fn named(answer: &str) -> Option<FeltKind> {
+/// What a step's mood answer names: the whole answer is the name, in any case. `Some(None)` is
+/// `calm`. An empty answer and anything outside the twelve name nothing: no word is looked for
+/// in it.
+pub fn named(answer: &str) -> Option<Option<FeltKind>> {
     let answer = answer.trim();
-    [
-        ("glad", FeltKind::Glad),
-        ("lively", FeltKind::Lively),
-        ("low", FeltKind::Low),
-    ]
-    .into_iter()
-    .find_map(|(name, kind)| answer.eq_ignore_ascii_case(name).then_some(kind))
+    if answer.eq_ignore_ascii_case("calm") {
+        return Some(None);
+    }
+    FeltKind::NAMED
+        .into_iter()
+        .find_map(|(kind, name)| answer.eq_ignore_ascii_case(name).then_some(Some(kind)))
 }
 
 /// The rule at work on the bus, on its own thread.
 pub struct Keeper {
     asleep: Arc<AtomicBool>,
-    steps: mpsc::Sender<FeltKind>,
+    steps: mpsc::Sender<Option<FeltKind>>,
     thread: std::thread::JoinHandle<()>,
 }
 
@@ -215,7 +246,8 @@ impl Keeper {
         let asleep = Arc::new(AtomicBool::new(false));
         let told = Arc::clone(&asleep);
         let (steps, named) = mpsc::channel();
-        let mut rest = Rest::new(now_us());
+        // Never asleep: sleep is parked.
+        let mut rest = Rest::new(now_us(), None);
         says.say(&mut rest, now_us());
         let thread = std::thread::Builder::new()
             .name("rest".into())
@@ -227,7 +259,10 @@ impl Keeper {
                     rest.breathe(now);
                     senses.take(&mut rest, now);
                     for kind in named.try_iter() {
-                        rest.named(kind, now);
+                        match kind {
+                            Some(kind) => rest.named(kind, now),
+                            None => rest.calm(now),
+                        }
                     }
                     rest.tick(now, senses.busy());
                     told.store(rest.asleep(), Ordering::Relaxed);
@@ -464,7 +499,7 @@ mod tests {
 
     #[test]
     fn fifteen_minutes_with_nobody_and_it_sleeps() {
-        let mut rest = Rest::new(S);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         rest.seen(10 * S);
         rest.heard(20 * S);
         rest.tick(20 * S + SLEEP_AFTER_US - 1, false);
@@ -474,9 +509,20 @@ mod tests {
     }
 
     #[test]
+    fn with_sleep_parked_a_day_with_nobody_leaves_it_awake_and_feeling() {
+        let mut rest = Rest::new(S, None);
+        let day = 24 * 3_600 * S;
+        rest.tick(day, false);
+        assert!(!rest.asleep());
+        rest.named(FeltKind::Happy, day);
+        rest.tick(day + S, false);
+        assert_eq!(rest.felt(), Some(FeltKind::Happy));
+    }
+
+    #[test]
     fn someone_who_comes_or_calls_wakes_it_and_a_voice_alone_does_not() {
         for (who, wakes) in [("seen", true), ("called", true), ("heard", false)] {
-            let mut rest = Rest::new(S);
+            let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
             rest.tick(S + SLEEP_AFTER_US, false);
             assert!(rest.asleep());
             let at = 2 * SLEEP_AFTER_US;
@@ -496,7 +542,7 @@ mod tests {
 
     #[test]
     fn its_own_words_put_sleep_off_and_never_count_as_someone() {
-        let mut rest = Rest::new(S);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         rest.tick(S + SLEEP_AFTER_US + 5 * S, true);
         assert!(!rest.asleep());
         rest.tick(S + SLEEP_AFTER_US + 6 * S, false);
@@ -504,43 +550,43 @@ mod tests {
     }
 
     #[test]
-    fn a_feeling_stays_thirty_seconds_and_goes_ninety_after_its_last_name() {
-        let mut rest = Rest::new(S);
+    fn a_feeling_stays_five_seconds_and_goes_ninety_after_its_last_name() {
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         let felt = Rest::felt;
-        rest.named(FeltKind::Glad, 10 * S);
-        rest.named(FeltKind::Low, 39 * S);
-        assert_eq!(felt(&rest), Some(FeltKind::Glad));
-        rest.named(FeltKind::Glad, 39 * S);
-        rest.tick(39 * S + FELT_HOLD_US - 1, false);
+        rest.named(FeltKind::Happy, 10 * S);
+        rest.named(FeltKind::Sad, 14 * S);
+        assert_eq!(felt(&rest), Some(FeltKind::Happy));
+        rest.named(FeltKind::Happy, 14 * S);
+        rest.tick(14 * S + FELT_HOLD_US - 1, false);
         assert_eq!(
             felt(&rest),
-            Some(FeltKind::Glad),
+            Some(FeltKind::Happy),
             "the same name holds it on"
         );
-        rest.named(FeltKind::Low, 40 * S);
-        assert_eq!(felt(&rest), Some(FeltKind::Low));
-        rest.tick(40 * S + FELT_HOLD_US - 1, false);
-        assert_eq!(felt(&rest), Some(FeltKind::Low));
-        rest.tick(40 * S + FELT_HOLD_US, false);
+        rest.named(FeltKind::Sad, 15 * S);
+        assert_eq!(felt(&rest), Some(FeltKind::Sad));
+        rest.tick(15 * S + FELT_HOLD_US - 1, false);
+        assert_eq!(felt(&rest), Some(FeltKind::Sad));
+        rest.tick(15 * S + FELT_HOLD_US, false);
         assert_eq!(felt(&rest), None);
     }
 
     #[test]
     fn sleep_ends_a_feeling_and_takes_none() {
-        let mut rest = Rest::new(S);
-        rest.named(FeltKind::Lively, SLEEP_AFTER_US);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
+        rest.named(FeltKind::Excited, SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         assert!(rest.asleep());
         assert_eq!(rest.felt(), None);
-        rest.named(FeltKind::Glad, 2 * SLEEP_AFTER_US);
+        rest.named(FeltKind::Happy, 2 * SLEEP_AFTER_US);
         assert_eq!(rest.felt(), None);
     }
 
     /// A feeling is no company: steps that name one each second never keep it awake.
     #[test]
     fn a_feeling_does_not_keep_it_awake() {
-        let mut rest = Rest::new(S);
-        rest.named(FeltKind::Glad, SLEEP_AFTER_US);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
+        rest.named(FeltKind::Happy, SLEEP_AFTER_US);
         rest.tick(S + SLEEP_AFTER_US, false);
         assert!(rest.asleep());
     }
@@ -549,7 +595,7 @@ mod tests {
     /// feeling, and a breath that goes on from where it is when the pace changes.
     #[test]
     fn the_mood_said_is_whole_and_its_breath_never_leaps() {
-        let mut rest = Rest::new(S);
+        let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
         let said = |rest: &mut Rest, at_us: u64| {
             rest.breathe(at_us);
             let stamp = ClockStamp {
@@ -565,11 +611,11 @@ mod tests {
         assert_eq!((calm.awake, calm.energy, calm.warmth), (1.0, 0.3, 0.6));
         assert!((calm.breath_at(2 * S).unwrap().0 - plain_breath_phase(2 * S)).abs() < 1e-6);
         for (kind, pace) in [
-            (FeltKind::Lively, 1.125),
-            (FeltKind::Glad, 1.0625),
-            (FeltKind::Low, 1.0),
+            (FeltKind::Excited, pai_msgs::MOOD_PACE_QUICKEST),
+            (FeltKind::Happy, 1.0625),
+            (FeltKind::Sad, 1.0),
         ] {
-            let mut rest = Rest::new(S);
+            let mut rest = Rest::new(S, Some(SLEEP_AFTER_US));
             let before = said(&mut rest, 3 * S);
             rest.named(kind, 3 * S);
             let after = said(&mut rest, 3 * S);
@@ -578,8 +624,8 @@ mod tests {
             assert_eq!(was.phase, now.phase, "{kind:?}");
             assert!((now.pace - pace).abs() < 1e-6, "{kind:?} {}", now.pace);
         }
-        let mut low = Rest::new(S);
-        low.named(FeltKind::Low, 2 * S);
+        let mut low = Rest::new(S, Some(SLEEP_AFTER_US));
+        low.named(FeltKind::Sad, 2 * S);
         let low = said(&mut low, 2 * S);
         assert_eq!(
             (low.awake, low.energy, low.warmth, low.breath),
@@ -595,16 +641,29 @@ mod tests {
 
     #[test]
     fn only_an_answer_that_is_a_feelings_name_names_it() {
-        for (answer, kind) in [
-            ("glad", Some(FeltKind::Glad)),
-            (" Lively ", Some(FeltKind::Lively)),
-            ("low", Some(FeltKind::Low)),
-            ("glad, they are back", None),
-            ("not glad", None),
-            ("calm", None),
-            ("", None),
-        ] {
-            assert_eq!(named(answer), kind, "{answer:?}");
+        for (kind, name) in FeltKind::NAMED {
+            assert_eq!(named(name), Some(Some(kind)));
+            assert_eq!(
+                named(&format!(" {} ", name.to_uppercase())),
+                Some(Some(kind))
+            );
         }
+        assert_eq!(named(" Calm"), Some(None));
+        for answer in ["happy, they are back", "not happy", "glad", ""] {
+            assert_eq!(named(answer), None, "{answer:?}");
+        }
+    }
+
+    /// Most steps say calm: a feeling is seen for twenty seconds first, then calm ends it.
+    #[test]
+    fn calm_ends_a_feeling_once_it_has_been_seen() {
+        let mut rest = Rest::new(S, None);
+        rest.calm(2 * S);
+        rest.named(FeltKind::Happy, 10 * S);
+        rest.calm(12 * S);
+        rest.calm(10 * S + CALM_WAITS_US - 1);
+        assert_eq!(rest.felt(), Some(FeltKind::Happy));
+        rest.calm(10 * S + CALM_WAITS_US);
+        assert_eq!(rest.felt(), None);
     }
 }
