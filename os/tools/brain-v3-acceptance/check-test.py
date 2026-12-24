@@ -835,22 +835,29 @@ def first_minute_test():
            curious_scene(roll_at=13, host_ahead_s=900), 1, "FAIL within-limits")
     expect("thought-curious: two moves at once are named", curious_scene(overlap=True), 1, "tilt 400 ms before peek ended")
 
-    def saw_scene(saw=True, for_ask="s1-1", told=True):
+    def saw_scene(before=False, during=True, after=False, goes_on=True, shuts=True, first=12.0):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [], "answers": ANSWERS})
         r.outcome(7.0, "s1-1", "s1", who="body", what="move.look_down", took_ms=900)
-        if saw:
-            r.add(9.0, "eyes/saw", {"ask": for_ask, "what": "move.look_down", "at_unix_ms": 1, "text": "A desk with an open notebook."})
-        r.world(40.0)
-        moment = "a moment."
-        if told:
-            moment += "\nWhat you saw when you last looked (3 s ago):\n  A desk with an open notebook."
-        r.files = {"thought.jsonl": stream_asked([ask(5.0, "a moment"), ask(12.0, moment)])}
+        r.add(9.0, "voice/camera_permit", {"allowed": True})
+        if shuts:
+            r.add(30.0, "voice/camera_permit", {"allowed": False})
+        r.world(45.0)
+
+        def asked(at, picture):
+            words = [{"type": "text", "text": "a moment."}]
+            seen = [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}}] if picture else []
+            return {"scene_us": int(at * S), "body": {"messages": [{"role": "user", "content": words + seen}]}}
+        asks = [asked(5.0, before), asked(first, during), asked(20.0, during)] + ([asked(35.0, after)] if goes_on else [])
+        r.files = {"thought.jsonl": stream_asked(asks)}
         return r.run("thought-saw", "--thought-asked", "{dir}/thought.jsonl")
-    expect("thought-saw: the look, what it saw, in the next ask, passes", saw_scene(), 0, "PASS saw-in-moment")
-    expect("thought-saw: nothing said after the look fails", saw_scene(saw=False), 1, "FAIL saw")
-    expect("thought-saw: for another ask fails", saw_scene(for_ask="s9-1"), 1, "FAIL saw-that-look")
-    expect("thought-saw: not in the next ask fails", saw_scene(told=False), 1, "FAIL saw-in-moment")
+    expect("thought-saw: a picture while the camera is open and none after, passes", saw_scene(), 0, "PASS sees-nothing-shut")
+    expect("thought-saw: no picture with the camera open fails", saw_scene(during=False), 1, "FAIL sees")
+    expect("thought-saw: the first picture 9 s late fails", saw_scene(first=18.0), 1, "FAIL sees")
+    expect("thought-saw: a picture after the camera shut fails", saw_scene(after=True), 1, "FAIL sees-nothing-shut")
+    expect("thought-saw: a picture before the camera opened fails", saw_scene(before=True), 1, "FAIL sees-nothing-shut")
+    expect("thought-saw: a stream that stops at the shut proves nothing", saw_scene(goes_on=False), 1, "FAIL sees-nothing-shut")
+    expect("thought-saw: a camera never shut doesn't make the case", saw_scene(shuts=False), 1, "FAIL camera")
 
     def feelings_scene(happy=-0.085, sad=0.095, host_ahead_s=500.0):
         """Calm, happy, sad, 40 s each; `expression/body` in radians, stamped on a host clock that is `host_ahead_s` ahead."""
