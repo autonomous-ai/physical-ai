@@ -2401,6 +2401,41 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     assert!(big_args.check().is_err());
 }
 
+/// `act/ask` says given, waits or refused: only what waits is behind another act, and a refusal
+/// says why. A setting is the talker's to ask, never a step's.
+#[test]
+fn an_asked_act_is_given_waits_or_is_refused() {
+    declared("act/ask/request", ActAskReply::request_declaration());
+    declared("act/ask/reply", ActAskReply::declaration());
+    for good in [
+        json!({"turn": "given", "next": "Say it has begun.", "result": {"volume": 40}}),
+        json!({"turn": "waits", "behind": "attention-1"}),
+        json!({"turn": "waits"}),
+        json!({"turn": "refused", "why": "leased"}),
+    ] {
+        let reply: ActAskReply = serde_json::from_value(good).unwrap();
+        assert_eq!(reply.check(), Ok(()), "{reply:?}");
+    }
+    for bad in [
+        json!({"turn": "busy"}),
+        json!({"turn": "refused"}),
+        json!({"turn": "given", "why": "held"}),
+        json!({"turn": "given", "behind": "attention-1"}),
+    ] {
+        let reply: ActAskReply = serde_json::from_value(bad).unwrap();
+        assert!(reply.check().is_err(), "{reply:?}");
+    }
+    let step = |kind: &str| -> ThoughtStep {
+        serde_json::from_value(json!({"id": "s1", "at_us": 1, "cause": "clock",
+        "answers": {"seeing": "", "listening": "", "people": "", "mood": "", "awareness": "",
+            "thought": "", "habits": "", "selection": "", "learning": "", "notes": ""},
+        "actions": [{"kind": kind, "what": "nod"}]}))
+        .unwrap()
+    };
+    assert_eq!(step("body").check(), Ok(()));
+    assert!(step("call").check().is_err());
+}
+
 /// An act may name the line in which a person asked for it. One without is the lamp's own idea, and
 /// is as it was on the wire.
 #[test]

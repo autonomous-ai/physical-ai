@@ -102,6 +102,10 @@ pub enum ActionKind {
     /// seconds from now, 1 to [`ThoughtStep::TIMER_SECONDS_MOST`]. `pai-thought`
     /// asks `pai-actions`' `set_timer` with them, as the talker does.
     Timer,
+    /// A setting, or another act of `pai-actions`' own (stage 1, seam 1):
+    /// `actions/call`. `what` is its name (`set_volume`), `args` its
+    /// arguments. The talker's, never a step's.
+    Call,
 }
 
 /// One action of a step.
@@ -235,6 +239,9 @@ impl ThoughtStep {
             ));
         }
         for action in &self.actions {
+            if action.kind == ActionKind::Call {
+                return invalid("a step asks no call of pai-actions' own".into());
+            }
             action.check()?;
         }
         Ok(())

@@ -110,7 +110,78 @@ impl ActTurn {
     }
 }
 
-/// The action layer's own topic: what `declaration_of` finds for it.
+/// What `act/ask` answers at once (stage 1, seam 1). The request is an
+/// [`crate::ActRequest`], as on `act/request`; the service is for an ask that
+/// answers a person, whose asker words its next line from the answer. How the
+/// act ended comes on `robot/outcome` under the request's id. Private: a
+/// part's answer may hold words.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ActAskReply {
+    /// One of [`ActAskReply::TURNS`]: `given` (its part took it), `waits`
+    /// (for its device, behind `behind`), or `refused` (`why` says why).
+    pub turn: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// The part's own note to the asker and its result (`skills/run`,
+    /// `actions/call`), as they came: never kept, never journaled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<serde_json::Value>,
+}
+
+impl ActAskReply {
+    pub const SERVICE: &str = "act/ask";
+    pub const STEM: &str = "pai_msgs/ActAsk";
+    pub const REQUEST_TYPE: &str = "pai_msgs/ActAskRequest";
+    pub const REQUEST_TOPIC: &str = "act/ask/request";
+    pub const TYPE: &str = "pai_msgs/ActAskReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "act/ask/reply";
+    /// What became of the ask.
+    pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
+    /// Its askers, as the kernel names them: the talker.
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn request_declaration() -> Declaration {
+        Declaration::new(Self::REQUEST_TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if !Self::TURNS.contains(&self.turn.as_str()) {
+            return invalid(format!(
+                "turn {:?} is not one of {:?}",
+                self.turn,
+                Self::TURNS
+            ));
+        }
+        if let Some(behind) = &self.behind {
+            check_id("behind", behind)?;
+        }
+        if self.behind.is_some() && self.turn != "waits" {
+            return invalid("only an ask that waits is behind another".into());
+        }
+        if self.why.is_some() != (self.turn == "refused") {
+            return invalid("a refusal says why, and only a refusal".into());
+        }
+        Ok(())
+    }
+}
+
+/// The action layer's own topics: what `declaration_of` finds for each.
 pub fn brain_act_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(ActTurn::TOPIC, ActTurn::declaration())]
+    vec![
+        (ActTurn::TOPIC, ActTurn::declaration()),
+        (
+            ActAskReply::REQUEST_TOPIC,
+            ActAskReply::request_declaration(),
+        ),
+        (ActAskReply::TOPIC, ActAskReply::declaration()),
+    ]
 }

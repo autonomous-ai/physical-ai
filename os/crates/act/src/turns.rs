@@ -70,7 +70,7 @@ pub enum Device {
 }
 
 /// The device a kind takes: none for the light, which takes every request,
-/// nor for a timer (two set in one step are both set), nor for an intention,
+/// nor for a timer or a setting (two set in one step are both set), nor for an intention,
 /// which stays in the stream.
 pub fn device_of(kind: ActionKind) -> Option<Device> {
     match kind {
@@ -79,7 +79,7 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         ActionKind::Skill => Some(Device::Skills),
         ActionKind::Task => Some(Device::Tasks),
         ActionKind::Note => Some(Device::Memory),
-        ActionKind::Light | ActionKind::Timer | ActionKind::Intention => None,
+        ActionKind::Light | ActionKind::Timer | ActionKind::Call | ActionKind::Intention => None,
     }
 }
 
@@ -157,6 +157,14 @@ pub enum Ask {
         seconds: u64,
         priority: Priority,
     },
+    /// A setting, or another act of `pai-actions`' own, by its name.
+    Call {
+        id: String,
+        cause: Option<String>,
+        name: String,
+        args: Map<String, Value>,
+        priority: Priority,
+    },
     /// Not carried yet: a task, a note. Let go by the bus side until its
     /// part's ask is agreed.
     Other { id: String, kind: ActionKind },
@@ -170,6 +178,7 @@ impl Ask {
             | Self::Talk { id, .. }
             | Self::Skill { id, .. }
             | Self::Timer { id, .. }
+            | Self::Call { id, .. }
             | Self::Other { id, .. } => id,
         }
     }
@@ -594,6 +603,24 @@ impl Turns {
             .extend(cut.into_iter().map(|request| (request, "speech_over")));
     }
 
+    /// The act `request` waits behind: the last one waiting before it for its
+    /// device, or the one that holds it.
+    pub fn ahead_of(&self, request: &ActRequest) -> Option<String> {
+        let device = device_of(request.action.kind)?;
+        let waiting = if device == Device::Head {
+            self.following.iter().chain(&self.asked)
+        } else {
+            // No step's later moves wait for another device.
+            self.asked.iter().chain(&self.following)
+        };
+        waiting
+            .take_while(|other| other.id != request.id)
+            .filter(|other| device_of(other.action.kind) == Some(device))
+            .last()
+            .map(|other| other.id.clone())
+            .or_else(|| self.held.get(&device).map(|turn| turn.id.clone()))
+    }
+
     /// How many requests wait behind the head's turn.
     pub fn waiting(&self) -> usize {
         self.following.len()
@@ -690,6 +717,13 @@ impl Turns {
                 cause,
                 label: what.to_owned(),
                 seconds: action.args.get("seconds").and_then(Value::as_u64)?,
+                priority,
+            }),
+            ActionKind::Call if !what.is_empty() => Some(Ask::Call {
+                id,
+                cause,
+                name: what.to_owned(),
+                args: action.args.clone().into_iter().collect(),
                 priority,
             }),
             // A task, a note.
@@ -1177,6 +1211,7 @@ mod tests {
         ));
         assert_eq!(turns.request(&answer, &open(), &judged, 10), Taken::Waits);
         assert!(turns.poll(&open(), &judged, 20).is_empty());
+        assert_eq!(turns.ahead_of(&answer).as_deref(), Some("s1-0"));
         // The remark is over: the voice is the answer's, not the next remark's.
         assert_eq!(turns.outcome("s1-0", &Went::Did, &open(), 30), None);
         assert_eq!(
@@ -1273,6 +1308,24 @@ mod tests {
             matches!(&done[..], [(Some(request), Taken::Given(_))] if request.id == "d1"),
             "{done:?}"
         );
+    }
+
+    /// A setting a person asked for takes no device: it goes at once, by its name, with its
+    /// arguments as they came.
+    #[test]
+    fn a_setting_is_asked_by_its_name() {
+        let mut volume = req("c1", "l1", "talk", "call", "set_volume");
+        volume.asked_by = Some("l1".into());
+        volume.action.args.insert("level".into(), json!(40));
+        assert_eq!(volume.check(), Ok(()));
+        let mut turns = Turns::new();
+        let taken = turns.request(&volume, &open(), &unjudged, 0);
+        assert!(
+            matches!(given(&taken), Ask::Call { name, args, .. }
+                if name == "set_volume" && args["level"] == 40),
+            "{taken:?}"
+        );
+        assert_eq!(turns.ahead_of(&volume), None);
     }
 
     /// "Look left, then nod", asked while the head is busy: the look fails, so the nod goes no

@@ -77,6 +77,14 @@ light and a paired computer's moves go as before.
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`, unless
   a person asked for it.
+- **An ask that answers a person comes by `act/ask`** (private; `pai-mind`
+  alone), with an `act/request` as its body, and is answered: `given` once its
+  part took it, with the part's `next` and `result` as they came; `waits`, with
+  the act it is `behind`; or `refused` with `why`. How it ended is on
+  `robot/outcome` under the same id. `kind: call` is a setting of
+  `pai-actions`' (`what` its name, `args` its arguments). A talk, a task, a note
+  and a marked act don't come this way (`not_carried`). Each part has its own
+  thread, so a talk being worded holds up no move the talker asks meanwhile.
 - **What a person asked for waits its turn** (`waits`): a request with
   `asked_by`, or a talk with `answers`, once its line is called. Several go in
   the order they came, each when its device is free, and before the lamp's own
