@@ -98,6 +98,15 @@ not affected: the migration retires `lamp-addons.service` and
 22896 need `lamp-update install` once after the build that removes them; a
 round doing it is a follow-up (Reviewer 4 on #11999).
 
+**A name given on** (`Retired::name_goes_to`, #12831). `main` has a `pai-mood`
+of its own, and the name goes to `pai-expression`'s program. The unit's file
+can't say which of the two it is, so the old one is known by its company: it is
+there only while `pai-expression.service` is. Such an install takes the old
+`pai-mood.service` off, then `pai-expression.service`, and only then writes the
+new unit. Of `/opt/pai/mood`, which both programs use, what `current` names
+stays, as the new program is placed before any unit is touched. The commit that
+gives the name adds the row for `pai-expression.service`; a test fails without it.
+
 The app's photo of a person comes to the eyes in parts on the bus's
 `eyes/photo` (#10152): the folder pai-cloud and the eyes shared,
 `/run/pai-photos`, goes from `pai.conf` and from every unit that named

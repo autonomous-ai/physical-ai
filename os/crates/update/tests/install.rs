@@ -10924,6 +10924,119 @@ fn a_retired_unit_whose_disable_fails_is_said_and_still_removed() {
     );
 }
 
+/// The table as it will be once `pai-expression`'s program has the name `pai-mood` (#12831).
+const RENAMED: &[install::Retired] = &[
+    install::Retired {
+        unit: "pai-mood.service",
+        folders: &["/opt/pai/mood"],
+        name_goes_to: Some("pai-expression.service"),
+    },
+    install::Retired {
+        unit: "pai-expression.service",
+        folders: &["/opt/pai/expression"],
+        name_goes_to: None,
+    },
+];
+
+/// A lamp from `main`, with the old `pai-mood` and `pai-expression` on it and the renamed build's
+/// `pai-mood` just placed beside the old one, as an install has it when it comes to the units.
+fn before_the_renamed_units() -> Lamp {
+    let lamp = Lamp::new(188, &[]);
+    for (path, text) in [
+        ("/etc/systemd/system/pai-mood.service", "the old unit"),
+        ("/etc/systemd/system/pai-mood.service.d/own.conf", "its own"),
+        ("/etc/systemd/system/pai-expression.service", "the old unit"),
+        ("/opt/pai/mood/old/pai-mood", "the old mood"),
+        ("/opt/pai/mood/new/pai-mood", "the renamed expression"),
+        ("/opt/pai/expression/old/pai-expression", "the same, before"),
+    ] {
+        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(path), text).unwrap();
+    }
+    std::os::unix::fs::symlink("new", lamp.on("/opt/pai/mood/current")).unwrap();
+    lamp
+}
+
+fn take_off_renamed(lamp: &mut Lamp) -> Result<Vec<String>, String> {
+    lamp.host.calls.clear();
+    let mut changed = Vec::new();
+    install::take_off(
+        &lamp.config,
+        RENAMED,
+        &["/opt/pai/mood/".to_owned()],
+        &mut lamp.host,
+        &mut || Ok(()),
+        &mut changed,
+        &mut |_| {},
+    )?;
+    Ok(changed)
+}
+
+/// `main` has a `pai-mood` of its own, and the name goes to another program (the PM on #12831, 24
+/// Dec 2026). An update from `main` takes the old unit and program off and leaves the new program
+/// it has just placed; once the new unit is written, no install takes that one off.
+#[test]
+fn the_old_program_of_a_name_is_taken_off_and_the_new_one_of_it_never() {
+    let mut lamp = before_the_renamed_units();
+    take_off_renamed(&mut lamp).unwrap();
+    assert_eq!(
+        lamp.host.calls,
+        ["retire pai-mood.service", "retire pai-expression.service"]
+    );
+    for gone in [
+        "/etc/systemd/system/pai-mood.service",
+        "/etc/systemd/system/pai-mood.service.d",
+        "/etc/systemd/system/pai-expression.service",
+        "/opt/pai/mood/old",
+        "/opt/pai/expression",
+    ] {
+        assert!(!lamp.on(gone).exists(), "{gone}");
+    }
+    let program = lamp.on("/opt/pai/mood/current/pai-mood");
+    assert_eq!(
+        fs::read_to_string(&program).unwrap(),
+        "the renamed expression"
+    );
+    // The install writes the new unit, and the next one comes.
+    let unit = lamp.on("/etc/systemd/system/pai-mood.service");
+    fs::write(&unit, "the new unit").unwrap();
+    assert!(take_off_renamed(&mut lamp).unwrap().is_empty());
+    assert!(lamp.host.calls.is_empty(), "{:?}", lamp.host.calls);
+    assert!(unit.exists() && program.exists());
+}
+
+/// Cut short after the old `pai-mood` went and before `pai-expression` did, no unit is written, so
+/// the next install finds no `pai-mood.service` to take for the old one, and finishes.
+#[test]
+fn a_name_given_on_is_safe_when_the_install_is_cut_short() {
+    let mut lamp = before_the_renamed_units();
+    let in_the_way = lamp.on("/etc/systemd/system/pai-expression.service.d");
+    fs::write(&in_the_way, "in the way").unwrap();
+    assert!(take_off_renamed(&mut lamp).is_err());
+    assert!(!lamp.on("/etc/systemd/system/pai-mood.service").exists());
+    fs::remove_file(&in_the_way).unwrap();
+    take_off_renamed(&mut lamp).unwrap();
+    assert_eq!(lamp.host.calls, ["retire pai-expression.service"]);
+    assert!(lamp.on("/opt/pai/mood/current/pai-mood").exists());
+}
+
+/// The rows as they are: a unit in the product again would be taken off by each install unless its
+/// row says whose name it is now, and that program's old unit has a row below it.
+#[test]
+fn a_retired_name_the_product_carries_again_says_who_has_it() {
+    let carried = |unit: &str| install::PRODUCT.iter().any(|(name, _)| *name == unit);
+    for (at, row) in install::RETIRED.iter().enumerate() {
+        assert!(
+            !carried(row.unit)
+                || row.name_goes_to.is_some_and(|was| {
+                    !carried(was) && install::RETIRED[at + 1..].iter().any(|r| r.unit == was)
+                }),
+            "{}",
+            row.unit
+        );
+    }
+}
+
 /// The unit's file is the mark that a retirement is owed, so it goes last
 /// (Core Loop on #11999): an install cut short by a folder in the way fails
 /// and leaves the unit, the next one finishes (the drop-ins, the program and

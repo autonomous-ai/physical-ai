@@ -288,6 +288,16 @@ không bị ảnh hưởng: bước chuyển tự gỡ `lamp-addons.service` và
 `lamp-policy.service` (`catalog::RETIRED`). Các đèn phát triển trên 22896 cần
 chạy `lamp-update install` một lần sau bản dựng gỡ chúng; để đợt cập nhật tự
 làm việc này là việc tiếp theo (Reviewer 4 trên #11999).
+
+**Tên được trao lại** (`Retired::name_goes_to`, #12831). `main` có `pai-mood`
+của riêng nó, và tên ấy sẽ thuộc về chương trình của `pai-expression`. Tệp unit
+không cho biết nó là cái nào, nên cái cũ được nhận ra nhờ unit đi cùng: nó chỉ
+có đó khi `pai-expression.service` còn. Lần cài như vậy gỡ `pai-mood.service` cũ,
+rồi `pai-expression.service`, sau đó mới viết unit mới. Trong `/opt/pai/mood`, nơi
+cả hai chương trình dùng, bản mà `current` trỏ tới được giữ lại, vì chương trình
+mới đã được đặt vào trước khi động tới unit nào. Commit trao tên thêm dòng cho
+`pai-expression.service`; thiếu dòng ấy thì một test sẽ báo lỗi.
+
 ## Giao dịch cài sản phẩm 21233 đã ký
 
 Khi trình cập nhật đã xác nhận thấy bản đổi tên có chữ ký trên kênh

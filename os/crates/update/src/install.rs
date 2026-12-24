@@ -59,15 +59,45 @@ macro_rules! embedded {
 /// part takes its own action from the stream's step). `pai-mood` is gone
 /// too (the PM's 09:08 and 09:40, 23 Dec 2026): the sleep rule, the feeling
 /// and `mood/state` are `pai-thought`'s. It kept nothing on disk.
-pub const RETIRED: &[(&str, &[&str])] = &[
-    ("pai-addons.service", &["/opt/pai/addons"]),
-    (
+///
+/// Its name is to be `pai-expression`'s (the PM's 22:27 on #12831, 24 Dec 2026), so its row says
+/// so: see [`Retired::name_goes_to`]. When that happens, `pai-expression.service` takes a row of
+/// its own here, below this one.
+pub const RETIRED: &[Retired] = &[
+    Retired::gone("pai-addons.service", &["/opt/pai/addons"]),
+    Retired::gone(
         "pai-policy.service",
         &["/opt/pai/policy", "/var/lib/pai-policy"],
     ),
-    ("pai-choice.service", &["/opt/pai/choice"]),
-    ("pai-mood.service", &["/opt/pai/mood"]),
+    Retired::gone("pai-choice.service", &["/opt/pai/choice"]),
+    Retired {
+        unit: "pai-mood.service",
+        folders: &["/opt/pai/mood"],
+        name_goes_to: Some("pai-expression.service"),
+    },
 ];
+
+/// A unit the product no longer carries ([`RETIRED`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Retired {
+    pub unit: &'static str,
+    /// Its program's folders.
+    pub folders: &'static [&'static str],
+    /// The unit whose program takes this one's name, by the name it had before. Two programs then
+    /// have had `unit`'s name, and nothing in the file says which: it is the old one only while
+    /// the other's old unit is still on the lamp. So that one's own row comes after this one.
+    pub name_goes_to: Option<&'static str>,
+}
+
+impl Retired {
+    const fn gone(unit: &'static str, folders: &'static [&'static str]) -> Self {
+        Self {
+            unit,
+            folders,
+            name_goes_to: None,
+        }
+    }
+}
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
 /// commit this program was built from.
@@ -2193,36 +2223,22 @@ pub fn install_with_robot(
     // is owed, so it goes last: a run cut short anywhere before (a power cut,
     // a folder in the way) leaves it, and the next install retires the unit
     // again and finishes (Core Loop on #11999).
-    for (unit, folders) in RETIRED {
-        let file = config.on(&format!("{UNITS}{unit}"));
-        if !file.exists() {
-            continue;
-        }
-        if !state.systemd_owed {
-            state.systemd_owed = true;
-            save(&records, &state).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
-        }
-        if let Err(why) = host.retire(unit) {
-            say(&format!(
-                "{unit}: not stopped and disabled ({why}); its files go anyway"
-            ));
-        }
-        let drop_ins = format!("{UNITS}{unit}.d");
-        for gone in std::iter::once(drop_ins.as_str()).chain(folders.iter().copied()) {
-            match fs::remove_dir_all(config.on(gone)) {
-                Err(why) if why.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(format!("{UNITS_NOT_WRITTEN}: {gone}: {why}"));
-                }
-                _ => {}
+    let placed: Vec<String> = parts().into_iter().map(|part| part.folder).collect();
+    take_off(
+        config,
+        RETIRED,
+        &placed,
+        host,
+        &mut || {
+            if !state.systemd_owed {
+                state.systemd_owed = true;
+                save(&records, &state).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
             }
-        }
-        fs::remove_file(&file).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {unit}: {why}"))?;
-        changed.push(format!("{UNITS}{unit}"));
-        say(&format!(
-            "{unit} retired: stopped, disabled, and removed with {}",
-            folders.join(" and ")
-        ));
-    }
+            Ok(())
+        },
+        &mut changed,
+        say,
+    )?;
 
     // The units, their exit-note drop-ins and the tmpfiles. systemd must be
     // told of any of them written, so that is recorded before the first is:
@@ -2573,6 +2589,82 @@ fn legacy_store_key(config: &Install) -> Result<Option<Vec<u8>>, String> {
         Ok(current) if current == bytes => Ok(None),
         _ => Err(why.into()),
     }
+}
+
+/// Takes the `retired` units off a lamp that has them, in their order. `placed` are the folders of
+/// the parts this install has just put its programs in: of one that a retired program shares, only
+/// what `current` names stays. `owe` records that systemd is owed a reload, before anything goes.
+pub fn take_off(
+    config: &Install,
+    retired: &[Retired],
+    placed: &[String],
+    host: &mut dyn Host,
+    owe: &mut dyn FnMut() -> Result<(), String>,
+    changed: &mut Vec<String>,
+    say: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    for Retired {
+        unit,
+        folders,
+        name_goes_to,
+    } in retired
+    {
+        let file = config.on(&format!("{UNITS}{unit}"));
+        if !file.exists()
+            || name_goes_to.is_some_and(|was| !config.on(&format!("{UNITS}{was}")).exists())
+        {
+            continue;
+        }
+        owe()?;
+        if let Err(why) = host.retire(unit) {
+            say(&format!(
+                "{unit}: not stopped and disabled ({why}); its files go anyway"
+            ));
+        }
+        let failed = |gone: &str, why: io::Error| format!("{UNITS_NOT_WRITTEN}: {gone}: {why}");
+        let drop_ins = format!("{UNITS}{unit}.d");
+        for gone in std::iter::once(drop_ins.as_str()).chain(folders.iter().copied()) {
+            let shared = placed
+                .iter()
+                .any(|folder| folder.trim_end_matches('/') == gone);
+            let removed = if shared {
+                remove_all_but_current(&config.on(gone))
+            } else {
+                fs::remove_dir_all(config.on(gone))
+            };
+            match removed {
+                Err(why) if why.kind() != io::ErrorKind::NotFound => {
+                    return Err(failed(gone, why));
+                }
+                _ => {}
+            }
+        }
+        fs::remove_file(&file).map_err(|why| failed(unit, why))?;
+        changed.push(format!("{UNITS}{unit}"));
+        say(&format!(
+            "{unit} retired: stopped, disabled, and removed with {}",
+            folders.join(" and ")
+        ));
+    }
+    Ok(())
+}
+
+/// Everything in a part's `folder` but `current` and the build it names.
+fn remove_all_but_current(folder: &Path) -> io::Result<()> {
+    let current = fs::read_link(folder.join(unit::CURRENT))?;
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name == unit::CURRENT || Path::new(&name) == current {
+            continue;
+        }
+        if entry.file_type()?.is_dir() {
+            fs::remove_dir_all(entry.path())?;
+        } else {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// What install has when it comes to the units: the build, the records
