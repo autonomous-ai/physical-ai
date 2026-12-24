@@ -2466,6 +2466,49 @@ async fn a_long_quiet_with_someone_there_is_told() {
     assert!(!model.asked()[1].words.contains("Nothing has been said"));
 }
 
+/// How long the body has been still is told once it is 10 s or more: its moves are told for a
+/// minute alone, so past that it couldn't tell (core-loop-m2, #12464, 24 Dec). A move dropped, or
+/// a light, is no move.
+#[tokio::test]
+async fn how_long_the_body_has_been_still_is_told() {
+    use crate::stream::Did;
+    let did = |at_us: u64, what: &str, went: &str| Fresh {
+        did: vec![Did {
+            at_us,
+            ask: "ask".into(),
+            what: what.into(),
+            went: went.into(),
+        }],
+        ..Fresh::default()
+    };
+    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    // Each moment is told as its step starts, the last one's answer in.
+    let mut told = async |now_us: u64, fresh: Fresh| {
+        stream.poll(now_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let line = words.lines().find(|line| line.contains("been still"));
+        line.map(str::to_owned)
+    };
+    assert_eq!(told(1_000_000, Fresh::default()).await, None);
+    assert_eq!(
+        told(5_000_000, did(5_000_000, "move.nod", "did")).await,
+        None
+    );
+    let still = told(40_000_000, did(39_000_000, "move.look_left", "dropped")).await;
+    assert_eq!(still.as_deref(), Some("Your body has been still for 35 s."));
+    let still = told(90_000_000, did(89_000_000, "light.warm", "did")).await;
+    assert_eq!(
+        still.as_deref(),
+        Some("Your body has been still for 1 min.")
+    );
+    assert_eq!(
+        told(100_000_000, did(99_000_000, "move.peek", "cut")).await,
+        None
+    );
+}
+
 /// A forget drops what the stream said it saw: the first picture after it comes with no "What
 /// you saw before" (Reviewer 1's HOLD on #12745).
 #[tokio::test]

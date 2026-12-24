@@ -189,10 +189,12 @@ stream saw before:** beside them, the moment gives the last whole step's own `se
 what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
 happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
-camera went unremarked). **A long quiet with someone there** is told too: `Nothing has been said
+camera went unremarked). **A long stillness of its own** is told too: `Your body
+has been still for 35 s.`, once 10 s have gone since its last move, whole or cut. **A long quiet with
+someone there** is told too: `Nothing has been said
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
-in view. **A picture alone is no news to the history:** it never makes a rest keep its own
-exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
+in view. **A picture alone is no news to the history:** it never makes a step kept,
+nor stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
 ask (`pai_msgs::camera_glimpse`, #12667; the JPEG goes to the stream alone as a sealed

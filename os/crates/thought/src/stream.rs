@@ -857,6 +857,9 @@ pub struct Stream {
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
+    /// When the body last made a move, whole or cut, or the stream first woke: what it did is told
+    /// for [`DID_KEEPS`] alone, so past that a long stillness is told in words.
+    moved_us: Option<u64>,
     /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
     acts: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
@@ -924,6 +927,7 @@ impl Stream {
             failures: 0,
             said: std::collections::VecDeque::new(),
             did: std::collections::VecDeque::new(),
+            moved_us: None,
             lit: None,
             learned: std::collections::VecDeque::new(),
             notes: std::collections::VecDeque::new(),
@@ -1172,6 +1176,14 @@ impl Stream {
                 ));
             }
         }
+        if let Some(moved) = self.moved_us
+            && now_us.saturating_sub(moved) >= QUIET_TOLD_AFTER.as_micros() as u64
+        {
+            text.push_str(&format!(
+                "Your body has been still for {}.\n",
+                for_how_long(now_us.saturating_sub(moved))
+            ));
+        }
         if let Some(notes) = &self.running_notes {
             text.push_str(&format!(
                 "Your own notes, from your last step: \"{}\"\n",
@@ -1307,6 +1319,12 @@ impl Stream {
         while self.acts.len() > 64 {
             self.acts.pop_front();
         }
+        let moved = |did: &&Did| {
+            did.what.starts_with("move.") && matches!(did.went.as_str(), "did" | "cut")
+        };
+        if let Some(at) = fresh.did.iter().filter(moved).map(|did| did.at_us).max() {
+            self.moved_us = Some(self.moved_us.map_or(at, |before| before.max(at)));
+        }
         self.did.extend(std::mem::take(&mut fresh.did));
         // The light as it shows now; since when only changes when what it shows or whose it is
         // does, and a light unsaid for `LIT_KEEPS` is no longer told.
@@ -1386,6 +1404,7 @@ impl Stream {
         {
             fresh.cause_id = Some(cause);
         }
+        self.moved_us.get_or_insert(now_us);
         let changed = fresh.changed();
         if changed && fresh.cause_id.is_some() {
             self.cause_id = fresh.cause_id;
