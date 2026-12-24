@@ -7616,11 +7616,10 @@ fn said_ago(id: &str, words: &str, ago_s: u64) -> Line {
     }
 }
 
-fn in_a_room(
-    room: Room,
-    says_end: Option<Went>,
-    turns: Vec<Turn>,
-) -> (Arc<Mind>, Arc<Scripted>, Arc<Room>, Arc<Stage>, Arc<Kept>) {
+/// A mind with the model, the room, the actors and the memory it was given.
+type InARoom = (Arc<Mind>, Arc<Scripted>, Arc<Room>, Arc<Stage>, Arc<Kept>);
+
+fn in_a_room(room: Room, says_end: Option<Went>, turns: Vec<Turn>) -> InARoom {
     let (room, kept) = (Arc::new(room), Arc::new(Kept::default()));
     let stage = Arc::new(Stage {
         says_end,
@@ -7799,7 +7798,7 @@ async fn a_line_gone_along_with_one_nobody_heard_the_answer_to_goes_with_the_nex
         .await;
     let time = said_ago("h-1.2-4", "Hey Lamp, what time is it?", 3);
     let (second, _) = hear(&mind, time.clone()).await;
-    assert_eq!(second.decision.also, ["h-1.2-3"]);
+    assert_eq!(second.also, ["h-1.2-3"]);
     // Nobody heard that one: the voice sends it with the next, and knows nothing of the first.
     let mut third = said_ago("h-1.2-5", "Hey Lamp, are you there?", 1);
     third.earlier = vec![pai_msgs::EarlierLine {
@@ -7814,10 +7813,10 @@ async fn a_line_gone_along_with_one_nobody_heard_the_answer_to_goes_with_the_nex
         early: time.early,
     }];
     let (third, _) = hear(&mind, third).await;
-    assert_eq!(third.decision.also, ["h-1.2-3", "h-1.2-4"]);
+    assert_eq!(third.also, ["h-1.2-3", "h-1.2-4"]);
     // Heard: the next has nothing of them.
     let (last, _) = hear(&mind, said_ago("h-1.2-6", "Hey Lamp, hi", 0)).await;
-    assert_eq!(last.decision.also, Vec::<String>::new());
+    assert_eq!(last.also, Vec::<String>::new());
     assert_eq!(model.asked().len(), 4);
 }
 
@@ -7838,13 +7837,13 @@ async fn a_line_gone_along_with_one_that_got_no_answer_waits_until_a_forget() {
     mind.hear_aloud(keys).await;
     let time = said_ago("h-1.2-4", "Hey Lamp, what time is it?", 3);
     let (time, _) = hear(&mind, time).await;
-    assert!(!time.decision.said);
+    assert!(!time.said);
     assert!(mind.waits("h-1.2-3"), "by itself again");
     assert_eq!(stage.said.lock().unwrap().len(), 1);
     room.forgot_us
         .store(crate::clock::now_us(), Ordering::SeqCst);
     let (last, _) = hear(&mind, said_ago("h-1.2-6", "Hey Lamp, hi", 0)).await;
-    assert_eq!(last.decision.also, Vec::<String>::new());
+    assert_eq!(last.also, Vec::<String>::new());
 }
 
 /// The voice's word that a part is over may be lost: the world view's last acts have it too, so a
