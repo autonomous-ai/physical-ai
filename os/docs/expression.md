@@ -580,7 +580,6 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/state` | Existing Voice context; it cannot establish playback timing or safe listening readiness |
 | `humans/faces/tracked` | Eyes: largest fresh confident face can supply normalized gaze; the body still owns camera calibration and its stillness/observation filter |
 | `body/joint_states` | Body: fresh readback is required for body requests; absolute servo-middle angles are not reused as relative offsets |
-| `room/state` | Voice: fresh quiet evidence permits optional nods, sway, unsolicited gaze and rest; unknown, busy or expired evidence suppresses them. A held turn's reactive face target is the gaze exception |
 | `name/heard` | Name listener: contextual evidence only, never proof of admission or readiness |
 | `ears/sudden` / `SuddenSound` | Ears ([ears.md](ears.md)): a short sound that rose suddenly out of the room's quiet starts the optional `sudden` clip; a sound that went on starts nothing |
 | `controls/gesture` / `ControlGesture` | Controls: with an `alive` part, an enabled tap or stroke wakes a sleeping lamp ([alive.md](alive.md)); a long press does not |
@@ -592,7 +591,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
 | `mood/state` / `MoodState` | `pai-thought`, read (never subscribed) at most four times a second: `asleep`, by which the head sleeps and wakes ([alive.md](alive.md#one-sleep-rule)), the feeling the head shows, and the breath and liveliness it gives the rest ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
-| `world/state` / `WorldView` | `pai-world`, taken from it alone: `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone`, whose turn from no to yes is an arrival, for the light's first answer ([alive.md](alive.md)) |
+| `world/state` / `WorldView` | `pai-world`, taken from it alone: `room`, whose fresh quiet permits optional nods, sway, unsolicited gaze and rest, and whose unknown, busy or expired state suppresses them (a held turn's reactive face target is the gaze exception); `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone`, whose turn from no to yes is an arrival, for the light's first answer ([alive.md](alive.md)) |
 | `expression/rest_request` | A skill's rest asked for |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 

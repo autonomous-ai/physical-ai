@@ -123,7 +123,7 @@ From the hardware: microphone 2.
 | `reports/request` | – | `pai-cloud` |
 | `ring/unplug_state` | – | `pai-skills` |
 | `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
-| `room/state` | – | `pai-body`, `pai-expression`, `pai-skills`, `pai-world` |
+| `room/state` | – | `pai-body`, `pai-skills`, `pai-world` |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | `pai-eyes` |

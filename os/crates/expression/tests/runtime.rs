@@ -533,7 +533,7 @@ mod sleep_name {
     use super::*;
     use pai_bus::Publisher;
     use pai_expression::{Input, Output};
-    use pai_msgs::{Faces, NameHeard, PersonActivity, Room, RoomState, VoiceProgress};
+    use pai_msgs::{Faces, NameHeard, PersonActivity, VoiceProgress};
     use std::{
         process::{Child, Command, Stdio},
         time::{Duration, Instant},
@@ -676,7 +676,7 @@ mod sleep_name {
         voice: Publisher,
         joints: Publisher,
         faces: Publisher,
-        room: Publisher,
+        world: Publisher,
         name: Publisher,
         /// The person's turn (`hearing/turn`), as pai-world's bridge says it.
         turn: Publisher,
@@ -767,9 +767,7 @@ mod sleep_name {
                 faces: bus
                     .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
                     .unwrap(),
-                room: bus
-                    .publisher_declared(RoomState::TOPIC, &RoomState::declaration(), "ears")
-                    .unwrap(),
+                world: world_from(&bus, pai_msgs::WorldState::SOURCE),
                 name: bus
                     .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
                     .unwrap(),
@@ -896,14 +894,8 @@ mod sleep_name {
             timing.state = self.state;
             // Loosest limit first, strictest last (#912): the room (2 s),
             // the voice and the faces (500 ms), the joints (300 ms).
-            self.room
-                .publish_json(
-                    987_654_321,
-                    &RoomState {
-                        state: Room::Quiet,
-                        another_voice: None,
-                    },
-                )
+            self.world
+                .publish_json(987_654_321, &world(&[], None))
                 .unwrap();
             self.voice
                 .publish_json(

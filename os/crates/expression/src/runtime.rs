@@ -3,9 +3,9 @@ use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionState, Faces, JointState,
-    Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, SuddenSound, TouchEvent,
-    TouchState, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming,
-    WorldState, WorldView,
+    Level, Light, NameHeard, PersonActivity, ScheduleDue, SuddenSound, TouchEvent, TouchState,
+    VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState,
+    WorldView,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -22,7 +22,7 @@ use std::{
 };
 
 /// Every input has a separate bounded drain so noisy text cannot starve a stop.
-pub const INPUTS: [(&str, &str); 15] = [
+pub const INPUTS: [(&str, &str); 14] = [
     (VoiceTiming::TOPIC, VoiceTiming::TYPE),
     (VoiceProgress::TOPIC, VoiceProgress::TYPE),
     (VoicePlayout::TOPIC, VoicePlayout::TYPE),
@@ -30,7 +30,6 @@ pub const INPUTS: [(&str, &str); 15] = [
     (JointState::TOPIC, JointState::TYPE),
     (Faces::TOPIC, Faces::TYPE),
     (VoiceState::TOPIC, VoiceState::TYPE),
-    (RoomState::TOPIC, RoomState::TYPE),
     (Light::TOPICS[0], Light::TYPE),
     (NameHeard::TOPIC, NameHeard::TYPE),
     (SuddenSound::TOPIC, SuddenSound::TYPE),
@@ -163,9 +162,6 @@ fn body_on_host(
     }
     (host, std::borrow::Cow::Owned(body))
 }
-
-/// How long a `world/state` tells of now.
-const WORLD_LASTS_US: u64 = WorldState::LASTS.as_micros() as u64;
 
 /// How often the live service reads the local time of day.
 pub const DAYTIME_EVERY_US: u64 = 60_000_000;
@@ -328,10 +324,6 @@ pub fn input_from_message(
             value: message.parse()?,
         },
         VoiceState::TOPIC => Input::VoiceState {
-            stamp,
-            value: message.parse()?,
-        },
-        RoomState::TOPIC => Input::Room {
             stamp,
             value: message.parse()?,
         },
@@ -927,9 +919,15 @@ impl Service {
                     self.sequence,
                 );
                 let accepted = parsed.and_then(|value| {
-                    self.engine
-                        .ingest(received, value)
-                        .map_err(|error| invalid(error.to_string()))
+                    let inputs = match value {
+                        Input::World { stamp, value } => crate::world_in::inputs(stamp, *value),
+                        value => vec![value],
+                    };
+                    inputs.into_iter().try_for_each(|value| {
+                        self.engine
+                            .ingest(received, value)
+                            .map_err(|error| invalid(error.to_string()))
+                    })
                 });
                 match accepted {
                     Ok(()) => self.counts.accepted += 1,
@@ -1004,7 +1002,7 @@ impl Service {
         let view = self
             .engine
             .world()
-            .filter(|(at, _)| at_us.saturating_sub(*at) <= WORLD_LASTS_US)
+            .filter(|(at, _)| Duration::from_micros(at_us.saturating_sub(*at)) <= WorldState::LASTS)
             .map(|(_, view)| view);
         let held = view.map(GateHeld::of).unwrap_or_default();
         let someone = view.and_then(|view| view.here).map(|here| here.someone);
