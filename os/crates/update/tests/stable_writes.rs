@@ -363,7 +363,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // which only its worker read, and the comments naming Live.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "62991b3f923706532bd6690b8a15a315728324caed66603dc7aa3e35b2a15d80",
+            "6cb8b5b984d397b4171e1b346c26417c2baa894bb9bc6e12c4f554def607affa",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
