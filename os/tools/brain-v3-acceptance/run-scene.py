@@ -69,6 +69,7 @@ ACT_RANK = os.path.join(SCENE_FILES, "act-rank.thought.json")
 FIRST_PAUSE = os.path.join(SCENE_FILES, "first-pause.model.json")
 THOUGHT_MOOD = os.path.join(SCENE_FILES, "thought-mood.thought.json")
 FIRST_UNNAMED = os.path.join(SCENE_FILES, "first-unnamed.thought.json")
+FIRST_TWO_TALKING = os.path.join(SCENE_FILES, "first-two-talking.thought.json")
 THOUGHT_SAID = os.path.join(SCENE_FILES, "thought-said.model.json")
 THOUGHT_CURIOUS = os.path.join(SCENE_FILES, "thought-curious.thought.json")
 THOUGHT_SUMMARY = os.path.join(SCENE_FILES, "thought-summary.thought.json")
@@ -143,6 +144,9 @@ SCENES = {
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_UNNAMED)),
+    # Two people talking to each other: a glance, no butting in (the PM's seven scenes, row 4).
+    "first-two-talking": dict(file="first-two-talking.scene", at="10:00", speed=1,
+                              run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
