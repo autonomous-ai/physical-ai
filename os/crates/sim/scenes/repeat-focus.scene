@@ -1,0 +1,9 @@
+# The repeat, held by the programs (the owner at the test lamp, 24 Dec; the PM's c8030143274 on #12831): the lamp asks him something
+# once, he says he needs to focus, the lamp answers, and then nothing happens for a minute. The stream asks for nothing more, so
+# what its model is sent mustn't grow: an entry is for a thing that happened, not for a step. The question and his words are each
+# in it once, and his line has one answer. The models are scripted: what the real one chooses is counted elsewhere. Run it with
+# `pai-sim run DIR --kit --full --brain --thought-script repeat-focus.thought.json --mind-script seam-need-focus.model.json`.
+0:05 arrive
+0:08 sit
+0:22 say I need to focus
+1:28 end
