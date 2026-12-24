@@ -419,6 +419,12 @@ Unit đặt mức loa chuyển tên cùng các drop-in của nó (`migration/spe
 
 Đèn được bộ kit phần cứng gắn lamp body v2 trên 21233 có một drop-in trên `lamp-body`, `zz-hw-body-v2.conf`, chạy `lamp-body` v2 riêng của bộ kit với tư thế đứng thấp trong `/opt/hw-first/body-v2/stand.env`; bộ kit không bao giờ sửa `lamp.env`. Quá trình chuyển cất mọi tệp `*.conf` trong `lamp-body.service.d` sang bên cạnh theo đúng mã băm thực của nó thành `<tên>.before-pai`, khi Body đã dừng, và trả lại từng tệp đúng từng byte khi quay lại; không tệp nào bị xét hay bị từ chối. `lamp-body.service` trở thành bí danh của `pai-body.service`, và systemd nạp drop-in của bí danh, nên một tệp còn để lại ở đó sẽ chạy Body mới với dòng khởi động cũ. Chỉ `exit-note.conf` đã ghim của nó được kiểm tra theo byte, như trên mọi đơn vị cũ. Một drop-in ở đó không phải tệp thường, hoặc tên `.before-pai` của nó đã bị chiếm, được để nguyên như trên mọi đơn vị cũ (#11562); chỉ khi tên `zz-hw-body-v2.conf.before-pai` của chính bộ kit đã bị chiếm thì bước ghi nhận mới dừng lại và nêu đường dẫn đó. Sau đó quá trình đổi tên nhận đúng bộ kit (`migration/host/body_v2.rs`): drop-in đúng từng byte như bộ kit ghi cho tên của đèn này và dòng khởi động `lamp-body` của 21233, tệp tư thế đứng đúng như bộ kit suy ra từ `lamp.env` của đèn này (pitch thấp hơn home 994, vai cao hơn tư thế gập 431 và khuỷu 1, giữ roll và yaw của đèn), và tệp chạy của bộ kit theo mã băm. Với đèn đó, sau khi việc di chuyển được xác nhận, quá trình chuyển còn giữ `/etc/pai/body/lamp.env` đã chuyển sang bên cạnh thành `lamp.env.before-pai` rồi ghi vào chỗ đó cùng tệp ấy với tư thế đứng của bộ kit và `--body v2` trên dòng tư thế, dưới một dòng chú thích: đúng dạng của đèn v2 trên sản phẩm này ([body.md](../body.md), "The low stand"), để Body mới đứng thấp như cũ và thả servo khi nghỉ. Khi quay lại, tệp đó được gỡ, `lamp.env` riêng của đèn và drop-in được đặt lại đúng từng byte trước khi sản phẩm cũ khởi động, nên `lamp-body` của bộ kit chạy lại. Nếu `lamp.env` đã đổi sau khi chuyển thì việc quay lại tùy chọn bị từ chối, như khi hồ sơ robot đã đổi. Bất cứ tệp nào ở đường dẫn của drop-in mà không đúng của bộ kit cũng được cất sang bên cạnh như vậy nhưng không được mang theo: Body của đèn đó chạy các tư thế trong `lamp.env` riêng của nó, cùng các servo với tư thế đứng mặc định. `lamp.env` mang theo cần Body có lamp body v2, nên thay đổi này đi cùng bản dựng có nó.
 
+#### Tư thế đứng thấp của lamp body v2 cho đèn mà nhà máy để ở tư thế đứng v1 (#12860)
+
+Một đèn có cánh tay v2 vẫn có thể đang ở tư thế đứng v1: drop-in của bộ kit chưa bao giờ cho nó tư thế đứng, và đèn đã giao không thể chạy lại bộ kit của nhà máy, nên chỉ một bản cập nhật mới tới được chúng (7 đèn như vậy, hw-first c8021657717). `give_low_stand` (`migration/host/body_v2.rs`) chạy ở bộ ghi cài đặt của một vòng (`lamp-update-back apply`, `lamp-update-apply.service`), khi không còn lần quay lại 21233 nào có thể chạy (`migration::job::return_gone`, cùng lúc các tên cài đặt cũ trở thành liên kết). Nó chỉ tác động lên đèn có cánh tay v2, nhận ra qua giới hạn lưu trong chính servo pitch đầu: mục thứ năm (`5:<offset>/<min>-<max>`) của dòng `SERVO_CAL=` cuối trong bản ghi nhà máy `/var/lib/lamp-test/factory.env` (reset vẫn giữ tệp này) phải chứa pitch mới, cách mỗi đầu 20 count như pai-body đòi (đúng phép kiểm Body làm lúc khởi động). Giới hạn dưới của tay v1 (1172 đến 1441 trong hồ sơ nhà máy) cao hơn nhiều so với home − 994, còn của tay v2 (738 đến 892) thì thấp hơn (hw-first c8025756195), nên không cần số mới nào để phân biệt; không dùng `SERVO_STRESS_BODY`, vì 11 trong 39 tay v2, trong đó có lamp-bde1, không có dòng đó. Đèn đó `/etc/pai/body/lamp.env` có đúng một dòng `BODY_POSES` nguyên văn vẫn ở tư thế đứng v1 (pitch đứng 1772, của lamp-4ace) và không có `--body`. Nó cho dòng đó tư thế đứng thấp: pitch = pitch home - 994, roll và yaw giữ như tư thế đứng đang có, vai = vai gập + 431, khuỷu = khuỷu gập + 1 (các độ lệch do trưởng nhóm phần cứng đo, hw-first c8020450421; giống `factory-run.sh` của kit 5739be198d cho đèn mới), cộng `--body v2`, với một dòng chú thích phía trên. Tệp cũ được giữ thành `/etc/pai/body/lamp.env.before-v2-stand`, tệp đầu tiên được giữ và không bao giờ bị ghi đè. Sau đó chạy `systemctl try-restart pai-body.service`, và trong tối đa 16 giây bộ ghi đọc journal của pai-body để tìm lần chính Body từ chối tư thế đứng đó lúc khởi động (giới hạn lưu trong servo pitch không chứa nó, [body.md](../body.md), "The low stand"). Nếu bị từ chối, `lamp.env` riêng của đèn được đặt lại, tệp `/etc/pai/body/lamp.env.v2-stand-refused` được để lại để không vòng nào sau hạ nó nữa, và pai-body khởi động lại với tư thế đứng cũ. Lỗi chỉ được nói trong journal (`lamp-update-apply`), và vòng sau thử lại.
+
+Nó chờ `return_gone` vì `lamp-body` của 20540 và 21233 không có `--body` và sẽ không khởi động với nó; mọi Body đọc `/etc/pai/body/lamp.env` đều là 23970 trở lên, và bản đó có `--body`. Đèn mà drop-in của bộ kit đã cho tư thế đứng lúc đổi tên (phần nhận diện ở trên) đã có `--body v2` và được để nguyên. Xem [body.md](../body.md), "The low stand (lamp body v2)".
+
 Sau khi khởi động, khôi phục có thể làm mất dữ liệu vừa ghi hoặc đưa
 bản ghi đã xóa trở lại. Khi kho thay đổi, quá trình khôi phục ngoại tuyến
 dừng và báo những đường dẫn gốc cố định mới tạo, đã đổi, bị thiếu hoặc
@@ -643,9 +649,135 @@ không mang theo. Gateway đang bật mà thiếu các điểm vào của tác n
 không chạy trên hệ điều hành cũ: nó được mang theo, ghi nhật ký, và vòng cập
 nhật đầu tiên của hệ điều hành mới cài những gì tác nhân cần.
 
+## Vì sao một lượt cập nhật bị từ chối
+
+`last.detail` trong `update/status` (và `update.status` của ứng dụng, cùng
+dòng `detail:` trong cảnh báo cập nhật) là một tên cố định cho điều đã dừng
+lượt cập nhật hoặc hoãn việc chuyển từ cách bố trí sản phẩm cũ. Nội dung lý
+do vẫn chỉ nằm trong nhật ký. Tên được đọc từ dòng nhật ký đó
+(`crates/update/src/refusal.rs`, nơi liệt kê lời của từng tên), nên khi đổi
+một dòng nhật ký phải sửa cả dòng tương ứng ở đó. Chỉ lượt bị từ chối, không
+đọc được kênh hoặc không có lúc yên lặng mới có tên; dòng chưa có tên riêng là
+`other`. Bước lên bản 21233 bị trả về vì một thành phần không khỏe được báo
+là `part_unwell` của bản 21233, dù kênh đang đưa bản mới hơn.
+`lamp-update` cũ không gửi trường này, và bản đọc cũ bỏ qua nó.
+
+| `detail` | Điều đã dừng lượt cập nhật |
+|---|---|
+| `job_start` | không khởi chạy được tác vụ chuyển đổi |
+| `local_override` | unit đi kèm có ghi đè cục bộ |
+| `needs_migration` | đổi tên sản phẩm cần tác vụ chuyển đổi, hoặc một tác vụ thủ công đã duyệt |
+| `updater_too_old` | bản dựng cần trình cập nhật mới hơn |
+| `hat_unsure` | đèn không phân biệt được bo mạch HAT v1 hay v2, nên giữ sản phẩm hiện tại |
+| `hatv2_hold` | bo mạch HAT v2 được giữ ở sản phẩm hiện tại |
+| `rollout_no_grant` | không đọc được quyền cập nhật có chữ ký |
+| `rollout_wave` | chưa tới đợt của đèn |
+| `rollout_grant_invalid` | chính quyền cập nhật sai dạng, sai chữ ký hoặc bị lùi |
+| `rollout_identity` | thiếu, sai hoặc đổi định danh của đèn dùng cho đợt cập nhật |
+| `rollout_record` | bản ghi hoặc biên nhận đợt cập nhật đã lưu không dùng được |
+| `rollout_refused` | quyền không cho đèn hoặc bản phát hành này |
+| `feed_unreachable` | không đọc được kênh |
+| `file_missing` | kênh không có tệp đó |
+| `checksum_mismatch` | tệp khác mã SHA-256 |
+| `release_policy` | bản phát hành trái quy tắc của bản phát hành theo đợt, đã đổi tên |
+| `feed_unapproved` | kênh không phải loại mà việc chuyển đổi tự động chấp nhận |
+| `manifest_rejected` | bản kê có chữ ký không được chấp nhận |
+| `wrong_channel` | bản dựng hoặc kênh khác loại |
+| `older_build` | cũ hơn bản đang chạy |
+| `build_put_back` | bản dựng từng bị trả về trên đèn này |
+| `retry_spent` | lượt thử lại khi khởi động đã dùng |
+| `own_switch_unconfirmed` | lần tự chuyển của `lamp-update` chưa được xác nhận |
+| `migration_held` | một lần chuyển đổi đang chờ xem xét |
+| `migration_running` | tác vụ chuyển đổi đang chạy |
+| `migration_fenced` | việc chuyển đổi sản phẩm còn đang bị rào |
+| `product_layout` | không xác định được bố cục thư mục sản phẩm |
+| `head_pins` | chân cảm ứng đầu của bản dựng |
+| `settings_writer` | trình ghi cài đặt thiếu, chưa dừng hẳn hoặc chưa xác minh được |
+| `unit_start_mismatch` | unit không khởi chạy đúng thứ bản dựng mang theo |
+| `disk_full` | không đủ chỗ trống |
+| `skills_incompatible` | bản dựng không nạp được các kỹ năng này |
+| `unit_failed` | một unit bị lỗi, đang khởi động lại hoặc bị giữ |
+| `target_inactive` | một target không hoạt động |
+| `unit_result` | một unit kết thúc không thành công |
+| `unit_not_ready` | unit kích hoạt chưa sẵn sàng |
+| `unit_restarted` | một unit đã khởi động lại |
+| `unit_skipped` | một unit bị bỏ qua do điều kiện |
+| `unit_no_process` | một unit không có tiến trình đang chạy hay kết thúc sạch |
+| `lamp_part_missing` | thiếu một thành phần của đèn hoặc dấu của nó |
+| `part_unwell` | một thành phần không khỏe (không có tên hẹp hơn) |
+| `auto_update_off` | tự cập nhật đang tắt |
+| `setup_walk` | đang thiết lập |
+| `reset_hold` | đang đặt lại hoặc vừa khởi động |
+| `no_quiet_moment` | không có lúc yên lặng |
+| `updater_busy` | một `lamp-update` khác đang chạy |
+| `migration_unavailable` | lượt chạy này không thuộc việc chuyển đổi tự động |
+| `migration_blocked` | đang chờ lần chuyển trình cập nhật hoặc lần chuyển đổi trước |
+| `target_state` | target của sản phẩm cũ không ở trạng thái việc chuyển đổi cần |
+| `activation_receipt` | biên nhận kích hoạt có unit không mong đợi |
+| `dormant_unit` | unit phải nằm yên không giữ được như vậy |
+| `unit_not_started` | một unit bắt buộc không khởi động |
+| `runtime_path` | một đường dẫn dưới `/run` không như đã duyệt |
+| `unreviewed_baseline` | bản đã cài không phải bản được chuyển từ đó |
+| `activation_without_unit` | liên kết kích hoạt không có unit đã cài |
+| `unit_inventory` | unit đã cài thiếu, không an toàn hoặc chưa duyệt |
+| `unknown_activation` | liên kết kích hoạt mà sản phẩm không biết |
+| `model_inventory` | mô hình khác với trình cập nhật đã ký |
+| `sysstat_condition` | điều kiện sysstat của sản phẩm cũ không như lúc giao |
+| `unit_overrides` | unit bị đổi, cũ hoặc có ghi đè lạ |
+| `units_changed` | unit hoặc liên kết kích hoạt khác với lúc ghi lại |
+| `agent_entry` | điểm vào của agent không như mong đợi |
+| `harness_unit` | unit hoặc trình khởi chạy Harness |
+| `robot_profile` | hồ sơ robot |
+| `control_settings` | cài đặt điều khiển lạ hoặc đang đổi |
+| `developer_access` | quyền nhà phát triển khác hoặc thiếu biên nhận |
+| `lamp_body_v2` | cài đặt thân đèn v2 |
+| `setting_path` | đường dẫn cài đặt không an toàn hoặc đã bị chiếm |
+| `settings_unverified` | một cài đặt khác không như mong đợi |
+| `sdk_contents` | nội dung thư mục SDK |
+| `late_install` | unit cài sau đang cản |
+| `systemctl_query` | không hỏi được systemd về các unit |
+| `unit_snapshot` | có unit lạ, chưa nạp hoặc không quan sát được |
+| `observation_incomplete` | không thấy đủ các unit đang chạy hoặc unit sức khỏe |
+| `gateway_unit` | gateway được chọn vắng mặt hoặc chưa sẵn sàng |
+| `unit_not_loaded` | một unit chưa được nạp |
+| `product_files` | thiếu hoặc sai tệp sản phẩm hay dấu thiết lập |
+| `executable_wrong` | unit chạy chương trình thiếu hoặc sai |
+| `bridge_inconsistent` | cầu nối không khớp cài đặt của chủ đèn |
+| `health_missing` | không có báo cáo sức khỏe mới |
+| `health_invalid` | không đọc được báo cáo sức khỏe |
+| `health_degraded` | thành phần từng khỏe bị thiếu hoặc suy giảm |
+| `ask_unsaved` | không lưu được lệnh Cập nhật ngay của chủ đèn |
+| `recovery_not_ready` | khôi phục độc lập chưa sẵn sàng |
+| `stepup_inputs` | không xác minh hoặc chuẩn bị được tệp của bước lên bản 21233 |
+| `stepup_intent` | không lưu được ý định của bước lên |
+| `stepup_previous` | không giữ hoặc khôi phục được sản phẩm để quay lại |
+| `stepup_not_settled` | bước lên chưa ngã ngũ |
+| `stepup_receipt` | không có biên nhận bản 21233 sau bước lên |
+| `rename_changed` | bản được đưa ra đổi trong lúc đang thử |
+| `recovery_pending` | đang chờ khôi phục hoặc nhật ký sản phẩm |
+| `stepup_refused` | bước lên bản 21233 từng bị từ chối |
+| `stepup_failed` | bước lên bản 21233 không hoàn tất |
+| `updater_not_confirmed` | trình cập nhật phải chuyển sản phẩm chưa được xác nhận |
+| `updater_not_current` | trình cập nhật đang chạy không phải bản đã xác nhận |
+| `not_rename_build` | bản được đưa ra không phải bản đổi tên |
+| `unsupported_product` | biên nhận của sản phẩm đã cài không được hỗ trợ |
+| `product_missing` | không ghi nhận sản phẩm đã cài |
+| `legacy_not_set_up` | sản phẩm cũ chưa thiết lập và ổn định |
+| `image_journal_layout` | bố cục nhật ký ảnh không như mong đợi |
+| `models_off` | mô hình của bản dựng khác và công tắc mô hình đang tắt |
+| `other` | mọi trường hợp khác |
+
+`last.reason` cho biết lượt thử đã đi tới đâu (`checking`, `fetching`,
+`switching`), nên cùng một tên trước và sau khi có quyền đọc được khác nhau.
+
+**Cấp 19** (`rollout::LEVEL`) là trình cập nhật đầu tiên gửi `detail`. Mọi
+bản dựng đổi tên đều yêu cầu cấp này, nên đèn ở cấp 17 hoặc 18 nhận trình cập
+nhật mới trước, không cần quyền, kể cả khi việc chuyển sản phẩm vẫn bị từ
+chối, rồi báo lý do.
+
 ## Cập nhật theo từng đợt có chữ ký
 
-Sản phẩm đổi tên yêu cầu trình cập nhật cấp 18 (`rollout::LEVEL`), tệp
+Sản phẩm đổi tên yêu cầu trình cập nhật cấp 19 (`rollout::LEVEL`), tệp
 `lamp-update` và `rollout_bps=1000` trong bản kê có chữ ký. **Cấp 18 từ
 R12e** (#12192): trình cập nhật của 23970 ở cấp 17, và bản #12550 sửa cũng ở
 cấp 17, nên đèn đã chạy cấp 17 của 23970 không bao giờ nhận bản sửa trước khi
@@ -653,7 +785,8 @@ chuyển sản phẩm. Bản dựng yêu cầu 18 khiến đèn đó coi mình q
 hết chuyển sang `lamp-update` mà bản dựng mang theo, không cần quyền, như
 đèn cấp 15 và 16 đã làm. Mức tối thiểu mà một bản phát hành theo đợt được
 yêu cầu vẫn là 17 (`rollout::ROLLOUT_LEVEL`, `check_policy`), nên trình cập
-nhật cấp 18 vẫn đọc được bản phát hành yêu cầu 17. Bản cũ có thể nhận riêng trình
+nhật cấp 19 vẫn đọc được bản phát hành yêu cầu 17. **Cấp 19** thêm `detail`
+vào `update/status` (mục dưới). Bản cũ có thể nhận riêng trình
 cập nhật. Bước kiểm tra chỉ đọc có thể xác nhận nó trước khi mở đợt cập nhật.
 Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng cho hai
 mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
@@ -750,7 +883,7 @@ trên `main` **sau** khi đưa bản dựng lên Stable và sau khi CDN sao ché
 Quyền gắn với mã băm của cả hai bản kê, và đèn giữ quyền đầu tiên nó đọc cho
 một bản dựng: nó từ chối quyền sau mang mã băm khác. Quyền ký trước khi bản kê
 trên CDN tồn tại sẽ chặn mọi đèn đã đọc nó. Giữa lúc đưa lên Stable và lúc có
-quyền, đèn chỉ nhận trình cập nhật cấp 18 và chờ.
+quyền, đèn chỉ nhận trình cập nhật cấp 19 và chờ.
 
 Nhập số bản dựng, tỷ lệ (`1000` cho đợt đầu, `10000` cho mọi đèn, `0` để tạm
 dừng), SHA-256 của toàn bộ `lampos-manifest.json` trên GitHub Stable và trên
@@ -761,9 +894,12 @@ tỷ lệ 0, và mọi đèn nhận phiên bản sau thay cho quyền đang gi�
 tác vụ kiểm tra:
 
 - bản kê trên GitHub Stable giống từng byte bản kê của chính bản dựng cố định
-  (`lampos-lamp-voice-<seq>`), và mang cấp 18, `lamp-update` và 1.000 điểm cơ bản
-  (bốn tập lệnh cấp quyền kiểm tra đúng 18 từ R12e: bản dựng trước lần nâng
-  cấp không còn được cấp quyền hay đưa lên nữa);
+  (`lampos-lamp-voice-<seq>`), và mang cấp 19, `lamp-update` và 1.000 điểm cơ bản.
+  Bản dựng đòi cấp 18 vẫn được ký khi lần cấp là tạm dừng (phần 0) hoặc
+  bản dựng đó đã có lần cấp stable đang có hiệu lực: vẫn tạm dừng, giảm, giữ
+  nguyên và chạy lại sau khi tạm dừng được, nhưng không bao giờ nhận đợt đầu
+  hay Gate. Quyền Gate và quyền của kênh phát triển cũng chỉ gia hạn cho
+  bản dựng cấp 18 với đúng các đèn đã có, còn bàn thử chỉ nhận cấp 19;
 - bản kê trên CDN xác minh được bằng cùng khóa và là bản sao của nó: cùng nội
   dung, chỉ khác địa chỉ tệp và mô hình, với tệp nằm dưới
   `lampos/stable/<seq>/files/`;
@@ -1639,7 +1775,7 @@ gắn lại đĩa bản phát hành có chữ ký và tạo lại dấu hiệu m
   hai nhóm tên, kiểm tra dữ liệu gốc, bản sao và tài khoản rồi khôi phục
   dịch vụ, danh tính, quy tắc khởi động và bản ghi phiên bản cũ. Dữ liệu
   thay đổi sẽ chặn khôi phục. Khởi động lại để thử bản cũ. Trình cập nhật
-  vẫn ở mức của nó (18). Không cho phép tự hạ cấp hay đặt lại máy. Chương trình
+  vẫn ở mức của nó (19). Không cho phép tự hạ cấp hay đặt lại máy. Chương trình
   và cấu hình không hoạt động có thể còn trên đĩa máy thử.
 
 Khi bắt đầu từ bản cũ hơn, lưu bằng chứng bản có chữ ký, mức trình cập nhật,
