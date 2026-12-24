@@ -6,7 +6,7 @@
 //! their face, and it is their next line or none.
 use crate::acts::{Actors, EYES_WHO, MEMORY_FORGET};
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Asks what is to go; nothing goes yet.
 pub const FORGET_ME: &str = "forget_me";
