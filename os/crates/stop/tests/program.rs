@@ -105,7 +105,7 @@ fn played(
             .spawn()
             .unwrap();
         // The last topic it subscribes to.
-        while bus.subscribers("thought/listening").unwrap().is_empty() {
+        while bus.subscribers("hearing/line").unwrap().is_empty() {
             assert!(Instant::now() < up_by, "pai-mind never listened");
             std::thread::sleep(Duration::from_millis(10));
         }

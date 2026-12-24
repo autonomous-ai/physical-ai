@@ -250,17 +250,13 @@ Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A mod
 
 ## When a line is called
 
-`pai-mind` says one verdict for each line a person begins, on `call/verdict`, before the line's words are known. Its rules are the voice's own under the product's simple call. It reads `hearing/turn` (a line's start and end), `name/heard` (the lamp's name, from `pai-name`), `controls/touch` (taps), `voice/state` (whether the lamp speaks) and `robot/outcome` (where the lamp's words ended: any act of the voice's, an answer, a fixed line or an asked line). A line is called:
+`pai-mind` says for each line a person begins, on `call/verdict`, whether it was said to the lamp. A tap and the name decide at once, before the line's words are known; for any other line it asks a model, once its words are in (the product owner, 24 Dec, #12831). It reads `hearing/turn` (a line's start and end), `name/heard` (the lamp's name, from `pai-name`), `controls/touch` (taps), `voice/state` (whether the lamp speaks) and `robot/outcome` (where the lamp's words ended: any act of the voice's, an answer, a fixed line or an asked line). A line is called:
 
 - **by a tap** (`touch`): a tap of the head, or a press of the main button let go under its hold, let go no more than 8 s before the line began, or while it is still being judged. A tap whose hand came while the lamp spoke, or within 40 ms after, stopped it and is no call. A tap read more than 2 s after it was let go is not taken.
-- **in the window** (`window`):
-  - begun while the lamp speaks;
-  - or within 20 s of where its words ended, played to their end or cut: a stop keeps the window (the product owner, 27 Nov 2026: "any conversation has a 20s window");
-  - or within 15 s of the end of a line called by its name or a tap, before the lamp has spoken. A stop ends this carry.
-  - not once the line is over with no word in it: a sound goes on with no talk, and its settled verdict is "not called" (24 Dec);
-- **by its name** (`name`): heard at 0.9 or more, begun no earlier than 1.5 s before the line and no later than 2.5 s into it.
+- **by its name** (`name`): heard at 0.9 or more, begun no earlier than 1.5 s before the line and no later than 2.5 s into it;
+- **by the model's answer** (`for_me`), any other line with words: `pai-mind` asks the stream's model whom it was said to, with the words, how the one who spoke stood to the lamp and what was said before (`world/state`). How long ago the lamp spoke, or was called, calls nothing by itself: the 20 s, the 15 s and the 14 s that did are gone, and `why: "window"` is said no more. With no answer nobody knows, and the line isn't called.
 
-A tap or the window decides at once. The name decides as soon as its hearing is read. A line with neither is not called 3.3 s after its start: 2.5 s, and the 0.8 s `pai-name` may take to say a hearing. The numbers are the voice's own, except that 3.3 s wait, which is new: the real-person session sets it. A line first seen already ended is not judged. A turn a paired computer opened, and one the lamp opened itself, have no topic `pai-mind` reads yet: the voice calls those lines itself.
+A tap decides at once. The name decides as soon as its hearing is read. The numbers are the voice's own. A line first seen already ended is not judged. A turn a paired computer opened, and one the lamp opened itself, have no topic `pai-mind` reads yet: the voice calls those lines itself.
 
 ### One judge for "for me", one for "stop" (0.114, built: #12829)
 

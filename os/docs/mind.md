@@ -304,8 +304,8 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 ## Was it said to me?
 
 Whether a line was said to the lamp is a short question of its own to the stream's model
-(`mind/src/for_me.rs`, its words in `for_me.md`), for the one mind's step 3. Until then only `pai-thought` asks it, for the journal
-([thought.md](thought.md)). It is told who is in view, how the one who spoke stood to the lamp, what
+(`mind/src/for_me.rs`, its words in `for_me.md`), at temperature 0. The judge asks it of each line with words that
+no name and no hand called, once the line is over ([call.md](call.md)). It is told who is in view, how the one who spoke stood to the lamp, what
 was said before, the lamp's own words too, and the line. Voices are told as "voice A" and "voice B",
 never by an id or a name.
 
@@ -315,7 +315,13 @@ stood is told only when it is known whose face spoke; with no known face, the li
 
 The model answers with one word: `lamp`, `person`, `phone`, `self`, `pet` or `radio`. The first whole
 word counts, and only `lamp` is a yes. Any other word, an error or an answer cut short is no answer,
-which is told apart from a no. A line with the lamp's name or a hand on it isn't asked about.
+which is told apart from a no. The journal has the answer as a code, with the line's id and how long it took, and never a word of what was said:
+
+    pai-call: line h-1.2-3 was said to: Person (asked, 310 ms)
+
+The address and the model are the stream's own line in the robot's door (`--models`, `/etc/pai/models`), and the key
+is the mind's (`--key-file`). With either missing the question has no answer, and only the name and a tap call the lamp.
+A line of self-harm is asked about like any other: the stream hears it from the same model already, and nothing of it is kept.
 
 ## The day's record
 

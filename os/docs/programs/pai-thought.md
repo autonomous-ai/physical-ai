@@ -49,7 +49,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `act/request` | event | `pai-act` |
 | `mind/state` | kept | `pai-world` |
 | `mood/state` | kept | `pai-body`, `pai-control`, `pai-expression`, `pai-gate`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
-| `thought/listening` | – | `pai-mind` |
+| `thought/listening` | – | no program |
 | `thought/step` | event | `pai-mind` |
 
 ## Asks

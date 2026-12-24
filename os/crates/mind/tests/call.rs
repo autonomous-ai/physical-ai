@@ -1,11 +1,10 @@
-//! The judge as `pai-mind` runs it, on a bus, with no model: a line with no
-//! name is called once the stream says it is for the lamp; one it doesn't is not. Off Linux only:
-//! there the program takes `thought/listening` from `pai-thought`'s unit, which no test is.
+//! The judge as `pai-mind` runs it, on a bus, with no model: it hears a stop, and calls no line
+//! that only a model can tell the listener of (`tests/asked.rs` has one). Off Linux only: there the
+//! program takes `stop/heard` from `pai-stop`'s unit, which no test is.
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    BodyNow, BodyPosture, CallKind, CallVerdict, CalledWhy, HearingLine, HearingTurn, StopHeard,
-    ThoughtListening, VoiceState,
+    BodyNow, BodyPosture, CallKind, CallVerdict, HearingLine, HearingTurn, StopHeard, VoiceState,
 };
 use serde_json::json;
 use std::path::Path;
@@ -39,7 +38,7 @@ fn judge(bus: &Bus, root: &Path, more: &[&str]) -> Running {
     );
     let up_by = Instant::now() + Duration::from_secs(10);
     // The last topic it subscribes to.
-    while bus.subscribers(ThoughtListening::TOPIC).unwrap().is_empty() {
+    while bus.subscribers(HearingLine::TOPIC).unwrap().is_empty() {
         assert!(running.0.try_wait().unwrap().is_none(), "pai-mind ended");
         assert!(Instant::now() < up_by, "the judge never listened");
         sleep(Duration::from_millis(10));
@@ -50,55 +49,6 @@ fn judge(bus: &Bus, root: &Path, more: &[&str]) -> Running {
 fn verdict(verdicts: &mut Subscriber, within: Duration) -> Option<CallVerdict> {
     let message = verdicts.recv(within).unwrap()?;
     Some(message.parse().unwrap())
-}
-
-/// Says a 0.6 s line, then whether the stream takes it as for the lamp.
-/// The verdict, and how long after that it came.
-fn said(for_me: bool) -> (CallVerdict, Duration) {
-    let root = std::path::PathBuf::from(format!("/tmp/pjudge-{}-{for_me}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let bus = Bus::new(&root).unwrap();
-    let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
-    let mut turns = bus
-        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
-        .unwrap();
-    let mut steps = bus
-        .publisher_declared(
-            ThoughtListening::TOPIC,
-            &ThoughtListening::declaration(),
-            "thought",
-        )
-        .unwrap();
-    let _running = judge(&bus, &root, &[]);
-    let start_us = monotonic_us();
-    let mut turn = |state: &str, since_us: u64| {
-        let turn = json!({"line": "l-1", "state": state, "since_us": since_us});
-        turns.publish_json(monotonic_us(), &turn).unwrap();
-    };
-    for _ in 0..6 {
-        turn("speaking", start_us);
-        sleep(Duration::from_millis(100));
-    }
-    turn("ended", monotonic_us());
-    sleep(Duration::from_millis(100));
-    let heard = json!({"step": "s-1", "line": "l-1", "for_me": for_me, "at_us": monotonic_us()});
-    let asked = Instant::now();
-    steps.publish_json(monotonic_us(), &heard).unwrap();
-    let verdict = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
-    let took = asked.elapsed();
-    let _ = std::fs::remove_dir_all(&root);
-    (verdict, took)
-}
-
-#[test]
-fn the_program_calls_a_line_the_stream_says_is_for_the_lamp_and_no_other() {
-    let (for_me, took) = said(true);
-    assert_eq!(for_me.line, "l-1");
-    assert_eq!(for_me.called.why, Some(CalledWhy::ForMe));
-    // A step's talk waits 150 ms for it.
-    assert!(took < Duration::from_millis(150), "{took:?}");
-    let (other, _) = said(false);
-    assert!(!other.called.open, "{other:?}");
 }
 
 /// A stop and a pause the model hears while the lamp speaks, before any line
@@ -202,13 +152,6 @@ fn the_program_settles_a_line_as_soon_as_its_words_are_in() {
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
-    let mut steps = bus
-        .publisher_declared(
-            ThoughtListening::TOPIC,
-            &ThoughtListening::declaration(),
-            "thought",
-        )
-        .unwrap();
     let _running = judge(&bus, &root, &[]);
     voice
         .publish_json(monotonic_us(), &json!({"state": "speaking"}))
@@ -227,10 +170,6 @@ fn the_program_settles_a_line_as_soon_as_its_words_are_in() {
         lines.publish_json(monotonic_us(), &over).unwrap();
         let mut told = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
         assert_eq!((told.kind, told.settled), (kind, false), "said first");
-        if kind.is_none() {
-            let heard = json!({"step": "s-1", "line": line, "for_me": true, "at_us": start_us});
-            steps.publish_json(monotonic_us(), &heard).unwrap();
-        }
         told = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
         let took = asked.elapsed();
         println!("{line} settled {took:?} after its words");

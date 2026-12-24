@@ -1,7 +1,6 @@
 # The first minute: a line with no name, from someone looking away, is heard, not answered (the product owner, 23 Dec 07:40,
-# #12464 c7973734644: no noise). His mouth moves (`talk`) but he isn't facing it, and the stream's listening says the line is
-# not for the lamp (`first-unnamed.thought.json`). Since the 09:34 design the brain's "for me" is what calls a line, so with
-# "not for me" `pai-mind` doesn't call it: `hearing/line` and `call/verdict` have no call, the talker decides nothing on it, and
+# #12464 c7973734644: no noise). His mouth moves (`talk`) but he isn't facing it, and the model, asked whom the line was said to,
+# says a person (`model-standin/scripts/asked.json` has no yes for it), so `pai-mind` doesn't call it: `hearing/line` and `call/verdict` have no call, the talker decides nothing on it, and
 # nothing is said for 10 s. Run it with `pai-sim run DIR --brain --thought-script first-unnamed.thought.json`.
 0:05 arrive
 0:08 sit

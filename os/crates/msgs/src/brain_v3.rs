@@ -638,8 +638,8 @@ pub enum CalledWhy {
     Touch,
     /// A paired computer opened it.
     Computer,
-    /// With none of the others: the brain took it as said to the lamp, its
-    /// step's `listening` answer (`call/verdict` only).
+    /// With none of the others: the model took it as said to the lamp, asked
+    /// by `pai-mind` once its words were in (`call/verdict` only).
     ForMe,
     /// A person typed it on the lamp itself (Inside the lamp): it skips the name and the
     /// words' hearing, and is called at once.

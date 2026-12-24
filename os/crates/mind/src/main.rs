@@ -1,4 +1,4 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is

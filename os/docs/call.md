@@ -2,31 +2,27 @@
 
 **It runs inside `pai-mind`,** on a thread of its own (the PM's 21:26 on 24 Dec 2026, #12831). Until
 then it was a program of its own, `pai-call`. That name stays on its journal lines (`pai-call: …`, in
-`pai-mind`'s journal) and `call` on `diagnostics`, and this page uses it for the judge. It needs no
-model: a lamp with no key still judges every line, and stops when it is told to.
+`pai-mind`'s journal) and `call` on `diagnostics`, and this page uses it for the judge. The name,
+a tap and a stop need no model: a lamp with no key still hears those three, and answers no other line.
 
 Scope: `crates/mind/src/call.rs`, `crates/mind/src/call/`. Brain v3's call, first version: a skeleton
 ([brain-v3.md](brain-v3.md), the PM's item after the "Hey Lamp" bridge,
 21 Dec). Its rules are the contract's, under "When a line is called"
 ([brain-v3-contract.md](brain-v3-contract.md)).
 
-`pai-call` answers one question for each line a person begins: was it
-meant for the lamp? It answers **before the line's words are known**, by
-the voice's own rules under the product's simple call. Once the detector
-alone is shown to be good enough, the voice sends a line to be transcribed
-only when it is called, and a line said near the lamp to someone else never
-leaves the lamp. (A line with no name,
-no tap and no conversation going on waits for the stream, which has read the words.) Today the voice sends every line to be transcribed and
-judges it afterwards, partly on "Hey Lamp" in the words (the PM, 08:10:
-cost, privacy and time).
+`pai-call` answers one question for each line a person begins: was it meant for the lamp? The name and
+a tap answer it at once, **before the line's words are known**. For any other line a model is asked,
+once its words are in. (The product owner, 24 Dec, #12831: the model decides, in place of the 20 s
+after the lamp's words, the 15 s after a call and the 14 s wait for the stream.) The voice sends every line to
+be transcribed, so those words are there to ask about.
 
 **On a lamp, it says which lines are answered:** the voice follows it (below),
 and it holds a step's answer to a line. Its
 unit is `deploy/product/pai-mind.service`, user `pai`: `pai-act` takes
 `call/verdict` from that unit alone (`CallVerdict::WRITERS`), and lets a
 step's `talk` that answers a line go only if this verdict called it (the
-PM, #11876, 23 Dec 05:05). Its rules are the voice's base ones, the name, a
-tap or the window, which are faster than a thought. **For any other line the
+PM, #11876, 23 Dec 05:05). Its rules are the voice's base ones, the name and a
+tap, which are faster than a question. **For any other line the
 brain decides, not a rule** (the product owner, the PM on #12464, 23 Dec
 09:08 and 09:12). Until the detector alone is enough, the voice keeps sending
 every line to be transcribed, so "Hey Lamp" in the words still calls a line
@@ -43,7 +39,7 @@ the detector missed: the bridge.
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
-| `thought/listening` | whether the brain took a line as said to the lamp (`for_me`). From `pai-thought` alone, no words |
+| `world/state` | the room and what was said before, for the question about a line nothing called |
 
 On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
 `pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").
@@ -56,11 +52,10 @@ else called first. **One `settled: true`** follows for every line (contract
 line was, for good. It repeats what was said before it and cuts nothing: a
 stop or a pause always has a verdict of its own first, so who acts on one passes
 over a settled one (`pai-gate`, `pai-mind`, the voice's cut); who asks whether a
-line was called takes it (`pai-voice`, `pai-act`, `pai-tasks`). A line only the
-stream can call gets an early verdict, not called and with no `kind`, once its
+line was called takes it (`pai-voice`, `pai-act`, `pai-tasks`). A line the model
+is asked about gets an early verdict, not called and with no `kind`, once its
 words are read, so the voice doesn't hold its turn; a line that asked for a stop or a
-pause gets none. It is settled by the
-stream's yes or no, or, with neither, 14 s after its end. The journal
+pause gets none. It is settled by the model's answer, or at once when it can't be asked. The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 
@@ -77,17 +72,7 @@ A line is called, in this order:
    no more than 3.3 s after it began. A tap whose hand came while the
    lamp spoke, or within 40 ms after it was last seen speaking, stopped it
    and is no call. One read more than 2 s after it was let go is not taken.
-2. **`window`**: the line began while the lamp spoke, or within 20 s of
-   where its words ended, played to their end or cut: a stop keeps the
-   window (the product owner, 27 Nov 2026: "any conversation has a 20s
-   window"). Or it began within 15 s of the end of a line with its name
-   in it, whatever called that line, or called by a tap, before the lamp spoke ("Hey Lamp, what's the weather" …
-   "in Hanoi"). A stop ends that carry. **Only something said goes on with a
-   talk.** The call is made as the sound begins, so the voice loses no time; if
-   the line is then over with no word in it, its settled verdict is "not
-   called". On 24 Dec at 16:55 at least 26 such sounds were settled as called in
-   8 minutes: each asked for an answer, and each answer opened the window again.
-3. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
+2. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
    Lamp." was heard 1.93 s in on 26 Nov). One name opens one line: one said
    in the line before is that line's, and one begun after a line is over is
@@ -99,42 +84,39 @@ A line is called, in this order:
    of 16 "Hey Lamp"s scored 0.850 to 0.869 and waited 4.7 to 8.7 s, or got no
    answer. "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
    lamp is one, if the name scores 0.8. The verdict's `kind` is `start`, and
-   so is that of a line called by a tap or the window with the name in it: the
+   so is that of a line called by a tap with the name in it: the
    lamp turns to who said it.
 
-4. **`for_me`**, any other line: the brain says so (`thought/listening`,
-   `for_me`): a step's `listening` answer started with `for me:`. `pai-mind`
-   starts its answer on the settled verdict. The stream answers for each line once, so its no,
-   or its word that no step judged the line, ends the wait. No rule of this program's
-   weighs it: the brain has read the words and sees who faces it. **So a
-   line it takes wrongly as its own is answered.**
+3. **`for_me`**, any other line: a model is asked, once, when the line's words are in ([mind.md](mind.md),
+   "Was it said to me?"). It is told the words, who is in view, how the one who spoke stood to the lamp and what was
+   said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is. How long ago the lamp
+   spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
+   wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
 
-A line with no word in it that none of the first three calls is settled at once
-as not called: there is nothing to judge. Its name heard in it, or a tap, still
-calls it. A sound that cut the lamp's answer is asked about all the same
-(`mind/hear`'s `cut`), for that asks no call, only no stop.
+**No answer is not a no.** With no key, no network, an error or a word it wasn't offered, nobody knows
+whom the line was said to: it isn't called, and the journal says so ("no answer", or "nobody could be asked"). The
+question's own time limit is the model client's; other lines are judged meanwhile.
 
-Any other line none of the first three calls waits for the stream's answer. With none,
-it is not called 14 s after its end: its words come up to 3 s after its end, and the
-step under way ends before the one that answers it begins, each up to 4.9 s on
-24 Dec. (It was 8 s: a yes after that came too late, and the lamp said nothing.) What the lamp says, and a tap, that come
-while it waits are for the next line, never this one. `score` is the
+A line with no word in it is settled at once as not called: there is nothing to ask about. Its name heard
+in it, or a tap, still calls it. A sound that cut the lamp's answer is asked about all the same
+(`mind/hear`'s `cut`), for that asks no call, only no stop. A tap that comes while a line waits for its
+answer is for the next line, never this one. `score` is the
 best hearing of the name in the line's window, at the bar or not, so a near
 miss shows: real calls scored 0.56 to 0.93 on the base microphone on
 21 Dec, against the 0.9 bar. When a line with such a miss ends, the journal
 says what kind of opening its words have ("a greeting and another word"),
 never the words.
 
-The numbers of the first three are the voice's own. A turn a paired computer opened, and one the
+The numbers of the first two are the voice's own. A turn a paired computer opened, and one the
 lamp opened itself, are told by the line's `opened`.
 
 **The voice answers by it, and by nothing else** (contract 0.114; `pai-voice`'s
 `settled.rs`). The voice says a line's words first, then the turn waits for the
-line's settled verdict. A line called by its name, the window, a touch or a
+line's settled verdict. A line called by its name, a touch or a
 computer goes to the mind. A stop ends what the lamp was saying or doing; a
 stop, a pause and a line not called go no further. A line called `for_me` is
-answered by `pai-mind`, which starts on the settled verdict by itself, so once `pai-call` says only the stream can
-still call a line (an early verdict, not called, with no `kind`), its turn ends
+answered by `pai-mind`, which starts on the settled verdict by itself, so once `pai-call` has only the model's answer to wait for
+(an early verdict, not called, with no `kind`), its turn ends
 and leaves the lamp's voice free. A sound with no words that opened no line is
 no line, and waits for nothing. While `pai-call` is not running nobody else
 judges: the turn waits, and the voice says every line not settled yet again as
@@ -213,11 +195,10 @@ by a model, with the words as backup, and `pai-call` decides.
 - **The verdict** has the `kind`, and `open: false`: it is acted on, never
   answered. `pai-gate` says a stop on `gate/stop`; the pause is the talker's.
 - **The newest verdict on a line stands.** A line over the lamp's words is
-  called by the window as it begins, then stopped. If its words then ask
-  more ("stop, what time is it?"), or the model was wrong, one more verdict
-  calls it.
-- A line begun within 20 s of a pause goes on with the conversation.
-  One whose words are only "wait" again keeps the pause: it gets a verdict of
+  stopped as its word is heard. If its words then ask
+  more ("stop, what time is it?"), or the model was wrong, it is
+  judged as any other line.
+- A line whose words are only "wait" again keeps the pause: it gets a verdict of
   kind `pause` of its own, and no answer.
 
 **The lamp's own voice** can set the model off when a story has "stop" or
@@ -227,23 +208,21 @@ by a model, with the words as backup, and `pai-call` decides.
 
 From the line's start to its verdict:
 
-- **A tap or the window**: as soon as the line's first `hearing/turn` is
+- **A tap**: as soon as the line's first `hearing/turn` is
   read (the voice says it every 100 ms while a line is open), plus at most
   10 ms of rest in the loop.
 - **The name**: as soon as `pai-name`'s hearing is read, which comes as the
   name ends, plus at most 10 ms.
 - **A near hearing and the words**: with the line's words, which the voice
   waits for before it answers any line, so it costs an answer no time.
-- **`for_me`**: as soon as the stream's answer is read, plus at most 10 ms. How
-  long that takes is the stream's: its next step may be 5 s away.
+- **`for_me`**: the words, then the model's one word, plus at most 10 ms. Each answer's time is
+  in the journal ("asked, 310 ms"). Not measured on a lamp yet.
 - **A stop or a pause**: as soon as `stop/heard` is read, plus at most 10 ms: 11
   to 24 ms from the hearing to the verdict on a Mac. By the words, as
   soon as the final `hearing/line` is.
-- **Not called**: as soon as the stream's no is read, plus at most 10 ms; with no
-  answer of the stream's, 14 s after its end. Nothing waits on it but a step's talk
-  that answers the line, which goes only on a yes. **If the voice is ever to
-  hold a line until its verdict, it can wait only on the first three:** the
-  brain needs the words.
+- **Not called**: as `for_me`, or at once when nobody can be asked. **If the voice is ever to
+  hold a line until its verdict, it can wait only on the name and a tap:** the
+  model needs the words.
 
 The voice is to hold a line's sound until its verdict and send what it held
 first, so a called line loses no words. None of this is measured on a lamp
@@ -252,12 +231,12 @@ heard and the false calls over a day.
 
 ## The code
 
-- **`src/lib.rs`**: the decider, with no bus in it. `Call` takes `turn()`,
-  `heard()`, `stop_heard()`, `words()`, `tapped()`, `said()` and `thought()`, and `take(now_us)` gives the verdicts
-  due, in the order the lines began. `src/asked.rs` reads the words. `voice()` is told what
+- **`call.rs`**: the decider, with no bus in it. `Call` takes `turn()`,
+  `heard()`, `stop_heard()`, `words()`, `tapped()`, `said()` and `answered()`; `take(now_us)` gives the verdicts
+  due, in the order the lines began, and `to_ask()` the lines to ask about. `call/asked.rs` reads the words. `voice()` is told what
   the voice does. It keeps at most 32 lines, 16 hearings and 8 taps.
-- **`src/main.rs`**: the program. It reads the eight topics, feeds the
-  decider, says each verdict and logs it, and says how it is on
+- **`call/run.rs`**: its thread. It reads the topics above, feeds the
+  decider, asks the model on the program's runtime (`for_me.rs`), says each verdict and logs it, and says how it is on
   `diagnostics` once a second (with `called`, `not_called` and `waiting`).
   It stops on SIGTERM or SIGINT and says so.
 - **`src/tests.rs`**: each rule, its edges, the order and the bounds.

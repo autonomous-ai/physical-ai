@@ -519,3 +519,20 @@ fn a_stopped_scene_clock_waits_no_longer_than_real_time() {
     assert!(standin.follow_clock(dir.join("absent")).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `ends` fits a message by its last words, not by the same words further up.
+#[test]
+fn a_turn_can_ask_how_the_message_ends() {
+    let turn = Turn {
+        ends: Some("said: \"And tomorrow?\"".to_owned()),
+        ..Turn::default()
+    };
+    let last = |text: &str| Last {
+        role: "user".to_owned(),
+        text: text.to_owned(),
+    };
+    assert!(turn.fits(&last("Voice A said: \"And Tomorrow?\"\n")));
+    assert!(!turn.fits(&last(
+        "Voice A said: \"And tomorrow?\"\nVoice B said: \"No.\""
+    )));
+}

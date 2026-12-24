@@ -255,8 +255,8 @@ trên đèn ảo ([brain-v3-try.md](../brain-v3-try.md)).
 ## Câu này có nói với mình không?
 
 Một câu có nói với đèn hay không là một câu hỏi ngắn riêng cho mô hình của dòng suy nghĩ
-(`mind/src/for_me.rs`, lời hỏi ở `for_me.md`), dành cho bước 3 của một bộ óc. Trước đó chỉ `pai-thought` hỏi nó, để ghi vào
-nhật ký ([thought.md](../thought.md)). Nó được cho biết ai đang trong tầm nhìn, người nói quay về đèn
+(`mind/src/for_me.rs`, lời hỏi ở `for_me.md`), ở nhiệt độ 0. `pai-mind` hỏi nó về mỗi câu có lời mà không có tên đèn và không có
+bàn tay nào gọi, ngay khi câu nói xong ([call.md](../call.md)). Nó được cho biết ai đang trong tầm nhìn, người nói quay về đèn
 thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói. Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
 
@@ -266,7 +266,13 @@ thế nào chỉ được kể khi biết gương mặt nào đã nói; không b
 
 Mô hình trả lời bằng một từ: `lamp`, `person`, `phone`, `self`, `pet` hoặc `radio`. Từ trọn vẹn đầu tiên
 được tính, và chỉ `lamp` là có. Từ khác, lỗi hay câu trả lời bị cắt là không có câu trả lời, khác với
-trả lời "không". Câu có tên đèn hoặc có bàn tay chạm đèn thì không cần hỏi.
+trả lời "không". Nhật ký ghi câu trả lời bằng một mã, kèm mã của câu và thời gian hỏi, không bao giờ ghi lời đã nói:
+
+    pai-call: line h-1.2-3 was said to: Person (asked, 310 ms)
+
+Địa chỉ và mô hình là dòng của chính dòng suy nghĩ trong cửa của robot (`--models`, `/etc/pai/models`), còn khóa là của
+bộ óc (`--key-file`). Thiếu một trong hai thì câu hỏi không có câu trả lời, và chỉ tên đèn hoặc một cái chạm mới gọi được đèn.
+Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác: dòng suy nghĩ đã nghe nó từ cùng mô hình đó rồi, và không gì của nó được giữ lại.
 
 ## Chưa có
 
