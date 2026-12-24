@@ -531,6 +531,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                         why: None,
                     },
                     who,
+                    face: None,
                     start_us: 1,
                     words: None,
                     sound: None,

@@ -10,6 +10,7 @@ fn heard(line: &str, who: Option<PersonSlot>) -> HearingLine {
             why: None,
         },
         who,
+        face: None,
         start_us: 1,
         words: None,
         sound: None,

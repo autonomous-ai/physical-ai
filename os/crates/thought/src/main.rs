@@ -355,8 +355,9 @@ fn line_told(message: &Message, now_us: u64) -> Option<Told> {
     }
     let mut told = message.json().ok()?;
     let fields = told.as_object_mut()?;
-    for timing in ["start_us", "end_us", "at_us", "final"] {
-        fields.remove(timing);
+    // Its `face` is an id for programs, as the times are.
+    for not_told in ["start_us", "end_us", "at_us", "final", "face"] {
+        fields.remove(not_told);
     }
     if !line.called.open {
         fields.remove("called");

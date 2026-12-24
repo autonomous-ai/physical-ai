@@ -482,6 +482,15 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     )
     .unwrap();
     assert_eq!(not_called.check(), Ok(()));
+    // The face of who said it is told beside their place, and a line without says nothing.
+    assert_eq!(not_called.face, None);
+    let placed: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+        "called": {"open": false}, "who": 0, "face": "f3", "start_us": 1}))
+    .unwrap();
+    assert_eq!(
+        (placed.face.as_deref(), placed.check()),
+        (Some("f3"), Ok(()))
+    );
     // Words of self-harm are told as that, and a line without says nothing.
     assert!(!not_called.care);
     assert!(
@@ -526,6 +535,17 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         },
         HearingLine {
             words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
+            ..read.clone()
+        },
+        // The face of nobody, and an id that is no code.
+        HearingLine {
+            who: None,
+            face: Some("f3".into()),
+            ..read.clone()
+        },
+        HearingLine {
+            who: Some(0),
+            face: Some("A face".into()),
             ..read.clone()
         },
         HearingLine {

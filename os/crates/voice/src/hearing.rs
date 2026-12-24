@@ -28,7 +28,8 @@
 //!   speaking through the open line (`humans/faces/tracked`, by the voice's
 //!   own rule, [`crate::speaking_faces::SpeakingFaces::speakers`]) must be
 //!   one face, numbered as the world view numbers its people (nearest
-//!   first, [`slot_of`]). A line placed, or whose placement changes or is
+//!   first, [`slot_of`]), and told with the eyes' own id of it (`face`),
+//!   as the number is somebody else's once people move. A line placed, or whose placement changes or is
 //!   taken back, while it is open is said again, not final, so memory
 //!   recalls ahead of the turn (`memory/ahead`); the final line keeps the
 //!   last placement. The voice's own ask of the mind (`mind/hear`) carries
@@ -79,7 +80,7 @@ struct Open {
     /// What the line was last said to be called by.
     called: Called,
     /// Who the line was last said to be placed on ([`Hearing::seen`]).
-    who: Option<PersonSlot>,
+    who: Option<Speaker>,
     /// When the person was last heard speaking in it.
     spoken_at: u64,
     /// The loudest of it over the room's quiet.
@@ -95,8 +96,16 @@ struct Waiting {
     ended_at: u64,
     /// When its ended turn says it ended.
     since_us: u64,
-    who: Option<PersonSlot>,
+    who: Option<Speaker>,
     sound: Option<HeardSound>,
+}
+
+/// Who the eyes saw saying a line: their place among the people in view, and the face itself, by
+/// the eyes' own id made a code. The place moves as people do; the id stays with the face.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Speaker {
+    pub at: PersonSlot,
+    pub face: String,
 }
 
 /// Whether what was heard has a word in it, not marks alone.
@@ -307,16 +316,16 @@ impl Hearing {
     }
 
     /// Who the eyes saw saying the open line so far (`None`: nobody, or
-    /// more than one face). A change is said at once, the line not final;
-    /// the same placement is said once.
-    pub fn seen(&mut self, who: Option<PersonSlot>) {
+    /// more than one face). A change is said at once, the line not final:
+    /// another place, or another face in the same place. The same is said once.
+    pub fn seen(&mut self, who: Option<Speaker>) {
         let Some(open) = &mut self.open else {
             return;
         };
         if open.who == who {
             return;
         }
-        open.who = who;
+        open.who.clone_from(&who);
         let (line, called, start_us) = (open.line.clone(), open.called, open.start_us);
         self.say_line(&line, false, called, who, start_us);
     }
@@ -347,8 +356,12 @@ impl Hearing {
             open: true,
             why: Some(why),
         };
-        let (line, called, who, start_us) =
-            (open.line.clone(), open.called, open.who, open.start_us);
+        let (line, called, who, start_us) = (
+            open.line.clone(),
+            open.called,
+            open.who.clone(),
+            open.start_us,
+        );
         self.say_line(&line, false, called, who, start_us);
     }
 
@@ -497,6 +510,7 @@ impl Hearing {
         } else {
             OpenedBy::Person
         };
+        let (who, face) = apart(waiting.who);
         let mut sound = waiting.sound;
         if let Some(sound) = sound.as_mut() {
             sound.heard_by = heard_by;
@@ -511,7 +525,8 @@ impl Hearing {
             line: waiting.line,
             r#final: true,
             called,
-            who: waiting.who,
+            who,
+            face,
             start_us: waiting.start_us.max(1),
             words: (most > 0).then(|| words[..most].to_owned()),
             sound,
@@ -571,6 +586,7 @@ impl Hearing {
             r#final: true,
             called,
             who: None,
+            face: None,
             start_us: at_us.max(1),
             words: Some(words.to_owned()),
             sound: None,
@@ -585,14 +601,16 @@ impl Hearing {
         line: &str,
         r#final: bool,
         called: Called,
-        who: Option<PersonSlot>,
+        who: Option<Speaker>,
         start_us: u64,
     ) {
+        let (who, face) = apart(who);
         self.push(HearingLine {
             line: line.to_owned(),
             r#final,
             called,
             who,
+            face,
             start_us: start_us.max(1),
             words: None,
             sound: None,
@@ -606,6 +624,11 @@ impl Hearing {
             self.lines.push(said);
         }
     }
+}
+
+/// Who said a line, as `hearing/line` has it: `who` and `face`.
+fn apart(who: Option<Speaker>) -> (Option<PersonSlot>, Option<String>) {
+    who.map(|who| (who.at, who.face)).unzip()
 }
 
 fn not_called() -> Called {
@@ -624,7 +647,7 @@ pub fn slot_of(faces: &Faces, id: &str) -> Option<PersonSlot> {
     let mut seen: Vec<(&str, f32)> = faces
         .faces
         .iter()
-        .filter(|face| makes_a_code(&face.id))
+        .filter(|face| code_of(&face.id).is_some())
         .map(|face| (face.id.as_str(), (face.ymax - face.ymin).clamp(0.0, 1.0)))
         .collect();
     seen.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -634,25 +657,38 @@ pub fn slot_of(faces: &Faces, id: &str) -> Option<PersonSlot> {
         .and_then(|at| PersonSlot::try_from(at).ok())
 }
 
-/// Whether `pai-world` makes `id` a code and so numbers its face
+/// The code `pai-world` makes of `id`, by which it keeps and numbers its face
 /// (`contract::to_code`: trimmed, lower case, anything but a letter, digit,
 /// `_`, `-`, `:` or `.` as `_`, cut to [`pai_msgs::BRAIN_CODE_MOST`], and
-/// something left once `_` is trimmed from both ends).
-fn makes_a_code(id: &str) -> bool {
-    id.trim()
+/// `_` trimmed from both ends). None when nothing is left.
+fn code_of(id: &str) -> Option<String> {
+    let made: String = id
+        .trim()
         .chars()
         .take(pai_msgs::BRAIN_CODE_MOST)
         .map(|c| c.to_ascii_lowercase())
-        .any(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-:.".contains(c))
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() || "_-:.".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let made = made.trim_matches('_');
+    (!made.is_empty()).then(|| made.to_owned())
 }
 
-/// The one face read speaking through a line (`speakers`), as a slot of
+/// The one face read speaking through a line (`speakers`), with its place among
 /// `faces`; none when no face or more than one was.
-pub fn who_said(speakers: &[String], faces: Option<&Faces>) -> Option<PersonSlot> {
-    match (speakers, faces) {
-        ([one], Some(faces)) => slot_of(faces, one),
-        _ => None,
-    }
+pub fn who_said(speakers: &[String], faces: Option<&Faces>) -> Option<Speaker> {
+    let ([one], Some(faces)) = (speakers, faces) else {
+        return None;
+    };
+    Some(Speaker {
+        at: slot_of(faces, one)?,
+        face: code_of(one)?,
+    })
 }
 
 /// How many lines' placements [`placed`] keeps: more than wait for their words.
