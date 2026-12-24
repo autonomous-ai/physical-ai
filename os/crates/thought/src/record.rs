@@ -1,14 +1,6 @@
-//! The step's record, read from the model's text: the nine answers and the actions.
-//!
-//! The seam piece 9 builds on (#11876 c7959509266): [`parse`] alone is called by the stream.
-//! This first body takes the plain form the default opening asks for: nine `name: text` lines,
-//! then `actions:` and one `- kind: what {args}` line for each action. Small slips are taken:
-//! any case, a leading `-`, `*` or number, `action selection`, `action_selection` or `selection`,
-//! and an answer left out (empty). A kind not on the contract's list, or an action the contract
-//! refuses, refuses the whole record, so no act the contract doesn't know reaches an actor.
-//!
-//! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
-//! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
+//! Parse the model's complete response before releasing any actions. Only the explicit
+//! actions section instructs actors. Quoted words and action selection remain observations.
+//! Refusals are static because the caller writes them to the journal.
 use pai_msgs::ThoughtStep;
 pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
 use serde_json::{Map, Value};
@@ -38,116 +30,151 @@ pub fn kind(name: &str) -> Option<Kind> {
     serde_json::from_value(Value::String(name.to_owned())).ok()
 }
 
-/// `text` trimmed and cut to the contract's bytes for one answer, on a character's edge.
-fn cut(text: &str) -> String {
-    let text = text.trim();
-    let mut end = text.len().min(ThoughtStep::TEXT_MOST);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text[..end].trim_end().to_owned()
-}
-
-/// A line's label and the rest, with a leading bullet or number taken off.
-fn labelled(line: &str) -> Option<(String, &str)> {
+fn labelled(line: &str) -> Result<(String, &str), Refused> {
+    // Remove presentation only from the label, never from what the lamp is to say.
     let line = line
-        .trim()
-        .trim_start_matches(|c: char| c == '-' || c == '*' || c == '#' || c.is_ascii_digit())
-        .trim_start_matches(['.', ')'])
-        .trim();
-    let (label, rest) = line.split_once(':')?;
-    let label = label
-        .trim()
-        .trim_matches('*')
-        .to_ascii_lowercase()
-        .replace(['_', '-'], " ");
-    Some((label, rest.trim()))
+        .strip_prefix("- ")
+        .or_else(|| line.strip_prefix("* "))
+        .unwrap_or(line);
+    let digits = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let line = if digits.len() < line.len() {
+        digits.strip_prefix(['.', ')']).unwrap_or(line).trim_start()
+    } else {
+        line
+    };
+    let (label, value) = line
+        .split_once([':', '：'])
+        .ok_or(Refused("missing label"))?;
+    let mut label = label.trim();
+    let mut value = value.trim();
+    if let Some(bold) = label.strip_prefix("**") {
+        if let Some(inner) = bold.strip_suffix("**") {
+            label = inner;
+        } else {
+            label = bold;
+            value = value
+                .strip_prefix("**")
+                .ok_or(Refused("unfinished label"))?
+                .trim_start();
+        }
+    }
+    Ok((label.trim().to_ascii_lowercase(), value))
 }
 
-fn action(line: &str) -> Result<Option<Action>, Refused> {
-    let Some((label, rest)) = labelled(line) else {
-        return Ok(None);
-    };
-    let kind = kind(label.trim()).ok_or(Refused("an action of a kind not on the list"))?;
+fn action(line: &str) -> Result<Action, Refused> {
+    let (label, rest) = labelled(line)?;
+    let kind = kind(&label).ok_or(Refused("an action of a kind not on the list"))?;
     let (what, args) = match rest.find('{') {
         Some(open) => {
-            let args = serde_json::from_str::<Map<String, Value>>(rest[open..].trim())
-                .map_err(|_| Refused("an action's args are not an object"))?;
-            (&rest[..open], args.into_iter().collect())
+            let args = serde_json::from_str::<Map<String, Value>>(&rest[open..])
+                .map_err(|_| Refused("invalid action arguments"))?;
+            (&rest[..open], args)
         }
-        None => (rest, Default::default()),
+        None => (rest, Map::new()),
     };
-    let what = cut(what);
-    if what.is_empty() {
-        return Err(Refused("an action with nothing to do"));
-    }
-    let action = Action { kind, what, args };
+    let what = what.trim();
+    let action = Action {
+        kind,
+        what: what.into(),
+        args: args.into_iter().collect(),
+    };
     action
         .check()
         .map_err(|_| Refused("an action the contract refuses"))?;
-    Ok(Some(action))
+    Ok(action)
 }
 
-fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
-    if record.actions.len() == MOST_ACTIONS {
-        return Err(Refused("more actions than a step may carry"));
+fn actions<'a>(mut lines: impl Iterator<Item = &'a str>) -> Result<Vec<Action>, Refused> {
+    let mut result: Vec<Action> = Vec::new();
+    while let Some(line) = lines.next() {
+        if ["none", "nothing", "[]"]
+            .iter()
+            .any(|word| line.eq_ignore_ascii_case(word))
+        {
+            if !result.is_empty() || lines.next().is_some() {
+                return Err(Refused("conflicting actions"));
+            }
+            break;
+        }
+        if result.len() == MOST_ACTIONS {
+            return Err(Refused("too many actions"));
+        }
+        let item = action(line)?;
+        if matches!(item.kind, Kind::Body | Kind::Light | Kind::Talk)
+            && result.iter().any(|prior| prior.kind == item.kind)
+        {
+            return Err(Refused("duplicate body, light or talk action"));
+        }
+        result.push(item);
     }
-    record.actions.push(action);
-    Ok(())
+    Ok(result)
 }
 
-/// Reads a step's record from the model's whole answer.
+/// Parse one completed model reply. Older nine-line records have no action list.
 pub fn parse(text: &str) -> Result<Record, Refused> {
+    if text.len() > 32 * 1024 {
+        return Err(Refused("record too large"));
+    }
+    let mut lines = text
+        .trim()
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .peekable();
+    // A prose preamble remains in the conversation history. Never skip a
+    // labelled line (including an unknown kind), or prose inside the record.
+    while lines
+        .next_if(|line| !line.contains([':', '：']) && !line.starts_with("```"))
+        .is_some()
+    {}
+    if matches!(lines.peek(), Some(&"```" | &"```text" | &"```markdown")) {
+        lines.next();
+        if lines.next_back() != Some("```") {
+            return Err(Refused("unclosed record"));
+        }
+    }
     let mut record = Record::default();
-    let mut any = false;
-    let mut in_actions = false;
-    for line in text.lines() {
-        if line.trim().is_empty() || line.trim_start().starts_with("```") {
-            continue;
-        }
-        if in_actions {
-            match action(line)? {
-                Some(action) => push(&mut record, action)?,
-                None if line.trim().eq_ignore_ascii_case("none") => {}
-                None => return Err(Refused("a line under actions that is no action")),
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(line) = lines.next() {
+        let (label, value) = labelled(line)?;
+        let answers = &mut record.answers;
+        let (key, field) = match label.as_str() {
+            "seeing" => ("seeing", &mut answers.seeing),
+            "listening" => ("listening", &mut answers.listening),
+            "people" | "the people" => ("people", &mut answers.people),
+            "mood" | "the mood" => ("mood", &mut answers.mood),
+            "awareness" => ("awareness", &mut answers.awareness),
+            "thought" => ("thought", &mut answers.thought),
+            "habits" => ("habits", &mut answers.habits),
+            "action selection" | "action_selection" | "action-selection" | "selection" => {
+                ("selection", &mut answers.selection)
             }
-            continue;
-        }
-        let Some((label, rest)) = labelled(line) else {
-            continue;
-        };
-        let answer = match label.as_str() {
-            "seeing" => &mut record.answers.seeing,
-            "listening" => &mut record.answers.listening,
-            "people" | "the people" => &mut record.answers.people,
-            "mood" | "the mood" => &mut record.answers.mood,
-            "awareness" => &mut record.answers.awareness,
-            "thought" => &mut record.answers.thought,
-            "habits" => &mut record.answers.habits,
-            "action selection" | "selection" => &mut record.answers.selection,
-            "learning" => &mut record.answers.learning,
+            "learning" => ("learning", &mut answers.learning),
             "actions" => {
-                in_actions = true;
-                any = true;
-                // `actions: none`, or one action, on the same line.
-                if !rest.is_empty() && !rest.eq_ignore_ascii_case("none") {
-                    match action(rest)? {
-                        Some(action) => push(&mut record, action)?,
-                        None => return Err(Refused("a line under actions that is no action")),
-                    }
-                }
-                continue;
+                record.actions = actions(
+                    std::iter::once(value)
+                        .filter(|s| !s.is_empty())
+                        .chain(lines),
+                )?;
+                break;
             }
-            _ => continue,
+            _ => return Err(Refused("unknown record label")),
         };
-        *answer = cut(rest);
-        any = true;
+        if !seen.insert(key) {
+            return Err(Refused("duplicate answer"));
+        }
+        if value.chars().any(char::is_control) {
+            return Err(Refused("invalid answer"));
+        }
+        *field = value[..value.floor_char_boundary(ThoughtStep::TEXT_MOST)]
+            .trim_end()
+            .into();
     }
-    if !any {
-        return Err(Refused("no record in the answer"));
-    }
-    if record.answers.check().is_err() {
-        return Err(Refused("an answer the contract refuses"));
+    if seen.is_empty() {
+        return Err(Refused("missing answers"));
     }
     Ok(record)
 }
+
+#[cfg(test)]
+mod tests;
