@@ -39,7 +39,10 @@ giây. Cái nghiêng có điểm chuyển giao ở 60 % (`clips::LEAN_HANDS_OVER
 29 khung): từ đó, yêu cầu mới cùng mức và cùng nguồn (cái nhìn của chính
 `pai-act`) được đặt chồng lên, tay trở về trong lúc đầu quay. Nguồn khác,
 hoặc yêu cầu trước điểm ấy, vẫn bị báo `busy`. Một lần gọi sẽ kết thúc cái
-nghiêng thay vì tạm dừng nó. Động tác này qua quy
+nghiêng thay vì tạm dừng nó. Động tác đánh dấu trong lời đèn nói (nguồn
+`pai-act:words`) không bao giờ kết thúc động tác của một kỹ năng: nó bị
+`dropped: busy, skill`, nên điệu nhảy vẫn tiếp tục khi câu trả lời có tiếng
+cười. Quay về phía người (`pai-act`) thì vẫn kết thúc điệu nhảy. `lean` qua quy
 tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
 hơn bản ghi cùng tên. `look_left`, `look_right` và `look_down` là nhìn một vật ở phía ấy:
 đế xoay tối đa 200 đơn vị (khoảng 18 độ) hoặc đầu cúi tối đa 100 (khoảng 9 độ), dừng ở đó

@@ -16971,6 +16971,81 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
     );
 }
 
+/// hear-m2's 11 cut dances (24 Dec): a move marked in the lamp's words, asked a second into a
+/// skill's, is dropped and the skill's plays on. Turning to someone, at the same rank, still ends it.
+#[test]
+fn a_move_in_the_words_leaves_a_skills_playing() {
+    let run = |asker: &'static str| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(18));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let mut asked = 0;
+        let mut fates = Vec::new();
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Resting, 0)),
+            move || {
+                let ms = time.get().as_millis();
+                let (clip, by, source) = match asked {
+                    0 if ms >= 8_000 => (
+                        &crate::clips::STRETCHING,
+                        Priority::Skill,
+                        Source::new("skill:dance"),
+                    ),
+                    1 if ms >= 9_000 => (
+                        &crate::clips::LOOKS[1],
+                        Priority::Conversation,
+                        Source::new(asker).map(|mut source| {
+                            source.claim = Some(crate::moves::MoveTag {
+                                ticket: 1,
+                                until_us: u64::MAX,
+                            });
+                            source
+                        }),
+                    ),
+                    _ => return (Asked::default(), Priority::Conversation, None),
+                };
+                asked += 1;
+                (
+                    Asked {
+                        gesture: Some(clip),
+                        ..Asked::default()
+                    },
+                    by,
+                    source,
+                )
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates.iter_told().map(|(fate, _)| fate)),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        fates
+    };
+    let stretching = crate::clips::STRETCHING.name;
+    let ended = |fates: &[(&str, &str)]| {
+        fates
+            .iter()
+            .any(|(name, why)| *name == stretching && why.starts_with("ended"))
+    };
+    let fates = run(pai_msgs::BodyMoveRequest::IN_WORDS);
+    assert!(
+        fates.contains(&("look_right", "dropped: busy, skill")),
+        "{fates:?}"
+    );
+    assert!(!ended(&fates), "{fates:?}");
+    let fates = run("pai-act");
+    assert!(ended(&fates), "{fates:?}");
+}
+
 /// #940, the fifth's conditions: a gesture dropped or ended says whose it
 /// was and who holds the body, as their datagrams named them; a holder
 /// that named nobody is not named. Who wins, and every goal written, is

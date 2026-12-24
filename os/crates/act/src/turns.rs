@@ -116,6 +116,8 @@ pub enum Ask {
         name: String,
         level: Option<u8>,
         priority: Priority,
+        /// Marked in the lamp's words: it never ends a skill's move.
+        in_words: bool,
     },
     /// `back`: the light given back to what the ring shows by itself (its
     /// claim asked again, already lapsed, with no id). `pattern` and
@@ -587,6 +589,7 @@ impl Turns {
                     name: self.move_of(&word),
                     level,
                     priority,
+                    in_words: request.from == ActFrom::Talk,
                 })
             }
             ActionKind::Light => {
@@ -1034,7 +1037,7 @@ mod tests {
             0,
         );
         assert!(
-            matches!(given(&taken), Ask::Move { name, priority: Priority::Conversation, .. }
+            matches!(given(&taken), Ask::Move { name, priority: Priority::Conversation, in_words: false, .. }
                 if name == "look_at_face")
         );
         let taken = turns.request(
@@ -1393,7 +1396,7 @@ mod tests {
         ));
         assert!(matches!(
             turns.request(&marked("a1", "m1"), &open(), no, 10),
-            Taken::Given(Ask::Move { .. })
+            Taken::Given(Ask::Move { in_words: true, .. })
         ));
         assert_eq!(
             turns.request(&marked("a2", "m2"), &open(), no, 20),

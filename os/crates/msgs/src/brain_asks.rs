@@ -543,6 +543,9 @@ impl BodyMoveRequest {
     pub const SERVICE: &str = "body/move";
     pub const STEM: &str = "pai_msgs/BodyMove";
     pub const TOPIC: &str = "body/move/request";
+    /// The claim's source on a move marked in the lamp's words. The body never lets one end a
+    /// skill's move: a dance outlasts the laugh in the answer that began it.
+    pub const IN_WORDS: &str = "pai-act:words";
     /// The moves every body plays by name on `body/move`, the ones the mind may ask: a nod, a
     /// headshake, a look each way, and a look at the person (`look_at_face`: the head turned to
     /// the largest face in view, as a skill's `look_at = "face"`; with none in view, its outcome

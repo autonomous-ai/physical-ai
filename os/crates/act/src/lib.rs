@@ -868,10 +868,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> (bool, String) {
             name,
             level,
             priority,
+            in_words,
         } => {
             // A move holds its claim long enough to play whole from a fold.
-            let mut asked = json!({"id": id, "cause": cause,
-                "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name});
+            let mut claim = claim_for(priority, turns::MOVE_HOLDS_US);
+            if in_words {
+                claim.source = pai_msgs::BodyMoveRequest::IN_WORDS.into();
+            }
+            let mut asked = json!({"id": id, "cause": cause, "claim": claim, "move": name});
             if let Some(level) = level {
                 asked["level"] = Value::from(level);
             }

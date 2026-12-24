@@ -140,12 +140,25 @@ pub fn socket_rank(priority: Priority) -> Priority {
 /// higher rank wins, and at the person's rank a newer ask from the same asker takes over its own
 /// older one (`by_the_person_again`).
 pub(crate) fn wins(new: Owner, old: Owner, external: bool) -> Option<bool> {
+    if in_words_over_a_skill(new, old) {
+        return Some(false);
+    }
     match (tag(new.1), tag(old.1)) {
         (None, None) => None,
         (None, Some(_)) => Some(socket_rank(new.0) > old.0),
         (Some(_), None) if external => Some(new.0 > socket_rank(old.0)),
         (Some(_), _) => Some(new.0 > old.0 || by_the_person_again(new, old)),
     }
+}
+
+/// A move marked in the lamp's words, while a skill's plays. Its rank is higher, so it ended all 11
+/// dances hear-m2 asked for on 24 Dec about a second in: each time the mark was in the very answer
+/// that began the dance (c8015566709 on #12464).
+fn in_words_over_a_skill(new: Owner, old: Owner) -> bool {
+    let from = |owner: Owner, is: fn(&str) -> bool| owner.1.is_some_and(|by| is(by.as_str()));
+    old.0 <= Priority::Skill
+        && from(new, |name| name == BodyMoveRequest::IN_WORDS)
+        && from(old, |name| name.starts_with("skill:"))
 }
 
 /// A move the person asked for while another they asked for still plays (piece Q, the PM's 14:59
@@ -1109,6 +1122,24 @@ mod person_tests {
             wins((person, Source::new("mind")), mind(1), true),
             Some(false)
         );
+    }
+
+    /// A laugh marked in the lamp's words leaves a skill's dance alone, asked on the mood socket
+    /// or with a claim. Turning to someone still ends the dance, and the laugh the stream's own move.
+    #[test]
+    fn a_move_in_the_words_never_ends_a_skills() {
+        let words = (
+            Priority::Conversation,
+            claimed(BodyMoveRequest::IN_WORDS, 2),
+        );
+        let turn = (Priority::Conversation, claimed("pai-act", 2));
+        for dance in [Source::new("skill:dance"), claimed("skill:dance", 1)] {
+            let dance = (Priority::Skill, dance);
+            assert_eq!(wins(words, dance, true), Some(false));
+            assert_eq!(wins(turn, dance, true), Some(true));
+        }
+        let own = (Priority::Skill, claimed("pai-act", 1));
+        assert_eq!(wins(words, own, true), Some(true));
     }
 
     /// A look refused as it would meet the lamp or the desk says so, not `held`.
