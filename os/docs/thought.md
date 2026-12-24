@@ -625,7 +625,7 @@ still an answer. `pai-act` reads it ([act.md](act.md#a-lamp-nobody-can-think-for
 
 What the mind says back to the world (`back.rs`, `pai_msgs::MindState`, contract 0.152): whether it can think, as `thought/now`
 below has it, and what it attends to, as `thought/attends` has it, in one message on a change and once a second. `pai-world`
-passes it on as `world/state`'s `signals.mind`. The two topics below stay until `pai-act` and `pai-attention` read it there.
+passes it on as `world/state`'s `signals.mind`. `pai-attention` reads it there; the two topics below stay until `pai-act` does too.
 
 ## `thought/attends`
 
@@ -635,7 +635,7 @@ held from the step that named it until a step names another; `still`, or the sam
 words, goes on with its first time, and `said_at_us` says when the newest step that did began. A step without the line changes nothing, and neither does a line
 that can't be read. A wake and a forget end it, and it isn't said while the stream can't think. Which
 thing it is, in the model's words, is on `thought/step` (`attends.what`) alone. `record.md` teaches the line,
-and `pai-attention` reads the topic. Each moment tells where its eyes have been (`Stream::eyes`), its own choices
+and `pai-attention` reads it in `world/state`. Each moment tells where its eyes have been (`Stream::eyes`), its own choices
 only: `Your eyes: on him for 27 s now. Before that: the mug on the counter, 3 s; nothing, 1 min.`, the newest
 first. It names no length as long: the stream decides when to look elsewhere.
 

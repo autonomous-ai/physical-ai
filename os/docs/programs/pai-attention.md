@@ -21,13 +21,6 @@ One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `call/verdict` | kept | `pai-call` |
-| `hearing/turn` | kept | `pai-voice` |
-| `humans/bodies/tracked` | – | `pai-eyes` |
-| `humans/faces/tracked` | – | `pai-eyes` |
-| `name/heard` (not yet) | – | `pai-name` |
-| `name/rising` | – | `pai-name` |
-| `thought/attends` | kept | `pai-thought` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes

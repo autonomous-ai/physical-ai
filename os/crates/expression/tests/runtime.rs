@@ -77,6 +77,14 @@ fn world(holds: &[&str], here: Option<bool>) -> pai_msgs::WorldView {
     view
 }
 
+/// [`world`] with `signals` in it.
+fn world_with(signals: serde_json::Value) -> pai_msgs::WorldView {
+    let mut view = world(&[], None);
+    view.signals = Some(serde_json::from_value(signals).unwrap());
+    view.check().unwrap();
+    view
+}
+
 /// `world/state`'s publisher, as `source`.
 fn world_from(bus: &Bus, source: &str) -> pai_bus::Publisher {
     bus.publisher_declared(
@@ -108,7 +116,7 @@ fn voice(at_us: u64) -> VoiceTiming {
 /// a test steps with it for the engine's freshness checks (#844 review, #912).
 /// Transport admission still uses the real wall clock. Finish service setup
 /// before publishing inputs that the first step must accept. Loosest limit first:
-/// the light (a setting, no age), the voice (500 ms), the joints (300 ms in
+/// the world with the light in it (2 s), the voice (500 ms), the joints (300 ms in
 /// the engine) last. A stall between the voice and the clock read longer
 /// than 500 ms still fails (docs/realtime-tests.md).
 fn populate(bus: &Bus, at_us: u64) -> u64 {
@@ -121,9 +129,12 @@ fn populate(bus: &Bus, at_us: u64) -> u64 {
         effort: vec![0.; 5],
         commanded: vec![0.; 5],
     };
-    bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
-        .unwrap()
-        .publish_json(900_000_000, &Light::new(true, "warm", 2).unwrap())
+    let light = Light::new(true, "warm", 2).unwrap();
+    world_from(bus, pai_msgs::WorldState::SOURCE)
+        .publish_json(
+            900_000_000,
+            &world_with(serde_json::json!({ "own_light": light })),
+        )
         .unwrap();
     bus.publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
         .unwrap()
@@ -159,23 +170,37 @@ fn shadow_mode_has_diagnostics_but_never_an_actuator_request() {
     assert!(bus.declaration(Diagnostic::TOPIC).unwrap().is_some());
 }
 
+/// Brain v3: of the senses it reads the lamp's one picture alone, with the
+/// head's touches and skills' rests too.
 #[test]
-fn the_heads_topics_are_read_only_with_head_touch() {
-    // #711: off unless `serve --head-touch`.
-    use pai_msgs::{TouchEvent, TouchState};
+fn no_sense_is_read_but_out_of_the_world() {
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let service = runtime::Service::new(&bus, Catalogue::builtin(), false, "test").unwrap();
-    for topic in [TouchEvent::TOPIC, TouchState::TOPIC] {
+    let _service = runtime::Service::new(&bus, Catalogue::builtin(), false, "test")
+        .unwrap()
+        .with_head_touch(&bus)
+        .unwrap()
+        .with_rest_requests(&bus)
+        .unwrap();
+    for topic in [
+        "humans/faces/tracked",
+        "light/command",
+        "name/heard",
+        "ears/sudden",
+        "controls/gesture",
+        "controls/touch",
+        "controls/touch_state",
+        "schedule/due",
+        "hearing/turn",
+        "voice/mute",
+    ] {
         assert!(
             bus.subscribers(topic).unwrap_or_default().is_empty(),
             "{topic}"
         );
     }
-    let _service = service.with_head_touch(&bus).unwrap();
-    for topic in [TouchEvent::TOPIC, TouchState::TOPIC] {
-        assert_eq!(bus.subscribers(topic).unwrap().len(), 1, "{topic}");
-    }
+    let world = bus.subscribers(pai_msgs::WorldView::TOPIC).unwrap();
+    assert_eq!(world.len(), 1);
 }
 
 #[test]
@@ -318,26 +343,6 @@ fn boot_identity_cannot_be_empty_or_a_path() {
     for id in ["", "two words", "../boot", "new\nboot"] {
         assert!(runtime::clock_id(Some(id)).is_err());
     }
-}
-
-#[test]
-fn a_saved_light_setting_remains_valid_after_days_without_a_change() {
-    let mut item = message(
-        "light/command",
-        Light::TYPE,
-        serde_json::json!({"on":false,"colour":"blue","level":2}),
-    );
-    item.header.at_unix_ms = 1;
-    let input = runtime::input_from_message(&item, 90_000_000_000, 100_000_000, "test", 1).unwrap();
-    assert_eq!(input.stamp().at_us, 90_000_000_000);
-    let pai_expression::Input::Light { value, .. } = input else {
-        panic!("not a setting");
-    };
-    assert!(!value.on);
-    assert_eq!(value.colour, "blue");
-    // An explicit producer expiry still wins over persistence.
-    item.header.expires_ms = Some(500);
-    assert!(runtime::input_from_message(&item, 90_000_000_000, 100_000_000, "test", 1).is_err());
 }
 
 #[test]
@@ -532,8 +537,9 @@ fn listening_without_person_activity_is_ordinary_and_a_missing_part_still_warns(
 mod sleep_name {
     use super::*;
     use pai_bus::Publisher;
-    use pai_expression::{Input, Output};
-    use pai_msgs::{Faces, NameHeard, PersonActivity, VoiceProgress};
+    use pai_expression::Output;
+    use pai_msgs::VoiceProgress;
+    use serde_json::{Value, json};
     use std::{
         process::{Child, Command, Stdio},
         time::{Duration, Instant},
@@ -542,82 +548,6 @@ mod sleep_name {
     const TICK_US: u64 = 200_000;
     const SECOND_US: u64 = 1_000_000;
     const START_US: u64 = 1_000 * SECOND_US;
-
-    fn activity(at_us: u64, speaking: bool) -> PersonActivity {
-        PersonActivity {
-            stamp: ClockStamp {
-                clock_id: "test".into(),
-                at_us,
-                sequence: at_us + 1,
-            },
-            session_id: "voice_session".into(),
-            turn: 1,
-            request: 1,
-            speaking,
-        }
-    }
-
-    #[test]
-    fn name_adaptation_keeps_publication_delay_and_ago_ms() {
-        let value = NameHeard {
-            score: 0.99,
-            ago_ms: 700,
-        };
-        let mut item = message(
-            NameHeard::TOPIC,
-            NameHeard::TYPE,
-            serde_json::to_value(value).unwrap(),
-        );
-        item.header.kind = Kind::Event;
-        let Input::Name { stamp, value: got } =
-            runtime::input_from_message(&item, 10_000_000, 1_250, "test", 8).unwrap()
-        else {
-            panic!("name must retain its event variant");
-        };
-        // Receipt is 250 ms after publication; the sound began a further
-        // 700 ms earlier. The publisher's private header.at_us is irrelevant.
-        assert_eq!(stamp.at_us, 9_750_000);
-        assert_eq!(stamp.clock_id, "test");
-        assert_eq!(stamp.sequence, 8);
-        assert_eq!(got, value);
-        assert_eq!(stamp.at_us - u64::from(got.ago_ms) * 1_000, 9_050_000);
-    }
-
-    /// Brain v3: the person's turn is read by the contract's name
-    /// (`hearing/turn`, from pai-world's bridge until the voice says it),
-    /// stamped by its age as the older topics are; `voice/activity` is no
-    /// longer an input of the service.
-    #[test]
-    fn the_turn_is_read_by_its_contract_name_and_voice_activity_no_longer() {
-        let value = pai_msgs::HearingTurn {
-            line: "line-1".into(),
-            state: pai_msgs::TurnState::Pausing,
-            since_us: 9_500_000,
-            request: None,
-            words: None,
-        };
-        let item = message(
-            pai_msgs::HearingTurn::TOPIC,
-            pai_msgs::HearingTurn::TYPE,
-            serde_json::to_value(&value).unwrap(),
-        );
-        let Input::Turn { stamp, value: got } =
-            runtime::input_from_message(&item, 10_000_000, 1_250, "test", 8).unwrap()
-        else {
-            panic!("the turn must be read as a turn");
-        };
-        // Received 250 ms after it was said, on this service's clock.
-        assert_eq!(stamp.at_us, 9_750_000);
-        assert_eq!(stamp.clock_id, "test");
-        assert_eq!(stamp.sequence, 8);
-        assert_eq!(got, value);
-        let activity = message(
-            PersonActivity::TOPIC,
-            PersonActivity::TYPE,
-            serde_json::to_value(activity(9_900_000, true)).unwrap(),
-        );
-        assert!(runtime::input_from_message(&activity, 10_000_000, 1_250, "test", 8).is_err());
-    }
 
     /// #1670, through the service and its bus: with Mood's state saying the
     /// lamp's one breath is fully in, the head holds at the top of a breath,
@@ -652,7 +582,7 @@ mod sleep_name {
         }
     }
 
-    /// The one sleep rule over the bus: the head bows by `mood/state`'s
+    /// The one sleep rule over the bus: the head bows by the world's
     /// `asleep` and lifts when it says awake; the rule gone quiet lifts nothing.
     #[test]
     fn the_head_follows_the_sleep_rule_on_the_bus() {
@@ -675,20 +605,19 @@ mod sleep_name {
         service: runtime::Service,
         voice: Publisher,
         joints: Publisher,
-        faces: Publisher,
         world: Publisher,
-        name: Publisher,
-        /// The person's turn (`hearing/turn`), as pai-world's bridge says it.
-        turn: Publisher,
-        /// With `serve --head-touch`: the head's requests and `voice/privacy`.
-        head: Option<(Publisher, Publisher)>,
+        /// What the world's next picture has beside an empty look of the eyes
+        /// and the light: a name, a touch, the line being said.
+        signals: Value,
+        /// With `serve --head-touch`: `voice/privacy`.
+        head: Option<Publisher>,
         /// With the lamp's one breath read (#1670): Mood's state, said each
         /// step at this phase and this energy.
         mood_says: Publisher,
         /// The breath's phase and Mood's energy, once it speaks.
         mood: Option<(f32, f32)>,
-        /// The one sleep rule (`mood/state`): whether it speaks, and what
-        /// it says.
+        /// The one sleep rule, as the world tells it: whether it speaks, and
+        /// what it says.
         rule: bool,
         asleep: bool,
         now_us: u64,
@@ -748,10 +677,6 @@ mod sleep_name {
                 service = service.with_head_touch(&bus).unwrap();
             }
             let service = change(service);
-            bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
-                .unwrap()
-                .publish_json(987_654_321, &Light::new(true, "warm", 1).unwrap())
-                .unwrap();
             Self {
                 service,
                 voice: bus
@@ -764,35 +689,15 @@ mod sleep_name {
                 joints: bus
                     .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
                     .unwrap(),
-                faces: bus
-                    .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-                    .unwrap(),
                 world: world_from(&bus, pai_msgs::WorldState::SOURCE),
-                name: bus
-                    .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
-                    .unwrap(),
-                turn: bus
-                    .publisher_declared(
-                        pai_msgs::HearingTurn::TOPIC,
-                        &pai_msgs::HearingTurn::declaration(),
-                        "world_hearing",
-                    )
-                    .unwrap(),
+                signals: json!({}),
                 head: head.then(|| {
-                    (
-                        bus.publisher_declared(
-                            pai_msgs::TouchEvent::TOPIC,
-                            &pai_msgs::TouchEvent::declaration(),
-                            "controls",
-                        )
-                        .unwrap(),
-                        bus.publisher_declared(
-                            pai_msgs::MicrophonePrivacy::TOPIC,
-                            &pai_msgs::MicrophonePrivacy::declaration(),
-                            "voice",
-                        )
-                        .unwrap(),
+                    bus.publisher_declared(
+                        pai_msgs::MicrophonePrivacy::TOPIC,
+                        &pai_msgs::MicrophonePrivacy::declaration(),
+                        "voice",
                     )
+                    .unwrap()
                 }),
                 mood_says: bus
                     .publisher_declared(
@@ -815,7 +720,7 @@ mod sleep_name {
         /// look.
         fn switch(&mut self, closed: bool) {
             let at = self.now_us;
-            let (_, privacy) = self.head.as_mut().expect("with the head");
+            let privacy = self.head.as_mut().expect("with the head");
             let lease = pai_msgs::MicrophonePrivacy {
                 stamp: ClockStamp {
                     clock_id: "test".into(),
@@ -844,7 +749,6 @@ mod sleep_name {
 
         fn tap(&mut self) {
             let at = self.now_us;
-            let (taps, _) = self.head.as_mut().expect("with the head");
             let stamp = ClockStamp {
                 clock_id: "test".into(),
                 at_us: at,
@@ -873,7 +777,7 @@ mod sleep_name {
                 speed: 0.0,
             };
             tap.check().unwrap();
-            assert_eq!(taps.publish_json(987_654_321, &tap).unwrap().delivered, 1);
+            self.signals["touch"] = serde_json::to_value(tap).unwrap();
         }
 
         fn step(&mut self) -> Output {
@@ -892,10 +796,17 @@ mod sleep_name {
             let mut timing = voice(self.now_us);
             timing.stamp.sequence = self.now_us + 1;
             timing.state = self.state;
-            // Loosest limit first, strictest last (#912): the room (2 s),
-            // the voice and the faces (500 ms), the joints (300 ms).
+            // Loosest limit first, strictest last (#912): the world (2 s),
+            // the voice (500 ms), the joints (300 ms).
+            let mut signals = self.signals.take();
+            self.signals = json!({});
+            signals["faces"] = json!({ "at_us": self.now_us, "faces": [] });
+            signals["own_light"] = json!({ "on": true, "colour": "warm", "level": 1 });
+            if self.rule {
+                signals["asleep"] = json!(self.asleep);
+            }
             self.world
-                .publish_json(987_654_321, &world(&[], None))
+                .publish_json(987_654_321, &world_with(signals))
                 .unwrap();
             self.voice
                 .publish_json(
@@ -907,9 +818,6 @@ mod sleep_name {
                         ring: pai_msgs::RingTurn::default(),
                     },
                 )
-                .unwrap();
-            self.faces
-                .publish_json(987_654_321, &Faces { faces: vec![] })
                 .unwrap();
             self.joints
                 .publish_json(
@@ -925,8 +833,7 @@ mod sleep_name {
                     },
                 )
                 .unwrap();
-            if self.rule || self.mood.is_some() {
-                let energy = self.mood.map_or(0.3, |(_, energy)| energy);
+            if let Some((phase, energy)) = self.mood {
                 let state = pai_msgs::MoodState {
                     stamp: ClockStamp {
                         clock_id: "test".into(),
@@ -942,7 +849,7 @@ mod sleep_name {
                     familiarity: pai_msgs::Familiarity::Unknown,
                     familiar: None,
                     felt: None,
-                    breath: self.mood.map(|(phase, _)| pai_msgs::MoodBreath {
+                    breath: Some(pai_msgs::MoodBreath {
                         phase,
                         pace: pai_msgs::mood_pace(0.7, energy, self.asleep),
                     }),
@@ -979,40 +886,21 @@ mod sleep_name {
         }
 
         fn name(&mut self) {
-            let sent = self
-                .name
-                .publish_json(
-                    987_654_321,
-                    &NameHeard {
-                        score: 0.99,
-                        ago_ms: 400,
-                    },
-                )
-                .unwrap();
-            assert_eq!(sent.delivered, 1);
-            assert_eq!(sent.dropped, 0);
+            // It began 400 ms ago, and the world tells it at the next step.
+            let now = self.now_us;
+            self.signals["name"] = json!({
+                "began_us": now - 400_000 - TICK_US, "at_us": now, "sure": true,
+            });
         }
 
         fn speech(&mut self, speaking: bool) {
             // The person's turn by the contract's name (Brain v3): speaking,
-            // or paused since 50 ms ago. Its envelope is new.
-            let state = if speaking {
-                pai_msgs::TurnState::Speaking
-            } else {
-                pai_msgs::TurnState::Pausing
-            };
-            self.turn
-                .publish_json(
-                    987_654_321,
-                    &pai_msgs::HearingTurn {
-                        line: "line-1".into(),
-                        state,
-                        since_us: self.now_us - 50_000,
-                        request: None,
-                        words: None,
-                    },
-                )
-                .unwrap();
+            // or paused since 50 ms ago, in the next picture alone.
+            self.signals["turn"] = json!({
+                "line": "line-1",
+                "state": if speaking { "speaking" } else { "pausing" },
+                "since_us": self.now_us - 50_000,
+            });
         }
     }
 
@@ -1047,7 +935,7 @@ mod sleep_name {
         }
         let switch = |lamp: &mut SleepingService, closed: bool| {
             let at = lamp.now_us;
-            let (_, publisher) = lamp.head.as_mut().unwrap();
+            let publisher = lamp.head.as_mut().unwrap();
             let lease = MicrophonePrivacy {
                 stamp: ClockStamp {
                     clock_id: "test".into(),
@@ -1291,11 +1179,17 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
 fn asked_under_hold(source: &str, scopes: &[&str]) -> (bool, bool) {
     let root = Root::new();
     let (bus, _) = bus_on_its_own_clocks(&root.0);
-    let wall = populate(&bus, 10_000_000);
-    world_from(&bus, source)
-        .publish_json(bus.now().monotonic_us, &world(scopes, None))
-        .unwrap();
     let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
+    let wall = populate(&bus, 10_000_000);
+    let mut view = world(scopes, None);
+    let light = Light::new(true, "warm", 2).unwrap();
+    view.signals = Some(pai_msgs::WorldSignals {
+        own_light: Some(light),
+        ..Default::default()
+    });
+    world_from(&bus, source)
+        .publish_json(bus.now().monotonic_us, &view)
+        .unwrap();
     let output = service.step(|| 10_000_000, wall);
     (output.body.is_some(), output.light.is_some())
 }
@@ -1585,9 +1479,6 @@ mod feeling_light {
             let publisher = |topic: &str, declared, source: &str| {
                 bus.publisher_declared(topic, &declared, source).unwrap()
             };
-            publisher(Light::TOPICS[0], Light::declaration(), "actions")
-                .publish_json(1, &Light::new(true, "white", 3).unwrap())
-                .unwrap();
             Self {
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
@@ -1633,14 +1524,20 @@ mod feeling_light {
                 familiarity: Familiarity::Unknown,
                 familiar: None,
                 breath: None,
-                felt: self.felt.map(|kind| Felt {
-                    kind,
-                    until_us: self.now_us + 60_000_000,
-                }),
+                felt: None,
             };
             self.mood.publish_json(self.now_us, &mood).unwrap();
             if self.world_says {
-                let view = world(&self.holds, self.here);
+                let mut view = world(&self.holds, self.here);
+                view.signals = Some(pai_msgs::WorldSignals {
+                    own_light: Some(Light::new(true, "white", 3).unwrap()),
+                    asleep: Some(false),
+                    felt: self.felt.map(|kind| Felt {
+                        kind,
+                        until_us: self.now_us + 60_000_000,
+                    }),
+                    ..Default::default()
+                });
                 self.world.publish_json(self.now_us, &view).unwrap();
             }
             let mut timing = voice(self.now_us);
