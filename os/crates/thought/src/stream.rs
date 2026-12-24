@@ -30,6 +30,7 @@ use crate::record::{self, Refused};
 use pai_ipc::day_record::{About, DayRecord};
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_msgs::StepCause as Cause;
+use pai_msgs::memory_note::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
 use serde_json::{Value, json};
@@ -525,6 +526,29 @@ pub struct Heard {
     /// Whether it was said to the lamp, as far as the line itself says. `pai-call`'s word on it
     /// (`Fresh::called`) settles it, and may come after the line; none yet, and it isn't guessed.
     pub to_lamp: Option<bool>,
+    /// Who was seen saying it (contract 0.130).
+    pub said_by: SaidBy,
+}
+
+/// Who was seen saying a line: `who`, the face's place among the `people` of the newest
+/// `world/state`, nearest first, and whether the lamp knows that face. A place means nothing once
+/// the face has gone, so this is settled as the line comes, and only the word is kept.
+pub fn said_by(who: Option<pai_msgs::PersonSlot>, world: Option<&Value>) -> SaidBy {
+    let known = who.and_then(|who| world?["people"].get(usize::from(who))?["known"].as_bool());
+    match known {
+        Some(true) => SaidBy::Known,
+        Some(false) => SaidBy::Other,
+        None => SaidBy::Unknown,
+    }
+}
+
+/// [`said_by`] in the moment's words.
+pub fn seen_saying(by: SaidBy) -> &'static str {
+    match by {
+        SaidBy::Known => "someone you know",
+        SaidBy::Other => "someone you don't know",
+        SaidBy::Unknown | SaidBy::Nobody => "you didn't see who",
+    }
 }
 
 /// One line the lamp said, as `voice/line` gives it.
@@ -916,6 +940,9 @@ struct Running {
     cause_id: Option<String>,
     /// The ids of the lines this moment told: a talk may answer only one of them.
     line_ids: Vec<String>,
+    /// The lines with words this moment told, new or said before, and who was seen saying each: a
+    /// note may name the one it comes from.
+    said_by: Vec<(String, SaidBy)>,
     at_us: u64,
     began: Instant,
     line: String,
@@ -1385,25 +1412,25 @@ impl Stream {
                     Some(false) => "heard in the room",
                     None => "they said",
                 };
-                (heard.at_us, who, &heard.text, false)
+                let line = format!(" (line {}, {})", heard.line, seen_saying(heard.said_by));
+                (heard.at_us, who, &heard.text, line)
             });
-        let own = self
-            .said
-            .iter()
-            .map(|said| (said.at_us, "you said", &said.text, said.cut));
+        let own = self.said.iter().map(|said| {
+            let cut = if said.cut { " (cut short)" } else { "" };
+            (said.at_us, "you said", &said.text, cut.to_owned())
+        });
         let mut both: Vec<_> = theirs.chain(own).collect();
         if both.is_empty() {
             return String::new();
         }
         both.sort_by_key(|(at_us, ..)| *at_us);
         let mut text = String::from("What was said, oldest first:\n");
-        for (at_us, who, words, cut) in both {
+        for (at_us, who, words, more) in both {
             let words: String = words.chars().take(SAID_CHARS).collect();
             text.push_str(&format!(
-                "  - {}, {who}: \"{}\"{}\n",
+                "  - {}, {who}: \"{}\"{more}\n",
                 ago(now_us.saturating_sub(at_us)),
-                words.replace('"', "'").replace(['\n', '\r'], " "),
-                if cut { " (cut short)" } else { "" }
+                words.replace('"', "'").replace(['\n', '\r'], " ")
             ));
         }
         text
@@ -1661,6 +1688,9 @@ impl Stream {
             cause,
             cause_id,
             line_ids: self.line_ids.clone(),
+            said_by: (self.heard.iter())
+                .map(|heard| (heard.line.clone(), heard.said_by))
+                .collect(),
             at_us: now_us,
             began: Instant::now(),
             line: self.line(cause, shown),
@@ -1865,6 +1895,7 @@ impl Stream {
                 Ok(text) => {
                     self.taken(running.took);
                     let record = record::parse(&text).and_then(|record| {
+                        let record = sourced(record, &running.said_by);
                         answered(record, &running.line_ids, running.cause, &running.cause_id)
                             // A glance goes left, then right, as a person's would.
                             .map(|record| record::packaged(record, running.id % 2 == 1))
@@ -1958,6 +1989,7 @@ impl Stream {
                             if step.check().is_ok() {
                                 for action in &step.actions {
                                     if action.kind == record::Kind::Note
+                                        && !action.what.is_empty()
                                         && !kept_nowhere(&step, action)
                                     {
                                         self.notes.push_back((now_us, action.what.clone()));
@@ -2180,6 +2212,30 @@ fn answered(
         }
     }
     Ok(record)
+}
+
+/// Each note says who was seen saying the line it comes from (contract 0.130): the model names the
+/// line, `told` holds who, and what the model wrote of who goes. A note that names no line comes
+/// from nobody's words when the step was told none. When it was told some, nobody can say where the
+/// note comes from, and it says nothing of it.
+fn sourced(mut record: record::Record, told: &[(String, SaidBy)]) -> record::Record {
+    for action in &mut record.actions {
+        if action.kind != record::Kind::Note {
+            continue;
+        }
+        action.args.remove(record::SAID_BY);
+        let from = action.args.remove(record::FROM);
+        let from = from.as_ref().and_then(Value::as_str);
+        let by = match told.iter().find(|(line, _)| from == Some(line.as_str())) {
+            Some((_, by)) => Some(*by),
+            None if told.is_empty() => Some(SaidBy::Nobody),
+            None => None,
+        };
+        if let Some(by) = by.and_then(|by| serde_json::to_value(by).ok()) {
+            action.args.insert(record::SAID_BY.to_owned(), by);
+        }
+    }
+    record
 }
 
 /// The line a step is about: of the lines its `listening` says were for the lamp, the newest; with

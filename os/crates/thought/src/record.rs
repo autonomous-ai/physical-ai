@@ -111,6 +111,12 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
                 .or_insert_with(|| Value::from("owner"));
             cut(fact)
         }
+        // The ids it may name are of their page's lines alone, so such a note is about them.
+        _ if kind == Kind::Note && args.contains_key(IN_PLACE_OF) => {
+            args.entry("about".to_owned())
+                .or_insert_with(|| Value::from("owner"));
+            what
+        }
         _ => match after(TO_KEEP, &what) {
             // A moment kept for good goes out typed too: its picture goes to memory by the field.
             Some(moment) if kind == Kind::Note => {
@@ -120,7 +126,14 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
             _ => what,
         },
     };
-    if what.is_empty() {
+    // One id written without its brackets is a small slip.
+    if let Some(Value::String(id)) = args.get(IN_PLACE_OF).cloned()
+        && kind == Kind::Note
+    {
+        args.insert(IN_PLACE_OF.to_owned(), Value::from(vec![id]));
+    }
+    // A note may only take lines off their page, and then has no words (contract 0.130).
+    if what.is_empty() && !(kind == Kind::Note && args.contains_key(IN_PLACE_OF)) {
         return Err(Refused("an action with nothing to do"));
     }
     // A body action is one of the opening's moves, and where it aims goes in `at`, so the
@@ -257,6 +270,15 @@ pub const ABOUT_THEM: &str = "about them:";
 fn about_them(text: &str) -> Option<&str> {
     after(ABOUT_THEM, text)
 }
+
+/// The arg of a note that names the lines of their page it takes the place of, by their ids
+/// (contract 0.130).
+pub const IN_PLACE_OF: &str = "in_place_of";
+/// The arg of a note that names the heard line it comes from, by its id. The stream's own: it goes
+/// out as who was seen saying that line ([`SAID_BY`]).
+pub const FROM: &str = "from";
+/// Who was seen saying the line a note comes from (contract 0.130): never the model's to write.
+pub const SAID_BY: &str = "said_by";
 
 /// How the opening asks for a moment to be kept for good with its picture (`moment.rs`):
 /// `- note: to keep: <what happened>`.

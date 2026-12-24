@@ -9,7 +9,7 @@
 //! about people, so it is never logged.
 use pai_bus::service::Client;
 use pai_bus::{Bus, Writer};
-use pai_msgs::memory_page::{self, Answer, Page};
+use pai_msgs::memory_page::{self, Answer, Line, Page};
 use pai_msgs::memory_person::{self, Person};
 use pai_msgs::{MemoryForgot, MemoryForgotOne, MemoryPages, SkillsChanged};
 use std::time::Duration;
@@ -72,6 +72,9 @@ pub struct Day {
     pub name: Option<Person>,
     /// The person's page, empty for none.
     pub person: String,
+    /// Its notes, each with the id a later note can name (contract 0.130): none from a memory before
+    /// that.
+    pub lines: Vec<Line>,
     /// Yesterday's page, with its day, empty for none.
     pub yesterday: Option<(String, String)>,
     /// Whether memory answered at all: an empty page from memory is an answer, no reply is not.
@@ -90,7 +93,9 @@ impl Day {
         let person = self.person.trim();
         if !person.is_empty() {
             parts.push(format!(
-                "What you know of the person you live with:\n{person}"
+                "What you know of the person you live with{}:\n{}",
+                self.about_lines(),
+                self.with_ids(person)
             ));
         }
         if let Some((day, page)) = &self.yesterday
@@ -99,6 +104,36 @@ impl Day {
             parts.push(format!("Your page for yesterday, {day}:\n{}", page.trim()));
         }
         (!parts.is_empty()).then(|| parts.join("\n\n"))
+    }
+
+    /// What the page's lines need said once: that they have ids, and of those from before contract
+    /// 0.130 that nobody knows who said them, so none is taken for something the lamp saw.
+    fn about_lines(&self) -> &'static str {
+        if self.lines.is_empty() {
+            ""
+        } else if self.lines.iter().all(|line| line.said_by.is_some()) {
+            ". A note's line begins with its id"
+        } else {
+            ". A note's line begins with its id. Where a line doesn't tell who said it, nobody knows"
+        }
+    }
+
+    /// The page with each note's id at its start. Routines have none: the night writes them.
+    fn with_ids(&self, page: &str) -> String {
+        let told: Vec<String> = page
+            .lines()
+            .map(|line| {
+                let id = self.lines.iter().find(|noted| {
+                    let text = Line::text(&noted.text, noted.said_by);
+                    line.trim_end() == format!("- {} {text}", noted.day)
+                });
+                match (id, line.strip_prefix("- ")) {
+                    (Some(noted), Some(rest)) => format!("- {} {rest}", noted.id),
+                    _ => line.to_owned(),
+                }
+            })
+            .collect();
+        told.join("\n")
     }
 }
 
@@ -213,13 +248,13 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
         Page::Person(PERSON.to_owned()),
         &format!("opening-person-{stamp}"),
     )
-    .map(|answer| answer.text)
     .unwrap_or_default();
     let yesterday = one(Page::Yesterday, &format!("opening-yesterday-{stamp}"))
         .and_then(|answer| answer.day.map(|day| (day, answer.text)));
     Day {
         name: None,
-        person,
+        person: person.text,
+        lines: person.lines,
         yesterday,
         answered,
     }
@@ -352,6 +387,7 @@ mod tests {
         let day = Day {
             name: None,
             person: "Mai. Tea, not coffee.\n".into(),
+            lines: vec![],
             yesterday: Some((
                 "2026-12-21".into(),
                 "# 2026-12-21\n\n- 09:05 a note\n".into(),
@@ -376,6 +412,7 @@ mod tests {
         let empty = Day {
             name: Some(Person::default()),
             person: " \n".into(),
+            lines: vec![],
             yesterday: Some(("2026-12-21".into(), String::new())),
             answered: true,
         };
@@ -490,6 +527,7 @@ mod tests {
             Day {
                 name: None,
                 person: "Mai.\n".into(),
+                lines: vec![],
                 yesterday: Some(("2026-12-21".into(), "- 09:05 a note\n".into())),
                 answered: true,
             }
@@ -552,6 +590,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Contract 0.130: each note of the page is told with the id a later note can name, a routine
+    /// with none, and what nobody knows any more is said once. A memory before that gives no ids.
+    #[test]
+    fn a_pages_notes_are_told_with_their_ids() {
+        use pai_msgs::memory_note::SaidBy;
+        let known = Line::text("Drinks tea.", Some(SaidBy::Known));
+        let page = format!(
+            "# About them\n\n## Routines\n- 08:00 mon: tea\n\n- 2026-12-22 Called Ming.\n- 2026-12-24 {known}\n"
+        );
+        let lines: Vec<Line> = page.lines().filter_map(Line::of).collect();
+        assert_eq!(lines.len(), 2);
+        let mut day = Day {
+            person: page.clone(),
+            lines: lines.clone(),
+            ..Day::default()
+        };
+        let told = day.told().unwrap();
+        for (line, rest) in [
+            (&lines[0], "2026-12-22 Called Ming.".to_owned()),
+            (&lines[1], format!("2026-12-24 {known}")),
+        ] {
+            assert!(told.contains(&format!("\n- {} {rest}", line.id)), "{told}");
+        }
+        assert!(told.contains("\n- 08:00 mon: tea\n"), "{told}");
+        assert_eq!(told.matches("nobody knows").count(), 1, "{told}");
+        day.lines.remove(0);
+        let told = day.told().unwrap();
+        assert!(
+            !told.contains("nobody knows") && told.contains("its id"),
+            "{told}"
+        );
+        day.lines.clear();
+        assert_eq!(
+            day.told().unwrap(),
+            format!(
+                "What you know of the person you live with:\n{}",
+                page.trim()
+            )
+        );
+    }
+
     /// Contract 0.115: memory says its counts each second. A count that isn't had is asked for, one
     /// whose ask failed again at the next word, and one that is had never.
     #[test]
@@ -599,6 +678,7 @@ mod tests {
                 name: Some("Mai".into()),
             }),
             person: "Tea, not coffee.".into(),
+            lines: vec![],
             yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
             answered: true,
         };

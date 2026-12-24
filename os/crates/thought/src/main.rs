@@ -349,9 +349,11 @@ struct Told {
 }
 
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
-/// words and how they sounded once piece 4 adds them), its times left out. Whether it called the
-/// lamp is `pai-call`'s word, which the stream puts in as it tells the line.
-fn line_told(message: &Message, now_us: u64) -> Option<Told> {
+/// words and how they sounded once piece 4 adds them), its times left out, and `who`, a place among
+/// the people of `world` that means nothing later, told as whether the lamp knows them (contract
+/// 0.130). Whether it called the lamp is `pai-call`'s word, which the stream puts in as it tells the
+/// line.
+fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<Told> {
     let line: HearingLine = message.parse().ok()?;
     if line.check().is_err() || !line.r#final {
         return None;
@@ -361,12 +363,19 @@ fn line_told(message: &Message, now_us: u64) -> Option<Told> {
     for timing in ["start_us", "end_us", "at_us", "final"] {
         fields.remove(timing);
     }
+    let said_by = stream::said_by(line.who, world);
+    fields.remove("who");
+    if line.words.is_some() || line.who.is_some() {
+        let seen = stream::seen_saying(said_by);
+        fields.insert("said_by".to_owned(), seen.into());
+    }
     let heard = line.words.map(|text| stream::Heard {
         at_us: now_us,
         line: line.line.clone(),
         text,
         // Its own `called` says only a name, a touch or typed: the rest is `pai-call`'s to say.
         to_lamp: line.called.open.then_some(true),
+        said_by,
     });
     Some(Told {
         id: line.line,
@@ -748,14 +757,17 @@ fn run(args: Args) -> Result<(), String> {
             // A line heard is told in the next step and starts none itself (#12464
             // c7972389981). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
+            let came = take(&mut lines);
+            let world = (!came.is_empty()).then(|| fresh_latest(&bus, WorldState::TOPIC));
+            let world = world.flatten();
             for Told {
                 id,
                 told,
                 heard,
                 care,
-            } in take(&mut lines)
+            } in came
                 .iter()
-                .filter_map(|line| line_told(line, now))
+                .filter_map(|line| line_told(line, world.as_ref(), now))
             {
                 if !first_told(&mut lines_known, &id) {
                     continue;
@@ -824,7 +836,7 @@ fn run(args: Args) -> Result<(), String> {
                     if queued.is_empty() {
                         break;
                     }
-                    for line in queued.iter().filter_map(|line| line_told(line, now)) {
+                    for line in queued.iter().filter_map(|line| line_told(line, None, now)) {
                         first_told(&mut lines_known, &line.id);
                     }
                 }
