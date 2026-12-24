@@ -655,9 +655,8 @@ fn run(args: Args) -> Result<(), String> {
             for message in take(&mut verdicts) {
                 if let Ok(verdict) = message.parse::<CallVerdict>()
                     && verdict.check().is_ok()
-                    && !verdict.line.is_empty()
                 {
-                    fresh.called.push((verdict.line, verdict.called));
+                    fresh.judged(verdict);
                 }
             }
             if let Some(show) = take(&mut lights).iter().rev().find_map(|message| {

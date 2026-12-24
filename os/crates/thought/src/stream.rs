@@ -378,7 +378,7 @@ pub struct Fresh {
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
-    /// goes out before anyone has judged it (contract 0.114).
+    /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
@@ -403,6 +403,16 @@ pub struct Fresh {
     pub light: Option<Lit>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
+}
+
+impl Fresh {
+    /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
+    /// An early one is no no: the stream itself may still take that line as for the lamp.
+    pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
+        if !verdict.line.is_empty() && (verdict.settled || verdict.called.open) {
+            self.called.push((verdict.line, verdict.called));
+        }
+    }
 }
 
 /// One line with words that a person said, as `hearing/line` gives it.

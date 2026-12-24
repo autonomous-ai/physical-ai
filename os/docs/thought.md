@@ -121,7 +121,8 @@ moment, made of:
 `  - 2 min ago, they said to you: "Hey Lamp, I'm home."` and `  - 2 min ago, you said: "Oh, you're
 back!"` (`Stream::both_sides`, 300 characters each). None is hidden for its age (contract 0.116): only room lets
 the oldest go, whoever said it (`SAID_ROOM` = 6,000 characters for both sides, a quarter of the
-history's own). A line the call's verdict didn't take as said to the lamp is `heard in the room`. **What
+history's own). Who a line was for is `pai-call`'s word, whenever it comes: `heard in the room` only once its "not
+called" is settled, and `they said`, with no guess, until then. **What
 people said** (`stream::Heard`, from `hearing/line`, only lines with words) was told once before, and
 then stood only beside the stream's own old answers, with no age (seam 4 of the product owner's
 order of 24 December). A line told for the first time in a moment comes with all its fields, and not

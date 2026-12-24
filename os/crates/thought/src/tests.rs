@@ -1768,24 +1768,28 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     )
     .await;
     // `pai-call`'s word on the first comes after its step (seam 2), none yet on the second.
-    let verdict = |line: &str, why: Option<pai_msgs::CalledWhy>| Fresh {
-        called: vec![(
-            line.into(),
-            pai_msgs::Called {
-                open: why.is_some(),
-                why,
-            },
-        )],
-        ..Fresh::default()
+    let verdict = |line: &str, why: Option<&str>, settled: bool| {
+        let mut called = json!({"open": why.is_some()});
+        if let Some(why) = why {
+            called["why"] = json!(why);
+        }
+        let verdict = json!({"line": line, "called": called, "waited_ms": 300, "at_us": 1,
+            "settled": settled});
+        let mut fresh = Fresh::default();
+        fresh.judged(serde_json::from_value(verdict).unwrap());
+        fresh
     };
-    let window = verdict("l-1", Some(pai_msgs::CalledWhy::Window));
+    // An early "not called" is no no yet: the stream may still take the line as for the lamp.
+    let words = told(10_000_000, &awake(), verdict("l-1", None, false)).await;
+    assert!(words.contains(", they said: \"a long 'day'\"\n"), "{words}");
+    let window = verdict("l-1", Some("window"), false);
     let words = told(11_000_000, &awake(), window).await;
     assert!(
         words.contains(", they said to you: \"a long 'day'\"\n")
             && words.contains(", they said: \"pass the salt\"\n"),
         "{words}"
     );
-    let words = told(12_000_000, &awake(), verdict("l-2", None)).await;
+    let words = told(12_000_000, &awake(), verdict("l-2", None, true)).await;
     assert!(
         words.contains(
             "What was said, oldest first:\n  \
