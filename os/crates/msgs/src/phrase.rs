@@ -7,6 +7,7 @@ use crate::brain_v3::check_id;
 use crate::{Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 /// A phrase of the lamp's words that something goes with. It is given no
 /// later than the first word of its phrase.
@@ -74,6 +75,43 @@ impl VoicePhrase {
             (Some(mark), None) => check_id("mark", mark),
             (None, Some(_)) => Ok(()),
             _ => invalid("a phrase has a mark or an end, and not both".to_owned()),
+        }
+    }
+}
+
+/// `voice/now`: which person's line the voice answers now, from the moment it takes the answer on,
+/// before its first word, until it is over. Never any words. `pai-act` gives the voice to nobody
+/// else meanwhile. Kept, so a lost message is mended by the next.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceNow {
+    /// The line's id, or, for one with none (typed at a computer), an id the voice gave it. None: it
+    /// answers nobody, also when an answer was cut unheard and may still be said.
+    pub answers: Option<String>,
+    /// Since when that has been so, on the lamp's one clock.
+    pub since_us: u64,
+}
+
+impl VoiceNow {
+    pub const TYPE: &str = "pai_msgs/VoiceNow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "voice/now";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Good for three periods, as `body/now`: a voice gone answers nobody.
+    pub const LASTS: Duration = Duration::from_secs(3);
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        match &self.answers {
+            Some(line) => check_id("answers", line),
+            None => Ok(()),
         }
     }
 }

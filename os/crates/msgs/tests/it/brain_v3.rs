@@ -2480,6 +2480,19 @@ fn what_holds_the_lamp_now_is_ids_and_names() {
     assert!(now(json!("say good night")).check().is_err());
 }
 
+/// `voice/now` names a line, never its words, and is `pai-voice`'s alone.
+#[test]
+fn who_the_voice_answers_now_is_a_lines_id() {
+    use pai_msgs::VoiceNow;
+    declared("voice/now", VoiceNow::declaration());
+    let now = |answers: serde_json::Value| -> VoiceNow {
+        serde_json::from_value(json!({"answers": answers, "since_us": 9})).unwrap()
+    };
+    assert_eq!(now(json!("line-7")).check(), Ok(()));
+    assert_eq!(now(json!(null)).check(), Ok(()));
+    assert!(now(json!("what time is it")).check().is_err());
+}
+
 /// `pai-act`'s own: `act/turns` is its alone, and the rank is one fixed
 /// order, the reflexes before the talker, the talker before the stream, and
 /// breathing last.

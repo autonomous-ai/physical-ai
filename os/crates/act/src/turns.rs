@@ -259,10 +259,9 @@ struct Turn {
 #[derive(Debug, Default)]
 pub struct Turns {
     held: HashMap<Device, Turn>,
-    /// The answers to a person the voice has taken on, by their lines, the
-    /// newest last: none asked for a turn, and each has the voice until it's
-    /// over ([`Turns::answer_begins`]).
-    answers: Vec<ActHeld>,
+    /// The answer to a person the voice gives now (`voice/now`): it asked for
+    /// no turn, and has the voice for as long as the voice says so.
+    answer: Option<ActHeld>,
     /// The last move sent to the body whose end isn't told yet: it may outlast
     /// its turn here.
     sent: Option<String>,
@@ -497,34 +496,24 @@ impl Turns {
         Taken::Given(ask)
     }
 
-    /// The voice has taken on the answer to `line` (`voice/phrase`'s `began`): told, never asked.
-    pub fn answer_begins(&mut self, line: &str, now_us: u64) {
-        self.answer_ends(line);
-        self.answers.push(ActHeld {
+    /// The voice answers `line` now, since `since_us`, or nobody (`voice/now`): told, never asked.
+    pub fn answering(&mut self, line: Option<(&str, u64)>) {
+        self.answer = line.map(|(line, since_us)| ActHeld {
             id: line.to_owned(),
             from: ActFrom::Talk,
             asked_by: Some(line.to_owned()),
             cause: None,
             what: None,
-            since_us: now_us,
+            since_us,
         });
-    }
-
-    /// The answer to `line` is over, or no longer has the voice. Any other goes on.
-    pub fn answer_ends(&mut self, line: &str) {
-        self.answers.retain(|answer| answer.id != line);
-    }
-
-    /// The voice is gone, or has started again: what it was answering is over.
-    pub fn answers_gone(&mut self) {
-        self.answers.clear();
     }
 
     /// Whether the voice answers a person now, so that `request` has to wait or be let go. Not for a
     /// talk that answers that very line, which the talker takes as said.
     fn voice_answers(&self, request: &ActRequest) -> bool {
-        let to = request.action.answers.as_deref();
-        !self.answers.is_empty() && !self.answers.iter().any(|answer| Some(&*answer.id) == to)
+        self.answer
+            .as_ref()
+            .is_some_and(|answer| request.action.answers.as_ref() != Some(&answer.id))
     }
 
     /// Which move a new one takes the place of, for the body to check against what really plays:
@@ -743,7 +732,6 @@ impl Turns {
     pub fn stop(&mut self, at_us: u64) -> Vec<ActRequest> {
         self.stopped_at_us = Some(self.stopped_at_us.map_or(at_us, |was| was.max(at_us)));
         self.held.clear();
-        self.answers.clear();
         self.shown = None;
         let mut dropped: Vec<ActRequest> = self.following.drain(..).collect();
         dropped.extend(self.asked.drain(..));
@@ -825,7 +813,7 @@ impl Turns {
             }
         };
         let mut voice = queue(Device::Voice);
-        if let Some(answer) = self.answers.last() {
+        if let Some(answer) = &self.answer {
             voice.now = Some(answer.clone());
         }
         ActNow {
@@ -1548,16 +1536,15 @@ mod tests {
     }
 
     /// While the voice answers a person, the lamp's own remark is let go and an answer the stream asks
-    /// for waits; it goes as the voice's is over. The end of another answer frees nothing.
+    /// for waits; it goes once the voice answers nobody.
     #[test]
-    fn an_answer_the_voice_has_taken_on_holds_the_voice() {
+    fn an_answer_the_voice_gives_holds_the_voice() {
         let called = |_: &str| Some(true);
+        let own = |id: &str| req(id, id, "thought", "talk", "say it rains");
         let mut turns = Turns::new();
-        turns.answer_begins("line-1", 1);
-        turns.answer_begins("line-2", 2);
+        turns.answering(Some(("line-2", 2)));
         let now = turns.now().voice.now.unwrap();
         assert_eq!((now.id.as_str(), now.since_us), ("line-2", 2));
-        let own = |id: &str| req(id, id, "thought", "talk", "say it rains");
         assert_eq!(
             turns.request(&own("s1-0"), &open(), &called, 3),
             Taken::Passed("busy")
@@ -1571,20 +1558,14 @@ mod tests {
         let taken = turns.request(&same, &open(), &called, 5);
         assert!(matches!(taken, Taken::Given(Ask::Talk { .. })), "{taken:?}");
         assert_eq!(turns.outcome("s3-0", &Went::Dropped, &open(), 6), None);
-        turns.answer_ends("line-1");
         assert!(turns.poll(&open(), &called, 7).is_empty());
-        turns.answer_ends("line-2");
+        turns.answering(None);
+        assert_eq!(turns.now().voice.now, None);
         let done = turns.poll(&open(), &called, 8);
         assert!(
             matches!(&done[..], [(Some(next), Taken::Given(_))] if next.id == "s2-0"),
             "{done:?}"
         );
-        // A voice gone in the middle leaves nothing held.
-        let mut turns = Turns::new();
-        turns.answer_begins("line-4", 9);
-        turns.answers_gone();
-        let taken = turns.request(&own("s4-0"), &open(), &called, 10);
-        assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
     }
 
     /// Two timers of one step are both asked, each its label and seconds: a

@@ -195,7 +195,7 @@ pub struct Act {
     /// `body/now`: the body's own look to someone who called has the head.
     plays: Subscriber,
     spoken: Subscriber,
-    /// `voice/state`: that the voice is there, each second.
+    /// `voice/now`: which person's line the voice answers now, and when that was last said.
     voice: Subscriber,
     voice_at: u64,
     stops: Subscriber,
@@ -312,9 +312,9 @@ impl Act {
             )?,
             voice: one_writer(
                 bus,
-                pai_msgs::VoiceState::TOPIC,
-                pai_msgs::VoiceState::TYPE,
-                VOICE_PHRASE_WRITERS,
+                pai_msgs::VoiceNow::TOPIC,
+                pai_msgs::VoiceNow::TYPE,
+                pai_msgs::VoiceNow::WRITERS,
             )?,
             voice_at: 0,
             // A person's stop (`pai-gate` alone): every turn ends, and nothing
@@ -868,24 +868,17 @@ impl Act {
                 judged(&mut self.lines, verdict);
             }
         }
-        // A voice gone, or started again, answers nothing it had taken on.
-        while let Ok(Some(message)) = self.voice.recv(Duration::ZERO) {
+        if let Some(voice) = newest::<pai_msgs::VoiceNow>(&mut self.voice, &*self.note)
+            && voice.check().is_ok()
+        {
             self.voice_at = now_us;
-            if message.publisher_restarted {
-                self.turns.answers_gone();
-            }
+            let line = voice.answers.as_deref();
+            self.turns
+                .answering(line.map(|line| (line, voice.since_us)));
         }
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
             match message.parse::<Value>() {
                 Ok(said) => {
-                    if let Some(of) = said["of"].as_str() {
-                        match said["began"].as_bool() {
-                            Some(true) => self.turns.answer_begins(of, now_us),
-                            Some(false) => self.turns.answer_ends(of),
-                            None if said["ended"].is_string() => self.turns.answer_ends(of),
-                            None => {}
-                        }
-                    }
                     phrase(&mut self.phrases, &said);
                     if said["ended"] == "cut"
                         && let Some(of) = said["of"].as_str()
@@ -897,7 +890,8 @@ impl Act {
             }
         }
         if now_us.saturating_sub(self.voice_at) > STALE_US {
-            self.turns.answers_gone();
+            // A voice gone answers nobody.
+            self.turns.answering(None);
         }
         let gate = self.gate(now_us);
         let mut next = Vec::new();
