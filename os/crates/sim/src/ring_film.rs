@@ -7,8 +7,11 @@
 //! pattern, its ease and its pixels, the mood's breath and feeling, and what
 //! the voice is doing. `DIR/ring.json` stays the stand-in's plain view.
 //! Not drawn: the eye, a hand's countdown, the buttons' warnings, an update's
-//! breath, the night's asleep face and the output caps.
+//! breath, the night's asleep face and the output caps. Nor are the words
+//! dimmed when the lamp's own mind turned its light down (`Face::dims_words`):
+//! the film shows them brighter than the lamp draws them.
 use crate::ring::Given;
+use crate::scene::{Clock, LOOK_EVERY, clock_path};
 use pai_bus::{Bus, Subscriber};
 use pai_msgs::{Voice, VoiceLevel, VoiceState};
 use pai_ring_loop::ring_face::{Face, Mood};
@@ -32,6 +35,8 @@ pub struct RingFilm {
     out: BufWriter<File>,
     face: Face,
     mood: RingMood,
+    /// A scene's clock, which the mood is stamped on in a scene.
+    scene: Option<SceneNow>,
     voice: Subscriber,
     level: Subscriber,
     doing: Mood,
@@ -41,10 +46,15 @@ pub struct RingFilm {
 
 impl RingFilm {
     pub fn on(bus: &Bus, bus_root: &Path, dir: &Path) -> io::Result<RingFilm> {
+        let clock = Clock::attach(&clock_path(dir)).ok();
         Ok(RingFilm {
             out: BufWriter::new(File::create(dir.join(FILE))?),
             face: Face::new(),
-            mood: RingMood::on(bus_root)?,
+            mood: match &clock {
+                Some(clock) => RingMood::over(clock.bus(bus_root)?)?,
+                None => RingMood::on(bus_root)?,
+            },
+            scene: clock.map(|clock| SceneNow { clock, last: None }),
             voice: bus.subscribe_typed(VoiceState::TOPIC, SOURCE, VoiceState::TYPE)?,
             level: bus.subscribe_typed(VoiceLevel::TOPIC, SOURCE, VoiceLevel::TYPE)?,
             doing: Mood::Resting,
@@ -69,7 +79,10 @@ impl RingFilm {
             .loud
             .filter(|(_, at)| now_us.saturating_sub(*at) < LEVEL_LASTS_US)
             .map_or(0, |(level, _)| level);
-        let breath = self.mood.tick(now_us);
+        let mood_now = (self.scene.as_mut())
+            .and_then(|scene| scene.at(now_us))
+            .unwrap_or(now_us);
+        let breath = self.mood.tick(mood_now);
         self.face.feels(self.mood.felt());
         self.face.breath(breath);
         let pixels = draw(&mut self.face, given, self.doing, loud, now_us);
@@ -87,6 +100,30 @@ impl RingFilm {
 }
 
 const SOURCE: &str = "ring_film";
+
+/// A scene's time between two of its steps. The clock moves a look at a time, and a breath drawn on it would move in jumps: here
+/// it goes on with the computer's time from the last step, never past the next one.
+struct SceneNow {
+    clock: Clock,
+    /// The scene's time as last read, and the computer's then.
+    last: Option<(u64, u64)>,
+}
+
+impl SceneNow {
+    fn at(&mut self, now_us: u64) -> Option<u64> {
+        let scene_us = self.clock.read().ok()?.monotonic_us;
+        let (at, since) = match self.last {
+            Some((at, since)) if at == scene_us => (at, since),
+            _ => (scene_us, now_us),
+        };
+        self.last = Some((at, since));
+        Some(
+            at + now_us
+                .saturating_sub(since)
+                .min(LOOK_EVERY.as_micros() as u64),
+        )
+    }
+}
 
 /// The wall clock, as every message's header has it: a scene's joints are on the scene's own clock, so `at_us` wouldn't
 /// put the arm and the light beside each other.
@@ -124,7 +161,7 @@ fn draw(face: &mut Face, given: &Given, doing: Mood, loud: u8, now_us: u64) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::{Light, LightPattern, PatternKind};
+    use pai_msgs::{Light, LightPattern, MoodState, PatternKind};
 
     fn given(level: u8, pattern: Option<LightPattern>) -> Given {
         Given {
@@ -185,6 +222,43 @@ mod tests {
                 .collect();
             assert_eq!(draw(&mut ours, &plain, Mood::Resting, 0, at), theirs);
         }
+    }
+
+    /// In a scene the stream says the mood on the scene's clock, not the computer's: the film's ring still feels it.
+    #[test]
+    fn a_feeling_said_on_a_scenes_clock_is_drawn() {
+        let dir = crate::test_root().join(format!("ring-film-mood-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("bus")).unwrap();
+        // An hour from the computer's time.
+        let at_us = pai_ipc::monotonic_us() + 3_600_000_000;
+        let clock = Clock::create(&clock_path(&dir), at_us, 1_766_000_000_000).unwrap();
+        let host = Bus::new(dir.join("bus")).unwrap();
+        let mut film = RingFilm::on(&host, &dir.join("bus"), &dir).unwrap();
+        let state: MoodState = serde_json::from_value(json!({
+            "stamp": {"clock_id": "scene", "at_us": at_us, "sequence": 1}, "session_id": "s",
+            "awake": 0.7, "energy": 0.5, "warmth": 0.5, "asleep": false, "familiarity": "unknown",
+            "felt": {"kind": "sad", "until_us": at_us + 90_000_000},
+        }))
+        .unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut mood = bus
+            .publisher_declared(
+                MoodState::TOPIC,
+                &MoodState::declaration(),
+                MoodState::SOURCE,
+            )
+            .unwrap();
+        mood.stamp_monotonic_clock();
+        mood.publish_json(at_us, &state).unwrap();
+        let given = given(3, None);
+        let felt = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(20));
+            film.look(&given, pai_ipc::monotonic_us()).unwrap();
+            film.mood.felt().is_some()
+        });
+        assert!(felt, "the ring never felt it");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

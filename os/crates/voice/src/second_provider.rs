@@ -12069,6 +12069,7 @@ async fn spoken(
             };
             let on_the_way = crate::unfinished_words::without_fillers(&on_the_way);
             if !on_the_way.trim().is_empty() {
+                crate::hearing::early(request);
                 eprintln!(
                     "pai-voice second: request {request}: its final words came back empty; its {} words on the way are told as its own",
                     on_the_way.split_whitespace().count()
@@ -14643,12 +14644,14 @@ async fn spoken(
     }
     if let Some(words) = agent_words {
         // A Parakeet line answered was called: Nova reads it again, whole, before it is.
-        let words = match keep_sound {
-            true => reread(&shared, request, &kept_sound, kept_from_us)
-                .await
-                .unwrap_or(words),
-            false => words,
+        let again = match keep_sound {
+            true => reread(&shared, request, &kept_sound, kept_from_us).await,
+            false => None,
         };
+        if again.is_some() {
+            crate::hearing::read_whole(request);
+        }
+        let words = again.unwrap_or(words);
         // Words of self-harm in either reading.
         let harm = care_caught || harm_said(&shared, &words);
         // And the lines called before it that were never asked, beside it

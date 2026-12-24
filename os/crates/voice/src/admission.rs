@@ -4,7 +4,7 @@
 //! directed harness explicitly accepts VAD-only evidence. No provider event or
 //! session-scoped transcript is converted into a candidate decision here.
 use crate::activity::{Activity, ObservedAudio, PRE_ROLL_BLOCKS, REACH_BACK_BLOCKS, START_BLOCKS};
-use pai_turn_owner::{BootId, MonoTime, Snapshot, TurnOwner};
+use pai_turn_owner::{BootId, MonoTime, Permission, Snapshot, TurnOwner};
 use serde::Serialize;
 use std::io;
 
@@ -524,6 +524,28 @@ impl InputAdmission {
         })
     }
 
+    /// Whether the line in hand was cut by a break in its sound: while the
+    /// microphones stay permitted, its lease ran out in a stall, or they were
+    /// closed and opened again under a new epoch. That is the end of the line,
+    /// which the caller abandons as any gap's, and never of the voice
+    /// ([`Self::maintain`] refuses it). Another worker or a privacy change is
+    /// no break in the sound.
+    pub(crate) fn cut_by_a_gap(&self, context: Context, at_us: u64) -> bool {
+        let line = match &self.phase {
+            Phase::Streaming(stream) | Phase::Draining(Some(stream)) => Some(stream.capture),
+            Phase::Draining(None) if self.hand_abandoned => None,
+            _ => return false,
+        };
+        let now = context.capture;
+        let permitted = context.authority.microphone_permission() == Permission::Allowed
+            && now.privacy_generation == context.authority.microphone_generation();
+        permitted
+            && line.is_none_or(|line| {
+                now.worker == line.worker && now.privacy_generation == line.privacy_generation
+            })
+            && (!context.ready(at_us) || line.is_some_and(|line| now.epoch > line.epoch))
+    }
+
     /// Call every control tick, even when capture/evidence is quiet. Incoming
     /// frames and evidence never extend the original decision deadline.
     pub fn maintain(&mut self, context: Context, at_us: u64) -> io::Result<Option<Rejection>> {
@@ -790,7 +812,7 @@ fn validate_next(previous: &ObservedAudio, next: &ObservedAudio, at_us: u64) -> 
 mod outage_drain_tests {
     use super::*;
     use crate::activity::{END_SILENCE_BLOCKS, START_BLOCKS, TurnDetector};
-    use pai_turn_owner::{AdmissionState, CaptureState, Controller, Permission};
+    use pai_turn_owner::{AdmissionState, CaptureState, Controller};
 
     const START: u64 = 1_000_000;
 
@@ -1201,6 +1223,53 @@ mod outage_drain_tests {
                 Decision::Ignored
             ));
         }
+    }
+
+    /// The lamp, 24 Dec 16:44: a stall in the middle of somebody's line ended
+    /// the voice. The lease run out, or a new epoch of the same microphones,
+    /// is a break that cuts the line, abandoned or not; a mute, another
+    /// worker or a privacy change is none.
+    #[test]
+    fn a_stall_or_a_reopen_cuts_the_line_and_a_privacy_change_does_not() {
+        for abandoned in [false, true] {
+            let (mut gate, mut local, _) = accepted_stream();
+            if abandoned {
+                gate.abandon_until_end(START).unwrap();
+            }
+            let context = local.context(START);
+            assert!(!gate.cut_by_a_gap(context, START + 99_999));
+            assert!(gate.cut_by_a_gap(context, START + 100_000), "lapsed");
+            let now = START + 10_000;
+            let context = local.context(now);
+            let with = |change: fn(&mut CaptureLineage)| {
+                let mut context = context;
+                change(&mut context.capture);
+                context
+            };
+            assert!(!gate.cut_by_a_gap(context, now));
+            assert!(gate.cut_by_a_gap(with(|capture| capture.epoch += 1), now));
+            for changed in [
+                with(|capture| capture.worker = BootId::new([3; 16]).unwrap()),
+                with(|capture| capture.privacy_generation += 1),
+            ] {
+                assert!(!gate.cut_by_a_gap(changed, now));
+                assert!(!gate.cut_by_a_gap(changed, START + 200_000));
+            }
+            local
+                .controller
+                .set_microphone_permission(at(now), Permission::Denied)
+                .unwrap();
+            let mut muted = context;
+            muted.authority = local.controller.snapshot(at(now)).unwrap();
+            assert!(!gate.cut_by_a_gap(muted, now));
+            // Let go of as every gap's line is, the next one begins.
+            gate.reset();
+            assert!(!gate.cut_by_a_gap(context, START + 100_000));
+        }
+        // Nobody's line in hand: nothing to cut.
+        let mut local = LocalInput::new();
+        let context = local.context(START);
+        assert!(!InputAdmission::default().cut_by_a_gap(context, START + 100_000));
     }
 
     #[test]

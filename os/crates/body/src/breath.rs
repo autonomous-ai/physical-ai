@@ -66,6 +66,10 @@ pub struct Asked {
     pub look: Look,
     /// Kept still where it is: after a person's stop, or for someone.
     pub still: bool,
+    /// The lamp's energy, 0 to 1, while it feels nothing: it settles into a
+    /// posture of its own (`crate::rest`). None: a feeling has its height,
+    /// or nobody says how the lamp is.
+    pub rest: Option<f32>,
 }
 
 /// The breath as it goes.
@@ -121,7 +125,13 @@ impl Breath {
     /// How far under its asked height the arm is now, as a share of its way
     /// from its stand to its fold.
     pub fn under(&self) -> f32 {
-        let eased = self.come * self.come * (3.0 - 2.0 * self.come);
+        self.under_after(0.0)
+    }
+
+    /// The same `seconds` after something other than the breath has the arm.
+    pub fn under_after(&self, seconds: f32) -> f32 {
+        let come = (self.come - seconds / EASE_SECONDS).max(0.0);
+        let eased = come * come * (3.0 - 2.0 * come);
         let down = 0.5 - 0.5 * (std::f32::consts::TAU * self.phase).cos();
         eased * (self.look.under + SWING * down)
     }

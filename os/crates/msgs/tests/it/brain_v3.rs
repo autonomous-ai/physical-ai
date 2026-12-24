@@ -145,6 +145,27 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
     declared("body/now", BodyNow::declaration());
 }
 
+/// Contract 0.144: readings, and no word for them.
+#[test]
+fn the_bodys_motors_are_told_as_they_read() {
+    let read: BodyMotors = contract(
+        json!({"motors": [{"name": "elbow", "temperature_c": 48, "load": 0.25}],
+            "folds_at_c": 69}),
+        &["motors", "folds_at_c"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    let with = |change: fn(&mut BodyMotors)| {
+        let mut said = read.clone();
+        change(&mut said);
+        said.check()
+    };
+    assert!(with(|said| said.motors.clear()).is_err());
+    assert!(with(|said| said.motors[0].load = 1.5).is_err());
+    assert!(with(|said| said.motors[0].name = "the elbow".into()).is_err());
+    assert_eq!(BodyMotors::WRITERS[0].unit, "pai-body.service");
+    declared("body/motors", BodyMotors::declaration());
+}
+
 #[test]
 fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
@@ -482,6 +503,15 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     )
     .unwrap();
     assert_eq!(not_called.check(), Ok(()));
+    // The face of who said it is told beside their place, and a line without says nothing.
+    assert_eq!(not_called.face, None);
+    let placed: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+        "called": {"open": false}, "who": 0, "face": "f3", "start_us": 1}))
+    .unwrap();
+    assert_eq!(
+        (placed.face.as_deref(), placed.check()),
+        (Some("f3"), Ok(()))
+    );
     // Words of self-harm are told as that, and a line without says nothing.
     assert!(!not_called.care);
     assert!(
@@ -526,6 +556,25 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         },
         HearingLine {
             words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
+            ..read.clone()
+        },
+        // Whether they faced the lamp is known once it is over.
+        HearingLine {
+            r#final: false,
+            words: None,
+            sound: None,
+            faced: true,
+            ..read.clone()
+        },
+        // The face of nobody, and an id that is no code.
+        HearingLine {
+            who: None,
+            face: Some("f3".into()),
+            ..read.clone()
+        },
+        HearingLine {
+            who: Some(0),
+            face: Some("A face".into()),
             ..read.clone()
         },
         HearingLine {
@@ -912,6 +961,7 @@ fn view() -> Value {
                              "by_hand": false},
                  "waiting": [{"kind": "mind", "since_us": 4}],
                  "hand": {"pushed": true, "since_us": 5},
+                 "motors": {"motors": [{"name": "elbow", "temperature_c": 48, "was_c": 37}], "folds_at_c": 69},
                  "light": {"on": true, "colour": "blue", "level": 3, "pattern": "breathe",
                            "whose": "skill", "skill": "calm", "ask": "run-4", "since_us": 6,
                            "drawn": true}},
@@ -1410,6 +1460,13 @@ fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
         ..after.clone()
     };
     assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
+    // Early words say so, and any others say nothing of it (contract 0.133).
+    assert_eq!(serde_json::to_value(&after).unwrap().get("early"), None);
+    let early = MindHearRequest {
+        early: true,
+        ..after.clone()
+    };
+    assert_eq!(serde_json::to_value(&early).unwrap()["early"], json!(true));
     // No words, of a sound that cut an answer (contract 0.110).
     let wordless = MindHearRequest {
         words: String::new(),

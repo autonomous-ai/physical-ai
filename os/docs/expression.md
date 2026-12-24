@@ -321,6 +321,9 @@ With `serve --head-touch` it also reads the head's `controls/touch` and
 leaned into, a three-second hold puts it to sleep, a tap wakes it
 ([alive.md](alive.md), "The head"; #711). With it, where the voice says
 `voice/mute`, sleep follows the voice's mute with the reason `sleep`.
+**The drift is PARKED (#12872): off on every lamp (`alive.rs`, `DRIFTS`), whatever its catalogue says,
+since an updated lamp keeps the `drift` its install wrote. At rest the breath alone moves the head.**
+What follows is how it ran, and runs in its parked tests.
 No drift begins within 30 s of the body seen moving (`BODY_QUIET_US`): a
 shift at rest of the body's own (`docs/body.md`) and a drift are one layer
 and never land back to back. With the body's presence

@@ -173,6 +173,14 @@ pub struct Alive {
 /// before, and `alive_engine.rs`'s PARKED (#5955) test comes back.
 const WORK_GATE: bool = false;
 
+/// PARKED (#12872, piece 4): the drift is off on every lamp whatever its
+/// catalogue says, since an updated lamp keeps the `alive.drift` its install
+/// wrote. It moved the head by a clock, and nothing the lamp saw, felt or
+/// thought was behind it. The breath goes on. The first idle film decides:
+/// then the drift's code goes, or this is `true` again and the PARKED
+/// (#12872) tests with it.
+const DRIFTS: bool = false;
+
 fn wrong(why: impl Into<String>) -> Error {
     Error(format!("alive: {}", why.into()))
 }
@@ -1591,7 +1599,8 @@ impl Life {
         let body_quiet = self
             .body_moved_us
             .is_none_or(|at| now_us.saturating_sub(at) >= BODY_QUIET_US);
-        if allowed
+        if DRIFTS
+            && allowed
             && body_quiet
             && !self.own_held
             && self.drift_started.is_none()

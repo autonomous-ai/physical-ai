@@ -29,6 +29,8 @@ fn line(id: &str, start_us: u64, open: bool) -> HearingLine {
             why: open.then_some(CalledWhy::Name),
         },
         who: None,
+        face: None,
+        faced: false,
         start_us,
         words: None,
         sound: None,

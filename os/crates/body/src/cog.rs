@@ -153,9 +153,16 @@ pub fn limit_lean_back(
 /// yaw, shoulder, elbow: a clip's order), that takes the centre of gravity
 /// farthest off the axis, and how far (V1 `worst_frame`).
 pub fn worst_frame(pose: [u16; 5], frames: &[[i16; 5]]) -> (usize, f64) {
+    worst_frame_from(frames, |_| pose.map(f32::from))
+}
+
+/// The same from a pose that changes under the clip: `pose` says it at each
+/// frame.
+pub fn worst_frame_from(frames: &[[i16; 5]], pose: impl Fn(usize) -> [f32; 5]) -> (usize, f64) {
     let mut worst = (0, 0.0);
     for (index, frame) in frames.iter().enumerate() {
-        let at = |slot: usize| f32::from(pose[slot]) + f32::from(frame[slot]);
+        let pose = pose(index);
+        let at = |slot: usize| pose[slot] + f32::from(frame[slot]);
         let mm = off_axis_mm([at(2), at(3), at(4), at(1), at(0)]);
         if mm > worst.1 {
             worst = (index, mm);

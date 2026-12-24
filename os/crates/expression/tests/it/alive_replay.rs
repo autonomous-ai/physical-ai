@@ -147,23 +147,20 @@ fn a_stretch_longer_than_ten_minutes_replays_only_when_asked_for_as_long() {
     )
     .unwrap();
     assert_eq!(summary.rejected, 0, "{:?}", summary.warnings);
-    // One breath layer that came in once and stayed, and a drift now and
-    // then: nine or more in fifteen minutes, each of 30 to 90 s apart.
+    // One breath layer that came in once and stayed, and nothing else: no
+    // drift by the clock (#12872).
     let breathing = summary.behaviours["breathing"];
     assert_eq!(breathing.starts, 1);
     assert!(breathing.ticks > summary.ticks - 30, "{breathing:?}");
-    let drifting = summary.behaviours["drifting"];
-    assert!((9..=28).contains(&drifting.starts), "{drifting:?}");
-    // 150 ticks of 3 s for each drift.
-    assert!(drifting.ticks >= drifting.starts * 150, "{drifting:?}");
+    assert!(!summary.behaviours.contains_key("drifting"));
     assert!(!summary.behaviours.contains_key("asleep"));
-    // The largest step is the layer coming in over 0.35 s; the farthest a
-    // breath and a drift together.
+    // The largest step is the layer coming in over 0.35 s; the farthest
+    // one breath.
     let step = summary.largest_step.unwrap();
     assert!(step.head_pitch < 0.0026, "{step:?}");
     assert_eq!(step.shoulder, 0.0);
     let farthest = summary.farthest.unwrap();
-    assert!(farthest.head_pitch <= 0.065 + 1e-9, "{farthest:?}");
+    assert!(farthest.head_pitch <= 0.03 + 1e-9, "{farthest:?}");
     assert_eq!((farthest.base_yaw, farthest.elbow), (0.0, 0.0));
 }
 

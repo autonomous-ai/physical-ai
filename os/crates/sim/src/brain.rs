@@ -12,10 +12,10 @@
 //! as called reaches the mind and its answer is spoken on the say socket. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
-    AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, HearingLine, HearingTurn,
-    LineBy, LineSource, MicrophonePrivacy, MindHearReply, MindHearRequest, MindWordsReply,
-    MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice, VoiceNow,
-    VoicePhrase, VoiceState, WordMark,
+    AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, FacedLooks, Faces, HearingLine,
+    HearingTurn, LineBy, LineSource, MicrophonePrivacy, MindHearReply, MindHearRequest,
+    MindWordsReply, MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice,
+    VoiceNow, VoicePhrase, VoiceState, WordMark,
 };
 use serde_json::{Value, json};
 use std::{
@@ -499,6 +499,9 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     )?;
     let mut verdicts =
         bus.subscribe_typed(CallVerdict::TOPIC, "sim_mind_hand_over", CallVerdict::TYPE)?;
+    let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_mind_hand_over", Faces::TYPE)?;
+    // When someone was turned to the lamp, for a line's `faced`, as the real voice reads it.
+    let mut faced = FacedLooks::default();
     let mut speaking = false;
     // The lines said and not yet settled by `pai-call`.
     let mut unsettled: Vec<HearingLine> = Vec::new();
@@ -545,6 +548,11 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             // Said again for as long as they speak, as the real voice says it ([`HearingTurn::EVERY`]).
             if let Some(turn) = &begun {
                 turns.publish_json(now_us, turn)?;
+            }
+            while let Some(look) = looks.recv(Duration::ZERO)? {
+                if let Ok(faces) = look.parse::<Faces>() {
+                    faced.look(&faces, now_us);
+                }
             }
             while let Some(state) = speaks.recv(Duration::ZERO)? {
                 if let Ok(state) = state.parse::<VoiceState>() {
@@ -617,7 +625,9 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 Some(turn) => (turn.line, turn.since_us),
                 None => (own_id(), now_us),
             };
-            let line = heard_line(id, &line.text, unjudged, start_us);
+            // What the eyes saw covers the whole line, from its beginning.
+            let faced = faced.during(start_us, now_us);
+            let line = heard_line(id, &line.text, unjudged, faced, start_us);
             if let Err(why) = line.check() {
                 // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
                 let bytes = line.words.as_deref().unwrap_or_default().len();
@@ -718,12 +728,21 @@ fn stop_saying(socket: &Path) -> io::Result<()> {
 
 /// A whole line as the real voice says it on `hearing/line` (`crates/voice/src/hearing.rs`), with its words and what called it.
 /// The stand-ins hear no sound and see nobody say it.
-pub fn heard_line(line: String, words: &str, called: Called, at_us: u64) -> HearingLine {
+/// `faced`: whether someone was turned to the lamp as it was said, by the looks the sim's faces were read by.
+pub fn heard_line(
+    line: String,
+    words: &str,
+    called: Called,
+    faced: bool,
+    at_us: u64,
+) -> HearingLine {
     HearingLine {
         line,
         r#final: true,
         called,
         who: None,
+        face: None,
+        faced,
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
         sound: None,
@@ -801,6 +820,7 @@ fn answer_lines(
             cut: cut.clone(),
             earlier: Vec::new(),
             care: false,
+            early: false,
         };
         answers(Some(line.line.clone()));
         match ask_mind_unless(asks, &request, &newer) {
@@ -2107,6 +2127,7 @@ mod tests {
             cut: None,
             earlier: Vec::new(),
             care: false,
+            early: false,
         }
     }
 

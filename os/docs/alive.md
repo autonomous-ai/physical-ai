@@ -51,7 +51,7 @@ changed):
   70 counts, and the body's 20-count rest applies.
 - The body has its own idle (`--idle on`, on lamp-4ace): a standing lamp at
   rest shifts by one of a few small moves (the old runtime's 10 s `idle`
-  clip, a look up, a dip; a tilt either way only on a head that tilts
+  clip, a look up, a dip; off in the product since 24 December, #12872; a tilt either way only on a head that tilts
   standing, which lamp-4ace's does not) after a random wait of 40 s to 3 min
   (`docs/body.md`, since 2026-10-16). With presence (#7301)
   a standing lamp stays up while someone is at it, for
@@ -71,7 +71,7 @@ changed):
 | | When | What the body is asked |
 |---|---|---|
 | Breath | The voice resting, the body free (no hold, no concentration, fresh joints), and, with a work light in the catalogue, nobody working under the light | The head lifts and settles with the ring's breath: 0 to 0.03 rad (about 20 counts, 1.7 degrees) over 5.2 s; while Mood runs, at the lamp's one breath Mood keeps, the ring's too (#1670, [ring-choreography.md](ring-choreography.md#the-lamps-one-breath-1670)) |
-| Drift | As the breath | Every 30 to 90 s (not on a beat), the head eases over 3 s to a new small lift (0 to 0.035 rad, about 23 counts) and tilt (up to 0.02 rad either way), and stays there until the next |
+| Drift (PARKED: off on every lamp since 24 December, `alive.rs` `DRIFTS`, #12872: it moved by a clock) | As the breath | Every 30 to 90 s (not on a beat), the head eases over 3 s to a new small lift (0 to 0.035 rad, about 23 counts) and tilt (up to 0.02 rad either way), and stays there until the next |
 | Coming in and going out | When the breath may begin or must stop | Over 0.35 s (the catalogue's `blend_us`); over the 4 s of settling when it falls asleep |
 | Still for work (PARKED (#5955): off on every lamp, `WORK_GATE` in alive.rs, even where an installed catalogue still has `work`; the product has none) | A face of at least 0.04 of the picture (about a fifth of it each way) whose middle has stayed within 0.05 of the picture for 5 s; held 30 s after (a head bent over work is often no face) | Nothing from this layer: the body moves plainly and little |
 | Falling asleep | The one sleep rule says so (`mood/state`'s `asleep`, at any hour: [One sleep rule](#one-sleep-rule)), the voice resting, the body free, no hand on the head | Over 4 s, everything else gives way to the sleeping pose: the head bowed 0.023 rad (15 counts, all lamp-4ace's down reach allows) |

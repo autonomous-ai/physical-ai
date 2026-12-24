@@ -348,6 +348,64 @@ fn a_fixed_line_ends_when_the_voice_stops_speaking_or_the_next_line_begins() {
     );
 }
 
+/// `body/motors` from the body is `self.motors` (contract 0.144), each beside what it read when the
+/// lamp last stood up or folded; null once the body has said nothing for its 3 s.
+#[test]
+fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
+    let mut run = Replay::new();
+    let motors = |elbow: u8| {
+        json!({"folds_at_c": 69, "motors": [
+            {"name": "shoulder", "temperature_c": 35, "load": 0.1},
+            {"name": "elbow", "temperature_c": elbow, "load": 0.3}]})
+    };
+    let posture = |stand: &str, at: u64| {
+        json!({"stand": stand, "share": 0, "moving": false, "at_us": at, "since_us": at,
+            "aim": {"yaw_rad": 0.0, "pitch_rad": 0.0}})
+    };
+    let elbow = |run: &mut Replay, at: u64| {
+        let said = run.world.view(at, false).lamp.unwrap().motors?;
+        assert_eq!(said.folds_at_c, 69);
+        let elbow = said
+            .motors
+            .into_iter()
+            .find(|motor| motor.name == "elbow")?;
+        Some((elbow.temperature_c, elbow.was_c))
+    };
+    let s = 1_000 * MS;
+    assert_eq!(elbow(&mut run, T0), None, "nothing said yet");
+    run.feed(Input::Motors, "body", T0, motors(37));
+    run.feed(Input::Posture, "posture", T0, posture("folded", T0));
+    assert_eq!(elbow(&mut run, T0), Some((37, None)), "no stand seen yet");
+    run.feed(Input::Posture, "posture", T0 + s, posture("rising", T0 + s));
+    run.feed(
+        Input::Posture,
+        "posture",
+        T0 + 2 * s,
+        posture("standing", T0 + 2 * s),
+    );
+    run.feed(Input::Motors, "body", T0 + 3 * s, motors(48));
+    assert_eq!(elbow(&mut run, T0 + 3 * s), Some((48, Some(37))));
+    run.feed(
+        Input::Posture,
+        "posture",
+        T0 + 4 * s,
+        posture("folding", T0 + 4 * s),
+    );
+    run.feed(Input::Motors, "body", T0 + 5 * s, motors(50));
+    run.feed(
+        Input::Posture,
+        "posture",
+        T0 + 5 * s,
+        posture("folded", T0 + 5 * s),
+    );
+    run.feed(Input::Motors, "body", T0 + 6 * s, motors(44));
+    assert_eq!(elbow(&mut run, T0 + 6 * s), Some((44, Some(50))));
+    // Another program's word is passed over, and an old one is none.
+    run.feed(Input::Motors, "app", T0 + 7 * s, motors(20));
+    assert_eq!(elbow(&mut run, T0 + 7 * s), Some((44, Some(50))));
+    assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
+}
+
 /// `body/hand` from the body is `self.hand` (contract 0.10): pushed or
 /// not, since when on this clock, and null once the body has said nothing
 /// for [`HAND_US`]. A push and a let-go seen against a fresh reading are
@@ -1068,51 +1126,38 @@ fn a_line_among_people_starts_no_step_and_its_name_does_each_time() {
     }
 }
 
-/// A line said by someone turned to the lamp is one event, its id the ref,
-/// which the stream steps on at once; said by someone looking away, with a
-/// still mouth, or with nobody there, it is none (#12464 c7973968596).
+/// A line said by someone turned to the lamp, as the line itself says it, is one event, its id the
+/// ref, which the stream steps on at once; one still open, or said with nobody turned to it, is
+/// none, whatever faces are in view (#12464 c7973968596, contract 0.141).
 #[test]
 fn a_line_said_turned_to_the_lamp_is_told_once_and_any_other_is_not() {
-    let line = |run: &mut Replay, id: &str, is_final: bool, start: u64, at: u64| {
-        let said = json!({"line": id, "final": is_final, "called": {"open": false},
-            "start_us": start, "words": "a private thing"});
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let faces = json!({"faces": [face_json("f1", 0.4, true, Some("yes"))]});
+    run.feed(Input::Faces, "eyes", T0, faces);
+    run.world.view(T0, false);
+    run.world.take_events();
+    let mut line = |id: &str, is_final: bool, faced: bool, at: u64| {
+        let mut said = json!({"line": id, "final": is_final, "called": {"open": false},
+            "start_us": T0, "words": "a private thing"});
+        if faced {
+            said["faced"] = json!(true);
+        }
         run.feed(Input::HearingLine, "voice", at, said);
         run.world.view(at, false);
-        run.world.take_events()
-    };
-    // The face through a line of 2 s, looked at each 500 ms.
-    let told = |facing: bool, mouth: Option<&str>| {
-        let mut run = Replay::new();
-        run.world.view(T0, false);
-        for look in 0..5 {
-            let at = T0 + look * 500 * MS;
-            let faces = json!({"faces": [face_json("f1", 0.4, facing, mouth)]});
-            run.feed(Input::Faces, "eyes", at, faces);
-            run.world.view(at, false);
-        }
-        run.world.take_events();
-        let opened = line(&mut run, "l-1", false, T0, T0 + 100 * MS);
-        assert!(opened.is_empty(), "a line still open: {opened:?}");
-        let over = line(&mut run, "l-1", true, T0, T0 + 2 * S);
-        // The same face, long after: a line then has its own looks.
-        let later = line(&mut run, "l-2", true, T0 + 60 * S, T0 + 62 * S);
-        assert!(!later.iter().any(|e| e.kind == WorldEventKind::FacedLine));
-        assert!(!format!("{over:?}").contains("private"));
-        over.into_iter()
+        let events = run.world.take_events();
+        assert!(!format!("{events:?}").contains("private"));
+        events
+            .into_iter()
             .filter(|event| event.kind == WorldEventKind::FacedLine)
             .collect::<Vec<_>>()
     };
-    for mouth in [Some("yes"), Some("unknown"), None] {
-        let events = told(true, mouth);
-        assert_eq!(events.len(), 1, "{mouth:?}");
-        assert_eq!(events[0].r#ref.as_deref(), Some("l-1"));
-        assert!(events[0].kind.starts_a_step() && events[0].check().is_ok());
-    }
-    assert!(told(true, Some("no")).is_empty(), "a still mouth");
-    assert!(told(false, Some("yes")).is_empty(), "looking away");
-    let mut run = Replay::new();
-    run.world.view(T0, false);
-    assert!(line(&mut run, "l-1", true, T0, T0 + S).is_empty(), "nobody");
+    assert!(line("l-1", false, false, T0 + 100 * MS).is_empty(), "open");
+    let events = line("l-1", true, true, T0 + 200 * MS);
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0].r#ref.as_deref(), Some("l-1"));
+    assert!(events[0].kind.starts_a_step() && events[0].check().is_ok());
+    assert!(line("l-2", true, false, T0 + 300 * MS).is_empty());
 }
 
 #[test]
@@ -2492,7 +2537,7 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
 }
 
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
-/// the machine's clock: a gesture, a hand and the air count from when they come.
+/// the machine's clock: a gesture, a hand, the motors and the air count from when they come.
 #[test]
 fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let mut run = Replay::new();
@@ -2529,8 +2574,13 @@ fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
                         "temperature": 24.0, "co2_ppm": 1_300, "feel": "stuffy" });
     came(&mut run, Input::Air, "air", at, air);
+    let motors = json!({"folds_at_c": 69, "motors": [
+        {"name": "elbow", "temperature_c": 48, "load": 0.3}]});
+    came(&mut run, Input::Motors, "body", at, motors);
     let view = run.world.view(at + 100 * MS, false);
-    assert_eq!(view.lamp.unwrap().hand.map(|hand| hand.since_us), Some(at));
+    let lamp = view.lamp.unwrap();
+    assert_eq!(lamp.hand.map(|hand| hand.since_us), Some(at));
+    assert!(lamp.motors.is_some());
     assert!(view.air.is_some());
 }
 

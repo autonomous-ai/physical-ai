@@ -112,7 +112,7 @@ research and Hindsight are deferred. Memory across days is `lamp-memory`
 ([memory.md](memory.md)), off the live audio path.
 Local camera/sensor reads and bounded light, volume or posture controls are part
 of the interaction itself. The model must not claim to have run an excluded task.
-No autonomous room search or stock spoken waiting fillers. The body's own small idle (`lamp-body --idle on` in the product, [body.md](body.md)) is not a gesture of the conversation.
+No autonomous room search or stock spoken waiting fillers. At rest the body breathes and nothing moves it by a clock (`pai-body --idle off` in the product, [body.md](body.md)).
 
 ## Rust and reuse
 

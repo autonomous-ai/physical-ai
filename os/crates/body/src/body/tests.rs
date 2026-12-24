@@ -5112,7 +5112,9 @@ fn breathing_run(
         &mut clock,
         limits,
         Some(HOME),
-        Some(standing(100, 60)),
+        // At rest it stays up for the whole run: a lamp left alone for
+        // `awake` seconds folds.
+        Some(standing(100, u16::try_from(seconds.max(60)).unwrap())),
         None,
         move || Some((mood_told(mood_at.get()).0, 60)),
         move || {
@@ -5137,7 +5139,39 @@ fn breathes(felt: Option<pai_msgs::FeltKind>) -> Option<crate::breath::Asked> {
     Some(crate::breath::Asked {
         look: crate::breath::look(felt),
         still: false,
+        rest: None,
     })
+}
+
+/// #12872: with nothing on, the lamp settles into a posture and stays there,
+/// breathing. A feeling takes it out, and when that is over it settles into
+/// another one. Nothing else moves it, however long.
+#[test]
+fn a_lamp_at_rest_stays_in_its_posture_until_something_takes_it_out() {
+    use pai_msgs::FeltKind;
+    let told = |at: Duration| {
+        let felt = (60..75).contains(&at.as_secs()).then_some(FeltKind::Happy);
+        let asked = breathes(felt).map(|asked| crate::breath::Asked {
+            rest: felt.is_none().then_some(0.0),
+            ..asked
+        });
+        (Mood::Resting, asked, false)
+    };
+    let (report, seen) = breathing_run(told, 130, true, None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.stalls, [0; 5], "{report:?}");
+    let (early, late) = (arm_between(&seen, 15, 35), arm_between(&seen, 38, 58));
+    let same = |a: (u16, u16), b: (u16, u16)| a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 2;
+    assert!(same(early, late), "it moved by itself: {early:?}, {late:?}");
+    let happy = arm_between(&seen, 68, 74);
+    assert!(happy.1 >= 2_640, "glad, it stands tall: {happy:?}");
+    let after = arm_between(&seen, 85, 105);
+    assert!(
+        !same(early, after),
+        "the same posture: {early:?}, {after:?}"
+    );
+    let on = arm_between(&seen, 108, 128);
+    assert!(same(after, on), "it moved by itself: {after:?}, {on:?}");
 }
 
 /// The lowest and the highest the shoulder was asked to be in `from..until` seconds.

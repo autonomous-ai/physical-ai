@@ -739,6 +739,7 @@ const BUS_TOPICS: &[&str] = &[
     "body/lease",
     "body/limits",
     "body/mood_command",
+    "body/motors",
     "body/move/reply",
     "body/move/request",
     "body/now",
