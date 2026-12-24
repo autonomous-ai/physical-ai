@@ -7068,7 +7068,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HearingLine` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (the eyes' own id of that person's face, only with `who`), `start_us`; and on the final one only, `faced` (true when someone was turned to the lamp as it was said, whoever it was, 0.141), `words` (1 to 4,000 bytes, the person's alone: the lamp's own heard back are taken out; absent when none were heard or a mute came over it) and `sound` (`for_ms`, first speech to last; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level; `heard_by`, `nova` or `parakeet`, the model that heard it from its start under the speech split, absent otherwise; `early: true` when its words are those speech to text had while the line was being said, as its reading of the whole line came back empty, 0.133). It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`) `care` (0.121, only when true, on the final one): its words say a person might harm themselves, so no reader keeps them or a note of them; `opened` (0.114, absent from a writer before it): who opened the line, `person`, `touch`, `computer` or `typed`. Since contract 0.114 the final one goes out as soon as the words are whole, before anything judges the line, and every line gets one, with no words when none will come; its `called` says only the name heard, a touch or `typed`: whether the line was for the lamp is `call/verdict`'s
+A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (the eyes' own id of that person's face, only with `who`), `start_us`; `words` (1 to 4,000 bytes, the person's alone: the lamp's own heard back are taken out; absent when none were heard or a mute came over it; on a line not final yet, what speech to text has settled of it so far, 0.158); `words_unknown` (0.165, only when true, on a final line with no `words`): speech to text failed on it, so what was said is not known; and on the final one only, `faced` (true when someone was turned to the lamp as it was said, whoever it was, 0.141) and `sound` (`for_ms`, first speech to last; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level; `heard_by`, `nova` or `parakeet`, the model that heard it from its start under the speech split, absent otherwise; `early: true` when its words are those speech to text had while the line was being said, as its reading of the whole line came back empty, 0.133). It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`) `care` (0.121, only when true, on the final one): its words say a person might harm themselves, so no reader keeps them or a note of them; `opened` (0.114, absent from a writer before it): who opened the line, `person`, `touch`, `computer` or `typed`. Since contract 0.114 the final one goes out as soon as the words are whole, before anything judges the line, and every line gets one, with no words when none will come; its `called` says only the name heard, a touch or `typed`: whether the line was for the lamp is `call/verdict`'s
 
 Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7081,10 +7081,11 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `face` | string (may be absent) | — | The eyes' own id of the face `who` is (`humans/faces/tracked`' `id`, as `pai-world` makes a code of it): `who` is a place, nearest first, and can be somebody else's by the time the line is over; th… |
 | `faced` | boolean (may be absent) | — | Someone was turned to the lamp as it was said (`crate::FacedLooks`), said with the final line: a fact of the room, whoever it was and whoever the line was for (contract 0.141). |
 | `start_us` | integer | µs | When the person began it. |
-| `words` | string (may be absent) | — | What was said, only once the line is final; absent when no words were heard in it, or a mute or the privacy slide came before it was said. |
+| `words` | string (may be absent) | — | What was said. |
 | `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded, with the final line. |
 | `opened` | one of `person`, `touch`, `computer`, `typed` (may be absent) | — | Who opened the line: a fact, not a judgment (contract 0.114). |
 | `care` | boolean (may be absent) | — | Its words say a person might harm themselves (contract 0.121): no reader keeps them, or a note of them, past the moment. |
+| `words_unknown` | boolean (may be absent) | — | Speech to text failed on it, so what was said is not known (contract 0.165): a final line with no `words`, which is not one with none in it. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7108,7 +7109,8 @@ Example values (made up from the type, not from a lamp):
     "early": true
   },
   "opened": "person",
-  "care": true
+  "care": true,
+  "words_unknown": true
 }
 ```
 
