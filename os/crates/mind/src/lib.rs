@@ -1034,6 +1034,11 @@ impl Mind {
             .await
         {
             Ok(_) => answer.stopped.unwrap_or(ended::WHOLE),
+            // Nobody asked, so there is no failure to tell a person of (contract 0.110).
+            Err(why @ (quiet::MODEL_FAILED | quiet::USAGE_LIMIT)) if !answer.said => {
+                eprintln!("pai-mind: a sound with no words: the model said nothing: {why}");
+                quiet::NO_WORDS
+            }
             Err(code) => code,
         };
         // Gone on from, it is over: the next line isn't told the rest wasn't heard. After a quiet
