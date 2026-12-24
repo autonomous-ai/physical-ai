@@ -1537,6 +1537,19 @@ def scene_first_arrival_awake(messages, report, args, requests):
     if not report.check(stand == "standing", "up-at-the-return", f"the lamp's posture at the return: {stand}"):
         return
     scene_first_arrival(messages, report, args, requests, which=-1)
+    # A lamp that breathes never holds still, so the body can place a face only by when its picture was taken (0.125).
+    # A build whose eyes say no age yet owes none: said, not judged.
+    looks = [m for m in on(messages, "humans/faces/tracked") if m.payload.get("faces") and m.recv_us >= back.recv_us]
+    if not any("age_ms" in m.payload for m in looks):
+        report.say("INFO", "aim-says-age", "the eyes don't say how old their picture is (before 0.125)")
+        return
+    aims = [m for m in on(messages, "body/gaze_command") if m.payload.get("face") and m.recv_us >= back.recv_us
+            and m.source == "attention"]   # a skill's look has no picture
+    bare = [m for m in aims if "age_ms" not in m.payload]
+    report.check(bool(aims) and not bare, "aim-says-age", f"all {len(aims)} aims say how old their picture is" if aims and
+                 not bare else f"{len(bare)} of {len(aims)} aims don't say how old their picture is, first at {ns(bare)}"
+                 if aims else "no aim at a face after the return")
+
 
 def scene_first_look(messages, report, args, requests):
     """A look gives the light: they turn back to the lamp, and the light answers within 1 s."""
