@@ -226,6 +226,10 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-unnamed --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "two people talking to each other: a glance, no butting in"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-two-talking --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "first minute: two minutes of silence and it rests"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-rest --root "$HOME/.lampsim" --no-build
