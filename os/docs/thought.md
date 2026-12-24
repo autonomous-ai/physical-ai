@@ -163,10 +163,11 @@ unknown_move)`.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
-(`here`, which `pai-world` holds 20 s so a turn away is no leaving), and with no face in view (`people_in_view` 0, also while a
-voice alone says someone is here), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
+(`here`, which `pai-world` holds 20 s so a turn away is no leaving), and with nobody here (`here.someone` false), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
 (`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
-contract 0.123): never that nobody is here, since someone out of its sight looks the same, `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
+contract 0.123): never that nobody is here, since someone out of its sight looks the same. While someone is here and only their face is out of view
+(they look down, or the head turned), nothing is said of the face: told so, the model took its coming back for theirs and
+greeted them, in 7 of 16 made talks against none. Then `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
 move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
 "why is my lamp sitting down? Does it even know it's sitting?"): `Your body: standing, 30% up,
 for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`

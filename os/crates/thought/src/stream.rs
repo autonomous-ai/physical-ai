@@ -178,8 +178,10 @@ pub struct View {
 pub struct Now {
     /// Since when someone has been here, while they are.
     pub here: Option<u64>,
-    /// With nobody seen here: when it last saw a face, and when someone last spoke or touched it,
-    /// by the talker's words ([`pai_mind::unseen`], contract 0.123).
+    /// With nobody here: when it last saw a face, and when someone last spoke or touched it, by the
+    /// talker's words ([`pai_mind::unseen`], contract 0.123). Not while someone is here and only
+    /// their face is out of view, as they look down or the head turns: told so, the model took the
+    /// face's coming back for their coming back, and greeted them.
     pub unseen: Option<String>,
     /// The person's line to the lamp, its state, and since when.
     pub turn: Option<(String, u64)>,
@@ -269,7 +271,9 @@ impl Now {
             .flatten();
         Self {
             here,
-            unseen: pai_mind::unseen(world),
+            unseen: (world["here"]["someone"] == false)
+                .then(|| pai_mind::unseen(world))
+                .flatten(),
             turn,
             doing,
             posture,
