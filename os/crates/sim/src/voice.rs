@@ -11,8 +11,8 @@
 use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine, Voice,
-    VoiceEvent, VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
+    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, OwnLine, Room, RoomState, SaidLine,
+    Voice, VoiceEvent, VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
 };
 use pai_volume::sound::{Mixer, Volume};
 use serde_json::{Value, json};
@@ -749,11 +749,11 @@ fn say(
     utter(&asked, &cancelled, phonon);
     // A reminder said to its end is completed before the voice rests, as the real voice completes it: still pending, its skill
     // would ask for it again at once.
-    if asked["from"] == "schedule"
-        && !cancelled.load(Ordering::SeqCst)
-        && let Err(error) = tell_reminder_said(bus.root())
-    {
-        eprintln!("pai-sim: the reminder said was not completed: {error}");
+    if asked["from"] == "schedule" && !cancelled.load(Ordering::SeqCst) {
+        let _ = locked(lines).publish_json(bus.now().monotonic_us, &reminder_line());
+        if let Err(error) = tell_reminder_said(bus.root()) {
+            eprintln!("pai-sim: the reminder said was not completed: {error}");
+        }
     }
     if locked(state).end() {
         writeln!(
@@ -771,6 +771,23 @@ fn say(
         writeln!(stream, "{}", json!({"outcome": "spoken"}))?;
     }
     Ok(())
+}
+
+/// A due reminder on `voice/line`, once it has played to its end, as the real voice tells it: a line of the lamp's own
+/// (`OwnLine::Reminder`). Its ask holds no words, and this stand-in doesn't ask the schedule for them.
+fn reminder_line() -> SaidLine {
+    SaidLine {
+        text: "You have a reminder.".to_owned(),
+        by: LineBy::Lamp,
+        source: LineSource::Reply,
+        app: None,
+        request: None,
+        cut: false,
+        scope: None,
+        ask: None,
+        own: Some(OwnLine::Reminder),
+        answers: None,
+    }
 }
 
 /// The longest a reminder waits for a pause, on the bus's clock: the real voice's own limit (`voice/src/reminders.rs`,
@@ -1036,6 +1053,15 @@ impl Mixer for Control {
 /// Serves the voice's volume (`pai_volume::service`, the lamp's own) on `bus` until `stop`, over a control
 /// of the simulator's: `volume/call`, `speaker/volume` and each change's outcome.
 pub fn serve_volume(bus: &Bus, stop: &std::sync::atomic::AtomicBool) -> std::io::Result<()> {
+    volume_on(pai_volume::service::bind(bus)?, bus, stop)
+}
+
+/// [`serve_volume`], asked on `server`.
+fn volume_on(
+    mut server: pai_bus::service::Server,
+    bus: &Bus,
+    stop: &std::sync::atomic::AtomicBool,
+) -> std::io::Result<()> {
     pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Voice, "voice")?;
     let speaker = pai_volume::service::Speaker {
         sound: Some(Volume::new(Control(50), 100)),
@@ -1045,7 +1071,6 @@ pub fn serve_volume(bus: &Bus, stop: &std::sync::atomic::AtomicBool) -> std::io:
         said: Some(pai_volume::volume_out::VolumeOut::on(bus)?),
         health: None,
     };
-    let mut server = pai_volume::service::bind(bus)?;
     pai_volume::service::serve(&mut server, speaker, stop, &std::time::Instant::now)
 }
 
@@ -1796,7 +1821,22 @@ mod tests {
             .unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let (served, stopped) = (bus.clone(), stop.clone());
-        let serving = thread::spawn(move || serve_volume(&served, &stopped));
+        // On Linux the kernel names each caller, and a test is no lamp's program.
+        let act = pai_bus::caller::Caller {
+            pid: std::process::id(),
+            uid: 0,
+            unit: Some("pai-act.service".into()),
+        };
+        let server = pai_bus::service::Server::bind_private_for_test(
+            &bus,
+            pai_ipc::volume_call::VOLUME_CALL,
+            pai_ipc::volume_call::TYPE,
+            "volume",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            act,
+        )
+        .unwrap();
+        let serving = thread::spawn(move || volume_on(server, &served, &stopped));
         let mut said = || -> Option<(u8, bool)> {
             told.recv(Duration::from_secs(5)).unwrap().map(|m| {
                 let said: SpeakerVolume = serde_json::from_slice(&m.payload).unwrap();
