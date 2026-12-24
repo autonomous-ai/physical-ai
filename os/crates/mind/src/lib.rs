@@ -1624,7 +1624,7 @@ impl Mind {
                 continue;
             }
             self.held
-                .acted(cause, format!("{} {}", call.name, call.args));
+                .acted(cause, &call.id, format!("{} {}", call.name, call.args));
             if call.name == search::NAME {
                 results.push(self.web_search(line, call).await);
                 continue;
@@ -1680,6 +1680,7 @@ impl Mind {
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
             }
         }
+        self.not_done(cause, calls, &results);
         // The words after the acts say only what the outcomes say (checklist test 35): waited
         // for together, so a round's acts wait no longer than one of them.
         // No words follow a stopped answer's acts: nothing waits for their outcomes.
@@ -1696,7 +1697,19 @@ impl Mind {
                 .flatten();
             results[at] = outcomes::told(results[at].take(), outcome.as_ref());
         }
+        self.not_done(cause, calls, &results);
         results
+    }
+
+    /// Which of `calls`, asked for `line`, were not done, for the line after one whose answer
+    /// nobody heard.
+    fn not_done(&self, line: &str, calls: &[Call], results: &[Value]) {
+        for (call, result) in calls.iter().zip(results) {
+            if result["ok"] == false {
+                let why = result["why"].as_str().unwrap_or("failed");
+                self.held.not_done(line, &call.id, why);
+            }
+        }
     }
 
     /// The person's plain no ([`tasks::plain_no`]) to the work waiting, on a line that could
@@ -2015,7 +2028,7 @@ impl Mind {
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
-        self.held.forget(forgot_us);
+        self.held.forget_asked(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|(_, _, at_us)| *at_us > forgot_us);
             said.extend(

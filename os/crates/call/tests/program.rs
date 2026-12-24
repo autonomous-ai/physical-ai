@@ -4,8 +4,8 @@
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    CallKind, CallVerdict, CalledWhy, HearingLine, HearingTurn, StopHeard, ThoughtListening,
-    VoiceState,
+    BodyNow, BodyPosture, CallKind, CallVerdict, CalledWhy, HearingLine, HearingTurn, StopHeard,
+    ThoughtListening, VoiceState,
 };
 use serde_json::json;
 use std::process::{Child, Command, Stdio};
@@ -146,6 +146,55 @@ fn the_program_says_a_stop_and_a_pause_as_soon_as_they_are_heard() {
         assert!(!verdict.called.open, "{verdict:?}");
         // The lamp has 1 s for the whole stop; a loaded computer took 240 ms for this part.
         assert!(took < Duration::from_millis(500), "{took:?}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A stop heard beside a silent lamp whose joints turn: with a move that plays it is a stop, and
+/// with nothing but its breath it is somebody's talk (contract 0.128).
+#[test]
+fn the_program_takes_a_stop_over_a_move_and_none_over_a_breath() {
+    let root = std::path::PathBuf::from(format!("/tmp/pcall-{}-breath", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap();
+    let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
+    let mut postures = bus
+        .publisher_declared(BodyPosture::TOPIC, &BodyPosture::declaration(), "posture")
+        .unwrap();
+    let mut body = bus
+        .publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")
+        .unwrap();
+    let mut stops = bus
+        .publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")
+        .unwrap();
+    let _running = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-call"))
+            .args(["--bus-root", root.to_str().unwrap()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let up_by = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(ThoughtListening::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "pai-call never listened");
+        sleep(Duration::from_millis(10));
+    }
+    let posture = json!({
+        "stand": "standing", "share": 100, "aim": {"yaw_rad": 0.0, "pitch_rad": 0.0},
+        "moving": true, "at_us": 1, "since_us": 1, "asked": null, "by_hand": false,
+    });
+    for (ask, taken) in [(None, false), (Some("m-1"), true)] {
+        postures.publish_json(monotonic_us(), &posture).unwrap();
+        let now = json!({"ask": ask, "reflex": null, "other": false, "since_us": 1});
+        body.publish_json(monotonic_us(), &now).unwrap();
+        sleep(Duration::from_millis(100));
+        let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop"});
+        stops.publish_json(monotonic_us(), &heard).unwrap();
+        let within = Duration::from_millis(if taken { 5_000 } else { 500 });
+        let kind = verdict(&mut verdicts, within).and_then(|verdict| verdict.kind);
+        assert_eq!(kind, taken.then_some(CallKind::Stop), "{ask:?}");
     }
     let _ = std::fs::remove_dir_all(&root);
 }

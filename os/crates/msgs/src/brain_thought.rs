@@ -354,6 +354,64 @@ impl ThoughtListening {
     }
 }
 
+/// Whether the stream can think now (`thought/now`, contract 0.119), from `pai-thought` alone: on
+/// a change, and once a second. While it can't, nobody chooses how the lamp stands, so `pai-act`
+/// asks it down once nobody is there. No words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThoughtNow {
+    pub thinking: bool,
+    /// What keeps it from thinking, one of [`ThoughtNow::WHYS`]; none while it thinks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Since when, on the lamp's one clock.
+    pub since_us: u64,
+}
+
+impl ThoughtNow {
+    pub const TYPE: &str = "pai_msgs/ThoughtNow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "thought/now";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+    /// Good for three periods, as [`crate::ActNow`]: a stream gone doesn't think.
+    pub const LASTS: std::time::Duration = std::time::Duration::from_secs(3);
+    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
+    /// The sleep rule has it asleep.
+    pub const ASLEEP: &str = "asleep";
+    /// `robot/online` says the lamp isn't.
+    pub const OFFLINE: &str = "offline";
+    /// It has no model to ask.
+    pub const NO_MODEL: &str = "no_model";
+    /// No fresh `world/state`, so there is nothing to think about.
+    pub const NO_WORLD: &str = "no_world";
+    /// Its last ask of the model failed, and none has been answered since.
+    pub const UNANSWERED: &str = "unanswered";
+    pub const WHYS: [&str; 5] = [
+        Self::ASLEEP,
+        Self::OFFLINE,
+        Self::NO_MODEL,
+        Self::NO_WORLD,
+        Self::UNANSWERED,
+    ];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let known = self.why.as_deref().map(|why| Self::WHYS.contains(&why));
+        if known != (!self.thinking).then_some(true) {
+            return invalid("why is one of its reasons exactly while it can't think".into());
+        }
+        if self.since_us == 0 {
+            return invalid("since_us is 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// Short text: at most `most` bytes, empty only where `may_be_empty`, and
 /// no control characters (one line, as the model's record gives it).
 fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result<(), Invalid> {
@@ -483,5 +541,6 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
         (ActRequest::TOPIC, ActRequest::declaration()),
         (ThoughtListening::TOPIC, ThoughtListening::declaration()),
+        (ThoughtNow::TOPIC, ThoughtNow::declaration()),
     ]
 }

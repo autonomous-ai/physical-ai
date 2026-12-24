@@ -432,6 +432,98 @@ async fn a_called_line_is_answered_over_a_sound_with_no_words_of_its_own() {
     }
 }
 
+/// Three called lines in a row, no answer of theirs heard (Reviewer 4): each ask
+/// is told of the one before it, so none is lost. The second is asked ahead,
+/// over the third's sound, or in its own turn, its answer then cut unheard.
+#[tokio::test(start_paused = true)]
+async fn of_three_called_lines_in_a_row_each_ask_is_told_of_the_one_before() {
+    for (at, ahead) in [true, false].into_iter().enumerate() {
+        let _thread = thread_held();
+        let base = 9_841 + 10 * at as u64;
+        let third = if ahead { "" } else { "And close the blind." };
+        let mut chats = vec![
+            vec![text("Ten minutes. ")],
+            vec![text("Both are done."), Ok(ChatEvent::Done)],
+        ];
+        if !ahead {
+            chats.push(vec![text("All three are done."), Ok(ChatEvent::Done)]);
+        }
+        let script = Arc::new(Script {
+            agent_route: true,
+            hold_chat: true,
+            first_event_after: Some(Duration::from_secs(1)),
+            finish_after: Some(Duration::from_millis(800)),
+            heard: Mutex::new(
+                [
+                    "Set a timer for ten minutes.",
+                    "And turn on the light.",
+                    third,
+                ]
+                .map(|words| Ok(words.to_owned()))
+                .into(),
+            ),
+            chats: Mutex::new(chats.into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let settled = Arc::new(Settled::default());
+        let (told, judge) = (settled.clone(), settled.clone());
+        let mut engine = engine
+            .telling_every_line(Arc::new(move |request, _| {
+                let line = format!("settled-line-{request}");
+                crate::hearing::line_is(request, Some(&line));
+                let called = request < base + 2 || !ahead;
+                told.take(verdict(&line, called.then_some(CalledWhy::Window), None));
+            }))
+            .heeding(Arc::new(move |request, _, _, _, _| {
+                let said = judge.now(request).expect("judged only once settled");
+                match crate::settled::answered(&said) {
+                    crate::attention::Verdict::Play(_) => None,
+                    crate::attention::Verdict::Hold(why) => Some(why),
+                }
+            }))
+            .settling(settled);
+        long_line(&mut engine, base).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        engine.submit(start(base + 1));
+        for sequence in 1..=(KEPT_SAMPLES / pai_audio::CAPTURE_SAMPLES) as u64 + 1 {
+            engine.submit(audio(base + 1, sequence));
+            tokio::task::yield_now().await;
+        }
+        until_the_agent_asked(&mut engine, &script, 1).await;
+        engine.submit(end(base + 1));
+        if ahead {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        } else {
+            until_the_agent_asked(&mut engine, &script, 2).await;
+        }
+        engine.submit(start(base + 2));
+        engine.retire_through(base + 1);
+        engine.submit(audio(base + 2, 1));
+        if ahead {
+            until_the_agent_asked(&mut engine, &script, 2).await;
+        }
+        engine.submit(end(base + 2));
+        let said = said_by(&mut engine, base + 2).await.concat();
+        let (expected, cuts, unheard) = if ahead {
+            (
+                "Both are done.",
+                vec![None, Some((base, 0))],
+                vec![false, true],
+            )
+        } else {
+            (
+                "All three are done.",
+                vec![None, Some((base, 0)), Some((base + 1, 0))],
+                vec![false, true, true],
+            )
+        };
+        assert_eq!(said, expected, "ahead: {ahead}");
+        assert_eq!(*script.cuts.lock().unwrap(), cuts, "ahead: {ahead}");
+        assert_eq!(*script.unheard.lock().unwrap(), unheard, "ahead: {ahead}");
+    }
+}
+
 /// Two called lines, the second begun before the first's words were back: the
 /// first is asked while the second is still open, and the second's ask says that
 /// nobody heard that answer. It never waits for the agent to be done with the

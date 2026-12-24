@@ -565,10 +565,7 @@ impl Server {
             }
             // Done either way, so told either way: after the answer, so the
             // asker never waits for the bus.
-            let one = forgets
-                && forgot.is_none()
-                && serde_json::from_slice::<serde_json::Value>(&line)
-                    .is_ok_and(|answer| answer["ok"] == true);
+            let one = forgets && forgot.is_none() && std::str::from_utf8(&line).is_ok_and(done);
             self.tell(forgot, log);
             // As over the bus (`memory/forget`): what a part holds of its own goes too.
             if one {
@@ -668,11 +665,18 @@ impl Server {
         };
         // A forget of one thing, by whatever way it was asked, takes
         // `pai-learn`'s list too (contract 0.100): the thing may be on it.
-        if let Some(pages) = self.pages.as_ref()
-            && forgot_something(line, &answer.line)
-            && pages.forget_list().is_err()
-        {
-            eprintln!("pai-memory: a forget could not reach the learned list");
+        if let Some(pages) = self.pages.as_ref() {
+            if forgot_something(line, &answer.line) {
+                if pages.forget_list().is_err() {
+                    eprintln!("pai-memory: a forget could not reach the learned list");
+                }
+            } else if forgets
+                && answer.forgot.is_none()
+                && done(&answer.line)
+                && pages.forgot_elsewhere().is_err()
+            {
+                eprintln!("pai-memory: a forget could not move its mark");
+            }
         }
         answer
     }
@@ -801,6 +805,11 @@ impl Drop for Server {
             let _ = fs::remove_file(narrow);
         }
     }
+}
+
+/// Whether `answer` says what was asked was done.
+fn done(answer: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(answer).is_ok_and(|answer| answer["ok"] == true)
 }
 
 /// Whether `line` asked for talk to be forgotten and `answer` says some was:

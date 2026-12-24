@@ -1480,13 +1480,13 @@ def look_stays_test():
     expect("thought-look-stays: a dropped look fails", run(look_stays_scene(outcome="dropped")), 1, "FAIL looked")
 
 
-def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=None, talks=False):
+def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=None, talks=False, up=(0, -10, 45, 140)):
     """He left at 94 s; four looks 8 s apart from 100 s, each a turn out and back; `flip` goes the other way, `still`
     doesn't move, `stuck` doesn't come back and `refused` isn't played."""
     r = Recording().world(5.0)
     if left_s:
         r.add(left_s, "world/events", {"kind": "left", "at_us": int(left_s * S)})
-    looks = {"look left": (1, -200), "look right": (1, 200), "look up": (0, -40), "look down": (0, 100)}
+    looks = {"look left": (1, -200), "look right": (1, 200), "look up": (0, up[1]), "look down": (0, 100)}
     turns = []
     for n, (look, (joint, counts)) in enumerate(looks.items()):
         at = 100.0 + 8 * n
@@ -1498,11 +1498,13 @@ def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=No
         r.add(120.0, "voice/state", {"state": "speaking"})
     for tick in range(980, 1360):
         t, where = tick / 10, [0, 0]
+        # The arm's part of the look up (`clips::up`): shoulder and elbow, 16 s after the first look.
+        arm = up[2:] if 116.5 <= t < 118.0 and still != "look up" else (0, 0)
         for at, joint, counts, stays in turns:
             if at + 0.5 <= t < at + 2.0 or stays and at + 0.5 <= t < at + 7.0:
                 where[joint] = counts
-        r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw"],
-                                       "position": [where[0] * math.pi / 2048, 0.0, where[1] * math.pi / 2048]}, recv_us=int(t * S))
+        r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw", "shoulder", "elbow"],
+                                       "position": [c * math.pi / 2048 for c in (where[0], 0, where[1], *arm)]}, recv_us=int(t * S))
     return r
 
 
@@ -1513,6 +1515,8 @@ def looks_alone_test():
     expect("thought-looks-alone: looks before he left don't count", run(looks_alone_scene(left_s=130.0)), 1, "FAIL look-left-asked")
     expect("thought-looks-alone: the wrong way fails", run(looks_alone_scene(flip="look left")), 1, "FAIL look-left-seen")
     expect("thought-looks-alone: a look that moves nothing fails", run(looks_alone_scene(still="look up")), 1, "FAIL look-up-seen")
+    expect("thought-looks-alone: a look up the head has no room for fails", run(looks_alone_scene(up=(0, -17, 0, 0))), 1, "went 17 counts")
+    expect("thought-looks-alone: an arm that only leans back is no look up", run(looks_alone_scene(up=(0, 0, 60, 60))), 1, "FAIL look-up-seen")
     expect("thought-looks-alone: a head that stays there fails", run(looks_alone_scene(stuck="look right")), 1, "FAIL look-right-back")
     expect("thought-looks-alone: a refused look fails", run(looks_alone_scene(refused="look down")), 1, "FAIL look-down-did")
     expect("thought-looks-alone: talk to nobody fails", run(looks_alone_scene(talks=True)), 1, "FAIL says-nothing")
@@ -1706,7 +1710,8 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
     if left:
         r.add(94.0, "world/events", {"kind": "left", "at_us": 94 * S})
     if back:
-        r.add(120.0, "world/events", {"kind": "arrived", "at_us": 120 * S})
+        r.add(120.0, "humans/faces/tracked", {"faces": [{"id": "f2"}]}, source="eyes")
+    r.add(149.9, "world/events", {"kind": "arrived", "at_us": int(149.9 * S)})   # his voice, to `pai-world`
     r.add(150.0, "voice/heard", {"text": "Hey Lamp, who is at the desk?"})
     r.files = {"asked.jsonl": stream_asked([{"scene_us": 151 * S, "body": {"messages": [
                    {"role": "system", "content": "You are the lamp.\n" + told}, {"role": "user", "content": "Hey Lamp, who is at the desk?"}]}}] if asked else [])}
@@ -1791,6 +1796,45 @@ def nobody_test():
     expect("seam-nobody-told: the talker never asked fails", run(nobody_scene(asked=False)), 1, "FAIL talker-asked")
 
 
+def stand_scene(asked="because a person asked you to", own="because you chose to", raised=False, sinks=False, cause="unanswered",
+                twice=False, last="did", early=False):
+    """Asked down at 21 s, a knock at 55 s has it stand, he is gone at 157 s, and with no model it is asked down at 160 s."""
+    r = Recording().world(4.0)
+    r.add(20.0, "voice/heard", {"text": "Hey Lamp, please sit down"})
+    pose = lambda at, stand: r.add(at, "body/posture", {"stand": stand, "share": 0 if stand == "folded" else 100})
+    end = lambda at, ask, what, how, why: r.add(at, "robot/outcome", {"ask": ask, "cause": why, "who": "body", "what": what, "outcome": how, "at_us": int(at * S)})
+    end(27.0, "d-1-a1", "move.fold", "did", "d-1")
+    for at in (28.0, 40.0, 54.0):
+        pose(at, "rising" if raised and at == 40.0 else "folded")
+        r.add(at, "world/state", {"people_in_view": 1})
+    r.add(55.0, "world/events", {"kind": "sudden_sound", "at_us": 55 * S})
+    end(62.0, "s3-0", "move.stand", "did", "s3")
+    for at in (63.0, 100.0, 156.0):
+        pose(at, "folding" if at == 63.0 else "folded" if sinks and at == 156.0 else "standing")
+    r.add(157.0, "world/events", {"kind": "left", "at_us": 157 * S})
+    r.add(150.0 if early else 160.0, "act/turns", {"id": "act-fold-1", "turn": "given", "kind": "body", "from": "expression"})
+    end(166.0, "act-fold-1", "move.fold", last, "nobody-can-choose-" + cause)
+    pose(167.0, "folded")
+    if twice:
+        end(180.0, "act-fold-2", "move.fold", "did", "nobody-can-choose-" + cause)
+    r.world(200.0, stand="folded")
+    r.files = {"thought.jsonl": stream_asked([ask(35, "Your body: folded, 0% up, for 8 s, " + asked + "."), ask(90, "Your body: standing, 100% up, for 28 s, " + own + ".")])}
+    return r
+
+
+def stand_test():
+    run = lambda r: r.run("seam-stand-fold", "--thought-asked", "{dir}/thought.jsonl")
+    expect("seam-stand-fold: passes", run(stand_scene()), 0, "PASS ends-down")
+    expect("seam-stand-fold: a face raises it fails", run(stand_scene(raised=True)), 1, "FAIL stays-down")
+    expect("seam-stand-fold: the clocks fold it fails", run(stand_scene(sinks=True)), 1, "FAIL stays-up")
+    expect("seam-stand-fold: not told he asked fails", run(stand_scene(asked="low")), 1, "FAIL told-he-asked")
+    expect("seam-stand-fold: not told it chose fails", run(stand_scene(own="high")), 1, "FAIL told-its-own")
+    expect("seam-stand-fold: another reason fails", run(stand_scene(cause="gone")), 1, "FAIL says-why")
+    expect("seam-stand-fold: asked down twice fails", run(stand_scene(twice=True)), 1, "FAIL asked-once")
+    expect("seam-stand-fold: a fold that failed fails", run(stand_scene(last="failed")), 1, "FAIL nobody-chooses-did")
+    expect("seam-stand-fold: asked down before he left fails", run(stand_scene(early=True)), 1, "FAIL not-before-he-left")
+
+
 def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
@@ -1852,6 +1896,7 @@ def main():
     waits_test()
     age_test()
     nobody_test()
+    stand_test()
     record_test()
     learned_test()
     note_test()

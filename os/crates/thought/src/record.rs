@@ -150,8 +150,11 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
 }
 
 /// The body's moves, as the opening names them (`record.md`): the five it had, then the curious
-/// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`).
-pub const MOVES: [&str; 9] = [
+/// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`), and how
+/// it stands (contract 0.119).
+pub const MOVES: [&str; 11] = [
+    pai_msgs::BodyMoveRequest::STAND,
+    pai_msgs::BodyMoveRequest::FOLD,
     "nod",
     "glance",
     "lean",
