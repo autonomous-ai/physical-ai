@@ -323,7 +323,7 @@ fn a_yes_after_the_start_tells_both_and_counts_nobody() {
         from: "b".into(),
     };
     assert!(l[0].out.contains(&late));
-    assert_eq!(l[1].ended("j"), Some((false, Some("a stopped".into()))));
+    assert_eq!(l[1].ended("j"), Some((false, Some("closed".into()))));
     assert!(l.iter().all(|x| x.plan().is_none()));
 }
 

@@ -114,8 +114,9 @@ pub enum Out {
     },
     /// `lamps/plan`, kept.
     Plan(Plan),
-    /// A yes to an invitation of this lamp's that takes no more: a fact for
-    /// the brain, whose ask has ended by now. The other lamp is told at once.
+    /// A yes to an invitation of this lamp's that takes no more, for the
+    /// journal only (no bus topic). The other lamp is told at once, so its
+    /// join ends "closed".
     Late { code: String, from: String },
     /// The end of an accepted ask, for its `robot/outcome`.
     Ended {
@@ -323,7 +324,7 @@ impl Invitations {
             "yes" if mine => self.yes(from, code, late, data),
             "no" if mine => self.no(from, code, data),
             "index" => self.index(from, code, data),
-            "stop" => self.stopped(from, code),
+            "stop" => self.stopped(from, code, data["why"].as_str() == Some("closed")),
             _ => Vec::new(),
         }
     }
@@ -477,7 +478,7 @@ impl Invitations {
         if counted || !self.invited.iter().any(|(c, _)| c == code) {
             return Vec::new();
         }
-        let data = json!({"act": "stop", "code": code});
+        let data = json!({"act": "stop", "code": code, "why": "closed"});
         vec![
             send(from, "Too late: it is closed.", data),
             Out::Late {
@@ -565,7 +566,7 @@ impl Invitations {
         out
     }
 
-    fn stopped(&mut self, from: &str, code: &str) -> Vec<Out> {
+    fn stopped(&mut self, from: &str, code: &str, closed: bool) -> Vec<Out> {
         if self.heard.get(code).is_some_and(|h| h.from == from) {
             self.heard.remove(code);
             return Vec::new();
@@ -587,7 +588,12 @@ impl Invitations {
             }
             return vec![Out::Plan(self.plan(m, State::Agreed, None))];
         }
-        let why = format!("{from} stopped");
+        // A yes that came too late ends as "closed", which the brain can say.
+        let why = if closed && from == m.by {
+            "closed".to_string()
+        } else {
+            format!("{from} stopped")
+        };
         self.off(&why)
     }
 
