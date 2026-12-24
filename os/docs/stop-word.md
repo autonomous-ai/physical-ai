@@ -164,7 +164,7 @@ score of 0.9 for one step):
   microphone after the canceller say whether it is worth it ("Where it is
   most likely to be wrong on the lamp").
 - **The model:** `models/stop/stop.onnx`, 816,471 bytes, 203,716 weights,
-  SHA-256 `1e21ff488b6a59dee646cad4d1feb26bd7d9206d968e96104b3ea471a8724d51`
+  SHA-256 `3e658282ce7512939e6fcce3f9bd0614a82a78bcf8a05782004bc11f3546afb7`
   ([SOURCE.md](../../models/stop/SOURCE.md)). The model of 14 October, run inside `hear.rs` under
   tract 0.23.8, on the Mac and in a Linux ARM64 container, gave the
   scores it gave in training's onnxruntime to within 6e-6.
@@ -226,6 +226,41 @@ speech rule of `speech.rs`, through `--example room` on a Mac:
   simply added, only 30 % of the targets it learned from were under another
   voice, not 78 %, and it heard 78 and 40 of the 263 under a reader.
   `--over 0.6` puts the share back.
+
+## Taught that "Hey Lamp" is no stop
+
+The model built in now, made later on 24 December. On a test lamp the one before
+it took "Hey Lamp" for a stop word in 4 of 8 lines; it had never been given the
+name as something that is not one. Two of its three parts were trained again
+with 3,000 calls by its name, and 1,500 of "Hey Lamp, stop" and the like, so
+that the name doesn't hide the stop; one of them also with fainter words under a
+voice. October's part stays: without it, one of 9 recorded words with no other
+sound wasn't heard even at 0.7. At the bar over the lamp's voice, 0.7, and at
+0.9, on a Mac:
+
+| | Before, 0.7 | Now, 0.7 | Before, 0.9 | Now, 0.9 |
+|---|---:|---:|---:|---:|
+| "Hey Lamp" taken for a stop, alone, of 400 | 25 | 4 | 10 | 1 |
+| The same under a voice as loud, of 400 | 16 | 14 | 7 | 4 |
+| "Hey Lamp, stop" heard, alone, of 300 | 262 | 297 | 242 | 289 |
+| The same under a voice as loud, of 300 | 73 | 124 | 43 | 86 |
+| Real people's words with no other sound, of 246 | 231 | 231 | 207 | 198 |
+| Real people's words under a voice, 0 to -15 dB, of 3,936 | 1,348 | 1,394 | 868 | 843 |
+| False in the office hour | 9 | 5 | 3 | 2 |
+| False, an hour of read English | 18 | 24 | 6 | 7 |
+| False, an hour of read Vietnamese | 26 | 25 | 8 | 7 |
+
+- **What it costs:** at 0.7, more false ones an hour of read English; at 0.9, 9
+  fewer of 246 words with no other sound. Of 9 recorded words
+  it hears all at 0.7, 8 at 0.8 and 4 at 0.9, where the one before heard all 9.
+- **What it doesn't cure:** a "stop" under the lamp's own voice. Real words under
+  a voice are heard about as seldom as before.
+- **How far to trust it:** the calls are generated voices, none trained on, by
+  the generator that made the training's. On a lamp half the lines were taken
+  for a stop, far more than here, so only a lamp can show the cure. It was
+  chosen among eleven mixes by these same tests, so expect a little less. The
+  first four rows are `calls.py`, the next two `evaluate.py --every 4`, the last
+  three `--example room`.
 
 ## What was made
 
@@ -686,8 +721,8 @@ stop model; the offline replay example below still does.
   far into the reply the word is.
 - **Why the bar is lower over the lamp's voice.** A word under a voice scores
   lower. On 24 Dec a real "stop" over a story reached 0.881 on a lamp, and the
-  story went on for 11 s; the model built in now gives such a sound about
-  0.78. With this model, on a Mac:
+  story went on for 11 s; the first model of that day gives such a sound about
+  0.78. With that model, the one before [this](#taught-that-hey-lamp-is-no-stop), on a Mac:
 
   | | At 0.9 | At 0.8 | At 0.7 |
   |---|---:|---:|---:|
