@@ -382,8 +382,8 @@ struct Wording<'a> {
     /// Impulses said before, answered taken with them.
     before: Vec<String>,
     by: Instant,
-    /// Whether they answer a person's line.
-    answers: bool,
+    /// The person's line they answer, if any.
+    answers: Option<&'a str>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
 }
@@ -528,7 +528,7 @@ impl Mind {
             ids,
             before,
             by,
-            answers: false,
+            answers: None,
             telling,
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
@@ -664,7 +664,7 @@ impl Mind {
             ids: vec![talk.id.clone()],
             before: Vec::new(),
             by,
-            answers: talk.answers.is_some(),
+            answers: talk.answers.as_ref().map(|answers| answers.line.as_str()),
             telling,
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
@@ -933,11 +933,12 @@ impl Mind {
         n: u32,
         text: String,
         marked: &[(Marked, usize)],
-        answers: bool,
+        answers: Option<&str>,
         within: Duration,
     ) -> Result<String, String> {
         let actors = self.actors.clone();
         let (call_id, cause) = (say_id(id, n), id.to_owned());
+        let answers = answers.map(str::to_owned);
         let marks: Vec<pai_msgs::WordMark> = marked
             .iter()
             .take(pai_msgs::WordMark::MOST)
@@ -953,7 +954,7 @@ impl Mind {
             chars: text.chars().count(),
         };
         let taken = tokio::task::spawn_blocking(move || {
-            actors.say(&call_id, &cause, &text, &marks, answers, within)
+            actors.say(&call_id, &cause, &text, &marks, answers.as_deref(), within)
         })
         .await
         .unwrap_or_else(|_| Err("failed".to_owned()));

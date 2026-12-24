@@ -400,7 +400,8 @@ pub fn serve_say_in(
 /// `by` `skill` with the skill's name (`pai say` is `bridge`). Nothing else is
 /// told: pai-control's line without `by` is a written turn for the model
 /// (there is none here), a cue has no words, and an empty line is none. A
-/// line said for a Brain v3 ask on `voice/say` names that ask (`ask`).
+/// line said for a Brain v3 ask on `voice/say` names that ask (`ask`), and
+/// the heard line it answers, if it does (`answers`, contract 0.146).
 fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) {
     if asked["exact"] != true {
         return;
@@ -427,7 +428,7 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
         scope: None,
         ask: ask.map(str::to_owned),
         own: None,
-        answers: None,
+        answers: asked["answers_line"].as_str().map(str::to_owned),
     };
     let mut lines = locked(lines);
     let _ = lines.publish_json(at_us, &line);

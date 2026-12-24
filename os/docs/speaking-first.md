@@ -505,6 +505,9 @@ is not. One JSON line in:
   light goes with. They are never said; `voice/phrase` tells when each
   plays, under the ask's id ([brain-v3-contract.md](brain-v3-contract.md)).
   One that doesn't read is left out, and the line is said all the same.
+- On the bus only too, an optional `answers_line` is the id of the heard line
+  the words answer: `voice/line` says it as `answers`, as for a reply
+  ([0.146](contract/0.146.md)). One that isn't an id is left out.
 
 When the voice begins the turn, one line, so that the body and the light
 can move with the words (the first builder on #939):

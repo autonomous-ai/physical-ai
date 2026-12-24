@@ -1893,39 +1893,19 @@ impl BusOut {
     }
 
     /// A line played without the model: a computer's or a skill's exact
-    /// words, a cached phrase, a recording (#4209). `app` is the computer's
-    /// or the skill's name, and `ask` the Brain v3 ask it says, if any
-    /// (`voice/say`'s call id). Told as it begins to play; an empty one is
-    /// none.
-    pub fn line_played(
-        &mut self,
-        text: &str,
-        by: LineBy,
-        source: LineSource,
-        app: Option<&str>,
-        ask: Option<&str>,
-        now_us: u64,
-    ) {
+    /// words, a cached phrase, a recording (#4209). Told as it begins to play;
+    /// an empty one is none.
+    pub fn line_played(&mut self, line: SaidLine, now_us: u64) {
         self.flush_reply(true, now_us);
-        let text = text.trim();
+        let text = line.text.trim();
         if text.is_empty() {
             return;
         }
-        if let Some(told) = say_told(app, ask) {
+        if let Some(told) = say_told(line.app.as_deref(), line.ask.as_deref()) {
             eprintln!("{told}");
         }
-        let line = SaidLine {
-            text: text.to_owned(),
-            by,
-            source,
-            app: app.map(str::to_owned),
-            request: None,
-            cut: false,
-            scope: None,
-            ask: ask.map(str::to_owned),
-            own: None,
-            answers: None,
-        };
+        let text = text.to_owned();
+        let line = SaidLine { text, ..line };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
 }
@@ -3370,32 +3350,37 @@ mod tests {
         let mut lines = bus
             .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
-        out.line_played(
-            "Build passed.",
-            LineBy::Computer,
-            LineSource::Exact,
-            Some("desk-wave"),
-            None,
-            1,
-        );
-        out.line_played(
+        let line = |text: &str, by, source, app: Option<&str>, ask: Option<&str>| {
+            pai_msgs::SaidLine {
+                text: text.to_owned(),
+                by,
+                source,
+                app: app.map(str::to_owned),
+                request: None,
+                cut: false,
+                scope: None,
+                ask: ask.map(str::to_owned),
+                own: None,
+                // Words that answer a heard line name it (contract 0.146).
+                answers: ask.map(|_| "h-1.2-3".to_owned()),
+            }
+        };
+        let (computer, wave) = (LineBy::Computer, Some("desk-wave"));
+        let built = line("Build passed.", computer, LineSource::Exact, wave, None);
+        out.line_played(built, 1);
+        // A Brain v3 ask's line names it (#11909, #11928).
+        let (stand, ask) = (Some("stand-up"), Some("skills.3.say-2"));
+        let stand = line(
             "Time to stand up.",
             LineBy::Skill,
             LineSource::Exact,
-            Some("stand-up"),
-            // A Brain v3 ask's line names it (#11909, #11928).
-            Some("skills.3.say-2"),
-            2,
+            stand,
+            ask,
         );
-        out.line_played(
-            "Going to sleep now.",
-            LineBy::Lamp,
-            LineSource::Cached,
-            None,
-            None,
-            3,
-        );
-        out.line_played("", LineBy::Lamp, LineSource::Cached, None, None, 4);
+        out.line_played(stand, 2);
+        let cached = |text| line(text, LineBy::Lamp, LineSource::Cached, None, None);
+        out.line_played(cached("Going to sleep now."), 3);
+        out.line_played(cached(""), 4);
         let mut got = Vec::new();
         while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
             let line: pai_msgs::SaidLine = message.parse().unwrap();
@@ -3407,6 +3392,7 @@ mod tests {
                 line.request,
                 line.cut,
                 line.ask,
+                line.answers,
             ));
         }
         assert_eq!(
@@ -3419,6 +3405,7 @@ mod tests {
                     Some("desk-wave".to_owned()),
                     None,
                     false,
+                    None,
                     None
                 ),
                 (
@@ -3428,7 +3415,8 @@ mod tests {
                     Some("stand-up".to_owned()),
                     None,
                     false,
-                    Some("skills.3.say-2".to_owned())
+                    Some("skills.3.say-2".to_owned()),
+                    Some("h-1.2-3".to_owned())
                 ),
                 (
                     "Going to sleep now.".to_owned(),
@@ -3437,6 +3425,7 @@ mod tests {
                     None,
                     None,
                     false,
+                    None,
                     None
                 ),
             ],

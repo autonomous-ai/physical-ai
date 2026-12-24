@@ -77,7 +77,7 @@ Rules for every message: times are microseconds on the host's monotonic clock (`
 
 Every ask to an actor carries `{id, cause: id | null, claim}`. An actor that takes an ask ends it with exactly one `robot/outcome` whose `ask` is that id.
 
-**An answer to a person's line says so:** a `voice/say` ask from the talker (`skill: "mind"`) that answers a line (one settled `for_me`, or a `talk` with `answers`) carries `answers: true`. The conversation it answers then doesn't hold it; it still waits while a person or the lamp is speaking, and begins by its `start_before_us` or not at all. The care hold holds it as any other. The lamp's own line carries `answers: false`. Since 24 Dec the conversation doesn't hold it either, as it lives 3 s and the hold 45; it waits for a second with nobody heard.
+**An answer to a person's line says so:** a `voice/say` ask from the talker (`skill: "mind"`) that answers a line (one settled `for_me`, or a `talk` with `answers`) carries `answers: true`, and the line's id as `answers_line`, which `voice/line` says as `answers` ([0.146](contract/0.146.md)). The conversation it answers then doesn't hold it; it still waits while a person or the lamp is speaking, and begins by its `start_before_us` or not at all. The care hold holds it as any other. The lamp's own line carries `answers: false`. Since 24 Dec the conversation doesn't hold it either, as it lives 3 s and the hold 45; it waits for a second with nobody heard.
 
 **A line the voice says for a claimed `voice/say` ask names that ask** on `voice/line` (`ask`), and the voice's own `robot/outcome` for it is the only one: no other part tells an outcome for that line.
 

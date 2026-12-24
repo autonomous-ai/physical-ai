@@ -91,7 +91,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.131 | `cut.unheard` on `mind/hear`: nobody heard the answer to the line before, so the model is told what that line was and what was already asked for it | stage 1, seam 2 | Hearing | built; group 20 | no |
 | 0.139 | `ids` on `world/state`'s `people[]`: the passing ids their face has had, so a line's `face` (0.137) finds its person | stage 1, seam 2 (#12831) | World | built | no |
 | 0.145 | `world/happened`: one kept list of what happened, each once and in order, with the words | the repeat's design, 24 Dec (#12831) | World; the reading is Brain Loop's and Core Loop's | the world's half and the talker's built | no |
-| 0.146 | `happened_n` on `mind/decision`: the last entry of `world/happened` the talker was told | the repeat's design, 24 Dec (#12831), asked by Builder #3 | Core Loop (140c); `thought/step`'s is Brain Loop's | built | no |
+| 0.146 | `happened_n` on `mind/decision`: the last entry of `world/happened` the talker was told; and `answers_line` on `voice/say`, so the talker's words name the line they answer | the repeat's design, 24 Dec (#12831), asked by Builder #3 | Core Loop (140c); `thought/step`'s is Brain Loop's | built | no |
 
 The next free number is 0.133 (0.126, 0.127, 0.129, 0.130 and 0.132 are given and not in yet): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
