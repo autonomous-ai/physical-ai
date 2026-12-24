@@ -30126,7 +30126,7 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
 #[test]
 fn a_persons_stop_leaves_what_was_asked_after_it() {
     let secs = Duration::from_secs;
-    let run = |asked_at_us: Option<u64>, together: bool| {
+    let run = |said_us: Option<u64>, together: bool| {
         let (mut lamp, mut clock) = folded(secs(14));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
@@ -30155,9 +30155,11 @@ fn a_persons_stop_leaves_what_was_asked_after_it() {
                     source.claim = Some(crate::moves::MoveTag {
                         ticket: 1,
                         until_us: u64::MAX,
-                        asked_at_us,
+                        // Made after the stop's words: it says nothing of who asked.
+                        asked_at_us: Some(2_000),
                         instead: crate::moves::Instead::Unsaid,
                     });
+                    source.said_us = said_us;
                     source
                 });
                 let asked = Asked {

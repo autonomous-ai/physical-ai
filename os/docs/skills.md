@@ -11064,7 +11064,7 @@ The hold is read from the bus as a run begins: one read of a kept topic. A hold 
 
 ## Ended by a person's stop (Brain v3)
 
-A person's stop (`gate/stop`, [the contract](brain-v3-contract.md)) ends every run under way, one a person asked for included (`src/stops.rs`). It is taken from `pai-gate.service` alone, each stop once. A run whose `skills/run` ask says when it was asked (`asked_at_us`, contract 0.122) goes by that: a stop asked later (`said_us`) ends it, or refuses it (`stop`) if it hadn't begun, and one asked no later leaves it. The body ends the move and the voice ends the line themselves; a run ends what only it holds:
+A person's stop (`gate/stop`, [the contract](brain-v3-contract.md)) ends every run under way, one a person asked for included (`src/stops.rs`). It is taken from `pai-gate.service` alone, each stop once. A run whose `skills/run` ask says when a person asked for it (`said_us`, contract 0.122) goes by that: a stop asked later ends it, or refuses it (`stop`) if it hadn't begun, and one asked no later leaves it. Its gestures and moves carry the same time, so the body leaves them too. The body ends the move and the voice ends the line themselves; a run ends what only it holds:
 
 - **A light** kept for a while (`for`) or until its trigger ends: given back within 0.2 s.
 - **A pose** held each second: not asked again, so it doesn't come back once the stop's 3 s are over.

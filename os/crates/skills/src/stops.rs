@@ -16,17 +16,17 @@ use std::time::Duration;
 /// How many stops this program has taken.
 static TAKEN: AtomicU64 = AtomicU64::new(0);
 /// When the newest of them was asked (`GateStop::said`), 0 before any.
-static SAID_US: AtomicU64 = AtomicU64::new(0);
+static STOPPED_US: AtomicU64 = AtomicU64::new(0);
 
 /// A person's stop was asked at `at_us`.
 pub fn said(at_us: u64) {
-    SAID_US.fetch_max(at_us, Ordering::Release);
+    STOPPED_US.fetch_max(at_us, Ordering::Release);
 }
 
 /// Whether what a run is for was asked before the newest stop (contract
 /// 0.122). Never for one that doesn't say when it was asked.
-pub fn asked_before(asked_at_us: Option<u64>) -> bool {
-    asked_at_us.is_some_and(|asked| asked < SAID_US.load(Ordering::Acquire))
+pub fn asked_before(said_us: Option<u64>) -> bool {
+    said_us.is_some_and(|asked| asked < STOPPED_US.load(Ordering::Acquire))
 }
 
 /// Which stops count: each once. A writer-checked subscriber never reads the
@@ -94,7 +94,7 @@ fn count(mut stops: Subscriber, taken: &'static AtomicU64) -> io::Result<()> {
 /// a run that doesn't say when it was asked, whether one came since it began.
 #[derive(Clone, Copy)]
 pub struct Stops {
-    asked_at_us: Option<u64>,
+    said_us: Option<u64>,
     taken: &'static AtomicU64,
     began: u64,
     never: bool,
@@ -104,23 +104,20 @@ pub struct Stops {
 pub const WHY: &str = "a person's stop";
 
 impl Stops {
-    /// From now on, for a run of `skill`, asked at `asked_at_us` if that is known.
-    pub fn for_run(skill: &str, asked_at_us: Option<u64>) -> Self {
-        Self::counted(&TAKEN, crate::gate::warning(skill)).asked_at(asked_at_us)
+    /// From now on, for a run of `skill`, asked at `said_us` if that is known.
+    pub fn for_run(skill: &str, said_us: Option<u64>) -> Self {
+        Self::counted(&TAKEN, crate::gate::warning(skill)).asked_at(said_us)
     }
 
-    /// The same, for a run asked at `asked_at_us`.
-    pub fn asked_at(self, asked_at_us: Option<u64>) -> Self {
-        Self {
-            asked_at_us,
-            ..self
-        }
+    /// The same, for a run asked at `said_us`.
+    pub fn asked_at(self, said_us: Option<u64>) -> Self {
+        Self { said_us, ..self }
     }
 
     /// As [`Self::for_run`], by a count of the caller's own.
     pub fn counted(taken: &'static AtomicU64, never: bool) -> Self {
         Self {
-            asked_at_us: None,
+            said_us: None,
             taken,
             began: taken.load(Ordering::Acquire),
             never,
@@ -129,8 +126,8 @@ impl Stops {
 
     pub fn came(&self) -> bool {
         !self.never
-            && match self.asked_at_us {
-                Some(_) => asked_before(self.asked_at_us),
+            && match self.said_us {
+                Some(_) => asked_before(self.said_us),
                 None => self.taken.load(Ordering::Acquire) != self.began,
             }
     }

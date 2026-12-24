@@ -971,6 +971,7 @@ fn gesture_asked(
         replace: bool,
         #[serde(default)]
         lively: bool,
+        said_us: Option<u64>,
     }
     let message: Message = serde_json::from_slice(datagram).ok()?;
     let clip = pai_body::clips::named(message.gesture).or_else(|| moves.named(message.gesture))?;
@@ -980,6 +981,7 @@ fn gesture_asked(
         replace: message.replace,
         // A named gesture never waits for another: only a sent move does.
         lively: message.lively,
+        said_us: message.said_us,
     };
     Some((clip, asker))
 }
@@ -1935,6 +1937,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // Whether the gesture kept this step asked to replace the one playing.
     let gesture_replace = std::cell::Cell::new(false);
     let gesture_lively = std::cell::Cell::new(false);
+    let gesture_said_us = std::cell::Cell::new(None);
     let gesture_program = std::cell::Cell::new(false);
     // The gesture kept was sent by `pai-bridge` for an app.
     let gesture_app = std::cell::Cell::new(false);
@@ -2106,6 +2109,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                             let asked = (clip, asker.priority());
                             let replace = asker.replace;
                             let lively = asker.lively;
+                            // A program's move ends on any stop: nobody told the lamp to make it.
+                            let said_us = asker.said_us.filter(|_| !program && !app);
                             let source = asker
                                 .source
                                 .map(|source| source.chars().take(64).collect::<String>());
@@ -2149,6 +2154,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                                 *asked_by.borrow_mut() = source.map(|source| (clip.name, source));
                                 gesture_replace.set(replace);
                                 gesture_lively.set(lively);
+                                gesture_said_us.set(said_us);
                                 gesture_program.set(program);
                                 gesture_app.set(app);
                             }
@@ -2914,7 +2920,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 .as_ref()
                 .map(pai_body::claims::Door::deadlines)
                 .unwrap_or_default();
-            let last_stop = stop_in.as_ref().and_then(|stop| stop.said_at_us());
+            let last_stop = stop_in.as_ref().and_then(|stop| stop.newest());
             let claimed = claimed.filter(|&(clip, _, source)| {
                 let late = pai_body::claims::asked_before(source, last_stop);
                 if late {
@@ -3084,6 +3090,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .as_ref()
                     .filter(|(name, _)| *name == clip.name)
                     .and_then(|(_, source)| pai_body::moves::Source::new(source))
+                    .map(|mut source| {
+                        source.said_us = gesture_said_us.get();
+                        source
+                    })
             });
             let source = claimed.map(|(_, _, source)| source).or(source);
             // Held by pai-control: no shift at rest, nothing from
@@ -5190,6 +5200,10 @@ mod tests {
         for on in [true, false] {
             let mut heard =
                 |datagram: &str| heard_asked(datagram.as_bytes(), &moves, &mut sent, on).1;
+            // When a person asked for it (contract 0.122), read the same way.
+            let asked = heard(r#"{"gesture":"nod","source":"skill:dance","said_us":7}"#);
+            assert_eq!(asked.said_us, Some(7), "{on}");
+            assert_eq!(heard(r#"{"gesture":"nod"}"#).said_us, None, "{on}");
             assert!(heard(r#"{"gesture":"nod","lively":true}"#).lively, "{on}");
             assert!(!heard(r#"{"gesture":"nod"}"#).lively, "{on}");
             let moved = r#"{"move":{"name":"lively","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]]},"lively":true,"source":"skill:music-sway","priority":"skill"}"#;
@@ -5263,6 +5277,7 @@ mod tests {
                 priority: Some(Priority::Skill),
                 replace: false,
                 lively: false,
+                said_us: None,
             }
         );
         // Off, the source is not weighed, as for a move taken; the drop is
@@ -5290,6 +5305,7 @@ mod tests {
             priority: Some(Priority::Skill),
             replace: false,
             lively: false,
+            said_us: None,
         };
         let asked = r#"{"gesture":"nod","source":"skill:dance","priority":"skill"}"#;
         assert_eq!(
@@ -5336,6 +5352,7 @@ mod tests {
             priority: Some(Priority::Skill),
             replace: false,
             lively: false,
+            said_us: None,
         };
         assert_eq!(
             heard(asked, false),

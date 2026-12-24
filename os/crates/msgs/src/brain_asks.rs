@@ -493,11 +493,9 @@ pub struct SkillsRunRequest {
     pub impulse: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub args: BTreeMap<String, Fact>,
-    /// When what it is for was asked, as [`BodyMoveRequest::asked_at_us`]
-    /// (contract 0.122): a person's stop ends a run asked before it, and none
-    /// asked after it. Absent, not known.
+    /// When the person asked for it, as [`BodyMoveRequest::said_us`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub asked_at_us: Option<u64>,
+    pub said_us: Option<u64>,
 }
 
 impl SkillsRunRequest {
@@ -578,6 +576,12 @@ pub struct BodyMoveRequest {
     /// not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_at_us: Option<u64>,
+    /// When the person asked for it, as [`crate::GateStop::said_us`] says of
+    /// their stop: the end of their line (contract 0.122). A stop ends what
+    /// was asked before it, and nothing asked after it. Absent, nobody is
+    /// known to have asked, as for a move of the lamp's own: a stop ends it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_us: Option<u64>,
     /// The ask whose move this one takes the place of (stage 1, seam 1), as `pai-act` gives the head
     /// its turns: `Some(None)`, null on the wire, says that nothing should be playing. The body checks
     /// it against what plays and weighs no rank: another's move there drops this one, why

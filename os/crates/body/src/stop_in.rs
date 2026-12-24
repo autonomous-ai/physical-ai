@@ -15,8 +15,8 @@ use std::{io, time::Duration};
 pub struct Stops {
     acted: Option<String>,
     at_us: Option<u64>,
-    /// When the person asked it, as the gate says (`GateStop::said`).
-    said_at_us: Option<u64>,
+    /// The newest one's times.
+    newest: Option<When>,
 }
 
 impl Stops {
@@ -28,14 +28,18 @@ impl Stops {
         }
         self.acted = Some(stop.id.clone());
         self.at_us = Some(now_us);
-        self.said_at_us = self.said_at_us.max(Some(stop.said()));
+        let was = self.newest.unwrap_or_default();
+        self.newest = Some(When {
+            at_us: was.at_us.max(stop.at_us),
+            said_us: was.said_us.max(stop.said()),
+        });
         true
     }
 
-    /// When the newest stop acted on was asked, on the lamp's one clock: it ends the moves asked before it,
-    /// and one of them on its way isn't played (contract 0.122).
-    pub fn said_at_us(&self) -> Option<u64> {
-        self.said_at_us
+    /// The times of the newest stop acted on: it ends the moves asked before it, and one of them on
+    /// its way isn't played (contract 0.122).
+    pub fn newest(&self) -> Option<When> {
+        self.newest
     }
 
     /// Whether `now_us` is within [`GateStop::HOLDS`] of the newest stop
@@ -45,6 +49,16 @@ impl Stops {
         self.at_us
             .is_some_and(|at| now_us.saturating_sub(at) < GateStop::HOLDS.as_micros() as u64)
     }
+}
+
+/// A stop's two times, on the lamp's one clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct When {
+    /// When the gate took it (`GateStop::at_us`).
+    pub at_us: u64,
+    /// When the person asked it (`GateStop::said`): a second or more earlier for one a model found
+    /// in their words.
+    pub said_us: u64,
 }
 
 /// The body's end of `gate/stop`.
@@ -66,7 +80,8 @@ impl StopIn {
         })
     }
 
-    /// Whether a new stop came since the last look, and if so [`Stops::said_at_us`]. Never waits.
+    /// Whether a new stop came since the last look, and if so when the person
+    /// asked it. Never waits.
     pub fn stopped(&mut self, now_us: u64) -> Option<u64> {
         let mut stopped = false;
         for _ in 0..8 {
@@ -77,7 +92,7 @@ impl StopIn {
                 stopped |= self.kept.take(&stop, now_us);
             }
         }
-        self.said_at_us().filter(|_| stopped)
+        self.newest().filter(|_| stopped).map(|stop| stop.said_us)
     }
 
     /// [`Stops::holding`].
@@ -85,9 +100,9 @@ impl StopIn {
         self.kept.holding(now_us)
     }
 
-    /// [`Stops::said_at_us`].
-    pub fn said_at_us(&self) -> Option<u64> {
-        self.kept.said_at_us()
+    /// [`Stops::newest`].
+    pub fn newest(&self) -> Option<When> {
+        self.kept.newest()
     }
 }
 
@@ -120,18 +135,19 @@ mod tests {
         assert!(stops.take(&stop("touch-1"), 10_000_000));
         assert!(stops.holding(10_000_000));
         // The newest one's own time, which an older one read late doesn't take back.
-        assert_eq!(stops.said_at_us(), Some(7));
+        let newest = |stops: &Stops| stops.newest().map(|stop| (stop.at_us, stop.said_us));
+        assert_eq!(newest(&stops), Some((7, 7)));
         let at = |id: &str, at_us| GateStop { at_us, ..stop(id) };
         assert!(stops.take(&at("line-2", 90), 10_000_001));
         assert!(stops.take(&at("line-3", 80), 10_000_002));
-        assert_eq!(stops.said_at_us(), Some(90));
+        assert_eq!(newest(&stops), Some((90, 90)));
         // Asked at its line's end, and taken a second later: by when it was asked.
         let late = GateStop {
             said_us: Some(95),
             ..at("line-4", 1_000)
         };
         assert!(stops.take(&late, 10_000_003));
-        assert_eq!(stops.said_at_us(), Some(95));
+        assert_eq!(newest(&stops), Some((1_000, 95)));
         // One that doesn't check is none.
         assert!(!stops.take(&stop("a line"), 11_000_000));
     }

@@ -182,8 +182,8 @@ struct May {
     /// note is asked `"moment": true`, one the voice's model may leave
     /// unsaid (#10683). Never a run a person asked for.
     moment: bool,
-    /// When what the run is for was asked ([`pai_skills::Run::asked_at_us`]).
-    asked_at_us: Option<u64>,
+    /// When what the run is for was asked ([`pai_skills::Run::said_us`]).
+    said_us: Option<u64>,
 }
 
 impl May {
@@ -2718,7 +2718,7 @@ impl ImpulseSide {
         );
         let asked = Asked::of(body, id);
         run.asked = Some(asked.ask.clone());
-        run.asked_at_us = body["asked_at_us"].as_u64();
+        run.said_us = body["said_us"].as_u64();
         self.running.insert(skill.to_owned(), asked);
         // Nothing but the note for the asker's line: given back with the answer, as the voice's
         // own call is told it (`tool_call`), and the run is over.
@@ -3603,7 +3603,7 @@ impl Runs {
                     let begun = start(
                         run.skill,
                         calls,
-                        (run.held, moment, false, (run.asked, run.asked_at_us)),
+                        (run.held, moment, false, (run.asked, run.said_us)),
                         hides,
                         &mut self.busy,
                         out,
@@ -3649,7 +3649,7 @@ fn start_or_queue(
         let begun = start(
             run.skill,
             calls,
-            (run.held, moment, let_go, (run.asked, run.asked_at_us)),
+            (run.held, moment, let_go, (run.asked, run.said_us)),
             hides,
             &mut runs.busy,
             out,
@@ -4177,7 +4177,7 @@ impl Runner {
             made: self.made.borrow().contains(skill),
             lively: self.energy.get() > 1 && self.lively.borrow().contains(skill),
             moment: false,
-            asked_at_us: None,
+            said_us: None,
         };
         sockets
     }
@@ -4251,7 +4251,7 @@ type RunFor = (Option<String>, bool, bool, (Option<String>, Option<u64>));
 /// Whether the person asked for a stop after what this `skills/run` ask is for (contract 0.122):
 /// it was on its way as they did, so it never begins.
 fn stopped_on_its_way(body: &serde_json::Value, skill: &str) -> bool {
-    stops::asked_before(body["asked_at_us"].as_u64()) && !pai_skills::gate::warning(skill)
+    stops::asked_before(body["said_us"].as_u64()) && !pai_skills::gate::warning(skill)
 }
 
 /// Starts one run of `skill`, unless its last is still under way.
@@ -4268,7 +4268,7 @@ fn start(
     // call in a conversation), or `skills/run` asked the gate already. A
     // trigger's run is the lamp's. And the id of the ask it runs for, if any,
     // and when what it is for was asked.
-    (held, moment, let_go, (asked, asked_at_us)): RunFor,
+    (held, moment, let_go, (asked, said_us)): RunFor,
     hides: bool,
     busy: &mut HashSet<String>,
     out: &mut Publisher,
@@ -4445,7 +4445,7 @@ fn start(
             .map(pai_skills::routine::Client::for_run),
     );
     sockets.may.moment = moment;
-    sockets.may.asked_at_us = asked_at_us;
+    sockets.may.said_us = said_us;
     let before = light_now(&bus);
     // A run that holds something until its trigger ends waits for the end.
     let end = calls.iter().any(Call::held_until_ends).then(|| {
@@ -4788,7 +4788,7 @@ fn run_now_call(
     let _ = start(
         run.skill,
         run.calls,
-        (run.held, false, true, (run.asked, run.asked_at_us)),
+        (run.held, false, true, (run.asked, run.said_us)),
         hides,
         &mut runs.busy,
         out,
@@ -6514,7 +6514,7 @@ fn perform(
     // its trigger ends, told that end.
     (made, end): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
 ) -> RunSaid {
-    let stops = Stops::for_run(skill, sockets.may.asked_at_us);
+    let stops = Stops::for_run(skill, sockets.may.said_us);
     if calls == [Call::PrepareUnplug] {
         let _ = made.send(());
         return RunSaid {
@@ -6737,7 +6737,7 @@ fn perform(
             );
             let _ = made.send(());
             if !after.is_empty() {
-                let (how, cut) = spoken(bus, sockets.may.asked_at_us);
+                let (how, cut) = spoken(bus, sockets.may.said_us);
                 said.words.push(how);
                 if cut {
                     // They spoke over the line: the lamp stops and listens.
@@ -6997,10 +6997,7 @@ fn show(
     glow: &mut Option<Glow>,
 ) -> (String, usize, Option<Stopped>) {
     // Subscribed before the first frame: words heard during it are kept.
-    let mut stop = SearchStop::new(
-        bus,
-        Stops::for_run(&sockets.may.skill, sockets.may.asked_at_us),
-    );
+    let mut stop = SearchStop::new(bus, Stops::for_run(&sockets.may.skill, sockets.may.said_us));
     let mut shown = 0;
     for frame in frames {
         if let Some(why) = stop.why(bus) {
@@ -7413,10 +7410,10 @@ fn held_until(sent: &mut Sent, bus: &Bus, begun: bool) -> Option<Stopped> {
 /// in the sound's place, once. That replay must reach fresh Resting;
 /// unknown state, unreadable words or a deadline cannot complete it.
 /// Neither within CUT_SETTLES, or the voice not known: cut.
-fn spoken(bus: &Bus, asked_at_us: Option<u64>) -> (String, bool) {
+fn spoken(bus: &Bus, said_us: Option<u64>) -> (String, bool) {
     // Subscribed before the line: words heard over it are kept for the cut.
     // Only its words are read here ([`SearchStop::words`]).
-    let mut heard = SearchStop::new(bus, Stops::for_run("", asked_at_us));
+    let mut heard = SearchStop::new(bus, Stops::for_run("", said_us));
     let state = || said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.state);
     let asked = clock::now();
     let elapsed = |since: Instant| clock::now().saturating_duration_since(since);
@@ -9306,10 +9303,14 @@ impl pai_skills::service_read::Room for LampRoom {
 }
 
 /// A body ask marked `"lively": true` for a lively skill's run above energy
-/// level 1 (#6893); any other, as it was.
+/// level 1 (#6893), and with when the person asked for the run, if they did
+/// (contract 0.122): a stop asked before that leaves its moves too.
 fn lively(mut ask: serde_json::Value, may: &May) -> serde_json::Value {
     if may.lively {
         ask["lively"] = json!(true);
+    }
+    if let Some(said_us) = may.said_us {
+        ask["said_us"] = json!(said_us);
     }
     ask
 }
@@ -9479,7 +9480,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
             let looks = if until_spoken { SHOW_LOOKS } else { MOOD_EVERY };
             // The body ends the pose on a person's stop itself; asked again
             // here a second later it would only come back.
-            let stops = Stops::for_run(&skill, sockets.may.asked_at_us);
+            let stops = Stops::for_run(&skill, sockets.may.said_us);
             std::thread::spawn(move || {
                 let mut stop = until_spoken.then(|| SearchStop::new(&bus, stops));
                 let mut next = clock::now() + MOOD_EVERY;
@@ -9786,7 +9787,15 @@ mod tests {
         assert!(before.came() && !since.came() && unsaid.came());
         // One waiting its turn since before the stop doesn't begin after it either.
         assert!(asked(Some(999)).came());
-        let ask = |at: serde_json::Value| json!({"skill": "dance", "asked_at_us": at});
+        // Its moves say so too, so the body leaves them with it.
+        let may = May {
+            said_us: Some(1_000),
+            ..May::default()
+        };
+        let nod = || json!({"gesture": "nod"});
+        assert_eq!(lively(nod(), &may)["said_us"], 1_000);
+        assert_eq!(lively(nod(), &May::default()), nod());
+        let ask = |at: serde_json::Value| json!({"skill": "dance", "said_us": at});
         assert!(stopped_on_its_way(&ask(json!(999)), "dance"));
         assert!(!stopped_on_its_way(&ask(json!(1_000)), "dance"));
         assert!(!stopped_on_its_way(&json!({"skill": "dance"}), "dance"));
@@ -11291,7 +11300,7 @@ mod tests {
                 made: false,
                 lively: false,
                 moment: false,
-                asked_at_us: None,
+                said_us: None,
             },
             body_on_bus: false,
         }

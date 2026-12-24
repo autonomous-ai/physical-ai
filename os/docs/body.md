@@ -1894,8 +1894,10 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 (`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
 (`Asked::stopped`):
 
-- **What plays ends now,** eased out, whoever asked it, unless it says it was asked after the stop
-  (`asked_at_us` against `gate/stop`'s `said_us`, contract 0.122; `claims::ended_by_stop`): a skill's, the body's own, the
+- **What plays ends now,** eased out, whoever asked it, unless it says a person asked for it
+  no earlier than the stop (its `said_us` against `gate/stop`'s, contract 0.122;
+  `claims::ended_by_stop`). `body/move` carries that, and so does a skill's gesture or move on the mood
+  socket or `body/request`; a program's there isn't believed. So it ends a skill's, the body's own, the
   conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
   `stop`, by `person` (`body::STOPPED`).
 - **What waits goes,** by the same rule, and so does a gesture asked in that same step: `dropped`, why `stop`, by
@@ -5249,8 +5251,9 @@ came another way (the voice's nod, an app's or a computer's, by the mood socket 
 says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
-person's stop (`gate/stop`'s `said_us`) is dropped as `stop`, though it reached the body after
-the stop, so nothing that was on its way plays once the lamp was told to stop.
+person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
+the stop, so nothing that was on its way plays once the lamp was told to stop. One that says when a person
+asked for it (`said_us`) goes by that instead, against the stop's own `said_us`.
 
 An ask the body refuses at its door has the reply and one `robot/outcome` too: `dropped`, with the
 reply's `why`. The same id asked again is refused and told no second time, and a refused renewal is told by its first ask.

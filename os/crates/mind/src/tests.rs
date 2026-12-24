@@ -2673,12 +2673,12 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
             (
                 "body/move",
                 a1.clone(),
-                json!({"id": a1, "cause": "l-21", "claim": claim, "asked_at_us": 1, "move": "nod"})
+                json!({"id": a1, "cause": "l-21", "claim": claim, "said_us": 1, "move": "nod"})
             ),
             (
                 "skills/run",
                 a2.clone(),
-                json!({"id": a2, "cause": "l-21", "claim": claim, "asked_at_us": 1, "skill": "dance",
+                json!({"id": a2, "cause": "l-21", "claim": claim, "said_us": 1, "skill": "dance",
                     "args": {"style": "calm", "times": 2}})
             ),
         ]
@@ -5527,7 +5527,7 @@ async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
         assert_eq!(body["skill"], "pose", "{words}");
         assert_eq!(body["args"], json!({"pose": pose}), "{words}");
         assert_eq!(body["cause"], "l-170");
-        assert_eq!(body["asked_at_us"], 1, "the line's own time");
+        assert_eq!(body["said_us"], 1, "the line's own time");
         assert!(body["impulse"].is_null(), "a person asked: no impulse");
         assert_eq!(
             decision.acts,
