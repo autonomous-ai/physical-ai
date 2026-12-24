@@ -458,8 +458,8 @@ words. `pai-call` calls the line on a yes.
 - **Which of several:** a moment numbers its lines when it tells more than one, and the model names
   those that were for it: `for me (1, 3): ...`. A `talk` that names no line answers the newest of them.
 - **A no:** the step's `listening` answer says anything else.
-- **Not judged:** a "for me" that leaves a line out says nothing of it. Its answer names no `step`, so a
-  reader can tell it from the model's no.
+- **Not judged:** a "for me" that leaves a line out says nothing of it, and neither does a record with no
+  `listening` line. Its answer names no `step`, so a reader can tell it from the model's no.
 - **When:** just before the step's record. A yes for the line that started the step goes out sooner
   (the PM's 17:34 plan on #12464, A3): the call watches its answer as it streams in, and says it as
   soon as the `listening` line is whole. One said by someone turned to the lamp starts a step, called
