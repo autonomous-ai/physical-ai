@@ -1,0 +1,39 @@
+name: lampOS rules
+
+# The product owner's design rules (os/docs/design-rules.md, #12820): a pull request that adds a rule to the programs
+# lists it in os/tools/rules-check/register, and one that adds a judgment fails. Python only, on two commits: nothing is
+# built, and a newer push cancels the run before it.
+
+on:
+  pull_request:
+    branches: ['first/brain-v3']
+    paths:
+      - 'os/crates/*/src/**'
+      - 'os/deploy/robots/*/thought/**'
+      - 'os/deploy/character/**'
+      - 'os/tools/rules-check/**'
+      - '.github/workflows/lampos-rules.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: rules (each new one is in the register, and none is a judgment)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The pull request's merge commit and its two parents: the first is the base.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: the change against its base
+        run: python3 -B -I os/tools/rules-check/check.py --base HEAD^1
+      - name: the check's own tests
+        if: always()
+        run: python3 -B -I os/tools/rules-check/check-test.py
