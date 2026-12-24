@@ -301,6 +301,22 @@ rule (not yet tried on a lamp), until the folders are root's again: as root, wit
 build has a root mind; only the team's test lamps can meet this. `pai-sim run DIR --brain`
 starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 
+## Was it said to me?
+
+Whether a line was said to the lamp is a short question of its own to the stream's model
+(`mind/src/for_me.rs`, its words in `for_me.md`), for the one mind's step 3. Until then only `pai-thought` asks it, for the journal
+([thought.md](thought.md)). It is told who is in view, how the one who spoke stood to the lamp, what
+was said before, the lamp's own words too, and the line. Voices are told as "voice A" and "voice B",
+never by an id or a name.
+
+`Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before
+the line, but nothing with `care`. A face that was lost and found again is the same voice. How they
+stood is told only when it is known whose face spoke; with no known face, the line is "somebody"'s.
+
+The model answers with one word: `lamp`, `person`, `phone`, `self`, `pet` or `radio`. The first whole
+word counts, and only `lamp` is a yes. Any other word, an error or an answer cut short is no answer,
+which is told apart from a no. A line with the lamp's name or a hand on it isn't asked about.
+
 ## The day's record
 
 What each answer was asked with and all the model wrote goes to the lamp's own record
