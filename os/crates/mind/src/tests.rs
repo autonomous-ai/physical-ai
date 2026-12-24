@@ -3656,6 +3656,23 @@ async fn a_line_begun_after_all_the_words_were_said_does_not_make_them_cut() {
     assert_eq!(ended.facts["ended"], "whole");
 }
 
+/// One sentence, complete only as the model finishes, was said whole: a question that short still
+/// waits for its yes.
+#[tokio::test]
+async fn a_remark_of_one_sentence_ends_whole() {
+    let (mind, _, _, stage) = welcome_desk(
+        vec![Turn::says(&["What was that knock?"])],
+        Stage::default(),
+    );
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    let decision = mind.moment(moment_ask(&["welcome-1"], 2_000), |_| {}).await;
+    assert!(decision.said);
+    assert_eq!(stage.said.lock().unwrap().len(), 1);
+    let ended = rows.try_iter().find(|row| row.what == "ended").unwrap();
+    assert_eq!(ended.facts["ended"], "whole");
+}
+
 /// The choice's moment: the hello is worded in one call, said through the voice, and taken as soon
 /// as the voice has its words. An owed impulse (its words stay with its
 /// skill) and one without words are never taken.
