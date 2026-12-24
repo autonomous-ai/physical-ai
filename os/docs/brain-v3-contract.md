@@ -176,7 +176,7 @@ By these rules, whichever program draws the ring:
 
 ## What the choice decides, and what it does not
 
-**This section is history.** It describes `pai-choice`, retired on 24 December 2026 ([choice.md](choice.md)). Now `pai-thought` decides, and `pai-act` gives each ask its turn ([act.md](act.md)).
+**This section is history.** It describes `pai-choice`, retired on 23 December 2026 ([choice.md](choice.md)). Now `pai-thought` decides, and `pai-act` gives each ask its turn ([act.md](act.md)).
 
 The choice decides the moment for what the lamp starts by itself toward a person: anything with words or sound, and any act of its own while someone is there. That is what can come at a bad moment, so that is what waits for a good one.
 
@@ -190,7 +190,7 @@ Each of the three still carries a claim (`skill`, or `safety` for a warning), ob
 
 ## When the choice gives a go
 
-**This section is history.** It describes `pai-choice`, retired on 24 December 2026 ([choice.md](choice.md)). Now `pai-thought` decides, and `pai-act` gives each ask its turn ([act.md](act.md)).
+**This section is history.** It describes `pai-choice`, retired on 23 December 2026 ([choice.md](choice.md)). Now `pai-thought` decides, and `pai-act` gives each ask its turn ([act.md](act.md)).
 
 The choice reads every impulse on `skills/impulses` and the opening from `world/state`'s facts (`open` went with 0.35), and says a verdict for each on `policy/decisions`. Before the opening, for anything not owed: the gate unheard, or `gate/senses` shut for an impulse with words, or a hold of its scope, or a kept rule of the person's, means wait (see "What a hold holds"). So with the slide closed the lamp starts no talk of its own, and what is owed is still let through: the voice keeps its own slide and mute for it. Then, by the impulse's kind and the opening:
 
