@@ -108,7 +108,19 @@ The vision owner's rule (#10529, 20 Dec), kept exactly:
 
 A tap or the window decides at once. The name decides as soon as its hearing is read. A line with neither is not called 3.3 s after its start: 2.5 s, and the 0.8 s `pai-name` may take to say a hearing. The numbers are the voice's own, except that 3.3 s wait, which is new: the real-person session sets it. A line first seen already ended is not judged. A turn a paired computer opened, and one the lamp opened itself, have no topic `pai-call` reads yet: the voice calls those lines itself.
 
-**The bridge:** until the detector alone is shown to be good enough, the voice still sends every line to be transcribed, and a line the verdict doesn't call can still be called by "Hey Lamp" in its words. Only then does the voice send a line to be transcribed once its verdict calls it, and not before. **While `pai-call` runs, the voice answers what it calls** (the PM's 13:35 on #12464, 23 Dec 2026); while it doesn't, the voice's own copy of the rule does.
+### One judge for "for me", one for "stop" (0.114, not built yet)
+
+`pai-call` is the only program that judges either. Every other program gives it facts, or acts on what it said. Why there were two judges: a line's words reached `pai-call` only after the voice had judged the line, so the voice needed a rule of its own.
+
+1. **The words go out before anyone judges.** `pai-voice` says the final `hearing/line` as soon as the line's words are whole, and waits for no verdict. It carries facts only: `opened`, who opened the line (`"person"`, `"touch"`, `"computer"`, `"typed"`, or `"lamp"` for a turn the lamp began itself), and `own: true` when the words are the lamp's own, heard back. Its `called` goes once its last reader has moved.
+2. **`pai-call` says one settled verdict for every line,** a computer's and the lamp's own turn included: `call/verdict` with `settled: true`, after it has read the words. What it says before that, from the sound, lets a reader act early: a stop or a pause cuts, and the lamp may turn to who called. The settled one is what the line was.
+3. **`pai-voice` acts on the settled verdict and has no rule of its own.** A line called by its name, the window, a touch, a computer or typing goes to the mind; a stop, a pause and a line not called do not; one called `for_me` is answered by the stream's own talk, as now.
+4. **`mind/hear` carries that verdict,** its `kind` too, so the mind waits for no second message about the line it was just given.
+5. **With `pai-call` gone, no other program judges.** The voice says so in its health, keeps the line, and says it again once `pai-call` is back; `start_us` tells how old it is. A press still stops the lamp, as it never passes `pai-call`.
+
+What a line asks beyond a bare stop or pause ("never mind", "stop that task") is a request, for the model.
+
+**Until this is built,** the voice also calls a line with "Hey Lamp" in its words, and judges a stop from the words itself. While `pai-call` runs, the voice answers what it calls (the PM's 13:35 on #12464, 23 Dec 2026); while it doesn't, the voice's own copy of the rule does.
 
 ## A person's mute, and what the senses may take
 
