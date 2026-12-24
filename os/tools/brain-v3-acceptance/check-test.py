@@ -700,6 +700,10 @@ def first_minute_test():
         return r.outcome(began_s + 0.1, "l1", "s3", who="light", what="light.lift", took_ms=100)
     expect("first-look: a light begun 1 ms before the look, by took_ms's rounding, passes", look_at(29.999).run("first-look"),
            0, "PASS light-on-a-look")
+    expect("first-look: a light begun one look before, 201 ms by the rounding, passes (Bench M2 b, 24 Dec)",
+           look_at(29.799).run("first-look"), 0, "PASS light-on-a-look")
+    expect("first-look: a light begun 210 ms before the look fails", look_at(29.790).run("first-look"), 1,
+           "FAIL light-on-a-look")
     expect("first-look: a light begun 1 ms past the second, by the rounding, passes", look_at(31.001).run("first-look"), 0,
            "PASS light-on-a-look")
     expect("first-look: a light 10 ms past the second fails", look_at(31.010).run("first-look"), 1, "FAIL light-on-a-look")
