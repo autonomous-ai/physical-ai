@@ -586,6 +586,11 @@ impl Attention {
     /// mouth seen later in the line corrects one picked for looking. While the
     /// lamp speaks nobody is taken: its motor's sound cut its own words, and
     /// the lamp's name still turns it.
+    ///
+    /// Someone picked for looking is a guess: the line may be a sound of the
+    /// room, or another's. So it takes nobody while the stream attends to
+    /// something else ([`Self::elsewhere`]), or each sound would send the head
+    /// to whoever is there and home again.
     pub fn line_heard(&mut self, line: &str, now_us: u64) {
         if self.lamp_speaks || self.line_settled.as_deref() == Some(line) {
             return;
@@ -594,9 +599,10 @@ impl Attention {
         if known.is_some_and(|who| who.by_mouth) {
             return;
         }
+        let elsewhere = self.elsewhere(now_us);
         let picked = self.caller(now_us).and_then(|track| {
             let seen = self.seen.get(&track)?;
-            (seen.speaking || seen.facing).then_some(Speaker {
+            (seen.speaking || (seen.facing && !elsewhere)).then_some(Speaker {
                 by_mouth: seen.speaking,
                 line: line.to_owned(),
                 track,

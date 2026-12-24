@@ -16,7 +16,7 @@ no aim of their own.
 | `hearing/turn` | a line as it begins, before any word of it is known (contract 0.142) |
 | `call/verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
 | `world/state` | `conversation_open`, and whether the lamp speaks now (`self.doing`) |
-| `thought/attends` | what the stream attends to: a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line, speak, a talk opens or the stream comes back to a person. They stay the focus (0.143) |
+| `thought/attends` | what the stream attends to: a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line with their mouth seen to speak, a talk opens or the stream comes back to a person. They stay the focus (0.143) |
 
 ## The order
 
@@ -39,7 +39,9 @@ The focus goes to the face with the best reason, in this order:
    taken, since the voice may be another's, out of the picture. A mouth seen
    moving later in the line corrects one picked for looking. It lasts until
    it is settled what the line was, for the lamp or not, or the line turns out
-   to have no words.
+   to have no words. Picked for looking alone is a guess, since a sound of the
+   room begins a line too: while the stream attends to a thing or to nothing,
+   it takes nobody, and only a moving mouth does.
 3. **`speaking`**: a face whose mouth the eyes judge speaking.
 4. **`facing`**: a face looking at the lamp.
 5. **`arrived`**: the newest face to come into view.

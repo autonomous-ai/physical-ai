@@ -195,14 +195,14 @@ mod tests {
         let place =
             |poses: &Poses, seen, age, now| poses.place(seen, ms(age), ms(now), STANDS, looking());
         assert_eq!(place(&poses, face(0.4, 0.1), 0, 0), None);
-        for at in (0..=5_000).step_by(20) {
+        for at in (0..=11_000).step_by(20) {
             poses.push(ms(at), STANDS);
         }
-        assert_eq!(place(&poses, face(0.4, 0.1), 2_500, 5_000), None);
-        assert_eq!(place(&poses, face(0.4, 0.1), 9_000, 5_000), None);
-        near(place(&poses, face(0.4, 0.1), 1_500, 5_000), 0.4, 0.1);
+        assert_eq!(place(&poses, face(0.4, 0.1), 8_500, 11_000), None);
+        assert_eq!(place(&poses, face(0.4, 0.1), 12_000, 11_000), None);
+        near(place(&poses, face(0.4, 0.1), 1_500, 11_000), 0.4, 0.1);
         let nobody = Seen { face: None };
-        assert_eq!(place(&poses, nobody, 100, 5_000), Some(nobody));
-        assert!(poses.0.len() <= 102, "{}", poses.0.len());
+        assert_eq!(place(&poses, nobody, 100, 11_000), Some(nobody));
+        assert!(poses.0.len() <= 402, "{}", poses.0.len());
     }
 }

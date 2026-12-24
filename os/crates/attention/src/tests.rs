@@ -1002,6 +1002,43 @@ fn a_restart_on_the_same_boot_makes_no_id_twice() {
     first_turn(u64::MAX).check().unwrap();
 }
 
+/// Reviewer 1 on #12879: the room makes sounds with no words, hundreds in an
+/// hour on the test lamp (hear-m2, c8029332083), and each begins a line. With
+/// the stream on a thing, none of them asks a look at whoever faces the lamp
+/// nor brings the head back. A mouth seen to speak does both at once, in a
+/// line already begun too, and so does a call.
+#[test]
+fn a_sound_of_the_room_takes_nobody_while_the_stream_is_elsewhere() {
+    let mut attention = Attention::new();
+    let there = || looking(face("a", 0.3, 0.3));
+    look(&mut attention, T0, vec![there()]);
+    assert_eq!(asked(&mut attention, T0), None);
+    let mut at = T0 + S;
+    for sound in 0..20 {
+        at = T0 + (1 + 10 * sound) * S;
+        attends(&mut attention, at, "s-1", "thing");
+        assert!(!follows(&mut attention, at, vec![there()]));
+        attention.line_heard(&format!("sound-{sound}"), at);
+        assert_eq!(asked(&mut attention, at), None, "a look at {sound}");
+        assert!(!follows(&mut attention, at, vec![there()]), "{sound}");
+        attention.line_settled(&format!("sound-{sound}"));
+    }
+    attention.line_heard("l1", at);
+    assert_eq!(asked(&mut attention, at), None);
+    let at = at + 200 * MS;
+    look(&mut attention, at, vec![speaking(there())]);
+    attention.line_heard("l1", at);
+    assert_eq!(asked(&mut attention, at).unwrap().0, "heard");
+    assert!(follows(&mut attention, at, vec![speaking(there())]));
+    attention.line_settled("l1");
+    let at = at + S;
+    attends(&mut attention, at, "s-1", "thing");
+    assert!(!follows(&mut attention, at, vec![there()]));
+    attention.line_called("l2", at);
+    assert_eq!(asked(&mut attention, at).unwrap().0, "called");
+    assert!(follows(&mut attention, at, vec![there()]));
+}
+
 fn attends(attention: &mut Attention, at: u64, step: &str, to: &str) {
     let said = serde_json::from_value(json!({
         "step": step, "to": to, "since_us": 1,
@@ -1043,11 +1080,8 @@ fn while_the_stream_attends_to_a_thing_the_head_does_not_follow_who_is_there() {
         assert!(follows(&mut attention, t + 2 * S, vec![there()]));
         attends(&mut attention, t + 3 * S, "s-3", to);
         assert!(!follows(&mut attention, t + 3 * S, vec![there()]));
-        // They begin a line: before a word of it is known, and until it is
-        // settled what it was.
+        // A line nobody's mouth is seen to say may be a sound of the room.
         attention.line_heard("l1", t + 3 * S);
-        assert!(follows(&mut attention, t + 3 * S, vec![there()]));
-        attention.line_settled("l1");
         assert!(!follows(&mut attention, t + 3 * S, vec![there()]));
         attention.name_heard(t + 3 * S);
         assert!(follows(&mut attention, t + 3 * S, vec![there()]));

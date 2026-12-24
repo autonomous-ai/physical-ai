@@ -8386,11 +8386,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             wanted_of[1] - passing[1],
             wanted_of[0] - passing[0],
         ];
-        if let (Some(seen), Some(age), Some(lens)) = (asked_now.seen, asked_now.seen_age, looking) {
-            if let Some(seen) = poses.place(seen, age, now, goal, lens) {
-                asked_now.seen = Some(seen);
-                placed = true;
-            }
+        if let (Some(seen), Some(age), Some(lens)) = (asked_now.seen, asked_now.seen_age, looking)
+            && let Some(seen) = poses.place(seen, age, now, goal, lens)
+        {
+            asked_now.seen = Some(seen);
+            placed = true;
         }
         face_target.observe(now, asked_now.seen, looking, look);
         if asked_now.seen.is_some()
