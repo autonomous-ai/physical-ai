@@ -150,7 +150,7 @@ impl Ended {
         let what = request.action.what.as_str();
         let (who, what) = match request.action.kind {
             ActionKind::Body => {
-                let word = turns::body_word(what);
+                let word = turns::body_name(request);
                 (Actor::Body, named(RobotOutcome::MOVE, word.as_deref()))
             }
             ActionKind::Light => (Actor::Light, "light".to_owned()),
@@ -547,6 +547,9 @@ impl Act {
                     }
                 }
             }
+        }
+        if let Some(ask) = self.turns.renew_move(&gate, now_us) {
+            self.send(ask, now_us);
         }
         // A step's later moves that waited behind a turn that ended or was
         // taken: each is told, so every request has its line.
@@ -1414,6 +1417,7 @@ impl Parts {
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Move { .. }
+            | turns::Ask::Renew { .. }
             | turns::Ask::End { .. }
             | turns::Ask::Light { .. }
             | turns::Ask::Other { .. } => &self.body,
@@ -1506,41 +1510,71 @@ fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
     }
 }
 
+/// A move's ask as `body/move` takes it, claimed from now; None for any other act.
+fn body_move(ask: &turns::Ask) -> Option<Value> {
+    let turns::Ask::Move {
+        id,
+        cause,
+        name,
+        level,
+        priority,
+        drawn,
+        asked_at_us,
+        said_us,
+        instead,
+    } = ask
+    else {
+        return None;
+    };
+    // A move holds its claim long enough to play whole from a fold.
+    let mut asked = json!({"id": id, "cause": cause,
+        "claim": claim_for(*priority, turns::MOVE_HOLDS_US), "move": name,
+        "asked_at_us": asked_at_us});
+    if let Some(said_us) = said_us {
+        asked["said_us"] = json!(said_us);
+    }
+    if let Some(level) = level {
+        asked["level"] = json!(level);
+    }
+    if let Some(drawn) = drawn {
+        asked["drawn"] = json!(drawn);
+    }
+    if let Some(instead) = instead {
+        asked["instead"] = json!(instead);
+    }
+    Some(asked)
+}
+
+/// The ask `id` that renews the claim of the move `of` ("Renewing a claim", contract 0.5).
+fn renewed(id: &str, of: &turns::Ask) -> Option<Value> {
+    let mut asked = body_move(of)?;
+    asked["id"] = json!(id);
+    asked["renews"] = json!(of.id());
+    // What it took the place of was its first ask's to say.
+    asked.as_object_mut()?.remove("instead");
+    Some(asked)
+}
+
 /// One act asked of its part: taken, or refused with a short code.
 fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
     use turns::Ask;
     match ask {
-        Ask::Move {
-            id,
-            cause,
-            name,
-            level,
-            priority,
-            drawn,
-            asked_at_us,
-            said_us,
-            instead,
-        } => {
-            // A move holds its claim long enough to play whole from a fold.
-            let mut asked = json!({"id": id, "cause": cause,
-                "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name,
-                "asked_at_us": asked_at_us});
-            if let Some(said_us) = said_us {
-                asked["said_us"] = Value::from(said_us);
-            }
-            if let Some(level) = level {
-                asked["level"] = Value::from(level);
-            }
-            if let Some(drawn) = drawn {
-                asked["drawn"] = json!(drawn);
-            }
-            if let Some(instead) = instead {
-                asked["instead"] = json!(instead);
-            }
+        Ask::Renew { id, of } => {
+            let Some(asked) = renewed(&id, &of) else {
+                return Replied::refused("not_carried");
+            };
             let reply = held(clients.body, || {
                 Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)
             })
             .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.body)
+        }
+        Ask::Move { ref id, .. } => {
+            let asked = body_move(&ask).unwrap_or_default();
+            let reply = held(clients.body, || {
+                Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)
+            })
+            .and_then(|client| client.call(id, &asked, ACT_WAIT));
             taken(reply, clients.body)
         }
         Ask::End { id, of } => {
@@ -1825,6 +1859,46 @@ mod tests {
         Arc,
         atomic::{AtomicBool, Ordering},
     };
+
+    /// A renewal as the body takes it (`Active::renew`): the same move, cause, priority and source, a
+    /// later end, and the ask it renews by its id.
+    #[test]
+    fn a_renewed_move_is_the_same_ask_with_a_later_end() {
+        let of = turns::Ask::Move {
+            id: "skill-1-0".into(),
+            cause: Some("run-1".into()),
+            name: "unnamed".into(),
+            level: None,
+            priority: Priority::Person,
+            drawn: Some(pai_msgs::DrawnMove {
+                step_ms: 40,
+                frames: vec![[0; 5], [0, 0, 90, 0, 0], [0; 5]],
+                hand_over_at_ms: None,
+            }),
+            asked_at_us: 1,
+            said_us: Some(1),
+            instead: Some(None),
+        };
+        let parsed = |asked: Value| serde_json::from_value::<pai_msgs::BodyMoveRequest>(asked);
+        let first = parsed(body_move(&of).unwrap()).unwrap();
+        thread::sleep(Duration::from_millis(2));
+        let next = parsed(renewed("skill-1-0-9", &of).unwrap()).unwrap();
+        assert_eq!((first.check(), next.check()), (Ok(()), Ok(())));
+        assert_eq!(next.id, "skill-1-0-9");
+        assert_eq!(next.renews.as_deref(), Some("skill-1-0"));
+        assert!(next.instead.is_none() && first.instead.is_some());
+        assert_eq!(
+            (&next.cause, &next.r#move, &next.drawn, next.claim.priority),
+            (
+                &first.cause,
+                &first.r#move,
+                &first.drawn,
+                first.claim.priority
+            )
+        );
+        assert_eq!(next.claim.source, first.claim.source);
+        assert!(next.claim.until_us > first.claim.until_us);
+    }
 
     /// A part's answer comes back to the asker of `act/ask` as it came: taken with its note and its
     /// result, or refused with its code, and `pai-actions`' own words.

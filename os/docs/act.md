@@ -64,6 +64,15 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - `drawn` is a move a skill drew, whole, from `skill` alone: `pai-act` passes it
   to `body/move` unread, and `what` only names it. Every move goes with when it
   was asked (`asked_at_us`), so none asked before a stop plays after it.
+- A move `from: skill` whose `cause` is a run given here, whose end isn't told
+  yet, is a step of that run: it was asked for by whoever asked for the run, and when
+  they did. So a dance a person asked for waits for the head, and a move that
+  waits when its run ends goes no further (`before_ended`). Its `what` is the
+  skill's own name for it, passed on as it is: the body refuses one it doesn't
+  have.
+- A move's claim is renewed once half of it is spent, while `body/now` says that
+  move plays (the contract's "Renewing a claim"): a claim ends a move whose
+  asker is gone, never one that is only long (`dance_hype` plays up to 20.1 s).
 - It can carry words (what to say), so it never leaves the lamp, and no skill
   reads it.
 

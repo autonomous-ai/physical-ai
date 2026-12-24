@@ -144,6 +144,9 @@ pub enum Ask {
         /// ranks the two by their claims.
         instead: Option<Option<String>>,
     },
+    /// The claim of a move that still plays, asked again ("Renewing a claim", contract 0.5): `of` is
+    /// its ask as it was sent, and `id` this call's own. It has no end of its own.
+    Renew { id: String, of: Box<Ask> },
     /// `back`: the light given back to what the ring shows by itself (its
     /// claim asked again, already lapsed, with no id). `pattern` and
     /// `fade_ms` as `light/request` takes them; `lasts_us` the claim's
@@ -206,6 +209,7 @@ impl Ask {
     pub fn id(&self) -> &str {
         match self {
             Self::Move { id, .. }
+            | Self::Renew { id, .. }
             | Self::Light { id, .. }
             | Self::Talk { id, .. }
             | Self::Skill { id, .. }
@@ -271,6 +275,8 @@ pub struct Turns {
     /// The last move sent to the body whose end isn't told yet: it may outlast
     /// its turn here.
     sent: Option<String>,
+    /// That move's ask as it was sent, to renew its claim while it plays.
+    moving: Option<Ask>,
     /// A step's later moves, in order, behind the move holding the head.
     following: VecDeque<ActRequest>,
     /// What a person asked for, waiting for its device, in the order it came.
@@ -297,6 +303,9 @@ pub struct Turns {
     lines_ended: VecDeque<(String, u64)>,
     /// Of the acts given for a line whose end is known, that end, by the act's id.
     asked_at: VecDeque<(String, u64)>,
+    /// The runs given whose end isn't told yet, each with who asked for it: a run may outlast its turn
+    /// here, and its steps are still its asker's. The newest [`SEEN_MOST`].
+    runs: VecDeque<(String, Option<String>)>,
 }
 
 /// When a person's stop came (`gate/stop`).
@@ -354,6 +363,8 @@ impl Turns {
         verdict: &dyn Fn(&str) -> Option<bool>,
         now_us: u64,
     ) -> Taken {
+        let of_run = self.in_its_run(request);
+        let request = of_run.as_ref().unwrap_or(request);
         let action = &request.action;
         if action.kind == ActionKind::Intention {
             return Taken::Passed("not_ours");
@@ -402,8 +413,13 @@ impl Turns {
         keep(&mut self.lines_ended, line, at_us);
     }
 
-    /// When the person asked for `request`: the end of the line it is for, when that is known.
+    /// When the person asked for `request`: the end of the line it is for, when that is known. A step
+    /// of a skill's run was asked for when the run was.
     fn line_us(&self, request: &ActRequest) -> Option<u64> {
+        let run = (request.cause.as_ref()).filter(|_| request.from == ActFrom::Skill);
+        if let Some(asked) = run.and_then(|run| self.asked_us(run)) {
+            return Some(asked);
+        }
         let line = (request.asked_by.as_ref())
             .or(request.action.answers.as_ref())
             .or(request.when.as_ref().map(|when| &when.of))?;
@@ -430,6 +446,18 @@ impl Turns {
     pub fn ended_by_stop(&self, request: &ActRequest) -> bool {
         self.stopped
             .is_some_and(|stopped| self.line_us(request).is_none_or(|us| us < stopped.said_us))
+    }
+
+    /// A step of a run under way is asked for by whoever asked for the run: it goes in the run's turn,
+    /// so a dance a person asked for waits for the head as they would have it.
+    fn in_its_run(&self, request: &ActRequest) -> Option<ActRequest> {
+        let step = request.from == ActFrom::Skill && request.asked_by.is_none();
+        let cause = request.cause.as_ref().filter(|_| step)?;
+        let (_, asked_by) = self.runs.iter().find(|(run, _)| run == cause)?;
+        Some(ActRequest {
+            asked_by: asked_by.clone(),
+            ..request.clone()
+        })
     }
 
     /// Remembers a request's id, so that one said again is taken once.
@@ -486,7 +514,7 @@ impl Turns {
         }
         if action.kind == ActionKind::Body
             && request.drawn.is_none()
-            && body_word(&action.what).is_none()
+            && body_name(request).is_none()
         {
             return Taken::Passed(if action.what.trim().is_empty() {
                 "empty"
@@ -555,6 +583,13 @@ impl Turns {
         };
         // Attention's turn to a caller cuts whatever plays, by its claim.
         self.say_instead(&mut ask, !reflex(request), gate);
+        if device == Device::Skills {
+            let run = (request.id.clone(), request.asked_by.clone());
+            self.runs.push_back(run);
+            while self.runs.len() > SEEN_MOST {
+                self.runs.pop_front();
+            }
+        }
         self.held.insert(
             device,
             Turn {
@@ -610,7 +645,24 @@ impl Turns {
         if let Ask::Move { id, instead, .. } = ask {
             *instead = turn.then(|| self.instead_of(gate)).flatten();
             self.sent = Some(id.clone());
+            self.moving = Some(ask.clone());
         }
+    }
+
+    /// The claim of the move that holds the head, renewed once half of it is spent, while the body
+    /// says that move plays: a claim ends a move whose asker is gone, never one that is only long.
+    pub fn renew_move(&mut self, gate: &Gate, now_us: u64) -> Option<Ask> {
+        let plays = gate.head_plays.as_ref()?;
+        let turn = self.held.get_mut(&Device::Head)?;
+        let of = self.moving.as_ref().filter(|of| of.id() == plays)?;
+        if turn.act.id != *plays || turn.until_us.saturating_sub(now_us) > MOVE_HOLDS_US / 2 {
+            return None;
+        }
+        turn.until_us = now_us.saturating_add(MOVE_HOLDS_US);
+        Some(Ask::Renew {
+            id: format!("{plays}-{now_us}"),
+            of: Box::new(of.clone()),
+        })
     }
 
     /// A request whose device isn't free for it: what a person asked for waits
@@ -718,6 +770,10 @@ impl Turns {
     /// send, if any.
     pub fn outcome(&mut self, id: &str, went: &Went, gate: &Gate, now_us: u64) -> Option<Ask> {
         self.sent.take_if(|sent| *sent == id);
+        if let Some(at) = self.runs.iter().position(|(run, _)| run == id) {
+            self.runs.remove(at);
+            self.pass_steps_of(id);
+        }
         let device = self
             .held
             .iter()
@@ -748,6 +804,20 @@ impl Turns {
         let following = std::mem::take(&mut self.following);
         self.passed_over
             .extend(following.into_iter().map(|request| (request, why)));
+    }
+
+    /// The run `run` is over, so a move of it that still waits goes no further: it would play for a
+    /// dance that is gone.
+    fn pass_steps_of(&mut self, run: &str) {
+        let its = |request: &ActRequest| {
+            request.from == ActFrom::Skill && request.cause.as_deref() == Some(run)
+        };
+        for waiting in [&mut self.following, &mut self.asked] {
+            let (over, kept): (Vec<_>, Vec<_>) = waiting.drain(..).partition(its);
+            *waiting = kept.into();
+            self.passed_over
+                .extend(over.into_iter().map(|request| (request, "before_ended")));
+        }
     }
 
     /// The moves a person asked for in one line, or one step, are one plan:
@@ -816,6 +886,7 @@ impl Turns {
         let asked_at = &self.asked_at;
         let stays = |id: &str| found(asked_at, id).is_some_and(|us| us >= stopped.said_us);
         self.held.retain(|_, turn| stays(&turn.act.id));
+        self.runs.retain(|(run, _)| stays(run));
         self.shown.take_if(|shown| !stays(&shown.id));
         let mut waited = Vec::new();
         for request in std::mem::take(&mut self.following) {
@@ -1040,7 +1111,7 @@ impl Turns {
                 instead: None,
             }),
             ActionKind::Body => {
-                let word = body_word(what)?;
+                let word = body_name(request)?;
                 let level = action
                     .args
                     .get("level")
@@ -1246,7 +1317,7 @@ fn claim_of(request: &ActRequest) -> Priority {
 fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
     let action = &request.action;
     let what = match action.kind {
-        ActionKind::Body if request.drawn.is_none() => body_word(&action.what),
+        ActionKind::Body if request.drawn.is_none() => body_name(request),
         ActionKind::Body | ActionKind::Skill => Some(action.what.trim().to_owned()),
         _ => None,
     };
@@ -1297,6 +1368,16 @@ fn heard_in(request: &ActRequest) -> Option<&str> {
     let stream = request.from == ActFrom::Thought;
     let asked = request.asked_by.as_deref().filter(|_| stream);
     request.action.answers.as_deref().or(asked)
+}
+
+/// The move a request names: a mind's words for one ([`body_word`]), or a skill's own name for it as it
+/// is, since a skill names the body's clips themselves and the body refuses one it doesn't have.
+pub fn body_name(request: &ActRequest) -> Option<String> {
+    let what = request.action.what.trim();
+    if request.from == ActFrom::Skill {
+        return (!what.is_empty()).then(|| what.to_owned());
+    }
+    body_word(what)
 }
 
 /// A request as `pai-call`'s verdict on its line leaves it; none before the
@@ -1469,6 +1550,138 @@ mod tests {
         let nod = req("s2-0", "s2", "thought", "body", "nod");
         let taken = turns.request(&nod, &open(), &unjudged, 2);
         assert_eq!(taken, Taken::Passed("busy"));
+    }
+
+    /// A step of a skill's run that a person asked for is theirs too, and waits for the head: the run
+    /// asks for it, and `pai-act` knows whose the run is. One of a run nobody asked for is passed over.
+    /// Its name is the skill's, a clip no mind has a word for.
+    #[test]
+    fn a_runs_move_is_asked_for_by_whoever_asked_for_the_run() {
+        for asker in [Some("line-1"), None] {
+            let mut turns = Turns::new();
+            let mut run = req("run-1", "s1", "talk", "skill", "dance");
+            run.asked_by = asker.map(str::to_owned);
+            given(&turns.request(&run, &open(), &unjudged, 1));
+            let mut nod = req("d2-a1", "line-0", "talk", "body", "nod");
+            nod.asked_by = Some("line-0".into());
+            given(&turns.request(&nod, &open(), &unjudged, 2));
+            let dance = req("skill-3-0", "run-1", "skill", "body", "dance_jazz");
+            let taken = turns.request(&dance, &open(), &unjudged, 3);
+            if asker.is_none() {
+                assert_eq!(taken, Taken::Passed("busy"));
+                continue;
+            }
+            assert_eq!(taken, Taken::Waits);
+            assert_eq!(
+                turns.now().head.waiting[0].asked_by.as_deref(),
+                Some("line-1")
+            );
+            turns.outcome("d2-a1", &Went::Did, &open(), 4);
+            let next = turns.poll(&open(), &unjudged, 5);
+            let (_, taken) = &next[0];
+            match given(taken) {
+                Ask::Move { name, priority, .. } => {
+                    assert_eq!((name.as_str(), *priority), ("dance_jazz", Priority::Person));
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        // A step of another run isn't this one's.
+        let mut turns = Turns::new();
+        let mut run = req("run-1", "s1", "talk", "skill", "dance");
+        run.asked_by = Some("line-1".into());
+        given(&turns.request(&run, &open(), &unjudged, 1));
+        given(&turns.request(
+            &req("skill-3-1", "run-9", "skill", "body", "happy"),
+            &open(),
+            &unjudged,
+            2,
+        ));
+        assert_eq!(turns.now().head.now.unwrap().asked_by, None);
+    }
+
+    /// A move that outlasts one claim keeps its turn and its claim while the body says it plays (the
+    /// longest dance plays 20.1 s), and loses both once the body doesn't.
+    #[test]
+    fn a_long_moves_claim_is_renewed_while_it_plays() {
+        let dance = req("skill-1-0", "run-1", "skill", "body", "dance_hype");
+        let plays = Gate {
+            head_plays: Some("skill-1-0".into()),
+            ..open()
+        };
+        let mut turns = Turns::new();
+        let sent = given(&turns.request(&dance, &open(), &unjudged, 0)).clone();
+        let half = MOVE_HOLDS_US / 2;
+        assert_eq!(turns.renew_move(&plays, half - 1), None, "not yet due");
+        assert_eq!(turns.renew_move(&open(), half), None, "it doesn't play");
+        let Some(Ask::Renew { id, of }) = turns.renew_move(&plays, half) else {
+            panic!("not renewed");
+        };
+        assert_eq!(*of, sent);
+        assert_ne!(id, "skill-1-0");
+        assert_eq!(turns.renew_move(&plays, half + 1), None, "once");
+        turns.poll(&plays, &unjudged, MOVE_HOLDS_US + 1);
+        assert_eq!(turns.now().head.now.unwrap().id, "skill-1-0");
+        // The body says no more of it: the turn lapses as before.
+        turns.poll(&open(), &unjudged, half + MOVE_HOLDS_US);
+        assert_eq!(turns.now().head.now, None);
+        assert_eq!(turns.renew_move(&plays, half + MOVE_HOLDS_US), None);
+    }
+
+    /// A run's move that waits goes when its run does: over, or stopped. A stop said before the run was
+    /// asked for ends neither.
+    #[test]
+    fn a_runs_waiting_move_goes_with_its_run() {
+        let waits = || {
+            let mut turns = Turns::new();
+            turns.line_ended("line-0", 50);
+            turns.line_ended("line-1", 100);
+            let mut nod = req("d2-a1", "line-0", "talk", "body", "nod");
+            nod.asked_by = Some("line-0".into());
+            given(&turns.request(&nod, &open(), &unjudged, 101));
+            let mut run = req("run-1", "s1", "talk", "skill", "dance");
+            run.asked_by = Some("line-1".into());
+            given(&turns.request(&run, &open(), &unjudged, 102));
+            let mut step = req("skill-3-0", "run-1", "skill", "body", "dance_jazz");
+            step.at_us = 103;
+            let taken = turns.request(&step, &open(), &unjudged, 103);
+            assert_eq!(taken, Taken::Waits);
+            turns
+        };
+        let ids = |acts: Vec<ActRequest>| acts.into_iter().map(|act| act.id).collect::<Vec<_>>();
+
+        let mut turns = waits();
+        turns.outcome("run-1", &Went::Cut, &open(), 104);
+        let over = turns.passed_over();
+        assert_eq!(
+            (over.len(), over[0].0.id.as_str(), over[0].1),
+            (1, "skill-3-0", "before_ended")
+        );
+        turns.outcome("d2-a1", &Went::Did, &open(), 105);
+        assert_eq!(turns.poll(&open(), &unjudged, 106), vec![]);
+
+        assert_eq!(ids(waits().stop(200, 201)), ["skill-3-0"]);
+
+        // A run that outlasts its turn here is still its asker's, until its end is told.
+        let mut turns = waits();
+        let late = 102 + 2 * HOLDS_US;
+        turns.poll(&open(), &unjudged, late);
+        assert_eq!(turns.now().skills.now, None);
+        let step = req("skill-3-1", "run-1", "skill", "body", "dance_jazz");
+        let asked_by = |turns: &Turns| turns.in_its_run(&step).and_then(|step| step.asked_by);
+        assert_eq!(asked_by(&turns).as_deref(), Some("line-1"));
+        turns.outcome("run-1", &Went::Did, &open(), late + 1);
+        assert_eq!(asked_by(&turns), None);
+
+        // Judged after the dance was asked for, and said before it.
+        let mut turns = waits();
+        assert_eq!(ids(turns.stop(80, 201)), [""; 0]);
+        let next = turns.poll(&open(), &unjudged, 202);
+        assert!(
+            matches!(&next[..], [(Some(act), Taken::Given(Ask::Move { said_us: Some(100), .. }))]
+                if act.id == "skill-3-0"),
+            "{next:?}"
+        );
     }
 
     /// `act/now`: the act that holds each device and those behind it, in the order they will go,
