@@ -535,7 +535,8 @@ impl Act {
         let gate = self.gate(now_us);
         while let Ok(Some(message)) = self.requests.recv(Duration::ZERO) {
             let request = match message.parse::<ActRequest>() {
-                Ok(request) if request.check().is_ok() => request,
+                // A talk's words come on `act/ask`, which is private, never on this topic.
+                Ok(request) if request.check().is_ok() && request.piece.is_none() => request,
                 Ok(_) => {
                     (self.note)("act/request: a request out of its bounds, passed over".into());
                     continue;
