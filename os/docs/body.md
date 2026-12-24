@@ -5241,6 +5241,10 @@ move. If it plays, it eases out as any cut one does; if it waits, it's let go. I
 `dropped`, why `withdrawn`, under its own id, and no other move is touched. A move that has already ended is
 refused `over`.
 
+**What plays now** (`body/now`, `BodyNow`): the id of the ask that plays, or `called` while the body looks to
+someone who called it, said on a change and each second. A reflex has no ask, so no outcome tells its end by an
+id; this does. A move's outcome is always out before this leaves it.
+
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
 person's stop (`gate/stop`'s `at_us`) is dropped as `stop`, though it reached the body after
 the stop, so nothing that was on its way plays once the lamp was told to stop.

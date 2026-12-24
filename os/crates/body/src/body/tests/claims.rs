@@ -1282,6 +1282,67 @@ fn an_asker_ends_the_one_move_it_names_and_no_other() {
     );
 }
 
+/// Stage 1, seam 1: `body/now` says which ask really plays, or that the look on a call does, and
+/// that a move is over only once its outcome is out.
+#[test]
+fn what_plays_now_is_said_by_its_ask_or_as_the_reflex_it_is() {
+    use pai_msgs::BodyNow;
+    let mut f = Fixture::new("pai-act.service");
+    let mut now = f
+        ._cleanup
+        .0
+        .subscribe_typed(BodyNow::TOPIC, "act", BodyNow::TYPE)
+        .unwrap();
+    // The next one that differs from the last: it is also said again each second.
+    let mut last = None;
+    let mut next = |changed: bool| loop {
+        let message = now.recv(Duration::from_secs(3)).unwrap().expect("body/now");
+        let said: BodyNow = message.parse().unwrap();
+        said.check().unwrap();
+        let what = (said.ask, said.reflex);
+        if !changed || last.as_ref() != Some(&what) {
+            last = Some(what.clone());
+            return (what, said.since_us);
+        }
+    };
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    let until = pai_bus::monotonic_us() + 20_000_000;
+    assert_eq!(next(true).0, (None, None));
+    assert!(f.ask("step-1", "nod", Priority::Conversation, boot, until));
+    let (clip, _, source) = f.door.borrow().take().unwrap();
+    let playing = |name, source| Glimpse {
+        gesture: Some(name),
+        gesture_source: source,
+        ..Default::default()
+    };
+    let before = pai_bus::monotonic_us();
+    f.door
+        .borrow_mut()
+        .step(&playing(clip.name, Some(source)), &[]);
+    let (what, since) = next(true);
+    assert_eq!(what, (Some("step-1".into()), None));
+    assert!((before..=pai_bus::monotonic_us()).contains(&since));
+    // Cut by the look on a call: the reflex has no ask, whatever tag the body still keeps.
+    let called = clips::CALLED.name;
+    f.door
+        .borrow_mut()
+        .step(&playing(called, Some(source)), &[]);
+    let mut what = next(true).0;
+    // Its end may be read a moment before the look is.
+    if what == (None, None) {
+        what = next(true).0;
+    }
+    assert_eq!(what, (None, Some(BodyNow::CALLED.into())));
+    let cut = f.outcomes.recv(Duration::ZERO).unwrap();
+    let cut: RobotOutcome = cut.expect("said first").parse().unwrap();
+    assert_eq!((cut.ask.as_str(), cut.outcome), ("step-1", Went::Cut));
+    f.door.borrow_mut().step(&Glimpse::default(), &[]);
+    assert_eq!(next(true).0, (None, None));
+    // A move that still comes by the mood socket is nobody's ask here.
+    f.door.borrow_mut().step(&playing("nod", None), &[]);
+    assert_eq!(next(false).0, (None, None), "said again each second");
+}
+
 #[test]
 fn a_call_with_a_face_has_one_reflex_without_a_glance() {
     let mut f = Fixture::new("pai-mind.service");

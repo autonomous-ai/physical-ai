@@ -8,7 +8,7 @@ use crate::{
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
 use pai_msgs::{
-    Actor, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, Claim, DrawnMove, GestureState,
+    Actor, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, BodyNow, Claim, DrawnMove, GestureState,
     RobotOutcome, Went,
 };
 use serde_json::json;
@@ -61,6 +61,45 @@ impl Slot {
         } else {
             (0, 0)
         }
+    }
+}
+
+/// What plays, as the motor loop last saw it, for `body/now`: a ticket, [`Playing::CALLED`] for the
+/// look on a call, or 0 for neither.
+struct Playing {
+    key: AtomicU64,
+    since: AtomicU64,
+}
+impl Playing {
+    /// No ticket: one is a small count.
+    const CALLED: u64 = u64::MAX;
+
+    fn new() -> Self {
+        Self {
+            key: AtomicU64::new(0),
+            since: AtomicU64::new(monotonic_us()),
+        }
+    }
+
+    /// From the motor loop alone.
+    fn see(&self, glimpse: &Glimpse) {
+        let key = if glimpse.gesture == Some(clips::CALLED.name) {
+            Self::CALLED
+        } else {
+            glimpse
+                .gesture
+                .and_then(|_| tag(glimpse.gesture_source))
+                .map_or(0, |tag| tag.ticket)
+        };
+        if self.key.load(Ordering::Acquire) != key {
+            self.since.store(monotonic_us(), Ordering::Release);
+            self.key.store(key, Ordering::Release);
+        }
+    }
+
+    fn read(&self) -> (u64, u64) {
+        let key = self.key.load(Ordering::Acquire);
+        (key, self.since.load(Ordering::Acquire))
     }
 }
 
@@ -494,6 +533,7 @@ impl Ledger {
 const LIMIT: usize = 8;
 pub struct Door {
     slots: Arc<[Slot; LIMIT]>,
+    playing: Arc<Playing>,
     asks: mpsc::Receiver<Move>,
     results: mpsc::SyncSender<End>,
     legacy: mpsc::SyncSender<End>,
@@ -634,6 +674,9 @@ impl SceneClock {
 /// clock, or on a scene's ([`SceneClock`]).
 pub struct Outcomes {
     publisher: pai_bus::Publisher,
+    /// `body/now`, and what it last said and when, on the host's clock.
+    now: pai_bus::Publisher,
+    said: Option<(BodyNow, u64)>,
     scene: Option<Arc<SceneReading>>,
 }
 
@@ -646,6 +689,8 @@ impl Outcomes {
                 &RobotOutcome::declaration(),
                 "body",
             )?,
+            now: bus.publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")?,
+            said: None,
             scene: None,
         })
     }
@@ -655,6 +700,7 @@ impl Outcomes {
         let bus = scene.bus(bus);
         let mut outcomes = Self::on(&bus)?;
         outcomes.publisher.stamp_monotonic_clock();
+        outcomes.now.stamp_monotonic_clock();
         outcomes.scene = Some(Arc::clone(&scene.reading));
         Ok(outcomes)
     }
@@ -664,6 +710,31 @@ impl Outcomes {
     fn publish(&mut self, value: &mut RobotOutcome, at: u64) -> io::Result<()> {
         value.at_us = self.scene.as_ref().map_or(at, |scene| scene.now().0);
         self.publisher.publish_json(value.at_us, value).map(drop)
+    }
+
+    /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
+    /// A change keeps the time it was seen at; on a scene, that's the scene's now.
+    fn say_now(&mut self, ask: Option<&str>, reflex: Option<&str>, since: u64, now: u64) {
+        let at = self.scene.as_ref().map_or(now, |scene| scene.now().0);
+        let value = match &self.said {
+            Some((said, told))
+                if said.ask.as_deref() == ask && said.reflex.as_deref() == reflex =>
+            {
+                if now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64 {
+                    return;
+                }
+                said.clone()
+            }
+            _ => BodyNow {
+                ask: ask.map(str::to_owned),
+                reflex: reflex.map(str::to_owned),
+                since_us: self.scene.as_ref().map_or(since, |_| at),
+            },
+        };
+        if self.now.publish_json(at, &value).is_err() {
+            eprintln!("pai-body: body/now can't be said");
+        }
+        self.said = Some((value, now));
     }
 }
 
@@ -717,7 +788,7 @@ impl Door {
         moves: Loaded,
         mut sent: Sent,
         simulated: bool,
-        mut outcomes: Outcomes,
+        outcomes: Outcomes,
     ) -> io::Result<Self> {
         // The whole-arm looks' grid, made off the motor loop (`aim_run::warm`).
         crate::aim_run::warm();
@@ -727,10 +798,13 @@ impl Door {
         let (stop, done) = mpsc::channel();
         let slots = Arc::new(std::array::from_fn(|_| Slot::default()));
         let deadlines = slots.clone();
+        let playing = Arc::new(Playing::new());
+        let plays = playing.clone();
         let worker = thread::Builder::new()
             .name("body-move".into())
             .spawn(move || {
                 let boot = monotonic_us();
+                let outcomes = std::cell::RefCell::new(outcomes);
                 let mut serial = 0u64;
                 let mut accepted = HashMap::<u64, Active>::new();
                 let mut recent = VecDeque::new();
@@ -757,7 +831,7 @@ impl Door {
                         took_ms: end.at.saturating_sub(since) / 1000,
                     };
                     debug_assert!(value.check().is_ok());
-                    if outcomes.publish(&mut value, end.at).is_err() {
+                    if outcomes.borrow_mut().publish(&mut value, end.at).is_err() {
                         eprintln!("pai-body: outcome publish failed");
                     }
                 };
@@ -804,6 +878,16 @@ impl Door {
                     if stopping {
                         break;
                     }
+                    // After the ends, so a move's outcome is out before the body is said to
+                    // play nothing or the next.
+                    let (key, since) = plays.read();
+                    let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
+                    let ask = accepted.get(&key).map(|active| active.ask.id.as_str());
+                    let now = monotonic_us();
+                    // Its end came in before the motor loop's next look: it's over as of now.
+                    let over = key != 0 && ask.is_none() && reflex.is_none();
+                    let since = if over { now } else { since };
+                    outcomes.borrow_mut().say_now(ask, reflex, since, now);
                     let request = match server.recv(Duration::from_millis(4)) {
                         Ok(Some(r)) => r,
                         Ok(None) => continue,
@@ -956,6 +1040,7 @@ impl Door {
             })?;
         Ok(Self {
             slots,
+            playing,
             asks,
             results,
             legacy,
@@ -994,6 +1079,8 @@ impl Door {
             };
             let _ = tx.try_send(end);
         });
+        // After its end is sent, so a move's outcome is said before `body/now` leaves it.
+        self.playing.see(glimpse);
     }
 }
 impl Drop for Door {

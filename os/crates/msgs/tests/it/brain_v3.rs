@@ -96,6 +96,39 @@ fn a_lease_is_the_contracts_kept_each_second_and_from_the_body_alone() {
     declared("body/lease", declaration);
 }
 
+/// Stage 1, seam 1: what the body really plays, an ask or a reflex and never both.
+#[test]
+fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
+    let fields = &["since_us"];
+    let ask: BodyNow = contract(
+        json!({"ask": "step-7-1", "reflex": null, "since_us": 9}),
+        fields,
+    );
+    assert_eq!(ask.check(), Ok(()));
+    let called: BodyNow = contract(
+        json!({"ask": null, "reflex": BodyNow::CALLED, "since_us": 9}),
+        fields,
+    );
+    assert_eq!(called.check(), Ok(()));
+    let nothing: BodyNow = contract(json!({"ask": null, "reflex": null, "since_us": 9}), fields);
+    assert_eq!(nothing.check(), Ok(()));
+    for bad in [
+        BodyNow {
+            reflex: called.reflex.clone(),
+            ..ask.clone()
+        },
+        BodyNow {
+            ask: Some("not an id".into()),
+            ..ask.clone()
+        },
+        BodyNow { since_us: 0, ..ask },
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    assert_eq!(BodyNow::WRITERS[0].unit, "pai-body.service");
+    declared("body/now", BodyNow::declaration());
+}
+
 #[test]
 fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
