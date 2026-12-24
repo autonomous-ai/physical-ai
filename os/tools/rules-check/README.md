@@ -24,8 +24,8 @@ or "at most" lines given to a model. It prints a row for each, ready to paste.
   model's.
 - **why:** one line a reviewer can check.
 
-Rules already in the code when the check began need no row to pass. The audit's judgments are listed so the count can
-go down. A new `judgment` passes only when its why cites the PM's ruling, `ruled c<comment id>`. The check can't tell a
+Rules already in the code need no row to pass, and listing one as a `judgment` always passes: the audit's are listed so
+the count can go down. A judgment the change itself adds passes only when its why cites the PM's ruling, `ruled c<comment id>`. The check can't tell a
 judgment called `plumbing`; the row is in the diff for the reviewer to read.
 
 ## What it doesn't find

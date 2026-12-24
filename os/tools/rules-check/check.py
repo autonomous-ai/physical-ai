@@ -18,7 +18,7 @@ file goes into register/prompts.tsv. The kinds are design-rules.md's section 2:
 
 - safety, signal, reflex, plumbing: the rules that stay;
 - judgment: one a person in the room might ask "why did it do that?" about. The register holds the ones the 24 Dec
-  audit found. A NEW judgment row fails, unless its why cites the PM's ruling as `ruled c<comment id>`.
+  audit found. A judgment the change itself adds fails, unless its why cites the PM's ruling as `ruled c<comment id>`.
 
 A reviewer reads the new rows: calling a judgment "plumbing" is there to be seen in the diff. A rule that moved (the
 same name gone from another place in the same change) isn't new. A changed value is printed and doesn't fail.
@@ -146,8 +146,8 @@ def parse(name, text):
     return rows
 
 
-def problems(new, rows, base_rows):
-    """What fails, one line each."""
+def problems(new, rows):
+    """What fails, one line each. A judgment row for a rule the base already had passes: listing it is honest."""
     why = []
     for kind, where, what in new:
         at = place(where, what)
@@ -155,8 +155,7 @@ def problems(new, rows, base_rows):
             why.append(f"{where}: a bare {what}. Give it a name (a const), so the register can hold it")
         elif at not in rows:
             why.append(f"{at}: not in the register")
-    for at, (kind, reason) in sorted(rows.items()):
-        if kind == "judgment" and base_rows.get(at, ("",))[0] != "judgment" and not RULED.search(reason):
+        elif rows[at][0] == "judgment" and not RULED.search(rows[at][1]):
             why.append(f"{at}: a new judgment. A judgment is the model's: give it the fact, the action or the contract "
                        "line it was missing (design-rules.md, section 1), or cite the PM's `ruled c<comment id>`")
     return why
@@ -203,7 +202,7 @@ def main(argv=None):
             return PROMPT_FILE.match(path) or (path.endswith(".rs") and "/src/" in path
                                                and path.startswith(crates) and not is_test(path))
         (was, old), (now, new) = (rules(tree(args.repo, ref, wanted)) for ref in (base, args.head))
-        rows, base_rows = register(args.repo, args.head), register(args.repo, base)
+        rows = register(args.repo, args.head)
     except subprocess.CalledProcessError as error:
         print(f"rules-check: {error.stderr.decode().strip()}", file=sys.stderr)
         return 2
@@ -213,7 +212,7 @@ def main(argv=None):
     more = added(was, now)
     for key in sorted(k for k in old if k in new and old[k] != new[k]):
         print(f"note: {place(*key)} changed: {old[key][:60]} -> {new[key][:60]}")
-    why = problems(more, rows, base_rows)
+    why = problems(more, rows)
     for line in why:
         print(f"FAIL {line}")
     to_paste = [place(w, t) for k, w, t in more if k != "bare" and place(w, t) not in rows]

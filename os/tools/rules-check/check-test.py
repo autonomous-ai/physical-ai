@@ -71,17 +71,8 @@ class Change(unittest.TestCase):
         code, _ = self.run_check(self.row("thought/lib.rs STOPS\tjudgment\truled c8019821252\n"))
         self.assertEqual(code, 0)
 
-    def test_a_plumbing_row_turned_judgment_is_new_too(self):
-        self.git("checkout", "-q", "base")
-        self.commit(self.row("thought/lib.rs EVERY\tplumbing\tx\n"))
-        self.git("checkout", "-q", "-B", "change")
-        self.assertEqual(self.run_check(self.row("thought/lib.rs EVERY\tjudgment\tx\n"))[0], 1)
-
-    def test_the_audits_judgments_pass(self):
-        self.git("checkout", "-q", "base")
-        self.commit(self.row("thought/lib.rs EVERY\tjudgment\tthe 24 Dec audit\n"))
-        self.git("checkout", "-q", "-B", "change")
-        self.assertEqual(self.run_check({"os/crates/thought/src/new.rs": "fn g() {}\n"})[0], 0)
+    def test_listing_a_rule_the_base_had_as_a_judgment_passes(self):
+        self.assertEqual(self.run_check(self.row("thought/lib.rs EVERY\tjudgment\tthe 24 Dec audit\n"))[0], 0)
 
     def test_the_same_name_in_another_file_is_another_rule(self):
         files = self.row("thought/lib.rs EVERY\tplumbing\tx\n") | {
