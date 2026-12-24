@@ -458,7 +458,9 @@ whether to act on it (the PM's 08:37 on #12464).
 A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
 `args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
 page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
-action with nothing to do. On any other kind the words stay as written.
+action with nothing to do. A note
+of what happened today is written `- note: today: <what happened>`: the head comes off and nothing is
+typed, as the day's page is where a note goes by itself. On any other kind the words stay as written.
 
 A `body` action names a move of the body's: one of its own names exactly
 (`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
