@@ -670,8 +670,14 @@ impl Turns {
         let Some(mut ask) = self.ask(request, now_us) else {
             return Taken::Passed("empty");
         };
-        // Attention's turn to a caller cuts whatever plays, by its claim.
-        self.say_instead(&mut ask, !reflex(request), gate);
+        // Attention's turn to a caller cuts whatever plays, by its claim. An invited lamp's agreed
+        // move holds the higher claim, though nobody here asked for it: the call names it, and the
+        // body then takes it in that move's place, weighing no claim.
+        let agreed_of_nobody = self
+            .held
+            .get(&device)
+            .is_some_and(|turn| turn.agreed && !turn.asked);
+        self.say_instead(&mut ask, !reflex(request) || agreed_of_nobody, gate);
         self.held.insert(
             device,
             Turn {
@@ -3781,5 +3787,29 @@ mod tests {
         given(&planned(&mut turns, "s1"));
         turns.stop(10, 10);
         assert!(!turns.has("5f2a-move"));
+    }
+
+    /// What the body is asked: a call's look names the agreed move of a lamp
+    /// that was invited, which its claim alone couldn't cut. A dance a person
+    /// here asked for is left as it was.
+    #[test]
+    fn a_call_names_the_agreed_move_of_an_invited_lamp_and_no_persons() {
+        for person in [false, true] {
+            let mut plan = req("5f2a-move", "s1", "thought", "body", "nod");
+            plan.asked_by = person.then(|| "l1".into());
+            let mut turns = Turns::new();
+            turns.agreed(&plan.id);
+            given(&turns.request(&plan, &open(), &|_| Some(true), 1));
+            let taken = turns.request(&glance("a2", "called"), &open(), &unjudged, 2);
+            let Ask::Move {
+                instead, priority, ..
+            } = given(&taken)
+            else {
+                panic!("{taken:?}");
+            };
+            assert_eq!(*priority, Priority::Conversation);
+            let of = (!person).then(|| Some("5f2a-move".to_owned()));
+            assert_eq!(*instead, of, "person {person}");
+        }
     }
 }
