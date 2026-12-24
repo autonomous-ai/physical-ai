@@ -606,7 +606,7 @@ pub struct Records {
 
 /// Held while one lamp-update works; let go when dropped.
 pub struct Lock {
-    _file: File,
+    file: File,
     /// The records it is the lock of.
     folder: PathBuf,
 }
@@ -615,6 +615,14 @@ impl Lock {
     /// The records' folder this lock holds.
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+}
+
+impl Drop for Lock {
+    /// Let go by name: closing the file alone would leave the lock held for as
+    /// long as a program being started on another thread has its copy of it.
+    fn drop(&mut self) {
+        let _ = rustix::fs::flock(&self.file, rustix::fs::FlockOperation::Unlock);
     }
 }
 
@@ -639,7 +647,7 @@ impl Records {
             |_| io::Error::new(io::ErrorKind::WouldBlock, "another lamp-update is at work"),
         )?;
         Ok(Lock {
-            _file: file,
+            file,
             folder: self.folder.clone(),
         })
     }
