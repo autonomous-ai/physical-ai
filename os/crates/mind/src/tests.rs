@@ -435,6 +435,7 @@ fn only_a_computers_line_is_a_note() {
             },
             start_us: 1,
             cut: None,
+            goes_on: None,
         };
         assert_eq!(Line::from(asked).is_note(), note, "{why:?}");
     }
@@ -573,6 +574,7 @@ fn line(id: &str, words: &str) -> Line {
         who: None,
         start_us: 1,
         cut: None,
+        goes_on: None,
     }
 }
 
@@ -7387,6 +7389,32 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
         };
         let (decision, ()) = tokio::join!(mind.talk_by(talk(), by(), |_| {}), ends);
         assert_eq!(decision.said, says, "{end:?}");
+    }
+}
+
+/// #12464, 24 Dec 07:46: a sentence with a pause in it reached the lamp as two lines, and the
+/// stream's talk answered the first after the talker had answered both.
+#[tokio::test]
+async fn a_line_that_went_on_in_the_next_is_answered_with_it() {
+    for (goes_on, says) in [(Some("l-1"), false), (None, true)] {
+        let model = Scripted::new(vec![
+            Turn::says(&["Well done!"]),
+            Turn::says(&["What job is it?"]),
+        ]);
+        let stage = Arc::new(Stage::default());
+        let mind = bare(&model, &stage);
+        let whole = Line {
+            goes_on: goes_on.map(str::to_owned),
+            ..line("l-2", "I got the job and I start on Monday")
+        };
+        assert!(hear_how(&mind, whole).await.0.decision.said);
+        let asked: pai_msgs::MindTalk = serde_json::from_value(
+            json!({"id": "s-7-1", "what": "ask what job it is", "answers": "l-1"}),
+        )
+        .unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&asked), by, |_| {}).await;
+        assert_eq!(decision.said, says, "{goes_on:?}: {:?}", decision.quiet);
     }
 }
 
