@@ -1015,6 +1015,9 @@ const CALLED_FOR: Duration = Duration::from_secs(2);
 /// A rest glance waits this long after the last talk, call or arrival: the head has come back from the listening
 /// pose by then, and the glance takes its rest from there.
 const GLANCE_AFTER_TALK: Duration = Duration::from_millis(2_500);
+/// The gaze let go and gone back, the head has this long to come to rest before a rest glance may begin: it follows what it
+/// is asked in well under a second ([`FOLLOW`]).
+const GAZE_SETTLES: Duration = Duration::from_secs(2);
 const CALLED_EVERY: Duration = Duration::from_secs(10);
 /// Under `Limits::look_at_name`: a line the voice opens from rest is taken
 /// as a call too, when the name's own hearing (`name/heard`) missed it, as
@@ -7883,6 +7886,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut look = [0.0f32; 2];
     // The gaze's look on the last step: a change wakes the head.
     let mut gaze_look_was = [0.0f32; 2];
+    // When the gaze last had the head turned, until the head has come to rest from it (`GAZE_SETTLES`).
+    let mut gaze_had_it: Option<Duration> = None;
     // Where the gaze looked before its last turn, and whether the gate's
     // hold has stopped it where the head was (`Asked::held_still`).
     let mut gaze_look_from = [0.0f32; 2];
@@ -8721,8 +8726,26 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 .as_ref()
                 .is_some_and(|gaze| gaze.turn_due(now.as_micros().try_into().unwrap_or(u64::MAX)));
         // The gaze has the head turned to someone, or on its way back: a glance now would take that as where the head rests
-        // and leave the base and the pitch there once the gaze lets go.
-        let gaze_has_it = gaze_look_was != [0.0; 2];
+        // and leave the base and the pitch there once the gaze lets go. Gone back, the head comes to rest first, with nothing
+        // of Expression's on it: a glance takes its rest only from a still head, and one begun while it moves never does, so
+        // its lift goes unled and the head rests low (Peter-actor, c8017002186).
+        if gaze_look_was != [0.0; 2] {
+            gaze_had_it = Some(now);
+        } else if gaze_had_it.is_some_and(|at| {
+            relaxed
+                || now.saturating_sub(at) >= GAZE_SETTLES
+                || [0, 2].into_iter().all(|joint| {
+                    velocity[joint].abs() < 3.0 && (wanted_of[joint] - commanded[joint]).abs() < 1.0
+                })
+        }) {
+            gaze_had_it = None;
+        }
+        let gaze_has_it = gaze_had_it.is_some();
+        let gaze_settles = limits.rest_glance
+            && mood == Mood::Resting
+            && !asked_now.held
+            && gaze_has_it
+            && gaze_look_was == [0.0; 2];
         // Under `--rest-glance`, what Expression asks of a lamp at rest
         // takes its head out of rest for as long as it is asked.
         // Not while kept still for someone (#7689).
@@ -11190,6 +11213,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     })
                 } else if turn_due {
                     *held_for_turn.get_or_insert(full)
+                } else if gaze_settles {
+                    [0.0; 3]
                 } else {
                     full
                 }

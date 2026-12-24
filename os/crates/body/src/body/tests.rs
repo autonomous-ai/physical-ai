@@ -5422,10 +5422,10 @@ fn once_they_have_gone_the_head_is_back_where_it_rests() {
         let goals = || steps.iter().map(|step| f32::from(step.1[joint]));
         (goals().fold(f32::MAX, f32::min) + goals().fold(f32::MIN, f32::max)) / 2.0
     };
-    // The pitch rests up to 13 counts off its home with no look at all; left at the look it would be 100 off.
+    // The glance's lead of the pitch (`GLANCE_LIFT_LEAD`, 40 counts) is back too.
     for joint in [0, 2] {
         let (was, is) = (middle(&seconds(7, 15), joint), middle(&after, joint));
-        assert!((was - is).abs() <= 20.0, "joint {joint}: {was}, then {is}");
+        assert!((was - is).abs() <= 12.0, "joint {joint}: {was}, then {is}");
     }
 }
 
