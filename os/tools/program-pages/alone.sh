@@ -18,7 +18,7 @@ BRAIN="pai-act pai-attention pai-body pai-call pai-expression pai-gate pai-learn
 KIT="pai-actions pai-controls pai-memory pai-schedule pai-skills"
 BY_ITSELF="pai-search"
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
 [ $# -gt 0 ] || usage
 programs="" flags="--brain" after=""
 while [ $# -gt 0 ]; do
@@ -37,10 +37,10 @@ done
 
 os=$(cd "$(dirname "$0")/../.." && pwd)
 first=$(echo $programs | cut -d' ' -f1)
-lamp="${LAMPSIM:-$HOME/.lampsim}/alone-$first"
+lamp="${LAMPSIM:-$HOME/.lampsim}/${first#pai-}"    # short: a socket under the bus has a path of 103 bytes at most
 target="${CARGO_TARGET_DIR:-$os/target}"
 build="-p pai-sim -p pai-body -p pai-control -p pai-bus"
-case "$flags" in *--kit*) build="$build -p pai-bridge" ;; esac
+case "$flags" in *--kit*) build="$build -p lamp-bridge" ;; esac
 for program in $programs; do build="$build -p $program"; done
 (cd "$os" && cargo build --locked --features pai-bus/sim-paths,pai-sim/sim-paths $build)
 
