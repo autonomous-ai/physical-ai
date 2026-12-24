@@ -2490,7 +2490,7 @@ async fn say_rest_of_cut(shared: &Shared, request: u64, rest: Vec<String>) {
             (request, heard_at),
             (&piece, None, most),
             "#11514",
-            true,
+            (true, false),
         )
         .await
         .is_none()
@@ -2534,7 +2534,7 @@ async fn play_fixed(
         (request, heard_at),
         (line, kept, DOWN_LINE_MOST_SAMPLES),
         why,
-        kept_words,
+        (kept_words, false),
     )
     .await
     {
@@ -2559,7 +2559,7 @@ async fn play_words(
     (request, heard_at): (u64, Instant),
     (line, kept, most): (&str, Option<Vec<i16>>, usize),
     why: &str,
-    kept_words: bool,
+    (kept_words, own): (bool, bool),
 ) -> Option<(usize, Option<Vec<i16>>)> {
     if !shared
         .emit(ProviderOutput::Transcript {
@@ -2581,6 +2581,9 @@ async fn play_words(
                 heard_at.elapsed().as_millis(),
                 if ahead { "rendered ahead" } else { "said now" }
             );
+            if own {
+                shared.own_turn_began(request);
+            }
         }
         ProviderOutput::Audio {
             spoken: true,
@@ -2655,6 +2658,19 @@ async fn play_words(
 }
 
 impl Shared {
+    /// The first sound of a line the lamp says itself, on nobody's word: the
+    /// room is told the lamp spoke, though it is no answer, and that someone
+    /// may reply to it.
+    fn own_turn_began(&self, request: u64) {
+        if let Ok(mut last) = self.answered_request.lock() {
+            *last = Some(request);
+        }
+        room(|room| room.spoke_unasked(request, monotonic_us()));
+        if let Some(did) = &self.did {
+            did(Did::Spoke(monotonic_us()));
+        }
+    }
+
     /// An answer's first sound just came from the voice: the sounds made
     /// ahead that are still missing are asked for at the next line, whatever
     /// their wait ([`ahead::Pause`]), so a usage limit raised early is found
@@ -5495,7 +5511,8 @@ impl Engine {
                         } else {
                             format!(" {}", item.trim())
                         };
-                        if !agent_reply::deliver(&shared, request, &line, Some(index)).await {
+                        if !agent_reply::deliver(&shared, request, &line, Some(index), false).await
+                        {
                             return;
                         }
                     }
@@ -6401,7 +6418,7 @@ async fn say_owed_care_line(shared: &Shared, request: u64, heard_at: Instant) {
             (request, heard_at),
             (&line, care.clip(&line), crate::care_line::MOST_SAMPLES),
             "the care line, PAI_CARE_LINE",
-            true,
+            (true, false),
         )
         .await
     {

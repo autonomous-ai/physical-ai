@@ -15,7 +15,7 @@ pub(super) async fn say_quote(shared: &Shared, request: u64, turn: &str) {
             .await;
         return;
     };
-    if deliver(shared, request, words, None).await {
+    if deliver(shared, request, words, None, false).await {
         complete_fixed(shared, request).await;
     }
 }
@@ -25,19 +25,21 @@ pub(super) async fn say_quote(shared: &Shared, request: u64, turn: &str) {
 pub(super) async fn say_own(shared: &Shared, request: u64, words: &str) {
     eprintln!("pai-voice second: request {request} is the lamp's own line: said as written");
     if shared.emit(ProviderOutput::OwnWordsSaid { request }).await
-        && deliver(shared, request, words, None).await
+        && deliver(shared, request, words, None, true).await
     {
         complete_fixed(shared, request).await;
     }
 }
 
 /// A quote or one item of a reminder group. Only a complete, nonempty
-/// synthesis may advance the group or produce a completion event.
+/// synthesis may advance the group or produce a completion event. With `own`,
+/// a line of the lamp's own ([`say_own`]).
 pub(super) async fn deliver(
     shared: &Shared,
     request: u64,
     words: &str,
     reminder_index: Option<usize>,
+    own: bool,
 ) -> bool {
     let reminder = reminder_index.is_some();
     let Some((played, whole)) = play_words(
@@ -49,7 +51,7 @@ pub(super) async fn deliver(
         } else {
             "quoted say"
         },
-        reminder,
+        (reminder, own),
     )
     .await
     else {
@@ -291,7 +293,7 @@ async fn say_kept_pieces(
                 (request, heard_at),
                 (&piece, None, most),
                 "the kept answer",
-                true,
+                (true, false),
             )
             .await
             .is_none()
