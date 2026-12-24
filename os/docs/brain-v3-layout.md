@@ -85,8 +85,9 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.121 | `care` on `mind/hear`: a turn with words of self-harm says so, and the mind doesn't journal it | stage 1, seam 2 | Hearing | #12830 | yes |
 | 0.122 | a stop in the words is the talker's to judge: an action `stop` | stage 2 | Stop | the lines are being read | no |
 | 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | the design is read | no |
+| 0.124 | a record of everything the lamp does and why, on the lamp for a day | stage 1, seams 1 and 3 | Quiet 2, core-loop-m2, World, Core Loop | the lines are being read | no |
 
-The next free number is 0.124: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+The next free number is 0.125: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
 ## The action list
 
