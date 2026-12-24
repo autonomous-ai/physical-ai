@@ -2451,7 +2451,7 @@ mod steady_tests {
 
     #[test]
     fn the_reading_nearest_the_capture_says_where_the_camera_pointed() {
-        let frame = 50_000;
+        let frame: u64 = 50_000;
         let mut joints = JointHistory::default();
         for (off, yaw) in [(-100, 0.1), (20, 0.2), (150, 0.3)] {
             let mut read = turning(0.0);
