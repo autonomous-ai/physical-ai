@@ -11,7 +11,8 @@ use crate::brain_v3::{
     Actor, AskedStand, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
 use crate::{
-    AirFeel, FamiliarLevel, FeltKind, Invalid, MusicStyle, TouchGesture, WorldState, invalid,
+    AirFeel, FamiliarLevel, FeltKind, Invalid, Light, MusicStyle, PatternKind, TouchGesture,
+    WorldState, invalid,
 };
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -136,6 +137,68 @@ pub struct WorldSelf {
     /// A hand on the body: absent (null) while the body says nothing fresh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand: Option<SelfHand>,
+    /// Its light, and whose it is (contract 0.115): absent while `pai-light`
+    /// says nothing fresh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<WorldLight>,
+}
+
+/// The light the lamp shows at rest (`world/state`'s `self.light`, from
+/// `light/show` and the ring's own `light/drawn`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldLight {
+    #[serde(flatten)]
+    pub light: Light,
+    /// How it moves, if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<PatternKind>,
+    pub whose: LightOwner,
+    /// The skill that asked, by name as a code, when `whose` is `skill`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+    /// The ask it came of, when that had an id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
+    /// Since when it has been this light for this asker, on the lamp's
+    /// monotonic clock; for the person's own, when they asked.
+    pub since_us: u64,
+    /// Whether the ring shows it now, as the ring last said in the last few
+    /// seconds: not while a talk's face or the mute light is over it.
+    pub drawn: bool,
+}
+
+/// Who asked for the light that shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LightOwner {
+    /// The person's own light.
+    Person,
+    /// The lamp itself, through `pai-act`; `ask` says which act.
+    Lamp,
+    /// Its feeling (`pai-expression`).
+    Mood,
+    Skill,
+    /// A paired computer.
+    Computer,
+    /// The app, showing a light before it is chosen.
+    App,
+    /// Another part of the lamp.
+    Part,
+}
+
+impl LightOwner {
+    /// Whose a request is, by its claim's `source`. The one place that reads
+    /// it: every other part takes `self.light`.
+    pub fn of(source: &str) -> Self {
+        match source {
+            "pai-act" => Self::Lamp,
+            "cloud" => Self::App,
+            _ if source.starts_with("expression") => Self::Mood,
+            _ if source.starts_with("skill:") => Self::Skill,
+            _ if source.starts_with("control:") => Self::Computer,
+            _ => Self::Part,
+        }
+    }
 }
 
 impl WorldSelf {
@@ -160,6 +223,15 @@ impl WorldSelf {
                 self.last.len(),
                 Self::LAST_MOST
             ));
+        }
+        if let Some(light) = &self.light {
+            light.light.check()?;
+            if let Some(skill) = &light.skill {
+                check_code("self.light.skill", skill)?;
+            }
+            if let Some(ask) = &light.ask {
+                check_id("self.light.ask", ask)?;
+            }
         }
         for last in &self.last {
             check_id("self.last.ask", &last.ask)?;
