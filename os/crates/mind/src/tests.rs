@@ -1010,14 +1010,25 @@ fn a_large_world_view_is_cut_to_its_bytes() {
     let world = json!({"people": [{"track": "f1", "ids": ["f1", "f9"]}]});
     let text = prompt(Some(&world), None, &[]);
     assert!(text.contains(r#"{"people":[{"track":"f1"}]}"#), "{text}");
-    // Nor what the senses and the mind said, the list, the memory, or how the motors are.
-    let bare = json!({"self": {"doing": []}});
-    let whole = json!({"self": {"doing": [], "motors": {"folds_at_c": 60}},
-        "signals": {"mind": {"thinking": true}}, "happened": {"n": 1}, "memory": {}});
-    assert_eq!(
-        prompt(Some(&whole), None, &[]),
-        prompt(Some(&bare), None, &[])
-    );
+}
+
+/// What `world/state` carries for other programs changes nothing in what the talker is told, and
+/// takes no room from the rest at the cut (contracts 0.144, 0.149 and 0.152).
+#[test]
+fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
+    for big in [0, MOST_WORLD_BYTES] {
+        let without = json!({"people": "x".repeat(big), "self": {"playing": null}, "turn": "none"});
+        let mut with = without.clone();
+        with["signals"] = json!({"mind": {"at_us": 9, "thinking": true, "since_us": 3}});
+        with["happened"] = json!({"n": 1, "entries": []});
+        with["memory"] = json!({});
+        with["self"]["motors"] = json!({"folds_at_c": 69, "motors": [{"name": "elbow"}]});
+        let told = |world: &Value| prompt(Some(world), None, &[]);
+        assert_eq!(told(&with), told(&without));
+    }
+    // A view with no body in it has nothing to take out.
+    let bare = json!({"turn": "none", "self": null});
+    assert!(prompt(Some(&bare), None, &[]).contains(&bare.to_string()));
 }
 
 #[test]

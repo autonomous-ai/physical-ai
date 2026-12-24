@@ -408,7 +408,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/BodyNow` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while the body looks to someone who called the lamp, or null; `other`, true while a move plays that came by the mood socket or `body/request`; `since_us`. At most one of the three. A move's outcome is said before this leaves it. A small shift at rest isn't told
+What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while the body looks to someone who called the lamp, or null; `other`, true while a move plays that came by the mood socket or `body/request`; `since_us`; and `sits_since_us` (0.148), since when it has sat at rest the way it sits, absent while it doesn't. At most one of the first three. A move's outcome is said before this leaves it. A small shift at rest isn't told
 
 Fields of `BodyNow` (`crates/msgs/src/brain_v3.rs`):
 
@@ -418,6 +418,7 @@ Fields of `BodyNow` (`crates/msgs/src/brain_v3.rs`):
 | `reflex` | string (may be absent) | — | The body's own reflex that plays, by short code: `BodyNow::CALLED`. |
 | `other` | boolean (may be absent) | — | A move plays that didn't come by `body/move`: the voice's nod, an app's or a computer's, by the mood socket or `body/request`. |
 | `since_us` | integer | µs | Since when, on the lamp's one clock. |
+| `sits_since_us` | integer (may be absent) | µs | Since when it has sat at rest the way it sits now (contract 0.148); absent while it is folded, on its way into another posture, or held by something. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -426,7 +427,8 @@ Example values (made up from the type, not from a lamp):
   "ask": "example",
   "reflex": "example",
   "other": true,
-  "since_us": 1
+  "since_us": 1,
+  "sits_since_us": 1
 }
 ```
 
@@ -2400,7 +2402,7 @@ Example values (made up from the type, not from a lamp):
 Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm through a glance away, or a sure body in view holding them since; but once the eyes' body runs have looked and found nobody (`away::Away::body_run`), nobody sooner, by what showed someone last (`away::Away::seen_empty_ends`): 3.5 s after a face with no sure body seen after it, 5 s after a sure body seen after the face or a voice, and only at 20 s after a body that held them alone for 3 s or in a dark picture; and a reader that acts on a leaving takes nobody only once `nobody_s` is 20 or more after someone (`HeldPresence` in Rust); `someone_now`, the same within 5 s only (`RoomPresence::NOW_WITHIN_S`), whether someone is there now (the presence goal's reading; never true while `someone` is false; absent from an older eyes'); and `nobody_s`, how long nobody has been there in whole seconds (0 while someone is), from the last face, voice or body holding them or from when the eyes began looking; and `by`, while someone is, what last showed it (`face` or `voice`; absent otherwise). A face counts only when the detector is at least 0.70 sure of it or it is at least 0.10 of the picture tall by its own height, before the picture's edge cuts it (`away::face_counts`). Said by the eyes with `PAI_PRESENCE=on`, once a second while they look and at once when `someone` or `someone_now` changes; nothing while they are not looking, so no fresh value is not known, never nobody. Read through `HeldPresence` (20 s) by pai-skills (Light out when you leave, Who was here, made skills, Keep watch), pai-seen and pai-world, as said by pai-body's fold and peek (presence.md; Messages, #1673, reads none). `presence_topics()` lists it
 
 - **Published by:** Eyes, with `PAI_PRESENCE=on`; the eyes, with `PAI_PRESENCE=on`, from their looks, `voice/heard` and `humans/bodies/tracked` (presence.md)
-- **Listened to by:** through `pai_msgs::HeldPresence` (20 s): `pai-skills` (Light out when you leave, Who was here's record #1685, made skills, Keep watch), `pai-seen`, `pai-world`, `pai-act` while no fresh `world/state` is there (0.136); as said: `pai-body`'s fold, peek (Messages, #1673, reads none)
+- **Listened to by:** through `pai_msgs::HeldPresence` (20 s): `pai-skills` (Light out when you leave, Who was here's record #1685, made skills, Keep watch), `pai-seen`, `pai-world`, `pai-act` while no fresh `world/state` is there (0.136); as said: peek (Messages, #1673, reads none)
 
 Fields of `RoomPresence` (`crates/msgs/src/presence.rs`):
 
@@ -7162,7 +7164,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindHearRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes; empty only with a `cut`, when a sound cut that answer and no words came of it, 0.110), `who`, `called`, `start_us`, `cut` (`CutHeard`: `line`, `heard`, and `unheard: true` when none of it was played, 0.131) when an answer was cut, and `earlier` (`EarlierLine`: `line`, `words`, `who`, `called`, `start_us`), the lines called before it and never asked, oldest first, absent when there is none (0.117), and `care: true` on a care turn, which the mind doesn't journal (0.121), and `early: true` when the words are early ones, on the line and on each in `earlier` (0.133). The one ask with a person's words: a private service, so no observer sees it. Answered within 100 ms
+The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: `line`, `words` (1 to 4,000 bytes; empty only with a `cut`, when a sound cut that answer and no words came of it, 0.110), `who`, `face` (as `hearing/line`'s, only with `who`, 0.140), `called`, `start_us`, `cut` (`CutHeard`: `line`, `heard`, and `unheard: true` when none of it was played, 0.131) when an answer was cut, and `earlier` (`EarlierLine`: `line`, `words`, `who`, `face`, `called`, `start_us`), the lines called before it and never asked, oldest first, absent when there is none (0.117), and `care: true` on a care turn, which the mind doesn't journal (0.121), and `early: true` when the words are early ones, on the line and on each in `earlier` (0.133). The one ask with a person's words: a private service, so no observer sees it. Answered within 100 ms
 
 Fields of `MindHearRequest` (`crates/msgs/src/brain_asks.rs`):
 
@@ -7171,6 +7173,7 @@ Fields of `MindHearRequest` (`crates/msgs/src/brain_asks.rs`):
 | `line` | string | — | The line's id, as `hearing/line` carries it. |
 | `words` | string | — | What the person said. |
 | `who` | integer (may be absent) | — | — |
+| `face` | string (may be absent) | — | The eyes' own id of the face `who` is, as `hearing/line`'s `face` (contract 0.140). |
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `start_us` | integer | µs | — |
 | `cut` | object, see [`CutHeard`](#type-cutheard) (may be absent) | — | The mind's answer that was cut last, and how much of it was heard, so the mind can go on with it. |
@@ -7185,6 +7188,7 @@ Example values (made up from the type, not from a lamp):
   "line": "example",
   "words": "example",
   "who": 1,
+  "face": "example",
   "called": {
     "open": true,
     "why": "name"
@@ -7200,6 +7204,7 @@ Example values (made up from the type, not from a lamp):
       "line": "example",
       "words": "example",
       "who": 1,
+      "face": "example",
       "called": {
         "open": true,
         "why": "name"
@@ -8034,6 +8039,7 @@ A line asked beside a newer one (`MindHearRequest::earlier`).
 | `line` | string | — | — |
 | `words` | string | — | — |
 | `who` | integer (may be absent) | — | — |
+| `face` | string (may be absent) | — | As `MindHearRequest::face`. |
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `start_us` | integer | µs | — |
 | `early` | boolean (may be absent) | — | As `MindHearRequest::early`. |
