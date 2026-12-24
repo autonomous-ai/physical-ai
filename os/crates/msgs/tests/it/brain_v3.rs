@@ -145,6 +145,27 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
     declared("body/now", BodyNow::declaration());
 }
 
+/// Contract 0.144: readings, and no word for them.
+#[test]
+fn the_bodys_motors_are_told_as_they_read() {
+    let read: BodyMotors = contract(
+        json!({"motors": [{"name": "elbow", "temperature_c": 48, "load": 0.25}],
+            "folds_at_c": 69}),
+        &["motors", "folds_at_c"],
+    );
+    assert_eq!(read.check(), Ok(()));
+    let with = |change: fn(&mut BodyMotors)| {
+        let mut said = read.clone();
+        change(&mut said);
+        said.check()
+    };
+    assert!(with(|said| said.motors.clear()).is_err());
+    assert!(with(|said| said.motors[0].load = 1.5).is_err());
+    assert!(with(|said| said.motors[0].name = "the elbow".into()).is_err());
+    assert_eq!(BodyMotors::WRITERS[0].unit, "pai-body.service");
+    declared("body/motors", BodyMotors::declaration());
+}
+
 #[test]
 fn a_posture_is_the_contracts_and_kept_each_second() {
     let read: BodyPosture = contract(posture(), &["stand", "share", "aim", "moving", "at_us"]);
@@ -940,6 +961,7 @@ fn view() -> Value {
                              "by_hand": false},
                  "waiting": [{"kind": "mind", "since_us": 4}],
                  "hand": {"pushed": true, "since_us": 5},
+                 "motors": {"motors": [{"name": "elbow", "temperature_c": 48, "was_c": 37}], "folds_at_c": 69},
                  "light": {"on": true, "colour": "blue", "level": 3, "pattern": "breathe",
                            "whose": "skill", "skill": "calm", "ask": "run-4", "since_us": 6,
                            "drawn": true}},

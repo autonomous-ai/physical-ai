@@ -348,6 +348,64 @@ fn a_fixed_line_ends_when_the_voice_stops_speaking_or_the_next_line_begins() {
     );
 }
 
+/// `body/motors` from the body is `self.motors` (contract 0.144), each beside what it read when the
+/// lamp last stood up or folded; null once the body has said nothing for its 3 s.
+#[test]
+fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
+    let mut run = Replay::new();
+    let motors = |elbow: u8| {
+        json!({"folds_at_c": 69, "motors": [
+            {"name": "shoulder", "temperature_c": 35, "load": 0.1},
+            {"name": "elbow", "temperature_c": elbow, "load": 0.3}]})
+    };
+    let posture = |stand: &str, at: u64| {
+        json!({"stand": stand, "share": 0, "moving": false, "at_us": at, "since_us": at,
+            "aim": {"yaw_rad": 0.0, "pitch_rad": 0.0}})
+    };
+    let elbow = |run: &mut Replay, at: u64| {
+        let said = run.world.view(at, false).lamp.unwrap().motors?;
+        assert_eq!(said.folds_at_c, 69);
+        let elbow = said
+            .motors
+            .into_iter()
+            .find(|motor| motor.name == "elbow")?;
+        Some((elbow.temperature_c, elbow.was_c))
+    };
+    let s = 1_000 * MS;
+    assert_eq!(elbow(&mut run, T0), None, "nothing said yet");
+    run.feed(Input::Motors, "body", T0, motors(37));
+    run.feed(Input::Posture, "posture", T0, posture("folded", T0));
+    assert_eq!(elbow(&mut run, T0), Some((37, None)), "no stand seen yet");
+    run.feed(Input::Posture, "posture", T0 + s, posture("rising", T0 + s));
+    run.feed(
+        Input::Posture,
+        "posture",
+        T0 + 2 * s,
+        posture("standing", T0 + 2 * s),
+    );
+    run.feed(Input::Motors, "body", T0 + 3 * s, motors(48));
+    assert_eq!(elbow(&mut run, T0 + 3 * s), Some((48, Some(37))));
+    run.feed(
+        Input::Posture,
+        "posture",
+        T0 + 4 * s,
+        posture("folding", T0 + 4 * s),
+    );
+    run.feed(Input::Motors, "body", T0 + 5 * s, motors(50));
+    run.feed(
+        Input::Posture,
+        "posture",
+        T0 + 5 * s,
+        posture("folded", T0 + 5 * s),
+    );
+    run.feed(Input::Motors, "body", T0 + 6 * s, motors(44));
+    assert_eq!(elbow(&mut run, T0 + 6 * s), Some((44, Some(50))));
+    // Another program's word is passed over, and an old one is none.
+    run.feed(Input::Motors, "app", T0 + 7 * s, motors(20));
+    assert_eq!(elbow(&mut run, T0 + 7 * s), Some((44, Some(50))));
+    assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
+}
+
 /// `body/hand` from the body is `self.hand` (contract 0.10): pushed or
 /// not, since when on this clock, and null once the body has said nothing
 /// for [`HAND_US`]. A push and a let-go seen against a fresh reading are
@@ -2479,7 +2537,7 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
 }
 
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
-/// the machine's clock: a gesture, a hand and the air count from when they come.
+/// the machine's clock: a gesture, a hand, the motors and the air count from when they come.
 #[test]
 fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let mut run = Replay::new();
@@ -2516,8 +2574,13 @@ fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
                         "temperature": 24.0, "co2_ppm": 1_300, "feel": "stuffy" });
     came(&mut run, Input::Air, "air", at, air);
+    let motors = json!({"folds_at_c": 69, "motors": [
+        {"name": "elbow", "temperature_c": 48, "load": 0.3}]});
+    came(&mut run, Input::Motors, "body", at, motors);
     let view = run.world.view(at + 100 * MS, false);
-    assert_eq!(view.lamp.unwrap().hand.map(|hand| hand.since_us), Some(at));
+    let lamp = view.lamp.unwrap();
+    assert_eq!(lamp.hand.map(|hand| hand.since_us), Some(at));
+    assert!(lamp.motors.is_some());
     assert!(view.air.is_some());
 }
 
