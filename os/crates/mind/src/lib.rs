@@ -87,6 +87,8 @@ pub struct Line {
     pub care: bool,
     /// What the lamp was at as it was said, and when it ended (contract 0.122).
     pub was: Option<pai_msgs::LineWas>,
+    /// Its words are those speech to text had while it was being said.
+    pub early: bool,
 }
 
 impl From<pai_msgs::MindHearRequest> for Line {
@@ -101,6 +103,7 @@ impl From<pai_msgs::MindHearRequest> for Line {
             earlier: asked.earlier,
             care: asked.care,
             was: asked.was,
+            early: asked.early,
         }
     }
 }
@@ -175,11 +178,27 @@ fn earlier_note(line: &Line, now_us: u64) -> String {
         };
         let ago = Duration::from_micros(now_us.saturating_sub(earlier.start_us)).as_secs();
         text.push_str(&format!(
-            "\n- {ago} s ago, {who}: \"{}\"",
-            earlier.words.replace('"', "'").replace(['\n', '\r'], " ")
+            "\n- {ago} s ago, {who}: \"{}\"{}",
+            earlier.words.replace('"', "'").replace(['\n', '\r'], " "),
+            if earlier.early {
+                " (as first heard: some words may be wrong or missing)"
+            } else {
+                ""
+            }
         ));
     }
     text
+}
+
+/// What the model is told of a line whose words are early ones (contract 0.133); nothing for any
+/// other.
+fn early_note(line: &Line) -> &'static str {
+    if line.early {
+        "\n\nThe words of this line are as you first heard them, while it was being said: some may \
+         be wrong or missing."
+    } else {
+        ""
+    }
 }
 
 /// This process's start, as a tag every id it makes carries (contract 0.2): a bus server answers
@@ -1191,6 +1210,7 @@ impl Mind {
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(&earlier_note(line, clock::now_us()));
         system.push_str(&over_note(line));
+        system.push_str(early_note(line));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         let cut = self.take_cut(line);

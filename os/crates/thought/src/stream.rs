@@ -487,8 +487,6 @@ pub struct Fresh {
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
-    /// The ids of lines said by someone turned to the lamp (`world/events`' `faced_line`).
-    pub faced: Vec<String>,
     /// What a line was said over and whether it sounded like a stop, as `pai-call` settled it, by
     /// the line's id (contract 0.122): facts for the model, which judges by the words.
     pub was: Vec<(String, pai_msgs::LineWas)>,
@@ -1038,8 +1036,6 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
-    /// The newest lines said by someone turned to the lamp ([`Fresh::faced`]).
-    faced: Vec<String>,
     /// [`Fresh::was`] and [`Fresh::asked_us`], the newest kept.
     was: Vec<(String, pai_msgs::LineWas)>,
     asked_us: Vec<(String, u64)>,
@@ -1155,7 +1151,6 @@ impl Stream {
             lines: Vec::new(),
             line_ids: Vec::new(),
             called: Vec::new(),
-            faced: Vec::new(),
             was: Vec::new(),
             asked_us: Vec::new(),
             pictures: PICTURES_SHOWN,
@@ -1208,24 +1203,24 @@ impl Stream {
         }
     }
 
-    /// The lines waiting, each with whether it called the lamp as `pai-call` last said it, and
-    /// whether whoever said it was turned to the lamp. One `pai-call` has said nothing of is told as
-    /// `hearing/line` had it: called by a name or a touch, or with no word on it.
+    /// The lines waiting, each with whether it called the lamp as `pai-call` last said it. One
+    /// `pai-call` has said nothing of is told as `hearing/line` had it: called by a name or a
+    /// touch, or with no word on it.
     fn lines_told(&self) -> Vec<(u64, String)> {
         self.lines
             .iter()
             .enumerate()
             .map(|(n, (at_us, line))| {
-                let id = self.line_ids.get(n);
-                let called = id
+                let called = self
+                    .line_ids
+                    .get(n)
                     .and_then(|id| self.called.iter().find(|(of, _)| of == id))
                     .and_then(|(_, called)| serde_json::to_value(called).ok());
-                let faced = id.is_some_and(|id| self.faced.contains(id));
-                let was = id
+                let was = (self.line_ids.get(n))
                     .and_then(|id| self.was.iter().rfind(|(of, _)| of == id))
                     .map(|(_, was)| was);
                 let told = match serde_json::from_str::<Value>(line) {
-                    Ok(Value::Object(mut fields)) if faced || was.is_some() || called.is_some() => {
+                    Ok(Value::Object(mut fields)) if was.is_some() || called.is_some() => {
                         if let Some(called) = called {
                             fields.insert("called".to_owned(), called);
                         }
@@ -1236,9 +1231,6 @@ impl Stream {
                             if was.stop_sound {
                                 fields.insert("sounded_like_a_stop".to_owned(), Value::from(true));
                             }
-                        }
-                        if faced {
-                            fields.insert(TURNED_TO_YOU.to_owned(), true.into());
                         }
                         Value::Object(fields).to_string()
                     }
@@ -1767,8 +1759,6 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
-        self.faced.append(&mut fresh.faced);
-        keep_newest(&mut self.faced, MOST_KEPT);
         self.was.append(&mut fresh.was);
         keep_newest(&mut self.was, MOST_KEPT);
         self.asked_us.append(&mut fresh.asked_us);

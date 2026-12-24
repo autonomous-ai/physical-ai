@@ -89,6 +89,10 @@ pub struct MindHearRequest {
     /// judges by the words whether it was a stop. Absent when nobody settled it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub was: Option<LineWas>,
+    /// Its words are those speech to text had while the line was being said, as
+    /// `hearing/line`'s `sound.early` has it (contract 0.133).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub early: bool,
 }
 
 /// What a line was said over, and when it ended ([`MindHearRequest::was`]), as its settled
@@ -122,6 +126,9 @@ pub struct EarlierLine {
     pub who: Option<PersonSlot>,
     pub called: Called,
     pub start_us: u64,
+    /// As [`MindHearRequest::early`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub early: bool,
 }
 
 impl EarlierLine {

@@ -92,6 +92,7 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
 SEAM_STOP_THOUGHT = os.path.join(SCENE_FILES, "seam-asked-stop.thought.json")
 SEAM_STOP_MIND = os.path.join(SCENE_FILES, "seam-asked-stop.model.json")
@@ -101,6 +102,8 @@ SEAM_AGE_THOUGHT = os.path.join(SCENE_FILES, "seam-sight-age.thought.json")
 SEAM_AGE_MIND = os.path.join(SCENE_FILES, "seam-sight-age.model.json")
 SEAM_NOBODY_THOUGHT = os.path.join(SCENE_FILES, "seam-nobody-told.thought.json")
 SEAM_NOBODY_MIND = os.path.join(SCENE_FILES, "seam-nobody-told.model.json")
+SEAM_FOCUS_THOUGHT = os.path.join(SCENE_FILES, "seam-need-focus.thought.json")
+SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
 SEAM_SAME_THOUGHT = os.path.join(SCENE_FILES, "seam-same-ask.thought.json")
 SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
 SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
@@ -147,6 +150,8 @@ SCENES = {
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
     # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
+    "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
+                            run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
     "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),
@@ -162,6 +167,8 @@ SCENES = {
     "seam-stand-fold": dict(file="seam-stand-fold.scene", at="10:00", speed=1,
                             run=("--brain", "--thought-script", SEAM_FOLD_THOUGHT, "--mind-script", SEAM_FOLD_MIND)),
     # The one record of what the lamp does and why (contract 0.124), read from memory's own folder.
+    "seam-need-focus": dict(file="seam-need-focus.scene", at="10:00", speed=1,
+                            run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     "seam-same-ask": dict(file="seam-same-ask.scene", at="10:00", speed=1,
                           run=LOOP + ("--thought-script", SEAM_SAME_THOUGHT, "--mind-script", SEAM_SAME_MIND)),
     "seam-forget": dict(file="seam-forget.scene", at="10:00", speed=1, record=True,

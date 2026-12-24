@@ -8,7 +8,7 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, ConsentState, Faces, Hand, Health, HearingLine,
+    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, Faces, Hand, Health, HearingLine,
     HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MicrophonePrivacy, MoodState,
     NameHeard, RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, SuddenSound,
     TaskStatus, TouchEvent, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
@@ -84,6 +84,8 @@ pub enum Input {
     /// Brain v3: `body/hand`, a hand on the body, from the body alone
     /// (contract 0.10).
     Hand,
+    /// Brain v3: `body/motors`, how the lamp's motors are, from the body alone (contract 0.144).
+    Motors,
     /// Brain v3: `humans/gestures`, a hand raised to the lamp.
     HandRaised,
     /// Brain v3: `ears/sudden`, a sound that rose out of the room's quiet.
@@ -98,7 +100,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 38] = [
+    pub const ALL: [Input; 39] = [
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -132,6 +134,7 @@ impl Input {
         Input::DoingNow,
         Input::Consent,
         Input::Hand,
+        Input::Motors,
         Input::HandRaised,
         Input::Sudden,
         Input::LightShow,
@@ -158,6 +161,7 @@ impl Input {
     pub fn topic_and_type(self) -> (&'static str, Option<&'static str>) {
         let (topic, type_name) = match self {
             Input::Posture => return (BodyPosture::TOPIC, None),
+            Input::Motors => return (BodyMotors::TOPIC, None),
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
@@ -263,7 +267,7 @@ pub fn feed(
     // (`docs/bus.md`: a stamp is its writer's own clock), which says nothing
     // beside the others' times and `now_us`: theirs are taken as they come.
     let at = match input {
-        Input::Gesture | Input::Hand | Input::Air => clock.now_us,
+        Input::Gesture | Input::Hand | Input::Motors | Input::Air => clock.now_us,
         _ => message.header.at_us,
     };
     // The first state of a voice begun again: the one before it is gone,
@@ -319,11 +323,12 @@ pub fn feed(
         Input::Air => message.parse::<AirState>().map(|v| world.air(&v, at)),
         // The body alone says where a hand is, as pai-controls reads it
         // (`touch_runtime::pushed_now`): anyone else's is passed over.
-        Input::Hand if message.header.source != BODY => {
+        Input::Hand | Input::Motors if message.header.source != BODY => {
             counts.unreadable += 1;
             return;
         }
         Input::Hand => message.parse::<Hand>().map(|v| world.hand(&v, at)),
+        Input::Motors => message.parse::<BodyMotors>().map(|v| world.motors(v, at)),
         Input::HandRaised => message
             .parse::<HumanGesture>()
             .map(|v| world.gesture_seen(&v, at)),

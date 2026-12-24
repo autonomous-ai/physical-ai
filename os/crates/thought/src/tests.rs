@@ -3416,8 +3416,6 @@ async fn a_line_is_told_with_pai_calls_word_on_it() {
                 why: None,
             },
         )],
-        // Who said the second was turned to the lamp, and who said another line.
-        faced: vec!["line-4".into(), "line-8".into()],
         ..Fresh::default()
     };
     stream.poll(1_000_001, &awake(), two);
@@ -3439,8 +3437,7 @@ async fn a_line_is_told_with_pai_calls_word_on_it() {
         ),
         (
             2,
-            json!({"line": "line-4", "called": {"open": true, "why": "window"}, "words": "and the news",
-                   "said_turned_to_you": true}),
+            json!({"line": "line-4", "called": {"open": true, "why": "window"}, "words": "and the news"}),
         ),
     ] {
         assert!(

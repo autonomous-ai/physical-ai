@@ -4,7 +4,8 @@
     {
       "when": "likes the tea",
       "first_ms": 400,
-      "say": "Do you like the tea?"
+      "say": "Do you like the tea?",
+      "again": true
     },
     {
       "again": true,

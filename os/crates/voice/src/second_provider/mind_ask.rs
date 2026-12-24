@@ -220,6 +220,7 @@ fn request(
             .or_else(|| turn.map(|turn| turn.since_us))
             .unwrap_or(now)
             .max(1),
+        early: crate::hearing::is_early(&id),
         line: id,
         cut,
         care: line.care,
@@ -237,6 +238,7 @@ fn request(
                         why: Some(earlier.why),
                     },
                     start_us: crate::hearing::began(&id).unwrap_or(now).max(1),
+                    early: crate::hearing::is_early(&id),
                     line: id,
                 })
             })
