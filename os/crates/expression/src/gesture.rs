@@ -10,9 +10,11 @@
 use pai_msgs::Dials;
 use std::sync::OnceLock;
 
-/// How far apart two feelings are. Each dial counts the same from one end to the other.
+/// How far apart two feelings are, each dial as it is: energy goes from 0 to 1 and the others from -1
+/// to 1, so a gesture that is slower than the feeling is nearer than one that is colder or goes the
+/// other way.
 fn apart(one: &Dials, other: &Dials) -> f32 {
-    let energy = 2.0 * (one.energy - other.energy);
+    let energy = one.energy - other.energy;
     let (warmth, direction) = (one.warmth - other.warmth, one.direction - other.direction);
     energy * energy + warmth * warmth + direction * direction
 }
@@ -134,6 +136,17 @@ mod tests {
             let near = nearest(kind.dials());
             assert!(near[..3].contains(&gesture), "{kind:?}: {near:?}");
         }
+    }
+
+    /// A frightened lamp's next gesture after the recoil is the recording of fear, slow as that is,
+    /// and not a sad one (Bench M2 (b)'s film of 19:27 on 24 Dec).
+    #[test]
+    fn fear_is_nearer_to_scared_than_sadness_is() {
+        assert_eq!(
+            nearest(pai_msgs::FeltKind::Scared.dials())[..2],
+            ["shock", "fear"]
+        );
+        assert_eq!(nearest(pai_msgs::FeltKind::Confused.dials())[0], "confused");
     }
 
     /// One nobody designed.
