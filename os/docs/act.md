@@ -210,7 +210,8 @@ light and a paired computer's moves go as before.
     `say`). `did` when each was, else as the first that wasn't, so one cut by
     a stop is `cut`, by the `person`, and one whose rest was dropped is `cut`
     too. The voice says one after the other: a talk before one that is over,
-    with no end of its own heard, is `failed`, `not_known`. One the talker
+    with the rest of it not heard of, ends as its first words did, and with
+    nothing heard of those is `failed`, `not_known`. One the talker
     gave no answer for may still be said, so nothing is told.
   - A light that could not be sent: `failed`, `not_sent`.
   - A `task`: `dropped`, `not_carried`, until a part takes one by itself.
