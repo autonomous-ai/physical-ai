@@ -27,7 +27,7 @@ pub(super) enum Unit {
 }
 
 impl Unit {
-    fn of(name: &str) -> Option<Self> {
+    pub fn of(name: &str) -> Option<Self> {
         match name {
             "pai-voice.service" => Some(Self::Voice),
             "pai-control.service" => Some(Self::Control),
