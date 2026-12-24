@@ -578,11 +578,12 @@ pub(super) fn coming_answer(
 }
 
 /// The line whose answer, asked while `request` was open, nobody heard:
-/// `request` had words, and is asked itself. The agent is told so.
+/// `request` had words, and is asked itself. The agent is told so. The rest of
+/// an answer is none: they heard that answer begin.
 pub(super) fn unheard_ahead(shared: &Shared, request: u64) -> Option<u64> {
     let slot = shared.kept_answer.lock().ok()?;
     slot.as_ref()
-        .filter(|kept| kept.goes_on && may_be_said(shared, kept, request))
+        .filter(|kept| kept.goes_on && !kept.rest && may_be_said(shared, kept, request))
         .map(KeptAnswer::request)
 }
 

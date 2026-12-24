@@ -586,12 +586,19 @@ async fn a_story_cut_by_one_sound_after_another_is_still_the_minds_to_go_on_with
 /// ends the story.
 #[tokio::test]
 async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
-    for (at, (results, second, goes_on)) in [
-        (vec![(0.5, None)], "", true),
+    for (at, (results, second, goes_on, called)) in [
+        (vec![(0.5, None)], "", true, false),
         (
             vec![(0.5, None), (1.0, Some(0.6))],
             "Dinner is ready.",
             false,
+            false,
+        ),
+        (
+            vec![(0.5, None), (1.0, Some(0.6))],
+            "Now one about a fox.",
+            false,
+            true,
         ),
     ]
     .into_iter()
@@ -620,6 +627,7 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
                         Ok(ChatEvent::Done),
                     ],
                     vec![text("The keeper lit it."), Ok(ChatEvent::Done)],
+                    vec![text("A fox."), Ok(ChatEvent::Done)],
                 ]
                 .into(),
             ),
@@ -632,7 +640,7 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
             .telling_every_line(Arc::new(move |request, _| {
                 let line = format!("settled-line-{request}");
                 crate::hearing::line_is(request, Some(&line));
-                let why = (request == base).then_some(CalledWhy::Window);
+                let why = (request == base || called).then_some(CalledWhy::Window);
                 told.take(verdict(&line, why, None));
             }))
             .heeding(Arc::new(move |request, _, _, _, _| {
@@ -664,11 +672,21 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
         assert_eq!(ready, goes_on, "case {at}");
         engine.submit(end(base + 1));
         let said = said_by(&mut engine, base + 1).await.concat();
-        let expected = if goes_on { "The keeper lit it." } else { "" };
+        let expected = match (goes_on, called) {
+            (true, _) => "The keeper lit it.",
+            (false, true) => "A fox.",
+            (false, false) => "",
+        };
         assert_eq!(said, expected, "case {at}");
         // Asked at most once more, told how much of the story was heard.
         let cuts = script.cuts.lock().unwrap().clone();
         assert!(!goes_on || cuts == [None, Some((base, 14))], "{cuts:?}");
-        assert!(cuts.len() <= 2, "case {at}: {cuts:?}");
+        assert!(cuts.len() <= 2 + usize::from(called), "case {at}: {cuts:?}");
+        // They heard the story begin: a line of theirs is told so, not that none was heard.
+        assert!(
+            !called || cuts.last() == Some(&Some((base, 14))),
+            "{cuts:?}"
+        );
+        assert!(!script.unheard.lock().unwrap().contains(&true), "case {at}");
     }
 }

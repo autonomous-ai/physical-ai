@@ -174,6 +174,7 @@ pub(super) async fn asked_ahead(
                 words: String::new(),
                 why: pai_msgs::CalledWhy::Window,
                 cut,
+                unheard: false,
                 earlier: Vec::new(),
                 care: false,
             });
