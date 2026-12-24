@@ -93,8 +93,9 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.137 | `face` on `hearing/line`: the eyes' own id of who was seen saying it, beside `who`, their place in the room | stage 1, seam 2 | Hearing, World | the voice's half built, for group 22; World's `people[].ids` (0.139) says how the id maps | no |
 | 0.141 | `faced` on `hearing/line`: someone was turned to the lamp as it was said. The voice says it, `pai-world` takes `faced_line` from it, and `pai-thought` tells it with the line | stage 1, seam 2 | Hearing, World | built; for group 22 | no |
 | 0.144 | `body/motors`, once a second: each motor's temperature and load, and the reading at which the body sits down by itself; `world/state`'s `self.motors` carries it. No model is told of it yet | the living lamp (#12872) | Quiet | #12880, for group 22 | no |
+| 0.146 | `answers_line` on `voice/say`: the heard line these words answer, told on `voice/line` as `answers`, as a reply's is | the 24 Dec repeat (#12831) | Hearing, Core Loop (140c) | the voice's half built, for the repeat's group | no |
 
-The next free number is 0.146 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.139, 0.140, 0.142, 0.143 and 0.145 are given and not in yet; 0.138 was withdrawn and stays unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+The next free number is 0.147 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.139, 0.140, 0.142, 0.143 and 0.145 are given and not in yet; 0.138 was withdrawn and stays unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
 ## The action list
 
