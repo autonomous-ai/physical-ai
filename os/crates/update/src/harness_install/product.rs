@@ -23,8 +23,8 @@
 //! Which lamp is the product's: one whose lamp-update unit is a regular
 //! file starting `/opt/lampOS/update/current/lamp-update`, the link naming
 //! a build ([`product_lamp`]), the test a round makes before it writes the
-//! product's settings or adds its units. A builder's lamp on
-//! `deploy/units/` starts lamp-update from a build's own folder and is not.
+//! product's settings or adds its units. A lamp whose
+//! unit starts lamp-update from a build's own folder is not.
 //!
 //! What the environment of lamp-update's unit sets always wins, so a lamp's
 //! drop-in can turn the install off, or name another pin to fetch
@@ -45,12 +45,12 @@ pub const PRODUCT_DEFAULT: bool = true;
 
 /// The Harness manifest this build pins for a product lamp: a byte-for-byte
 /// copy of Harness's CDN manifest ([`ORIGIN`]) when it named [`VERSION`].
-pub const MANIFEST: &[u8] = include_bytes!("../../../../deploy/harness/cli-0.7.72.metadata.json");
+pub const MANIFEST: &[u8] = include_bytes!("../../../../deploy/harness/cli-0.7.80.metadata.json");
 /// [`MANIFEST`]'s SHA-256, checked by a test and again before each install.
 pub const MANIFEST_SHA256: &str =
-    "19373ee098cc53a698c9b880ad13513c065b75e559da2ee365809fdd40d758fa";
+    "6f60441eb9846b167f2a6e80aae6a2fc4aea9c30460dc6d0022ffb0f8dbc45f1";
 /// The Harness version [`MANIFEST`] names (its `cli.version`).
-pub const VERSION: &str = "0.7.72";
+pub const VERSION: &str = "0.7.80";
 /// Where [`MANIFEST`] was copied from: said, never fetched.
 pub const ORIGIN: &str =
     "https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/cli/metadata.json";
@@ -362,7 +362,7 @@ mod tests {
         let units = |root: &tempfile::TempDir| root.path().join("etc/systemd/system");
         let product = lamp_with("/opt/lampOS/update/current/lamp-update", Some(BUILD));
         assert!(product_lamp(product.path(), &units(&product)));
-        // deploy/units/: a build's own folder, no `current`.
+        // A build's own folder, no `current`.
         let builder = lamp_with(&format!("/opt/lampOS/update/{BUILD}/lamp-update"), None);
         assert!(!product_lamp(builder.path(), &units(&builder)));
         // The link names no build.

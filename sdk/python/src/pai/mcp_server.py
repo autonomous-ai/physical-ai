@@ -102,10 +102,12 @@ mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity ro
 skills/ask skills/tasks speaker/audio speaker1/play tasks/engines tasks/status tasks/step think/slow/events
 voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
 body/move/reply body/move/request body/posture body/request brain/calls brain/config brain/cut brain/reply brain/run
-brain/turn call/verdict cloud/model_calls gate/hold gate/senses hearing/turn learn/notes memory/ahead
-mind/decision mind/moment/reply mind/moment/request mood/impulses
-robot/outcome skills/impulses skills/run/reply skills/run/request
+brain/turn cloud/model_calls gate/hold gate/senses gate/stop hearing/turn learn/notes memory/ahead
+mind/decision mind/moment/reply mind/moment/request mind/state
+robot/outcome skills/changed skills/impulses skills/run/reply skills/run/request
 tasks/approvals world/events
+act/ask/reply act/ask/request act/now act/turns body/lease body/motors body/now memory/forgot_one
+memory/pages voice/now voice/phrase voice/stt
 """.split())
 
 # Publishing on these grants or takes away what the robot may see and hear.
@@ -458,7 +460,7 @@ class Server:
         except Refused as error:
             said, failed = str(error), True
         except NotConnected as error:
-            said, failed = f"the robot wasn't reached: {error}. Check the address and network with pai doctor.", True
+            said, failed = f"the robot wasn't reached: {error}. Check the connection with pai robot doctor.", True
         except LampError as error:
             said, failed = str(error), True
         if len(said) > MOST_RESULT:

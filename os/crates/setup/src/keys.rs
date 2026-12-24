@@ -40,6 +40,20 @@ pub const LINE_MOST: usize = 4_096;
 pub const KEY_MOST: usize = 512;
 /// How long one check may take, its connection included.
 pub const CHECK_WITHIN: Duration = Duration::from_secs(5);
+/// How long HeyGen's check may take: its first sound for "Hi." comes
+/// 2.4 to 3.9 s after the ask from a lamp, and a new connection's handshake
+/// adds up to 3 s more, so [`CHECK_WITHIN`] ran out on a working key. Still
+/// under `lamp-cloud`'s 15 s wait (HeyGen has no tool check).
+pub const HEYGEN_CHECK_WITHIN: Duration = Duration::from_secs(12);
+
+/// How long `service`'s check may take: [`HEYGEN_CHECK_WITHIN`] for
+/// HeyGen, [`CHECK_WITHIN`] for every other.
+pub fn check_within(service: Service) -> Duration {
+    match service {
+        Service::HeyGen => HEYGEN_CHECK_WITHIN,
+        _ => CHECK_WITHIN,
+    }
+}
 /// DeepSeek's own API, when the person names no endpoint.
 pub const DEEPSEEK_BASE_URL: &str = pai_msgs::own_model::DEEPSEEK_API;
 /// Deepgram's call that answers 200 for a key it takes, and nothing more.
@@ -80,8 +94,22 @@ pub const GEMINI_VOICE_FILE: &str = "gemini_voice.voice";
 pub const GEMINI_VOICE_API: &str = pai_msgs::own_voice::GEMINI_API;
 /// The speech model the check asks, the one the voice speaks in.
 pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
+/// The person's Gradium voice ID, kept beside its key.
+pub const GRADIUM_VOICE_FILE: &str = "gradium.voice";
+/// Gradium's API, where a person's own Gradium voice is checked:
+/// `POST` [`pai_msgs::own_voice::gradium_speech`] of it.
+pub const GRADIUM_VOICE_API: &str = pai_msgs::own_voice::GRADIUM_API;
+/// The person's HeyGen voice ID, kept beside its key.
+pub const HEYGEN_VOICE_FILE: &str = "heygen.voice";
+/// HeyGen's API, where a person's own HeyGen voice is checked:
+/// `POST` [`pai_msgs::own_voice::heygen_speech`] of it.
+pub const HEYGEN_VOICE_API: &str = pai_msgs::own_voice::HEYGEN_API;
 /// The unit the helper restarts at a quiet moment, so the voice takes it.
 pub const VOICE_UNIT: &str = "pai-voice.service";
+/// The unit that answers a person's lines on their own model: restarted with
+/// the voice after a model key's change, which its `LoadCredential=` copies
+/// only at its start.
+pub const MIND_UNIT: &str = "pai-mind.service";
 /// Phonon's unit (#8754): restarted with the voice, so it starts on the
 /// person's choice (its `ConditionPathExists=` on [`pai_msgs::phonon::CHOSEN_FILE`])
 /// and stops when it is removed. A lamp without the unit says so in the
@@ -256,10 +284,16 @@ pub enum Service {
     /// [`GEMINI_VOICE_API`] alone. Apart from [`Service::Gemini`], the
     /// model, so neither removes the other.
     GeminiVoice,
+    /// The lamp's voice in Gradium's: a key and a voice ID, at
+    /// [`GRADIUM_VOICE_API`] alone.
+    Gradium,
+    /// The lamp's voice in HeyGen's: a key and a voice ID, at
+    /// [`HEYGEN_VOICE_API`] alone.
+    HeyGen,
 }
 
 impl Service {
-    pub const ALL: [Service; 8] = [
+    pub const ALL: [Service; 10] = [
         Service::DeepSeek,
         Service::Deepgram,
         Service::ElevenLabs,
@@ -268,6 +302,8 @@ impl Service {
         Service::Gemini,
         Service::Anthropic,
         Service::GeminiVoice,
+        Service::Gradium,
+        Service::HeyGen,
     ];
 
     /// The services that are the lamp's model: one own key among them is
@@ -284,7 +320,12 @@ impl Service {
 
     /// The services that are the lamp's voice (#8754): one own voice among
     /// them is kept at a time, as for [`Self::MODELS`].
-    pub const VOICES: [Service; 2] = [Service::ElevenLabs, Service::GeminiVoice];
+    pub const VOICES: [Service; 4] = [
+        Service::ElevenLabs,
+        Service::GeminiVoice,
+        Service::Gradium,
+        Service::HeyGen,
+    ];
 
     /// Whether it is one of [`Self::VOICES`]: a key and a voice ID.
     pub fn is_voice(self) -> bool {
@@ -302,6 +343,8 @@ impl Service {
             Self::Gemini => "gemini",
             Self::Anthropic => "anthropic",
             Self::GeminiVoice => "gemini_voice",
+            Self::Gradium => pai_msgs::own_voice::GRADIUM_SERVICE,
+            Self::HeyGen => pai_msgs::own_voice::HEYGEN_SERVICE,
         }
     }
 
@@ -316,6 +359,8 @@ impl Service {
             Self::Gemini => "Gemini",
             Self::Anthropic => "Anthropic",
             Self::GeminiVoice => "Gemini",
+            Self::Gradium => "Gradium",
+            Self::HeyGen => "HeyGen",
         }
     }
 
@@ -324,6 +369,8 @@ impl Service {
     pub fn said_name(self) -> &'static str {
         match self {
             Self::GeminiVoice => "Gemini voice",
+            Self::Gradium => "Gradium voice",
+            Self::HeyGen => "HeyGen voice",
             service => service.name(),
         }
     }
@@ -343,6 +390,8 @@ impl Service {
             Self::Gemini => "gemini.key",
             Self::Anthropic => "anthropic.key",
             Self::GeminiVoice => "gemini_voice.key",
+            Self::Gradium => "gradium.key",
+            Self::HeyGen => "heygen.key",
         }
     }
 
@@ -356,7 +405,9 @@ impl Service {
             | Self::OpenRouter
             | Self::Gemini
             | Self::Anthropic
-            | Self::GeminiVoice => None,
+            | Self::GeminiVoice
+            | Self::Gradium
+            | Self::HeyGen => None,
         }
     }
 
@@ -365,6 +416,8 @@ impl Service {
         match self {
             Self::ElevenLabs => Some(ELEVENLABS_VOICE_FILE),
             Self::GeminiVoice => Some(GEMINI_VOICE_FILE),
+            Self::Gradium => Some(GRADIUM_VOICE_FILE),
+            Self::HeyGen => Some(HEYGEN_VOICE_FILE),
             _ => None,
         }
     }
@@ -376,7 +429,12 @@ impl Service {
             Self::OpenRouter => Some("openrouter.model"),
             Self::Gemini => Some("gemini.model"),
             Self::Anthropic => Some("anthropic.model"),
-            Self::DeepSeek | Self::Deepgram | Self::ElevenLabs | Self::GeminiVoice => None,
+            Self::DeepSeek
+            | Self::Deepgram
+            | Self::ElevenLabs
+            | Self::GeminiVoice
+            | Self::Gradium
+            | Self::HeyGen => None,
         }
     }
 
@@ -402,6 +460,8 @@ impl Service {
             Self::Gemini => "gemini.checked",
             Self::Anthropic => "anthropic.checked",
             Self::GeminiVoice => "gemini_voice.checked",
+            Self::Gradium => "gradium.checked",
+            Self::HeyGen => "heygen.checked",
         }
     }
 
@@ -409,7 +469,11 @@ impl Service {
     /// services and the voice apart, `fields` the plain fields beside the
     /// key. No model list yet: the service's default. A named provider's
     /// fixed `endpoint` (#8420), for the app to show as it is. Gemini's
-    /// voice also lists the `voices` it takes (#8754).
+    /// voice also lists the `voices` it takes (#8754). Gradium's and
+    /// HeyGen's list the `languages` they speak, which the app shows beside
+    /// the lamp's own: a lamp that speaks another keeps its own voice. An
+    /// optional `note` is one plain sentence for the app to show under the
+    /// key field; absent, never null, where a service has none.
     pub fn offer(self) -> Value {
         let mut offer = json!({
             "service": self.id(),
@@ -418,7 +482,9 @@ impl Service {
             "models": [],
             "base_url": self.url_file().is_some(),
             "fields": match self {
-                Self::ElevenLabs | Self::GeminiVoice => json!(["voice_id"]),
+                Self::ElevenLabs | Self::GeminiVoice | Self::Gradium | Self::HeyGen => {
+                    json!(["voice_id"])
+                }
                 Self::OpenAiCompatible | Self::OpenRouter | Self::Gemini | Self::Anthropic => {
                     json!(["model"])
                 }
@@ -430,6 +496,12 @@ impl Service {
         }
         if self == Self::GeminiVoice {
             offer["voices"] = json!(pai_msgs::own_voice::GEMINI_VOICES);
+        }
+        if let Some(languages) = pai_msgs::own_voice::languages(self.id()) {
+            offer["languages"] = json!(languages);
+        }
+        if self == Self::HeyGen {
+            offer["note"] = json!(pai_msgs::own_voice::HEYGEN_NOTE);
         }
         offer
     }
@@ -445,8 +517,9 @@ pub struct Given {
     pub key: String,
     /// DeepSeek's endpoint; Deepgram has none.
     pub base_url: Option<String>,
-    /// ElevenLabs' voice ID (#8367) or Gemini's voice name (#8754), 1 to 64
-    /// letters and digits; the others have none.
+    /// ElevenLabs' voice ID (#8367), Gemini's voice name (#8754), Gradium's
+    /// or HeyGen's voice ID, 1 to 64 letters and digits (and for Gradium
+    /// `-` and `_`); the others have none.
     pub voice_id: Option<String>,
     /// The OpenAI-compatible or OpenRouter model (#8362, #8420); the others
     /// are given none.
@@ -513,6 +586,20 @@ pub fn fit_voice(id: &str) -> Result<String, &'static str> {
     let id = id.trim();
     if id.is_empty() || id.len() > VOICE_ID_MOST || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return Err("a voice ID is 1 to 64 letters and digits");
+    }
+    Ok(id.to_owned())
+}
+
+/// [`fit_voice`] for `service`'s own shape of ID: Gradium's library holds
+/// IDs with `-` and `_` (`pai_msgs::own_voice::fits_voice_id`).
+pub fn fit_voice_for(service: Service, id: &str) -> Result<String, &'static str> {
+    let id = id.trim();
+    if !pai_msgs::own_voice::fits_voice_id(service.id(), id) {
+        return Err(if service == Service::Gradium {
+            "a voice ID is 1 to 64 letters, digits, '-' and '_'"
+        } else {
+            "a voice ID is 1 to 64 letters and digits"
+        });
     }
     Ok(id.to_owned())
 }
@@ -590,6 +677,10 @@ pub fn given(service: Service, key: &str, base_url: Option<&str>) -> Result<Give
         (Service::ElevenLabs, Some(_)) => return Err("ElevenLabs takes no endpoint"),
         (Service::GeminiVoice, None) => None,
         (Service::GeminiVoice, Some(_)) => return Err("Gemini takes no endpoint"),
+        (Service::Gradium, None) => None,
+        (Service::Gradium, Some(_)) => return Err("Gradium takes no endpoint"),
+        (Service::HeyGen, None) => None,
+        (Service::HeyGen, Some(_)) => return Err("HeyGen takes no endpoint"),
         (
             Service::OpenAiCompatible | Service::OpenRouter | Service::Gemini | Service::Anthropic,
             url,
@@ -607,8 +698,8 @@ pub fn given(service: Service, key: &str, base_url: Option<&str>) -> Result<Give
 }
 
 /// The one line `pai-cloud` sends: `{"set": service, "key", "base_url"?,
-/// "voice_id"?}`, a voice service's `{"set": "elevenlabs" | "gemini_voice",
-/// "voice_id"}` alone,
+/// "voice_id"?}`, a voice service's `{"set": "elevenlabs" | "gemini_voice" |
+/// "gradium" | "heygen", "voice_id"}` alone,
 /// `{"remove": service}` or `{"which": true}`. Never echoes a key or a
 /// voice ID.
 pub fn parse(line: &str) -> Result<Asked, String> {
@@ -623,7 +714,7 @@ pub fn parse(line: &str) -> Result<Asked, String> {
             .and_then(Value::as_str)
             .and_then(Service::from_id)
             .ok_or_else(|| {
-                "the service is deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini, anthropic or gemini_voice"
+                "the service is deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini, anthropic, gemini_voice, gradium or heygen"
                     .to_owned()
             })
     };
@@ -660,7 +751,7 @@ pub fn parse(line: &str) -> Result<Asked, String> {
         }
         let voice_id = match (set, object.get("voice_id")) {
             (_, None | Some(Value::Null)) => None,
-            (voice, Some(Value::String(id))) if voice.is_voice() => Some(fit_voice(id)?),
+            (voice, Some(Value::String(id))) if voice.is_voice() => Some(fit_voice_for(voice, id)?),
             (voice, Some(_)) if voice.is_voice() => {
                 return Err("a voice ID is 1 to 64 letters and digits".into());
             }
@@ -714,8 +805,14 @@ pub enum Verdict {
     Refused,
     /// ElevenLabs took the key but has no such voice on its account (400
     /// or 404, #8367), or Gemini answered a 400 not about the key, its
-    /// voice name not one it has (#8754): nothing is kept.
+    /// voice name not one it has (#8754), or Gradium or HeyGen answered a
+    /// 4xx other than their key's and their limits': nothing is kept.
     VoiceRefused,
+    /// HeyGen took the key (403) but it lacks the `voices:write`
+    /// permission speech needs: not kept.
+    NoPermission,
+    /// HeyGen took the key (402) but its API credit is empty: not kept.
+    NoCredit,
     /// No answer that says either: it is not kept, and nothing changes.
     Unreached,
     /// The service took it but it could not be written (a full or failing
@@ -749,10 +846,20 @@ impl Verdict {
             Self::VoiceRefused if service == Service::GeminiVoice => {
                 "that key works, but Gemini has no voice by that name; nothing changed".into()
             }
+            Self::VoiceRefused if matches!(service, Service::Gradium | Service::HeyGen) => {
+                format!(
+                    "that key works, but {} has no voice by that ID; nothing changed",
+                    service.name()
+                )
+            }
             Self::VoiceRefused => {
                 "that key works, but that voice ID isn't on its ElevenLabs account; nothing changed"
                     .into()
             }
+            Self::NoPermission => {
+                "that HeyGen key does not have the voices:write permission; nothing changed".into()
+            }
+            Self::NoCredit => "the HeyGen account has no API credit; nothing changed".into(),
             Self::Unreached if service == Service::OpenAiCompatible => {
                 "the lamp couldn't reach that endpoint to check that key; nothing changed".into()
             }
@@ -776,6 +883,7 @@ impl Verdict {
             Self::WorksNoTools => "works_no_tools",
             Self::Refused => "refused",
             Self::VoiceRefused => "voice_refused",
+            Self::NoPermission | Self::NoCredit => "refused",
             Self::Unreached => "unreached",
             Self::NotKept => "not_kept",
             Self::NoModel => "bad_field",
@@ -818,6 +926,8 @@ pub fn goes_where(given: &Given) -> String {
         }
         Service::ElevenLabs => "the lamp now speaks in your ElevenLabs voice, and what it says goes to ElevenLabs under your account and its terms".into(),
         Service::GeminiVoice => "the lamp now speaks in your Gemini voice, and what it says goes to Google's Gemini API under your account and its terms".into(),
+        Service::Gradium => "the lamp now speaks in your Gradium voice, and what it says goes to Gradium under your account and its terms".into(),
+        Service::HeyGen => "the lamp now speaks in your HeyGen voice, and what it says goes to HeyGen under your account and its terms".into(),
     }
 }
 
@@ -848,7 +958,9 @@ fn tls() -> Option<rustls::ClientConfig> {
 /// [`ELEVENLABS_API`]`/voices/<voice_id>` with `xi-api-key`, which tries
 /// the key and the voice at once (#8367); Gemini's voice: `POST`
 /// [`GEMINI_VOICE_API`]`/models/<model>:generateContent` with
-/// `x-goog-api-key`, one word said in that voice (#8754).
+/// `x-goog-api-key`, one word said in that voice (#8754); Gradium's and
+/// HeyGen's voice: `POST` of their speech address, one word said in that
+/// voice, the key in `x-api-key` and `X-Api-Key`.
 pub struct HttpCheck {
     /// Deepgram's address, a test's local server in place of it.
     pub deepgram: String,
@@ -857,6 +969,12 @@ pub struct HttpCheck {
     /// Gemini's native API root for the voice's check, a test's local
     /// server in place of it.
     pub gemini_voice: String,
+    /// Gradium's API root for the voice's check, a test's local server in
+    /// place of it.
+    pub gradium: String,
+    /// HeyGen's API root for the voice's check, a test's local server in
+    /// place of it.
+    pub heygen: String,
     /// A test lamp's `PAI_OWN_ELEVENLABS_URL`, read only under its gate
     /// (`pai_msgs::own_voice`, #8394's P2): the check goes there, as the
     /// voice's speech will.
@@ -872,6 +990,8 @@ impl Default for HttpCheck {
             deepgram: DEEPGRAM_CHECK_URL.to_owned(),
             elevenlabs: ELEVENLABS_API.to_owned(),
             gemini_voice: GEMINI_VOICE_API.to_owned(),
+            gradium: GRADIUM_VOICE_API.to_owned(),
+            heygen: HEYGEN_VOICE_API.to_owned(),
             switched: pai_msgs::own_voice::switched_from_environment(),
             https_only: true,
             tools: true,
@@ -886,6 +1006,8 @@ impl HttpCheck {
         Self {
             elevenlabs: deepgram.clone(),
             gemini_voice: deepgram.clone(),
+            gradium: deepgram.clone(),
+            heygen: deepgram.clone(),
             deepgram,
             switched: None,
             https_only: false,
@@ -893,12 +1015,12 @@ impl HttpCheck {
         }
     }
 
-    fn client(&self) -> Option<reqwest::Client> {
+    fn client(&self, within: Duration) -> Option<reqwest::Client> {
         reqwest::Client::builder()
             .tls_backend_preconfigured(tls()?)
             .https_only(self.https_only)
             .redirect(reqwest::redirect::Policy::none())
-            .timeout(CHECK_WITHIN)
+            .timeout(within)
             .build()
             .ok()
     }
@@ -908,7 +1030,7 @@ impl HttpCheck {
     async fn calls_tools(&self, given: &Given) -> Option<bool> {
         let (url, body) = tools_asked(given);
         let response = self
-            .client()?
+            .client(CHECK_WITHIN)?
             .post(url)
             .bearer_auth(&given.key)
             .header("content-type", "application/json")
@@ -929,7 +1051,8 @@ impl HttpCheck {
     }
 
     async fn ask(&self, given: &Given) -> Option<Verdict> {
-        let client = self.client()?;
+        let within = check_within(given.service);
+        let client = self.client(within)?;
         let request = match given.service {
             // OpenRouter's model list is public: `/key` alone refuses a key.
             Service::OpenRouter => client
@@ -995,9 +1118,34 @@ impl HttpCheck {
                 .header("x-goog-api-key", &given.key)
                 .header("content-type", "application/json")
                 .body(gemini_voice_body(given.voice_id.as_deref().unwrap_or_default()).to_string()),
+            // One word said in the person's voice, in the audio the voice
+            // plays: the key and the voice ID at once. The audio of a 2xx
+            // is never read.
+            Service::Gradium => client
+                .post(pai_msgs::own_voice::gradium_speech(&self.gradium))
+                .header("x-api-key", &given.key)
+                .header("content-type", "application/json")
+                .body(
+                    pai_msgs::own_voice::gradium_body(
+                        given.voice_id.as_deref().unwrap_or_default(),
+                        "Hi.",
+                    )
+                    .to_string(),
+                ),
+            Service::HeyGen => client
+                .post(pai_msgs::own_voice::heygen_speech(&self.heygen))
+                .header("x-api-key", &given.key)
+                .header("content-type", "application/json")
+                .body(
+                    pai_msgs::own_voice::heygen_body(
+                        given.voice_id.as_deref().unwrap_or_default(),
+                        "Hi.",
+                    )
+                    .to_string(),
+                ),
         };
         // The error is dropped whole: reqwest's names the URL.
-        let response = tokio::time::timeout(CHECK_WITHIN, request.send())
+        let response = tokio::time::timeout(within, request.send())
             .await
             .ok()?
             .ok()?;
@@ -1016,6 +1164,37 @@ impl HttpCheck {
             } else {
                 Verdict::VoiceRefused
             });
+        }
+        // Gradium's and HeyGen's voices: 401 and 403 refuse the key (HeyGen's
+        // 403 says the key lacks `voices:write`, its 402 that the credit is
+        // empty), a request or rate limit (408, 429, Gradium's 400
+        // "Concurrency limit exceeded" while the lamp speaks on the same
+        // key) says nothing about the voice, and any other 4xx is the
+        // voice's.
+        if given.service == Service::Gradium && status == 400 {
+            let body = read_within(response, MODELS_MOST).await?;
+            let said: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let limit = said["detail"]
+                .as_str()
+                .is_some_and(|detail| detail.to_ascii_lowercase().contains("concurrency limit"));
+            return Some(if limit {
+                Verdict::Unreached
+            } else {
+                Verdict::VoiceRefused
+            });
+        }
+        match (given.service, status) {
+            (Service::HeyGen, 403) => return Some(Verdict::NoPermission),
+            (Service::HeyGen, 402) => return Some(Verdict::NoCredit),
+            (Service::Gradium | Service::HeyGen, 401 | 403) => return Some(Verdict::Refused),
+            (Service::Gradium | Service::HeyGen, 408 | 429) => return Some(Verdict::Unreached),
+            (Service::Gradium | Service::HeyGen, 400..=499) => {
+                return Some(Verdict::VoiceRefused);
+            }
+            (Service::Gradium | Service::HeyGen, status) => {
+                return Some(Verdict::of_status(status));
+            }
+            _ => {}
         }
         let model = match (given.service, status, given.model.as_deref()) {
             (Service::ElevenLabs, 400 | 404, _) => return Some(Verdict::VoiceRefused),
@@ -1166,7 +1345,9 @@ impl Check for HttpCheck {
         };
         // The whole check within the bound, however many requests it asks.
         let verdict = runtime
-            .block_on(async { tokio::time::timeout(CHECK_WITHIN, self.ask(given)).await })
+            .block_on(async {
+                tokio::time::timeout(check_within(given.service), self.ask(given)).await
+            })
             .ok()
             .flatten()
             .unwrap_or(Verdict::Unreached);
@@ -1255,7 +1436,11 @@ impl Store {
             Verdict::Works if model => "works\ntools",
             Verdict::WorksNoTools => "works\nno_tools",
             Verdict::Works => "works",
-            Verdict::Refused | Verdict::NoModel | Verdict::VoiceRefused => "refused",
+            Verdict::Refused
+            | Verdict::NoModel
+            | Verdict::VoiceRefused
+            | Verdict::NoPermission
+            | Verdict::NoCredit => "refused",
             Verdict::Unreached => "unreached",
             Verdict::NotKept => return,
         };
@@ -1381,7 +1566,12 @@ impl Store {
         let voice = |service: Service| self.has(service).then(|| self.voice_id(service)).flatten();
         which.insert(
             "voice_id".into(),
-            json!({"elevenlabs": voice(Service::ElevenLabs), "gemini_voice": voice(Service::GeminiVoice)}),
+            json!({
+                "elevenlabs": voice(Service::ElevenLabs),
+                "gemini_voice": voice(Service::GeminiVoice),
+                "gradium": voice(Service::Gradium),
+                "heygen": voice(Service::HeyGen),
+            }),
         );
         // #8362: the OpenAI-compatible endpoint's host, the model and the
         // last check by service, and which own model is in use. Never a key.
@@ -1524,6 +1714,9 @@ pub struct Done {
     /// the voice's restart when `restart_voice` is set too, else alone (the
     /// agents' model, #10758).
     pub restart_cloud: bool,
+    /// The mind must take it: the fast brain's model key changed, which its
+    /// unit loads as `pai-cloud`'s does. Before the voice's restart.
+    pub restart_mind: bool,
     /// `pai-phonon` must start or stop (#8754): Phonon was chosen or
     /// removed, which it reads only as it starts.
     pub restart_phonon: bool,
@@ -1576,6 +1769,7 @@ pub fn restart_after(
                 "the lamp was not quiet with no update at work within {} min ({why}); {} at its next start",
                 change::QUIET_MOST.as_secs() / 60,
                 match (owed.voice, owed.cloud) {
+                    (true, true) if owed.mind => "the mind, the voice and pai-cloud take them",
                     (true, true) => "the voice and pai-cloud take them",
                     (false, true) => "pai-cloud takes them",
                     _ => "the voice takes them",
@@ -1596,22 +1790,26 @@ pub fn restart_after(
 
 /// One unit a key or voice change may owe a restart, in the order they
 /// restart: Phonon first, so the voice after it says what Phonon can't until
-/// it is ready; `pai-cloud` last, [`CLOUD_AFTER_REPLY`] after the voice.
+/// it is ready; the mind before the voice too, so the first line after it is
+/// answered on what is kept; `pai-cloud` last, [`CLOUD_AFTER_REPLY`] after
+/// the voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unit {
     Phonon,
+    Mind,
     Voice,
     Cloud,
 }
 
 impl Unit {
     /// Every unit, in restart order.
-    pub const ALL: [Self; 3] = [Self::Phonon, Self::Voice, Self::Cloud];
+    pub const ALL: [Self; 4] = [Self::Phonon, Self::Mind, Self::Voice, Self::Cloud];
 
     /// Its word in [`OWED_FILE`].
     pub fn word(self) -> &'static str {
         match self {
             Self::Phonon => "phonon",
+            Self::Mind => "mind",
             Self::Voice => "voice",
             Self::Cloud => "cloud",
         }
@@ -1625,19 +1823,21 @@ impl Unit {
     pub fn unit(self) -> &'static str {
         match self {
             Self::Phonon => PHONON_UNIT,
+            Self::Mind => MIND_UNIT,
             Self::Voice => VOICE_UNIT,
             Self::Cloud => ASKER_UNIT,
         }
     }
 
     /// Phonon's `restart` starts it on a choice and leaves it stopped
-    /// without one (its `ConditionPathExists=`); the voice's and
+    /// without one (its `ConditionPathExists=`); the mind's, the voice's and
     /// pai-cloud's `try-restart` leaves a stopped one stopped, to take the
-    /// change when it starts.
+    /// change when it starts. One that failed until systemd gave up on it
+    /// is started ([`restart`]): nothing else would.
     fn verb(self) -> &'static str {
         match self {
             Self::Phonon => "restart",
-            Self::Voice | Self::Cloud => "try-restart",
+            Self::Mind | Self::Voice | Self::Cloud => "try-restart",
         }
     }
 
@@ -1645,11 +1845,17 @@ impl Unit {
     pub fn said(self, how: &Restart) -> String {
         match (self, how) {
             (Self::Phonon, Restart::Done) => "Phonon restarted to take the person's choice".to_owned(),
+            (Self::Mind, Restart::Done) => {
+                "the mind restarted to load the person's model key".to_owned()
+            }
             (Self::Voice, Restart::Done) => {
                 "the voice restarted to take them, at a quiet moment".to_owned()
             }
             (Self::Cloud, Restart::Done) => "pai-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742)".to_owned(),
             (Self::Phonon, Restart::Failed(why)) => format!("Phonon could not be restarted: {why}"),
+            (Self::Mind, Restart::Failed(why)) => {
+                format!("the mind could not be restarted to load the person's model key: {why}")
+            }
             (Self::Voice, Restart::Failed(why)) => {
                 format!("the voice could not be restarted: {why}")
             }
@@ -1690,8 +1896,20 @@ impl Restart {
 /// this lamp at all ([`crate::change::Systemd::here`]): a lamp without the
 /// Phonon unit has nothing to restart, which is not a failure; any other
 /// failure, or an answer that can't be read, is.
+///
+/// A unit systemd gave up on (a mind with no key fails until its start limit)
+/// is told that what it lacked may have come: its failure is forgotten and it
+/// is started, since `try-restart` would leave it down for good.
 pub fn restart(unit: Unit, systemd: &mut impl crate::change::Systemd) -> Restart {
-    match systemd.systemctl(&[unit.verb(), unit.unit()]) {
+    let verb = if systemd.gave_up(unit.unit()) {
+        // Without this the start limit refuses the start too. Should it fail,
+        // the start says so.
+        let _ = systemd.systemctl(&["reset-failed", unit.unit()]);
+        "restart"
+    } else {
+        unit.verb()
+    };
+    match systemd.systemctl(&[verb, unit.unit()]) {
         Ok(()) => Restart::Done,
         Err(why) => match systemd.here(unit.unit()) {
             Ok(false) => Restart::NotHere,
@@ -1715,13 +1933,14 @@ pub const RETRY_FIRST: Duration = Duration::from_secs(5);
 /// The longest wait between two tries.
 pub const RETRY_LONGEST: Duration = Duration::from_secs(5 * 60);
 
-/// Which units a change owes a restart: the voice, the Phonon unit,
+/// Which units a change owes a restart: the mind, the voice, the Phonon unit,
 /// `pai-cloud`. The voice and Phonon read a person's choice only as they
 /// start, so a change counts as made only once they have restarted; until
 /// then it is owed, and kept in [`OWED_FILE`] so a later request, or the
 /// same helper's next try, pays it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Owed {
+    pub mind: bool,
     pub voice: bool,
     pub cloud: bool,
     pub phonon: bool,
@@ -1731,6 +1950,7 @@ impl Owed {
     /// What `done` owes.
     pub fn of(done: &Done) -> Self {
         Self {
+            mind: done.restart_mind,
             voice: done.restart_voice,
             cloud: done.restart_cloud,
             phonon: done.restart_phonon,
@@ -1745,6 +1965,7 @@ impl Owed {
     pub fn has(self, unit: Unit) -> bool {
         match unit {
             Unit::Phonon => self.phonon,
+            Unit::Mind => self.mind,
             Unit::Voice => self.voice,
             Unit::Cloud => self.cloud,
         }
@@ -1753,6 +1974,7 @@ impl Owed {
     fn clear(&mut self, unit: Unit) {
         match unit {
             Unit::Phonon => self.phonon = false,
+            Unit::Mind => self.mind = false,
             Unit::Voice => self.voice = false,
             Unit::Cloud => self.cloud = false,
         }
@@ -1778,6 +2000,7 @@ impl Owed {
 pub struct Debt {
     pub generation: u64,
     pub phonon: Option<u64>,
+    pub mind: Option<u64>,
     pub voice: Option<u64>,
     pub cloud: Option<u64>,
 }
@@ -1787,6 +2010,7 @@ impl Debt {
     pub fn of(self, unit: Unit) -> Option<u64> {
         match unit {
             Unit::Phonon => self.phonon,
+            Unit::Mind => self.mind,
             Unit::Voice => self.voice,
             Unit::Cloud => self.cloud,
         }
@@ -1795,6 +2019,7 @@ impl Debt {
     fn slot(&mut self, unit: Unit) -> &mut Option<u64> {
         match unit {
             Unit::Phonon => &mut self.phonon,
+            Unit::Mind => &mut self.mind,
             Unit::Voice => &mut self.voice,
             Unit::Cloud => &mut self.cloud,
         }
@@ -1803,6 +2028,7 @@ impl Debt {
     /// The units owed.
     pub fn owed(self) -> Owed {
         Owed {
+            mind: self.mind.is_some(),
             voice: self.voice.is_some(),
             cloud: self.cloud.is_some(),
             phonon: self.phonon.is_some(),
@@ -2332,6 +2558,7 @@ pub fn answer_speaking(
                 Some(Done {
                     restart_voice: true,
                     restart_cloud: false,
+                    restart_mind: false,
                     restart_phonon: true,
                     said: format!("Phonon on the lamp was chosen, voice {}", voice.name),
                 }),
@@ -2350,6 +2577,7 @@ pub fn answer_speaking(
                 Some(Done {
                     restart_voice: true,
                     restart_cloud: false,
+                    restart_mind: false,
                     restart_phonon: true,
                     said: "Phonon on the lamp was removed".to_owned(),
                 }),
@@ -2368,6 +2596,7 @@ pub fn answer_speaking(
                 Some(Done {
                     restart_voice: true,
                     restart_cloud: Service::MODELS.contains(&service),
+                    restart_mind: Service::MODELS.contains(&service),
                     restart_phonon: false,
                     said: format!("the person's {} key was removed", service.said_name()),
                 }),
@@ -2384,10 +2613,17 @@ pub fn answer_speaking(
             Some(given) => set(given, store, check),
             None => (
                 refused(
-                    if service == Service::GeminiVoice {
-                        "a voice is changed beside a kept Gemini voice key: give the key too"
-                    } else {
-                        "a voice ID is changed beside a kept ElevenLabs key: give the key too"
+                    &match service {
+                        Service::GeminiVoice => {
+                            "a voice is changed beside a kept Gemini voice key: give the key too"
+                                .to_owned()
+                        }
+                        Service::Gradium | Service::HeyGen => format!(
+                            "a voice ID is changed beside a kept {} key: give the key too",
+                            service.name()
+                        ),
+                        _ => "a voice ID is changed beside a kept ElevenLabs key: give the key too"
+                            .to_owned(),
                     },
                     "bad_field",
                 ),
@@ -2400,10 +2636,15 @@ pub fn answer_speaking(
                 if given.voice_id.is_none() {
                     return (
                         refused(
-                            if given.service == Service::GeminiVoice {
-                                "Gemini's voice needs a voice name with its key"
-                            } else {
-                                "ElevenLabs needs a voice ID with its key"
+                            &match given.service {
+                                Service::GeminiVoice => {
+                                    "Gemini's voice needs a voice name with its key".to_owned()
+                                }
+                                Service::Gradium | Service::HeyGen => format!(
+                                    "{} needs a voice ID with its key",
+                                    given.service.name()
+                                ),
+                                _ => "ElevenLabs needs a voice ID with its key".to_owned(),
                             },
                             "bad_field",
                         ),
@@ -2431,6 +2672,8 @@ fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Do
                 "it works but made no tool call, kept; the agent stays on the relay",
             Verdict::Refused => "refused by the service, not kept",
             Verdict::VoiceRefused => "the voice ID was not on its account, not kept",
+            Verdict::NoPermission => "the key lacks the voices:write permission, not kept",
+            Verdict::NoCredit => "the account has no API credit, not kept",
             Verdict::Unreached => "the check reached nothing, not kept",
             Verdict::NotKept => "it works but could not be written, the lamp's own used",
             Verdict::NoModel => "the endpoint lists no such model, not kept",
@@ -2445,6 +2688,7 @@ fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Do
     let done = Some(Done {
         restart_voice: changed,
         restart_cloud: changed && Service::MODELS.contains(&service),
+        restart_mind: changed && Service::MODELS.contains(&service),
         restart_phonon,
         said,
     });
@@ -2687,6 +2931,7 @@ fn answer_agents(
         Some(Done {
             restart_voice: false,
             restart_cloud: true,
+            restart_mind: false,
             restart_phonon: false,
             said,
         })
@@ -2773,6 +3018,17 @@ fn answer_agents(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// HeyGen's check has the time a lamp's ask to it takes; every other
+    /// service keeps the five seconds, and all stay under lamp-cloud's 15.
+    #[test]
+    fn heygens_check_has_longer_than_the_others() {
+        assert_eq!(check_within(Service::HeyGen), Duration::from_secs(12));
+        for service in [Service::Gradium, Service::ElevenLabs, Service::DeepSeek] {
+            assert_eq!(check_within(service), CHECK_WITHIN);
+        }
+        assert!(HEYGEN_CHECK_WITHIN < Duration::from_secs(15));
+    }
     use std::io::{Read, Write};
 
     /// The model in use is the one the voice and pai-cloud's forwarder
@@ -3102,6 +3358,208 @@ mod tests {
             "that key works, but Gemini has no voice by that name; nothing changed"
         );
         assert!(given(Service::GeminiVoice, "k", Some("https://x.invalid")).is_err());
+    }
+
+    /// Gradium's voice check is one request to its speech address, `POST
+    /// /speech/tts` with the key in `x-api-key` alone and "Hi." said in the
+    /// voice named, as raw 24 kHz audio: 2xx works (its audio never read),
+    /// 401 and 403 refuse the key, 408 and 429 and 5xx are not reached, and
+    /// any other 4xx refuses the voice. The key is never said back.
+    #[test]
+    fn the_gradium_check_says_one_word_in_the_voice_with_the_key_in_its_header() {
+        fn reply(status: u16, body: &str) -> String {
+            format!(
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        }
+        for (served, verdict) in [
+            (reply(200, ""), Verdict::Works),
+            (
+                reply(401, r#"{"detail":"API key is revoked or expired"}"#),
+                Verdict::Refused,
+            ),
+            (reply(403, ""), Verdict::Refused),
+            (
+                reply(400, r#"{"detail":"unknown voice"}"#),
+                Verdict::VoiceRefused,
+            ),
+            (
+                reply(
+                    400,
+                    r#"{"detail":"Concurrency limit exceeded: 2 active sessions"}"#,
+                ),
+                Verdict::Unreached,
+            ),
+            (reply(404, ""), Verdict::VoiceRefused),
+            (reply(422, ""), Verdict::VoiceRefused),
+            (reply(408, ""), Verdict::Unreached),
+            (reply(429, ""), Verdict::Unreached),
+            (reply(503, ""), Verdict::Unreached),
+        ] {
+            let (base, server) = answering_with(&served);
+            let voice = Given {
+                voice_id: Some("NoJdNY6JTz-VJLwz".into()),
+                ..given(Service::Gradium, "gd_planted_key", None).unwrap()
+            };
+            let mut check = HttpCheck::local(format!("{base}/api"));
+            assert_eq!(check.check(&voice), verdict, "{served}");
+            let asked = server.join().unwrap();
+            assert!(
+                asked.starts_with("post /api/speech/tts http/1.1"),
+                "{asked}"
+            );
+            assert!(asked.contains("x-api-key: gd_planted_key"), "{asked}");
+            assert!(!asked.contains("authorization"), "{asked}");
+            assert!(
+                asked.contains(r#""voice_id":"nojdny6jtz-vjlwz""#),
+                "{asked}"
+            );
+            assert!(asked.contains(r#""text":"hi.""#), "{asked}");
+            assert!(asked.contains(r#""output_format":"pcm_24000""#), "{asked}");
+            assert!(asked.contains(r#""only_audio":true"#), "{asked}");
+        }
+        // A redirect is never followed: one request, not reached.
+        let (base, server) = answering_with(
+            "HTTP/1.1 302 Found\r\nlocation: http://127.0.0.1:9/steal\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+        );
+        let voice = Given {
+            voice_id: Some("v".into()),
+            ..given(Service::Gradium, "gd_planted_key", None).unwrap()
+        };
+        assert_eq!(
+            HttpCheck::local(format!("{base}/api")).check(&voice),
+            Verdict::Unreached
+        );
+        server.join().unwrap();
+        // Gradium's own API; no endpoint is taken.
+        assert_eq!(HttpCheck::default().gradium, "https://api.gradium.ai/api");
+        assert_eq!(
+            Verdict::VoiceRefused.words(&voice),
+            "that key works, but Gradium has no voice by that ID; nothing changed"
+        );
+        assert!(given(Service::Gradium, "k", Some("https://x.invalid")).is_err());
+    }
+
+    /// HeyGen's voice check is one request to its streamed speech address,
+    /// the key in `X-Api-Key` alone, "Hi." said in the voice named as raw
+    /// 24 kHz audio: 2xx works, 401 refuses the key, 403 says the key lacks
+    /// `voices:write` in words of its own, 402 that the API credit is empty,
+    /// 408 and 429 and 5xx are not reached, and any other 4xx refuses the
+    /// voice. The key is never said back.
+    #[test]
+    fn the_heygen_check_says_one_word_and_tells_a_missing_permission_apart() {
+        fn reply(status: u16) -> String {
+            format!("HTTP/1.1 {status} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+        }
+        for (status, verdict) in [
+            (200, Verdict::Works),
+            (401, Verdict::Refused),
+            (403, Verdict::NoPermission),
+            (402, Verdict::NoCredit),
+            (400, Verdict::VoiceRefused),
+            (404, Verdict::VoiceRefused),
+            (409, Verdict::VoiceRefused),
+            (408, Verdict::Unreached),
+            (429, Verdict::Unreached),
+            (500, Verdict::Unreached),
+            (503, Verdict::Unreached),
+        ] {
+            let (base, server) = answering_with(&reply(status));
+            let voice = Given {
+                voice_id: Some("83548de556df48ba8c09c42a57c51d85".into()),
+                ..given(Service::HeyGen, "hg_planted_key", None).unwrap()
+            };
+            let mut check = HttpCheck::local(base);
+            assert_eq!(check.check(&voice), verdict, "{status}");
+            let asked = server.join().unwrap();
+            assert!(
+                asked.starts_with("post /v3/models/audio/tts/stream http/1.1"),
+                "{asked}"
+            );
+            assert!(asked.contains("x-api-key: hg_planted_key"), "{asked}");
+            assert!(!asked.contains("authorization"), "{asked}");
+            assert!(
+                asked.contains(r#""voice_id":"83548de556df48ba8c09c42a57c51d85""#),
+                "{asked}"
+            );
+            assert!(asked.contains(r#""text":"hi.""#), "{asked}");
+            assert!(asked.contains(r#""model":"heygen-voice-1""#), "{asked}");
+            assert!(asked.contains(r#""encoding":"pcm""#), "{asked}");
+            assert!(asked.contains(r#""sample_rate_hertz":24000"#), "{asked}");
+        }
+        assert_eq!(HttpCheck::default().heygen, "https://api.heygen.com");
+        let voice = Given {
+            voice_id: Some("v".into()),
+            ..given(Service::HeyGen, "hg_planted_key", None).unwrap()
+        };
+        assert_eq!(
+            Verdict::NoPermission.words(&voice),
+            "that HeyGen key does not have the voices:write permission; nothing changed"
+        );
+        assert_eq!(
+            Verdict::NoCredit.words(&voice),
+            "the HeyGen account has no API credit; nothing changed"
+        );
+        assert_eq!(
+            (Verdict::NoPermission.code(), Verdict::NoCredit.code()),
+            ("refused", "refused")
+        );
+        assert!(given(Service::HeyGen, "k", Some("https://x.invalid")).is_err());
+    }
+
+    /// A Gradium or HeyGen check that gets no answer within
+    /// [`CHECK_WITHIN`] is not reached, and changes nothing.
+    #[test]
+    fn a_gradium_or_heygen_check_with_no_answer_is_not_reached() {
+        for service in [Service::Gradium, Service::HeyGen] {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            let silent = std::thread::spawn(move || {
+                // Accept, read, and say nothing until the check gives up.
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut request = [0; 4_096];
+                let _ = socket.read(&mut request);
+                std::thread::sleep(CHECK_WITHIN + Duration::from_millis(500));
+            });
+            let voice = Given {
+                voice_id: Some("v".into()),
+                ..given(service, "planted-key", None).unwrap()
+            };
+            let began = std::time::Instant::now();
+            assert_eq!(
+                HttpCheck::local(base).check(&voice),
+                Verdict::Unreached,
+                "{service:?}"
+            );
+            assert!(began.elapsed() < CHECK_WITHIN + Duration::from_secs(2));
+            silent.join().unwrap();
+        }
+    }
+
+    /// Gradium's library holds voice IDs with `-` and `_`, which a request's
+    /// body takes; HeyGen's are letters and digits.
+    #[test]
+    fn a_gradium_voice_id_may_hold_a_dash_and_an_underscore() {
+        assert_eq!(
+            fit_voice_for(Service::Gradium, " NoJdNY6JTz-VJLwz "),
+            Ok("NoJdNY6JTz-VJLwz".to_owned())
+        );
+        assert_eq!(
+            fit_voice_for(Service::Gradium, "Eu9iL_CYe8N-Gkx_"),
+            Ok("Eu9iL_CYe8N-Gkx_".to_owned())
+        );
+        assert!(fit_voice_for(Service::HeyGen, "Eu9iL_CYe8N-Gkx_").is_err());
+        assert!(fit_voice_for(Service::ElevenLabs, "a-b").is_err());
+        for bad in ["", "../x", "a b", "a/b"] {
+            assert!(fit_voice_for(Service::Gradium, bad).is_err(), "{bad:?}");
+        }
+        assert!(fit_voice_for(Service::Gradium, &"x".repeat(65)).is_err());
+        assert_eq!(
+            parse(r#"{"set":"gradium","voice_id":"-_aUUFZaJ0CT1gks"}"#),
+            Ok(Asked::Voice(Service::Gradium, "-_aUUFZaJ0CT1gks".into()))
+        );
+        assert!(parse(r#"{"set":"heygen","voice_id":"ab-cd"}"#).is_err());
     }
 
     /// #8362 step 1b: an OpenAI-compatible key's one check is

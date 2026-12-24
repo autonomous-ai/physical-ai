@@ -126,7 +126,8 @@ struct Held {
     told: Option<String>,
     /// When this ask was first taken: kept while its `id` is renewed.
     asked_us: u64,
-    /// Whether the ring has said it showed this ask's light.
+    /// Whether the ring has said it showed a light of this ask: a run keeps
+    /// one `id` through the lights it asks for in turn.
     reached: bool,
     /// Whether this ask's end has been told: only an ask with an `id` has
     /// one to tell.
@@ -205,10 +206,7 @@ impl Requests {
             Some(held) => {
                 let clock_id = &self.clock_id;
                 let renewed = held.request.claim.holds_at(clock_id, now_us);
-                // A renewal that changes the light asks for a light the ring
-                // has not shown yet (Reviewers 1 and 4 on #12231).
-                let reached = held.reached && held.request.light == request.light;
-                let ask = (held.asked_us, reached, held.ended);
+                let ask = (held.asked_us, held.reached, held.ended);
                 (Some(ask), renewed.then_some(held))
             }
             None => (None, None),
@@ -677,7 +675,6 @@ mod tests {
         assert!(from("control:pairing", Some(SDK_UNIT)));
         for unit in [
             "pai-skills.service",
-            "pai-choice.service",
             "pai-act.service",
             "pai-expression.service",
             "pai-cloud.service",
@@ -1026,11 +1023,10 @@ mod tests {
         assert_eq!(look(&mut requests, 20 * S), []);
     }
 
-    /// Renewed under its `id` with another light, it asks for a light the
-    /// ring has not shown yet: the old light's `reached` doesn't count for
-    /// the new one.
+    /// One `id` is one ask through the lights it asks for in turn, as a
+    /// skill's run does: any of them shown is its light shown.
     #[test]
-    fn a_renewal_with_another_light_is_done_only_once_that_light_is_shown() {
+    fn an_ask_whose_lights_change_is_done_once_any_of_them_was_shown() {
         let mut requests = Requests::new(BOOT);
         requests.take(ask("skill:a", "a-1", 10 * S, "blue"), 0, false);
         drew(&mut requests, "skill:a", "blue");
@@ -1038,12 +1034,11 @@ mod tests {
         assert_eq!(look(&mut requests, S), []);
         assert_eq!(
             look(&mut requests, 10 * S),
-            told("a-1", Went::Dropped, Some("not_shown"), None),
-            "blue was shown, red never was"
+            told("a-1", Went::Did, None, None),
+            "blue was shown, red was not"
         );
-        // Once the new light is shown, the ask was done.
+        // Shown first by its second light.
         requests.take(ask("skill:b", "b-1", 20 * S, "blue"), 11 * S, false);
-        drew(&mut requests, "skill:b", "blue");
         requests.take(ask("skill:b", "b-1", 20 * S, "red"), 12 * S, false);
         drew(&mut requests, "skill:b", "red");
         assert_eq!(
@@ -1156,11 +1151,11 @@ mod tests {
         for n in 0..60 {
             let at = n * S;
             let colour = if n % 3 == 0 { "blue" } else { "warm" };
-            let asked = ask("pai-choice", &format!("s{n}-0"), at + 10 * S, colour);
+            let asked = ask("pai-act", &format!("s{n}-0"), at + 10 * S, colour);
             let light = asked.light.clone();
             assert!(requests.take(asked, at, false));
             went.extend(look(&mut requests, at));
-            requests.reached("pai-choice", &light);
+            requests.reached("pai-act", &light);
         }
         went.extend(look(&mut requests, 80 * S));
         assert_eq!(went.len(), 60);
@@ -1168,14 +1163,14 @@ mod tests {
 
         let mut over = ask("skill:b", "b-1", 95 * S, "red");
         over.claim.priority = Priority::Person;
-        requests.take(ask("pai-choice", "h-1", 95 * S, "blue"), 85 * S, false);
-        requests.reached("pai-choice", &Light::new(true, "blue", 3).unwrap());
+        requests.take(ask("pai-act", "h-1", 95 * S, "blue"), 85 * S, false);
+        requests.reached("pai-act", &Light::new(true, "blue", 3).unwrap());
         requests.take(over, 86 * S, false);
         requests.outranked(86 * S, |_, _| {});
-        requests.take(ask("pai-choice", "h-2", 96 * S, "warm"), 87 * S, false);
+        requests.take(ask("pai-act", "h-2", 96 * S, "warm"), 87 * S, false);
         assert_eq!(
             look(&mut requests, 87 * S),
-            told("h-1", Went::Cut, Some("replaced"), Some("pai-choice"))
+            told("h-1", Went::Cut, Some("replaced"), Some("pai-act"))
         );
     }
 

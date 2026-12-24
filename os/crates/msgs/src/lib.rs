@@ -91,16 +91,26 @@ pub use acting::Acting;
 // world view's additions and its asks. Nothing publishes them yet.
 mod brain_v3;
 pub use brain_v3::*;
+mod brain_happened;
+mod brain_signals;
 mod brain_world;
+pub use brain_happened::*;
+pub use brain_signals::*;
 pub use brain_world::*;
+mod faced;
+pub use faced::*;
 mod brain_asks;
 pub use brain_asks::*;
 mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
+mod brain_turn;
+pub use brain_turn::*;
 mod brain_act;
 pub use brain_act::*;
+mod changed;
+pub use changed::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -115,7 +125,7 @@ pub use brain_act::*;
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53).
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
@@ -133,6 +143,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
+    MindTurn::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -145,6 +156,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (MoodState::TOPIC, MoodState::FELT),
     (WorldView::TOPIC, WorldView::FELT),
+    (WorldView::TOPIC, WorldView::HAPPENED),
+    (WorldView::TOPIC, WorldView::MEMORY),
+    (WorldView::TOPIC, WorldView::SIGNALS),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -176,6 +190,17 @@ pub fn leaving_the_lamp<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<
     }
     Cow::Owned(serde_json::to_vec(&object).unwrap_or_else(|_| b"{}".to_vec()))
 }
+/// A JSON message's fields at the dotted `paths` taken out of it: `None` when it holds none of
+/// them, or is no object.
+pub(crate) fn without(payload: &[u8], paths: &[&str]) -> Option<Vec<u8>> {
+    let mut value = serde_json::from_slice::<serde_json::Value>(payload).ok()?;
+    let object = value.as_object_mut()?;
+    let had = paths
+        .iter()
+        .fold(false, |had, path| remove_path(object, path) | had);
+    had.then(|| serde_json::to_vec(&value).unwrap_or_default())
+}
+
 /// Take the field at the dotted `path` out of `object`, from every item of
 /// each list on the way: whether there was one.
 fn remove_path(object: &mut serde_json::Map<String, serde_json::Value>, path: &str) -> bool {
@@ -302,6 +327,8 @@ pub use world::*;
 pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// A moment kept for good with its picture: the stream's `memory/remember` ask.
+pub mod memory_moment;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
 pub mod memory_note;
 /// `memory/page`: the lamp's plain pages, memory's private service for the
@@ -309,6 +336,8 @@ pub mod memory_note;
 pub mod memory_page;
 /// `memory/person`: a person's name, memory's private service (#10709's A42).
 pub mod memory_person;
+/// `memory/record`: what the lamp did and why, a row at a time, kept for a day (contract 0.124).
+pub mod memory_record;
 /// A person's routines in their page's one form (the Dec 22 build, "Routines").
 pub mod routines;
 
@@ -866,6 +895,22 @@ impl Faces {
     }
 }
 
+/// [`Faces`] as the eyes say them, with how old their picture is: the same
+/// topic, type and shape, and one field more, which a reader of [`Faces`]
+/// passes over. The camera is in the lamp's head, so a face's place in the
+/// picture means a place in the room only with where the head pointed when
+/// the picture was taken.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FacesAged {
+    #[serde(flatten)]
+    pub faces: Faces,
+    /// How long before this was said the picture was taken, in
+    /// milliseconds. An age and not a time, since the writer and the reader
+    /// may be on different clocks (the virtual lamp's). Absent is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age_ms: Option<u32>,
+}
+
 /// What was heard, or what was said, as text (`voice/heard`,
 /// `voice/said`). Both partial and final transcripts use the same
 /// `text` field. The `finished` flag tells readers when the words
@@ -1329,6 +1374,48 @@ pub struct SaidLine {
     /// another for the line. An id ([`is_id`]); absent for every other line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
+    /// Which of the voice's own lines it is, when no model and no skill gave
+    /// its words (contract 0.124). [`OwnLine::Care`] has no `text`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<OwnLine>,
+    /// The heard line it was said to (`hearing/line`'s id), as in
+    /// `voice/now`. Absent when it answers none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
+}
+
+/// The voice's own lines ([`SaidLine::own`]): words nobody asked a model
+/// for. It names the line and decides nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnLine {
+    /// An answer was lost, and the person is asked to say it again.
+    TurnLost,
+    /// The internet can't be reached.
+    Offline,
+    /// It can again.
+    BackOnline,
+    /// The internet answers and the voice service does not.
+    ServiceDown,
+    /// The answer to its name alone.
+    CallAnswered,
+    /// The answer to a sound with no words that ended the lamp's own.
+    NoWords,
+    /// A run it was told to stop is stopped.
+    Stopped,
+    /// A skill it was told not to make is let go.
+    MakeLetGo,
+    /// A due reminder or timer.
+    Reminder,
+    /// The line of who to call, after words of self-harm.
+    Care,
+    /// It goes to sleep.
+    Sleep,
+    /// It is back after a power cut.
+    Back,
+    /// One a later build knows.
+    #[serde(other)]
+    Other,
 }
 
 /// Whose a line is ([`SaidLine::scope`]).
@@ -1650,6 +1737,24 @@ impl MemoryForgot {
             }
             Some(_) => Err("a person is memory's own id: p-…, its r-… twin, or everyone"),
         }
+    }
+}
+
+/// Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done
+/// (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps
+/// what it saw lets that go too: memory can't tell what such a part holds. Never what it was
+/// about.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryForgotOne {}
+
+impl MemoryForgotOne {
+    pub const TYPE: &str = "pai_msgs/MemoryForgotOne";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "memory/forgot_one";
+
+    /// Once a forget: no period is promised.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 }
 
@@ -2227,6 +2332,128 @@ pub struct UpdateStatus {
     pub refused: Option<UpdateRefused>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry: Option<UpdateRetry>,
+    /// The lamp-update saying this: the running program, never what a
+    /// build or manifest names. Absent from a lamp-update that does not say
+    /// it. An older reader passes over it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updater: Option<UpdaterBuild>,
+    /// Which hardware the lamp is, as lamp-update found it. Absent from a
+    /// lamp-update that does not say it. An older reader passes over it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardware: Option<Hardware>,
+}
+
+/// Which hardware the lamp is, to be told (`system.info`, health reports)
+/// and nothing else: no update, hold or voice decision may read it. The
+/// fields are private so no other crate can: a reader can only pass it on.
+/// lamp-update's HAT v2 hold asks the board itself.
+///
+/// A value a newer lamp-update adds reads as `unknown` or `none`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hardware {
+    hat: HardwareVersion,
+    body: HardwareVersion,
+    hat_from: HatFrom,
+    /// The known sound cards the lamp has now, in [`SoundCard`]'s order;
+    /// absent when the system's list of cards could not be read.
+    #[serde(
+        default,
+        deserialize_with = "known_cards",
+        skip_serializing_if = "Option::is_none"
+    )]
+    sound_cards: Option<Vec<SoundCard>>,
+}
+
+impl Hardware {
+    /// `hat` with where it came from, or `None` when nothing says; `body`
+    /// likewise. Never a guessed version.
+    pub fn new(hat: Option<(HardwareVersion, HatFrom)>, body: Option<HardwareVersion>) -> Self {
+        let (hat, hat_from) = hat.unwrap_or((HardwareVersion::Unknown, HatFrom::None));
+        Self {
+            hat,
+            body: body.unwrap_or(HardwareVersion::Unknown),
+            hat_from,
+            sound_cards: None,
+        }
+    }
+
+    /// With the sound cards the lamp has, `None` when they could not be
+    /// listed. Said in one order, each once.
+    pub fn with_sound_cards(mut self, cards: Option<Vec<SoundCard>>) -> Self {
+        self.sound_cards = cards.map(in_order);
+        self
+    }
+}
+
+/// A sound card lampOS knows. What a lamp has is read from the system, never
+/// taken from its HAT, and a lamp may have several.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SoundCard {
+    /// HAT v1's C-Media USB adapter.
+    CMedia,
+    /// HAT v2's ReSpeaker Lite.
+    RespeakerLite,
+    /// HAT v2 Basic's USB DAC.
+    BasicDac,
+    /// The separate USB microphone.
+    UsbMic,
+    /// One added later: dropped as it is read.
+    #[serde(other)]
+    Unknown,
+}
+
+fn in_order(mut cards: Vec<SoundCard>) -> Vec<SoundCard> {
+    cards.retain(|card| *card != SoundCard::Unknown);
+    cards.sort_unstable();
+    cards.dedup();
+    cards
+}
+
+fn known_cards<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<Option<Vec<SoundCard>>, D::Error> {
+    Ok(Option::<Vec<SoundCard>>::deserialize(from)?.map(in_order))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HardwareVersion {
+    V1,
+    V2,
+    #[serde(other)]
+    Unknown,
+}
+
+/// What told the HAT's version: the board itself, or the factory's record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HatFrom {
+    Board,
+    Factory,
+    #[serde(other)]
+    None,
+}
+
+/// Which lamp-update is running: its `level`, the one a release's
+/// `min_updater` is checked against, and `sha12`, the first 12 hex of its
+/// own file's SHA-256 (the name its folder under `update/` has), which
+/// tells two builds of one level apart. `sha12` is absent when the file
+/// could not be read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdaterBuild {
+    pub level: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha12: Option<String>,
+}
+
+impl UpdaterBuild {
+    /// Whether lamp-update could have said it.
+    pub fn check(&self) -> bool {
+        self.sha12.as_ref().is_none_or(|sha| {
+            sha.len() == 12 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+    }
 }
 
 /// A refused build, for the app (#6266): `reason` one of
@@ -2658,6 +2885,12 @@ pub struct UpdateResult {
     /// that ended before its first phase, and for legacy records without a phase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// For a round that refused, was unreachable or found no quiet moment,
+    /// and a deferred migration, a fixed name for what stopped it, one of
+    /// [`UpdateResult::DETAILS`] (`other` for one with no name of its own):
+    /// never text. None for any other end, and from an older lamp-update.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
     /// When the round began, its `checking`, in Unix milliseconds. None for
     /// one that ended before its first phase (its lock taken), and for one
     /// read back from the records at start.
@@ -2676,6 +2909,113 @@ impl UpdateResult {
         "watching",
         "restoring",
         "models",
+    ];
+
+    /// The names `detail` may be; what each means is in
+    /// `docs/updates.md`, "Why a round was refused".
+    pub const DETAILS: [&str; 102] = [
+        "job_start",
+        "local_override",
+        "needs_migration",
+        "updater_too_old",
+        "hat_unsure",
+        "hatv2_hold",
+        "rollout_no_grant",
+        "rollout_wave",
+        "rollout_grant_invalid",
+        "rollout_identity",
+        "rollout_record",
+        "rollout_refused",
+        "feed_unreachable",
+        "file_missing",
+        "checksum_mismatch",
+        "release_policy",
+        "feed_unapproved",
+        "manifest_rejected",
+        "wrong_channel",
+        "older_build",
+        "build_put_back",
+        "retry_spent",
+        "own_switch_unconfirmed",
+        "migration_held",
+        "migration_running",
+        "migration_fenced",
+        "product_layout",
+        "head_pins",
+        "settings_writer",
+        "unit_start_mismatch",
+        "disk_full",
+        "skills_incompatible",
+        "unit_failed",
+        "target_inactive",
+        "unit_result",
+        "unit_not_ready",
+        "unit_restarted",
+        "unit_skipped",
+        "unit_no_process",
+        "lamp_part_missing",
+        "part_unwell",
+        "auto_update_off",
+        "setup_walk",
+        "reset_hold",
+        "no_quiet_moment",
+        "updater_busy",
+        "migration_unavailable",
+        "migration_blocked",
+        "target_state",
+        "activation_receipt",
+        "dormant_unit",
+        "unit_not_started",
+        "runtime_path",
+        "unreviewed_baseline",
+        "activation_without_unit",
+        "unit_inventory",
+        "unknown_activation",
+        "model_inventory",
+        "sysstat_condition",
+        "unit_overrides",
+        "units_changed",
+        "agent_entry",
+        "harness_unit",
+        "robot_profile",
+        "control_settings",
+        "developer_access",
+        "lamp_body_v2",
+        "setting_path",
+        "settings_unverified",
+        "sdk_contents",
+        "late_install",
+        "systemctl_query",
+        "unit_snapshot",
+        "observation_incomplete",
+        "gateway_unit",
+        "unit_not_loaded",
+        "product_files",
+        "executable_wrong",
+        "bridge_inconsistent",
+        "health_missing",
+        "health_invalid",
+        "health_degraded",
+        "ask_unsaved",
+        "recovery_not_ready",
+        "stepup_inputs",
+        "stepup_intent",
+        "stepup_previous",
+        "stepup_not_settled",
+        "stepup_receipt",
+        "rename_changed",
+        "recovery_pending",
+        "stepup_refused",
+        "stepup_failed",
+        "updater_not_confirmed",
+        "updater_not_current",
+        "not_rename_build",
+        "unsupported_product",
+        "product_missing",
+        "legacy_not_set_up",
+        "image_journal_layout",
+        "models_off",
+        "other",
     ];
 }
 
@@ -3197,6 +3537,7 @@ pub fn memory_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Rules::TOPIC, Rules::declaration()),
         (MemoryForgot::TOPIC, MemoryForgot::declaration()),
+        (MemoryForgotOne::TOPIC, MemoryForgotOne::declaration()),
         (ServiceCall::MEMORY_FORGET, ServiceCall::declaration()),
     ]
 }
@@ -3258,7 +3599,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(logging_topics())
         .chain(action_done_topics())
         .chain(memory_topics())
-        .chain(skills_topics())
+        .chain(skills_topics().into_iter().chain(changed_topics()))
         .chain(onboarding_topics())
         .chain(online_topics())
         .chain(arrival_topics())
@@ -3367,6 +3708,7 @@ mod tests {
                 super::HearingLine::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
+                super::MindTurn::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3378,6 +3720,7 @@ mod tests {
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
+        assert_eq!(super::MindTurn::TOPIC, "mind/turn");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state
@@ -3388,7 +3731,13 @@ mod tests {
     fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
-            [("mood/state", "felt"), ("world/state", "self.mood.felt")]
+            [
+                ("mood/state", "felt"),
+                ("world/state", "self.mood.felt"),
+                ("world/state", "happened"),
+                ("world/state", "memory"),
+                ("world/state", "signals"),
+            ]
         );
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
         let left: Value =
@@ -3634,6 +3983,22 @@ mod tests {
         round_trip(&Faces { faces: vec![] }, "{\"faces\":[]}");
         needs::<Faces>(text, "faces");
         assert_eq!(faces.check(), Ok(()));
+        // With the picture's age: said when known, left out when not, and
+        // passed over by a reader that doesn't know it.
+        let aged = FacesAged {
+            faces: Faces { faces: vec![] },
+            age_ms: Some(180),
+        };
+        round_trip(&aged, "{\"faces\":[],\"age_ms\":180}");
+        assert_eq!(
+            serde_json::from_str::<Faces>("{\"faces\":[],\"age_ms\":180}").unwrap(),
+            aged.faces
+        );
+        let unknown = FacesAged {
+            faces: faces.clone(),
+            age_ms: None,
+        };
+        round_trip(&unknown, text);
         // A field a later version adds to one face is passed over as well.
         let later = "{\"faces\":[{\"id\":\"f7\",\"xmin\":0.25,\"ymin\":0.125,\"xmax\":0.5,\
                      \"ymax\":0.625,\"confidence\":0.875,\"age\":31}]}";
@@ -4007,6 +4372,8 @@ mod tests {
                 cut: false,
                 scope: None,
                 ask: None,
+                own: None,
+                answers: None,
             },
             "{\"text\":\"Good morning.\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":7}",
         );
@@ -4020,6 +4387,8 @@ mod tests {
                 cut: true,
                 scope: None,
                 ask: None,
+                own: None,
+                answers: None,
             },
             "{\"text\":\"It is a long\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":8,\"cut\":true}",
         );
@@ -4033,6 +4402,8 @@ mod tests {
                 cut: false,
                 scope: None,
                 ask: None,
+                own: None,
+                answers: None,
             },
             "{\"text\":\"Build passed.\",\"by\":\"computer\",\"source\":\"exact\",\"app\":\"desk-wave\"}",
         );
@@ -4047,9 +4418,30 @@ mod tests {
                 cut: false,
                 scope: None,
                 ask: Some("say-b0-1".into()),
+                own: None,
+                answers: None,
             },
             "{\"text\":\"Tea's ready.\",\"by\":\"lamp\",\"source\":\"exact\",\"ask\":\"say-b0-1\"}",
         );
+        // One of the voice's own lines names itself and the line it answers
+        // (contract 0.124); a name a later build says is read as another.
+        let own = SaidLine {
+            text: "Yes?".into(),
+            by: LineBy::Lamp,
+            source: LineSource::Reply,
+            app: None,
+            request: Some(9),
+            cut: false,
+            scope: None,
+            ask: None,
+            own: Some(OwnLine::CallAnswered),
+            answers: Some("line-9".into()),
+        };
+        let told = "{\"text\":\"Yes?\",\"by\":\"lamp\",\"source\":\"reply\",\"request\":9,\"own\":\"call_answered\",\"answers\":\"line-9\"}";
+        round_trip(&own, told);
+        let later: SaidLine =
+            serde_json::from_str(&told.replace("call_answered", "a_later_one")).unwrap();
+        assert_eq!(later.own, Some(OwnLine::Other));
         for (source, word) in [
             (LineSource::Reply, "reply"),
             (LineSource::Exact, "exact"),
@@ -4066,6 +4458,8 @@ mod tests {
                     cut: false,
                     scope: None,
                     ask: None,
+                    own: None,
+                    answers: None,
                 },
                 &format!(
                     "{{\"text\":\"x\",\"by\":\"skill\",\"source\":\"{word}\",\"app\":\"reminder\"}}"
@@ -4232,6 +4626,11 @@ mod tests {
             "{\"person\":\"p-0123456789abcdef\"}",
         );
         round_trip(&MemoryForgot { person: None }, "{}");
+        round_trip(&MemoryForgotOne {}, "{}");
+        assert_eq!(
+            declaration_of(MemoryForgotOne::TOPIC),
+            Some(MemoryForgotOne::declaration())
+        );
         assert_eq!(MemoryForgot::declaration().kind, Kind::Event);
         assert_eq!(
             declaration_of(MemoryForgot::TOPIC),
@@ -5191,6 +5590,8 @@ mod tests {
     #[test]
     fn an_update_status_carries_the_round_under_way_only_when_set() {
         let idle = UpdateStatus {
+            updater: None,
+            hardware: None,
             running: None,
             now: "idle".into(),
             last: None,
@@ -5239,12 +5640,85 @@ mod tests {
         assert_eq!(serde_json::from_str::<Older>(text).unwrap().now, "fetching");
     }
 
+    /// `updater` is absent unless said, so an older status reads as before;
+    /// said, it carries the level and, when known, the file's `sha12`.
+    #[test]
+    fn an_update_status_carries_the_updater_only_when_said() {
+        let older = r#"{"running":null,"now":"idle","last":null}"#;
+        let mut status: UpdateStatus = serde_json::from_str(older).unwrap();
+        assert_eq!(status.updater, None);
+        round_trip(&status, older);
+        status.updater = Some(UpdaterBuild {
+            level: 18,
+            sha12: Some("0123456789ab".into()),
+        });
+        round_trip(
+            &status,
+            r#"{"running":null,"now":"idle","last":null,"updater":{"level":18,"sha12":"0123456789ab"}}"#,
+        );
+        let level = UpdaterBuild {
+            level: 18,
+            sha12: None,
+        };
+        round_trip(&level, r#"{"level":18}"#);
+        assert!(level.check() && status.updater.unwrap().check());
+        for sha in ["", "0123", "0123456789AB", "/opt/lampOS/"] {
+            let said = UpdaterBuild {
+                level: 18,
+                sha12: Some(sha.into()),
+            };
+            assert!(!said.check(), "{sha:?}");
+        }
+    }
+
+    /// `hardware` is absent unless said; said, only its fixed values pass,
+    /// and one added later reads as not known.
+    #[test]
+    fn an_update_status_carries_the_hardware_only_when_said() {
+        let older = r#"{"running":null,"now":"idle","last":null}"#;
+        let mut status: UpdateStatus = serde_json::from_str(older).unwrap();
+        assert_eq!(status.hardware, None);
+        status.hardware = Some(Hardware::new(
+            Some((HardwareVersion::V2, HatFrom::Factory)),
+            None,
+        ));
+        round_trip(
+            &status,
+            r#"{"running":null,"now":"idle","last":null,"hardware":{"hat":"v2","body":"unknown","hat_from":"factory"}}"#,
+        );
+        assert_eq!(
+            serde_json::to_string(&Hardware::new(None, None)).unwrap(),
+            r#"{"hat":"unknown","body":"unknown","hat_from":"none"}"#
+        );
+        let cards = Hardware::new(None, None).with_sound_cards(Some(vec![
+            SoundCard::UsbMic,
+            SoundCard::Unknown,
+            SoundCard::CMedia,
+            SoundCard::UsbMic,
+        ]));
+        assert_eq!(
+            serde_json::to_string(&cards).unwrap(),
+            r#"{"hat":"unknown","body":"unknown","hat_from":"none","sound_cards":["c-media","usb-mic"]}"#
+        );
+        let newer: Hardware = serde_json::from_str(
+            r#"{"hat":"unknown","body":"unknown","hat_from":"none","sound_cards":["usb-mic","/dev/x","c-media"]}"#,
+        )
+        .unwrap();
+        assert_eq!(newer, cards);
+        let later: Hardware =
+            serde_json::from_str(r#"{"hat":"v3","body":"/opt/x","hat_from":"label","mac":"a"}"#)
+                .unwrap();
+        assert_eq!(later, Hardware::new(None, None));
+    }
+
     /// #6240: `engines` is absent unless set, so a status without it reads
     /// and writes as before; with it, each engine by name, its optional
     /// fields left out when none, and only what lamp-update could say passes.
     #[test]
     fn an_update_status_carries_engines_only_when_set_and_checked() {
         let without = UpdateStatus {
+            updater: None,
+            hardware: None,
             running: None,
             now: "idle".into(),
             last: None,
@@ -5368,6 +5842,8 @@ mod tests {
     #[test]
     fn an_update_status_carries_harness_only_when_set_and_checked() {
         let without = UpdateStatus {
+            updater: None,
+            hardware: None,
             running: None,
             now: "idle".into(),
             last: None,
@@ -5625,6 +6101,8 @@ mod update_status_tests {
             commit: "4a39f04".into(),
         };
         UpdateStatus {
+            updater: None,
+            hardware: None,
             running: Some(build(running)),
             now: now.into(),
             last: None,

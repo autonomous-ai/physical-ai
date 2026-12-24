@@ -11,7 +11,8 @@ use crate::brain_v3::{
     Actor, AskedStand, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
 use crate::{
-    AirFeel, FamiliarLevel, FeltKind, Invalid, MusicStyle, TouchGesture, WorldState, invalid,
+    AirFeel, FamiliarLevel, FeltKind, Invalid, Light, MusicStyle, PatternKind, TouchGesture,
+    WorldState, invalid,
 };
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,12 @@ pub struct WorldPerson {
     /// The eyes' track id for the face, or the hearing's for a voice not
     /// seen.
     pub track: String,
+    /// The passing ids their face has had, newest last (contract 0.139): a
+    /// face the eyes lost and found again has another. So a reader that has
+    /// an id, as `hearing/line`'s `face`, finds whose it was, wherever they
+    /// stand by then. An id in no list is a face no longer held.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ids: Vec<String>,
     /// The eyes recognise them.
     pub known: bool,
     /// How familiar, while known and counted (`humans/familiar`).
@@ -65,6 +72,12 @@ pub struct LastAct {
     pub outcome: Went,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Who cut it or came before it, and which ask of theirs, as its outcome
+    /// says (contract 0.115); absent when it doesn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_ask: Option<String>,
 }
 
 /// The lamp's feeling, as `mood/state` holds it. `felt` stays on the lamp
@@ -107,6 +120,24 @@ pub struct SelfHand {
     pub since_us: u64,
 }
 
+/// One of the lamp's motors, as `body/motors` last said it (contract 0.144).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfMotor {
+    pub name: String,
+    pub temperature_c: u8,
+    /// What it read when the lamp last stood up or folded; null when that isn't known.
+    #[serde(default)]
+    pub was_c: Option<u8>,
+}
+
+/// How the lamp's motors are (`self.motors`, contract 0.144).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfMotors {
+    pub motors: Vec<SelfMotor>,
+    /// The body sits down by itself once any motor reads this.
+    pub folds_at_c: u8,
+}
+
 /// Something the lamp is waiting on: an impulse held, an answer from the
 /// mind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,9 +152,14 @@ pub struct WorldSelf {
     /// The acts under way.
     #[serde(default)]
     pub doing: Vec<SelfDoing>,
-    /// Its last acts, newest last, at most 8.
+    /// Its last acts, newest last, at most 8: each one that began.
     #[serde(default)]
     pub last: Vec<LastAct>,
+    /// The last asks that never began (`dropped`), newest last, at most 8,
+    /// each with why (contract 0.115): kept apart, so however many are passed
+    /// over, none takes the place of something the lamp did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passed: Vec<LastAct>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mood: Option<SelfMood>,
     /// Its health, as a short code (`ok`, `hot`).
@@ -136,6 +172,73 @@ pub struct WorldSelf {
     /// A hand on the body: absent (null) while the body says nothing fresh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand: Option<SelfHand>,
+    /// How its motors are (contract 0.144): absent while the body says nothing fresh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motors: Option<SelfMotors>,
+    /// Its light, and whose it is (contract 0.115): absent while `pai-light`
+    /// says nothing fresh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<WorldLight>,
+}
+
+/// The light the lamp shows at rest (`world/state`'s `self.light`, from
+/// `light/show` and the ring's own `light/drawn`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldLight {
+    #[serde(flatten)]
+    pub light: Light,
+    /// How it moves, if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<PatternKind>,
+    pub whose: LightOwner,
+    /// The skill that asked, by name as a code, when `whose` is `skill`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+    /// The ask it came of, when that had an id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
+    /// Since when it has been this light for this asker, on the lamp's
+    /// monotonic clock; for the person's own, when they asked. Absent when
+    /// that was before the lamp started, which isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    /// Whether the ring shows it now, as the ring last said in the last few
+    /// seconds: not while a talk's face or the mute light is over it.
+    pub drawn: bool,
+}
+
+/// Who asked for the light that shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LightOwner {
+    /// The person's own light.
+    Person,
+    /// The lamp itself, through `pai-act`; `ask` says which act.
+    Lamp,
+    /// Its feeling (`pai-expression`).
+    Mood,
+    Skill,
+    /// A paired computer.
+    Computer,
+    /// The app, showing a light before it is chosen.
+    App,
+    /// Another part of the lamp.
+    Part,
+}
+
+impl LightOwner {
+    /// Whose a request is, by its claim's `source`. The one place that reads
+    /// it: every other part takes `self.light`.
+    pub fn of(source: &str) -> Self {
+        match source {
+            "pai-act" => Self::Lamp,
+            "cloud" => Self::App,
+            _ if source.starts_with("expression") => Self::Mood,
+            _ if source.starts_with("skill:") => Self::Skill,
+            _ if source.starts_with("control:") => Self::Computer,
+            _ => Self::Part,
+        }
+    }
 }
 
 impl WorldSelf {
@@ -154,14 +257,25 @@ impl WorldSelf {
         for act in &self.doing {
             check_name("self.doing.what", &act.what)?;
         }
-        if self.last.len() > Self::LAST_MOST {
-            return invalid(format!(
-                "self.last has {}: at most {}",
-                self.last.len(),
-                Self::LAST_MOST
-            ));
+        for (list, acts) in [("self.last", &self.last), ("self.passed", &self.passed)] {
+            if acts.len() > Self::LAST_MOST {
+                return invalid(format!(
+                    "{list} has {}: at most {}",
+                    acts.len(),
+                    Self::LAST_MOST
+                ));
+            }
         }
-        for last in &self.last {
+        if let Some(light) = &self.light {
+            light.light.check()?;
+            if let Some(skill) = &light.skill {
+                check_code("self.light.skill", skill)?;
+            }
+            if let Some(ask) = &light.ask {
+                check_id("self.light.ask", ask)?;
+            }
+        }
+        for last in self.last.iter().chain(&self.passed) {
             check_id("self.last.ask", &last.ask)?;
             if let Some(cause) = &last.cause {
                 check_id("self.last.cause", cause)?;
@@ -169,6 +283,12 @@ impl WorldSelf {
             check_name("self.last.act", &last.act)?;
             if let Some(why) = &last.why {
                 check_code("self.last.why", why)?;
+            }
+            if let Some(by) = &last.by {
+                check_code("self.last.by", by)?;
+            }
+            if let Some(by_ask) = &last.by_ask {
+                check_id("self.last.by_ask", by_ask)?;
             }
         }
         if let Some(mood) = &self.mood {
@@ -220,6 +340,8 @@ pub struct WorldHold {
 #[serde(rename_all = "lowercase")]
 pub enum FocusWhy {
     Called,
+    /// They say the line the lamp hears now (contract 0.142).
+    Heard,
     Speaking,
     Facing,
     Arrived,
@@ -254,7 +376,8 @@ pub struct WorldTurn {
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
 /// beside it the people, whether someone is here, their line, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
-/// type and declaration as [`WorldState`]. No words.
+/// type and declaration as [`WorldState`]. The words are in `happened` and `memory` alone, which
+/// stay on the lamp, as `signals` does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldView {
     #[serde(flatten)]
@@ -286,6 +409,16 @@ pub struct WorldView {
     /// (contract 0.90): never a word a person said, never a name. Absent when nothing did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub news: Option<String>,
+    /// For how many whole seconds `pai-world` has been watching (contract 0.115): an age that is
+    /// absent hasn't happened in that time, which after a start is not "never".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watching_s: Option<u64>,
+    /// What the senses said, for the programs that act by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signals: Option<crate::WorldSignals>,
+    /// What just happened, with the words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub happened: Option<crate::WorldHappened>,
 }
 
 /// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
@@ -313,6 +446,10 @@ pub struct WorldHeard {
     /// `pai-world` began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spoke_ms_ago: Option<u64>,
+    /// How long ago the lamp last heard its name (`name/heard`, contract 0.115). Kept however
+    /// long ago; absent until it has been called since `pai-world` began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub called_ms_ago: Option<u64>,
 }
 
 impl WorldHeard {
@@ -323,10 +460,18 @@ impl WorldHeard {
     pub const MUSIC_HELD_S: u64 = 10;
 }
 
-/// What someone near the lamp showed it lately (`world/state`'s `seen`),
-/// from `pai-eyes`' hands. Ages only: never where the hand was, how sure
-/// the eyes were or who raised it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A place in the camera's picture, each from 0 to 1 from the top left, in
+/// hundredths.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorldPlace {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// What the lamp's eyes last saw of someone (`world/state`'s `seen`): a
+/// face, and a hand raised to it. Ages, and where a face now gone was last:
+/// never who it was, how sure the eyes were or where a hand was.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSeen {
     /// How long ago the eyes last said a raised hand (`humans/gestures`), at
     /// most [`WorldSeen::HAND_KEPT_MS`]. They say it once it has been held
@@ -334,6 +479,15 @@ pub struct WorldSeen {
     /// grows old too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raised_hand_ms_ago: Option<u64>,
+    /// How long ago a face was last in view (contract 0.115), 0 while one is.
+    /// Kept however long ago; absent until one has been seen since
+    /// `pai-world` began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_ms_ago: Option<u64>,
+    /// Where in the picture that face was last, its middle, so the lamp can
+    /// tell which way they went (contract 0.115). Absent while one is in view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_at: Option<WorldPlace>,
 }
 
 impl WorldSeen {
@@ -353,6 +507,21 @@ impl WorldView {
     pub const NEWS_MOST: usize = 200;
     /// The field of `self` that stays on the lamp, as a dotted path.
     pub const FELT: &str = "self.mood.felt";
+    /// The parts that stay on the lamp whole: the words, the memory, and what the senses said.
+    pub const HAPPENED: &str = "happened";
+    pub const MEMORY: &str = "memory";
+    pub const SIGNALS: &str = "signals";
+
+    /// A message on `topic` as skills may see it: `world/state` without those three parts, whoever
+    /// has said yes to what. Any other message is passed as it came.
+    pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
+        use std::borrow::Cow;
+        let private = [Self::HAPPENED, Self::MEMORY, Self::SIGNALS];
+        (topic == Self::TOPIC)
+            .then(|| crate::without(payload, &private))
+            .flatten()
+            .map_or(Cow::Borrowed(payload), Cow::Owned)
+    }
 
     /// Today's state, with nothing added.
     pub fn from_state(state: WorldState) -> Self {
@@ -369,6 +538,9 @@ impl WorldView {
             heard: None,
             seen: None,
             news: None,
+            watching_s: None,
+            signals: None,
+            happened: None,
         }
     }
 
@@ -398,6 +570,12 @@ impl WorldView {
             {
                 return invalid(format!("track {} twice", person.track));
             }
+            for id in &person.ids {
+                check_id("people.ids", id)?;
+                if self.people[..at].iter().any(|p| p.ids.contains(id)) {
+                    return invalid(format!("face {id} is two people's"));
+                }
+            }
             if person.familiar.is_some() && !person.known {
                 return invalid(format!("track {}: familiar but not known", person.track));
             }
@@ -418,6 +596,12 @@ impl WorldView {
         }
         if let Some(focus) = &self.focus {
             check_id("focus.track", &focus.track)?;
+        }
+        if let Some(signals) = &self.signals {
+            signals.check()?;
+        }
+        if let Some(happened) = &self.happened {
+            happened.check()?;
         }
         Ok(())
     }
@@ -486,6 +670,13 @@ pub enum WorldEventKind {
     /// knock, a clap, something dropped), after none for a few seconds and
     /// not while a gesture of the lamp's own played.
     SuddenSound,
+    /// A line is over, with its words: in `world/state`'s `happened` alone, as the two
+    /// after it (contract 0.149).
+    Heard,
+    /// Whether a line told before was for the lamp.
+    Judged,
+    /// The lamp said something.
+    Said,
 }
 
 impl WorldEventKind {
@@ -495,6 +686,20 @@ impl WorldEventKind {
     /// news: its result came.
     pub fn is_the_lamps_own(self) -> bool {
         matches!(self, Self::Outcome | Self::TaskBegan)
+    }
+
+    /// Told in `happened` alone, with its words or its judgment.
+    pub fn is_of_the_list_alone(self) -> bool {
+        matches!(self, Self::Heard | Self::Judged | Self::Said)
+    }
+
+    /// How a line was spoken, which `happened` leaves out: its `heard`
+    /// tells the line.
+    pub fn is_speech_edge(self) -> bool {
+        matches!(
+            self,
+            Self::Talking | Self::TalkingOver | Self::Paused | Self::FacedLine
+        )
     }
 
     /// Whether the stream starts a step at once on it (the PM's list,
@@ -521,12 +726,28 @@ impl WorldEventKind {
                 | Self::SuddenSound
         )
     }
+
+    /// Whether it says only that somebody is talking, which the lines heard (`hearing/line`) say
+    /// themselves, with the words: the stream tells it as it comes, and not again among what has
+    /// happened.
+    pub fn is_of_a_line(self) -> bool {
+        matches!(
+            self,
+            Self::Talking
+                | Self::TalkingOver
+                | Self::Paused
+                | Self::Conversation
+                | Self::ConversationOver
+                | Self::Called
+                | Self::FacedLine
+        )
+    }
 }
 
 /// Something that happened, or a change in the picture (`world/events`).
 /// Each also shows in the kept state, so a lost event costs nothing. Written
 /// by `pai-world`; `pai-thought` steps at once on some
-/// ([`WorldEventKind::starts_a_step`]), and `pai-learn` reads them.
+/// ([`WorldEventKind::starts_a_step`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldEvent {
     pub kind: WorldEventKind,
@@ -535,6 +756,12 @@ pub struct WorldEvent {
     /// there is none, as `pai-world` writes it.
     #[serde(default)]
     pub r#ref: Option<String>,
+    /// When it began to be so, on the same clock as `at_us` and never after
+    /// it (contract 0.115): some changes are told only once they have held a
+    /// while, and `left` a minute and more after the last sign of anyone.
+    /// Always written by `pai-world`; absent from an older one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
 }
 
 impl WorldEvent {
@@ -552,6 +779,12 @@ impl WorldEvent {
         }
         if let Some(reference) = &self.r#ref {
             check_id("ref", reference)?;
+        }
+        if self.since_us.is_some_and(|since| since > self.at_us) {
+            return invalid("since_us is after at_us".into());
+        }
+        if self.kind.is_of_the_list_alone() {
+            return invalid(format!("{:?} is told in happened alone", self.kind));
         }
         Ok(())
     }

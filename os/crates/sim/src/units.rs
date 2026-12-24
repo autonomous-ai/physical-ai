@@ -20,6 +20,12 @@ const PARTS: &[(&str, &str)] = &[
         "pai-actions",
         include_str!("../../../deploy/product/pai-actions.service"),
     ),
+    // The developer kit's door (`--kit`, the container): a program's asks reach the other parts from this unit,
+    // and the body lets a program's move play on through a hold by it, as on a lamp.
+    (
+        "pai-bridge",
+        include_str!("../../../deploy/product/pai-bridge.service"),
+    ),
     (
         "pai-body",
         include_str!("../../../deploy/product/pai-body.service"),
@@ -195,17 +201,25 @@ pub fn started_outside(bus_root: &Path, pid: u32, program: &str) -> io::Result<(
 }
 
 /// pai-sim itself stands in for the part `unit` run as `user` (its
-/// pai-tasks stand-in, `tasks.rs`): its own pid's row, naming it alone and
-/// never one of its children (every part is one).
+/// pai-tasks stand-in, `tasks.rs`; the stand-in voice, `main.rs`): a row of
+/// its own pid beside those it has, since one process is both, naming it
+/// alone and never one of its children (every part is one).
 pub fn standing_in(unit: &str, user: &str) {
     if let Some(table) = TABLE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_mut()
-        && let Err(error) = table.standing_in(std::process::id(), unit, user)
+        && let Err(error) = table.standing_in_too(std::process::id(), unit, user)
     {
         eprintln!("pai-sim: {unit}'s stand-in is not in the parts' table: {error}");
     }
+}
+
+/// This process, already named as one part or none, says one more part's
+/// topics (a scene's stop sound, for pai-stop): a row beside its own in the
+/// table in the bus root `bus_root`.
+pub fn standing_in_too(bus_root: &Path, unit: &str, user: &str) -> io::Result<()> {
+    Table::at(bus_root.join(TABLE_FILE))?.standing_in_too(std::process::id(), unit, user)
 }
 
 /// The part `pid` ended: its row goes.
@@ -254,8 +268,9 @@ mod tests {
         let users: Vec<_> = PARTS.iter().map(|(p, u)| (*p, user_of(u))).collect();
         assert!(users.contains(&("pai-voice", "root")), "{users:?}");
         assert!(users.contains(&("pai-control", "pai")), "{users:?}");
+        assert!(users.contains(&("pai-bridge", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
-        assert!(users.contains(&("pai-mind", "root")), "{users:?}");
+        assert!(users.contains(&("pai-mind", "pai")), "{users:?}");
         assert!(users.contains(&("pai-thought", "root")), "{users:?}");
         // The stream's row is what the bus names as `thought/step`'s writer.
         assert_eq!(
@@ -304,6 +319,36 @@ mod tests {
         let rows =
             pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join(TABLE_FILE)).unwrap());
         assert!(rows.iter().all(|row| row.pid != pid));
+        *TABLE.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// pai-sim is the voice's stand-in and pai-tasks' at once: whichever
+    /// starts first, both rows stay, each for this process alone.
+    #[test]
+    fn pai_sim_stands_in_for_the_voice_and_the_tasks_at_once() {
+        let _hold = HOLD.lock().unwrap_or_else(PoisonError::into_inner);
+        let dir = std::env::temp_dir().join(format!("sim-both-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        open(&dir).unwrap();
+        standing_in("pai-voice.service", "root");
+        standing_in("pai-tasks.service", "pai");
+        standing_in("pai-voice.service", "root");
+        let rows =
+            pai_bus::sim_units::parse(&std::fs::read_to_string(dir.join(TABLE_FILE)).unwrap());
+        let mut ours: Vec<_> = rows
+            .iter()
+            .filter(|row| row.pid == std::process::id())
+            .map(|row| (row.unit.as_str(), row.user.as_str(), row.only))
+            .collect();
+        ours.sort_unstable();
+        assert_eq!(
+            ours,
+            [
+                ("pai-tasks.service", "pai", true),
+                ("pai-voice.service", "root", true)
+            ]
+        );
         *TABLE.lock().unwrap() = None;
         let _ = std::fs::remove_dir_all(&dir);
     }

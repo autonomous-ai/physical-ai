@@ -53,7 +53,7 @@
 //! new one fails, recorded `failed` with `upgrade` and `from_version`.
 use crate::{
     install::{self, HARNESS, HARNESS_HOME, Runner, USER},
-    records::write_whole,
+    records::{Flocked, write_whole},
     world::Systemd,
 };
 use pai_msgs::HarnessInstall;
@@ -1323,7 +1323,7 @@ fn version(run: &mut Runner) -> Option<String> {
 }
 
 /// [`LOCK`], held while this install runs; one held already is refused.
-fn lock(records: &Path) -> Result<fs::File, String> {
+fn lock(records: &Path) -> Result<Flocked, String> {
     fs::create_dir_all(records).map_err(|error| format!("{}: {error}", records.display()))?;
     let file = fs::OpenOptions::new()
         .write(true)
@@ -1335,7 +1335,7 @@ fn lock(records: &Path) -> Result<fs::File, String> {
     rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive).map_err(
         |_| io::Error::new(ErrorKind::WouldBlock, "another Harness install is at work").to_string(),
     )?;
-    Ok(file)
+    Ok(Flocked::held(file))
 }
 
 pub mod busy;

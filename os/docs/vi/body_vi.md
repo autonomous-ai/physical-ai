@@ -20,6 +20,39 @@ sau 3 phút, rồi cứ 5 phút một lần, bộ điều khiển thử gập l�
 Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ trước đó sau
 2 giây và tiếp tục nhường nếu còn lực cản. Tư thế đã lưu không thay đổi.
 
+## Tư thế đứng thấp (lamp body v2)
+
+Một đèn có cánh tay v2 (giới hạn lưu trong servo pitch đầu chứa được tư thế đứng thấp) nhưng để ở tư thế đứng v1 nhận tư thế đứng
+thấp qua một bản cập nhật, khi không còn lần quay lại 21233 nào có thể chạy
+([updates_vi.md](updates_vi.md), "Tư thế đứng thấp của lamp body v2 cho đèn mà
+nhà máy để ở tư thế đứng v1 (#12860)").
+
+Tay của lamp body v2 gập xuống một điểm tựa, và hạ thấp hơn sẽ làm gãy tay
+(Lead, 24/12/2026, theo lời Leo; hardware lead đã xác nhận trên #12860). Với
+`--body v2`, không mục tiêu vai hay khuỷu nào được ghi thấp hơn số đếm lúc gập
+của khớp đó, hai số của `--folded-arm`, tức số đo của chính đèn; không có con
+số cố định nào khác. Hạ xuống điểm tựa là số đếm giảm xuống dưới vị trí gập:
+trên lamp-bde1 vị trí gập là 1956,2051, khuỷu ở tư thế đứng v1 là 2587 và ở tư
+thế đứng thấp v2 là 2052. Hướng này được viết ở đúng một chỗ,
+`on_arm_support` trong `crates/body/src/body.rs`.
+
+Chốt chặn nằm ở lần sync write duy nhất gửi mục tiêu của cả năm khớp
+(`Bus::write_goals`) và kẹp mục tiêu trước mọi kiểm tra có thể dừng lượt chạy;
+số đọc không bao giờ bị kẹp hay từ chối, vì tay đang nghỉ đọc lệch vài đơn vị.
+Nên khi đứng, khi chùng tay lúc nghỉ, khi gập, khi phục hồi lúc bật nguồn, khi
+nhìn theo lease và với mọi cử chỉ (kể cả cử chỉ cắt từ bản ghi V1, cái gật đầu
+đòi khuỷu thấp hơn vị trí gập 119 đơn vị), mục tiêu thấp hơn vị trí gập được
+ghi bằng vị trí gập, và journal ghi lại mỗi lần việc đó bắt đầu. Quy tắc riêng
+của tư thế đứng thấp (cử chỉ và động tác nghiêng giữ ở vị trí gập khi tư thế
+đứng có pitch dưới 1670) giữ nguyên; chốt chặn này phủ mọi đường còn lại. Một
+move (của skill, của file `--moves` hay của máy tính) có khung hình nào, đặt
+lên tư thế đèn đang đứng, đưa vai hoặc khuỷu xuống dưới vị trí gập thì bị bỏ cả
+move trước khi chạy, với lý do `dropped: it would lower the arm past its
+support`, giống một move vượt quá tầm với của đèn. Mục tiêu ghi riêng một khớp,
+giữ khớp tại chỗ vừa đọc khi nắm lại khớp, không phải chuyển động nên được ghi
+như trước. Không ghi giới hạn nào vào servo. Không có `--body v2` thì không có
+gì thay đổi.
+
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
 ## Chuyển động trong Brain v3
@@ -33,20 +66,24 @@ nói (`body::LEAN`, -45 và -60 đơn vị), vào trong 0,8 giây, giữ một g
 về trong một giây; đầu và đế giữ nguyên (`clips::LEAN`). Cái nghiêng và cái
 nhìn sau nó chồng lên nhau: `robot/outcome` của `lean` báo `did` sau 35 bước
 (0,7 giây, `clips::LEAN_IN_STEPS`), khi đã nghiêng hết, và không báo lại lúc
-kết thúc; nhờ vậy động tác kế tiếp của bước (`pai-choice`, "nghiêng rồi nhìn")
+kết thúc; nhờ vậy động tác kế tiếp của bước (`pai-act`, "nghiêng rồi nhìn")
 đi sau một nhịp, ngay trên đường trở về của cái nghiêng, thay vì chờ trọn 2,9
 giây. Cái nghiêng có điểm chuyển giao ở 60 % (`clips::LEAN_HANDS_OVER`, 4 trên
 29 khung): từ đó, yêu cầu mới cùng mức và cùng nguồn (cái nhìn của chính
-`pai-choice`) được đặt chồng lên, tay trở về trong lúc đầu quay. Nguồn khác,
+`pai-act`) được đặt chồng lên, tay trở về trong lúc đầu quay. Nguồn khác,
 hoặc yêu cầu trước điểm ấy, vẫn bị báo `busy`. Một lần gọi sẽ kết thúc cái
 nghiêng thay vì tạm dừng nó. Động tác này qua quy
 tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch vụ này, động tác nhìn được ưu tiên
 hơn bản ghi cùng tên. `look_left`, `look_right` và `look_down` là nhìn một vật ở phía ấy:
 đế xoay tối đa 200 đơn vị (khoảng 18 độ) hoặc đầu cúi tối đa 100 (khoảng 9 độ), dừng ở đó
 1,2 giây rồi trở về, tổng cộng 2,4 giây (`clips::LOOKS_AT`), để người trong phòng thấy đèn
-nhìn đi đâu và mắt đèn chụp được hình. **Ở `level` 1, mỗi động tác là một cái liếc:** đế 60 đơn vị
-hoặc đầu 40, tổng cộng 1,2 giây (`clips::LOOKS`), như `pai-act` yêu cầu cho `glance`. `look_up`
-luôn nhỏ như cái liếc ở mọi mức, vì đầu đèn đang đứng không còn chỗ để ngẩng thêm. Động tác `look_up` theo yêu cầu tách biệt với
+nhìn đi đâu và mắt đèn chụp được hình. **`look_up` do cánh tay làm**, vì đầu đèn đang
+đứng không còn chỗ để ngẩng thêm: khuỷu mở 140 đơn vị, vai đưa tới trước 45 ở bên dưới,
+cộng với 40 của đầu nếu còn chỗ (`clips::up`). Chỉ riêng cánh tay đã nâng hướng camera
+lên khoảng 8 độ, và đèn vươn lên chứ không ngả ra sau; tổng cộng 2,8 giây, trong đó dừng
+1,2 giây. Khi đèn đang gập, chỉ phần của đầu được thực hiện. **Ở `level` 1, mỗi động tác là một cái liếc:** đế 60 đơn vị
+hoặc đầu 40, tổng cộng 1,2 giây (`clips::LOOKS`), như `pai-act` yêu cầu cho `glance`. Cái liếc lên
+chỉ dùng đầu (40). Động tác `look_up` theo yêu cầu tách biệt với
 động tác lúc nghỉ. Danh sách cử chỉ qua socket không thay đổi.
 Sau khi một động tác được yêu cầu bắt đầu (nhìn, hay cử chỉ được yêu cầu; không
 tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn không liếc lúc nghỉ trong 15 s
@@ -56,6 +93,8 @@ nghỉ chỉ được xem là lần gọi nhiều nhất mỗi 2 phút (`OPENED_
 câu mở ra sớm hơn không có cú liếc và không có tư thế lắng nghe. Cú liếc khi
 nghe tên vẫn có và không bị tính; cú liếc lúc nghỉ, hơi thở và độ trôi của
 Expression không đổi. Đèn không có mắt thì vẫn như trước.
+
+**Đổi cách ngồi khi nghỉ** (`shift`, hợp đồng 0.148, #12872): khi nghỉ, đèn đứng ngồi yên trong một trong bốn dáng. Luồng suy nghĩ của đèn có thể xin `shift` trên `body/move`: đèn rời dáng đang ngồi trong 2 giây, rồi ngồi sang một dáng khác trong khoảng 4 giây và giữ dáng đó. Dáng nào là do Body chọn, không bao giờ là dáng vừa rời. Xin trong lúc trò chuyện thì chờ tới khi đèn nghỉ lại; đèn đang gập thì bỏ qua (`not_standing`), không đứng lên vì việc này. Không có đồng hồ nào tự gọi nó.
 
 **Các động tác tò mò** (hợp đồng 0.64, piece Q, PM lúc 10:10 trên #12464): `peek`, `tilt`, `perk_up` và `bob` cũng là tên theo hợp đồng, ngôn ngữ cơ thể của một đứa trẻ tò mò mà luồng suy nghĩ yêu cầu, mỗi động tác ở `level` nó chọn (`crate::curious`). Không có bộ hẹn giờ nào: chỉ khi được yêu cầu thì động tác mới chạy.
 
@@ -87,7 +126,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 
 Động tác do skill tự soạn được gửi trọn vẹn trong `drawn` của yêu cầu
 (`step_ms`, `frames` và `hand_over_at_ms` nếu có), còn `move` là tên của nó. Chỉ
-`pai-skills` được gửi loại này. Body kiểm tra nó như khi nhận qua socket: tầm với
+`pai-skills` được gửi loại này, hoặc `pai-act` khi chuyển nguyên vẹn động tác của skill. Body kiểm tra nó như khi nhận qua socket: tầm với
 của chính đèn này, giới hạn tốc độ của các động tác có sẵn, dài từ 1,5 đến 10
 giây, bắt đầu và kết thúc ở độ lệch bằng 0. Body từ chối tên trùng với động tác
 của chính nó, kể cả mười hai tên theo hợp đồng. Động tác Body không chơi được thì trả lời
@@ -165,12 +204,14 @@ socket vẫn dùng quy tắc cũ. Nếu phải dừng, gập lại hoặc ngồi
 khớp giữa chừng, Body báo `cut`. Chỉ khi chạy hết các khung mới có thể báo
 `did`, và đèn phải thật sự làm được động tác. Nếu mọi khớp được yêu cầu đi từ 20
 đơn vị trở lên đều đi chưa tới một nửa, Body báo `failed` với `why` là `servo` và
-ghi tên khớp vào nhật ký (`travel.rs`). Vì vậy `look_up` khi đầu đèn đã ở mức cao
+ghi tên khớp vào nhật ký (`travel.rs`). Vì vậy cái liếc lên khi đầu đèn đã ở mức cao
 nhất là `failed`, còn `nod` lúc đó vẫn cúi xuống được nên là `did`. Nếu chính
 giới hạn của Body đã giữ động tác lại, tức là mục tiêu Body ghi cho mỗi khớp đó
 cũng chưa đi tới một nửa (sàn hay cửa sổ ngẩng của đầu, tầm với), thì `why` là
 `reach` chứ không phải `servo`, và nhật ký ghi thêm mức mục tiêu bị giữ lại
-(Peter-actor trên #12464, c7994411350). Mục tiêu đã ghi mà khớp không theo
+(Peter-actor trên #12464, c7994411350). Một khớp chỉ được tính là đã đi khi nó vừa
+thật sự di chuyển vừa rời khỏi tư thế bên dưới động tác, nên nhịp thở hay việc nhìn
+theo khuôn mặt không bao giờ bị tính là cái nhìn. Mục tiêu đã ghi mà khớp không theo
 vẫn là `servo`. Phần Body tự
 cắt bớt khi đế đã xoay tới giới hạn của chính nó thì không tính là được yêu cầu. Khi hết hạn, động tác đang chờ
 bị bỏ, còn động tác đang chạy thì dừng dần. Các kiểm tra khi có tay giữ,
@@ -191,7 +232,7 @@ công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số t
 `/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
 của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
-Khi `room/presence` chuyển `someone` từ `false` (còn mới) sang `true`, đèn
+Khi `here` trong `world/state` chuyển từ không có ai (còn mới) sang có người, đèn
 đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
 được giữ yên (`quiet` hoặc `still`). Một động tác nghỉ đang chạy khi có
 người đến thì dừng lại, êm trong 0,2 s chứ không cắt ngang, và không động
@@ -293,7 +334,31 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
   Dừng không có nghĩa là đứng đơ.
 
 Mỗi lần dừng (theo `id`) chỉ được xử lý một lần. Body không có bus thì không nhận lệnh dừng nào và
-chạy như trước.
+chạy như trước. Trong một cảnh của đèn ảo, `pai-gate` chạy theo đồng hồ của cảnh, nên body đọc lệnh dừng
+và lệnh giữ của nó theo đồng hồ ấy.
+
+## Khi `pai-act` chia lượt (`body/move`, `body/now`)
+
+`pai-act` là nơi duy nhất chia lượt cho cái đầu, nên thân đèn chỉ kiểm tra và báo lại:
+
+- **Kết thúc một động tác:** `{id, end: id của yêu cầu}` kết thúc đúng động tác ấy, chỉ khi bên đã yêu cầu nó gọi.
+  Đang chạy thì `cut`, đang chờ thì `dropped`, lý do `withdrawn`. Đã xong rồi thì bị từ chối `over`.
+- **Thay chỗ một động tác:** `instead` nêu id của động tác bị thay, hoặc null khi không có gì đang chạy. Thân đèn
+  không so thứ hạng, chỉ xem đúng động tác ấy có đang chạy không. Đúng thì động tác mới chạy: hòa vào động tác cũ nếu
+  nó đang trên đường về, còn không thì động tác cũ lui ra nhẹ nhàng trước (`cut`, lý do `replaced`). Nếu động tác của
+  yêu cầu khác đang chạy thì cái mới bị bỏ, lý do `playing`. Nếu đèn đang nhìn người gọi tên nó thì bị bỏ, lý do `held`.
+- **Chờ đèn đứng dậy:** động tác có `instead` chờ đến khi đèn đứng xong, không giới hạn 3 s; chỉ claim của nó
+  kết thúc việc chờ. Nếu lúc này đèn không đứng được thì `failed`, lý do `not_standing`.
+- **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối bị bỏ, lý do `stop`.
+- **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
+- **`stand` và `fold`** (contract 0.119) đi qua `body/move` như mọi động tác và xong khi đèn đã tới nơi. Sau đó đèn
+  giữ nguyên như vậy, bất kể đồng hồ riêng của thân đèn hay một khuôn mặt trước đèn, cho đến khi có `stand` hoặc
+  `fold` khác, một động tác, có người gọi tên hoặc nói với đèn, hoặc an toàn của chính thân đèn. Khi thân đèn phải nằm
+  xuống vì lý do riêng, `stand` kết thúc là `failed` kèm lý do. `act/now` quá 3 s (`pai-act` đã tắt) thì thân đèn lại theo
+  đồng hồ của nó.
+- **`body/now`** báo cái đang thật sự chạy, khi thay đổi và mỗi giây: `ask` là id của yêu cầu, hoặc `reflex` là
+  `called` khi đèn nhìn người gọi tên nó, hoặc `other` là true khi một động tác đến bằng đường khác (cái gật đầu
+  của giọng nói, động tác của ứng dụng). Kết quả của động tác luôn được báo trước khi `body/now` rời nó.
 
 ## Khi các động tác bị giữ (`gate/hold`)
 

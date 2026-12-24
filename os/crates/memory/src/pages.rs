@@ -3,10 +3,9 @@
 //! the place and one for itself, as Markdown in memory's own directory, under
 //! [`DIR`]. `pai-memory` is their only writer.
 //!
-//! - **Written from the stream.** Each `note` action in a `thought/step`
-//!   (`pai-thought`, the stream's one writer, the only sender read) adds one line to today's page,
-//!   `- HH:MM what`, at the lamp's local time. Nothing else in the step is
-//!   kept: not its nine answers, not its other actions.
+//! - **Written from the stream's notes,** which `pai-act` hands over one at a time on the private
+//!   service `memory/note`: each adds one line to today's page, `- HH:MM what`, at the lamp's local
+//!   time, or to the page of the person it is about. Nothing else of a step comes here.
 //! - **Read for the opening** through the private service `memory/page`
 //!   (`pai_msgs::memory_page`), whose one caller is `pai-thought`: yesterday's
 //!   page, today's, the place's, its own, or one person's.
@@ -22,11 +21,14 @@
 //! [`DIR`] is named so that no store ever takes it for a person: a person's
 //! directory is lowercase ([`crate::Person::new`]), and a forget of a person
 //! or of everyone walks only those.
-use pai_bus::{Bus, Subscriber};
+use pai_bus::Bus;
 use pai_local_time::{LocalTime, civil};
+use pai_msgs::memory_moment::{self, Moment};
+pub use pai_msgs::memory_note::one_line;
+use pai_msgs::memory_note::turns;
 use pai_msgs::memory_page::{self, Answer, Page};
 use pai_msgs::routines;
-use pai_msgs::{ActionKind, ThoughtStep};
+use pai_msgs::{MemoryPages, PageCounts};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -38,12 +40,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The pages' directory, inside memory's own.
 pub const DIR: &str = "Pages";
-/// The stream's topic (contract 0.33): one message a step.
-pub const STEP: &str = ThoughtStep::TOPIC;
-/// A note's line is cut to this many characters.
-pub const MOST_NOTE_CHARS: usize = 280;
-/// The most notes taken from one step: the stream writes a few at most.
-pub const MOST_NOTES_A_STEP: usize = 8;
 /// A day's page is not grown past this many bytes; a note past it is
 /// dropped and counted, until the night's tidy makes room.
 pub const MOST_DAY_BYTES: u64 = 256 * 1024;
@@ -51,14 +47,20 @@ pub const MOST_DAY_BYTES: u64 = 256 * 1024;
 pub const MOST_PERSON_BYTES: u64 = 64 * 1024;
 /// `pai-learn`'s list's page (contract 0.100), beside the place's and the lamp's own.
 pub const LEARNED_FILE: &str = "learned.md";
+/// Holds the newest forget's mark ([`Pages::forgot`]), and nothing of what went.
+const FORGOT_FILE: &str = "forgot";
 /// The most entries the `learned` page keeps, as `pai-learn`'s engine gives at most.
 pub const MOST_LEARNED_ENTRIES: usize = 40;
 /// The most characters of one entry of the `learned` page.
 pub const MOST_LEARNED_ENTRY_CHARS: usize = 200;
-/// The bus name the watcher reads under.
+/// The name memory says its counts under on the bus.
 const NAME: &str = "memory";
-/// How long the watcher waits for a step before it looks at its stop.
-const WAIT: Duration = Duration::from_millis(500);
+/// The moments kept for good (contract 0.103), in a directory of their own:
+/// each a picture, `<unix ms>.jpg`, and its page, `<unix ms>.md`.
+pub const MOMENTS: &str = "moments";
+/// The most bytes all moments take: at that, one more is refused `full`, and
+/// none kept is dropped for it.
+pub const MOST_MOMENTS_BYTES: u64 = 512 * 1024 * 1024;
 /// Before this time (2025-01-01) the lamp's clock isn't set: no note is
 /// written on a day of 1970.
 pub const CLOCK_SET_UNIX_MS: u64 = 1_735_689_600_000;
@@ -78,13 +80,22 @@ pub struct Pages {
     /// ([`Self::without_name`]).
     owner_file: Option<PathBuf>,
     /// Held while a person's page is written: a note appended in place ([`Self::note_about`],
-    /// the steps' thread) and the routines written whole by a rename ([`Self::set_routines`], the
-    /// services' thread) never cross, so no note goes to a page about to be replaced (Reviewers 1
+    /// from `memory/note`) and the routines written whole by a rename ([`Self::set_routines`])
+    /// never cross, so no note goes to a page about to be replaced (Reviewers 1
     /// and 4 on #12584). A forget of a person or of everyone takes it too, so a page read before
     /// it is never renamed back after it.
     people: std::sync::Mutex<u64>,
+    /// When something was last forgotten, on the wall clock, 0 for not since the start: set under
+    /// `people`. A moment whose picture is from before it is refused ([`Self::moment`]).
+    forgot_ms: AtomicU64,
+    /// [`Self::forgot`].
+    forgot: std::sync::Mutex<String>,
     /// The `learned` list's mark ([`Self::list_mark`]).
     mark: AtomicU64,
+    /// How often each page was written ([`Self::counts`]).
+    counts: std::sync::Mutex<PageCounts>,
+    /// Wakes [`tell`] when one moved.
+    counted: std::sync::Condvar,
 }
 
 impl Pages {
@@ -93,7 +104,12 @@ impl Pages {
     /// private by the store.
     pub fn open(memory_dir: &Path, local: LocalTime, keep_days: u32) -> io::Result<Self> {
         let root = memory_dir.join(DIR);
-        for dir in [root.clone(), root.join("days"), root.join("people")] {
+        for dir in [
+            root.clone(),
+            root.join("days"),
+            root.join("people"),
+            root.join(MOMENTS),
+        ] {
             match fs::DirBuilder::new().mode(0o700).create(&dir) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -106,15 +122,100 @@ impl Pages {
                 ));
             }
         }
+        let forgot = match fs::read_to_string(root.join(FORGOT_FILE)) {
+            Ok(mark) if is_mark(&mark) => mark,
+            // None yet, or none that can be read: a new one, so what was kept under another goes.
+            _ => new_mark(&root, "")?,
+        };
         Ok(Self {
             root,
+            forgot: std::sync::Mutex::new(forgot),
             local,
             keep_days: keep_days.max(1),
             pruned: AtomicI64::new(i64::MIN),
             owner_file: None,
             people: std::sync::Mutex::new(forgets_from()),
+            forgot_ms: AtomicU64::new(0),
             mark: AtomicU64::new(now_unix_ms().saturating_mul(1_000)),
+            counts: std::sync::Mutex::default(),
+            counted: std::sync::Condvar::new(),
         })
+    }
+
+    /// The newest forget's mark, for `memory/pages` (contract 0.115): another one after each
+    /// forget, and the same after a restart.
+    pub fn forgot(&self) -> String {
+        self.forgot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Something is being forgotten. On the disk before any page goes, so a forget cut short is
+    /// told too. One that can't be written never stops the forget: the asker hears it failed.
+    fn mark_forgot(&self) -> io::Result<()> {
+        let mut forgot = self
+            .forgot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *forgot = new_mark(&self.root, &forgot)?;
+        Ok(())
+    }
+
+    /// How often each page was written since the start, for `memory/pages` (contract 0.115).
+    pub fn counts(&self) -> PageCounts {
+        *self
+            .counts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn changed(&self, count: impl FnOnce(&mut PageCounts)) {
+        count(
+            &mut self
+                .counts
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        self.counted.notify_all();
+    }
+
+    /// The counts once they are no longer `told`, or as they are when `most` has passed.
+    fn counts_after(&self, told: &PageCounts, most: Duration) -> PageCounts {
+        let counts = self
+            .counts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *self
+            .counted
+            .wait_timeout_while(counts, most, |now| now == told)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .0
+    }
+
+    /// A forget may have reached any page, also when it failed part way.
+    fn all_changed(&self) {
+        self.changed(|n| {
+            for page in [
+                &mut n.person,
+                &mut n.yesterday,
+                &mut n.today,
+                &mut n.place,
+                &mut n.myself,
+                &mut n.learned,
+                &mut n.moments,
+            ] {
+                *page += 1;
+            }
+        });
+    }
+
+    /// The local day turned: another page is today's, and another yesterday's.
+    fn day_turned(&self) {
+        self.changed(|n| {
+            n.today += 1;
+            n.yesterday += 1;
+        });
     }
 
     /// Keep the owner's name, read from `file` at each note, off every page.
@@ -201,6 +302,7 @@ impl Pages {
         // One write: a reader sees the line whole or not at all.
         out.write_all(line.as_bytes())?;
         out.sync_data()?;
+        self.changed(|n| n.today += 1);
         Ok(true)
     }
 
@@ -245,6 +347,7 @@ impl Pages {
         line.push_str(&format!("- {} {text}\n", self.day_name(at_unix_ms)));
         out.write_all(line.as_bytes())?;
         out.sync_data()?;
+        self.changed(|n| n.person += 1);
         Ok(true)
     }
 
@@ -344,6 +447,7 @@ impl Pages {
         out.write_all(new.as_bytes())?;
         out.sync_data()?;
         fs::rename(&partial, &file)?;
+        self.changed(|n| n.person += 1);
         Ok(Some(true))
     }
 
@@ -366,6 +470,13 @@ impl Pages {
             Page::Place => (None, Some(self.root.join("place.md"))),
             Page::Myself => (None, Some(self.root.join("self.md"))),
             Page::Learned => (None, Some(self.root.join(LEARNED_FILE))),
+            Page::Moments => {
+                return Ok(Answer {
+                    page: page.name().to_owned(),
+                    day: None,
+                    text: memory_page::newest(&self.moments()?),
+                });
+            }
             Page::Person(who) => {
                 if !memory_page::person_id(who) {
                     return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
@@ -456,6 +567,8 @@ impl Pages {
             return Ok(false);
         }
         let oldest = day_name(today - i64::from(self.keep_days) + 1);
+        // Yesterday's page is the newest before today, so an old one may have been it.
+        self.changed(|n| n.yesterday += 1);
         for entry in fs::read_dir(self.root.join("days"))? {
             let entry = entry?;
             let old = entry
@@ -471,16 +584,24 @@ impl Pages {
     }
 
     /// A forget of everything kept under one person: their page, every
-    /// day's page and the `learned` list, since neither a day's page nor the
-    /// list can yet be told apart by person (no tidy strips one person's
-    /// lines).
+    /// day's page, the `learned` list and every moment kept, since none of
+    /// these can yet be told apart by person (no tidy strips one person's
+    /// lines, and a picture may show them).
     pub fn forget_person(&self, who: &str) -> io::Result<()> {
+        let marked = self.mark_forgot();
+        let done = self.forget_person_now(who);
+        self.all_changed();
+        done.and(marked)
+    }
+
+    fn forget_person_now(&self, who: &str) -> io::Result<()> {
         let mut people = self
             .people
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         // Counted first: a tidy that read before it writes nothing after ([`Self::tidy_read`]).
         *people = people.wrapping_add(1);
+        self.forgot_ms.store(now_unix_ms(), Ordering::Relaxed);
         if memory_page::person_id(who) {
             match fs::remove_file(self.root.join("people").join(format!("{who}.md"))) {
                 Ok(()) => {}
@@ -488,7 +609,8 @@ impl Pages {
                 Err(error) => return Err(error),
             }
         }
-        self.forget_list()?;
+        remove_files(&self.root.join(MOMENTS))?;
+        self.forget_list_now()?;
         remove_files(&self.root.join("days"))
     }
 
@@ -504,7 +626,19 @@ impl Pages {
     /// from what was forgotten, and move its mark on: `pai-learn` makes it
     /// again from the talk that's left.
     pub fn forget_list(&self) -> io::Result<()> {
+        let marked = self.mark_forgot();
+        self.forget_list_now().and(marked)
+    }
+
+    /// One thing was to be forgotten, and memory had none of it: what another part keeps of its own
+    /// may still have it, so the mark moves, as `memory/forgot_one` is told. No page changed.
+    pub fn forgot_elsewhere(&self) -> io::Result<()> {
+        self.mark_forgot()
+    }
+
+    fn forget_list_now(&self) -> io::Result<()> {
         self.mark.fetch_add(1, Ordering::Relaxed);
+        self.changed(|n| n.learned += 1);
         match fs::remove_file(self.root.join(LEARNED_FILE)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
@@ -530,7 +664,10 @@ impl Pages {
         let file = self.root.join(LEARNED_FILE);
         if entries.is_empty() {
             return match fs::remove_file(&file) {
-                Ok(()) => Ok(0),
+                Ok(()) => {
+                    self.changed(|n| n.learned += 1);
+                    Ok(0)
+                }
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(0),
                 Err(error) => Err(error),
             };
@@ -539,26 +676,187 @@ impl Pages {
         for entry in &entries {
             page.push_str(&format!("- {entry}\n"));
         }
-        let new = self.root.join(format!(".{LEARNED_FILE}.new"));
-        match fs::remove_file(&new) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
-        let mut out = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-            .open(&new)?;
-        out.write_all(page.as_bytes())?;
-        out.sync_data()?;
-        fs::rename(&new, &file)?;
+        replace(&file, page.as_bytes())?;
+        self.changed(|n| n.learned += 1);
         Ok(entries.len())
+    }
+
+    fn moment_files(&self, at_unix_ms: u64) -> (PathBuf, PathBuf) {
+        let dir = self.root.join(MOMENTS);
+        (
+            dir.join(format!("{at_unix_ms}.jpg")),
+            dir.join(format!("{at_unix_ms}.md")),
+        )
+    }
+
+    /// When each moment kept was, oldest first: those with a page. A picture
+    /// whose page was never written is none.
+    fn moment_times(&self) -> io::Result<Vec<u64>> {
+        let mut times = Vec::new();
+        for entry in fs::read_dir(self.root.join(MOMENTS))? {
+            let name = entry?.file_name();
+            times.extend(
+                name.to_str()
+                    .and_then(|name| name.strip_suffix(".md"))
+                    .and_then(|at| at.parse::<u64>().ok()),
+            );
+        }
+        times.sort_unstable();
+        Ok(times)
+    }
+
+    /// Keep a moment for good (contract 0.103): its picture, then its page,
+    /// `# YYYY-MM-DD HH:MM`, what the lamp felt, and the words, with the
+    /// owner's name as "the person". The days' expiry never reaches it. The
+    /// same moment again replaces itself. A short code when it isn't kept:
+    /// `forgotten` for a picture from before the last forget, which was on
+    /// its way here when something was forgotten and may show it.
+    pub fn moment(&self, moment: &Moment, jpeg: &[u8]) -> Result<(), &'static str> {
+        if moment.check().is_err() || moment.at_unix_ms < CLOCK_SET_UNIX_MS {
+            return Err("bad_moment");
+        }
+        if jpeg.len() > memory_moment::MOST_BYTES || !jpeg.starts_with(&[0xff, 0xd8, 0xff]) {
+            return Err("bad_picture");
+        }
+        // Held to the end, so no forget comes between this check and the page.
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if moment.at_unix_ms <= self.forgot_ms.load(Ordering::Relaxed) {
+            return Err("forgotten");
+        }
+        let failed = |_| "failed";
+        let mut held = 0;
+        for entry in fs::read_dir(self.root.join(MOMENTS)).map_err(failed)? {
+            held += entry
+                .and_then(|entry| entry.metadata())
+                .map_err(failed)?
+                .len();
+        }
+        if held + (jpeg.len() + moment.text.len()) as u64 > MOST_MOMENTS_BYTES {
+            return Err("full");
+        }
+        let at = moment.at_unix_ms;
+        let minute = self.local.minute_of_day(at);
+        let mut page = format!(
+            "# {} {:02}:{:02}\n\n",
+            self.day_name(at),
+            minute / 60,
+            minute % 60
+        );
+        if let Some(felt) = moment
+            .feeling
+            .and_then(|felt| serde_json::to_value(felt).ok())
+        {
+            page.push_str(&format!("Felt: {}\n\n", felt.as_str().unwrap_or_default()));
+        }
+        for line in moment.text.lines() {
+            page.push_str(&one_line_whole(&self.without_name(line)));
+            page.push('\n');
+        }
+        let (picture, words) = self.moment_files(at);
+        replace(&picture, jpeg).map_err(failed)?;
+        replace(&words, page.as_bytes()).map_err(failed)?;
+        self.changed(|n| n.moments += 1);
+        Ok(())
+    }
+
+    /// The moments kept, a line each, oldest first.
+    fn moments(&self) -> io::Result<String> {
+        let mut text = String::new();
+        for at in self.moment_times()? {
+            let page = read_page(&self.moment_files(at).1)?;
+            let mut lines = page.lines().filter(|line| !line.is_empty());
+            let when = lines.next().unwrap_or_default().trim_start_matches("# ");
+            let mut what = lines.next().unwrap_or_default();
+            let mut felt = String::new();
+            if let Some(feeling) = what.strip_prefix("Felt: ") {
+                felt = format!(" (felt {feeling})");
+                what = lines.next().unwrap_or_default();
+            }
+            text.push_str(&format!("- {when} {what}{felt}\n"));
+        }
+        Ok(text)
+    }
+
+    /// Remove every line about any of `subjects` (key words, every one of a
+    /// subject in the line) from every page: a forget about a thing
+    /// (contract 0.105). Headings stay. Each page is replaced whole. The
+    /// `learned` list goes whole when anything did ([`Self::forget_list`]). How
+    /// many lines went.
+    pub fn forget_about(&self, subjects: &[Vec<String>]) -> io::Result<usize> {
+        let marked = self.mark_forgot();
+        let done = self.forget_about_now(subjects);
+        self.all_changed();
+        marked.and(done)
+    }
+
+    fn forget_about_now(&self, subjects: &[Vec<String>]) -> io::Result<usize> {
+        // Held to the end and counted first, as in [`Self::forget_person`]: a tidy that read
+        // before it writes nothing after, and no person's page is written in between.
+        let mut people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *people = people.wrapping_add(1);
+        self.forgot_ms.store(now_unix_ms(), Ordering::Relaxed);
+        let mut files = vec![self.root.join("place.md"), self.root.join("self.md")];
+        for dir in ["days", "people"] {
+            for entry in fs::read_dir(self.root.join(dir))? {
+                let file = entry?.path();
+                if file.extension().is_some_and(|kind| kind == "md") {
+                    files.push(file);
+                }
+            }
+        }
+        let mut gone = 0;
+        // A moment about it goes whole, its picture first: a page is never
+        // left without what it tells of.
+        for at in self.moment_times()? {
+            let (picture, page) = self.moment_files(at);
+            if crate::service_records::about_any(subjects, &read_page(&page)?) {
+                remove_if_there(&picture)?;
+                remove_if_there(&page)?;
+                gone += 1;
+            }
+        }
+        for file in files {
+            let page = read_page(&file)?;
+            let kept: Vec<&str> = page
+                .lines()
+                .filter(|line| {
+                    !line.starts_with("- ") || !crate::service_records::about_any(subjects, line)
+                })
+                .collect();
+            let went = page.lines().count() - kept.len();
+            if went > 0 {
+                replace(&file, format!("{}\n", kept.join("\n")).as_bytes())?;
+                gone += went;
+            }
+        }
+        let list = read_page(&self.root.join(LEARNED_FILE))?;
+        gone += list
+            .lines()
+            .filter(|line| {
+                line.starts_with("- ") && crate::service_records::about_any(subjects, line)
+            })
+            .count();
+        if gone > 0 {
+            self.forget_list_now()?;
+        }
+        Ok(gone)
     }
 
     /// Remove every page: a forget of everything the lamp remembers.
     pub fn forget_all(&self) -> io::Result<()> {
+        let marked = self.mark_forgot();
+        let done = self.forget_all_now();
+        self.all_changed();
+        done.and(marked)
+    }
+
+    fn forget_all_now(&self) -> io::Result<()> {
         // A person's page being rewritten ([`Self::set_routines`]) is never put back over the
         // forget with the notes it read (Reviewer 1 on #12584).
         let mut people = self
@@ -566,9 +864,11 @@ impl Pages {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *people = people.wrapping_add(1);
-        self.forget_list()?;
+        self.forgot_ms.store(now_unix_ms(), Ordering::Relaxed);
+        self.forget_list_now()?;
         remove_files(&self.root.join("days"))?;
         remove_files(&self.root.join("people"))?;
+        remove_files(&self.root.join(MOMENTS))?;
         for file in ["place.md", "self.md"] {
             match fs::remove_file(self.root.join(file)) {
                 Ok(()) => {}
@@ -631,7 +931,60 @@ pub fn without(text: &str, name: &str) -> String {
     out
 }
 
-/// Every regular file in `dir`.
+/// `file`, if it is there.
+fn remove_if_there(file: &Path) -> io::Result<()> {
+    match fs::remove_file(file) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// `text` with its control and direction characters gone, whole.
+fn one_line_whole(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() && !turns(*c))
+        .collect()
+}
+
+/// `bytes` as the whole of `file`: written beside it, then renamed over it,
+/// so a reader sees the old or the new whole.
+fn replace(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let new = file.with_file_name(format!(".{name}.new"));
+    match fs::remove_file(&new) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    let mut out = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(&new)?;
+    out.write_all(bytes)?;
+    out.sync_data()?;
+    fs::rename(&new, file)
+}
+
+/// A mark that isn't `last`, on the disk in `root`.
+fn new_mark(root: &Path, last: &str) -> io::Result<String> {
+    let mut at = forgets_from();
+    let mut mark = format!("{at:x}");
+    if mark == last {
+        at = at.wrapping_add(1);
+        mark = format!("{at:x}");
+    }
+    replace(&root.join(FORGOT_FILE), mark.as_bytes())?;
+    // Its name too, so a power loss never brings the last one back.
+    fs::File::open(root)?.sync_all()?;
+    Ok(mark)
+}
+
+fn is_mark(text: &str) -> bool {
+    !text.is_empty() && text.len() <= 16 && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn remove_files(dir: &Path) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -676,9 +1029,6 @@ fn read_page(file: &Path) -> io::Result<String> {
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "a page is not text"))
 }
 
-/// `text` as one line: whitespace runs, line breaks included, become one
-/// space; control and direction characters go; at most [`MOST_NOTE_CHARS`]
-/// characters. None if nothing is left.
 /// `page` with its [`routines::HEADING`] section (the heading and the routine lines right under
 /// it) replaced by `lines` (none: the section goes), placed right under the page's title line, and
 /// every other line kept in its order.
@@ -730,78 +1080,6 @@ pub fn with_routines(page: &str, lines: &[String]) -> String {
     out
 }
 
-pub fn one_line(text: &str) -> Option<String> {
-    let mut out = String::new();
-    for word in text
-        .split(|c: char| c.is_whitespace() || c.is_control())
-        .filter(|word| !word.is_empty())
-    {
-        let word: String = word.chars().filter(|c| !turns(*c)).collect();
-        if word.is_empty() {
-            continue;
-        }
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(&word);
-    }
-    if out.chars().count() > MOST_NOTE_CHARS {
-        out = out.chars().take(MOST_NOTE_CHARS).collect();
-        out = out.trim_end().to_owned();
-    }
-    (!out.is_empty()).then_some(out)
-}
-
-fn turns(c: char) -> bool {
-    matches!(c, '\u{200e}' | '\u{200f}' | '\u{2028}' | '\u{2029}')
-        || ('\u{202a}'..='\u{202e}').contains(&c)
-        || ('\u{2066}'..='\u{2069}').contains(&c)
-}
-
-/// The notes in one `thought/step`: each action of kind `note`, as its
-/// `what`, with its `args.text` after a colon if it has one, at most
-/// [`MOST_NOTES_A_STEP`]. Every other field of the step is passed over.
-pub fn notes(step: &ThoughtStep) -> Vec<String> {
-    notes_about(step)
-        .into_iter()
-        .filter(|(about, _)| about.is_none())
-        .map(|(_, text)| text)
-        .collect()
-}
-
-/// Each note of a step, with whom it is about: `args.about`, a person id as
-/// memory keeps them (`owner` for the owner), or none for a note of the day.
-/// A note naming no fit id is a note of the day. At most
-/// [`MOST_NOTES_A_STEP`] in all.
-pub fn notes_about(step: &ThoughtStep) -> Vec<(Option<String>, String)> {
-    step.actions
-        .iter()
-        .filter(|action| action.kind == ActionKind::Note)
-        .filter_map(|action| {
-            let about = action
-                .args
-                .get("about")
-                .and_then(serde_json::Value::as_str)
-                .filter(|who| memory_page::person_id(who))
-                .map(str::to_owned);
-            let what = action.what.as_str();
-            let more = action
-                .args
-                .get("text")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("");
-            let text = match (what.trim().is_empty(), more.trim().is_empty()) {
-                (false, false) => format!("{what}: {more}"),
-                (false, true) => what.to_owned(),
-                (true, false) => more.to_owned(),
-                (true, true) => return None,
-            };
-            one_line(&text).map(|text| (about, text))
-        })
-        .take(MOST_NOTES_A_STEP)
-        .collect()
-}
-
 /// The wall clock, in milliseconds since 1970: the pages' days are the
 /// lamp's own, never a scene's.
 /// Where the forgets are counted from in this process: its start, so a count read before a
@@ -820,89 +1098,48 @@ pub fn now_unix_ms() -> u64 {
         })
 }
 
-/// The stream's steps. On Linux, from its one writer alone
-/// (`ThoughtStep::WRITERS`, the kernel's name for the sender; on the virtual
-/// lamp, pai-sim's table): a step any other unit writes is never read, so it
-/// never reaches a page.
-#[cfg(target_os = "linux")]
-pub fn steps(bus: &Bus) -> io::Result<Subscriber> {
-    bus.subscribe_from(
-        ThoughtStep::TOPIC,
-        NAME,
-        ThoughtStep::TYPE,
-        ThoughtStep::WRITERS,
-    )
-}
-
-/// Off Linux the kernel names no sender, so a writer list would take nothing
-/// on a developer's machine: the steps are read typed, as `pai-mind`'s
-/// outcomes are there. A lamp is Linux.
-#[cfg(not(target_os = "linux"))]
-pub fn steps(bus: &Bus) -> io::Result<Subscriber> {
-    bus.subscribe_typed(ThoughtStep::TOPIC, NAME, ThoughtStep::TYPE)
-}
-
-/// Watch `thought/step` on the bus at `root`, from its one writer, adding
-/// each step's notes to today's page, until `stop`. A step's own time is not
-/// trusted for the day: a line is written at the lamp's clock when it
-/// arrives.
-pub fn watch(
-    root: &Path,
+/// Say on `memory/pages` (contract 0.115) how often each page was written, on a change and each
+/// second, until `stop`: a reader asks `memory/page` again when a count moved, never on a clock.
+pub fn tell(
+    bus: &Bus,
     pages: Arc<Pages>,
     stop: Arc<AtomicBool>,
     log: fn(&str),
 ) -> io::Result<thread::JoinHandle<()>> {
-    let bus = Bus::new(root)?;
-    watch_on(steps(&bus)?, pages, stop, log)
-}
-
-/// [`watch`] on a reader already open: a test names its senders.
-pub fn watch_on(
-    steps: Subscriber,
-    pages: Arc<Pages>,
-    stop: Arc<AtomicBool>,
-    log: fn(&str),
-) -> io::Result<thread::JoinHandle<()>> {
+    let mut out = bus.publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), NAME)?;
     thread::Builder::new()
-        .name("memory-pages".to_owned())
-        .spawn(move || run(steps, &pages, &stop, log))
-}
-
-fn run(mut steps: Subscriber, pages: &Pages, stop: &AtomicBool, log: fn(&str)) {
-    let mut failed = false;
-    while !stop.load(Ordering::Relaxed) {
-        let message = match steps.recv(WAIT) {
-            Ok(Some(message)) => message,
-            Ok(None) => continue,
-            Err(_) => {
-                thread::sleep(WAIT);
-                continue;
-            }
-        };
-        // A step the contract refuses is passed over whole.
-        let Ok(step) = message.parse::<ThoughtStep>() else {
-            continue;
-        };
-        if step.check().is_err() {
-            continue;
-        }
-        let at = now_unix_ms();
-        for (about, note) in notes_about(&step) {
-            let written = match &about {
-                Some(who) => pages.note_about(who, at, &note),
-                None => pages.note(at, &note),
+        .name("memory-counts".to_owned())
+        .spawn(move || {
+            let mut said = MemoryPages {
+                run: format!("{:x}", forgets_from()),
+                pages: pages.counts(),
+                forgot: pages.forgot(),
+                at_us: pai_ipc::monotonic_us(),
             };
-            match written {
-                Ok(_) => failed = false,
-                // Said once until a write works again; never the words.
-                Err(_) if !failed => {
-                    failed = true;
-                    log("a note could not be added to today's page");
+            let mut day = pages.local.day(now_unix_ms());
+            let mut failed = false;
+            while !stop.load(Ordering::Relaxed) {
+                match out.publish_json(pai_ipc::monotonic_us(), &said) {
+                    Ok(_) => failed = false,
+                    Err(_) if !failed => {
+                        failed = true;
+                        log("a changed page could not be told on the bus (memory/pages)");
+                    }
+                    Err(_) => {}
                 }
-                Err(_) => {}
+                let now = pages.counts_after(&said.pages, MemoryPages::EVERY);
+                if now != said.pages {
+                    said.pages = now;
+                    said.forgot = pages.forgot();
+                    said.at_us = pai_ipc::monotonic_us();
+                }
+                let today = pages.local.day(now_unix_ms());
+                if today != day {
+                    day = today;
+                    pages.day_turned();
+                }
             }
-        }
-    }
+        })
 }
 
 #[cfg(test)]

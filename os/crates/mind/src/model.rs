@@ -64,6 +64,11 @@ impl Ask {
 pub trait Model: Send + Sync + 'static {
     /// Starts the ask on the current runtime and gives its pieces.
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece>;
+
+    /// The model that would answer now, by its name, for the record of what was asked.
+    fn name(&self) -> String {
+        String::new()
+    }
 }
 
 /// The most the first piece of an answer is waited for, the request included. A ceiling, not the
@@ -252,13 +257,19 @@ impl Settings {
 
     /// The key, from its file: the owner's alone, as the voice requires of its settings.
     pub fn key(&self) -> io::Result<String> {
-        let bytes =
-            read_private(&self.llm_credential_file, MOST_KEY_BYTES, 0o077).map_err(|error| {
+        self.key_unless(0o077)
+    }
+
+    /// The key, unless its file has any of `refused_mode`'s bits.
+    fn key_unless(&self, refused_mode: u32) -> io::Result<String> {
+        let bytes = read_private(&self.llm_credential_file, MOST_KEY_BYTES, refused_mode).map_err(
+            |error| {
                 io::Error::new(
                     error.kind(),
                     format!("the model's key file (llm_credential_file in the settings), {error}"),
                 )
-            })?;
+            },
+        )?;
         let key = String::from_utf8(bytes)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "the key file is not text"))?;
         let key = key.trim().to_owned();
@@ -302,8 +313,25 @@ fn tls() -> io::Result<rustls::ClientConfig> {
 impl ChatModel {
     /// From the second route's settings file.
     pub fn from_config(path: &Path) -> io::Result<Self> {
-        let settings = Settings::read(path)?;
-        Self::new(settings.route()?, &settings.key()?)
+        Self::from_config_keyed(path, None)
+    }
+
+    /// From the second route's settings file, with the key from `key_file` in place of the file
+    /// the settings name: on a lamp both are the unit's credentials (systemd's copies, readable by
+    /// the mind's own user), while the settings name the voice's root-only key.
+    pub fn from_config_keyed(path: &Path, key_file: Option<&Path>) -> io::Result<Self> {
+        let mut settings = Settings::read(path)?;
+        let key = match key_file {
+            // systemd's copy for a unit's own user can be root's file with the user named beside
+            // it (an ACL), which shows as read by its group (0440): the folder is that user's
+            // alone. Never one others may read or its group may write.
+            Some(key_file) => {
+                settings.llm_credential_file = key_file.to_path_buf();
+                settings.key_unless(0o037)?
+            }
+            None => settings.key()?,
+        };
+        Self::new(settings.route()?, &key)
     }
 
     pub fn new(route: Route, key: &str) -> io::Result<Self> {
@@ -578,6 +606,10 @@ impl Calls {
 }
 
 impl Model for ChatModel {
+    fn name(&self) -> String {
+        self.route.model.clone()
+    }
+
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         let (tx, rx) = mpsc::channel(64);
         let model = self.clone();

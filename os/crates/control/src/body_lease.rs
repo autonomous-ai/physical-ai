@@ -18,8 +18,8 @@
 //! - **The body's own end** of it, `lost` with why, ends the protocol's
 //!   `body` lease with the same why: `hand`, `private`, `paused`, `asleep`,
 //!   `slumped`, and `lapsed` as the protocol's `expired`. Its
-//!   `suspended`/`held` for a conversation are already the door's own from
-//!   the bus, so they are not told twice. A `refused` is written to the
+//!   `suspended`/`held` are told to no computer: a talk takes no lease from
+//!   one (the SDK ranks above speaking). A `refused` is written to the
 //!   journal, and the door asks again at its next renewal.
 //! - **A computer's `look`** goes on the same connection, so it never
 //!   outlives the lease it came under (Nine on #3997): `{"look":…}`, each
@@ -943,7 +943,7 @@ mod tests {
                 "{line}"
             );
         }
-        // Told already from the bus, or nothing to do.
+        // Not told to a computer, or nothing to do.
         for line in [
             r#"{"lease":"held"}"#,
             r#"{"lease":"suspended","why":"conversation"}"#,

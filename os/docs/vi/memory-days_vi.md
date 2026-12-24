@@ -158,7 +158,7 @@ your coffee?» đi kèm `forget {}`, và đèn hỏi lại là thứ nào thay v
 mô hình đưa ra theo câu «Yes.» đó là lựa chọn của chính mô hình, không bao
 giờ là của người đó, và cũng được đánh dấu là không nêu tên, nên với bộ nhớ Days đèn hỏi là thứ nào thay vì
 quên nó theo id (P2 của Reviewer-lead trên #6692). Một lệnh quên được giữ chạy theo
-câu đồng ý đó và lệnh quên của tuyến Live (`PAI_VOICE_ROUTE=gemini`) đi qua
+câu đồng ý đó và lệnh quên của tuyến Live (đã gỡ ngày 23/12) đi qua
 cùng bước kiểm tra trong `tools::run_call_routed`, trong phạm vi của họ
 hay của phòng.
 
@@ -3606,6 +3606,7 @@ thông báo `memory/forgot`. Các chương trình đang dùng socket không cầ
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `remember` |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `recall` |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service chạy bằng root | `forget`, `forget_last`, `forget_all`, `forget_person` hoặc `forget_said` |
+| `memory/forget` | như trên | pai-mind.service chạy bằng `pai` (Brain v3, contract 0.105) | Chỉ `{op: forget_about, about: [[từ]]}`: lời nói, điều đã giữ và dòng trên các trang của căn phòng có đủ mọi từ của chủ đề |
 | `memory/forget` | như trên | pai-cloud.service chạy bằng pai | Chỉ `forget_person` kèm mã người đã biết |
 | `memory/forget` | như trên | pai-control.service chạy bằng pai | Chỉ `forget_app_facts` kèm nguồn của ứng dụng đã cài |
 

@@ -1,4 +1,4 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
@@ -18,7 +18,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
                 (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 
@@ -27,7 +27,9 @@ struct Args {
     bus_root: PathBuf,
     listen: SocketAddr,
     second_config: Option<PathBuf>,
-    /// The folder of the person's own keys (docs/own-keys.md).
+    /// The key in place of the file the settings name (the unit's credential on a lamp).
+    key_file: Option<PathBuf>,
+    /// The folder of the person's own keys (docs/own-keys.md): on a lamp, the unit's credentials.
     own_keys: Option<PathBuf>,
     /// `pai-skills`' folder, whose `tools.json` lists the installed skills.
     skills: PathBuf,
@@ -40,6 +42,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut bus_root = None;
     let mut listen = http::DEFAULT_LISTEN.to_owned();
     let mut second_config = None;
+    let mut key_file = None;
     let mut own_keys = None;
     let mut skills = PathBuf::from(pai_mind::acts::SKILLS_FOLDER);
     let (mut clock_file, mut boot_id) = (None, None);
@@ -50,6 +53,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--listen" => listen = value()?,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
+            "--key-file" => key_file = Some(PathBuf::from(value()?)),
             "--own-keys" => own_keys = Some(PathBuf::from(value()?)),
             "--skills-dir" => skills = PathBuf::from(value()?),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
@@ -59,6 +63,9 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         }
     }
     let bus_root = bus_root.ok_or("--bus-root is required")?;
+    if key_file.is_some() && second_config.is_none() {
+        return Err("--key-file needs --second-config".into());
+    }
     if !bus_root.is_absolute() {
         return Err("--bus-root must be absolute".into());
     }
@@ -78,6 +85,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         bus_root,
         listen,
         second_config,
+        key_file,
         own_keys,
         skills,
         clock,
@@ -110,7 +118,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut warmed = None;
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {
-            let chat = ChatModel::from_config(path).map_err(|error| error.to_string())?;
+            let chat = ChatModel::from_config_keyed(path, args.key_file.as_deref())
+                .map_err(|error| error.to_string())?;
             eprintln!("pai-mind: the fast model is {}", chat.told());
             let first = OwnFirst::new(args.own_keys.clone(), chat.clone());
             warmed = Some((chat, first.clone()));
@@ -157,6 +166,13 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::new(asks.clone()).with_skills(args.skills.clone())),
         Arc::new(pai_mind::tasks::BusTasks::new(asks.clone())),
     );
+    // What it asks, is answered and does, for the day's record (contract 0.124): without it the
+    // mind answers as well.
+    let log = |line: &str| eprintln!("pai-mind: {line}");
+    match pai_ipc::day_record::DayRecord::open(&asks, "mind", log) {
+        Ok(record) => mind.recording(record),
+        Err(error) => eprintln!("pai-mind: the day's record isn't kept: {error}"),
+    }
     if let Some((chat, first)) = warmed {
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
@@ -198,6 +214,18 @@ fn run(args: Args) -> Result<(), String> {
                 }
             })
             .map_err(|error| format!("mind/moment thread: {error}"))?;
+    }
+    {
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-for-me".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::aloud::serve(&bus, mind, handle, &stop) {
+                    eprintln!("pai-mind: a line the stream took is not answered: {error}");
+                }
+            })
+            .map_err(|error| format!("call/verdict thread: {error}"))?;
     }
     let hear = {
         let (mind, handle) = (mind.clone(), runtime.handle().clone());
@@ -384,6 +412,22 @@ mod tests {
         let args = given(&["--bus-root", "/run/pai-bus"]).unwrap();
         assert_eq!(args.listen.to_string(), http::DEFAULT_LISTEN);
         assert!(args.second_config.is_none());
+        assert!(args.key_file.is_none());
+        let keyed = given(&[
+            "--bus-root",
+            "/b",
+            "--second-config",
+            "/c/second",
+            "--key-file",
+            "/c/key",
+        ])
+        .unwrap();
+        assert_eq!(keyed.key_file, Some(PathBuf::from("/c/key")));
+        assert!(
+            given(&["--bus-root", "/b", "--key-file", "/c/key"])
+                .unwrap_err()
+                .contains("--second-config")
+        );
         // The door is the voice's alone unless opened by hand.
         assert!(!args.login_callers);
         assert!(

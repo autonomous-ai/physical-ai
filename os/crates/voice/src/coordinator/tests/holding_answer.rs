@@ -126,7 +126,6 @@ fn holding_continuation_waits_a_full_second_then_queues_one_note_on_the_same_ses
     }) if *request == test.reply.as_ref().unwrap().owner.turn()
         && text == crate::holding_answer::NOTE));
     assert_eq!(test.queue.len(), 1);
-    assert!(test.reply.as_ref().unwrap().cloud.same_session_only);
     let next = test.reply.as_ref().unwrap().owner.turn();
     test.pending.offer(next, 1, provider_boot());
     test.pending.settled(next, true, monotonic_us());

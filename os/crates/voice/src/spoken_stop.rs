@@ -31,7 +31,7 @@
 
 /// Where the coordinator reads the switch.
 pub const ENVIRONMENT: &str = "PAI_SPOKEN_STOP_ENDS";
-/// The provider worker's flag for it, right after `--cut-in-told`.
+/// The provider worker's flag for it.
 pub const FLAG: &str = "--spoken-stop-ends";
 /// What the lamp says to a stop that ends a skill's run while it is quiet.
 pub const LINE: &str = "Okay, I'll stop there.";

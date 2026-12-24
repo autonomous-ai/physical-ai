@@ -135,7 +135,6 @@ place it used (#4337).
 
 ## Not done
 
-- The Live route (`PAI_VOICE_ROUTE=gemini`) is told nothing of it.
 - A chat begun on a line's early words (`PAI_SECOND_PREPARED`, off in the
   product) is dropped for a place question, as for a staff name.
 - No `owner.place.get`: the app shows what its last `success` said; after

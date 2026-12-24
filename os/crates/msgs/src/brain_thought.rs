@@ -10,7 +10,7 @@
 //! ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it (pai-skills'
 //! `NEVER_READ`). Its readers are named in the contract's row.
 use crate::brain_v3::{check_code, check_id};
-use crate::{Invalid, invalid};
+use crate::{DrawnMove, FeltKind, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -102,6 +102,13 @@ pub enum ActionKind {
     /// seconds from now, 1 to [`ThoughtStep::TIMER_SECONDS_MOST`]. `pai-thought`
     /// asks `pai-actions`' `set_timer` with them, as the talker does.
     Timer,
+    /// A setting, or another act of `pai-actions`' own (stage 1, seam 1):
+    /// `actions/call`. `what` is its name (`set_volume`), `args` its
+    /// arguments. The talker's, never a step's.
+    Call,
+    /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
+    /// that act's own id. Waiting, it leaves its queue; a move under way ends.
+    Withdraw,
 }
 
 /// One action of a step.
@@ -110,9 +117,11 @@ pub struct StepAction {
     pub kind: ActionKind,
     /// What: a name, or short text, as [`ActionKind`] says for each kind.
     pub what: String,
-    /// For a [`ActionKind::Talk`] only: the line it answers (`hearing/line`'s
-    /// `line`). Such a talk goes only once `pai-call` says that line was for
-    /// the lamp; a talk with none is the lamp's own, answering nobody.
+    /// The line it answers (`hearing/line`'s `line`): for a
+    /// [`ActionKind::Talk`], the line spoken to, and such a talk goes only once
+    /// `pai-call` says that line was for the lamp; for any other act, the line
+    /// in which a person asked for it (stage 1, seam 1). None is the lamp's own
+    /// idea, answering nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
     /// The action's settings, by short code: what its actor's ask takes
@@ -125,10 +134,10 @@ impl StepAction {
     pub fn check(&self) -> Result<(), Invalid> {
         check_text("what", &self.what, ThoughtStep::TEXT_MOST, false)?;
         if let Some(line) = &self.answers {
-            if self.kind != ActionKind::Talk {
-                return invalid("only a talk answers a line".into());
-            }
             check_id("answers", line)?;
+        }
+        if self.kind == ActionKind::Withdraw {
+            check_id("the act withdrawn", &self.what)?;
         }
         if self.args.len() > ThoughtStep::ARGS_MOST {
             return invalid(format!(
@@ -169,6 +178,61 @@ impl StepAction {
     }
 }
 
+/// The feeling the stream holds, and since when (0.116).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepFelt {
+    pub kind: FeltKind,
+    /// When the first of the steps that named it, one after another, began: on the host's
+    /// monotonic clock.
+    pub since_us: u64,
+}
+
+/// What the stream last saw, in its own words, and when that picture was taken (0.123).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepSaw {
+    /// On the host's monotonic clock.
+    pub at_us: u64,
+    /// The `seeing` of the last step that was shown a picture.
+    pub what: String,
+}
+
+/// What the lamp attends to when nothing asks for its head (0.143).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AttendsTo {
+    Person,
+    Thing,
+    /// Lost in thought: its eyes on nothing.
+    Nothing,
+}
+
+/// What the stream attends to, in its own words, and since when (0.143).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepAttends {
+    pub to: AttendsTo,
+    /// Which one: "the mug by his hand". Always for a thing, never for nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// When the step that named it began, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
+impl StepAttends {
+    pub fn check(&self) -> Result<(), Invalid> {
+        match (self.to, &self.what) {
+            (AttendsTo::Thing, None) => return invalid("a thing attended to has no name".into()),
+            (AttendsTo::Nothing, Some(_)) => {
+                return invalid("nothing attended to has a name".into());
+            }
+            _ => {}
+        }
+        if let Some(what) = &self.what {
+            check_text("attends", what, ThoughtStep::TEXT_MOST, false)?;
+        }
+        Ok(())
+    }
+}
+
 /// One step of the stream (`thought/step`). Written by `pai-thought` alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThoughtStep {
@@ -176,6 +240,27 @@ pub struct ThoughtStep {
     pub id: String,
     /// When the step began, on the host's monotonic clock.
     pub at_us: u64,
+    /// When the newest picture the step was shown was taken (0.116), on the same clock: how old
+    /// its `seeing` is. Absent when it was shown none, so its `seeing` is from no picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at_us: Option<u64>,
+    /// What it last saw, for a step that was shown no picture (0.123): the camera is shut, or gave
+    /// none for a while. Absent when it was shown one, and when it has seen nothing since it woke
+    /// or was told to forget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_saw: Option<StepSaw>,
+    /// The feeling it holds after this step, and since when (0.116). Absent when it is calm. A
+    /// step whose `mood` names none leaves the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt: Option<StepFelt>,
+    /// What it attends to after this step, and since when (0.143). Absent until a step names one,
+    /// and after a wake or a forget. A step that names none leaves the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attends: Option<StepAttends>,
+    /// It was told of a care turn's words, or may have been: it, and each act it asks, may say them
+    /// again, so no record keeps their words (0.124). Absent when not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
     pub cause: StepCause,
     /// What changed, for a [`StepCause::Change`]: the line's, the event's
     /// or the outcome's id. Never with [`StepCause::Clock`].
@@ -218,6 +303,29 @@ impl ThoughtStep {
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
+        if self.seen_at_us == Some(0) {
+            return invalid("seen_at_us is 0".into());
+        }
+        if let Some(saw) = &self.last_saw {
+            if saw.at_us == 0 || saw.at_us > self.at_us || self.seen_at_us.is_some() {
+                return invalid("last_saw is at 0, after its step, or beside a picture".into());
+            }
+            if saw.what.trim().is_empty() || saw.what.len() > Self::TEXT_MOST {
+                return invalid(format!(
+                    "last_saw is empty or over {} bytes",
+                    Self::TEXT_MOST
+                ));
+            }
+        }
+        if (self.felt).is_some_and(|felt| felt.since_us == 0 || felt.since_us > self.at_us) {
+            return invalid("felt began at 0, or after its step".into());
+        }
+        if let Some(attends) = &self.attends {
+            if attends.since_us == 0 || attends.since_us > self.at_us {
+                return invalid("attends began at 0, or after its step".into());
+            }
+            attends.check()?;
+        }
         match (self.cause, &self.cause_id) {
             (StepCause::Change, Some(id)) => check_id("cause_id", id)?,
             (StepCause::Change, None) => {}
@@ -235,6 +343,9 @@ impl ThoughtStep {
             ));
         }
         for action in &self.actions {
+            if action.kind == ActionKind::Call {
+                return invalid("a step asks no call of pai-actions' own".into());
+            }
             action.check()?;
         }
         Ok(())
@@ -242,15 +353,22 @@ impl ThoughtStep {
 }
 
 /// Whether the stream took a line as said to the lamp (`thought/listening`):
-/// one step's answer for one line, said by `pai-thought` just before the
-/// step's record. No words, so a reader needs none of `thought/step`'s.
+/// one answer, yes or no, for every line `pai-thought` was given, said just
+/// before the record of the step that was told it. A yes for the line that
+/// started a step goes as soon as the model has said it. No words, so a reader needs none of `thought/step`'s.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThoughtListening {
-    /// The step that says so (`thought/step`'s `id`).
-    pub step: String,
-    /// The line (`hearing/line`'s `line`): one a `talk` of the step answers.
+    /// The step that says so (`thought/step`'s `id`). None when no step
+    /// judged the line, and `for_me` is then false: no step will see it (heard
+    /// asleep, or let go by a forget or as too many waited), or the one that
+    /// was told it and others said nothing of it. That is no yes, and not the
+    /// model's no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    /// The line (`hearing/line`'s `line`).
     pub line: String,
-    /// The step's `listening` answer says it was said to the lamp.
+    /// The step's `listening` answer says it was said to the lamp: the only
+    /// line it was told, one it names, or one its `talk` answers.
     pub for_me: bool,
     pub at_us: u64,
 }
@@ -268,12 +386,164 @@ impl ThoughtListening {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        check_id("step", &self.step)?;
+        match &self.step {
+            Some(step) => check_id("step", step)?,
+            None if self.for_me => {
+                return invalid("only a step says a line was for the lamp".into());
+            }
+            None => {}
+        }
         check_id("line", &self.line)?;
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
         Ok(())
+    }
+}
+
+/// What the lamp attends to when nothing asks for its head (contract 0.143): kept until a step names
+/// another. [`MindState`] carries it. No words: what the thing is stays on `thought/step`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ThoughtAttends {
+    /// The step that named it (`thought/step`'s `id`).
+    pub step: String,
+    pub to: AttendsTo,
+    /// When that step began, on the host's monotonic clock.
+    pub since_us: u64,
+    /// When the newest step that said it again began, on the same clock: what it knew by then, it
+    /// knew as it chose this again. Absent until one has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_at_us: Option<u64>,
+    /// When the newest picture that step was shown was taken, on the same clock; with a place, the
+    /// picture that place is in, which a later step that says it again may move on. Absent when it
+    /// was shown none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_at_us: Option<u64>,
+    /// Where the thing is in that picture (contract 0.134): the head looks there. Absent when the
+    /// step didn't say, and for a person or nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Place>,
+}
+
+/// A place in a picture: from its left and from its top, each 0 to 1 of it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl ThoughtAttends {
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("step", &self.step)?;
+        if self.since_us == 0 || self.seen_at_us == Some(0) {
+            return invalid("since_us or seen_at_us is 0".into());
+        }
+        if self.said_at_us.is_some_and(|said| said < self.since_us) {
+            return invalid("said again before it was named".into());
+        }
+        if let Some(at) = self.at {
+            if self.to != AttendsTo::Thing || self.seen_at_us.is_none() {
+                return invalid("a place is of a thing, in a picture".into());
+            }
+            if ![at.x, at.y].iter().all(|part| (0.0..=1.0).contains(part)) {
+                return invalid("a place is 0 to 1 of the picture".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, and what
+/// it attends to when nothing asks for its head. On a change, and once a second. `pai-world` alone
+/// reads it and passes it on whole as `world/state`'s `signals.mind`, as it does `mood/state`; every other
+/// program reads it there. No words.
+///
+/// Its times are the writer's own clock. How long ago one was is counted from `at_us`, once, as a
+/// message with a new `at_us` comes; they are the same clock on a lamp, and need not be on a desk.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MindState {
+    /// When it was said.
+    pub at_us: u64,
+    pub thinking: bool,
+    /// What keeps it from thinking, one of [`MindState::WHYS`], or [`MindState::GONE`] in
+    /// `pai-world`'s word; none while it thinks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Since when it can or can't.
+    pub since_us: u64,
+    /// What it attends to. Absent before a step names something, and while it can't think: nobody's
+    /// head stays on a thing nobody thinks of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attends: Option<ThoughtAttends>,
+}
+
+impl MindState {
+    pub const TYPE: &str = "pai_msgs/MindState";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "mind/state";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+    /// Good for three periods: a mind that says nothing is gone.
+    pub const LASTS: std::time::Duration = std::time::Duration::from_secs(3);
+    /// The program that thinks.
+    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
+    /// The sleep rule has it asleep.
+    pub const ASLEEP: &str = "asleep";
+    /// `robot/online` says the lamp isn't.
+    pub const OFFLINE: &str = "offline";
+    /// It has no model to ask.
+    pub const NO_MODEL: &str = "no_model";
+    /// No fresh `world/state`, so there is nothing to think about.
+    pub const NO_WORLD: &str = "no_world";
+    /// Its last ask of the model failed, and none has been answered since.
+    pub const UNANSWERED: &str = "unanswered";
+    /// What the mind itself says keeps it from thinking.
+    pub const WHYS: [&str; 5] = [
+        Self::ASLEEP,
+        Self::OFFLINE,
+        Self::NO_MODEL,
+        Self::NO_WORLD,
+        Self::UNANSWERED,
+    ];
+    /// The mind has stopped speaking. `pai-world` alone says so.
+    pub const GONE: &str = "gone";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    /// The mind that said this last, gone at `now_us`.
+    pub fn gone(now_us: u64) -> Self {
+        Self {
+            at_us: now_us,
+            thinking: false,
+            why: Some(Self::GONE.to_owned()),
+            since_us: now_us,
+            attends: None,
+        }
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let known = |why: &str| why == Self::GONE || Self::WHYS.contains(&why);
+        if self.why.as_deref().map(known) != (!self.thinking).then_some(true) {
+            return invalid("why is one of its reasons exactly while it can't think".into());
+        }
+        if self.since_us == 0 || self.since_us > self.at_us {
+            return invalid("since_us is 0 or after at_us".into());
+        }
+        let Some(attends) = &self.attends else {
+            return Ok(());
+        };
+        if !self.thinking {
+            return invalid("a mind that can't think attends to nothing".into());
+        }
+        if attends.since_us > self.at_us {
+            return invalid("it attends to something from after at_us".into());
+        }
+        attends.check()
     }
 }
 
@@ -308,6 +578,8 @@ pub enum ActFrom {
     /// A person's own app or computer, once one sends here (the PM's 10:46 on #12464): until
     /// then the apps keep their own paths, and nothing sends it.
     App,
+    /// A step of a skill's run, its `cause` the run's id (stage 1, seam 1).
+    Skill,
 }
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
@@ -324,6 +596,10 @@ pub struct ActRequest {
     /// to name (the PM's 10:46 on #12464).
     #[serde(default)]
     pub cause: Option<String>,
+    /// The line in which a person asked for this act, or the touch or the app's ask that did.
+    /// None is the lamp's own idea, as a move the talker marks in its words is (stage 1, seam 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     pub from: ActFrom,
     /// The act, as a step's record gives it. Never an `intention`, which stays in the stream.
     pub action: StepAction,
@@ -331,6 +607,10 @@ pub struct ActRequest {
     /// talker marks in its words. None, at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<ActWhen>,
+    /// A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it.
+    /// `pai-act` passes it on unread, and what a joint may do is the body's to judge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<DrawnMove>,
 }
 
 /// The phrase an act goes with ([`ActRequest::when`]).
@@ -350,7 +630,7 @@ impl ActRequest {
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-thought.service", "root"),
         // The talker: the moves and lights it marks in its words.
-        pai_bus::Writer::new("pai-mind.service", "root"),
+        pai_bus::Writer::new("pai-mind.service", "pai"),
         // Turning to someone who called, came or speaks.
         pai_bus::Writer::new("pai-attention.service", "pai"),
     ];
@@ -367,12 +647,21 @@ impl ActRequest {
         if let Some(cause) = &self.cause {
             check_id("cause", cause)?;
         }
+        if let Some(asked_by) = &self.asked_by {
+            check_id("asked_by", asked_by)?;
+        }
         if let Some(when) = &self.when {
             check_id("when.of", &when.of)?;
             check_id("when.mark", &when.mark)?;
             if !matches!(self.action.kind, ActionKind::Body | ActionKind::Light) {
                 return invalid("only a move or a light goes with a phrase".into());
             }
+        }
+        if let Some(drawn) = &self.drawn {
+            if self.from != ActFrom::Skill || self.action.kind != ActionKind::Body {
+                return invalid("only a skill draws a move".into());
+            }
+            drawn.check()?;
         }
         if self.action.kind == ActionKind::Intention {
             return invalid("an intention stays in the stream".into());
@@ -387,5 +676,6 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
         (ActRequest::TOPIC, ActRequest::declaration()),
         (ThoughtListening::TOPIC, ThoughtListening::declaration()),
+        (MindState::TOPIC, MindState::declaration()),
     ]
 }

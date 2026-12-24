@@ -604,9 +604,28 @@ pub struct Records {
     folder: PathBuf,
 }
 
+/// A file whose lock ([`rustix::fs::flock`]) is held; let go when dropped, by name: closing the
+/// file alone would leave it held for as long as a program being started on another thread has
+/// its copy of it.
+#[derive(Debug)]
+pub(crate) struct Flocked(File);
+
+impl Flocked {
+    /// `file`, whose lock was just taken.
+    pub(crate) fn held(file: File) -> Self {
+        Self(file)
+    }
+}
+
+impl Drop for Flocked {
+    fn drop(&mut self) {
+        let _ = rustix::fs::flock(&self.0, rustix::fs::FlockOperation::Unlock);
+    }
+}
+
 /// Held while one lamp-update works; let go when dropped.
 pub struct Lock {
-    _file: File,
+    _file: Flocked,
     /// The records it is the lock of.
     folder: PathBuf,
 }
@@ -639,7 +658,7 @@ impl Records {
             |_| io::Error::new(io::ErrorKind::WouldBlock, "another lamp-update is at work"),
         )?;
         Ok(Lock {
-            _file: file,
+            _file: Flocked::held(file),
             folder: self.folder.clone(),
         })
     }
@@ -886,6 +905,7 @@ impl Records {
                 at_unix_ms: unix_ms(),
                 cause: (event == "self-put-back").then_some(pai_msgs::UpdateCause::SelfUnconfirmed),
                 reason: None,
+                detail: None,
                 started_at_unix_ms: None,
             },
             line,
@@ -901,6 +921,7 @@ impl Records {
             "sequence": result.sequence,
             "cause": result.cause,
             "phase": result.reason,
+            "detail": result.detail,
         }));
         // A round's end is the last result `update/status` reads back at
         // start: synced, file and folder, so a power cut within the root
@@ -942,6 +963,10 @@ impl Records {
                     reason: entry["phase"]
                         .as_str()
                         .filter(|s| pai_msgs::UpdateResult::REASONS.contains(s))
+                        .map(str::to_owned),
+                    detail: entry["detail"]
+                        .as_str()
+                        .filter(|s| pai_msgs::UpdateResult::DETAILS.contains(s))
                         .map(str::to_owned),
                     started_at_unix_ms: None,
                 })

@@ -1,6 +1,6 @@
 """The build's one step past pyproject.toml: Mirror's built pages go into the wheel as pai/mirror.
 
-pai sim serves them, so `pai mirror` shows the simulated lamp in 3D with no repository clone. They come
+pai robot start serves them, so `pai env open live` shows the simulated lamp in 3D with no repository clone. They come
 from ../apps/mirror/dist, built by Mirror's own tools, and are kept out of src/pai: the lamp's bridge
 builds src/pai into every lamp, and serves Mirror on its own.
 """
@@ -20,12 +20,13 @@ from setuptools.command.sdist import sdist
 HERE = Path(__file__).resolve().parent
 SCENES = HERE / "scenes" if (HERE / "scenes").is_dir() else HERE.parent / "scenes"
 MIRROR = HERE / "mirror-dist"
-if not MIRROR.is_dir():
+if (HERE.parent / "apps" / "mirror").is_dir() or not MIRROR.is_dir():
     MIRROR = HERE.parent / "apps" / "mirror" / "dist"
 
 
 def environment_index(target):
     """Pin raw public files to one Git tree. An sdist already contains that index."""
+    target.parent.mkdir(parents=True, exist_ok=True)
     root = HERE.parents[1] / "environments"
     index = HERE / "environments.json"
     if (HERE / "PKG-INFO").is_file() and index.is_file():
@@ -44,22 +45,22 @@ def environment_index(target):
                 _, name, *path = parts
                 rel = Path(*path)
                 if rel.as_posix() not in {"environment.json", "scene.json", "challenge.json", "NOTES.md",
-                                        "starter/main.py", "starter/facts.json", "picture.jpg"} and not (
+                                        "starter/main.py", "starter/facts.json", "picture.jpg", "physics.json",
+                                        "examples/good.py", "examples/weak.py"} and not (
                     path[0] in {"room", "voices"} and rel.suffix.lower() in
                     {".glb", ".gltf", ".bin", ".webp", ".hdr", ".jpg", ".jpeg", ".png", ".json", ".wav", ".mp3", ".ogg"}
                 ):
                     continue
                 entry = entries.setdefault(name, {"files": {}})
                 content = archive.extractfile(item).read()
+                entry["files"][rel.as_posix()] = hashlib.sha256(content).hexdigest()
                 if path == ["environment.json"]:
                     entry["info"] = json.loads(content)
                     if entry["info"]["name"] != name:
                         raise ValueError(f"Name must match {name}")
-                else:
-                    entry["files"][rel.as_posix()] = hashlib.sha256(content).hexdigest()
-                    if path == ["challenge.json"]:
-                        practice = json.loads(content)["practice"]
-                        entry["scored"] = any(bool(case.get("rubric")) for case in practice)
+                elif path == ["challenge.json"]:
+                    practice = json.loads(content)["practice"]
+                    entry["scored"] = any(bool(case.get("rubric")) for case in practice)
         for name, entry in entries.items():
             required = {"scene.json", "challenge.json", "picture.jpg", "starter/main.py"}
             if "info" not in entry or not required.issubset(entry["files"]):
@@ -72,6 +73,7 @@ class sdist_with_mirror(sdist):
     """Make the published source self-contained, just like the checkout."""
 
     def make_release_tree(self, base_dir, files):
+        check_release_viewer(self.distribution.get_version())
         super().make_release_tree(base_dir, files)
         environment_index(Path(base_dir) / "environments.json")
         shutil.copytree(SCENES, Path(base_dir) / "scenes")
@@ -80,6 +82,7 @@ class sdist_with_mirror(sdist):
 
 class build_py_with_mirror(build_py):
     def run(self) -> None:
+        check_release_viewer(self.distribution.get_version())
         super().run()
         if not (MIRROR / "index.html").is_file():
             raise SystemExit(f"no Mirror build in {MIRROR}: build the wheel from a PhysicalAI checkout")
@@ -99,6 +102,14 @@ class build_py_with_mirror(build_py):
         for path in sorted(target.rglob("*"), reverse=True):
             if path.relative_to(target) not in kept:
                 path.unlink() if path.is_file() else path.rmdir()
+
+
+def check_release_viewer(version):
+    # The source distribution was checked before copying mirror-dist. Its wheel
+    # build has no viewer source. Keep editable development installs Node-free.
+    if ".dev" not in version and MIRROR.name == "dist":
+        import runpy
+        runpy.run_path(str(MIRROR.parent / "check_build.py"))["check"]()
 
 
 setup(cmdclass={"build_py": build_py_with_mirror, "sdist": sdist_with_mirror})

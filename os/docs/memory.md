@@ -46,13 +46,15 @@ notifications. Callers that still use sockets need no changes.
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
-| `memory/remember` | same | pai-mind.service as root (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Nothing else |
-| `memory/recall` | same | pai-mind.service as root (Brain v3) | The same; never forget |
+| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Nothing else |
+| `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
+| `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]]}`: the room's talk, kept things and page lines with all of a subject's words ([0.105](contract/0.105.md)) |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
-| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service, pai-mind.service and pai-learn.service, each as root | Only the page asks: yesterday's, today's, the place's, its own, one person's or the `learned` list, below ("The pages") |
+| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or the `learned` list, below ("The pages") |
+| `memory/remember` | same | pai-thought.service as root (contract 0.103) | Only `{op: moment, at_unix_ms, feeling?, text}` with its JPEG attached, at most 512 KiB: kept for good as `Pages/moments/<unix ms>.jpg` and `.md`, never the store. Refused `no_picture`, `bad_picture`, `bad_moment`, or `full` at 512 MiB of moments |
 | `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the list's mark, and `{op: learned, from: mark, list: [text]}`, at most 40: the `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
 | `memory/recall` | same | pai-learn.service as root (contract 0.100) | Only `{op: exchanges_after, after, limit, person?}`: the talk after an exchange's id, oldest first (`memory-days.md`); the room's when no person is named |
 
@@ -122,23 +124,24 @@ memory's own directory (`days/YYYY-MM-DD.md`, `people/ID.md`, `place.md`,
 No store takes `Pages` for a person: a person's directory name is lowercase.
 They start with `--bus-root`.
 
-- **Written from the stream.** Each `note` action of a `thought/step`, taken
-  from its one writer alone (`ThoughtStep::WRITERS`, the kernel's name for the
-  sender; a step any other unit writes is never read; off Linux, where no
-  sender is named, it is read typed), adds one line to today's page, `- HH:MM what` at the lamp's local time
-  (`what`, then `args.text` after a colon if it has one). The line is one
-  line of at most 280 characters, with breaks, controls and direction marks
-  taken out. A step gives at most 8 notes. Nothing else in the step is kept.
-  A day's page stops taking notes at 256 KiB. No note is written before the
-  lamp's clock is set (before 2025).
+- **Written from the stream's notes.** Each `note` action comes through the
+  private ask `memory/note` (contract 0.58), from `pai-act.service` as `pai`
+  alone: `{id, cause, what, about?}` (`pai_msgs::memory_note`). Nothing else of
+  a step comes here. It adds one line to today's page, `- HH:MM what` at the
+  lamp's local time (`what`, then `args.text` after a colon if it has one). The
+  line is one line of at most 280 characters, with breaks, controls and
+  direction marks taken out. The answer is `{taken}`, or `{taken: false, why}`
+  with `full` (the page at its size), `none` (no pages kept) or `failed`; an ask
+  that isn't one line is a bad request. A day's page stops taking notes at
+  256 KiB. No note is written before the lamp's clock is set (before 2025).
 - **A note about a person** (`args.about`, a memory person id: `owner` for
   the owner, as the opening's `about them:` line and the stream's parser give
   it, the PM's 02:04 ruling 2) goes on that person's page instead, as
   `- YYYY-MM-DD what`. A person's page stops taking notes at 64 KiB. An
   `about` that is no fit id leaves the note on today's page.
-- **Never the owner's name.** A person's name passes between programs only by
+- **Never the owner's name, but on the `learned` page** (below). A person's name passes between programs only by
   `memory/person`, to `pai-skills` alone, and the pages go into the stream's
-  opening. So every page line has the owner's name as "the person", wherever
+  opening. So every other page line has the owner's name as "the person", wherever
   the whole name or one of its parts of two or more letters stands as a whole
   word. The name is read from `--owner-file` at each note, as `memory/person`
   reads it. Each is matched as typed, with its first letter capital, and in
@@ -152,15 +155,12 @@ They start with `--bus-root`.
   corrected here (the PM, 24 Dec). Written whole by `memory/remember`'s
   `learned` op from `pai-learn.service` alone, to a new file renamed over the
   old one, so a reader sees one list whole. An empty list removes it.
-- **A note from the shared action layer** through the private ask `memory/note`
-  (the Dec 22 build, piece I), from `pai-act.service` as `pai` alone:
-  `{id, cause, what, about?}`, the step's `note` action as `pai-act` carries it. The
-  line goes where a step's note goes (today's page, or the person's page when `about`
-  names them), and the answer is `{taken}`, or `{taken: false, why}` with `full`
-  (the page at its size), `none` (no pages kept) or `failed`; an ask that isn't one
-  line is a bad request. Until `pai-act` carries notes, memory goes on taking them
-  from `thought/step` as above; the switch that has `pai-act` carry them stops that
-  reading, so no note is written twice.
+- **Moments kept for good** (contract 0.103), in `moments/`: a birthday or big
+  news, as `pai-thought` hands it over while it still has the picture. Each is
+  the picture and a page (when, what the lamp felt, what happened, the full
+  description, the owner's name as "the person"). `--keep-days` never reaches
+  them. At 512 MiB one more is refused, and none kept is dropped. The page
+  `moments` tells them a line each, never a picture.
 - **A person's routines** through the private ask `memory/routines` (contract
   0.62), from `pai-tasks.service` as `pai` alone, for the night's tidy: at most 8
   lines in one form, `- HH:MM DAYS: what` (`pai_msgs::routines`), written whole as
@@ -172,20 +172,38 @@ They start with `--bus-root`.
   day), with memory's count of forgets, which the write hands back: a write after
   any forget since the read is refused (`forgotten`). The tidy itself is `pai-tasks`' night run ([tasks.md](tasks.md), "The
   night's tidy for routines").
-- **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service`, and
-  by `pai-mind.service` and `pai-learn.service` (contract 0.100), as root:
+- **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service`
+  and `pai-learn.service` (contract 0.100) as root, and by `pai-mind.service` as `pai`:
   `yesterday` (the newest day before today with a page), `today`, `place`,
-  `self`, `learned`, or `person` with memory's id for them. The answer is the page as
+  `self`, `learned`, `moments`, or `person` with memory's id for them. The answer is the page as
   written, or its newest whole lines within 8 KiB. No page is an empty text.
 - **Forgotten with the store.** A forget of everything removes every page.
-  A forget of one person removes their own page, every day's page and the
-  `learned` list, since neither can yet be told apart by person. A forget of
-  one thing that removed something takes the `learned` list too, and `pai-learn`
-  makes it again from the talk that's left.
+  A forget of one person removes their own page, every day's page, the
+  `learned` list and every moment, since none can yet be told apart by person.
+  A forget about one thing (0.105) removes its lines, and a moment about it
+  whole. A forget of one thing that removed something takes the `learned` list
+  too, and `pai-learn` makes it again from the talk that's left.
 - **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
   the rest of the night's tidy, which would rewrite a day's page and fold what
   it learnt into the place and self pages through memory. Its routines part is
   in `pai-tasks`.
+
+### The day's record
+
+What the lamp did today and why (contract 0.124), a row at a time, on the
+private ask `memory/record` from `pai-thought.service`, `pai-mind.service` and
+`pai-act.service` alone (`crate::day_record`; the sender is
+`pai_ipc::day_record`). `Record/day.<hour>.jsonl` under `--dir`, a line of JSON
+a row, at most 24 hours and 256 MiB. It never touches the store, and nothing
+here reads it back.
+
+- **Any forget takes all of it, before the store forgets,** whatever the store
+  then finds. A file that can't go is tried again each minute, and no row is
+  written until it has.
+- **`withheld` on a row** says why it has no words: `care`, `forgot` (it began
+  before the last forget) or `restart` (it began before this process did).
+- **Written on a thread of its own,** so no other caller waits for the disk.
+  With 64 rows waiting, the next is refused as `full`.
 
 ## The process
 
@@ -374,9 +392,9 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   person's words, and no topic carries those.
 - **On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual
   lamp's `DIR/scene-clock` and `pai-sim-scene`): the lines and the world
-  view it reads, its times above and what it says follow the scene. Every
-  service, the store's days and `memory/forgot` stay on the lamp's own
-  clock. A clock file that can't be read ends the start.
+  view it reads, its times above and what it says follow the scene, and so
+  do the forgets it tells (`memory/forgot`, `memory/forgot_one`). Every
+  service and the store's days stay on the lamp's own clock. A clock file that can't be read ends the start.
 - **Taken** with `memory/recall` and `{"ahead": "<line>"}`, the caller's
   own line: the kept `about_me` answer with `"ahead": "<line>"` added, only
   while the eyes said within the last 1.5 s that it is still the same
@@ -403,8 +421,26 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
 - **When:** after the asker has its answer, so a forget never waits for the
   bus, and whether or not the asker took the answer, since the forget was
   done either way.
-- **Not told:** a refused forget, a `forget_last`, a forget of one thing,
-  and every other request.
+- **Not told:** a refused forget, a forget of one thing, and every other
+  request.
+- **One thing** (`forget_about`, contract 0.105, and over the socket each other
+  request that forgets: `forget_last`, `exchanges_forget`) is told on
+  `memory/forgot_one` instead (`pai_msgs::MemoryForgotOne`, contract 0.108),
+  with nothing in it, once it is done and whether or not memory held any of
+  it: what `pai-thought` saw that day may hold it, or a line `pai-mind` heard
+  in the room, and memory can't tell. A
+  moment whose picture is from before the last forget of any kind is refused
+  (`forgotten`), as far back as this start of memory.
+- **A changed page** is told on `memory/pages` (`pai_msgs::MemoryPages`,
+  contract 0.115), on a change and each second: this start of memory (`run`)
+  and how often each page was written since, a forget and the day's turn
+  included. No word, and no name: `person` counts any person's page. A reader
+  asks `memory/page` when a count moved, never on a clock.
+- **A program that was down during a forget** learns of it from `forgot` on
+  the same topic: a mark that is another one after each forget of any kind
+  (one thing by the app's socket too), kept in `pages/forgot`, so a restart
+  keeps it. The program stores it beside what it keeps of a person, and lets
+  that go when the mark differs. It says nothing of who or what.
 - **A bus that can't be written to:** the journal says "a forget could not be
   told on the bus (memory/forgot)", and the publisher is made again at the
   next forget. Without `--bus-root`, nothing is told.
@@ -3322,8 +3358,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     never the person's, and is marked bare the same way, so with the Days
     memory the lamp asks which rather
     than forgetting it by id (the Reviewer-lead's P2 on #6692). A
-    held forget run on that yes and the Live route's
-    (`PAI_VOICE_ROUTE=gemini`) go through the same guard in
+    held forget run on that yes goes through the same guard in
     `tools::run_call_routed`, in their scope or the room's. Tests:
     `remember::tests`
     `a_plain_yes_to_the_which_question_asks_again_never_takes_their_newest_keep`,
@@ -4955,7 +4990,7 @@ On lamp-4ace on 20 Oct the second route's model called neither `recall` nor `sea
 - **Tests:** in `remember::tests`, `a_vietnamese_kept_thing_is_found_with_or_without_its_accents`, `english_hit_words_are_as_before_but_the_memorys_common_words`, `vietnamese_function_words_alone_are_never_a_hit`, `unaccented_function_words_find_no_accented_kept_thing`, `search_common_is_the_memorys_own_list` (the voice's mirror of `search::COMMON` held to the memory's own source), `the_journal_line_counts_what_was_told_and_never_says_it`, `the_hits_line_says_a_days_slot_never_a_person_id` and `the_hits_switch_is_off_unless_exactly_on`.
 - **Each turn told by its own scope (always, since 11 Dec):** the scope comes from the request's own lease, never the sticky session's person, in this order (`worker::hits_whose_by`, `worker::hits_of_lease`; the memory owner's order of 4 Nov):
   1. **Seen speaking (`hits_path=speaking`):** the lease kept as a person's, with `PAI_PERSON_SCOPE_SEEN` only when their own face was seen speaking the line (the same reading keeps, recall and the person's context use, #3437; it gets better with #4950's steadier speaking read).
-  2. **The face in view (`hits_path=face`), the accepted fallback:** the line narrowed to the room for want of a face seen speaking it, *no* face at all seen speaking it, and the admitted person's own known face the only face in view through the line, by the one-face keep's count (`SpeakingFaces::one_face_in_view`: tracked in at least three of the eyes' looks, no look with any other face; no looks is not alone) (`ScopeLease::fall_back_to_face_for_hits`, `ScopeLease::hits_by_face`): the face in view and the person the turn was admitted for agree. A second face in view, even silent, keeps the hits the room's: a guest sitting there would hear the first person's kept notes (the first builder on #5272). Only the hits read it; the line's scope, context, keeps, recall, forgets and a yes stay the room's. Any later narrow (another voice heard as it is judged, `PAI_PERSON_SCOPE_ONE_FACE`; another person's words joined, `PAI_ENDPOINT_PAUSE_JOIN`) takes it back.
+  2. **The face in view (`hits_path=face`), the accepted fallback:** the line narrowed to the room for want of a face seen speaking it, *no* face at all seen speaking it, and the admitted person's own known face the only face in view through the line, by the one-face keep's count (`SpeakingFaces::one_face_in_view`: tracked in at least three of the eyes' looks, no look with any other face; no looks is not alone) (`ScopeLease::fall_back_to_face_for_hits`, `ScopeLease::hits_by_face`): the face in view and the person the turn was admitted for agree. A second face in view, even silent, keeps the hits the room's: a guest sitting there would hear the first person's kept notes (the first builder on #5272). Only the hits read it; the line's scope, context, keeps, recall, forgets and a yes stay the room's. Any later narrow (another voice heard as it is judged, `PAI_PERSON_SCOPE_ONE_FACE`) takes it back.
   3. **The room's (`hits_path=room`):** nobody named, or someone else seen speaking it. A face seen speaking the line that isn't the known person's, a stranger's or another known person's, is speaking evidence that someone else said it: the silent face's scope is never read, and the hits are the room's, as every other read of that line is (the owner accepted the fallback only where nothing was seen speaking).
   4. **Nothing:** a revoked request.
 
@@ -5484,9 +5519,7 @@ then use that person's scope:
   bare face id in the eyes' answer binds to a boot only when written strictly after
   its first frame the voice read, and in doubt is refused, #3037 and
   Fourth's P2 on #3038; the eyes' own `known-speaker` file is to replace
-  it). The second route only: Live (`PAI_VOICE_ROUTE=gemini`) never
-  records who was seen saying a line, so there a room's forget is always
-  refused. Then they are asked for under the eyes' name; else, with
+  it). Then they are asked for under the eyes' name; else, with
   someone else's face speaking while they sit nearest, no face read
   speaking, a line not judged or a stale name from the eyes, the model hears
   `NOT_THEIRS` and the eyes are never asked (the first builder on #2602,
@@ -6154,12 +6187,9 @@ returned after revocation. A write already accepted by Memory cannot be undone
 by canceling its caller. Typed conversations continue to use the room scope.
 
 This boundary fixes tool attribution and cancellation only. A visible face is
-not proof of the speaker. On a route whose switch is off
-(`PAI_LIVE_SCOPED_SESSION` for Live; the Second route's scoped context is
-always on since 11 Dec), provider context, snapshots and history still require their own
-session isolation: this does not establish that a session already containing
-one person's private context is safe for another person. With Live's switch on,
-a line nobody known is named for still goes into the open session. Voice
+not proof of the speaker. The voice's scoped context is always on since 11 Dec;
+this boundary alone does not establish that a session already containing
+one person's private context is safe for another person. Voice
 matching remains diagnostic until that isolation and real-person qualification
 are complete (#1675).
 
@@ -6500,8 +6530,7 @@ and, in pai-tasks, `a_kept_agent_id_finds_its_own_session_and_reopens_it` and
 `a_kept_agent_id_is_found_on_the_computer_it_ran_on_not_the_default`
 (`crates/tasks/tests/harness.rs`).
 
-Not covered: the Live route (`PAI_VOICE_ROUTE=gemini`) keeps admitting
-written turns and reminders as the room's, and a skill's look walk that
+Not covered: a skill's look walk that
 gives up (`look_walk_gave_up`) or a face from a photo asked about is not
 told apart from the lamp's own line. Tests:
 `lamp_lines_owner::tests::each_kind_is_the_owners_with_an_owner_and_the_rooms_without`,
@@ -6923,39 +6952,6 @@ Tests: `remember::guest::tests`, `second_provider::tests::guest_words`,
 `a_guests_moving_mouth_marks_no_guest_unless_the_known_face_is_read_still_by_the_mesh`
 and `a_name_held_sticky_beside_a_speaking_face_marks_no_guest`), and the
 memory's `tests/guest_room.rs`.
-
-### Live route session scope
-
-With `PAI_LIVE_SCOPED_SESSION=on` (off unless set), a spoken line on the Live
-route goes only into a session opened for the person it was admitted for
-(`crate::scoped_session`). Whose a Live session is otherwise follows the
-counted person, who changes only after someone else known has been named for
-10 s; a line admitted meanwhile for B went into A's session, which already holds
-A's kept things, thread and conversation.
-
-- **Someone known in another known person's session:** the line is not sent.
-  It fails as not delivered (the same report as a line refused for a lost
-  connection), and the session is opened again, fresh, for B between turns.
-  B's next line is answered in B's own session. The cost is that first line.
-- **For two minutes after a line admitted for someone known**, the session is
-  theirs, ahead of the count of who is at the lamp (`Thread::admitted`), so
-  the count catching up later does not open it again for A. Closing or
-  changing the camera forgets it.
-- **Two or more known people taking turns** within two minutes share a room
-  session, told neither's kept things or thread: one line is lost when the
-  second first speaks, and none after, however often they alternate (the
-  reviewer's P2 on #1865). Once only one of them has spoken in the last two
-  minutes, the session is theirs again, opened between turns without
-  refusing a line.
-- **Not refused:** a line admitted for the room, any line in a room session
-  (it holds nobody's private context; the session is still opened again for a
-  known person between turns), and written requests and reminders. A known
-  person who keeps talking turned away from the eyes keeps their session, as
-  before.
-- **Latency:** the check is a mutex and a comparison before the line is sent;
-  the new session costs one session open between turns, as any renewal. Not
-  measured on a lamp, and no lamp run yet.
-
 
 The added admission work targets less than 100 microseconds: no filesystem or
 network I/O and no waiting for the cache mutex. Privacy invalidation is atomic

@@ -1,10 +1,10 @@
-//! pai-learn: reads `robot/outcome`, `hearing/line` and `world/events`, and
-//! says what the person did after each act on `learn/notes`
+//! pai-learn: reads `robot/outcome`, and what just happened and the line being
+//! said (`world/state`'s `happened` and `signals.turn`), and says what the person did after each act on `learn/notes`
 //! (`docs/learn.md`, `docs/brain-v3.md`). It runs until SIGTERM or SIGINT,
 //! and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_learn::{Learn, PUBLISHER, SUBSCRIBER};
-use pai_msgs::{Diagnostic, HearingLine, LearnNote, Level, RobotOutcome, WorldEvent};
+use pai_learn::{Learn, PUBLISHER, SUBSCRIBER, World};
+use pai_msgs::{Diagnostic, LearnNote, Level, RobotOutcome, WorldView};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -159,8 +159,7 @@ fn run(root: PathBuf, clock: Option<Clock>, config: Option<PathBuf>) -> std::io:
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
-    let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
-    let mut events = bus.subscribe_typed(WorldEvent::TOPIC, SUBSCRIBER, WorldEvent::TYPE)?;
+    let mut world = bus.subscribe_typed(WorldView::TOPIC, SUBSCRIBER, WorldView::TYPE)?;
     let mut out = bus.publisher_declared(LearnNote::TOPIC, &LearnNote::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
@@ -178,37 +177,23 @@ fn run(root: PathBuf, clock: Option<Clock>, config: Option<PathBuf>) -> std::io:
         thread::spawn(move || learning(root, config, heard_us, stop))
     });
     let mut learn = Learn::new();
-    // On another clock: lines and events not stamped as that clock's, passed
-    // over.
+    // On another clock: what the world says not stamped as that clock's,
+    // passed over.
     let mut other_clock: u64 = 0;
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut trouble_said = 0;
     eprintln!("pai-learn: started, a note on learn/notes for each act, within 10 s of its end");
     while !stop.load(Ordering::Relaxed) {
-        // Lines and the world's events first: an outcome taken after them
-        // finds the line that cut it.
-        let mut any = take(&mut lines, &mut counts, |message| {
-            match message.parse::<HearingLine>() {
-                Ok(line) if line.check().is_ok() => {
-                    heard_us.store(monotonic_us(), Ordering::Relaxed);
-                    if on_this_clock(message, only) {
-                        learn.line(&line);
-                    } else {
+        // What just happened first: an outcome taken after it finds the line
+        // that cut it.
+        let mut any = take(&mut world, &mut counts, |message| {
+            match message.parse::<World>() {
+                Ok(view) if view.fits() => {
+                    if !on_this_clock(message, only) {
                         other_clock += 1;
-                    }
-                    true
-                }
-                _ => false,
-            }
-        });
-        any |= take(&mut events, &mut counts, |message| {
-            match message.parse::<WorldEvent>() {
-                Ok(event) if event.check().is_ok() => {
-                    if on_this_clock(message, only) {
-                        learn.event(&event);
-                    } else {
-                        other_clock += 1;
+                    } else if learn.world(&view, clock_now()) {
+                        heard_us.store(monotonic_us(), Ordering::Relaxed);
                     }
                     true
                 }

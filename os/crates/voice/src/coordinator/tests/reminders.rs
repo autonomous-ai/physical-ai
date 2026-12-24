@@ -179,14 +179,7 @@ fn a_tool_s_look_stands_in_a_turn_that_called_a_linked_service() {
     record_tool_look(true, 5, Some(5), None, &mut wanted, &mut trace).unwrap();
     let asked = wanted;
     assert_eq!(asked.map(|(turn, _)| turn), Some(5));
-    service_called(
-        &mut service_turn,
-        &mut wanted,
-        Some((5, 1, true)),
-        5,
-        &mut trace,
-    )
-    .unwrap();
+    service_called(&mut service_turn, &mut wanted, Some((5, 1)), 5, &mut trace).unwrap();
     assert_eq!(wanted, asked);
     assert_eq!(service_turn, Some(5));
     assert!(!trace.iter().any(|row| row["kind"] == "look_dropped"));
@@ -2096,13 +2089,17 @@ impl Test {
         self.snapshot = commit_offline_ring(
             &mut self.owner,
             &mut self.reply,
-            clip,
+            (clip, "You have a reminder.".into()),
             PlayoutStart::default(),
             &mut self.trace,
             |state| speaker.publish_speaker_snapshot(state),
         )
         .unwrap();
         let current = self.reply.as_mut().unwrap();
+        assert_eq!(
+            current.notice.own_line(),
+            Some((pai_msgs::OwnLine::Reminder, "You have a reminder."))
+        );
         let (receipt, probe) =
             receipt_for_test(current.owner, self.snapshot.microphone_generation(), 1);
         current.reminder = Some(receipt);

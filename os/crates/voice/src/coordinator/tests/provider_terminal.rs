@@ -144,7 +144,6 @@ fn run_with_notice_policy(
     };
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,
@@ -631,7 +630,6 @@ fn run_with_notice_policy(
                                     | ProviderInput::Called { .. }
                                     | ProviderInput::Voiced { .. }
                                     | ProviderInput::Paused { .. }
-                                    | ProviderInput::PauseJoin { .. }
                                     | ProviderInput::StopWords { .. }
                                     | ProviderInput::CountOnly { .. }
                                     | ProviderInput::StepCall { .. }

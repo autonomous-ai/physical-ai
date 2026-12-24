@@ -24,6 +24,11 @@ KEEP = 4
 KEPT = re.compile(r"lampos-rollout-([1-9][0-9]*)-r([1-9][0-9]*)\.json\Z")
 
 
+class Waiting(Exception):
+    """The head build's main ARM64 run is still going: nothing is granted yet, and that is no failure.
+    The run's own feed job grants the build when it ends; a run that ended badly is still refused."""
+
+
 def gh(*args):
     return G["gh"](*args)
 
@@ -43,7 +48,8 @@ def lamps(value):
 
 
 def newest(public):
-    """The rolling release's head, verified as a pinned, published main build."""
+    """The rolling release's head, verified as a pinned, published main build: its sequence,
+    envelope hash and the updater level it asks."""
     envelope = download(HEAD, MANIFEST)
     m = S["verified"](json.loads(envelope), public)
     seq, commit = m["sequence"], m["commit"]
@@ -58,19 +64,21 @@ def newest(public):
             if r["run_number"] == seq]
     require(len(runs) == 1, "no single main push for this build")
     run = runs[0]
+    if run["status"] != "completed" and not G["published"](run["id"], run):
+        raise Waiting(f"main's ARM64 run {run['id']} for build {seq} is still going ({run['status']})")
     require(run["path"] == ".github/workflows/lampos-arm64.yml" and run["event"] == "push"
             and run["head_branch"] == "main" and run["head_sha"] == commit
             and G["published"](run["id"], run), "not a successful main ARM64 push")
     require(m["channel"] == "lamp-voice"
             and m["files_url"] == f"https://github.com/{REPO}/releases/download/{tag}/"
-            and m["min_updater"] == 17 and m["rollout_bps"] == 1000
+            and m["min_updater"] in (18, 19) and m["rollout_bps"] == 1000
             and any(f["name"] == "lamp-update" for f in m["files"]), "wrong signed build policy")
-    return seq, hashlib.sha256(envelope).hexdigest()
+    return seq, hashlib.sha256(envelope).hexdigest(), m["min_updater"]
 
 
 def plan(gate_ids, now, public):
     """The grant to sign, or None when the live one already covers these lamps for long enough."""
-    seq, digest = newest(public)
+    seq, digest, level = newest(public)
     release = api(f"releases/tags/{HEAD}")
     names = {a["name"] for a in release["assets"]}
     # The live grant; with none in place (a run cut between its renames), the
@@ -78,7 +86,7 @@ def plan(gate_ids, now, public):
     kept = sorted(((int(m[1]), int(m[2]), a["name"]) for a in release["assets"]
                    if (m := KEPT.fullmatch(a["name"]))), reverse=True)
     source = ASSET if ASSET in names else kept[0][2] if kept else None
-    revision = 1
+    revision, renewal = 1, False
     if source:
         live = G["verified_grant"](download(HEAD, source), public)
         require(live["channel"] == "lamp-voice" and live["audience"] == "gate", "live feed grant is not a Gate grant")
@@ -86,11 +94,15 @@ def plan(gate_ids, now, public):
             # Never narrows: a lamp mid-switch keeps its admission. A lamp leaves
             # the feed by its own drop-in, not by this list.
             require(set(live["gate_ids"]) <= set(gate_ids), "a later feed grant keeps every lamp")
+            renewal = set(live["gate_ids"]) == set(gate_ids)
             if source == ASSET and set(live["gate_ids"]) == set(gate_ids) and live["expires_at"] - now > RENEW:
                 return seq, None
             revision = live["revision"] + 1
         else:
             require(live["sequence"] < seq, "live feed grant is for a newer build")
+    # A build that asks updater 18 keeps the lamps it already admits; a first grant or
+    # one that adds a lamp needs 19.
+    require(level == 19 or renewal, "wrong signed build policy")
     fields = dict(channel="lamp-voice", sequence=seq, github_envelope_sha256=digest,
                   cdn_envelope_sha256=digest, revision=revision, audience="gate", share_bps=10000,
                   gate_ids=gate_ids, not_before=now, expires_at=now + WINDOW)
@@ -144,7 +156,11 @@ def main(mode):
         print("No development lamps named: nothing granted.")
         return
     public = S["TRUST_FILE"].read_bytes()
-    seq, fields = plan(lamps(env["LAMPOS_DEV_LAMPS"]), int(time.time()), public)
+    try:
+        seq, fields = plan(lamps(env["LAMPOS_DEV_LAMPS"]), int(time.time()), public)
+    except Waiting as waiting:
+        print(f"Nothing granted yet: {waiting}. Its own feed job grants the build when it ends.")
+        return
     if fields is None:
         print(f"lampos-lamp-voice-{seq}: the live feed grant covers these lamps for over {RENEW // 60} min.")
         return

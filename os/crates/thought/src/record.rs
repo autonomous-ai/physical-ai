@@ -10,7 +10,7 @@
 //! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
 //! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
 pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
-use pai_msgs::{MindTalk, ThoughtStep};
+use pai_msgs::{AttendsTo, MindTalk, ThoughtStep};
 use serde_json::{Map, Value};
 
 /// A step's record.
@@ -18,8 +18,49 @@ use serde_json::{Map, Value};
 pub struct Record {
     pub answers: Answers,
     pub actions: Vec<Action>,
-    /// Body actions left out for naming no move of the body's: the rest of the record stands.
-    pub dropped: usize,
+    /// Actions left out, each as the model wrote it and why: no move of the body's, or a timer with
+    /// no whole seconds. The rest of the record stands, and the model is told of these.
+    pub dropped: Vec<(String, &'static str)>,
+    /// The places in `actions` of those the model marked as asked for by a person ([`ASKED`]).
+    /// Which line asked is the stream's to say, as it knows what the step was told.
+    pub asked: Vec<usize>,
+    /// The line of the model's text each of `actions` was read from, so one can be taken out of it
+    /// ([`without`]).
+    pub lines: Vec<usize>,
+    /// What the step attends to, when its `attending` line says ([`attending`]).
+    pub attending: Option<Attending>,
+}
+
+/// What a step's `attending` line says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Attending {
+    /// The same as before.
+    Still,
+    /// This, and which one: always named for a thing, never for nothing.
+    On(AttendsTo, Option<String>),
+}
+
+/// The `attending` line: its first word is `person`, `thing`, `nothing` or `still`, and the rest says
+/// which one. `None` for any other word and for a thing without its name: that changes nothing, as a
+/// mood that names no feeling does.
+fn attending(text: &str) -> Option<Attending> {
+    let text = cut(text);
+    let word = (text.find(|c: char| !c.is_ascii_alphabetic())).unwrap_or(text.len());
+    let (word, which) = text.split_at(word);
+    let which = which
+        .trim_start_matches([' ', ',', ':', '-'])
+        .trim_end_matches(['.', ' ']);
+    if which.chars().any(char::is_control) {
+        return None;
+    }
+    let which = (!which.is_empty()).then(|| which.to_owned());
+    match word.to_ascii_lowercase().as_str() {
+        "still" => Some(Attending::Still),
+        "person" => Some(Attending::On(AttendsTo::Person, which)),
+        "thing" if which.is_some() => Some(Attending::On(AttendsTo::Thing, which)),
+        "nothing" => Some(Attending::On(AttendsTo::Nothing, None)),
+        _ => None,
+    }
 }
 
 /// Why a record was refused: a short reason for the journal, never the model's words.
@@ -40,6 +81,14 @@ pub fn kind(name: &str) -> Option<Kind> {
     serde_json::from_value(Value::String(name.to_owned())).ok()
 }
 
+/// A kind by the name the model writes.
+pub fn name(kind: Kind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|name| name.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 /// `text` trimmed and cut to the contract's bytes for one answer, on a character's edge.
 fn cut(text: &str) -> String {
     let text = text.trim();
@@ -51,7 +100,7 @@ fn cut(text: &str) -> String {
 }
 
 /// A line's label and the rest, with a leading bullet or number taken off.
-fn labelled(line: &str) -> Option<(String, &str)> {
+pub(crate) fn labelled(line: &str) -> Option<(String, &str)> {
     let line = line
         .trim()
         .trim_start_matches(|c: char| c == '-' || c == '*' || c == '#' || c.is_ascii_digit())
@@ -67,6 +116,22 @@ fn labelled(line: &str) -> Option<(String, &str)> {
     // the lamp, and `**actions:** none` as no action, the whole record refused (tests-9674 on #12464).
     // A whole line in bold leaves its end after the value, which the talker would be handed.
     Some((label, rest.trim().trim_matches('*').trim()))
+}
+
+/// What the model writes after an act a person asked for: `- skill: dance (asked)`.
+pub const ASKED: &str = "(asked)";
+
+/// `line` without [`ASKED`] at its end, in any case, and whether it was there.
+fn marked(line: &str) -> (&str, bool) {
+    let act = line.trim_end_matches(|c: char| c.is_whitespace() || c == '*' || c == '.');
+    match act
+        .len()
+        .checked_sub(ASKED.len())
+        .and_then(|at| act.split_at_checked(at))
+    {
+        Some((act, mark)) if mark.eq_ignore_ascii_case(ASKED) => (act, true),
+        _ => (line, false),
+    }
 }
 
 fn action(line: &str) -> Result<Option<Action>, Refused> {
@@ -91,7 +156,14 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
                 .or_insert_with(|| Value::from("owner"));
             cut(fact)
         }
-        _ => what,
+        _ => match after(TO_KEEP, &what) {
+            // A moment kept for good goes out typed too: its picture goes to memory by the field.
+            Some(moment) if kind == Kind::Note => {
+                args.insert("keep".to_owned(), Value::from(true));
+                cut(moment)
+            }
+            _ => what,
+        },
     };
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
@@ -123,8 +195,12 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
 }
 
 /// The body's moves, as the opening names them (`record.md`): the five it had, then the curious
-/// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`).
-pub const MOVES: [&str; 9] = [
+/// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`), and how
+/// it stands (contract 0.119) and sits (0.148).
+pub const MOVES: [&str; 12] = [
+    pai_msgs::BodyMoveRequest::STAND,
+    pai_msgs::BodyMoveRequest::FOLD,
+    pai_msgs::BodyMoveRequest::SHIFT,
     "nod",
     "glance",
     "lean",
@@ -225,16 +301,41 @@ pub const ABOUT_THEM: &str = "about them:";
 
 /// The fact after [`ABOUT_THEM`], in any case, or `None` when the text doesn't start with it.
 fn about_them(text: &str) -> Option<&str> {
-    let (head, fact) = text.split_at_checked(ABOUT_THEM.len())?;
-    head.eq_ignore_ascii_case(ABOUT_THEM).then_some(fact.trim())
+    after(ABOUT_THEM, text)
 }
 
-fn push(record: &mut Record, action: Action) -> Result<(), Refused> {
+/// How the opening asks for a moment to be kept for good with its picture (`moment.rs`):
+/// `- note: to keep: <what happened>`.
+pub const TO_KEEP: &str = "to keep:";
+
+/// What follows `head` at the start of `text`, in any case.
+fn after<'a>(head: &str, text: &'a str) -> Option<&'a str> {
+    let (start, rest) = text.split_at_checked(head.len())?;
+    start.eq_ignore_ascii_case(head).then_some(rest.trim())
+}
+
+fn push(record: &mut Record, action: Action, asked: bool, line: usize) -> Result<(), Refused> {
     if record.actions.len() == MOST_ACTIONS {
         return Err(Refused("more actions than a step may carry"));
     }
+    if asked {
+        record.asked.push(record.actions.len());
+    }
     record.actions.push(action);
+    record.lines.push(line);
     Ok(())
+}
+
+/// An action the record goes on without, with the code its ask ends with.
+fn leave_out(record: &mut Record, line: &str, why: &str) {
+    let why = if why == NOT_A_MOVE {
+        "unknown_move"
+    } else {
+        "no_seconds"
+    };
+    let ask =
+        labelled(line).map_or_else(|| line.to_owned(), |(kind, what)| format!("{kind} {what}"));
+    record.dropped.push((cut(&ask), why));
 }
 
 /// No action: empty, `none` or `nothing`, the word the nine lines use for "nothing to say".
@@ -247,17 +348,33 @@ pub fn empty(text: &str) -> bool {
 /// a step speaks, its moves, its light and its feeling go in the talk's own `args` (`moves`,
 /// `light`, `feeling`), and no longer as acts of their own, so nothing plays twice and `pai-talk`
 /// has the last say. What the talker has no mark for, a light's `level` too, stays the step's own
-/// act, so it still plays. A step with no talk keeps its acts, and so does one whose package the
-/// contract would refuse: the talk always goes. `left` is the side a `glance` takes.
+/// act, so it still plays, and so does a move or a light a person asked for (`answers`): a mark in
+/// the lamp's words is the lamp's own idea. A step with no talk keeps its acts, and so does one
+/// whose package the contract would refuse: the talk always goes. `left` is the side a `glance`
+/// takes.
+///
+/// Its task goes there too (`task`, contract 0.109): the talker asks before any work starts, and
+/// the person's yes comes to the talker. A step with a task and no talk asks it with one.
 pub fn packaged(record: Record, left: bool) -> Record {
-    let Some(at) = record.actions.iter().position(|act| act.kind == Kind::Talk) else {
+    let place = |kind| record.actions.iter().position(|act| act.kind == kind);
+    let (talks, task) = (place(Kind::Talk), place(Kind::Task));
+    let Some(at) = talks.or(task) else {
         return record;
     };
     let mut packed = record.clone();
+    let work = task.map(|task| packed.actions[task].what.clone());
+    if talks.is_none() {
+        packed.actions[at].kind = Kind::Talk;
+        packed.actions[at].what = pai_msgs::MindTalk::OFFER_TASK.to_owned();
+    }
     let mut talk = packed.actions.remove(at);
     let mut moves = Vec::new();
     let mut light = None;
+    // One already made the talk above is not among the acts any more.
+    let mut offered = talks.is_none();
     packed.actions.retain(|act| match act.kind {
+        // Asked for by a person: an act of its own, that says so.
+        Kind::Body | Kind::Light if act.answers.is_some() => true,
         Kind::Body if moves.len() < MOVES_MOST => match body_name(&act.what, left) {
             Some(name) => {
                 moves.push(Value::from(name));
@@ -265,6 +382,10 @@ pub fn packaged(record: Record, left: bool) -> Record {
             }
             None => true,
         },
+        Kind::Task if !offered => {
+            offered = true;
+            false
+        }
         Kind::Light
             if light.is_none()
                 && LIGHTS_MARKED.contains(&act.what.as_str())
@@ -287,6 +408,10 @@ pub fn packaged(record: Record, left: bool) -> Record {
     if let Some(what) = light {
         talk.args
             .insert(MindTalk::LIGHT.to_owned(), Value::from(what));
+    }
+    if let Some(work) = work {
+        talk.args
+            .insert(MindTalk::TASK.to_owned(), Value::from(work));
     }
     if talk.check().is_err() {
         return record;
@@ -322,20 +447,51 @@ fn body_name(what: &str, left: bool) -> Option<&'static str> {
         .find(|known| *known == name)
 }
 
+/// The model's answer without the actions on its lines `left_out`, as the stream's history keeps
+/// it: the model writes again what it sees it wrote. An answer to a person left standing there came
+/// back as a remark of the lamp's own in 6 of 9 runs, though it was never sent (core-loop-m2's
+/// count on #12831, 24 Dec, c8030574041).
+pub fn without(text: &str, left_out: &[usize]) -> String {
+    if left_out.is_empty() {
+        return text.to_owned();
+    }
+    let mut kept = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        if !left_out.contains(&n) {
+            kept.push(line);
+        } else if let Some((label, _)) = labelled(line)
+            && label == "actions"
+        {
+            // One action, on the label's own line.
+            kept.push("actions: none");
+        }
+    }
+    let label = kept.iter().rposition(|line| {
+        labelled(line).is_some_and(|(label, rest)| label == "actions" && rest.trim().is_empty())
+    });
+    if let Some(at) = label
+        && kept[at + 1..].iter().all(|line| line.trim().is_empty())
+    {
+        kept[at] = "actions: none";
+    }
+    kept.join("\n")
+}
+
 /// Reads a step's record from the model's whole answer.
 pub fn parse(text: &str) -> Result<Record, Refused> {
     let mut record = Record::default();
     let mut any = false;
     let mut in_actions = false;
-    for line in text.lines() {
+    for (n, line) in text.lines().enumerate() {
         if line.trim().is_empty() || line.trim_start().starts_with("```") {
             continue;
         }
         if in_actions {
-            match action(line) {
-                Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
+            let (act, asked) = marked(line);
+            match action(act) {
+                Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => leave_out(&mut record, act, why),
                 Err(why) => return Err(why),
-                Ok(Some(action)) => push(&mut record, action)?,
+                Ok(Some(action)) => push(&mut record, action, asked, n)?,
                 Ok(None) if empty(line) => {}
                 Ok(None) => return Err(Refused("a line under actions that is no action")),
             }
@@ -355,15 +511,23 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             "action selection" | "selection" => &mut record.answers.selection,
             "learning" => &mut record.answers.learning,
             "my notes" | "notes" => &mut record.answers.notes,
+            // No answer of the ten: a state the stream holds.
+            "attending" => {
+                record.attending = attending(rest);
+                continue;
+            }
             "actions" => {
                 in_actions = true;
                 any = true;
                 // `actions: none` (or `nothing`), or one action, on the same line.
                 if !empty(rest) {
-                    match action(rest) {
-                        Err(Refused(NOT_A_MOVE | NOT_A_TIMER)) => record.dropped += 1,
+                    let (act, asked) = marked(rest);
+                    match action(act) {
+                        Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => {
+                            leave_out(&mut record, act, why);
+                        }
                         Err(why) => return Err(why),
-                        Ok(Some(action)) => push(&mut record, action)?,
+                        Ok(Some(action)) => push(&mut record, action, asked, n)?,
                         Ok(None) => return Err(Refused("a line under actions that is no action")),
                     }
                 }

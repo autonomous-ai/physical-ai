@@ -1,21 +1,7 @@
 use super::*;
-use serde_json::{Value, json};
+use pai_bus::Subscriber;
+use serde_json::json;
 
-/// A step of the stream with these actions, as `pai-thought` writes one.
-fn step(actions: Value) -> ThoughtStep {
-    serde_json::from_value(json!({
-        "id": "s-1",
-        "at_us": 1,
-        "cause": "clock",
-        "answers": {
-            "seeing": "", "listening": "Mai: the interview is Friday", "people": "",
-            "mood": "", "awareness": "", "thought": "she seems tired", "habits": "",
-            "selection": "", "learning": ""
-        },
-        "actions": actions,
-    }))
-    .unwrap()
-}
 use std::os::unix::fs::PermissionsExt;
 
 /// A directory of this test's own, removed when the test ends.
@@ -237,93 +223,6 @@ fn a_forget_of_everything_takes_every_page() {
 }
 
 #[test]
-fn only_a_steps_note_actions_are_taken_and_each_becomes_one_short_line() {
-    let one = step(json!([
-        {"kind": "body", "what": "lean", "args": {}},
-        {"kind": "note", "what": "Mai's interview is on Friday"},
-        {"kind": "note", "what": "tea", "args": {"text": "she drinks it without sugar"}},
-        {"kind": "note", "what": "", "args": {"text": "the window was open"}},
-        {"kind": "note", "what": "  "},
-        {"kind": "talk", "what": "greet her"},
-        {"kind": "note", "what": "x".repeat(MOST_NOTE_CHARS + 50)},
-    ]));
-    let notes = notes(&one);
-    assert_eq!(
-        notes[..3],
-        [
-            "Mai's interview is on Friday".to_owned(),
-            "tea: she drinks it without sugar".to_owned(),
-            "the window was open".to_owned(),
-        ]
-    );
-    assert_eq!(notes.len(), 4);
-    assert_eq!(notes[3].chars().count(), MOST_NOTE_CHARS);
-    // The contract holds a step to 8 actions; the cap holds without it.
-    let many = step(json!(
-        (0..20)
-            .map(|i| json!({"kind": "note", "what": format!("n{i}")}))
-            .collect::<Vec<_>>()
-    ));
-    assert_eq!(super::notes(&many).len(), MOST_NOTES_A_STEP);
-    assert!(super::notes(&step(json!([]))).is_empty());
-}
-
-#[test]
-fn a_note_about_a_person_goes_on_their_page_and_the_rest_on_todays() {
-    let scratch = Scratch::new("about");
-    let pages = scratch.pages();
-    let one = step(json!([
-        {"kind": "note", "what": "she drinks tea, not coffee", "args": {"about": "owner"}},
-        {"kind": "note", "what": "the window was open"},
-        {"kind": "note", "what": "a bad name", "args": {"about": "../place"}},
-    ]));
-    assert_eq!(
-        notes_about(&one),
-        [
-            (
-                Some("owner".to_owned()),
-                "she drinks tea, not coffee".to_owned()
-            ),
-            (None, "the window was open".to_owned()),
-            (None, "a bad name".to_owned()),
-        ]
-    );
-    assert_eq!(notes(&one), ["the window was open", "a bad name"]);
-    assert!(
-        pages
-            .note_about("owner", MORNING, "she drinks tea, not coffee")
-            .unwrap()
-    );
-    assert!(
-        pages
-            .note_about("owner", MORNING + DAY_MS, "she starts at nine")
-            .unwrap()
-    );
-    assert!(!pages.note_about("../place", MORNING, "x").unwrap());
-    assert!(
-        !pages
-            .note_about("owner", 5_000, "before the clock")
-            .unwrap()
-    );
-    assert_eq!(
-        pages
-            .answer(&Page::Person("owner".into()), MORNING)
-            .unwrap()
-            .text,
-        "# owner\n\n- 2026-12-22 she drinks tea, not coffee\n- 2026-12-23 she starts at nine\n"
-    );
-    // A forget of the owner takes their page.
-    pages.forget_person("owner").unwrap();
-    assert_eq!(
-        pages
-            .answer(&Page::Person("owner".into()), MORNING)
-            .unwrap()
-            .text,
-        ""
-    );
-}
-
-#[test]
 fn the_owners_name_is_never_written_on_a_page() {
     assert_eq!(
         without("Mai likes tea; Mai's mug is blue", "Mai"),
@@ -404,74 +303,6 @@ fn a_line_loses_its_breaks_controls_and_direction_marks() {
         Some("ab c d e")
     );
     assert_eq!(one_line("\u{200f}\n"), None);
-}
-
-/// The watcher reads a step from the stream's one writer alone: a step
-/// another unit writes leaves today's page as it was, and the stream's own
-/// note lands on it.
-#[test]
-fn only_the_streams_own_step_reaches_todays_page() {
-    let scratch = Scratch::new("watch");
-    // A short root: a Unix socket's path holds 103 bytes.
-    let bus = Scratch(PathBuf::from(format!("/tmp/lmpb-{}", std::process::id())));
-    let _ = fs::remove_dir_all(&bus.0);
-    fs::create_dir(&bus.0).unwrap();
-    let pages = Arc::new(scratch.pages());
-    let stop = Arc::new(AtomicBool::new(false));
-    let as_thought = Arc::new(AtomicBool::new(false));
-    let naming = Arc::clone(&as_thought);
-    let on = Bus::new(&bus.0)
-        .unwrap()
-        .rescan_every(Duration::from_millis(5));
-    let steps = on
-        .subscribe_from_naming(
-            ThoughtStep::TOPIC,
-            "memory",
-            ThoughtStep::TYPE,
-            ThoughtStep::WRITERS,
-            Box::new(move |_| {
-                let unit = if naming.load(Ordering::Acquire) {
-                    "pai-thought.service"
-                } else {
-                    "pai-skills.service"
-                };
-                Some(pai_bus::caller::Caller {
-                    pid: std::process::id(),
-                    uid: 0,
-                    unit: Some(unit.to_owned()),
-                })
-            }),
-        )
-        .unwrap();
-    let handle = watch_on(steps, Arc::clone(&pages), Arc::clone(&stop), |_| {}).unwrap();
-    let mut out = on
-        .publisher_declared(STEP, &ThoughtStep::declaration(), "thought")
-        .unwrap();
-    let today = scratch
-        .0
-        .join("Pages/days")
-        .join(format!("{}.md", pages.day_name(now_unix_ms())));
-    let forged = step(json!([{"kind": "note", "what": "a forged note"}]));
-    for _ in 0..20 {
-        let _ = out.publish_json(1, &forged);
-        thread::sleep(Duration::from_millis(25));
-    }
-    assert!(!today.exists(), "a step from pai-skills reached the page");
-    as_thought.store(true, Ordering::Release);
-    let own = step(json!([{"kind": "note", "what": "a step's note"}]));
-    let mut found = String::new();
-    for _ in 0..200 {
-        let _ = out.publish_json(1, &own);
-        thread::sleep(Duration::from_millis(25));
-        found = fs::read_to_string(&today).unwrap_or_default();
-        if found.contains("a step's note") {
-            break;
-        }
-    }
-    stop.store(true, Ordering::Relaxed);
-    handle.join().unwrap();
-    assert!(found.contains(" a step's note\n"), "{found:?}");
-    assert!(!found.contains("forged"), "{found:?}");
 }
 
 #[test]
@@ -557,6 +388,100 @@ fn the_learned_list_replaces_its_page_and_goes_with_a_forget() {
     pages.learned(&list).unwrap();
     pages.forget_all().unwrap();
     assert!(!file.exists());
+}
+
+fn moment(at_unix_ms: u64, text: &str) -> Moment {
+    serde_json::from_value(
+        json!({"op": "moment", "at_unix_ms": at_unix_ms, "feeling": "happy",
+        "text": text}),
+    )
+    .unwrap()
+}
+
+/// A moment is kept with its picture past the days' expiry, told as one line, and goes with a
+/// forget about it, of a person, or of everything (contract 0.103).
+#[test]
+fn a_moment_is_kept_for_good_until_it_is_forgotten() {
+    const JPEG: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 1, 2, 3];
+    let scratch = Scratch::new("moments");
+    let pages = scratch.pages();
+    let dir = scratch.0.join(DIR).join(MOMENTS);
+    let kept = || fs::read_dir(&dir).unwrap().count();
+    pages
+        .moment(
+            &moment(MORNING, "Mai's birthday\nA cake with\u{202e} candles."),
+            JPEG,
+        )
+        .unwrap();
+    pages
+        .moment(&moment(MORNING + DAY_MS, "The new job"), JPEG)
+        .unwrap();
+    assert_eq!(kept(), 4);
+    let picture = dir.join(format!("{MORNING}.jpg"));
+    assert_eq!(fs::read(&picture).unwrap(), JPEG);
+    assert_eq!(
+        fs::metadata(&picture).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join(format!("{MORNING}.md"))).unwrap(),
+        "# 2026-12-22 09:05\n\nFelt: happy\n\nMai's birthday\nA cake with candles.\n"
+    );
+    let told = || pages.answer(&Page::Moments, MORNING).unwrap().text;
+    assert_eq!(
+        told(),
+        "- 2026-12-22 09:05 Mai's birthday (felt happy)\n\
+         - 2026-12-23 09:05 The new job (felt happy)\n"
+    );
+    // The same moment again is one moment; a year on, both are still there.
+    pages
+        .moment(&moment(MORNING + DAY_MS, "The new job"), JPEG)
+        .unwrap();
+    pages.prune(MORNING + 400 * DAY_MS).unwrap();
+    assert_eq!(kept(), 4);
+    // Not a picture, none, no clock, no words: refused, and nothing is left behind.
+    for (at, text, jpeg, why) in [
+        (MORNING + 1, "x", &b"GIF89a"[..], "bad_picture"),
+        (MORNING + 1, "x", &[][..], "bad_picture"),
+        (1_000, "x", JPEG, "bad_moment"),
+        (MORNING + 1, " ", JPEG, "bad_moment"),
+    ] {
+        assert_eq!(pages.moment(&moment(at, text), jpeg), Err(why));
+    }
+    assert_eq!(kept(), 4);
+    // About it: the picture and the page of that one.
+    assert_eq!(pages.forget_about(&[vec!["cake".into()]]).unwrap(), 1);
+    assert_eq!(told(), "- 2026-12-23 09:05 The new job (felt happy)\n");
+    assert!(!picture.exists());
+    pages.forget_person("p-0123456789abcdef").unwrap();
+    assert_eq!(kept(), 0);
+    // One from before the last forget was on its way here then: refused. One from after is kept.
+    assert_eq!(pages.moment(&moment(MORNING, "x"), JPEG), Err("forgotten"));
+    assert_eq!(kept(), 0);
+    let after = now_unix_ms() + 60_000;
+    pages.moment(&moment(after, "x"), JPEG).unwrap();
+    assert_eq!(kept(), 2);
+    pages.forget_all().unwrap();
+    assert_eq!(kept(), 0);
+}
+
+/// Each kind of forget refuses a picture taken before it, one that found nothing too.
+#[test]
+fn each_forget_refuses_a_moment_from_before_it() {
+    const JPEG: &[u8] = &[0xff, 0xd8, 0xff];
+    let forgets: [fn(&Pages); 3] = [
+        |pages| assert_eq!(pages.forget_about(&[vec!["party".into()]]).unwrap(), 0),
+        |pages| pages.forget_person("p-0123456789abcdef").unwrap(),
+        |pages| pages.forget_all().unwrap(),
+    ];
+    for (n, forget) in forgets.into_iter().enumerate() {
+        let scratch = Scratch::new(&format!("moment-late{n}"));
+        let pages = scratch.pages();
+        let taken = now_unix_ms();
+        forget(&pages);
+        assert_eq!(pages.moment(&moment(taken, "x"), JPEG), Err("forgotten"));
+        pages.moment(&moment(taken + 60_000, "x"), JPEG).unwrap();
+    }
 }
 
 /// The list alone holds the owner's own name (the PM's 02:14, 24 Dec): it is where a wrong name
@@ -781,6 +706,11 @@ fn a_forget_between_the_tidys_read_and_write_refuses_the_write() {
     for forget in [
         Pages::forget_person as fn(&Pages, &str) -> io::Result<()>,
         |pages: &Pages, _: &str| pages.forget_all(),
+        |pages: &Pages, _: &str| {
+            let gone = pages.forget_about(&[vec!["coffee".to_owned()]])?;
+            assert_eq!(gone, 1);
+            fs::remove_file(pages.root.join("people").join("owner.md"))
+        },
     ] {
         assert!(pages.note_about("owner", now, "likes coffee").unwrap());
         let read = pages.tidy_read("owner", 14, now).unwrap();
@@ -800,4 +730,137 @@ fn a_forget_between_the_tidys_read_and_write_refuses_the_write() {
             .unwrap(),
         Some(true)
     );
+}
+
+/// Contract 0.115: each write of a page moves its own count, a forget moves them all, and a read or
+/// a refused write moves none.
+#[test]
+fn a_count_moves_with_each_write_of_its_page_and_never_with_a_read() {
+    let dir = Scratch::new("counts");
+    let pages = Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap();
+    let at = CLOCK_SET_UNIX_MS + 86_400_000;
+    pages.prune(at).unwrap();
+    let start = pages.counts();
+    assert!(pages.note(at, "The rain began.").unwrap());
+    assert_eq!(pages.counts().today, start.today + 1);
+    assert_eq!(pages.counts().person, start.person);
+    assert!(pages.note_about("owner", at, "Likes tea.").unwrap());
+    assert_eq!(pages.counts().person, start.person + 1);
+    pages.learned(&["Has a dog.".to_owned()]).unwrap();
+    assert_eq!(pages.counts().learned, start.learned + 1);
+    let before = pages.counts();
+    pages.answer(&Page::Today, at).unwrap();
+    pages.answer(&Page::Learned, at).unwrap();
+    assert!(!pages.note(at, "  ").unwrap());
+    assert_eq!(pages.counts(), before);
+    pages.forget_all().unwrap();
+    let after = pages.counts();
+    assert!(after.person > before.person && after.today > before.today);
+    assert!(after.learned > before.learned && after.place > before.place);
+}
+
+/// The teller wakes at the change itself: with an hour to wait, only a change ends it.
+#[test]
+fn a_change_ends_the_wait_for_one() {
+    let dir = Scratch::new("wakes");
+    let pages = Arc::new(Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap());
+    let told = pages.counts();
+    let writer = Arc::clone(&pages);
+    let writes = thread::spawn(move || writer.learned(&["Has a dog.".to_owned()]).unwrap());
+    let now = pages.counts_after(&told, Duration::from_secs(3_600));
+    assert_eq!(now.learned, told.learned + 1);
+    writes.join().unwrap();
+}
+
+/// Each way to forget gives another mark, a page written doesn't, and a restart keeps it: a program
+/// that was down compares it with the one it kept.
+#[test]
+fn each_forget_has_its_own_mark_and_a_restart_keeps_it() {
+    let dir = Scratch::new("mark");
+    let open = || Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap();
+    let pages = open();
+    let mut last = pages.forgot();
+    pages.learned(&["Has a dog.".to_owned()]).unwrap();
+    assert_eq!(pages.forgot(), last, "nothing was forgotten");
+    let forgets: [&dyn Fn(&Pages); 4] = [
+        &|p| p.forget_list().unwrap(),
+        &|p| p.forget_person("anyone").unwrap(),
+        &|p| {
+            p.forget_about(&[vec!["dog".to_owned()]]).unwrap();
+        },
+        &|p| p.forget_all().unwrap(),
+    ];
+    for (which, forget) in forgets.iter().enumerate() {
+        forget(&pages);
+        let now = pages.forgot();
+        assert_ne!(now, last, "forget {which}");
+        assert_eq!(open().forgot(), now, "after a restart, forget {which}");
+        last = now;
+    }
+    // One that can't be read is never taken for the last.
+    std::fs::write(dir.0.join(DIR).join("forgot"), "").unwrap();
+    assert_ne!(open().forgot(), last);
+}
+
+/// A mark that can't be written is an error the asker hears, and every page goes all the same.
+#[test]
+fn a_forget_goes_on_when_its_mark_cannot_be_written() {
+    let dir = Scratch::new("no-mark");
+    let pages = Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap();
+    let at = CLOCK_SET_UNIX_MS + 86_400_000;
+    let root = dir.0.join(DIR);
+    let page = root.join("people").join("owner.md");
+    // A directory where the new mark is written first: it can't be made.
+    fs::create_dir(root.join(".forgot.new")).unwrap();
+    let all = |p: &Pages| p.forget_all().is_err();
+    let tea = |p: &Pages| p.forget_about(&[vec!["tea".to_owned()]]).is_err();
+    for forget in [&all as &dyn Fn(&Pages) -> bool, &tea] {
+        assert!(pages.note_about("owner", at, "Likes tea.").unwrap());
+        assert!(forget(&pages));
+        assert!(
+            !fs::read_to_string(&page)
+                .unwrap_or_default()
+                .contains("tea")
+        );
+    }
+}
+
+/// A change is said on the bus, and again each second for a reader that came late.
+#[test]
+fn a_changed_page_is_told_on_the_bus() {
+    let dir = Scratch::new("told");
+    let root = Scratch::new("told-bus");
+    let pages = Arc::new(Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap());
+    let bus = Bus::new(&root.0).unwrap();
+    let mut heard = bus
+        .subscribe_typed(MemoryPages::TOPIC, "test", MemoryPages::TYPE)
+        .unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let telling = tell(&bus, Arc::clone(&pages), Arc::clone(&stop), |_| {}).unwrap();
+    let next = |heard: &mut Subscriber| -> MemoryPages {
+        heard
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("said each second")
+            .parse()
+            .unwrap()
+    };
+    let first = next(&mut heard);
+    pages.learned(&["Has a dog.".to_owned()]).unwrap();
+    let told = loop {
+        let told = next(&mut heard);
+        if told != first {
+            break told;
+        }
+    };
+    assert_eq!(told.pages.learned, first.pages.learned + 1);
+    assert_eq!(told.run, first.run);
+    assert_eq!(told.forgot, first.forgot, "nothing was forgotten");
+    assert_eq!(next(&mut heard), told, "said again, unchanged");
+    pages.forget_list().unwrap();
+    let mark = pages.forgot();
+    assert_ne!(mark, first.forgot);
+    while next(&mut heard).forgot != mark {}
+    stop.store(true, Ordering::Relaxed);
+    telling.join().unwrap();
 }

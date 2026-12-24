@@ -173,12 +173,12 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
 - Messages (#1673) reads none: "nobody for 5 minutes" (`someone` false
   and `nobody_s` at least 300) was its plan, and it was built without it
   ([messages.md](messages.md); the table below).
-- The body (#7301, presence, `crates/body/src/presence_in.rs`):
-  a standing lamp stays up while someone is there, or was within 120 s
-  (someone reading face down), on a value that has not run out; for at
+- The body (#7301, presence, `crates/body/src/presence_in.rs`) goes by `world/state`'s `here`, and no longer reads this
+  topic (since 24 December):
+  a standing lamp stays up while someone is there, on a value that has not run out; for at
   most 15 quiet minutes after the last talk or arrival, never once an arm
   joint is warm. A value run out is nobody, so
-  with the camera closed the lamp folds 90 s after talk, as before. It
+  with no `pai-world` the lamp folds 90 s after talk, as before. It
   never stands a folded lamp, nor stands again one folded for a load or
   heat retreat or its seat ([body.md](body.md), "Someone at the lamp").
 
@@ -194,7 +194,8 @@ yet, so none acts sooner than before:
 
 | Reader | Reads | What it does on nobody | Grace before it acts | Since 16 Dec |
 |---|---|---|---|---|
-| The body (`presence_in.rs`) | `someone`, `nobody_s` | A standing lamp may fold once the quiet rule allows | 120 s (`GRACE_S`), its own | Unchanged: `nobody_s` counts from the evidence |
+| The body (`presence_in.rs`) | `world/state`'s `here`, not this topic | A standing lamp may fold once the quiet rule allows | 80 s, `pai-world`'s | Its own 120 s until 24 Dec |
+| `pai-act` (`fold.rs`) | `someone`, through `HeldPresence`, only while no fresh `world/state` is there | Asks a standing lamp down when nobody can think for it | 20 s | New, 24 Dec (0.136) |
 | Light out (`skills/light-out`) | `nobody_s`, through pai-skills | Fades the light out | 600 s | Unchanged (`HeldPresence`) |
 | Messages (#1673) | none: its news goes to the phone a minute after the texts' reader has it unless the voice told it aloud ([messages.md](messages.md)) | | | No reader of this topic; listed here before by mistake |
 | Who was here (`pai-skills`, `visits.rs`) | `someone`, `nobody_s`, through `HeldPresence` | Ends a spell where the last face or voice was | 20 s | Unchanged |

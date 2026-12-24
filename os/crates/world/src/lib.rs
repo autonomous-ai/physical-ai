@@ -1,19 +1,22 @@
 //! pai-world (#9154, the core loop #9152, `docs/world.md`): the senses,
 //! merged into one snapshot of the moment, `world/state`, and each change in
-//! it, `world/events`. It decides nothing and moves nothing. Every input is read for counts, times and states only:
-//! a heard or said line's words are never kept, and no name, face id or
-//! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
+//! it, `world/events`. It decides nothing and moves nothing. Neither has a name or a picture. What
+//! was said by a person or the lamp is in `world/state`'s `happened` alone ([`happened`], contract
+//! 0.149), which stays on the lamp: the newest entries, until a forget or newer ones take them out. No word reaches the journal, a
+//! diagnostic or a file kept.
 mod changes;
 pub mod contract;
+mod happened;
 pub mod outcome;
 pub mod read;
 pub mod replay;
+mod signals;
 mod view;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
-    AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE,
-    TOUCH_US, ViewCadence, same_view,
+    AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, NEAR_SHARE, ViewCadence,
+    same_view, wire,
 };
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
@@ -80,6 +83,8 @@ pub const MUTE_US: u64 = 3_000_000;
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
+    /// When it gave its first view.
+    begun_at: Option<u64>,
     faces: Option<(u64, u8, u8)>,
     familiar: Option<(u64, bool)>,
     /// The recognised person's level, while recognised.
@@ -113,11 +118,17 @@ pub struct World {
     due_at: Option<u64>,
     /// Brain v3's added parts of the moment ([`view`]).
     grown: view::Grown,
+    signals: signals::Signals,
 }
 
 impl World {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Which start of the eyes' publisher the next look came from.
+    pub fn eyes_boot(&mut self, boot: &str) {
+        self.grown.eyes_boot(boot);
     }
 
     /// The faces in view: how many, and how many turned to the lamp.
@@ -149,7 +160,7 @@ impl World {
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
         self.presence = Some((at_us, nobody_since));
-        self.grown.presence(presence.someone, at_us);
+        self.grown.presence(presence.someone, nobody_since, at_us);
     }
 
     pub fn room(&mut self, room: &RoomState, at_us: u64) {
@@ -188,6 +199,7 @@ impl World {
     /// begun again keeps none (#9161).
     pub fn voice_gone(&mut self, at_us: u64) {
         self.grown.outcomes.voice_gone(at_us);
+        self.signals.voice_gone();
         self.voice_unknown();
         if self.voice_gone_at.is_none_or(|gone| at_us > gone) {
             self.voice_gone_at = Some(at_us);
@@ -242,6 +254,11 @@ impl World {
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.outcomes.line(line, at_us);
+        self.grown.happened.said(line, at_us);
+        // It only says that the care line followed the answer before it.
+        if line.own == Some(pai_msgs::OwnLine::Care) {
+            return;
+        }
         let kind = if line.by == LineBy::Lamp
             && line.source == LineSource::Reply
             && line.request.is_some()

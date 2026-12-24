@@ -115,8 +115,11 @@ mod tests {
             outcome: went,
             why: None,
             by: by.map(Into::into),
+            by_ask: None,
+            from: None,
             at_us: 1,
             took_ms: 900,
+            undone: Vec::new(),
         }
     }
 

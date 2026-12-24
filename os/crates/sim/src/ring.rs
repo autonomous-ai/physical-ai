@@ -17,7 +17,7 @@ pub const PIXELS: usize = 32;
 const SOURCE: &str = "ring";
 
 /// What the lamp shows when nothing asks: on, warm, at its lowest, as a new lamp's ring starts (pai-voice `ring_light::first`,
-/// the app's "default") and as `pai sim`'s rests. Off is something a person asks for (`light/command`).
+/// the app's "default") and as `pai robot start`'s rests. Off is something a person asks for (`light/command`).
 fn rest() -> Light {
     Light {
         on: true,
@@ -93,10 +93,33 @@ pub struct Ring {
     pub pixels: [[u8; 3]; PIXELS],
     /// The pattern the shown light moves in, if any.
     pattern: Option<LightPattern>,
+    /// What the ring is given to draw since the last look (`ring_film.rs`).
+    pub given: Given,
     /// When a camera mark and a microphone mark were last asked, on the monotonic clock.
     pub camera_marked_us: u64,
     pub microphone_marked_us: u64,
     pub speaker_marked_us: u64,
+}
+
+/// A look's settled light, as the lamp's face takes it: the light, the pattern
+/// and since when it moves in it, how long it eases in, and a computer's own pixels.
+#[derive(Clone, Debug)]
+pub struct Given {
+    pub light: Light,
+    pub pattern: Option<(LightPattern, u64)>,
+    pub fade_ms: Option<u32>,
+    pub pixels: Option<Vec<[u8; 3]>>,
+}
+
+impl Default for Given {
+    fn default() -> Self {
+        Given {
+            light: rest(),
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+        }
+    }
 }
 
 impl Ring {
@@ -131,6 +154,7 @@ impl Ring {
             marks_held: Default::default(),
             pixels: [[0; 3]; PIXELS],
             pattern: None,
+            given: Given::default(),
             camera_marked_us: 0,
             microphone_marked_us: 0,
             speaker_marked_us: 0,
@@ -281,6 +305,12 @@ impl Ring {
                 })
             });
         self.pattern = moving.as_ref().map(|moving| moving.pattern);
+        self.given = Given {
+            light: light.clone(),
+            pattern: moving.as_ref().map(|m| (m.pattern, m.since_us)),
+            fade_ms: shown.and_then(|request| request.fade_ms),
+            pixels: shown.and_then(|request| request.pixels.clone()),
+        };
         self.pixels = match (&moving, shown.and_then(|request| request.pixels.as_ref())) {
             (Some(m), _) => self::moving(&light, m.pattern, now.saturating_sub(m.since_us)),
             (None, Some(pixels)) => {
@@ -299,7 +329,9 @@ impl Ring {
             self.shown = Some(light.clone());
             let said = json!({"on": light.on, "colour": light.colour, "level": light.level});
             self.drawn.publish_json(now, &said)?;
-            self.state.publish_json(now, &said)?;
+            // As the real ring: the person's own light, whatever is shown over it.
+            let own = self.person.clone().unwrap_or_else(rest);
+            self.state.publish_json(now, &own)?;
         }
         // The marks: each held mark stays drawn until its claim lapses, and
         // the ring says so every 250 ms, as long as it draws it.
@@ -630,6 +662,26 @@ mod tests {
             let declared = bus.declaration(topic).unwrap();
             assert_eq!(declared.map(|d| d.type_name).as_deref(), Some(Light::TYPE));
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `light/state` is the person's own light, also while another's is shown.
+    #[test]
+    fn the_persons_light_is_said_as_theirs_under_anothers() {
+        let (mut ring, mut asker, clock, root) = asked("own-under");
+        let now_us = pai_bus::monotonic_us();
+        let request = json!({"claim": {"source": "skill:calm", "priority": "skill",
+            "clock_id": clock, "until_us": now_us + 5_000_000},
+            "light": {"on": true, "colour": "blue", "level": 4}});
+        asker.publish_json(now_us, &request).unwrap();
+        ring.step(&clock).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let said = |topic: &str| {
+            let message = bus.latest(topic).unwrap().unwrap();
+            message.parse::<Light>().unwrap()
+        };
+        assert_eq!(said("light/drawn").colour, "blue");
+        assert_eq!(said(Light::TOPICS[1]), rest());
         let _ = std::fs::remove_dir_all(&root);
     }
 

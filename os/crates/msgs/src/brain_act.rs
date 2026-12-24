@@ -3,10 +3,11 @@
 //! [`crate::ActRequest`] (the design page's row 19, the Curious Lamp,
 //! 23 Dec 2026). `act/request` itself is beside the stream's step, in
 //! `brain_thought.rs`.
-use crate::brain_v3::check_id;
-use crate::{ActFrom, ActionKind, Invalid, invalid};
+use crate::brain_v3::{check_code, check_id};
+use crate::{ActFrom, ActionKind, BodyMoveRequest, Invalid, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 /// The one fixed order of who goes first on a device: a lower number goes
 /// before a higher one (the PM's 10:05 on #12464). 1, a stop and safety,
@@ -19,7 +20,8 @@ pub fn rank(from: ActFrom) -> u8 {
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
-        ActFrom::Thought => 5,
+        // A skill's step, as the brain's own acts and the run itself.
+        ActFrom::Thought | ActFrom::Skill => 5,
         ActFrom::Expression => 6,
     }
 }
@@ -36,7 +38,7 @@ pub struct ActTurn {
     pub kind: ActionKind,
     /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
     /// (waits for the move before it), `waits` (a talk waiting for its
-    /// line's verdict), or `passed` (not sent; `why` says why).
+    /// line's verdict, or a person's ask waiting for its device), or `passed` (not sent; `why` says why).
     pub turn: String,
     /// Why it was passed over, one of [`ActTurn::WHYS`]. A line not for the
     /// lamp is said `held` here, as it may leave the lamp: the journal keeps
@@ -56,7 +58,7 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 16] = [
+    pub const WHYS: [&str; 19] = [
         // A move marked in the lamp's words: its speech ended before its
         // phrase, its phrase had passed, its speech never came, or too many
         // waited.
@@ -78,7 +80,13 @@ impl ActTurn {
         "empty",
         "seen",
         "not_ours",
+        // A timer with the label of one still running: that one goes on.
+        "already_set",
         "not_carried",
+        // Its asker took it back; and one taken back that neither waits nor
+        // is under way.
+        "withdrawn",
+        "over",
     ];
 
     pub fn declaration() -> Declaration {
@@ -109,7 +117,193 @@ impl ActTurn {
     }
 }
 
-/// The action layer's own topic: what `declaration_of` finds for it.
+/// What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act`
+/// alone: on a change, and once a second. So the model that asks knows what is under way and what
+/// still waits, and nothing moves the lamp beside a turn it can't see. Ids and names only: a
+/// talk's words are never here.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActNow {
+    pub head: ActQueue,
+    pub voice: ActQueue,
+    pub skills: ActQueue,
+    /// The last `stand` or `fold` that was done, with who asked it and since when it has stood
+    /// (contract 0.119), so that the lamp's next thought knows a person chose it. None when it
+    /// isn't known: none yet since `pai-act` started. The body may have folded for its own safety
+    /// since, so a reader tells it only while `body/posture` agrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posture: Option<ActHeld>,
+}
+
+/// One device's turn, and those waiting behind it, the next first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActQueue {
+    pub now: Option<ActHeld>,
+    pub waiting: Vec<ActHeld>,
+}
+
+/// One act that holds a device, or waits for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActHeld {
+    /// The request's own id.
+    pub id: String,
+    pub from: ActFrom,
+    /// The line, touch or app's ask in which a person asked for it; none is the lamp's own idea.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// The move's or the skill's name. None for a talk, whose `what` is words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// Since when, on the lamp's one clock: its turn's start, or, while it waits, when it was asked.
+    pub since_us: u64,
+}
+
+impl ActNow {
+    /// The move that is why the body stands as it does, `stand` (`standing` or `folded`):
+    /// [`Self::posture`], which `pai-act` forgets once the body is the other way.
+    pub fn why_so(&self, stand: &str) -> Option<&ActHeld> {
+        let so = match stand {
+            "standing" => BodyMoveRequest::STAND,
+            "folded" => BodyMoveRequest::FOLD,
+            _ => return None,
+        };
+        self.posture
+            .as_ref()
+            .filter(|last| last.what.as_deref() == Some(so))
+    }
+
+    pub const TYPE: &str = "pai_msgs/ActNow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "act/now";
+    /// Said at once on a change, and once a second.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Good for three periods, as `body/now`: a layer gone gives no turns.
+    pub const LASTS: Duration = Duration::from_secs(3);
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = ActTurn::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        for queue in [&self.head, &self.voice, &self.skills] {
+            for act in queue.now.iter().chain(&queue.waiting) {
+                act.check()?;
+            }
+        }
+        if let Some(posture) = &self.posture {
+            posture.check()?;
+            let named = [BodyMoveRequest::STAND, BodyMoveRequest::FOLD];
+            if !posture
+                .what
+                .as_deref()
+                .is_some_and(|what| named.contains(&what))
+            {
+                return invalid("posture is a stand or a fold".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+impl ActHeld {
+    fn check(&self) -> Result<(), Invalid> {
+        check_id("id", &self.id)?;
+        if let Some(asked_by) = &self.asked_by {
+            check_id("asked_by", asked_by)?;
+        }
+        if let Some(cause) = &self.cause {
+            check_id("cause", cause)?;
+        }
+        if let Some(what) = &self.what
+            && crate::RobotOutcome::act("run", Some(what)).is_none()
+        {
+            return invalid("what is a move's or a skill's name".into());
+        }
+        Ok(())
+    }
+}
+
+/// What `act/ask` answers at once (stage 1, seam 1). The request is an
+/// [`crate::ActRequest`], as on `act/request`; the service is for an ask that
+/// answers a person, whose asker words its next line from the answer. How the
+/// act ended comes on `robot/outcome` under the request's id. Private: a
+/// part's answer may hold words.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ActAskReply {
+    /// One of [`ActAskReply::TURNS`]: `given` (its part took it), `waits`
+    /// (for its device, behind `behind`), or `refused` (`why` says why).
+    pub turn: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// The part's own note to the asker and its result (`skills/run`,
+    /// `actions/call`), as they came: never kept, never journaled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<serde_json::Value>,
+}
+
+impl ActAskReply {
+    pub const SERVICE: &str = "act/ask";
+    pub const STEM: &str = "pai_msgs/ActAsk";
+    pub const REQUEST_TYPE: &str = "pai_msgs/ActAskRequest";
+    pub const REQUEST_TOPIC: &str = "act/ask/request";
+    pub const TYPE: &str = "pai_msgs/ActAskReply";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "act/ask/reply";
+    /// What became of the ask.
+    pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
+    /// Its askers, as the kernel names them: the talker.
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn request_declaration() -> Declaration {
+        Declaration::new(Self::REQUEST_TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if !Self::TURNS.contains(&self.turn.as_str()) {
+            return invalid(format!(
+                "turn {:?} is not one of {:?}",
+                self.turn,
+                Self::TURNS
+            ));
+        }
+        if let Some(behind) = &self.behind {
+            check_id("behind", behind)?;
+        }
+        if self.behind.is_some() && self.turn != "waits" {
+            return invalid("only an ask that waits is behind another".into());
+        }
+        if self.why.is_some() != (self.turn == "refused") {
+            return invalid("a refusal says why, and only a refusal".into());
+        }
+        if let Some(why) = &self.why {
+            check_code("why", why)?;
+        }
+        Ok(())
+    }
+}
+
+/// The action layer's own topics: what `declaration_of` finds for each.
 pub fn brain_act_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(ActTurn::TOPIC, ActTurn::declaration())]
+    vec![
+        (ActTurn::TOPIC, ActTurn::declaration()),
+        (ActNow::TOPIC, ActNow::declaration()),
+        (
+            ActAskReply::REQUEST_TOPIC,
+            ActAskReply::request_declaration(),
+        ),
+        (ActAskReply::TOPIC, ActAskReply::declaration()),
+    ]
 }

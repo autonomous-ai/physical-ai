@@ -15,6 +15,10 @@ use std::time::{Duration, Instant};
 /// The picture's longest side, in pixels, asked of `camera/glimpse` (the PM's 23:49 on #12464,
 /// from the first benchmark: at 512 it read a scene no better).
 pub const LONGEST: u32 = 320;
+/// The same for the newest picture of a moment, in which the model says where a thing is: it
+/// pointed at the thing in 32 of 32 at this size and in 11 of 32 at [`LONGEST`] (Builder 4's
+/// count on #12872).
+pub const NEWEST: u32 = 800;
 
 /// The most one call may take.
 pub const WAIT: Duration = Duration::from_millis(500);
@@ -28,8 +32,8 @@ const SAID_EVERY: Duration = Duration::from_secs(60);
 #[derive(Clone, PartialEq, Eq)]
 pub enum Given {
     /// A picture, its JPEG, and how much of it changed since the one before (in percent; none
-    /// when there was none before it).
-    Picture(Vec<u8>, Option<u8>),
+    /// when there was none before it). And the same view larger ([`NEWEST`]), if the eyes gave it.
+    Picture(Vec<u8>, Option<u8>, Option<Vec<u8>>),
     /// The camera has none: shut, muted, or its frame stale. The stream sees nothing now.
     NoPicture,
     /// No answer, or one the stream may not show: asked again when due.
@@ -40,7 +44,7 @@ pub enum Given {
 impl std::fmt::Debug for Given {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Picture(jpeg, _) => write!(f, "Picture({} bytes)", jpeg.len()),
+            Self::Picture(jpeg, ..) => write!(f, "Picture({} bytes)", jpeg.len()),
             Self::NoPicture => f.write_str("NoPicture"),
             Self::Failed => f.write_str("Failed"),
         }
@@ -52,6 +56,8 @@ pub struct Glimpses {
     want: SyncSender<()>,
     given: Receiver<Given>,
     in_flight: bool,
+    /// The answer on its way is let go when it comes ([`Self::forget`]).
+    passing: bool,
     asked: Option<Instant>,
 }
 
@@ -73,14 +79,22 @@ impl Glimpses {
                     return Given::Failed;
                 };
                 n += 1;
-                match open.call_attached(
-                    &format!("glimpse-{n}"),
-                    &json!({ "longest": LONGEST }),
-                    None,
-                    MOST_BYTES,
-                    WAIT,
-                ) {
-                    Ok((answer, attached)) => given_of(&answer, attached),
+                let mut one = |id: String, longest: u32| {
+                    open.call_attached(&id, &json!({ "longest": longest }), None, MOST_BYTES, WAIT)
+                };
+                match one(format!("glimpse-{n}"), LONGEST) {
+                    Ok((answer, attached)) => match given_of(&answer, attached) {
+                        // Without the larger one the small one goes, as it did before.
+                        Given::Picture(jpeg, changed_pct, _) => {
+                            let large = one(format!("glimpse-{n}-newest"), NEWEST);
+                            let large = match large.map(|(answer, jpeg)| given_of(&answer, jpeg)) {
+                                Ok(Given::Picture(jpeg, ..)) => Some(jpeg),
+                                _ => None,
+                            };
+                            Given::Picture(jpeg, changed_pct, large)
+                        }
+                        given => given,
+                    },
                     Err(error) if error.to_string().contains(NONE) => Given::NoPicture,
                     Err(_) => {
                         // Opened afresh at the next ask.
@@ -105,6 +119,7 @@ impl Glimpses {
             given,
             // A thread that never started is never asked.
             in_flight: !started,
+            passing: false,
             asked: None,
         }
     }
@@ -121,12 +136,18 @@ impl Glimpses {
         }
     }
 
+    /// Something was forgotten: a picture asked for before it is never taken, since it would be
+    /// timed as it comes, after the forget.
+    pub fn forget(&mut self) {
+        self.passing = self.in_flight;
+    }
+
     /// What the last call gave, once it has.
     pub fn taken(&mut self) -> Option<Given> {
         match self.given.try_recv() {
             Ok(given) => {
                 self.in_flight = false;
-                Some(given)
+                (!std::mem::take(&mut self.passing)).then_some(given)
             }
             Err(TryRecvError::Empty) => None,
             // The thread is gone: never wait on it again.
@@ -214,7 +235,7 @@ pub fn given_of(answer: &serde_json::Value, attached: Option<Vec<u8>>) -> Given 
     };
     match attached {
         Some(jpeg) if glimpse.check() && !jpeg.is_empty() && jpeg.len() <= MOST_BYTES => {
-            Given::Picture(jpeg, glimpse.changed_pct)
+            Given::Picture(jpeg, glimpse.changed_pct, None)
         }
         _ => Given::Failed,
     }

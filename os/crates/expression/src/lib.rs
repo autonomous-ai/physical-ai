@@ -14,6 +14,7 @@ pub mod runtime;
 mod speaking;
 pub mod startle;
 mod unplug;
+pub mod world_in;
 
 pub use alive::{
     Alive, BODY_QUIET_US, Breath, Drift, HAND_FRESH_US, LEAN, LEAN_IN_US, LEAN_OUT_US, LOOK_UP,

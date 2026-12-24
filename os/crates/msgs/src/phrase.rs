@@ -78,10 +78,63 @@ impl VoicePhrase {
     }
 }
 
+/// `voice/now`: which line of a person's the voice is answering now
+/// (contract 0.120), kept, so one lost is made good within a second. Never
+/// any words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceNow {
+    /// The line, from when its answer is asked until that answer is over or
+    /// cut; none while the voice answers nobody. The id is the one
+    /// `mind/hear` had the line under.
+    pub answers: Option<String>,
+    /// When it was so, on the host's monotonic clock.
+    pub at_us: u64,
+}
+
+impl VoiceNow {
+    pub const TYPE: &str = "pai_msgs/VoiceNow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "voice/now";
+    /// How often it is said, beside on a change.
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+    /// When it changes, and once a second.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        self.answers
+            .as_deref()
+            .map_or(Ok(()), |line| check_id("answers", line))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_answer_names_its_line_or_nobodys() {
+        let answers: VoiceNow =
+            serde_json::from_value(json!({"answers": "line-7", "at_us": 5})).unwrap();
+        assert_eq!(answers.check(), Ok(()));
+        let nobody = VoiceNow {
+            answers: None,
+            at_us: 9,
+        };
+        assert_eq!(nobody.check(), Ok(()));
+        assert_eq!(
+            serde_json::to_value(&nobody).unwrap(),
+            json!({"answers": null, "at_us": 9})
+        );
+        let bad = VoiceNow {
+            answers: Some("a line".into()),
+            ..nobody
+        };
+        assert!(bad.check().is_err());
+    }
 
     #[test]
     fn a_phrase_has_a_mark_or_an_end_and_reads_as_the_contract_writes_it() {

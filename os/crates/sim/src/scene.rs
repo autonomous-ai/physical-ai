@@ -22,7 +22,9 @@
 //! - `arrive`: a face comes into view, at the desk (`room/activity` `at_desk`), in the middle of the picture.
 //!   `arrive left` and `arrive right`: it comes in at that side and is in the middle a second later, so the head has
 //!   somewhere to turn. `arrive left stays` and `arrive right stays`: it stays at that side until they leave, as someone
-//!   who sits down there, so a lamp that has to rise first still has somewhere to turn.
+//!   who sits down there, so a lamp that has to rise first still has somewhere to turn. `arrive left there` and
+//!   `arrive right there`: it has a place in the room, so its place in the picture moves as the real `pai-body` turns the
+//!   base: turned to them, the lamp has them in the middle, and turned past them, on the other side.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
@@ -37,11 +39,20 @@
 //!   eyes say it (`Face::speaking`), and the room's sound scores speech with
 //!   each look, as the ears say it (`ears/classes`, what `pai-world` takes
 //!   for someone talking, its `someone_talking`).
+//! - `speak UNTIL TEXT`: they say `TEXT` over that span: their face speaks from now on, and the line has begun
+//!   (`voice/heard`, not `finished` and with no words yet, which the stand-in voice says on `hearing/turn`); its words
+//!   come at the scene time `UNTIL`, as a `say` does. A `say` is a line whose beginning and words are one moment.
 //! - `laugh UNTIL`: they laugh from now until the scene time `UNTIL`: the
 //!   room's sound scores laughter with each look, as the ears say it
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
 //!   for a laugh in the room (`world/events` `laughed`, `world/state`
 //!   `heard`; the Dec 22 build, piece 16).
+//! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
+//!   dropped.
+//! - `camera open`, `camera shut`: the camera's permission, as the voice gives it (`voice/camera_permit`, said twice a
+//!   second while it holds), and its newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the
+//!   eyes' own code. Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a
+//!   permission's life is the host's.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
 //!   (`Face::facing` and its `yaw`, as the eyes say it). A face looks at the
 //!   lamp until it is told to look away.
@@ -83,10 +94,11 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, JointLimits,
-    JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, MutedBy,
-    NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores,
-    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, VoiceMute,
+    Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, FacesAged,
+    JointLimits, JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest,
+    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
+    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
+    SuddenSound, VoiceMute,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -102,6 +114,9 @@ pub const LOOK_EVERY: Duration = Duration::from_millis(200);
 const FACE_SIZE: f32 = 0.6;
 /// How far to the side a face comes in (`arrive left`, `arrive right`), as a share of the picture's width: wholly in it.
 const SIDE: f32 = 0.25;
+/// How far to the side one with a place in the room comes in (`arrive left there`): about 137 counts of the base, 12 degrees,
+/// so inside the 250 the gaze may take it, with room to go past them.
+const THERE: f32 = 0.09;
 /// How long a face that came in at the side stays there. The picture moves with the head, which has turned to it by then,
 /// so it is in the middle after.
 const COMES_IN_US: u64 = 1_000_000;
@@ -249,6 +264,10 @@ pub enum ComesIn {
     StaysLeft,
     /// In at the right, and there until they leave.
     StaysRight,
+    /// In at the left, at a place in the room: the picture moves with the head.
+    ThereLeft,
+    /// In at the right, at a place in the room: the picture moves with the head.
+    ThereRight,
 }
 
 impl ComesIn {
@@ -258,12 +277,19 @@ impl ComesIn {
             Self::Middle => 0.0,
             Self::Left | Self::StaysLeft => -SIDE,
             Self::Right | Self::StaysRight => SIDE,
+            Self::ThereLeft => -THERE,
+            Self::ThereRight => THERE,
         }
     }
 
     /// Whether the face stays where it came in.
     fn stays(self) -> bool {
-        matches!(self, Self::StaysLeft | Self::StaysRight)
+        matches!(self, Self::StaysLeft | Self::StaysRight) || self.there()
+    }
+
+    /// Whether they have a place in the room, which the picture shows by where the head points.
+    fn there(self) -> bool {
+        matches!(self, Self::ThereLeft | Self::ThereRight)
     }
 }
 
@@ -277,12 +303,20 @@ pub enum Act {
     StopSound(Option<CallKind>),
     /// Talking until this scene time.
     Talk(Duration),
+    /// Saying a line from now until this scene time, when its words are heard.
+    Speak(Duration, String),
     /// Laughing until this scene time.
     Laugh(Duration),
+    /// A short sudden sound in the room.
+    Knock,
+    /// The camera's permission: open (true) or shut.
+    Camera(bool),
     Stand,
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
     LookAway(bool),
+    /// The same face under a new id, as the eyes give one they lost and found again.
+    NewFace,
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
     /// The lamp's privacy slide, moved.
@@ -299,6 +333,28 @@ pub enum Act {
 pub struct Event {
     pub at: Duration,
     pub act: Act,
+}
+
+/// Each `speak`'s words, as the `say` they are at its end, put among the events there.
+fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
+    let spoken: Vec<Event> = events
+        .iter()
+        .filter_map(|event| match &event.act {
+            Act::Speak(until, text) => Some(Event {
+                at: *until,
+                act: Act::Say(text.clone()),
+            }),
+            _ => None,
+        })
+        .collect();
+    for words in spoken {
+        let place = events.partition_point(|event| event.at <= words.at);
+        if events[..place].iter().any(|event| event.act == Act::End) {
+            return Err("a speak ends after the scene does".to_owned());
+        }
+        events.insert(place, words);
+    }
+    Ok(events)
 }
 
 /// A scene's events from its text, in order; `Err` names the line.
@@ -320,6 +376,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("arrive", "right") => Act::Arrive(ComesIn::Right),
             ("arrive", "left stays") => Act::Arrive(ComesIn::StaysLeft),
             ("arrive", "right stays") => Act::Arrive(ComesIn::StaysRight),
+            ("arrive", "left there") => Act::Arrive(ComesIn::ThereLeft),
+            ("arrive", "right there") => Act::Arrive(ComesIn::ThereRight),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("stop", "sound") => Act::StopSound(None),
@@ -329,6 +387,22 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
             },
+            ("speak", rest) => {
+                let (until, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                match (time_of(until), text.trim()) {
+                    (Some(until), text) if until > at && !text.is_empty() => {
+                        Act::Speak(until, text.to_owned())
+                    }
+                    _ => {
+                        return Err(bad(
+                            "speak takes the time the line ends, after its own, and its words",
+                        ));
+                    }
+                }
+            }
+            ("knock", "") => Act::Knock,
+            ("camera", "open") => Act::Camera(true),
+            ("camera", "shut") => Act::Camera(false),
             ("laugh", until) => match time_of(until) {
                 Some(until) if until > at => Act::Laugh(until),
                 _ => return Err(bad("laugh takes the time the laugh ends, after its own")),
@@ -348,6 +422,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             }
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
+            ("face", "new") => Act::NewFace,
             ("slide", "open") => Act::Slide(Slide::Open),
             ("slide", "closed") => Act::Slide(Slide::Closed),
             ("mute", "") => Act::Mute(true),
@@ -359,7 +434,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, look away, look back, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -371,7 +446,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
     if events.is_empty() {
         return Err("a scene has at least one event".to_owned());
     }
-    Ok(events)
+    spoken_out(events)
 }
 
 /// `90`, `2.5` or `1:30`, as a time from the scene's start.
@@ -398,7 +473,7 @@ pub(crate) fn calls_the_lamp(text: &str) -> bool {
 }
 
 /// The person as the detectors see them now.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Person {
     in_view: bool,
     /// When they came into view, and when they sat, by the scene's monotonic clock (us).
@@ -414,6 +489,12 @@ struct Person {
     laughing_until_us: Option<u64>,
     /// Turned away from the lamp (`look away`), until `look back`.
     looking_away: bool,
+    /// When they were seen turned to the lamp, for a line's `faced`.
+    faced: pai_msgs::FacedLooks,
+    /// Where the base pointed as they came in, for one with a place in the room.
+    yaw_at_arrival: Option<f64>,
+    /// Which id the eyes have for the face: one more at each `face new`.
+    face: u32,
 }
 
 /// A publisher whose headers say the scene's clock (`clock`: the scene's boot
@@ -443,6 +524,10 @@ struct Out {
     ears: Publisher,
     /// `stop/heard`, only for a scene with a `stop sound`.
     stop: Option<Publisher>,
+    /// `ears/sudden`, only for a scene with a `knock`.
+    sudden: Option<Publisher>,
+    /// The camera, only for a scene with a `camera` word.
+    camera: Option<Camera>,
     /// `voice/mute`, made at the first `mute` or `unmute`.
     mute: Option<Publisher>,
 }
@@ -480,6 +565,8 @@ impl Out {
             ))?,
             hearing: None,
             stop: None,
+            sudden: None,
+            camera: None,
             name: stamped(bus.publisher_declared(
                 NameHeard::TOPIC,
                 &NameHeard::declaration(),
@@ -512,6 +599,8 @@ struct RealBody {
     limits: Subscriber,
     newest_limits: Option<BodyLimits>,
     limits_said: Option<u64>,
+    /// The base's yaw as last said, in radians.
+    yaw: Option<f64>,
 }
 
 impl RealBody {
@@ -527,6 +616,7 @@ impl RealBody {
                 .filter(Self::its_own)
                 .and_then(|message| message.parse().ok()),
             limits_said: None,
+            yaw: None,
         })
     }
 
@@ -570,6 +660,11 @@ impl RealBody {
             limits.publish_json(now_us, said)?;
             self.limits_said = Some(now_us);
         }
+        self.yaw = pose
+            .name
+            .iter()
+            .position(|name| name == "base_yaw")
+            .and_then(|at| pose.position.get(at).copied());
         joints.publish_json(now_us, &pose)?;
         Ok(())
     }
@@ -710,6 +805,87 @@ pub fn play_after(
     )
 }
 
+/// The scene's camera: the voice's permission on the scene's clock, and the eyes' newest frame for `camera/glimpse`, a
+/// call, so on the host's (its server and the shelf it answers from are the eyes' own, `pai_eyes::glimpse`).
+struct Camera {
+    permit: Publisher,
+    shelf: pai_eyes::glimpse::Shelf,
+    open: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    picture: Vec<u8>,
+    /// The last permission said, and when.
+    said: Option<(u64, bool)>,
+}
+
+/// The one hold of the permission a scene's frames are read under.
+const CAMERA_HOLD: u64 = 1;
+
+impl Camera {
+    fn on(bus: &Bus, host: &Bus) -> io::Result<Self> {
+        use pai_msgs::{CameraPermit, camera_glimpse};
+        let mut server = pai_bus::service::Server::bind_private(
+            host,
+            camera_glimpse::SERVICE,
+            camera_glimpse::TYPE,
+            "eyes",
+            camera_glimpse::CALLERS,
+        )?;
+        let camera = Self {
+            permit: stamped(bus.publisher_declared(
+                CameraPermit::TOPIC,
+                &CameraPermit::declaration(),
+                "voice",
+            ))?,
+            shelf: pai_eyes::glimpse::Shelf::default(),
+            open: std::sync::Arc::default(),
+            picture: crate::kit_stand_ins::test_card()?,
+            said: None,
+        };
+        let (shelf, open) = (camera.shelf.clone(), std::sync::Arc::clone(&camera.open));
+        std::thread::Builder::new()
+            .name("scene-glimpse".into())
+            .spawn(move || {
+                pai_eyes::glimpse::serve(&mut server, &shelf, &|| {
+                    open.load(std::sync::atomic::Ordering::SeqCst)
+                        .then_some(CAMERA_HOLD)
+                });
+            })?;
+        Ok(camera)
+    }
+
+    /// The permission opened or taken back: said at once.
+    fn set(&mut self, open: bool, now_us: u64) -> io::Result<()> {
+        self.open.store(open, std::sync::atomic::Ordering::SeqCst);
+        if !open {
+            self.shelf.closed();
+        }
+        self.say(open, now_us)
+    }
+
+    fn say(&mut self, allowed: bool, now_us: u64) -> io::Result<()> {
+        self.permit.publish_json(
+            now_us,
+            &pai_msgs::CameraPermit {
+                allowed,
+                close_receipt: None,
+            },
+        )?;
+        self.said = Some((now_us, allowed));
+        Ok(())
+    }
+
+    /// Each look: a new frame while it is open, and the yes said again in time.
+    fn look(&mut self, now_us: u64) -> io::Result<()> {
+        let Some((at, true)) = self.said else {
+            return Ok(());
+        };
+        self.shelf.frame(&self.picture, 0, CAMERA_HOLD);
+        if now_us.saturating_sub(at) >= pai_msgs::CameraPermit::PERIOD.as_micros() as u64 {
+            self.say(true, now_us)?;
+        }
+        Ok(())
+    }
+}
+
 /// How a scene is played.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -724,6 +900,8 @@ pub struct Options {
     /// The lamp's bus on the host's clock, for a scene with no `lamp` word: the real body's pose is passed on in the
     /// scene's time ([`RealBody`]). None, and nothing says the body.
     pub real_body: Option<Bus>,
+    /// The lamp's bus on the host's clock, for a `camera` word: `camera/glimpse` is answered there. None, and one fails the scene.
+    pub camera: Option<Bus>,
 }
 
 /// How long the mind has to take or refuse a line, in real time: the
@@ -843,6 +1021,19 @@ pub fn play_with(
             "stop",
         ))?);
     }
+    if events.iter().any(|event| event.act == Act::Knock) {
+        out.sudden = Some(stamped(bus.publisher_declared(
+            SuddenSound::TOPIC,
+            &SuddenSound::declaration(),
+            "ears",
+        ))?);
+    }
+    if uses_the_camera(events) {
+        let host = options.camera.as_ref().ok_or_else(|| {
+            io::Error::other("camera needs the lamp's bus: run the scene with `pai-sim scene`")
+        })?;
+        out.camera = Some(Camera::on(bus, host)?);
+    }
     if options.mind.is_some() {
         out.hearing = Some(stamped(bus.publisher_declared(
             pai_msgs::HearingLine::TOPIC,
@@ -892,12 +1083,24 @@ pub fn play_with(
             match &event.act {
                 Act::Arrive(side) => {
                     person.came_in_at = *side;
+                    person.yaw_at_arrival = None;
                     person.in_view = true;
                     person.arrived_us = Some(now_us);
                 }
                 Act::Sit => person.sat_us = Some(now_us),
                 // As the voice: a muted lamp hears no line.
-                Act::Say(_) | Act::StopSound(_) if muted == Some(true) => {}
+                Act::Say(_) | Act::StopSound(_) | Act::Speak(..) if muted == Some(true) => {}
+                // The line begins here; its words are a `say` of their own at its end ([`spoken_out`]).
+                Act::Speak(until, _) => {
+                    person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                    let begun = Speech {
+                        text: String::new(),
+                        finished: false,
+                        locale: None,
+                        request: None,
+                    };
+                    out.heard.publish_json(now_us, &begun)?;
+                }
                 Act::StopSound(kind) => {
                     if let Some(stop) = &mut out.stop {
                         let heard = StopHeard {
@@ -943,7 +1146,13 @@ pub fn play_with(
                             open: named,
                             why: named.then_some(CalledWhy::Name),
                         };
-                        let line = crate::brain::heard_line(id, text, called, now_us);
+                        let line = crate::brain::heard_line(
+                            id,
+                            text,
+                            called,
+                            person.faced.during(now_us, now_us),
+                            now_us,
+                        );
                         if let Some(hearing) = &mut out.hearing {
                             hearing.publish_json(now_us, &line)?;
                         }
@@ -951,9 +1160,13 @@ pub fn play_with(
                             line: line.line,
                             words: text.clone(),
                             who: None,
+                            face: None,
                             called: line.called,
                             start_us: line.start_us,
                             cut: None,
+                            earlier: Vec::new(),
+                            care: false,
+                            early: false,
                         };
                         match ask_mind(client, &request) {
                             Ok(true) => {
@@ -992,6 +1205,24 @@ pub fn play_with(
                 Act::Talk(until) => {
                     person.talking_until_us = Some(start_us + until.as_micros() as u64);
                 }
+                Act::Knock => {
+                    if let Some(sudden) = &mut out.sudden {
+                        // A short, clear sound, as in `pai-world`'s own test of one.
+                        let knock = SuddenSound {
+                            peak_db: -18.0,
+                            floor_db: -52.0,
+                            loud_ms: 60,
+                            short: true,
+                            ago_ms: 300,
+                        };
+                        sudden.publish_json(now_us, &knock)?;
+                    }
+                }
+                Act::Camera(open) => {
+                    if let Some(camera) = &mut out.camera {
+                        camera.set(*open, now_us)?;
+                    }
+                }
                 Act::Laugh(until) => {
                     person.laughing_until_us = Some(start_us + until.as_micros() as u64);
                 }
@@ -1008,6 +1239,7 @@ pub fn play_with(
                     played.reminders += 1;
                 }
                 Act::LookAway(away) => person.looking_away = *away,
+                Act::NewFace => person.face += 1,
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Mute(on) => {
                     if out.mute.is_none() {
@@ -1041,6 +1273,10 @@ pub fn play_with(
             mute.publish_json(now_us, &said)?;
             mute_said = Some((now_us, on));
         }
+        // The real body's pose before the look, so that a place in the room is seen from where the head points now.
+        if let (Some(real), Some(body)) = (real_body.as_mut(), out.body.as_mut()) {
+            real.pass_on(now_us, body)?;
+        }
         // The look: the face while in view, an empty list while not.
         if person.in_view {
             person.last_us = Some(now_us);
@@ -1051,11 +1287,19 @@ pub fn play_with(
             .arrived_us
             .filter(|at| person.came_in_at.stays() || now_us.saturating_sub(*at) < COMES_IN_US)
             .map_or(0.0, |_| person.came_in_at.side());
+        let yaw = real_body.as_ref().and_then(|real| real.yaw);
+        let side = match yaw {
+            Some(now) if person.in_view && person.came_in_at.there() => {
+                let came = *person.yaw_at_arrival.get_or_insert(now);
+                side + pai_msgs::head_settle::picture_moved([came, 0.0], [now, 0.0])[0]
+            }
+            _ => side,
+        };
         let faces = if person.in_view {
             vec![Face {
                 pitch: None,
                 looking: None,
-                id: "scene0".to_owned(),
+                id: format!("scene{}", person.face),
                 xmin: 0.3 + side,
                 ymin: 0.2,
                 xmax: 0.7 + side,
@@ -1086,7 +1330,13 @@ pub fn play_with(
         } else {
             Vec::new()
         };
-        out.faces.publish_json(now_us, &Faces { faces })?;
+        // The place is where the face is as this is said: a picture taken now.
+        let seen = FacesAged {
+            faces: Faces { faces },
+            age_ms: Some(0),
+        };
+        out.faces.publish_json(now_us, &seen)?;
+        person.faced.look(&seen.faces, now_us);
         played.looks += 1;
         // While they talk, the ears hear speech in the window just ended; while
         // they laugh, laughter.
@@ -1116,6 +1366,9 @@ pub fn play_with(
             played.talking += u64::from(talking);
             played.laughing += u64::from(laughing);
         }
+        if let Some(camera) = &mut out.camera {
+            camera.look(now_us)?;
+        }
         // The lamp's own body, with each look once a pose is said; its limits
         // at once and every ten seconds, as `pai-body` says them.
         if let (Some(up), Some((joints, limits_out))) = (stands, out.body.as_mut()) {
@@ -1127,9 +1380,6 @@ pub fn play_with(
                 limits_out.publish_json(now_us, &limits())?;
                 limits_said = Some(now_us);
             }
-        }
-        if let (Some(real), Some(body)) = (real_body.as_mut(), out.body.as_mut()) {
-            real.pass_on(now_us, body)?;
         }
         // Presence, once a second and at once when it changes, as `people.rs` says it.
         let last = person.last_us.map(|at| (at, SeenBy::Face));
@@ -1276,6 +1526,13 @@ fn sets_a_reminder(events: &[Event]) -> bool {
         .any(|event| matches!(event.act, Act::Remind(..)))
 }
 
+/// Whether the scene has a camera (`camera open`, `camera shut`).
+fn uses_the_camera(events: &[Event]) -> bool {
+    events
+        .iter()
+        .any(|event| matches!(event.act, Act::Camera(_)))
+}
+
 /// Whether the scene player is the voice for this scene: it hands lines to the mind as the voice does (`--mind`), or sets a
 /// reminder in the schedule as the voice does. Each of those doors takes only `pai-voice`.
 fn stands_for_the_voice(events: &[Event], mind: bool) -> bool {
@@ -1304,6 +1561,30 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
     if stands_for_the_voice(&events, mind) {
         crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
     }
+    // `stop/heard` is read from pai-stop alone: a scene with a stop sound says it as that part too.
+    if events
+        .iter()
+        .any(|event| matches!(event.act, Act::StopSound(_)))
+    {
+        for writer in StopHeard::WRITERS {
+            crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
+        }
+    }
+    // The stream takes the camera's permission from the voice alone, and a picture from the eyes alone.
+    let sees = uses_the_camera(&events);
+    if sees {
+        for writer in pai_msgs::CameraPermit::WRITERS
+            .iter()
+            .chain(pai_msgs::camera_glimpse::SERVER)
+        {
+            crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
+        }
+        if speed.is_some_and(|speed| speed > 1.0) {
+            return Err(io::Error::other(
+                "a scene with camera plays at real time: --speed 1 at most (a permission's life is the host's)",
+            ));
+        }
+    }
     let began = std::time::Instant::now() + WARMUP;
     // The schedule keeps the host's time: a scene that sets a reminder plays
     // at real time, never faster.
@@ -1314,7 +1595,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
                 "a scene with remind plays at real time: --speed 1 at most (the schedule keeps the host's time)",
             ));
         }
-        None if reminds => Some(1.0),
+        None if reminds || sees => Some(1.0),
         speed => speed,
     };
     let options = Options {
@@ -1322,6 +1603,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
         mind: mind.then(|| Bus::new(&root)).transpose()?,
         schedule_root: Some(root.clone()),
         real_body: Some(Bus::new(&root)?),
+        camera: Some(Bus::new(&root)?),
     };
     play_with(&events, &clock, &bus, &options, |at| {
         // At most `speed` times real time: a recorder reading every topic
@@ -1693,6 +1975,27 @@ mod tests {
     }
 
     #[test]
+    fn a_line_spoken_begins_then_its_words_come() {
+        let events = parse("0 arrive\n5 speak 8 the kettle is on\n6 look away\n10 end\n").unwrap();
+        let words = "the kettle is on".to_owned();
+        assert_eq!(
+            events[1].act,
+            Act::Speak(Duration::from_secs(8), words.clone())
+        );
+        assert_eq!(events[2].act, Act::LookAway(true));
+        assert_eq!(
+            events[3],
+            Event {
+                at: Duration::from_secs(8),
+                act: Act::Say(words)
+            }
+        );
+        assert!(parse("5 speak 4 too early").unwrap_err().contains("line 1"));
+        assert!(parse("5 speak 8").is_err());
+        assert!(parse("5 speak 12 cut off\n10 end").is_err());
+    }
+
+    #[test]
     fn talk_and_the_lamps_pose_read_as_words() {
         let events =
             parse("0 arrive\n0:10 talk 0:20\n0:30 lamp stands\n0:40 lamp folds\n").unwrap();
@@ -1709,6 +2012,77 @@ mod tests {
         );
         assert!(parse("0:40 remind 0:30 too late").is_err());
         assert!(parse("0 remind 0:30").is_err());
+    }
+
+    /// Someone with a place in the room is seen from where the base points: at the right as they come in, in the middle once it
+    /// has turned to them, and on the other side when it has turned past.
+    #[test]
+    fn a_place_in_the_room_is_seen_from_where_the_base_points() {
+        assert!(parse("0 arrive there").is_err());
+        let events = parse("0 arrive right there\n0:06 end\n").unwrap();
+        assert_eq!(events[0].act, Act::Arrive(ComesIn::ThereRight));
+        let dir = folder("there");
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let host = Bus::new(dir.join("bus")).unwrap();
+        let (mut joints, _limits) = body_publishers(&host).unwrap();
+        let options = Options {
+            real_body: Some(host),
+            ..Options::default()
+        };
+        let to_them = f64::from(2.0 * THERE)
+            * f64::from(pai_msgs::head_settle::CAMERA_TURN[0])
+            * std::f64::consts::TAU
+            / 4_096.0;
+        let mut seen = Vec::new();
+        play_with(&events, &clock, &bus, &options, |at| {
+            let mut said = pose(true);
+            said.position[0] = to_them
+                * match at.as_secs() {
+                    0..2 => 0.0,
+                    2..4 => 1.0,
+                    _ => 1.5,
+                };
+            joints.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
+            if [1, 3, 5].contains(&at.as_secs()) && at.subsec_millis() == 600 {
+                let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let face = &faces.parse::<Faces>().unwrap().faces[0];
+                seen.push((face.xmin + face.xmax) / 2.0 - 0.5);
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(seen.len(), 3);
+        for (is, want) in seen.iter().zip([THERE, 0.0, -THERE / 2.0]) {
+            assert!((is - want).abs() < 0.001, "{seen:?}");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `face new` is the same face in the same place under the next id.
+    #[test]
+    fn a_face_gets_a_new_id_as_the_eyes_find_it_again() {
+        let dir = folder("face");
+        let events = parse("0 arrive\n0:05 face new\n0:10 face new\n0:15 end\n").unwrap();
+        assert_eq!(events[1].act, Act::NewFace);
+        assert!(parse("0:05 face old").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let face = |bus: &Bus| -> Option<(String, f32)> {
+            let faces = bus.latest(Faces::TOPIC).ok()??.parse::<Faces>().ok()?;
+            faces.faces.first().map(|face| (face.id.clone(), face.xmin))
+        };
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [3, 7, 12].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                seen.push((at.as_secs(), face(&bus)));
+            }
+            true
+        })
+        .unwrap();
+        let id = |n: u32| Some((format!("scene{n}"), 0.3));
+        assert_eq!(seen, [(3, id(0)), (7, id(1)), (12, id(2))]);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// A face looks at the lamp until `look away`, and again from `look back`,
@@ -1774,6 +2148,73 @@ mod tests {
         // 0:05 to 0:07, a look at a time, and no speech.
         assert_eq!((played.laughing, played.talking), (10, 0));
         assert_eq!(scores, [(0.9, 0.0, OwnVoiceEvidence::Clear)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A knock is one short `ears/sudden`, at its time.
+    #[test]
+    fn a_knock_is_said_as_the_ears_say_it() {
+        assert!(parse("0 knock loud").is_err());
+        let dir = folder("knock");
+        let events = parse("0 arrive\n0:02 knock\n0:04 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut sudden = bus
+            .subscribe_typed(SuddenSound::TOPIC, "check", SuddenSound::TYPE)
+            .unwrap();
+        let mut heard = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            while let Ok(Some(message)) = sudden.recv(Duration::ZERO) {
+                let sound = message.parse::<SuddenSound>().unwrap();
+                sound.check().unwrap();
+                heard.push((at.as_secs(), sound.short));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(heard, [(2, true)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The camera's permission is said while it is open, twice a second, and its no at once.
+    #[test]
+    fn a_camera_is_open_until_it_is_shut() {
+        assert!(parse("0 camera").is_err());
+        let dir = folder("camera");
+        let events = parse("0 arrive\n0:01 camera open\n0:03 camera shut\n0:05 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        assert!(
+            play(&events, &clock, &bus, |_| true).is_err(),
+            "no bus to answer camera/glimpse on"
+        );
+        let mut permits = bus
+            .subscribe_typed(
+                pai_msgs::CameraPermit::TOPIC,
+                "check",
+                pai_msgs::CameraPermit::TYPE,
+            )
+            .unwrap();
+        let mut said = Vec::new();
+        let options = Options {
+            camera: Some(Bus::new(dir.join("bus")).unwrap()),
+            ..Options::default()
+        };
+        play_with(&events, &clock, &bus, &options, |at| {
+            while let Ok(Some(message)) = permits.recv(Duration::ZERO) {
+                let permit = message.parse::<pai_msgs::CameraPermit>().unwrap();
+                said.push((at, permit.allowed));
+            }
+            true
+        })
+        .unwrap();
+        let (yes, no): (Vec<_>, Vec<_>) = said.iter().partition(|(_, allowed)| *allowed);
+        assert!((3..=5).contains(&yes.len()), "{said:?}");
+        assert!(
+            yes.iter()
+                .all(|(at, _)| (Duration::from_secs(1)..Duration::from_secs(3)).contains(at))
+        );
+        assert_eq!(no.len(), 1, "{said:?}");
         let _ = fs::remove_dir_all(&dir);
     }
 

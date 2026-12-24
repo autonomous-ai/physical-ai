@@ -8,9 +8,9 @@
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_call::{Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER};
 use pai_msgs::{
-    Acting, Actor, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine, HearingTurn, Level,
-    NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord, ThoughtListening, TouchEvent,
-    TouchGesture, TouchSource, VoiceState,
+    Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
+    HearingTurn, Level, NameHeard, RobotOutcome, SkillEvent, StopHeard, StopWord, ThoughtListening,
+    TouchEvent, TouchGesture, TouchSource, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -116,6 +116,19 @@ fn listening(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(ThoughtListening::TOPIC, SUBSCRIBER, ThoughtListening::TYPE)
 }
 
+/// What the body says of itself, taken from `pai-body` alone, as the kernel names it (Linux, every
+/// lamp): it decides whether a stop has something to stop.
+#[cfg(target_os = "linux")]
+fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(topic, SUBSCRIBER, type_name, BodyNow::WRITERS)
+}
+
+/// Off Linux no kernel names a sender: read by its type alone.
+#[cfg(not(target_os = "linux"))]
+fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(topic, SUBSCRIBER, type_name)
+}
+
 /// Another clock to run on: a file of `MONOTONIC_US WALL_MS`, and its boot id.
 struct Clock {
     file: PathBuf,
@@ -183,6 +196,8 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
     let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
+    let mut body = of_the_body(&bus, BodyNow::TOPIC, BodyNow::TYPE)?;
+    let mut lease = of_the_body(&bus, BodyLease::TOPIC, BodyLease::TYPE)?;
     let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
     let mut acting = Acting::new();
     let mut stops = stop_words(&bus)?;
@@ -226,6 +241,24 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 _ => false,
             }
         });
+        any |= take(&mut body, &mut counts, |message| {
+            match message.parse::<BodyNow>() {
+                Ok(now) if now.check().is_ok() => {
+                    acting.body(&now, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut lease, &mut counts, |message| {
+            match message.parse::<BodyLease>() {
+                Ok(held) if held.check().is_ok() => {
+                    acting.lease(&held, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
         any |= take(&mut skills, &mut counts, |message| {
             match message.parse::<SkillEvent>() {
                 Ok(event) if event.check().is_ok() => {
@@ -236,7 +269,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             }
         });
         let now_us = clock_now();
-        if acting.moves(now_us) == Some(true) || acting.runs(now_us) {
+        if acting.set_going(now_us) {
             call.acting(now_us);
         }
         any |= take(&mut turns, &mut counts, |message| {
@@ -279,7 +312,14 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                         StopWord::Stop => CallKind::Stop,
                         StopWord::Pause => CallKind::Pause,
                     });
-                    call.stop_heard(word, clock_now());
+                    // Said, or a stop word that led to nothing can't be told from one
+                    // never read (3 of 18 on a lamp, hear-m2, #12464, 24 Dec).
+                    if !call.stop_heard(word, clock_now()) {
+                        eprintln!(
+                            "pai-call: a stop word heard ({:.3}) asks nothing: the lamp neither speaks, moves nor runs a skill, or is paused already",
+                            heard.score
+                        );
+                    }
                     true
                 }
                 _ => false,
@@ -290,6 +330,18 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 Ok(line) if line.check().is_ok() => {
                     let before = call.stop_stands(&line.line).filter(|_| line.r#final);
                     call.words(&line, clock_now());
+                    // Why a near hearing called or didn't: how its words open, by
+                    // kind, never which words (hear-m2, #12464, 24 Dec: 0.899 and
+                    // 0.843 didn't, and nothing told why).
+                    if line.r#final
+                        && let Some(score) = call.nearly_named(&line.line)
+                    {
+                        eprintln!(
+                            "pai-call: line {} nearly had its name ({score:.3}), and opens with {}",
+                            line.line,
+                            pai_call::opens_with(line.words.as_deref().unwrap_or_default())
+                        );
+                    }
                     // Whether the words came, and lifted the pause: on the test lamp
                     // they didn't in 7 of 7 lines with the name (hear-m2, #12464,
                     // 24 Dec). How many words, never which.
@@ -357,9 +409,10 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             if verdict.check().is_err() {
                 continue;
             }
-            if verdict.called.open {
+            // Each line once, by its settled verdict.
+            if verdict.settled && verdict.called.open {
                 counts.called += 1;
-            } else {
+            } else if verdict.settled {
                 counts.not_called += 1;
             }
             let judged = match (verdict.kind, verdict.called.why) {
@@ -371,12 +424,13 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                 .score
                 .map_or_else(|| "none".to_owned(), |score| format!("{score:.3}"));
             eprintln!(
-                "pai-call: line {} {judged} after {} ms (best hearing {best})",
+                "pai-call: line {} {}{judged} after {} ms (best hearing {best})",
                 if verdict.line.is_empty() {
                     "not begun yet:"
                 } else {
                     &verdict.line
                 },
+                if verdict.settled { "settled: " } else { "" },
                 verdict.waited_ms
             );
             let _ = out.publish_json(now_us, &verdict);

@@ -2,8 +2,9 @@
 //! in, the mind's answers are asked of it, as the voice's own chat asked it. The lamp's own model
 //! answers when there is no key, and when the person's fails before its first word.
 //!
-//! The folder is looked at as each ask begins, so a key set or removed in the app counts from the
-//! next line, with no restart. No key, address or word goes to the journal: only the service's
+//! On a lamp the folder is the unit's credentials, copied as it starts: the keys helper restarts it
+//! when a key is set or removed in the app (`pai_setup::keys`, `Unit::Mind`). It is looked at as each
+//! ask begins, so in a folder that changes meanwhile (a test's) a key counts from the next line. No key, address or word goes to the journal: only the service's
 //! name and why it gave way.
 use crate::model::{
     Ask, ChatModel, Model, Piece, REPLY_TEMPERATURE, Route, USAGE_LIMIT_WHY, read_private,
@@ -40,19 +41,18 @@ struct Own {
     key: String,
 }
 
-/// One of the folder's files, trimmed; none when it isn't there.
+/// One of the folder's files, trimmed; none when it isn't there or is blank: the unit gives a blank
+/// one for each the person hasn't set, as systemd starts no unit whose credential is missing. Read
+/// by its group at most, as systemd's copy can show (`ChatModel::from_config_keyed`).
 fn file(folder: &Path, name: &str) -> io::Result<Option<String>> {
-    let bytes = match read_private(&folder.join(name), MOST_FILE_BYTES, 0o077) {
+    let bytes = match read_private(&folder.join(name), MOST_FILE_BYTES, 0o037) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
     let text = String::from_utf8(bytes).map_err(|_| io::ErrorKind::InvalidData)?;
     let text = text.trim();
-    if text.is_empty() {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    Ok(Some(text.to_owned()))
+    Ok((!text.is_empty()).then(|| text.to_owned()))
 }
 
 /// The first service with a key, in the order every user of the person's keys takes. A service
@@ -271,6 +271,13 @@ impl OwnFirst {
 }
 
 impl Model for OwnFirst {
+    fn name(&self) -> String {
+        match self.theirs() {
+            Some((_, theirs)) => theirs.name(),
+            None => self.lamps.name(),
+        }
+    }
+
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         let Some((id, theirs)) = self.theirs() else {
             return self.lamps.ask(ask);

@@ -104,6 +104,8 @@ const ACTORS: &[pai_bus::Writer] = &[
     // The voice ends the mind's words it says, and pai-world a reply the voice said for a line.
     pai_bus::Writer::new("pai-voice.service", "root"),
     pai_bus::Writer::new("pai-world.service", "pai"),
+    // An ask passed over, which no part will tell the end of (contract 0.115).
+    pai_bus::Writer::new("pai-act.service", "pai"),
 ];
 
 /// `robot/outcome`'s reader: on Linux it takes an outcome only from one of the actors.
@@ -169,6 +171,10 @@ pub fn told(mut taken: Value, outcome: Option<&RobotOutcome>) -> Value {
         }
         None => taken["state"] = "started".into(),
     }
+    // A run that was done may still have a step that wasn't: which one matters is the model's.
+    if let Some(outcome) = outcome.filter(|outcome| !outcome.undone.is_empty()) {
+        taken["undone"] = serde_json::json!(outcome.undone);
+    }
     taken
 }
 
@@ -209,6 +215,10 @@ mod tests {
                 "pai-world",
                 include_str!("../../../deploy/product/pai-world.service"),
             ),
+            (
+                "pai-act",
+                include_str!("../../../deploy/product/pai-act.service"),
+            ),
         ];
         for (name, unit) in units {
             let user = unit
@@ -238,8 +248,11 @@ mod tests {
             outcome: went,
             why: why.map(Into::into),
             by: None,
+            by_ask: None,
+            from: None,
             at_us: 1,
             took_ms: 900,
+            undone: Vec::new(),
         }
     }
 
@@ -250,6 +263,21 @@ mod tests {
         assert_eq!(
             told(taken.clone(), Some(&did)),
             json!({"ok": true, "state": "done"})
+        );
+        // A dance whose move never reached the body, with its light shown.
+        let lit = RobotOutcome {
+            undone: vec![pai_msgs::Undone {
+                what: "move.dance_chill".into(),
+                outcome: Went::Failed,
+                why: "not_reached".into(),
+                by: None,
+            }],
+            ..did
+        };
+        assert_eq!(
+            told(taken.clone(), Some(&lit)),
+            json!({"ok": true, "state": "done", "undone": [
+                {"what": "move.dance_chill", "outcome": "failed", "why": "not_reached"}]})
         );
         let failed = outcome("d-a1", Went::Failed, Some("stalled"));
         assert_eq!(

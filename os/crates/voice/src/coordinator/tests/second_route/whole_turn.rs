@@ -62,7 +62,18 @@ const ANSWER_SAMPLES: usize = 6 * 24_000;
 /// and past its end.
 const MARKS: [(&str, u32); 3] = [("first", 0), ("noon", 6), ("end", 11)];
 
-fn exercise(cut: bool) -> (Run, Vec<pai_msgs::VoicePhrase>) {
+/// How long after "first" plays "noon" may be told to: 4 characters at 15 a second (266,667 us), and what the
+/// speaker's figures, which move a few packets at a time, make of it by when enough of the sound has come.
+const NOON_US: std::ops::RangeInclusive<i64> = 240_000..=293_000;
+
+/// Who answers: the voice's own route, whose marks the test puts there, or the mind, whose marks come with its words.
+#[derive(Clone, Copy, PartialEq)]
+enum Answers {
+    Voice,
+    Mind,
+}
+
+fn exercise(cut: bool, from: Answers) -> (Run, Vec<pai_msgs::VoicePhrase>) {
     let _one = super::super::pilot_faults::one_session();
     // The same recorded sound drives both admissions. The scripted
     // recognizer supplies the words independently of the waveform.
@@ -72,24 +83,33 @@ fn exercise(cut: bool) -> (Run, Vec<pai_msgs::VoicePhrase>) {
         0,
     );
     let pcm: Arc<[i16]> = recording.into();
+    // The coordinator's alone, as on the lamp, where the route is another
+    // process: the pieces and their sound come to it as the route sends them.
     let phrases = Arc::new(crate::phrases::Phrases::default());
-    for (id, at) in MARKS {
-        let mark = pai_msgs::WordMark { id: id.into(), at };
-        phrases.mark(1, "line-1", mark);
+    let marks = MARKS.map(|(id, at)| pai_msgs::WordMark { id: id.into(), at });
+    if from == Answers::Voice {
+        for mark in &marks {
+            phrases.mark(1, "line-1", mark.clone());
+        }
     }
-    let root = std::env::temp_dir().join(format!("voice-phrases-{}-{cut}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "voice-phrases-{}-{cut}-{}",
+        std::process::id(),
+        from == Answers::Mind
+    ));
     let _ = std::fs::remove_dir_all(&root);
     let bus = pai_bus::Bus::new(&root).unwrap();
     let mut told = bus.subscribe(pai_msgs::VoicePhrase::TOPIC, "test").unwrap();
+    let mut answers = bus.subscribe(pai_msgs::VoiceNow::TOPIC, "test").unwrap();
     let out = crate::bus_out::BusOut::on(&bus).unwrap();
-    TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, phrases.clone())));
-    let (engine, check) = whole_turn_engine(cut, ANSWER_SAMPLES, phrases);
+    TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, phrases)));
+    let of_the_mind = (from == Answers::Mind).then(|| marks.to_vec());
+    let (engine, check) = whole_turn_engine(cut, ANSWER_SAMPLES, of_the_mind);
     let run = run_with_engine(
         Script {
             recording: Some(pcm.clone()),
             speech_frames: (pcm.len() / CAPTURE_SAMPLES) as u64,
             only: true,
-            second: false,
             turn_taking: TurnTaking::VadOnly,
             speak_again: cut.then_some(When::Accepted(8)),
             mute_at_frame: Some(1_100),
@@ -118,6 +138,21 @@ fn exercise(cut: bool) -> (Run, Vec<pai_msgs::VoicePhrase>) {
     while let Some(message) = told.recv(Duration::from_millis(20)).unwrap() {
         phrases.push(message.parse::<pai_msgs::VoicePhrase>().unwrap());
     }
+    // The line answered, each second's repeats left out: the mind's own, from
+    // its asking to its end or its cut, and nobody after it.
+    let mut answered: Vec<Option<String>> = Vec::new();
+    while let Some(message) = answers.recv(Duration::from_millis(20)).unwrap() {
+        answered.push(message.parse::<pai_msgs::VoiceNow>().unwrap().answers);
+    }
+    answered.dedup();
+    let lines: Vec<_> = answered.iter().flatten().map(String::as_str).collect();
+    let asked: &[&str] = match (from, cut) {
+        (Answers::Voice, _) => &[],
+        (Answers::Mind, false) => &["line-1"],
+        (Answers::Mind, true) => &["line-1", "line-2"],
+    };
+    assert_eq!(lines, asked, "{answered:?}");
+    assert_eq!(answered.last(), Some(&None), "{answered:?}");
     let _ = std::fs::remove_dir_all(&root);
     assert!(phrases.iter().all(|phrase| phrase.of == "line-1"));
     (run, phrases)
@@ -139,7 +174,7 @@ fn after_first(run: &Run, phrases: &[pai_msgs::VoicePhrase]) -> Vec<(String, i64
 
 #[test]
 fn answer_reaches_the_speaker() {
-    let (run, phrases) = exercise(false);
+    let (run, phrases) = exercise(false, Answers::Voice);
     // Its phrases, told as they play. Its sound is still coming when "noon"
     // is due, so that is placed by its words alone, 4 characters in at
     // 15 a second; what stands after the words goes as they end.
@@ -150,7 +185,7 @@ fn answer_reaches_the_speaker() {
     assert_eq!(phrases[3].ended, Some(pai_msgs::PhrasesEnd::Done));
     assert!(told[0].1.abs() <= 30_000, "{told:?}");
     let noon = told[1].1 - told[0].1;
-    assert!((260_000..=275_000).contains(&noon), "{told:?}");
+    assert!(NOON_US.contains(&noon), "{told:?}");
     assert!((5_900_000..=6_500_000).contains(&told[3].1), "{told:?}");
     assert_eq!(run.finished(1)["outcome"], "audio_written_unscored");
     assert_eq!(run.events("turn_finished").len(), 1);
@@ -161,7 +196,7 @@ fn answer_reaches_the_speaker() {
 
 #[test]
 fn cut_in_retires_the_answer() {
-    let (run, phrases) = exercise(true);
+    let (run, phrases) = exercise(true, Answers::Voice);
     // Talked over after the first word: "noon", told ahead, is dropped with
     // the rest by the end, which comes before its time.
     let told = after_first(&run, &phrases);
@@ -192,6 +227,31 @@ fn cut_in_retires_the_answer() {
     );
 }
 
+/// The mind's marks come with its words, to the second worker; `voice/phrase` is told by the coordinator, another
+/// process. Each kept a copy of its own and none of 37 marked moves was ever made on the lamp (Quiet 2 on #12464,
+/// 24 Dec), while tests that gave both the same copy passed. Here nothing but what the one sends reaches the other.
+#[test]
+fn the_phrases_the_mind_marks_are_told_by_the_other_process() {
+    let (run, phrases) = exercise(false, Answers::Mind);
+    let told = after_first(&run, &phrases);
+    let names: Vec<_> = told.iter().map(|(what, _)| what.as_str()).collect();
+    assert_eq!(names, ["first", "noon", "end", "over"], "{told:?}");
+    assert_eq!(phrases[3].ended, Some(pai_msgs::PhrasesEnd::Done));
+    assert!(told[0].1.abs() <= 30_000, "{told:?}");
+    let noon = told[1].1 - told[0].1;
+    assert!(NOON_US.contains(&noon), "{told:?}");
+}
+
+/// Talked over, what the mind marked after the cut is never told, and its end says so: its moves are dropped.
+#[test]
+fn a_cut_answer_of_the_minds_tells_no_later_phrase() {
+    let (run, phrases) = exercise(true, Answers::Mind);
+    let told = after_first(&run, &phrases);
+    let names: Vec<_> = told.iter().map(|(what, _)| what.as_str()).collect();
+    assert_eq!(names, ["first", "noon", "over"], "{told:?}");
+    assert_eq!(phrases[2].ended, Some(pai_msgs::PhrasesEnd::Cut));
+}
+
 /// A line the lamp starts itself, said word for word (`voice/say`): its
 /// phrases are told under the ask that had it said.
 #[test]
@@ -214,7 +274,6 @@ fn a_said_lines_marked_phrases_are_told_as_they_play() {
     TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, Arc::default())));
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         silent: true,
         say_at_frame: Some((200, line)),

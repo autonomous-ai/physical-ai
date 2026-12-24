@@ -1,7 +1,7 @@
 {
   "model": "lamp-stream",
   "turns": [
-    {"when": "arrived", "first_ms": 300, "every_ms": 10, "say": "seeing: he arrived at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: he is back from the dentist\nthought: keep what he told me this morning\nhabits: nothing\naction selection: two notes, nothing else\nlearning: nothing\nactions:\n- note: he came back from the dentist at ten\n- note: about them: he takes his tea without sugar"},
+    {"when": ": arrived", "first_ms": 300, "every_ms": 10, "say": "seeing: he arrived at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: he is back from the dentist\nthought: keep what he told me this morning\nhabits: nothing\naction selection: two notes, nothing else\nlearning: nothing\nactions:\n- note: he came back from the dentist at ten\n- note: about them: he takes his tea without sugar"},
     {"again": true, "first_ms": 200, "every_ms": 10, "say": "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
   ]
 }

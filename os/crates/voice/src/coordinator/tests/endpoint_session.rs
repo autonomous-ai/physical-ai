@@ -709,7 +709,6 @@ fn provider_peer(
                 ProviderInput::Called { .. } => seen.provider.push("called"),
                 ProviderInput::Voiced { .. } => seen.provider.push("voiced"),
                 ProviderInput::Paused { .. } => seen.provider.push("paused"),
-                ProviderInput::PauseJoin { .. } => seen.provider.push("pause_join"),
                 ProviderInput::StopWords { .. } => seen.provider.push("stop_words"),
                 ProviderInput::CountOnly { .. } => seen.provider.push("count_only"),
                 ProviderInput::StepCall { .. } => seen.provider.push("step_call"),
@@ -1254,7 +1253,6 @@ fn run_policy_with_peers_held(
     };
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: lamp.end_silence_blocks,
         early_end_blocks: None,
@@ -2012,7 +2010,6 @@ fn run_with_endpoint(
     });
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,

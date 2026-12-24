@@ -256,7 +256,37 @@ pub struct Source {
 pub(crate) struct MoveTag {
     pub ticket: u64,
     pub until_us: u64,
+    /// `body/move`'s own: when its ask was made, if the asker said.
+    pub asked_at_us: Option<u64>,
+    /// `body/move`'s own: the move it takes the place of.
+    pub instead: Instead,
 }
+
+/// What an ask on `body/move` says it takes the place of, which is all the body then checks: who goes
+/// before whom is `pai-act`'s to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Instead {
+    /// It doesn't say: the two are ranked by their claims.
+    Unsaid,
+    /// Nothing, or an ask that has already ended.
+    Nothing,
+    /// The move of this ticket.
+    Ticket(u64),
+}
+
+/// Another ask's move holds the head than the one an ask named ([`Instead`]).
+pub(crate) const TURN_TAKEN: &str = "dropped: the head is another ask's turn";
+/// Said of a move whose turn came while the lamp can't stand up for it.
+pub(crate) const CANT_STAND: &str = "dropped: the lamp can't stand up now";
+/// Said of a `shift` asked of a folded lamp: it has no way of sitting to change, and doesn't stand
+/// up for one.
+pub(crate) const FOLDED: &str = "dropped: the lamp is folded";
+/// Said of a move whose place an ask took by its [`Instead`], before its way home.
+pub(crate) const TURN_OVER: &str = "ended: its turn went to another ask";
+/// Said of a `fold` that a person ended by calling or speaking to the lamp: it stands up for them.
+pub(crate) const RAISED: &str = "ended: a person called it or spoke to it";
+/// The look on a call holds it, a reflex outside the turns.
+pub(crate) const REFLEX_PLAYS: &str = "dropped: the look on a call plays";
 
 impl Source {
     pub const MOST: usize = 64;

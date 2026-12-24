@@ -57,8 +57,10 @@ Environment=PAI_UNPLUG=on
 # The character's energy level, 1 to 5, sets how lively the lamp moves: pace, roll, lean, nods, gestures (#6893,
 # body.md "How lively it moves"); set on Body, Expression, Skills and Voice together. lamp-52e6 15 Nov, row-6893h:
 # level 5 PASS (https://github.com/autonomous-ai/lampOS/issues/6893#issuecomment-6885667954).
-# Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its
-# shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).
+# Someone at the lamp (world/state) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm
+# (#7301, body.md).
+# --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and
+# it moves when something makes it move.
 # A lamp with no --gaze of its own (every product lamp until it is measured with a face) looks with the product
 # camera's 760,555 instead of running with gaze off, so it turns to a face that calls it from a side desk (#8344, body.md).
 # The lamp's own reach map holds a pose that would leave it (#7513's switch-on, docs/switches.md; no map file: one line, the body as before).
@@ -80,7 +82,7 @@ EnvironmentFile=/etc/pai/body/lamp.env
 # 120.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/body/current/pai-body --device /dev/ttyACM0 --unit-id %H --lock-directory /run/pai-locks/motor --mood-socket /run/pai-body/mood.sock --gaze-socket /run/pai-body/gaze.sock --lease-socket /run/pai-body/lease.sock --reach 220,80,1,250 --speed 800 --servo-speed 1000 --servo-acceleration 150 --gaze-reach 480,120 --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle on --force-limit 600 --recover-force 300 --recover-load 250 --recover-speed 100 --wake on --rest-glance on --look-at-name on $BODY_POSES
+ExecStart=/opt/pai/body/current/pai-body --device /dev/ttyACM0 --unit-id %H --lock-directory /run/pai-locks/motor --mood-socket /run/pai-body/mood.sock --gaze-socket /run/pai-body/gaze.sock --lease-socket /run/pai-body/lease.sock --reach 220,80,1,250 --speed 800 --servo-speed 1000 --servo-acceleration 150 --gaze-reach 480,120 --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle off --force-limit 600 --recover-force 300 --recover-load 250 --recover-speed 100 --wake on --rest-glance on --look-at-name on $BODY_POSES
 Restart=on-failure
 RestartSec=15s
 KillMode=mixed

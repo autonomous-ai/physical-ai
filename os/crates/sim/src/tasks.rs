@@ -19,7 +19,7 @@
 //! the goal's call id and whose `cause` is the confirm's: `did` once the
 //! scripted news has ended, `dropped` with the code of a refused confirm.
 use pai_bus::Bus;
-use pai_msgs::{StepKind, TaskSettled, TaskStatus, TaskStep};
+use pai_msgs::{StepKind, TaskProgress, TaskSettled, TaskStatus, TaskStep};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{self, BufRead as _, BufReader, Write as _};
@@ -62,8 +62,8 @@ struct Store {
 /// pai-control, the caller of the two reads, as pai-tasks' table names it.
 const CONTROL: pai_bus::Writer = pai_bus::Writer::new("pai-control.service", "pai");
 /// Brain v3's mind, the caller of its three ops, as pai-tasks admits it today
-/// (`bus_tasks.rs`, `writers`: `pai-mind.service` runs as root).
-const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "root");
+/// (`bus_tasks.rs`, `writers`: `pai-mind.service` runs as `pai`).
+const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
 
 /// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
 /// mind's runs' `robot/outcome` on `outcomes` (the scene's clock's bus, when
@@ -296,8 +296,10 @@ fn refused_as_code(answer: Value) -> Result<Value, String> {
     }
 }
 
-/// The task's news, scripted: a call at 1 s, a reply at 2 s, the end at 3 s,
-/// then `ended` called.
+/// The task's news, scripted: the task working on `tasks/status` at once, a
+/// call at 1 s, a reply at 2 s, the end at 3 s (settled, none working), then
+/// `ended` called. So a reader of `tasks/status` (`pai-world`'s
+/// `tasks_running`) sees the work begin and end, as pai-tasks' watch says it.
 fn tell(
     task: u64,
     text: String,
@@ -313,6 +315,28 @@ fn tell(
                 .unwrap_or(0)
         };
         let asked: String = text.chars().take(80).collect();
+        let _ = status.lock().expect("status").publish_json(
+            pai_ipc::monotonic_us(),
+            &TaskStatus {
+                store_id: STORE.to_owned(),
+                run: 1,
+                tasks: vec![TaskProgress {
+                    task,
+                    engine: "openclaw".to_owned(),
+                    state: pai_msgs::AgentState::Working,
+                    working_s: Some(0),
+                    last_active_unix_ms: None,
+                    read_unix_ms: now_ms(),
+                    changes: 0,
+                    changed: false,
+                    new_share: 0.0,
+                    signs: Vec::new(),
+                    signs_seen: Vec::new(),
+                }],
+                unread: Vec::new(),
+                settled: Vec::new(),
+            },
+        );
         let step = |n: u32, kind: StepKind, tool: &str, args: String, result: String| TaskStep {
             task,
             engine: "openclaw".to_owned(),
@@ -371,6 +395,56 @@ fn tell(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The run's news on `tasks/status`: the task working at once, then none working and it settled, then `ended`. A
+    /// reader of the kept value (`pai-world`'s `tasks_running`) sees the work begin and end (#11876, the System 2 arrows).
+    #[test]
+    fn a_runs_news_says_it_working_then_settled_before_it_ends() {
+        let root = crate::test_root().join(format!("lsm-task-news-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let publisher = |topic: &str, declaration| {
+            Arc::new(Mutex::new(
+                bus.publisher_declared(topic, &declaration, "tasks")
+                    .unwrap(),
+            ))
+        };
+        let steps = publisher(TaskStep::TOPIC, TaskStep::declaration());
+        let status = publisher(TaskStatus::TOPIC, TaskStatus::declaration());
+        let mut read = bus
+            .subscribe_typed(TaskStatus::TOPIC, "test_status", TaskStatus::TYPE)
+            .unwrap();
+        let (ended, end) = std::sync::mpsc::channel();
+        tell(7, "tidy my notes".to_owned(), steps, status, move || {
+            let _ = ended.send(());
+        });
+        let mut said = Vec::new();
+        while said.len() < 2 {
+            let message = read
+                .recv(Duration::from_secs(10))
+                .unwrap()
+                .expect("the task's news on tasks/status");
+            said.push(message.parse::<TaskStatus>().unwrap());
+        }
+        let working = &said[0];
+        assert_eq!(working.tasks.len(), 1);
+        assert_eq!(
+            (working.tasks[0].task, working.tasks[0].state),
+            (7, pai_msgs::AgentState::Working)
+        );
+        assert!(working.settled.is_empty());
+        let done = &said[1];
+        assert!(done.tasks.is_empty(), "none working at the end");
+        assert_eq!(done.settled.len(), 1);
+        assert_eq!(done.settled[0].task, 7);
+        end.recv_timeout(Duration::from_secs(5))
+            .expect("ended after its news");
+        for news in &said {
+            news.check().unwrap();
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn the_stand_in_answers_as_lamp_tasks_and_starts_only_what_was_prepared_on_the_app_socket() {

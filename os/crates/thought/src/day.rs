@@ -8,8 +8,8 @@
 //! about people, so it is never logged.
 use pai_bus::service::Client;
 use pai_bus::{Bus, Writer};
-use pai_msgs::MemoryForgot;
 use pai_msgs::memory_page::{self, Answer, Page};
+use pai_msgs::{MemoryForgot, MemoryForgotOne, MemoryPages, SkillsChanged};
 use std::time::Duration;
 
 /// How long memory is waited for, for each page: it answers from files.
@@ -33,6 +33,22 @@ pub fn forgets(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
 #[cfg(not(target_os = "linux"))]
 pub fn forgets(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(MemoryForgot::TOPIC, name, MemoryForgot::TYPE)
+}
+
+/// `memory/forgot_one`'s reader, from memory alone as [`forgets`].
+#[cfg(target_os = "linux")]
+pub fn forgets_one(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_from(
+        MemoryForgotOne::TOPIC,
+        name,
+        MemoryForgotOne::TYPE,
+        FORGOT_WRITERS,
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn forgets_one(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(MemoryForgotOne::TOPIC, name, MemoryForgotOne::TYPE)
 }
 
 /// Whose page the opening holds: the owner, as memory names them.
@@ -161,7 +177,8 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
             }
         }
     };
-    let stamp = std::process::id();
+    // Its own for each ask: a server answers an id it knows with what it answered then.
+    let stamp = pai_bus::monotonic_us();
     let person = one(
         Page::Person(PERSON.to_owned()),
         &format!("opening-person-{stamp}"),
@@ -177,39 +194,56 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     }
 }
 
-/// Memory is asked again this often while it hasn't answered yet: at boot `pai-thought` may start
-/// before `pai-memory` answers, and the opening should not go a whole day without its pages.
-pub const RETRY_EVERY: Duration = Duration::from_secs(30);
-/// Once it has answered, memory is asked again this often, so yesterday's page follows the day's
-/// turn and a page memory changed reaches the opening.
-pub const REFRESH_EVERY: Duration = Duration::from_secs(60 * 60);
-
-/// When to ask memory for the day's parts again, and what the opening holds now.
+/// What a part says changed, beside what is had of it (contract 0.115). The part says its count
+/// each second, so an ask that failed is made again at the next, with no clock here.
 #[derive(Clone, Debug)]
-pub struct Refresh {
-    asked_at: std::time::Instant,
+pub struct Follow<M> {
+    has: Option<M>,
+}
+
+impl<M: PartialEq> Follow<M> {
+    /// Nothing is had yet, or what was had is let go: the next count heard is asked for.
+    pub fn new() -> Self {
+        Self { has: None }
+    }
+
+    /// Whether `heard`, just said, is another than what is had: ask now.
+    pub fn moved(&self, heard: &M) -> bool {
+        self.has.as_ref() != Some(heard)
+    }
+
+    /// The part answered an ask made when it said `asked`.
+    pub fn has(&mut self, asked: M) {
+        self.has = Some(asked);
+    }
+}
+
+impl<M: PartialEq> Default for Follow<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// `memory/pages`' count of the opening's two pages, with memory's run.
+pub type PagesMark = (String, u64, u64);
+
+pub fn pages_mark(said: &MemoryPages) -> PagesMark {
+    (said.run.clone(), said.pages.person, said.pages.yesterday)
+}
+
+/// What the opening holds of the day, and whether memory has answered since the start.
+#[derive(Clone, Debug)]
+pub struct Told {
     answered: bool,
     told: Option<String>,
 }
 
-impl Refresh {
-    /// After the first ask, at `now`, which gave `day`.
-    pub fn new(day: &Day, now: std::time::Instant) -> Self {
+impl Told {
+    pub fn new(day: &Day) -> Self {
         Self {
-            asked_at: now,
             answered: day.answered,
             told: day.told(),
         }
-    }
-
-    /// Whether memory is due to be asked again at `now`.
-    pub fn due(&self, now: std::time::Instant) -> bool {
-        let every = if self.answered {
-            REFRESH_EVERY
-        } else {
-            RETRY_EVERY
-        };
-        now.saturating_duration_since(self.asked_at) >= every
     }
 
     /// Whether memory has answered since the start or the last forget.
@@ -217,11 +251,9 @@ impl Refresh {
         self.answered
     }
 
-    /// Memory's newer answer `day`, at `now`: the day's parts to put in the opening when they
-    /// changed. No answer changes nothing: a memory that is down for a moment never takes the
-    /// pages out of the opening.
-    pub fn took(&mut self, day: &Day, now: std::time::Instant) -> Option<Option<String>> {
-        self.asked_at = now;
+    /// Memory's newer answer `day`: the day's parts to put in the opening when they changed. No
+    /// answer changes nothing: a memory that is down for a moment never takes the pages out.
+    pub fn took(&mut self, day: &Day) -> Option<Option<String>> {
         if !day.answered {
             return None;
         }
@@ -232,14 +264,40 @@ impl Refresh {
             told
         })
     }
+}
 
-    /// After a forget: what the opening holds now is `day`'s, answered or not, since the pages
-    /// held before are what was forgotten.
-    pub fn forgot(&mut self, day: &Day, now: std::time::Instant) {
-        self.asked_at = now;
-        self.answered = day.answered;
-        self.told = day.told();
-    }
+/// `memory/pages`' and `skills/changed`' readers, each from its one writer on a lamp.
+#[cfg(target_os = "linux")]
+pub fn counts(
+    bus: &Bus,
+    name: &str,
+) -> std::io::Result<(pai_bus::Subscriber, pai_bus::Subscriber)> {
+    Ok((
+        bus.subscribe_from(
+            MemoryPages::TOPIC,
+            name,
+            MemoryPages::TYPE,
+            MemoryPages::WRITERS,
+        )?,
+        bus.subscribe_from(
+            SkillsChanged::TOPIC,
+            name,
+            SkillsChanged::TYPE,
+            SkillsChanged::WRITERS,
+        )?,
+    ))
+}
+
+/// Off Linux no sender is named, so a writer list would take nothing.
+#[cfg(not(target_os = "linux"))]
+pub fn counts(
+    bus: &Bus,
+    name: &str,
+) -> std::io::Result<(pai_bus::Subscriber, pai_bus::Subscriber)> {
+    Ok((
+        bus.subscribe_typed(MemoryPages::TOPIC, name, MemoryPages::TYPE)?,
+        bus.subscribe_typed(SkillsChanged::TOPIC, name, SkillsChanged::TYPE)?,
+    ))
 }
 
 #[cfg(test)]
@@ -316,12 +374,15 @@ mod tests {
         .unwrap();
         let memory = std::thread::spawn(move || {
             let mut asked = Vec::new();
-            while asked.len() < 2 {
+            while asked.len() < 4 {
                 let Ok(Some(request)) = server.recv(Duration::from_secs(5)) else {
                     break;
                 };
                 let answer = match request.body["page"].as_str() {
-                    Some("person") => json!({"page": "person", "day": null, "text": "Mai.\n"}),
+                    Some("person") if asked.len() < 2 => {
+                        json!({"page": "person", "day": null, "text": "Mai.\n"})
+                    }
+                    Some("person") => json!({"page": "person", "day": null, "text": "Lan.\n"}),
                     _ => {
                         json!({"page": "yesterday", "day": "2026-12-21", "text": "- 09:05 a note\n"})
                     }
@@ -331,29 +392,39 @@ mod tests {
             }
             asked
         });
-        let client = Client::new_private_from_naming(
-            &bus,
-            memory_page::SERVICE,
-            memory_page::TYPE,
-            "thought",
-            NAMED,
-            Box::new(|_| {
-                Some(Caller {
-                    pid: std::process::id(),
-                    uid: 0,
-                    unit: Some("pai-memory.service".to_owned()),
-                })
-            }),
-        )
-        .unwrap();
+        let client = || {
+            Client::new_private_from_naming(
+                &bus,
+                memory_page::SERVICE,
+                memory_page::TYPE,
+                "thought",
+                NAMED,
+                Box::new(|_| {
+                    Some(Caller {
+                        pid: std::process::id(),
+                        uid: 0,
+                        unit: Some("pai-memory.service".to_owned()),
+                    })
+                }),
+            )
+            .unwrap()
+        };
         let mut logged = Vec::new();
-        let day = ask_on(client, &mut |line| logged.push(line.to_owned()));
+        let day = ask_on(client(), &mut |line| logged.push(line.to_owned()));
+        // Asked again, it is answered anew: never the server's kept answer to the first ask.
+        let again = ask_on(client(), &mut |line| logged.push(line.to_owned()));
         let asked = memory.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(
             asked,
-            [Page::Person("owner".into()).ask(), Page::Yesterday.ask()]
+            [
+                Page::Person("owner".into()).ask(),
+                Page::Yesterday.ask(),
+                Page::Person("owner".into()).ask(),
+                Page::Yesterday.ask()
+            ]
         );
+        assert_eq!(again.person, "Lan.\n");
         assert_eq!(
             day,
             Day {
@@ -365,48 +436,67 @@ mod tests {
         assert!(logged.is_empty(), "{logged:?}");
     }
 
+    /// Contract 0.115: memory says its counts each second. A count that isn't had is asked for, one
+    /// whose ask failed again at the next word, and one that is had never.
     #[test]
-    fn memory_is_asked_again_until_it_answers_then_each_hour_and_no_answer_keeps_the_pages() {
-        let start = std::time::Instant::now();
+    fn a_page_is_asked_for_when_its_count_moved_and_at_no_other_time() {
+        let said = |run: &str, person, today| MemoryPages {
+            run: run.into(),
+            pages: pai_msgs::PageCounts {
+                person,
+                today,
+                ..Default::default()
+            },
+            forgot: "1".into(),
+            at_us: 1,
+        };
+        let mut had = Follow::new();
+        let first = pages_mark(&said("a", 0, 0));
+        assert!(had.moved(&first), "memory is up: asked for");
+        assert!(
+            had.moved(&first),
+            "that ask failed: asked for at the next word"
+        );
+        had.has(first.clone());
+        assert!(!had.moved(&first));
+        assert!(
+            !had.moved(&pages_mark(&said("a", 0, 7))),
+            "not a page it holds"
+        );
+        assert!(had.moved(&pages_mark(&said("a", 1, 7))));
+        assert!(
+            had.moved(&pages_mark(&said("b", 0, 0))),
+            "memory started again"
+        );
+        had = Follow::new();
+        assert!(had.moved(&first), "after a forget");
+    }
+
+    #[test]
+    fn the_opening_takes_what_changed_and_no_answer_keeps_the_pages() {
         let none = Day::default();
-        let mut refresh = Refresh::new(&none, start);
-        // Not answered at start: asked again after 30 s, not before.
-        assert!(!refresh.due(start + RETRY_EVERY - Duration::from_secs(1)));
-        assert!(refresh.due(start + RETRY_EVERY));
-        // Still no answer: nothing changes, and the next try is 30 s on.
-        let later = start + RETRY_EVERY;
-        assert_eq!(refresh.took(&none, later), None);
-        assert!(refresh.due(later + RETRY_EVERY));
-        assert!(!refresh.answered());
-        // Memory answers with pages: the opening takes them, then asks only each hour.
+        let mut told = Told::new(&none);
+        assert_eq!(told.took(&none), None);
+        assert!(!told.answered());
         let pages = Day {
             person: "Tea, not coffee.".into(),
             yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
             answered: true,
         };
-        let at = later + RETRY_EVERY;
-        assert_eq!(refresh.took(&pages, at), Some(pages.told()));
-        assert!(refresh.answered());
-        assert!(!refresh.due(at + RETRY_EVERY));
-        assert!(refresh.due(at + REFRESH_EVERY));
+        assert_eq!(told.took(&pages), Some(pages.told()));
+        assert!(told.answered());
         // The same answer changes nothing; memory down for a moment never takes the pages out.
-        assert_eq!(refresh.took(&pages, at + REFRESH_EVERY), None);
-        assert_eq!(refresh.took(&none, at + 2 * REFRESH_EVERY), None);
+        assert_eq!(told.took(&pages), None);
+        assert_eq!(told.took(&none), None);
         // A new day: yesterday's page changed, and the opening takes it.
         let next = Day {
             yesterday: Some(("2026-12-23".into(), "- 10:00 another".into())),
             ..pages.clone()
         };
-        assert_eq!(
-            refresh.took(&next, at + 3 * REFRESH_EVERY),
-            Some(next.told())
-        );
+        assert_eq!(told.took(&next), Some(next.told()));
         // After a forget the opening holds what memory gave then, even no answer at all.
-        refresh.forgot(&none, at + 4 * REFRESH_EVERY);
-        assert_eq!(
-            refresh.took(&next, at + 5 * REFRESH_EVERY),
-            Some(next.told())
-        );
+        told = Told::new(&none);
+        assert_eq!(told.took(&next), Some(next.told()));
     }
 
     #[test]

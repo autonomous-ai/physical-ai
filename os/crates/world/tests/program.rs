@@ -303,11 +303,18 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
         .iter()
         .filter(|m| !m.before && !m.same())
         .collect();
-    assert!(!differing.is_empty());
     assert!(
         differing
             .iter()
-            .all(|m| m.differences().contains(&"people_in_view".to_owned())),
+            .any(|m| m.differences().contains(&"people_in_view".to_owned()))
+    );
+    assert!(
+        differing
+            .iter()
+            // With nobody in view after them, it differs in when a face was
+            // last seen alone.
+            .all(|m| m.differences().contains(&"people_in_view".to_owned())
+                || (m.live["people_in_view"] == 0 && m.differences() == ["seen"])),
         "{:?}",
         differing
             .iter()
@@ -503,4 +510,66 @@ fn people_seen_on_the_desks_clock(name: &str, with_the_desks_clock: bool) -> Opt
 fn on_the_desks_clock_pai_world_sees_the_desks_person() {
     assert_eq!(people_seen_on_the_desks_clock("wsc1", true), Some(1));
     assert_ne!(people_seen_on_the_desks_clock("wsc2", false), Some(1));
+}
+
+/// The program says what happened on `world/state`, with a line's words, and one begun again gives higher
+/// numbers than the last one did, with none of its entries.
+#[test]
+fn what_happened_is_said_and_its_numbers_outlast_a_restart() {
+    use pai_msgs::{HearingLine, WorldEventKind, WorldView};
+    let root = root("whp");
+    let bus = Bus::new(root.path()).unwrap();
+    let mut lists = bus
+        .subscribe_typed(WorldView::TOPIC, "test", WorldView::TYPE)
+        .unwrap();
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut numbers = Vec::new();
+    for id in ["l-1", "l-2"] {
+        let _world = Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-world"))
+                .env_clear()
+                .args(["--zone", "UTC", "--bus-root"])
+                .arg(root.path())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let until = Instant::now() + Duration::from_secs(20);
+        let mut said = false;
+        loop {
+            assert!(Instant::now() < until, "{id} was never told");
+            let Some(message) = lists.recv(Duration::from_millis(100)).unwrap() else {
+                continue;
+            };
+            let view: WorldView = message.parse().unwrap();
+            view.check().unwrap();
+            let list = view.happened.unwrap();
+            let lines = list.entries.iter();
+            let line = lines
+                .clone()
+                .find(|told| told.kind == WorldEventKind::Heard);
+            if let Some(line) = line.filter(|line| line.r#ref.as_deref() == Some(id)) {
+                let words = line.heard.as_ref().unwrap().words.as_deref();
+                assert_eq!(words, Some("Hello there."));
+                assert_eq!(lines.count(), 1);
+                numbers.push(line.n);
+                break;
+            }
+            // Its first list: it is up, and this one is its own.
+            if !std::mem::replace(&mut said, true) {
+                continue;
+            }
+            let at = pai_bus::monotonic_us();
+            let line: HearingLine = serde_json::from_value(serde_json::json!({
+                "line": id, "final": true, "called": {"open": false}, "start_us": at,
+                "words": "Hello there."}))
+            .unwrap();
+            voice.publish_json(at, &line).unwrap();
+        }
+    }
+    assert!(numbers[0] < numbers[1], "{numbers:?}");
 }

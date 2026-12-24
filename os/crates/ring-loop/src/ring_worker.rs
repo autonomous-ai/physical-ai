@@ -963,6 +963,7 @@ fn service(
             face.pattern(light.pattern());
             face.fade(light.fade(), at);
             face.pixels(light.pixels());
+            face.dims_words(light.dims_words());
         }
         // An update's look (#7516), over the resting face only: never over
         // the person's light off, the night's sleep, or a light asked for.

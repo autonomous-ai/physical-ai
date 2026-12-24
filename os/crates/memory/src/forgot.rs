@@ -4,9 +4,10 @@
 //! The person's id only, never a name. Published after the asker has its
 //! answer; a bus that can't be written to is said in the journal and tried
 //! again at the next forget.
+use crate::ahead::Clock;
 use crate::protocol::Forgot;
 use pai_bus::{Bus, Publisher};
-use pai_msgs::MemoryForgot;
+use pai_msgs::{MemoryForgot, MemoryForgotOne};
 use std::{io, path::Path};
 
 /// Memory's source on the bus.
@@ -14,14 +15,24 @@ const SOURCE: &str = "memory";
 
 pub struct ForgotOut {
     bus: Bus,
+    clock: Clock,
     publisher: Option<Publisher>,
+    one: Option<Publisher>,
 }
 
 impl ForgotOut {
     pub fn on(root: &Path) -> io::Result<Self> {
+        Self::on_clock(root, Clock::Host)
+    }
+
+    /// The same on `clock`: a scene's when the virtual lamp plays one, so that the models, which run
+    /// on it, take a forget as of now and not as another boot's.
+    pub fn on_clock(root: &Path, clock: Clock) -> io::Result<Self> {
         Ok(Self {
-            bus: Bus::new(root)?,
+            bus: clock.bus(root)?,
+            clock,
             publisher: None,
+            one: None,
         })
     }
 
@@ -33,6 +44,27 @@ impl ForgotOut {
                 Forgot::Every => None,
             },
         }
+    }
+
+    /// Tells that one thing was forgotten (`memory/forgot_one`, contract 0.108): never what.
+    pub fn tell_one(&mut self) -> io::Result<()> {
+        if self.one.is_none() {
+            self.one = Some(self.bus.publisher_declared(
+                MemoryForgotOne::TOPIC,
+                &MemoryForgotOne::declaration(),
+                SOURCE,
+            )?);
+        }
+        let result = self
+            .one
+            .as_mut()
+            .expect("just made")
+            .publish_json(self.clock.now_us(), &MemoryForgotOne {})
+            .map(|_| ());
+        if result.is_err() {
+            self.one = None;
+        }
+        result
     }
 
     /// Tells `forgot`, unless its person is no id of memory's own (a slug
@@ -54,7 +86,7 @@ impl ForgotOut {
             .publisher
             .as_mut()
             .expect("just made")
-            .publish_json(pai_ipc::monotonic_us(), &message)
+            .publish_json(self.clock.now_us(), &message)
             .map(|_| ());
         if result.is_err() {
             // Made again at the next forget, as the health reports' is.

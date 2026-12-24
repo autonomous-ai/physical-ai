@@ -1,6 +1,6 @@
 """Step 4 of make.sh: the training inputs, as `lamp-name` would give them to the model.
 
-    python make_data.py words|talk|talk-more|office|check|check-talk --part I/K
+    python make_data.py words|calls|talk|talk-more|office|check|check-talk --part I/K
 
 Each example is a stretch of sound of 2.59 s, long enough for nine model
 inputs 80 ms apart. Input j sees the sound up to (1280 j + 31712) / 16000 s
@@ -13,6 +13,8 @@ inputs 80 ms apart. Input j sees the sound up to (1280 j + 31712) / 16000 s
 
 "words": each target clip put under another voice (or alone), and each
 near miss, short reply or other word likewise, labelled 0.
+"calls": the lamp called by its name, labelled 0, and called with a target
+after it, each mixed as "words" are.
 "talk", "talk-more": long stretches of the other voice alone, and of two
 voices, all 0.
 "office": a room's own sound from the lamp's microphone, all 0, and the
@@ -151,7 +153,7 @@ def example_with(clip, targets, others, noise, rng, positive: bool, span=None):
     return sound, y, relative, bool(done.get("suppressed"))
 
 
-def words(part: int, parts: int, check: bool) -> None:
+def words(part: int, parts: int, check: bool, calls: bool = False) -> None:
     front = FrontEnd(CACHE / "oww", threads=int(os.environ.get("OMP_NUM_THREADS", "2")))
     keep_train = lambda m: not held_out_reader(m)  # noqa: E731
     keep_check = held_out_reader
@@ -172,6 +174,9 @@ def words(part: int, parts: int, check: bool) -> None:
             ("piper-near-train", 9000), ("mswc-near-train", 6000), ("sc-word-train", 5000),
             ("mswc-word-train", 10000), ("piper-listening-train", 1200), ("libri-talk-train", 3000),
         ]
+    if calls:
+        positives = [("piper-calling-to-stop-train", 3)]
+        negatives = [("piper-calling-train", 9000)]
     jobs = []
     for name, repeat in positives:
         store = Store(name)
@@ -189,7 +194,7 @@ def words(part: int, parts: int, check: bool) -> None:
     for n, (name, i, r, positive) in enumerate(jobs):
         if n % parts != part:
             continue
-        rng = np.random.default_rng([n, r, 7 if check else 1])
+        rng = np.random.default_rng([n, r, 7 if check else 11 if calls else 1])
         store = stores.setdefault(name, Store(name))
         clip = store.audio(i)
         targets = [(t[1], t[2]) for t in store.meta[i].get("targets", [])]
@@ -207,7 +212,7 @@ def words(part: int, parts: int, check: bool) -> None:
         if n % 5000 < parts:
             print(f"part {part}: {n}/{len(jobs)}", flush=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    tag = "check" if check else "words"
+    tag = "check" if check else "words-calls" if calls else "words"
     np.savez(
         OUT / f"{tag}-{part}.npz",
         x=np.concatenate(xs), y=np.concatenate(ys), source=np.concatenate(srcs),
@@ -347,7 +352,7 @@ def talk(part: int, parts: int, what: str) -> None:
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("what", choices=["words", "talk", "talk-more", "talk-vi", "office", "check", "check-talk"])
+    p.add_argument("what", choices=["words", "calls", "talk", "talk-more", "talk-vi", "office", "check", "check-talk"])
     p.add_argument("--part", default="0/1")
     a = p.parse_args()
     part, parts = (int(v) for v in a.part.split("/"))
@@ -356,4 +361,4 @@ if __name__ == "__main__":
     elif a.what == "office":
         office(part, parts, Path(os.environ["STOP_OFFICE"]))
     else:
-        words(part, parts, a.what == "check")
+        words(part, parts, a.what == "check", a.what == "calls")

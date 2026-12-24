@@ -1,5 +1,8 @@
 # Speaking first
 
+> `pai-voice provider-check`, named on this page as how some things were
+> tried, was removed with the Gemini Live route on 23 December 2026.
+
 What the lamp says unasked, through the voice (`crates/voice/src/speak_up.rs`,
 with the eyes' `eyes/near` and a written request in `pai-gemini`): a
 look it said it would take, an ask again, a note given it by another part
@@ -505,6 +508,9 @@ is not. One JSON line in:
   light goes with. They are never said; `voice/phrase` tells when each
   plays, under the ask's id ([brain-v3-contract.md](brain-v3-contract.md)).
   One that doesn't read is left out, and the line is said all the same.
+- On the bus only too, an exact line's optional `answers_line` is the id of
+  the heard line its words answer, told on `voice/line` as `answers`. It is
+  apart from `answers`, which is a yes or no. One that is no id is left out.
 
 When the voice begins the turn, one line, so that the body and the light
 can move with the words (the first builder on #939):
@@ -994,7 +1000,7 @@ skill's say, so the voice's loop never waits for it, and checked as a
 socket client's `text` is (1 to 900 bytes, no control characters): one that
 fails is refused, never queued. Like any say, it does not ask the Policy. It
 is said once when the body first lets go, not for each report; again only
-when the lamp's name is heard (`name/heard`, at the name note's 0.9), at most
+when the lamp is called by name (`call/verdict`'s `start`, `pai-call`'s word), at most
 once in 2 minutes from when it was last handed over, longer than its minute's
 expiry so a second is never queued while the first may wait, and so a lamp
 named again and again in a meeting does not repeat its plea at each mention;
@@ -1008,7 +1014,7 @@ words. Tests:
 `called_by_name_it_is_said_again_never_twice_in_two_minutes`,
 `a_voice_that_read_only_stopped_asking_says_nothing_when_called`,
 `another_parts_report_does_not_end_the_bodys_let_go`,
-`only_a_name_heard_at_the_called_score_is_a_call`,
+`only_a_line_pai_call_took_as_by_name_is_a_call`,
 `other_diagnostics_are_never_said`,
 `a_body_gone_quiet_ends_the_episode_and_its_next_ask_is_said`,
 `the_ask_reaches_the_say_service_as_written_text`,

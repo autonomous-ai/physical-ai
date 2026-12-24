@@ -266,6 +266,11 @@ of an answer: gold when happy, yellow when excited, blue when sad. It follows
 the voice as before. Joy keeps more light between the words, sorrow less, and
 the loudest word reaches the colour's full glow with any feeling.
 
+**A light the lamp turned down dims its words** (the PM's 04:46 on #12464, 24 Dec: it said it would dim, and the light
+stayed full). While a light `pai-act` asked for holds and is off, at level 1 or under the person's own level, the
+speaking face is drawn at 0.4 of its light (`SPEAKING_DIMMED`), eased over about a second. Its colour stays the
+feeling's, and a brighter light or a skill's changes nothing (`RingLight::dims_words`).
+
 **How deep it goes is the feeling's too** (the PM's 13:35 on #12464: excited
 looked as calm does). The ring reads `mood/state`'s `felt` (`Face::feels`):
 at rest an excited or playful light breathes 1.6 times as deep and a sad, sleepy, scared, shy or surprised one 0.4 times,

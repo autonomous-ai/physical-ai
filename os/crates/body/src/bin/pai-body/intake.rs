@@ -179,6 +179,16 @@ impl Door {
         held: Option<Gesture>,
     ) -> io::Result<MoodIntake> {
         let length = bytes.len();
+        let own_unit = caller
+            .as_ref()
+            .and_then(|caller| {
+                let table = pai_bus::Bus::from_environment()
+                    .ok()
+                    .and_then(|bus| pai_bus::sim_units::unit_of_part(bus.root(), caller.pid));
+                caller.unit.clone().or(table)
+            })
+            .as_deref()
+            .and_then(Unit::of);
         let who = match &self.judge {
             Some(judge) => match judge.borrow_mut().allow(caller.as_ref(), Kind::of(bytes)) {
                 Ok(who) => Some(who),
@@ -223,14 +233,18 @@ impl Door {
         }
         // By the unit the kernel named. Where no unit is known (the developer's
         // own user on the virtual lamp, or a door that judges nobody), the
-        // name it wrote is all there is.
+        // name it wrote is all there is. The virtual lamp's own parts are that
+        // user too, but its table names their units (`sim-paths`).
         let program = match who {
             Some(Who::Part(unit)) => matches!(unit, Unit::Control | Unit::Bridge),
             Some(Who::Root) => false,
-            Some(Who::Own) | None => asker
-                .source
-                .as_deref()
-                .is_some_and(pai_body::moves::from_control),
+            Some(Who::Own) | None => {
+                matches!(own_unit, Some(Unit::Control | Unit::Bridge))
+                    || asker
+                        .source
+                        .as_deref()
+                        .is_some_and(pai_body::moves::from_control)
+            }
         };
         call.operation(operation);
         let (selection, reason) = match &heard {

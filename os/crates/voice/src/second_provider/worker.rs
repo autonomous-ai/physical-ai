@@ -269,11 +269,6 @@ impl Gate {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::PauseJoin {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::StopWords {
                 request,
                 privacy_generation,
@@ -571,22 +566,19 @@ pub const DOWN_LINE_FLAG: &str = "--down-line";
 pub const ONLY_VOICE_FLAG: &str = "--only-voice";
 
 /// Where the coordinator reads which text model this route asks in place of
-/// the configured chat: `gemini` (Google's API, directly), `openrouter`
-/// (OpenRouter) or `deepseek` (DeepSeek's own API). Off unset or empty; any
+/// the configured chat: `deepseek` (DeepSeek's own API, or the relay's) or
+/// `agent` (the mind on the bus, or a local adapter). Off unset or empty; any
 /// other value is refused at start.
 pub const CHAT_ENVIRONMENT: &str = "PAI_SECOND_CHAT";
 pub const GEMINI_SPEECH_FLAG: &str = "--gemini-speech";
 /// Where the coordinator reads which web search the model may use:
-/// `deepseek` (DeepSeek's Search & Fetch, as functions), `openrouter`
-/// (OpenRouter's web plugin, with `PAI_SECOND_CHAT=openrouter` only) or
+/// `deepseek` (DeepSeek's Search & Fetch, as functions) or
 /// `exa` (`second.json`'s `search_url`). As [`CHAT_ENVIRONMENT`].
 pub const SEARCH_ENVIRONMENT: &str = "PAI_SECOND_SEARCH";
 
 /// The text model in place of the configured chat (`PAI_SECOND_CHAT`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatRoute {
-    Gemini,
-    OpenRouter,
     DeepSeek,
     Agent,
 }
@@ -605,7 +597,6 @@ pub enum SpeechRoute {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchRoute {
     DeepSeek,
-    OpenRouter,
     Exa,
 }
 
@@ -644,9 +635,7 @@ fn agent_chat_round_trips_through_worker_flags() {
 }
 
 /// Each choice's word in the environment, and its worker flag.
-const CHATS: [(ChatRoute, &str, &str); 4] = [
-    (ChatRoute::Gemini, "gemini", "--gemini-chat"),
-    (ChatRoute::OpenRouter, "openrouter", "--openrouter-chat"),
+const CHATS: [(ChatRoute, &str, &str); 2] = [
     (ChatRoute::DeepSeek, "deepseek", "--deepseek-chat"),
     (ChatRoute::Agent, "agent", "--agent-chat"),
 ];
@@ -655,9 +644,8 @@ const SPEECHES: [(SpeechRoute, &str, &str); 3] = [
     (SpeechRoute::ElevenLabs, "elevenlabs", "--elevenlabs-speech"),
     (SpeechRoute::OpenAi, "openai", "--openai-speech"),
 ];
-const SEARCHES: [(SearchRoute, &str, &str); 3] = [
+const SEARCHES: [(SearchRoute, &str, &str); 2] = [
     (SearchRoute::DeepSeek, "deepseek", "--deepseek-search"),
-    (SearchRoute::OpenRouter, "openrouter", "--openrouter-search"),
     (SearchRoute::Exa, "exa", "--exa-search"),
 ];
 
@@ -707,25 +695,16 @@ impl RouteFlags {
     /// The switches (all but `only_voice`) as `var` gives them from the
     /// service's environment (`coordinator::second`): the wait's sound and
     /// the down line always on; the others with one of their words, off
-    /// unset or empty, and refused with anything else, as is OpenRouter's
-    /// search without OpenRouter's chat, which it rides on.
+    /// unset or empty, and refused with anything else.
     pub fn from_values(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Result<Self, String> {
-        let route = Self {
+        Ok(Self {
             wait_cue: true,
             down_line: true,
             only_voice: false,
             chat: choice(CHAT_ENVIRONMENT, var(CHAT_ENVIRONMENT), &CHATS)?,
             speech: None,
             search: choice(SEARCH_ENVIRONMENT, var(SEARCH_ENVIRONMENT), &SEARCHES)?,
-        };
-        if route.search == Some(SearchRoute::OpenRouter)
-            && route.chat != Some(ChatRoute::OpenRouter)
-        {
-            return Err(format!(
-                "{SEARCH_ENVIRONMENT}=openrouter is OpenRouter's web plugin and needs {CHAT_ENVIRONMENT}=openrouter: the voice does not start"
-            ));
-        }
-        Ok(route)
+        })
     }
 
     /// The worker's flags for these switches, in order.
@@ -799,8 +778,7 @@ impl RouteFlags {
     }
 }
 
-/// Whether this route checks short sounds: as the Live route does, only
-/// with `--sounds-checked` and `--attention` together.
+/// Whether this route checks short sounds: only with `--sounds-checked` and `--attention` together.
 pub fn checks_sounds(files: &crate::provider_worker::Files) -> bool {
     files.attention && files.sounds_checked
 }
@@ -809,35 +787,27 @@ fn decline_offered(offered: bool, simple_call: bool) -> bool {
     offered && !simple_call
 }
 
-/// The `worker second` flags: the Live provider worker's, as
-/// `coordinator::provider_arguments` passes them, parsed by the same code,
-/// but for `--keep-link`: this route has no link to keep.
+/// The `worker second` flags, as `coordinator::provider_arguments` passes
+/// them.
 pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_worker::Parsed> {
     let mut parsed = crate::provider_worker::parse_flags(dir, flags)?;
-    // One list of watches, the Live worker's: this route does not declare the
-    // tools, so none is set here that nothing would hear. One list for both
-    // routes is the coordinator's, later (#7761).
-    parsed.1.tools.watch = false;
+    // This route does not declare the watch tools, so no watch is set here
+    // that nothing would hear (#7761).
+    parsed.0.tools.watch = false;
     // `PAI_SIMPLE_CALL`: every line let out is the lamp's, so the model is
     // offered no `not_for_me`, and no note tells it a line may be people's
     // talk (the product owner, 27 Nov 2026).
-    parsed.1.tools.decline = decline_offered(
-        parsed.1.tools.decline,
+    parsed.0.tools.decline = decline_offered(
+        parsed.0.tools.decline,
         crate::second_provider::simple_call_on(),
     );
-    if parsed.1.keep_link {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "the second voice route has no link to keep",
-        ));
-    }
     Ok(parsed)
 }
 
 /// The key for Gemini's API: the voice unit's credential `gemini.key`
 /// (`LoadCredential=gemini.key:<file>`, in `credentials`, its
-/// `CREDENTIALS_DIRECTORY`), as OpenRouter's and DeepSeek's are; without
-/// it, the Live route's own when that is a Google API key. A credential
+/// `CREDENTIALS_DIRECTORY`), as DeepSeek's is; without it, the provider
+/// configuration's when that is a Google API key. A credential
 /// there but unreadable (not private, a link) is refused, never passed
 /// over. A relay's key is never sent to Google: without a Google key the
 /// worker does not start.
@@ -855,7 +825,7 @@ pub fn gemini_key(
         Some(file) => crate::second_config::credential(file),
         None => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Gemini chat and speech call Google directly and need a Google API key: the voice unit's credential gemini.key (LoadCredential=gemini.key:<file>); the Live route's key goes to a relay and is not given to Google",
+            "Gemini's speech calls Google directly and needs a Google API key: the voice unit's credential gemini.key (LoadCredential=gemini.key:<file>); the key in the provider configuration goes to a relay and is not given to Google",
         )),
     }
 }
@@ -1109,6 +1079,13 @@ pub const OWN_VOICE_REFUSED_WORDS: &str = "your ElevenLabs key was refused, usin
 pub const OWN_GEMINI_VOICE_REFUSED_WORDS: &str =
     "your Gemini voice key was refused, using the lamp's own";
 
+/// The same for the person's own Gradium voice.
+pub const OWN_GRADIUM_VOICE_REFUSED_WORDS: &str =
+    "your Gradium voice key was refused, using the lamp's own";
+/// The same for the person's own HeyGen voice.
+pub const OWN_HEYGEN_VOICE_REFUSED_WORDS: &str =
+    "your HeyGen voice key was refused, using the lamp's own";
+
 /// `voice-keys`' warning once ElevenLabs refused the person's own voice
 /// with `status` (#8367); none while it never was.
 pub fn own_voice_health(status: u16) -> Option<pai_msgs::Diagnostic> {
@@ -1117,14 +1094,21 @@ pub fn own_voice_health(status: u16) -> Option<pai_msgs::Diagnostic> {
 
 /// [`own_voice_health`], naming Gemini's voice when `gemini` (#8754).
 pub fn own_voice_health_of(status: u16, gemini: bool) -> Option<pai_msgs::Diagnostic> {
+    own_voice_health_by(status, gemini, super::net::REFUSED_BY_NONE)
+}
+
+/// [`own_voice_health_of`], naming Gradium's or HeyGen's voice when `by` is
+/// [`super::net::REFUSED_BY_GRADIUM`] or [`super::net::REFUSED_BY_HEYGEN`].
+pub fn own_voice_health_by(status: u16, gemini: bool, by: u8) -> Option<pai_msgs::Diagnostic> {
     (status != 0).then(|| {
         pai_msgs::Diagnostic::new(
             pai_msgs::Level::Warn,
             OWN_KEY_HEALTH,
-            if gemini {
-                OWN_GEMINI_VOICE_REFUSED_WORDS
-            } else {
-                OWN_VOICE_REFUSED_WORDS
+            match by {
+                _ if gemini => OWN_GEMINI_VOICE_REFUSED_WORDS,
+                super::net::REFUSED_BY_GRADIUM => OWN_GRADIUM_VOICE_REFUSED_WORDS,
+                super::net::REFUSED_BY_HEYGEN => OWN_HEYGEN_VOICE_REFUSED_WORDS,
+                _ => OWN_VOICE_REFUSED_WORDS,
             },
         )
         .with("status", status)
@@ -1307,7 +1291,8 @@ fn report_own_key(
             let voice = voice.load(std::sync::atomic::Ordering::Relaxed);
             let gemini =
                 super::net::OWN_VOICE_REFUSED_GEMINI.load(std::sync::atomic::Ordering::Relaxed);
-            let report = match (refused, own_voice_health_of(voice, gemini)) {
+            let by = super::net::OWN_VOICE_REFUSED_BY.load(std::sync::atomic::Ordering::Relaxed);
+            let report = match (refused, own_voice_health_by(voice, gemini, by)) {
                 (0, Some(voice)) => voice,
                 _ => own_key_health(own, refused),
             };
@@ -1352,8 +1337,6 @@ pub(crate) fn text_model_said(
     match chat {
         None => config.llm_model.clone(),
         Some(ChatRoute::Agent) => "lamp-mind".to_owned(),
-        Some(ChatRoute::Gemini) => format!("Google's Gemini {}", config.gemini.chat_model),
-        Some(ChatRoute::OpenRouter) => format!("{}, through OpenRouter", hosted.openrouter_model),
         Some(ChatRoute::DeepSeek) => match hosted.own_chat {
             Some(chat) => format!(
                 "{}, with the owner's own key{}",
@@ -1381,9 +1364,9 @@ pub(crate) fn text_model_said(
 }
 
 /// The real services as `route` sets them: the configured chat and voice,
-/// or Gemini's, OpenRouter's or DeepSeek's in their place, each saying so in
-/// the journal once. OpenRouter's and DeepSeek's keys are the voice unit's
-/// credentials, in `credentials` (its `CREDENTIALS_DIRECTORY`).
+/// or DeepSeek's or the agent's chat and Gemini's voice in their place, each
+/// saying so in the journal once. DeepSeek's key is the voice unit's
+/// credential, in `credentials` (its `CREDENTIALS_DIRECTORY`).
 pub fn services(
     config: crate::second_config::SecondConfig,
     provider: &crate::config::ProviderConfig,
@@ -1414,7 +1397,6 @@ pub(crate) fn services_on_the_lamp(
     declare: super::net::Declare,
     (own_keys, phonon_at): (bool, &std::path::Path),
 ) -> io::Result<Net> {
-    use crate::second_config::{OPENROUTER_CREDENTIAL, unit_credential};
     let gemini = config.gemini.clone();
     let deepseek = (route.chat == Some(ChatRoute::DeepSeek))
         .then(|| deepseek_key(&config, credentials))
@@ -1436,7 +1418,8 @@ pub(crate) fn services_on_the_lamp(
         .tts_model
         .clone()
         .unwrap_or_else(|| super::net::default_model(config.tts_provider).to_owned());
-    let key = (route.chat == Some(ChatRoute::Gemini) || route.gemini_speech())
+    let key = route
+        .gemini_speech()
         .then(|| gemini_key(provider, credentials))
         .transpose()?;
     let routable = relay_routable(&config, route, key.as_ref());
@@ -1459,33 +1442,6 @@ pub(crate) fn services_on_the_lamp(
         None => {}
         Some(ChatRoute::Agent) => {
             eprintln!("pai-voice second: local agent answers (PAI_SECOND_CHAT=agent)");
-        }
-        Some(ChatRoute::Gemini) => {
-            if let Some(call) = call(&gemini.chat_model) {
-                net = net.chatting_with_gemini(&call).map_err(io::Error::other)?;
-            }
-            eprintln!(
-                "pai-voice second: the text model is Gemini ({}, thinking {}), called directly (PAI_SECOND_CHAT=gemini)",
-                gemini.chat_model,
-                super::net::GEMINI_REASONING
-            );
-        }
-        Some(ChatRoute::OpenRouter) => {
-            let key = unit_credential(credentials, OPENROUTER_CREDENTIAL)?;
-            let search = route.search == Some(SearchRoute::OpenRouter);
-            net = net
-                .chatting_with_openrouter(key.expose(), search)
-                .map_err(io::Error::other)?;
-            eprintln!(
-                "pai-voice second: the text model is {} through OpenRouter, the fastest provider first, reasoning {}{} (PAI_SECOND_CHAT=openrouter)",
-                hosted.openrouter_model,
-                hosted.openrouter_effort,
-                if search {
-                    ", searching the web on Exa before every answer (PAI_SECOND_SEARCH=openrouter)"
-                } else {
-                    ""
-                }
-            );
         }
         Some(ChatRoute::DeepSeek) => {
             if let Some(key) = &deepseek {
@@ -1555,6 +1511,20 @@ pub(crate) fn services_on_the_lamp(
         eprintln!(
             "pai-voice second: the voice is the person's own Gemini voice ({}), at Google with their key; the lamp's one voice says what it can't (PAI_OWN_KEYS)",
             crate::second_config::GEMINI_SPEECH_MODEL
+        );
+    }
+    // The person's own Gradium or HeyGen voice over the lamp's one voice, from
+    // `hosted` (left out there where the service lacks the lamp's language,
+    // `with_own_keys`), at the service's own API.
+    let (with_own, persons) = net
+        .speaking_in_the_persons_pcm_voice()
+        .map_err(io::Error::other)?;
+    net = with_own;
+    if persons && let Some(own) = &hosted.own_pcm_voice {
+        eprintln!(
+            "pai-voice second: the voice is the person's own {} voice, at {} with their key; the lamp's one voice says what it can't (PAI_OWN_KEYS)",
+            own.provider.name(),
+            crate::second_config::host(own.provider.base_url())
         );
     }
     // Phonon on the lamp (#8754): the person's choice, over the lamp's one
@@ -1635,7 +1605,7 @@ pub(crate) fn services_on_the_lamp(
 /// the configured voice speaks, listening when it is the relay's; speech and
 /// listening only with the relay's key, so a key of another service's in
 /// `second.json` never goes to the relay's near address; the route's own
-/// Gemini, chat or voice, only when it already goes through the relay with
+/// Gemini voice only when it already goes through the relay with
 /// the relay's key (`gemini_key`, never a Google key); for none whose address
 /// the voice unit's environment gave.
 pub(crate) fn relay_routable(
@@ -1654,10 +1624,11 @@ pub(crate) fn relay_routable(
             && config.tts_key == config.llm_key
             && config.hosted.lamps_voice.is_none()
             && config.hosted.own_gemini_voice.is_none()
+            && config.hosted.own_pcm_voice.is_none()
             && !config.pinned.speech,
         listening: matches!(&config.stt, crate::second_config::Stt::Autonomous { key, .. } if *key == config.llm_key)
             && !config.pinned.listening,
-        gemini: (route.chat == Some(ChatRoute::Gemini) || route.gemini_speech())
+        gemini: route.gemini_speech()
             && gemini_key == Some(&config.llm_key)
             && config.gemini.base_url != crate::second_config::GEMINI_BASE_URL
             && !config.pinned.gemini,
@@ -1666,7 +1637,7 @@ pub(crate) fn relay_routable(
 
 /// The web search the model may call as its own functions, as `route` sets
 /// it: DeepSeek's Search & Fetch (its key the unit's `deepseek.key`), or the
-/// search service `second.json` names. OpenRouter's rides on its chat.
+/// search service `second.json` names.
 pub fn search_for(
     config: &crate::second_config::SecondConfig,
     route: RouteFlags,
@@ -1678,7 +1649,7 @@ pub fn search_for(
         return Ok(None);
     }
     let search = match route.search {
-        None | Some(SearchRoute::OpenRouter) => return Ok(None),
+        None => return Ok(None),
         Some(SearchRoute::DeepSeek) => {
             // DeepSeek's search is the lamp's own with the person's
             // OpenAI-compatible model (#8362), which has none.
@@ -3909,7 +3880,6 @@ pub fn serve(
     let routes_task = net.routes_task();
     // Forgets reach the account's history (`PAI_HISTORY_FORGET`, #7771).
     let history_forget_task = net.history_forget_task();
-    crate::cut_in_told::marking_cut_answers(files.cut_in_told);
     let mut engine = Engine::new(
         Arc::new(net),
         {
@@ -3921,7 +3891,6 @@ pub fn serve(
     .with_after_forget_instruction(forget_character)
     .with_memory_scope(boots.own, face_cache.clone(), scoped_runner, scoped_system)
     .checking_sounds(checked)
-    .telling_cut_ins(files.cut_in_told)
     .ending_spoken_stops(files.spoken_stop_ends)
     .offering_task_stops(task_stops)
     .holding_hand_on(files.said_as_heard)
@@ -3937,7 +3906,9 @@ pub fn serve(
     .letting_go_cut_words_said_to_a_person(true);
     // Every line's words by its own number, for `hearing/line`.
     if files.bus_root.is_some() {
-        engine = engine.telling_every_line(Arc::new(crate::hearing::words));
+        engine = engine
+            .telling_every_line(Arc::new(crate::hearing::words))
+            .telling_each_start(Arc::new(crate::hearing::begun));
     }
     if let Some(ahead) = note_ahead {
         engine = engine.asking_the_note_ahead(ahead.told_as());
@@ -5162,16 +5133,11 @@ pub fn serve(
             );
             engine = engine.taking_simple_calls();
             if let Some(root) = files.bus_root.as_deref() {
-                match (crate::call_in::start(root), heeding.lock()) {
-                    (Ok(calls), Ok(mut heeding)) => {
-                        heeding.following_pai_call(calls);
-                        heeding.hearing_near();
-                    }
-                    (Err(error), _) => {
-                        eprintln!("pai-voice second: pai-call's verdicts can't be read: {error}");
-                    }
-                    (_, Err(_)) => {}
+                let settled = crate::settled::start(root)?;
+                if let Ok(mut heeding) = heeding.lock() {
+                    heeding.following_pai_call(settled.clone());
                 }
+                engine = engine.settling(settled);
             }
             let unasked = heeding.clone();
             engine = engine.telling_unasked_follow_ups(Arc::new(move |request| {
@@ -6917,7 +6883,7 @@ pub(crate) fn facts(session: bool, room: Option<crate::room_told::Room>) -> Stri
 /// while it lasts, since each chat starts with nothing; empty when all is
 /// well, nothing fresh is known, or the switch is off.
 pub(crate) fn health_fact(
-    health: Option<&std::sync::Mutex<crate::health_told::HealthTold<()>>>,
+    health: Option<&std::sync::Mutex<crate::health_told::HealthTold>>,
 ) -> String {
     health
         .and_then(|health| health.lock().ok()?.now())
@@ -7147,7 +7113,7 @@ pub(crate) struct Heeding {
     simple_call: bool,
     /// What `pai-call` says of each line, which the one rule follows
     /// ([`crate::call_in`]). None with no bus.
-    calls: Option<Arc<Mutex<crate::call_in::Calls>>>,
+    settled: Option<Arc<crate::settled::Settled>>,
     /// `PAI_NAME_WORDS_SHADOW=on` ([`Self::shadowing_name_words`]): each
     /// line the one rule judges with a hearing at its start is one journal
     /// line of counts ([`crate::second_provider::name_words`]).
@@ -8347,7 +8313,7 @@ impl Heeding {
             asked_first: None,
             name_or_follow_up: false,
             simple_call: false,
-            calls: None,
+            settled: None,
             name_words_shadow: false,
             name_rule: None,
             name_words_last: None,
@@ -8640,9 +8606,9 @@ impl Heeding {
     }
 
     /// With [`Self::taking_simple_calls`]: which lines are answered is
-    /// `pai-call`'s to say while it runs ([`crate::call_in`]).
-    pub(crate) fn following_pai_call(&mut self, calls: Arc<Mutex<crate::call_in::Calls>>) {
-        self.calls = Some(calls);
+    /// `pai-call`'s to say ([`crate::settled`]).
+    pub(crate) fn following_pai_call(&mut self, settled: Arc<crate::settled::Settled>) {
+        self.settled = Some(settled);
     }
 
     /// `PAI_NAME_WORDS_SHADOW=on`, with [`Self::taking_simple_calls`]: for
@@ -11210,7 +11176,7 @@ impl Heeding {
                 .is_some_and(|faces| faces <= 1);
         // pai-name's best near hearing at the line's start, read before the
         // rule.
-        let near = if self.simple_call {
+        let shadow_near = if self.simple_call && self.name_words_shadow {
             let near = self.near_name_within(seen.began_us, crate::attention::HEY_AT_THE_START_US);
             #[cfg(test)]
             let near = near.or(self.name_words_near.take());
@@ -11218,7 +11184,6 @@ impl Heeding {
         } else {
             None
         };
-        let shadow_near = near.filter(|_| self.name_words_shadow);
         // The same caller: the line's likeness to its caller, read before
         // the rule holds the attention.
         let caller = if self.same_caller.is_some() {
@@ -11373,6 +11338,10 @@ impl Heeding {
         // else's or opens nothing, none waits on a face, and every answer
         // renews the window.
         let simple = self.simple_call;
+        let settled = self
+            .settled
+            .as_ref()
+            .and_then(|settled| settled.now(request));
         if simple {
             // `PAI_NAME_WORDS` (#9697): whether the hearing in the line's
             // window is a call is the words rule's, before the one rule
@@ -11386,35 +11355,20 @@ impl Heeding {
                         attention.name_turned_down_by_the_words_rule();
                     }
                 }
-            } else if let Some(score) = near.filter(|&score| score >= crate::call_in::NEAR_SCORE)
-                && crate::call_in::nearly_opens(&seen.heard)
-            {
-                // Nearly heard and nearly written: `pai-call` takes it as a call by
-                // its name too, once it is told the words.
-                attention.named_by_the_words_rule(score);
             }
-            let own = Self::simple_verdict(
-                attention,
-                self.said_until_us,
-                self.called_at,
-                seen.began_us,
-                &seen.heard,
-            );
-            // Who is answered is `pai-call`'s to say (`crate::call_in`).
-            let said = self
-                .calls
-                .as_ref()
-                .and_then(|calls| calls.lock().ok())
-                .map_or(crate::call_in::Said::Unknown, |calls| {
-                    calls.said(request, seen.began_us, monotonic_us())
-                });
-            let settled = crate::call_in::settled(own, said);
-            if settled != own {
-                eprintln!(
-                    "pai-voice second: request {request}: the voice's own rule says {own:?}, pai-call says {said:?}: {settled:?}"
-                );
-            }
-            let own = settled;
+            // Who is answered is `pai-call`'s to say, and the turn waited
+            // for it (`crate::settled`).
+            let own = match (&settled, &self.settled) {
+                (Some(settled), _) => crate::settled::answered(settled),
+                (None, Some(_)) => crate::attention::Verdict::Hold(crate::settled::NO_LINE),
+                (None, None) => Self::simple_verdict(
+                    attention,
+                    self.said_until_us,
+                    self.called_at,
+                    seen.began_us,
+                    &seen.heard,
+                ),
+            };
             // #10529: the score describes a follow-up but cannot veto it.
             if let Some(gate) = self.same_caller.as_ref()
                 && own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
@@ -11499,7 +11453,11 @@ impl Heeding {
         }
         // A face alone is no call with `PAI_NAME_OR_FOLLOW_UP`.
         let called = if simple {
-            played && attention.simple_called(&seen.heard)
+            played
+                && settled.as_ref().map_or_else(
+                    || attention.simple_called(&seen.heard),
+                    |settled| settled.called.why != Some(pai_msgs::CalledWhy::Window),
+                )
         } else {
             played
                 && !opens_nothing
@@ -13539,8 +13497,7 @@ fn messages(exchange: crate::thread::Recent) -> Vec<Message> {
 /// [`messages`], with the functions its turn ran told before the lamp's
 /// words ([`messages_marked`]).
 pub(super) fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
-    let cut = crate::cut_in_told::cut_here(exchange.cut);
-    messages_marked(exchange, cut)
+    messages_marked(exchange, None)
 }
 
 /// What a kept call is answered in the history: its result was not kept,
@@ -20305,8 +20262,6 @@ mod tests {
             ]
         );
         assert_eq!(messages_marked(story(true), None).len(), 2);
-        // Off by default: the switch sets it as the worker starts.
-        assert_eq!(crate::cut_in_told::cut_here(false), None);
     }
 
     /// Lamp build 9699 ("Lamp, you're a bit
@@ -21170,14 +21125,14 @@ mod tests {
     #[test]
     fn the_second_worker_has_no_watch_tools() {
         let dir = Path::new("/run/pai-voice");
-        let (_, files, _) = parse_flags(dir, &strings(&["--tools", crate::watches::FLAG])).unwrap();
+        let (files, _) = parse_flags(dir, &strings(&["--tools", crate::watches::FLAG])).unwrap();
         assert!(!files.tools.watch);
     }
 
     #[test]
     fn the_second_worker_takes_the_task_switches_as_live_does() {
         let dir = Path::new("/run/pai-voice");
-        let (_, files, _) = parse_flags(
+        let (files, _) = parse_flags(
             dir,
             &strings(&[
                 "--tools",
@@ -21192,7 +21147,7 @@ mod tests {
         let place = files.tools.tasks.expect("the tasks part");
         assert_eq!(place.directory, Path::new("/run/pai-tasks"));
         assert!(place.who && place.lead_in && place.asked);
-        let (_, files, _) = parse_flags(
+        let (files, _) = parse_flags(
             dir,
             &strings(&["--tools", crate::agent_tasks::FLAG, "/run/pai-tasks"]),
         )
@@ -21205,7 +21160,7 @@ mod tests {
     #[test]
     fn the_second_worker_takes_the_same_voice_flags_together() {
         let dir = Path::new("/run/pai-voice");
-        let (_, files, _) = parse_flags(
+        let (files, _) = parse_flags(
             dir,
             &strings(&[
                 crate::same_voice::FLAG,
@@ -21218,7 +21173,7 @@ mod tests {
         assert_eq!(files.same_voice.as_deref(), Some(Path::new("/m.onnx")));
         assert!(files.same_voice_for_services);
         assert!(files.addressed, "the flag after them is still read");
-        let (_, files, _) = parse_flags(
+        let (files, _) = parse_flags(
             dir,
             &strings(&[crate::same_voice::FLAG, "/m.onnx", crate::addressed::FLAG]),
         )
@@ -21579,16 +21534,14 @@ mod tests {
     #[test]
     fn the_health_fact_is_empty_with_the_switch_off_and_when_nothing_is_known() {
         assert_eq!(health_fact(None), "");
-        let kept = std::sync::Mutex::new(crate::health_told::HealthTold::<()>::default());
+        let kept = std::sync::Mutex::new(crate::health_told::HealthTold::default());
         assert_eq!(health_fact(Some(&kept)), "");
     }
 
     #[test]
-    fn the_second_worker_takes_the_live_workers_flags_but_keep_link() {
+    fn the_second_worker_takes_the_coordinators_flags() {
         let dir = Path::new("/run/pai-voice");
         let flags = strings(&[
-            "--provider-continuation",
-            "kept-start",
             "--thread-file",
             "/run/pai-voice/thread.json",
             "--session-fact",
@@ -21608,7 +21561,7 @@ mod tests {
             "--bus-root",
             "/run/pai-bus",
         ]);
-        let (_, files, visual) = parse_flags(dir, &flags).unwrap();
+        let (files, visual) = parse_flags(dir, &flags).unwrap();
         assert_eq!(
             files.thread.as_deref(),
             Some(Path::new("/run/pai-voice/thread.json"))
@@ -21622,6 +21575,7 @@ mod tests {
         assert!(parse_flags(dir, &[]).is_ok());
         for refused in [
             strings(&["--keep-link"]),
+            strings(&["--provider-continuation", "kept-start"]),
             strings(&["--tools", "--unknown"]),
             strings(&["--clock", "--tools"]),
         ] {
@@ -29833,6 +29787,117 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// The person's own Gradium or HeyGen voice is taken from `hosted`, so a
+    /// unit's `PAI_SECOND_SPEECH` leaves it as it is, and with it the
+    /// relay's near addresses never take the speech. Without it, nothing of
+    /// it.
+    #[test]
+    fn the_persons_gradium_or_heygen_voice_survives_the_units_speech_route() {
+        use crate::second_config::{OwnPcmVoice, PcmProvider};
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-second-own-pcm-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let private = |path: std::path::PathBuf, text: &str| {
+            std::fs::write(&path, text).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+            path
+        };
+        let llm = private(dir.join("llm.key"), "relay-key");
+        let live = private(dir.join("live.key"), "live-google-key\n");
+        let config = private(
+            dir.join("second.json"),
+            &format!(
+                r#"{{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"{}","tts_provider":"elevenlabs","tts_voice":"Kanna"}}"#,
+                llm.display()
+            ),
+        );
+        let provider: crate::config::ProviderConfig = serde_json::from_str(&format!(
+            r#"{{"endpoint":"{}","model":"m","voice":"Kore","credential_file":"{}"}}"#,
+            pai_gemini::GOOGLE_ENDPOINT,
+            live.display()
+        ))
+        .unwrap();
+        let none: super::super::net::Declare = std::sync::Arc::new(Vec::new);
+        for provider_of in [PcmProvider::Gradium, PcmProvider::HeyGen] {
+            let with_voice = || {
+                let mut config = crate::second_config::load_from_path(&config).unwrap();
+                config.hosted.own_pcm_voice = Some(OwnPcmVoice {
+                    provider: provider_of,
+                    key: crate::second_config::Key::for_test("planted-pcm-8800"),
+                    voice: "NoJdNY6JTz".into(),
+                });
+                config
+            };
+            for speech in [
+                None,
+                Some(super::SpeechRoute::OpenAi),
+                Some(super::SpeechRoute::ElevenLabs),
+                Some(super::SpeechRoute::Gemini),
+            ] {
+                let route = super::RouteFlags {
+                    speech,
+                    ..super::RouteFlags::default()
+                };
+                let net =
+                    super::services(with_voice(), &provider, route, None, none.clone()).unwrap();
+                assert!(net.has_the_persons_pcm_voice(), "{speech:?}");
+                assert!(
+                    !super::relay_routable(&with_voice(), route, None).speech,
+                    "{speech:?}"
+                );
+                let lamps = crate::second_config::load_from_path(&config).unwrap();
+                let net = super::services(lamps, &provider, route, None, none.clone()).unwrap();
+                assert!(!net.has_the_persons_pcm_voice(), "{speech:?}");
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Once the service refused the person's own Gradium or HeyGen voice,
+    /// `voice-keys` warns naming that service, with the status, never a key;
+    /// Gemini's and ElevenLabs' warnings are as they were.
+    #[test]
+    fn a_refused_own_gradium_or_heygen_voice_is_warned_to_lamp_health() {
+        use super::super::net::{REFUSED_BY_GRADIUM, REFUSED_BY_HEYGEN, REFUSED_BY_NONE};
+        assert!(super::own_voice_health_by(0, false, REFUSED_BY_GRADIUM).is_none());
+        for (by, words, other) in [
+            (
+                REFUSED_BY_GRADIUM,
+                super::OWN_GRADIUM_VOICE_REFUSED_WORDS,
+                super::OWN_HEYGEN_VOICE_REFUSED_WORDS,
+            ),
+            (
+                REFUSED_BY_HEYGEN,
+                super::OWN_HEYGEN_VOICE_REFUSED_WORDS,
+                super::OWN_GRADIUM_VOICE_REFUSED_WORDS,
+            ),
+        ] {
+            let warned = super::own_voice_health_by(403, false, by).unwrap();
+            assert_eq!(warned.level, pai_msgs::Level::Warn);
+            let said = serde_json::to_string(&warned).unwrap();
+            assert!(said.contains(words), "{said}");
+            assert!(!said.contains(other), "{said}");
+            assert!(!said.contains(super::OWN_VOICE_REFUSED_WORDS), "{said}");
+            assert!(said.contains("403"), "{said}");
+        }
+        for (gemini, by) in [(false, REFUSED_BY_NONE), (true, REFUSED_BY_NONE)] {
+            assert_eq!(
+                serde_json::to_string(&super::own_voice_health_by(401, gemini, by).unwrap())
+                    .unwrap(),
+                serde_json::to_string(&super::own_voice_health_of(401, gemini).unwrap()).unwrap()
+            );
+        }
+        assert_eq!(
+            super::OWN_GRADIUM_VOICE_REFUSED_WORDS,
+            "your Gradium voice key was refused, using the lamp's own"
+        );
+    }
+
     /// OpenRouter's and DeepSeek's keys are the voice unit's credentials:
     /// with them the chat starts, without them the worker does not, saying
     /// which credential it lacks and nothing of a key; DeepSeek's search the
@@ -29878,42 +29943,30 @@ mod tests {
             ..RouteFlags::default()
         };
         let dirs = Some(credentials.as_os_str());
-        for (route, name) in [
-            (chat(ChatRoute::OpenRouter), "openrouter.key"),
-            (chat(ChatRoute::DeepSeek), "deepseek.key"),
-        ] {
-            let error = super::services(config(), &provider, route, dirs, none.clone())
-                .err()
-                .unwrap()
-                .to_string();
-            assert!(error.contains(name), "{error}");
-        }
+        let route = chat(ChatRoute::DeepSeek);
+        let error = super::services(config(), &provider, route, dirs, none.clone())
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("deepseek.key"), "{error}");
         let error = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs)
             .err()
             .unwrap()
             .to_string();
         assert!(error.contains("deepseek.key"), "{error}");
-        private(credentials.join("openrouter.key"), "or-secret\n");
         private(credentials.join("deepseek.key"), "ds-secret\n");
-        for route in [chat(ChatRoute::OpenRouter), chat(ChatRoute::DeepSeek)] {
-            assert!(super::services(config(), &provider, route, dirs, none.clone()).is_ok());
-            // Without the unit's credentials at all.
-            let error = super::services(config(), &provider, route, None, none.clone())
-                .err()
-                .unwrap()
-                .to_string();
-            assert!(error.contains("CREDENTIALS_DIRECTORY"), "{error}");
-            assert!(!error.contains("secret"), "{error}");
-        }
+        assert!(super::services(config(), &provider, route, dirs, none.clone()).is_ok());
+        // Without the unit's credentials at all.
+        let error = super::services(config(), &provider, route, None, none.clone())
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("CREDENTIALS_DIRECTORY"), "{error}");
+        assert!(!error.contains("secret"), "{error}");
         let found = super::search_for(&config(), search(SearchRoute::DeepSeek), dirs)
             .unwrap()
             .unwrap();
         assert!(found.answers(super::super::net::search::FETCH));
-        assert!(
-            super::search_for(&config(), search(SearchRoute::OpenRouter), dirs)
-                .unwrap()
-                .is_none()
-        );
         assert!(super::search_for(&config(), search(SearchRoute::Exa), dirs).is_err());
         assert!(
             super::search_for(&config(), RouteFlags::default(), dirs)

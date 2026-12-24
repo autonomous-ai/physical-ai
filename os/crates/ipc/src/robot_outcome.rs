@@ -295,8 +295,11 @@ impl Act {
             by: by
                 .filter(|by| went != Went::Did && is_code(by))
                 .map(str::to_owned),
+            by_ask: None,
+            from: None,
             at_us,
             took_ms: at_us.saturating_sub(self.began_us) / 1_000,
+            undone: Vec::new(),
         };
         if outcome.check().is_err() {
             lost(&teller.refused, "the contract's check refused it");
@@ -330,8 +333,11 @@ mod tests {
             outcome: Went::Did,
             why: None,
             by: None,
+            by_ask: None,
+            from: None,
             at_us: 5,
             took_ms: 46,
+            undone: Vec::new(),
         };
         assert_eq!(
             first_said_line(&outcome),

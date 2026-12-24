@@ -19,6 +19,16 @@ fn mind() -> Caller {
     }
 }
 
+/// `callers` with the mind as root, as [`mind`] names it: a host that builds
+/// this has no `pai`.
+fn rooted(callers: &[pai_bus::Writer]) -> Vec<pai_bus::Writer> {
+    let root = |writer: &pai_bus::Writer| match writer.unit == "pai-mind.service" {
+        true => pai_bus::Writer::new("pai-mind.service", "root"),
+        false => *writer,
+    };
+    callers.iter().map(root).collect()
+}
+
 /// One of the mind's asks: its id, the line it answers, a claim at the
 /// person's priority.
 fn ask(id: &str, line: &str) -> TaskAsk {
@@ -46,10 +56,24 @@ fn the_minds_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it(
     let mut doors = Doors::bind(
         &bus,
         |name, type_name, callers| {
-            service::Server::bind_private_for_test(&bus, name, type_name, "tasks", callers, mind())
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                type_name,
+                "tasks",
+                &rooted(callers),
+                mind(),
+            )
         },
         |callers| {
-            action::Server::bind_private_for_test(&bus, RUN, RUN_TYPE, "tasks", callers, mind())
+            action::Server::bind_private_for_test(
+                &bus,
+                RUN,
+                RUN_TYPE,
+                "tasks",
+                &rooted(callers),
+                mind(),
+            )
         },
     );
     assert_eq!((doors.reads.len(), doors.runs.is_some()), (3, true));
@@ -147,10 +171,24 @@ fn a_goal_that_is_no_confirm_is_dropped_naming_no_cause_as_pai_tasks_drops_it() 
     let mut doors = Doors::bind(
         &bus,
         |name, type_name, callers| {
-            service::Server::bind_private_for_test(&bus, name, type_name, "tasks", callers, mind())
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                type_name,
+                "tasks",
+                &rooted(callers),
+                mind(),
+            )
         },
         |callers| {
-            action::Server::bind_private_for_test(&bus, RUN, RUN_TYPE, "tasks", callers, mind())
+            action::Server::bind_private_for_test(
+                &bus,
+                RUN,
+                RUN_TYPE,
+                "tasks",
+                &rooted(callers),
+                mind(),
+            )
         },
     );
     let store = Mutex::new(Store {

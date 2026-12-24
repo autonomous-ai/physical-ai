@@ -4,8 +4,9 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, MemoryForgot, MoodState, StepCause as Cause, ThoughtListening,
-    ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
+    MoodState, PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
+    WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -135,6 +136,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             kind: WorldEventKind::Called,
             at_us: monotonic_us(),
             r#ref: Some(line.into()),
+            since_us: None,
         };
         events.publish_json(event.at_us, &event).unwrap();
     };
@@ -153,6 +155,16 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             }
         })
     };
+    // What it saw earlier today, from before this start.
+    let seen_dir = files.path().join("seen");
+    let seen_file = seen_dir.join("seen.jsonl");
+    std::fs::create_dir(&seen_dir).unwrap();
+    let wall_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let earlier = serde_json::json!({"at_ms": wall_ms - 60_000, "text": "He holds a cake."});
+    private(&seen_file, &format!("{earlier}\n"));
     let mut program = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
@@ -162,6 +174,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .arg(&settings)
             .arg("--models")
             .arg(&models)
+            .arg("--seen-dir")
+            .arg(&seen_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -190,9 +204,13 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                     why: Some(CalledWhy::Window),
                 },
                 who: None,
+                face: None,
+                faced: true,
                 start_us: now - 1_000_000,
                 words: Some("what time is it".into()),
                 sound: None,
+                opened: None,
+                care: false,
             },
         )
         .unwrap();
@@ -220,14 +238,27 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .parse()
         .unwrap();
     assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
-    assert!(since.contains(&said.step), "{} of {since:?}", said.step);
+    let by = said.step.expect("a step said it");
+    assert!(since.contains(&by), "{by} of {since:?}");
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",
         heard_at.elapsed()
     );
-    // The stand-in was asked with the call in the moment, after the history.
+    // The stand-in was asked with the call in the moment, after the opening.
     let asked = standin.asked();
+    // The line itself says that it was said by someone turned to the lamp.
+    let told = |words: &str| {
+        asked.iter().any(|asked| {
+            let messages = asked.body["messages"].as_array().unwrap();
+            messages
+                .last()
+                .and_then(|last| last["content"].as_str())
+                .is_some_and(|last| last.contains("line-7") && last.contains(words))
+        })
+    };
+    assert!(told("\"said_turned_to_you\":true"));
+    assert!(!told("\"faced\""));
     let body = asked
         .iter()
         .map(|asked| &asked.body)
@@ -241,6 +272,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .expect("the call's step was asked");
     let messages = body["messages"].as_array().unwrap();
     assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
+    // The opening, an entry at least with its record, and the moment.
     assert!(messages.len() >= 4, "{messages:?}");
     // The line itself was told in the first step to start after it came: nonstop, that may be
     // the call's or one just before it.
@@ -249,7 +281,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             .as_str()
             .unwrap()
             .to_owned();
-        moment.contains("Heard since the last moment:\n  - {")
+        moment.contains("Heard since the last moment:\n  - ")
             && moment.contains("\"line\":\"line-7\"")
             // The line's own words are in the moment (contract 0.42).
             && moment.contains("\"words\":\"what time is it\"")
@@ -259,6 +291,93 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     // nothing from before the forget. Off Linux only: there the kernel names this test as the
     // sender, not `pai-memory.service`, so the program rightly refuses it.
     let forgets_taken = cfg!(not(target_os = "linux"));
+    // One thing forgotten first (contract 0.108): what it saw goes, and the conversation with it.
+    if forgets_taken {
+        assert!(
+            std::fs::read_to_string(&seen_file)
+                .unwrap()
+                .contains("cake")
+        );
+        bus.publisher_declared(
+            MemoryForgotOne::TOPIC,
+            &MemoryForgotOne::declaration(),
+            "memory",
+        )
+        .unwrap()
+        .publish_json(monotonic_us(), &MemoryForgotOne {})
+        .unwrap();
+        let by = Instant::now() + Duration::from_secs(5);
+        while !std::fs::read_to_string(&seen_file).unwrap().is_empty() {
+            assert!(
+                Instant::now() < by,
+                "the day's descriptions are still there"
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+        // A step asked just before the forget may still be told of: the next ones hold nothing of it.
+        let by = Instant::now() + Duration::from_secs(5);
+        while (standin.asked().last()).is_none_or(|asked| asked.body.to_string().contains("line-7"))
+        {
+            assert!(Instant::now() < by, "the conversation went on");
+            next_step(&mut steps, &mut program);
+        }
+        // The reply to a line from before it may name what was forgotten: it isn't told. The lamp's
+        // next words are.
+        let mut line = bus
+            .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+            .unwrap();
+        for (text, answers) in [
+            ("I let the party go", Some("line-7".to_owned())),
+            ("Look, a bird", None),
+        ] {
+            let said = SaidLine {
+                text: text.into(),
+                by: LineBy::Lamp,
+                source: LineSource::Reply,
+                app: None,
+                request: None,
+                cut: false,
+                scope: None,
+                ask: None,
+                own: None,
+                answers,
+            };
+            line.publish_json(monotonic_us(), &said).unwrap();
+        }
+        let told = |words: &str| {
+            let asked = standin.asked();
+            (asked.iter()).any(|asked| asked.body.to_string().contains(words))
+        };
+        let by = Instant::now() + Duration::from_secs(5);
+        while !told("Look, a bird") {
+            assert!(Instant::now() < by, "its next words were never told");
+            next_step(&mut steps, &mut program);
+        }
+        assert!(!told("I let the party go"));
+        // Memory's mark of its last forget: this day has none of its own, so it can't tell
+        // whether it was down for that one. It is let go, and the mark is kept beside it.
+        bus.publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), "memory")
+            .unwrap()
+            .publish_json(
+                monotonic_us(),
+                &MemoryPages {
+                    run: "18a".into(),
+                    pages: PageCounts::default(),
+                    forgot: "17f".into(),
+                    at_us: monotonic_us(),
+                },
+            )
+            .unwrap();
+        let by = Instant::now() + Duration::from_secs(5);
+        while std::fs::read_to_string(seen_dir.join("forgot"))
+            .ok()
+            .as_deref()
+            != Some("17f")
+        {
+            assert!(Instant::now() < by, "memory's mark isn't kept");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
     let mut forgets = bus
         .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
         .unwrap();
@@ -272,9 +391,13 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 why: Some(CalledWhy::Window),
             },
             who: None,
+            face: None,
+            faced: false,
             start_us: now - 1_000_000,
             words: Some(line.into()),
             sound: None,
+            opened: None,
+            care: false,
         };
         lines.publish_json(now, &said).unwrap();
     };
@@ -291,7 +414,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         thread::sleep(Duration::from_millis(100));
         call(&after);
         while next_step(&mut steps, &mut program).cause_id.as_deref() != Some(after.as_str()) {}
-        // The call's step after the forget, and the history it was asked with, hold nothing
+        // The call's step after the forget, and the opening it was asked with, hold nothing
         // from before it. (The line itself may come while the forget asks memory again, and is
         // then let go as said before the forget, so the call's event is what's looked for.)
         let asked = standin.asked();
@@ -480,7 +603,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: \\\"Oh, you're back!\\\"")
+            .contains("ago, you said: \\\"Oh, you're back!\\\"")
     }) {
         assert!(Instant::now() < deadline, "the lamp's own line never told");
         thread::sleep(Duration::from_millis(50));
@@ -493,7 +616,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: move.look_at_face (did)")
+            .contains("ago, your act: move.look_at_face (did)")
     }) {
         assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));
@@ -505,7 +628,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: cut_in, 0.8 s after move.look_at_face")
+            .contains("they: cut in, 0.8 s after")
     }) {
         assert!(
             Instant::now() < deadline,
@@ -588,4 +711,136 @@ fn hours_with_nobody_leave_it_awake() {
         assert!(!state.asleep, "at {now}");
         assert!(state.awake > 0.0, "at {now}");
     }
+}
+
+/// Contract 0.115: `pai-skills` starts after the stream, then a skill is added. The opening takes
+/// the list each time `skills/changed` says another count, and the list is asked for then alone.
+/// Off Linux only: there the kernel names this test as the sender, not `pai-skills.service`.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn a_skill_added_while_it_runs_reaches_the_opening() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    let root = root("ths");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let script = serde_json::json!({
+        "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD}]
+    });
+    let script = pai_model_standin::Script::parse(&script.to_string()).unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    let reached = serde_json::json!({"llm_base_url": standin.base_url(),
+        "llm_model": "the-voices-own", "llm_credential_file": key});
+    private(&settings, &reached.to_string());
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    // The count said each second or sooner, 0 for not up yet.
+    let count = Arc::new(AtomicU64::new(0));
+    let asked = Arc::new(AtomicU64::new(0));
+    let saying = {
+        let (stop, count, bus) = (Arc::clone(&stop), Arc::clone(&count), bus.clone());
+        thread::spawn(move || {
+            use pai_msgs::SkillsChanged;
+            let picture = serde_json::json!({"people_in_view": 1, "privacy": "unknown"});
+            let mut said = bus
+                .publisher_declared(
+                    SkillsChanged::TOPIC,
+                    &SkillsChanged::declaration(),
+                    "skills",
+                )
+                .unwrap();
+            while !stop.load(Ordering::Relaxed) {
+                let now = monotonic_us();
+                let _ = world.publish_json(now, &picture);
+                let n = count.load(Ordering::Relaxed);
+                if n > 0 {
+                    let run = "a".to_owned();
+                    said.publish_json(now, &SkillsChanged { run, n, at_us: 1 })
+                        .unwrap();
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        })
+    };
+    let mut program = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    // Its start gave up on the list: it steps without one.
+    next_step(&mut steps, &mut program);
+    assert!(!standin.asked()[0].body.to_string().contains("Dances"));
+    let serving = {
+        let (stop, count, asked) = (Arc::clone(&stop), Arc::clone(&count), Arc::clone(&asked));
+        let mut server = pai_bus::service::Server::bind_private(
+            &bus,
+            pai_msgs::SkillsBriefRequest::SERVICE,
+            pai_msgs::SkillsBriefRequest::STEM,
+            "skills",
+            &[pai_bus::Writer::same_user()],
+        )
+        .unwrap();
+        thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                let Ok(Some(request)) = server.recv(Duration::from_millis(100)) else {
+                    continue;
+                };
+                asked.fetch_add(1, Ordering::Relaxed);
+                let mut skills = vec![serde_json::json!({"skill": "dance", "does": "Dances."})];
+                if count.load(Ordering::Relaxed) > 1 {
+                    skills.push(serde_json::json!({"skill": "juggle", "does": "Juggles light."}));
+                }
+                let answer = serde_json::json!({"brief": null, "skills": skills});
+                server.reply(request, Ok(answer)).unwrap();
+            }
+        })
+    };
+    for (n, does) in [(1, "Dances."), (2, "Juggles light.")] {
+        count.store(n, Ordering::Relaxed);
+        let by = Instant::now() + Duration::from_secs(20);
+        while !standin
+            .asked()
+            .last()
+            .unwrap()
+            .body
+            .to_string()
+            .contains(does)
+        {
+            assert!(Instant::now() < by, "{does}: not in the opening");
+            next_step(&mut steps, &mut program);
+        }
+        assert_eq!(asked.load(Ordering::Relaxed), n, "asked once a change");
+    }
+    // The same count said again and again asks for nothing.
+    for _ in 0..10 {
+        next_step(&mut steps, &mut program);
+    }
+    assert_eq!(asked.load(Ordering::Relaxed), 2);
+    stop.store(true, Ordering::Relaxed);
+    saying.join().unwrap();
+    serving.join().unwrap();
 }

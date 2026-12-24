@@ -1,5 +1,8 @@
 # Tasks
 
+> `pai-voice provider-check`, named on this page as how some things were
+> tried, was removed with the Gemini Live route on 23 December 2026.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Tasks is an optional process that keeps what the lamp proposed to an agent,
@@ -898,7 +901,13 @@ X ms`, or `failed (KIND) after X ms`); news held and why, once for each
 reason (`pai-voice: task news held: task N, REASON, X ms since it
 landed`, the reason the first gate shut: `reminder_waiting`,
 `speech_not_paused`, `nobody_there`, `room_busy`,
-`lamp_replying`, `turn_open`, `not_ready`); news told (`task news told:
+`lamp_replying`, `turn_open`, `not_ready`; `turn_open` includes a line
+still pending, a sound not yet admitted, as a due reminder waits for one
+(`InputAdmission::idle_for_reminder`, #10162). After a hand Stop while a
+line was in flight, admission stays not idle until the next sound begins,
+so news, like a reminder, waits for that next sound; a sign-in's news
+too, so a sign-in code can wait for the next sound after such a Stop);
+news told (`task news told:
 task N, X ms after it landed`); and a short line told.
 
 ## Wire interface
@@ -8285,17 +8294,30 @@ used only to say it.
   "stop" said before any word played commits as a cut-in, so it is
   `user_interrupted` and offers it once more like any cut-in. Once:
   cut again before any word played, it is let go (journal: "none of the
-  news (…) played a second time: let go"). Not for news partly played (the
+  news (…) played a second time: let go"). A cut by a person's line that
+  then ends with no words (a sound) does not count (#10162), at most twice
+  for each news (`task_news::RETRIES_KEPT_MOST`): when that line's
+  finished words come back empty, the reader is told (`Wake::RetryKept`),
+  the news keeps its offer once more, and news let go at that cut is
+  offered once more after all (journal: "task news (…) cut by a line with
+  no words: the retry is kept"). Past two, a wordless cut counts as a line
+  with words does (journal: "… 2 retries kept already, so this cut
+  counts"), so a sound that comes with every telling ends after four
+  tellings at most. A line with words counts as before. Not for news partly played (the
   retell retired in #9075 stays retired), progress or a sign-in's news.
   Played meanwhile on another turn (the person asked, `check_agent_task`,
   and the answer began or was heard whole), it is not told again
   (`Wake::Heard`). No switch.
   Test: `only_a_sign_in_question_or_unplayed_news_is_offered_again`,
   `news_heard_while_offered_once_more_is_not_told_again`,
-  `a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`
+  `a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`,
+  `a_cut_by_a_line_with_no_words_keeps_the_retry`,
+  `only_the_cutting_lines_own_empty_words_keep_the_retry`,
+  `a_sound_at_every_telling_keeps_the_retry_only_so_often`
   (`task_news`), `news_a_turn_did_not_get_heard_is_told_not_heard`,
-  `a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`
-  (coordinator).
+  `a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`,
+  `news_cut_by_a_line_keeps_its_retry_only_if_the_line_has_no_words`,
+  `news_does_not_begin_over_a_pending_line` (coordinator).
 - **Asked** (`check_agent_task`). "How's it going?" or "what did Claude Code
   say?" is answered at once from what was last seen, with no new read; a
   finished answer heard this way is kept as told, so it is not told again
@@ -9025,7 +9047,7 @@ statement, comes before `start_agent_task`, "giving that to …" before
 `confirm_agent_task` and "let me see" before `check_agent_task`, in the same
 turn, and each answer's `next` says the person has heard it; the question
 whether to start comes from `start_agent_task`'s answer
-([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799),
+([tools.md](tools.md#the-lead-in-and-the-measurements-before-it-799),
 with what went wrong on lamp-4ace on 2026-10-16: a description too long
 for the link left those sessions without any function).
 What a prepared or handed-over task is, and what reaches the tasks part, is
@@ -10378,7 +10400,7 @@ lamp-4ace keeps the switch on from 21:30.
 ROUNDS` writes #854's requests to the model, each in a session of its own,
 and counts how often each is handed over (`as_expected`), with work asked of
 the staff handed over, the note included
-([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799)).
+([tools.md](tools.md#the-lead-in-and-the-measurements-before-it-799)).
 The model reads the words there; on the lamp it hears them.
 
 **Reopened: a story asked of the lamp was offered to Claude Code (2026-10-16).**

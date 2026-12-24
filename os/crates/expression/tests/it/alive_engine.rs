@@ -4,7 +4,7 @@ use pai_expression::{Catalogue, Engine, Input, LEAN, Output};
 use pai_msgs::{
     BodyOffsets, ClockStamp, ControlGesture, ControlIntent, ControlSource, Face, Faces, Gesture,
     JointState, Light, NameHeard, PersonActivity, Room, RoomState, ScheduleDue, ScheduleNotice,
-    Speech, SuddenSound, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
+    SuddenSound, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
 };
 use std::f64::consts::PI;
 use std::time::Instant;
@@ -385,7 +385,6 @@ fn a_catalogue_without_alive_asks_nothing_of_a_resting_lamp() {
 fn at_rest_it_breathes_with_the_ring_and_only_lifts_its_head() {
     let mut lamp = Lamp::new(catalogue());
     lamp.run(SECOND, |_, _| {});
-    // The first drift comes no sooner than 30 s after the layer came in.
     let mut lowest: f64 = 0.0;
     lamp.run(20 * SECOND, |output, now| {
         let offsets = asked(output);
@@ -489,7 +488,27 @@ fn the_layer_comes_in_and_goes_out_within_its_blend() {
     });
 }
 
+/// #12872: at rest nothing moves by a clock. A quarter of an hour with
+/// nobody and nothing happening is the ring's breath and no more: no turn,
+/// no tilt, and the head back where it was at the end of each breath.
 #[test]
+fn at_rest_with_nothing_happening_only_the_breath_moves_it() {
+    let mut lamp = Lamp::new(catalogue());
+    lamp.run(SECOND, |_, _| {});
+    lamp.run(15 * MINUTE, |output, now| {
+        let offsets = asked(output);
+        assert!(named(output, "breathing"));
+        assert!(!named(output, "drifting"));
+        assert!(
+            (offsets.head_pitch - -0.03 * ring(now)).abs() < 1e-9,
+            "{offsets:?} at {now}"
+        );
+        assert_eq!((offsets.head_roll, offsets.base_yaw), (0.0, 0.0));
+    });
+}
+
+#[test]
+#[ignore = "PARKED (#12872): the drift is off on every lamp (alive.rs DRIFTS)"]
 fn a_drift_comes_now_and_then_within_its_bounds_and_never_as_a_twitch() {
     let mut lamp = Lamp::new(catalogue());
     // Past the layer's coming in, which is quicker by design (0.35 s).
@@ -535,6 +554,7 @@ fn a_drift_comes_now_and_then_within_its_bounds_and_never_as_a_twitch() {
 }
 
 #[test]
+#[ignore = "PARKED (#12872): the drift is off on every lamp (alive.rs DRIFTS)"]
 fn held_by_the_gate_no_drift_begins_and_the_breath_goes_on() {
     // `gate/hold`'s `own` (the lamp asleep, Brain v3): a drift is the
     // lamp's own act, so none begins while it holds. The breath is not
@@ -839,37 +859,24 @@ fn the_same_reminder_wakes_it_once() {
 }
 
 #[test]
-fn energy_changes_the_size_and_pace_of_the_same_moves() {
+fn energy_changes_the_size_of_the_same_breath() {
     let breath_at = |energy: f32| {
         let mut value = catalogue();
         value.alive.as_mut().unwrap().energy = energy;
         value.check().unwrap();
         let mut lamp = Lamp::new(value);
         lamp.run(SECOND, |_, _| {});
-        // The breath alone, until the first drift.
         let mut lowest: f64 = 0.0;
-        let mut first_drift = None;
-        lamp.run(2 * MINUTE, |output, now| {
-            if named(output, "drifting") {
-                first_drift.get_or_insert(now - START);
-            }
-            if first_drift.is_none() {
-                lowest = lowest.min(asked(output).head_pitch);
-            }
+        lamp.run(2 * MINUTE, |output, _| {
+            lowest = lowest.min(asked(output).head_pitch);
         });
-        (lowest, first_drift.unwrap())
+        lowest
     };
-    let (quiet, quiet_drift) = breath_at(0.0);
-    let (lively, lively_drift) = breath_at(1.0);
+    let quiet = breath_at(0.0);
+    let lively = breath_at(1.0);
     // 0.7 and 1.3 times the breath's 0.03.
     assert!((quiet - -0.021).abs() < 1e-4, "{quiet}");
     assert!((lively - -0.039).abs() < 1e-4, "{lively}");
-    // The same drift, waited for 1.25 and 0.75 times as long.
-    let ratio = quiet_drift as f64 / lively_drift as f64;
-    assert!(
-        (ratio - 1.25 / 0.75).abs() < 0.02,
-        "{quiet_drift} {lively_drift}"
-    );
 }
 
 #[test]
@@ -1018,19 +1025,6 @@ fn a_gated_name_without_person_speech_stays_asleep_and_reports_once() {
     lamp.name_at(onset, 0);
     let paused = lamp.activity_at(lamp.now, false);
     lamp.send(Input::Activity(paused));
-    let text = Speech {
-        text: "Lamp, are you there?".into(),
-        finished: true,
-        locale: Some("en_GB".into()),
-        request: Some(lamp.turn * 10 + 1),
-    };
-    let stamp = lamp.stamp();
-    lamp.send(Input::Heard {
-        stamp,
-        value: text.clone(),
-    });
-    let stamp = lamp.stamp();
-    lamp.send(Input::Said { stamp, value: text });
     lamp.sudden();
     lamp.stay_asleep_until(onset + 2 * SECOND + 300_000 - 1);
     assert!(lamp.engine.take_sleep_name_notices().is_empty());
@@ -2156,6 +2150,7 @@ fn drift_starts(goals: fn(u64) -> Vec<f64>, minutes: u64) -> Vec<u64> {
 /// begins within 30 s of the body moving by itself, seen on
 /// `body/joint_states`; a goal that jumps once is not such a move.
 #[test]
+#[ignore = "PARKED (#12872): the drift is off on every lamp (alive.rs DRIFTS)"]
 fn no_drift_begins_within_thirty_seconds_of_a_shift_of_the_body() {
     // Every 70 s the body lifts its head 0.08 rad and back over 3.2 s,
     // eased, as its `look_up` does.
@@ -2406,7 +2401,7 @@ fn every_feeling_changes_the_lamps_height_and_not_its_breath() {
             .set_felt(kind.map(|kind| pai_msgs::Felt { kind, until_us }));
         let start = lamp.now;
         let (mut low, mut high) = (f64::MAX, f64::MIN);
-        // In by 6 s, then two whole breaths; the first drift is 30 s on.
+        // In by 6 s, then two whole breaths.
         while lamp.now < start + 17 * SECOND {
             let breaths = (lamp.now - start) as f64 / 5.2e6;
             lamp.engine.set_mood_breath(Some(breaths.fract()));

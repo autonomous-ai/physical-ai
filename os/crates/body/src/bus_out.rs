@@ -2,7 +2,7 @@
 //! is and where it was last asked to be (`body/joint_states`, the type
 //! `pai_msgs::JointState`), and once a second how the body is
 //! (`diagnostics`, `pai_msgs::Diagnostic`; let go for its pose, once per
-//! change, [`WAITING_RESEND`]), whether a hand pushes it
+//! change, [`WAITING_RESEND`]), how its motors are (`body/motors`), whether a hand pushes it
 //! (`body/hand`), and each gesture that began, ended or was dropped
 //! (`body/gesture`, `pai_msgs::BodyGesture`), as the journal says it.
 //!
@@ -16,8 +16,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    BodyGesture, BodyLimits, Diagnostic, GestureState, Hand, JointLimits, JointState, KeyValue,
-    Level,
+    BodyGesture, BodyLimits, BodyMotors, Diagnostic, GestureState, Hand, JointLimits, JointState,
+    KeyValue, Level, Motor,
 };
 use std::{
     f64::consts::TAU,
@@ -259,6 +259,29 @@ fn said_as(joint: &str) -> &str {
         "wrist_pitch" => "head_pitch",
         "wrist_roll" => "head_roll",
         other => other,
+    }
+}
+
+/// How the motors are at this step (contract 0.144); `folds_at_c` is the reading at which the body
+/// sits down by itself.
+pub fn motors(glimpse: &Glimpse, folds_at_c: u8) -> BodyMotors {
+    let [pitch, roll, yaw] = glimpse.temperatures;
+    let [shoulder, elbow] = glimpse.arm_temperatures;
+    let [pitch_load, roll_load, yaw_load] = glimpse.loads;
+    let [shoulder_load, elbow_load] = glimpse.arm_loads;
+    let loads = [yaw_load, shoulder_load, elbow_load, roll_load, pitch_load];
+    BodyMotors {
+        motors: JOINTS
+            .iter()
+            .zip([yaw, shoulder, elbow, roll, pitch])
+            .zip(loads)
+            .map(|((name, temperature_c), load)| Motor {
+                name: (*name).to_owned(),
+                temperature_c,
+                load: (f64::from(load) / FULL_LOAD).min(1.0),
+            })
+            .collect(),
+        folds_at_c,
     }
 }
 
@@ -811,6 +834,8 @@ pub struct BusOut {
 struct Publishing {
     joints: Publisher,
     health: Publisher,
+    /// `body/motors`, said with the body's report.
+    motors: Publisher,
     /// `body/gesture`.
     gesture: Publisher,
     /// `body/hand`, said with every step passed on (every 80 ms), and when
@@ -843,6 +868,8 @@ impl Publishing {
         joints.expires_after(Some(LASTS));
         let health =
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), SOURCE)?;
+        let motors =
+            bus.publisher_declared(BodyMotors::TOPIC, &BodyMotors::declaration(), SOURCE)?;
         let mut hand = bus.publisher_declared(Hand::TOPIC, &Hand::declaration(), SOURCE)?;
         hand.expires_after(Some(LASTS));
         // Looked for with every message: a program listens just before it
@@ -860,6 +887,7 @@ impl Publishing {
             limits_said: None,
             joints,
             health,
+            motors,
             gesture,
             hand,
             pushed_since: None,
@@ -960,6 +988,8 @@ impl Publishing {
             self.since_report = Some(0);
             let report = report(self);
             let _ = self.health.publish_json(self.at_us(), &report);
+            let motors = motors(glimpse, crate::body::Standing::TEMPERATURE);
+            let _ = self.motors.publish_json(self.at_us(), &motors);
         }
     }
 }
@@ -1255,6 +1285,7 @@ mod tests {
             stalls: [0; 5],
             stands: true,
             stand: 1.0,
+            sits: false,
             // Shoulder, elbow.
             arm_goals: [2_657, 2_602],
             arm_led: [0.0; 2],
@@ -1273,6 +1304,7 @@ mod tests {
             hand: false,
             tipping: Default::default(),
             gesture_source: None,
+            gesture_asked: false,
             gesture_finished: false,
             gesture_short: false,
             gesture_held: false,
@@ -1565,6 +1597,30 @@ mod tests {
         assert_eq!(state(&well).as_deref(), Some("ready"));
         assert_eq!(state(&paused).as_deref(), Some("paused"));
         assert_eq!((paused.level, &paused.message), (well.level, &well.message));
+    }
+
+    #[test]
+    fn each_motor_is_told_with_its_own_reading_and_load() {
+        let mut step = glimpse(50);
+        (step.loads, step.arm_loads) = ([10, 20, 30], [400, 1_200]);
+        let said = motors(&step, 69);
+        assert_eq!(said.check(), Ok(()));
+        let told: Vec<(&str, u8, f64)> = said
+            .motors
+            .iter()
+            .map(|motor| (motor.name.as_str(), motor.temperature_c, motor.load))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ("base_yaw", 41, 0.03),
+                ("shoulder", 44, 0.4),
+                ("elbow", 43, 1.0),
+                ("head_roll", 36, 0.02),
+                ("head_pitch", 38, 0.01),
+            ]
+        );
+        assert_eq!(said.folds_at_c, 69);
     }
 
     #[test]

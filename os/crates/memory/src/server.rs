@@ -126,6 +126,20 @@ pub struct Server {
     /// The plain pages (`crate::pages`, piece 13), with `--bus-root`:
     /// written from the stream's notes, read by `memory/page`.
     pages: Option<Arc<crate::pages::Pages>>,
+    /// The day's record (`crate::day_record`), with `--bus-root`: `memory/record` writes it.
+    record: Option<crate::day_record::DayRecord>,
+}
+
+/// Whether the request `op` forgets something: every one that does begins or ends with the word
+/// (`forget_about`, `exchanges_forget`).
+pub(crate) fn forgets(op: &str) -> bool {
+    op.starts_with("forget") || op.ends_with("_forget")
+}
+
+/// [`forgets`], of a whole request line.
+fn asks_to_forget(line: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(line)
+        .is_ok_and(|request| request["op"].as_str().is_some_and(forgets))
 }
 
 /// Ends a running server from another thread.
@@ -265,6 +279,7 @@ impl Server {
             ahead: None,
             owner_file: None,
             pages: None,
+            record: None,
         })
     }
 
@@ -292,33 +307,28 @@ impl Server {
         Ok(())
     }
 
-    /// Keep the plain pages (`crate::pages`): a watcher on the bus at `root`
-    /// adds each `thought/step`'s notes to today's page, and `memory/page`
-    /// reads them. It ends with the server.
-    /// The steps are read on `clock` (`--clock-file`), as `memory/ahead`'s watcher reads its
-    /// topics: a scene's steps are stamped on the scene's clock.
-    pub fn keeping_pages(
-        &mut self,
-        root: &Path,
-        clock: &crate::ahead::Clock,
-        pages: crate::pages::Pages,
-        log: fn(&str),
-    ) -> io::Result<()> {
-        let steps = crate::pages::steps(&clock.bus(root)?)?;
-        self.keeping_pages_on(steps, pages, log)
+    /// Keep the plain pages (`crate::pages`): `memory/note` writes on them and `memory/page` reads
+    /// them.
+    pub fn keeping_pages(&mut self, pages: crate::pages::Pages) {
+        self.pages = Some(Arc::new(pages));
     }
 
-    /// [`Self::keeping_pages`] on a reader of `thought/step` already open:
-    /// a test names its senders.
-    pub fn keeping_pages_on(
-        &mut self,
-        steps: pai_bus::Subscriber,
-        pages: crate::pages::Pages,
-        log: fn(&str),
-    ) -> io::Result<()> {
-        let pages = Arc::new(pages);
-        crate::pages::watch_on(steps, Arc::clone(&pages), Arc::clone(&self.stop), log)?;
-        self.pages = Some(pages);
+    /// Keep the day's record (`crate::day_record`) of what `memory/record` hands over.
+    pub fn keeping_record(&mut self, record: crate::day_record::DayRecord) {
+        self.record = Some(record);
+    }
+
+    /// Say on `memory/pages` how often each of the pages was written ([`crate::pages::tell`]), on
+    /// the bus at `root`, on the host's clock as every ask of a page is. It ends with the server.
+    pub fn telling_pages(&self, root: &Path, log: fn(&str)) -> io::Result<()> {
+        if let Some(pages) = &self.pages {
+            crate::pages::tell(
+                &pai_bus::Bus::new(root)?,
+                Arc::clone(pages),
+                Arc::clone(&self.stop),
+                log,
+            )?;
+        }
         Ok(())
     }
 
@@ -527,6 +537,7 @@ impl Server {
                 .as_ref()
                 .filter(|_| narrow)
                 .map(|calls| (calls, pai_ipc::monotonic_us()));
+            let forgets = matches!(&request, Line::Whole(line) if asks_to_forget(line));
             let answer = match request {
                 // The narrow socket's line is checked and re-encoded before
                 // the store sees it; a refusal never reaches the store.
@@ -554,7 +565,12 @@ impl Server {
             }
             // Done either way, so told either way: after the answer, so the
             // asker never waits for the bus.
+            let one = forgets && forgot.is_none() && std::str::from_utf8(&line).is_ok_and(done);
             self.tell(forgot, log);
+            // As over the bus (`memory/forget`): what a part holds of its own goes too.
+            if one {
+                self.tell_one(log);
+            }
             // The sockets also carry selective erases and corrections. Drop
             // cached reads across a socket transaction, never write receipts.
             self.clear_recalls();
@@ -597,6 +613,20 @@ impl Server {
         }
     }
 
+    /// One thing was forgotten, or looked for and not found (`memory/forgot_one`).
+    fn tell_one(&self, log: &mut dyn FnMut(&str)) {
+        let Some(out) = self.forgot.as_ref() else {
+            return;
+        };
+        let told = out
+            .lock()
+            .map_err(|_| io::Error::other("poisoned"))
+            .and_then(|mut out| out.tell_one());
+        if told.is_err() {
+            log("a forget could not be told on the bus (memory/forgot_one)");
+        }
+    }
+
     /// The store's answer to one request line, measured when reporting.
     fn answer(
         &self,
@@ -605,16 +635,22 @@ impl Server {
         clock: &mut dyn FnMut() -> u64,
         health: Option<&crate::health::State>,
     ) -> protocol::Answer {
+        let forgets = asks_to_forget(line);
         // Recall ahead (`crate::ahead`): a forget may remove what was
         // recalled, so what was kept goes.
-        if let Some((kept, _)) = self.ahead.as_ref()
-            && let Ok(request) = serde_json::from_slice::<serde_json::Value>(line)
-            && request["op"]
-                .as_str()
-                .is_some_and(|op| op.starts_with("forget"))
+        if forgets
+            && let Some((kept, _)) = self.ahead.as_ref()
             && let Ok(mut kept) = kept.lock()
         {
             kept.forget();
+        }
+        // The day's record goes first and whole, whatever the store then finds: nothing can tell
+        // which of its words were these.
+        if forgets
+            && let Some(record) = self.record.as_ref()
+            && record.forget().is_err()
+        {
+            eprintln!("pai-memory: a forget could not reach the day's record yet");
         }
         let answer = if let Some(health) = health {
             let ticket = health.begin(line);
@@ -629,11 +665,18 @@ impl Server {
         };
         // A forget of one thing, by whatever way it was asked, takes
         // `pai-learn`'s list too (contract 0.100): the thing may be on it.
-        if let Some(pages) = self.pages.as_ref()
-            && forgot_something(line, &answer.line)
-            && pages.forget_list().is_err()
-        {
-            eprintln!("pai-memory: a forget could not reach the learned list");
+        if let Some(pages) = self.pages.as_ref() {
+            if forgot_something(line, &answer.line) {
+                if pages.forget_list().is_err() {
+                    eprintln!("pai-memory: a forget could not reach the learned list");
+                }
+            } else if forgets
+                && answer.forgot.is_none()
+                && done(&answer.line)
+                && pages.forgot_elsewhere().is_err()
+            {
+                eprintln!("pai-memory: a forget could not move its mark");
+            }
         }
         answer
     }
@@ -764,6 +807,11 @@ impl Drop for Server {
     }
 }
 
+/// Whether `answer` says what was asked was done.
+fn done(answer: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(answer).is_ok_and(|answer| answer["ok"] == true)
+}
+
 /// Whether `line` asked for talk to be forgotten and `answer` says some was:
 /// done, and not "0 removed".
 fn forgot_something(line: &[u8], answer: &str) -> bool {
@@ -771,7 +819,8 @@ fn forgot_something(line: &[u8], answer: &str) -> bool {
         return false;
     };
     let op = asked["op"].as_str().unwrap_or_default();
-    (op == "forget_person" || pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
+    (matches!(op, "forget_person" | "forget_about")
+        || pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
         && serde_json::from_str::<serde_json::Value>(answer)
             .is_ok_and(|answer| answer["ok"] == true && answer["removed"] != 0)
 }
@@ -785,6 +834,56 @@ mod tests {
         assert_eq!(call_result(false, true, b""), ServiceResult::WriteFailed);
         assert_eq!(call_result(true, true, b""), ServiceResult::StorageFault);
         assert_eq!(call_result(true, false, b"{}"), ServiceResult::Refused);
+    }
+
+    /// Every request that forgets empties the day's record, whichever end of its name says so and
+    /// whatever the store finds; one that only reads what a forget did leaves it.
+    #[test]
+    fn each_forget_empties_the_days_record() {
+        use crate::day_record::{DIR, DayRecord};
+        let root = PathBuf::from(format!("/tmp/lmw{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let dir = root.join("store");
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let mut server = Server::bind(&root.join("m")).unwrap();
+        server.keeping_record(DayRecord::open(&dir, |_| {}).unwrap());
+        let kept = || fs::read_dir(dir.join(DIR)).unwrap().count();
+        let mut store = crate::days::Days::open(
+            crate::Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: crate::store::LocalTime::Offset(0),
+            },
+            1_800_000_000_000,
+        )
+        .unwrap();
+        for (op, forgets) in [
+            ("exchanges_forget", true),
+            ("service_records_forget", true),
+            ("service_contacts_forget", true),
+            ("forget_about", true),
+            ("forget_mark", true),
+            ("forgot_exchanges", false),
+            ("status", false),
+        ] {
+            let row = serde_json::from_value(serde_json::json!({
+                "id": "d-1", "what": "asked", "at_ms": crate::pages::now_unix_ms(), "at_us": 7,
+                "began_us": pai_ipc::monotonic_us(), "facts": {}, "words": {"messages": ["a"]},
+            }))
+            .unwrap();
+            assert!(server.record.as_ref().unwrap().take("talker", row));
+            let until = std::time::Instant::now() + Duration::from_secs(5);
+            while kept() == 0 && std::time::Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(kept(), 1, "{op}");
+            let line = serde_json::json!({"op": op, "about": [["party"]]}).to_string();
+            let _ = server.answer(line.as_bytes(), &mut store, &mut || 1_800_000_000_000, None);
+            assert_eq!(kept(), usize::from(!forgets), "{op}");
+        }
+        drop(store);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

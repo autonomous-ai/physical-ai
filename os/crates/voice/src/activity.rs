@@ -208,6 +208,11 @@ pub struct TurnDetector {
     /// request may not reach back past. Empty otherwise.
     scores: VecDeque<Option<f32>>,
     first_words: bool,
+    /// The first and last block of a sound begun and let go for a moment
+    /// ([`Self::hold_back`]): the next start begins with it.
+    held_sound: Option<(u64, u64)>,
+    /// That start comes with the next block, speech or not.
+    start_held: bool,
     /// The next start is a yield's, and may reach back.
     reach_back: bool,
     /// The next start comes as the lamp's sound ends, and may reach back
@@ -255,6 +260,11 @@ pub struct TurnDetector {
     /// The words so far end unfinished, as the second route last told
     /// ([`crate::unfinished_words`]).
     unfinished: Option<Trailing>,
+    /// It has no words so far, listened to up to this moment, and an answer
+    /// waits to be said ([`Self::answer_ready`]).
+    answer_ready: Option<u64>,
+    /// When its newest speech-like block was read.
+    last_speech_us: u64,
     /// An end that was due while they did, held for [`UNFINISHED_WAIT_BLOCKS`]
     /// more of quiet.
     held_end: Option<HeldEnd>,
@@ -281,6 +291,8 @@ impl Default for TurnDetector {
             prefix: VecDeque::with_capacity(PRE_ROLL_BLOCKS),
             scores: VecDeque::new(),
             first_words: false,
+            held_sound: None,
+            start_held: false,
             reach_back: false,
             reach_onset: false,
             lamp_silent: VecDeque::new(),
@@ -306,6 +318,8 @@ impl Default for TurnDetector {
             waiting: false,
             waited: false,
             unfinished: None,
+            answer_ready: None,
+            last_speech_us: 0,
             held_end: None,
             held_blocks: 0,
             held_told: None,
@@ -447,6 +461,67 @@ impl TurnDetector {
         if self.active {
             self.unfinished = class;
         }
+    }
+
+    /// The utterance in hand is a sound with no words so far, and the answer
+    /// to the line before it can be said: it ends with the next block. Nothing
+    /// with no utterance in hand.
+    ///
+    /// `listened_us` is when the newest sound speech to text has listened to was
+    /// read. It listens behind the person, so "no words" says nothing of speech
+    /// after that: the utterance then goes on (5 of 30 requests were cut in two
+    /// on the main test lamp, 24 Dec). Whether it ends.
+    pub fn answer_ready(&mut self, listened_us: u64) -> bool {
+        self.answer_ready = Some(listened_us).filter(|_| self.active);
+        self.listened_to_all()
+    }
+
+    /// Whether an answer waits and speech to text has listened to all the
+    /// speech of the utterance in hand.
+    fn listened_to_all(&self) -> bool {
+        self.answer_ready
+            .is_some_and(|listened_us| listened_us >= self.last_speech_us)
+    }
+
+    /// The utterance begun with `audio` does not take the turn now. Its sound
+    /// is kept, as far back as any start may reach, for the one after it.
+    pub fn hold_back(&mut self, audio: &[ObservedAudio]) {
+        self.clear_prospective();
+        let most = if self.first_words {
+            REACH_BACK_BLOCKS
+        } else {
+            PRE_ROLL_BLOCKS
+        };
+        for frame in &audio[audio.len().saturating_sub(most)..] {
+            self.prefix.push_back(frame.clone());
+            if self.first_words {
+                // As a block no start of another kind reaches back past.
+                self.scores.push_back(None);
+                self.lamp_silent.push_back(false);
+            }
+        }
+        self.held_sound = self
+            .prefix
+            .front()
+            .zip(self.prefix.back())
+            .map(|(first, last)| (first.sequence, last.sequence));
+    }
+
+    /// The sound held back may take the turn: it begins with the next block,
+    /// though it may be over by now. Nothing with none held.
+    pub fn begin_held(&mut self) {
+        self.start_held = self.held_sound.is_some();
+    }
+
+    /// Where the sound held back begins in the prefix, while any of it is
+    /// still there.
+    fn held_begin(&self) -> Option<usize> {
+        let (first, last) = self.held_sound?;
+        let at = self
+            .prefix
+            .iter()
+            .position(|block| block.sequence >= first)?;
+        (self.prefix[at].sequence <= last).then_some(at)
     }
 
     /// The last end held for unfinished words, once, for the journal.
@@ -596,6 +671,7 @@ impl TurnDetector {
             self.silence_count = if speech { 0 } else { self.silence_count + 1 };
             if speech {
                 self.speech_blocks = self.speech_blocks.saturating_add(1);
+                self.last_speech_us = frame.captured_at_us;
             }
             let mut decision = match self.confirmation.as_mut().filter(|_| !self.abandoned) {
                 Some(confirmation) => {
@@ -650,10 +726,19 @@ impl TurnDetector {
                     ..EndpointDecision::silence(self.silence_count)
                 });
             }
+            if decision.is_none() && self.listened_to_all() {
+                self.cancel_confirmation();
+                self.held_end = None;
+                decision = Some(EndpointDecision {
+                    basis: "answer_ready",
+                    ..EndpointDecision::silence(self.silence_count)
+                });
+            }
             if let Some(decision) = decision {
                 self.active = false;
                 self.waiting = false;
                 self.unfinished = None;
+                self.answer_ready = None;
                 self.opening_speech = 0;
                 self.start_count = 0;
                 self.silence_count = 0;
@@ -693,8 +778,10 @@ impl TurnDetector {
             0
         };
         let opening = self.opening_speech.count_ones() as u16;
-        if self.start_count.max(opening) >= START_BLOCKS {
-            let span = if self.start_count >= START_BLOCKS {
+        let held = self.held_begin();
+        let start_held = std::mem::take(&mut self.start_held) && held.is_some();
+        if self.start_count.max(opening) >= START_BLOCKS || start_held {
+            let span = if start_held || self.start_count >= START_BLOCKS {
                 usize::from(START_BLOCKS)
             } else {
                 (u32::BITS - self.opening_speech.leading_zeros()) as usize
@@ -705,7 +792,9 @@ impl TurnDetector {
                 self.prefix[end + 1 - span].sequence,
             ));
             let begin = self.begin(reach_back, reach_onset);
-            self.began_ordinarily = !(reach_back || reach_onset);
+            let begin = held.map_or(begin, |held| held.min(begin));
+            self.held_sound = None;
+            self.began_ordinarily = !(reach_back || reach_onset || held.is_some());
             self.prefix.drain(..begin);
             self.scores.clear();
             self.lamp_silent.clear();
@@ -713,10 +802,15 @@ impl TurnDetector {
             self.active_blocks = self.prefix.len() as u32;
             self.silence_count = 0;
             self.began_us = self.prefix.front().map_or(0, |first| first.captured_at_us);
+            self.last_speech_us = self.prefix.back().map_or(0, |last| last.captured_at_us);
             self.speech_blocks = self.start_count.max(opening);
+            if start_held {
+                self.speech_blocks = self.speech_blocks.max(START_BLOCKS);
+            }
             self.opening_speech = 0;
             self.waiting = false;
             self.unfinished = None;
+            self.answer_ready = None;
             self.held_end = None;
             self.held_blocks = 0;
             self.waited = false;
@@ -852,6 +946,8 @@ impl TurnDetector {
     }
     /// Caller must establish that no admitted input is still streaming.
     pub fn clear_prospective(&mut self) {
+        self.held_sound = None;
+        self.start_held = false;
         self.prefix.clear();
         self.scores.clear();
         self.lamp_silent.clear();
@@ -864,6 +960,7 @@ impl TurnDetector {
         self.abandoned = false;
         self.waiting = false;
         self.unfinished = None;
+        self.answer_ready = None;
         self.held_end = None;
         self.cancel_confirmation();
     }
@@ -884,6 +981,7 @@ impl TurnDetector {
         self.await_pause = false;
         self.waiting = false;
         self.unfinished = None;
+        self.answer_ready = None;
         self.held_end = None;
         self.cancel_confirmation();
     }
@@ -933,6 +1031,7 @@ impl TurnDetector {
         // utterance can wait again.
         self.waiting = false;
         self.unfinished = None;
+        self.answer_ready = None;
         self.held_end = None;
         self.waited = true;
     }
@@ -1594,6 +1693,91 @@ mod tests {
             .chunks_exact(CAPTURE_SAMPLES)
             .map(|chunk| chunk.try_into().unwrap())
             .collect()
+    }
+
+    /// Told that an answer is ready, the sound in hand ends with its next
+    /// block once speech to text has listened to all its speech, and goes on
+    /// while it has not; told with none in hand, the next one goes on as any
+    /// other.
+    #[test]
+    fn a_sound_ends_for_an_answer_only_once_all_its_speech_is_listened_to() {
+        let mut detector = TurnDetector::default();
+        let push = |sequence: u64, score: f32, detector: &mut TurnDetector| {
+            detector.push(
+                ObservedAudio {
+                    sequence,
+                    captured_at_us: sequence * 10_000,
+                    samples: [0; CAPTURE_SAMPLES],
+                },
+                score,
+            )
+        };
+        let ends = |activity| matches!(activity, Activity::End(_));
+        assert!(!detector.answer_ready(u64::MAX));
+        for sequence in 1..=60 {
+            assert!(!ends(push(sequence, 0.95, &mut detector)));
+        }
+        // Someone is speaking, and it has listened to all but the newest
+        // block: the words may be there.
+        assert!(!detector.answer_ready(590_000));
+        for sequence in 61..=80 {
+            assert!(!ends(push(sequence, 0.95, &mut detector)));
+        }
+        // They stopped at block 80. It has not come so far yet, then it has.
+        for sequence in 81..=85 {
+            assert!(!detector.answer_ready(790_000));
+            assert!(!ends(push(sequence, 0.05, &mut detector)));
+        }
+        assert!(detector.answer_ready(800_000));
+        assert!(ends(push(86, 0.05, &mut detector)));
+        assert_eq!(detector.last_endpoint().unwrap().basis, "answer_ready");
+        for sequence in 87..=140 {
+            assert!(!ends(push(sequence, 0.95, &mut detector)));
+        }
+        // Listened to all of it, and they speak on with the next block.
+        assert!(detector.answer_ready(1_400_000));
+        assert!(!ends(push(141, 0.95, &mut detector)));
+    }
+
+    /// A sound held back is heard whole in the next line: at that line's own
+    /// start, or at once when it may take the turn though it is over.
+    #[test]
+    fn a_sound_held_back_begins_the_next_line() {
+        for over in [false, true] {
+            let mut detector = TurnDetector::default();
+            let push = |sequence: u64, speech: f32, detector: &mut TurnDetector| {
+                detector.push(
+                    ObservedAudio {
+                        sequence,
+                        captured_at_us: sequence * 10_000,
+                        samples: [0; CAPTURE_SAMPLES],
+                    },
+                    speech,
+                )
+            };
+            let mut sequence = 0;
+            let mut started = |speech: f32, detector: &mut TurnDetector| {
+                for _ in 0..PRE_ROLL_BLOCKS {
+                    sequence += 1;
+                    if let Activity::Start(blocks) = push(sequence, speech, detector) {
+                        return Some((sequence, blocks));
+                    }
+                }
+                None
+            };
+            let (at, blocks) = started(0.95, &mut detector).expect("speech starts a line");
+            let first = blocks[0].sequence;
+            detector.hold_back(&blocks);
+            if over {
+                detector.begin_held();
+            }
+            let speech = if over { 0.0 } else { 0.95 };
+            let (again, blocks) = started(speech, &mut detector).expect("it takes the turn");
+            assert_eq!(blocks[0].sequence, first, "over: {over}");
+            assert_eq!(blocks.last().unwrap().sequence, again);
+            assert_eq!(blocks.len() as u64, again - first + 1, "none is lost");
+            assert_eq!(again == at + 1, over, "at once only when told so");
+        }
     }
 
     #[test]

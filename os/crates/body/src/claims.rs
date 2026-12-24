@@ -4,11 +4,12 @@ use crate::{
     body::Glimpse,
     bus_out::ToldNews,
     clips::{self, Clip},
-    moves::{self, Loaded, MoveTag, Priority, Sent, Source},
+    moves::{self, Instead, Loaded, MoveTag, Priority, Sent, Source},
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
 use pai_msgs::{
-    Actor, BodyMoveReply, BodyMoveRequest, Claim, DrawnMove, GestureState, RobotOutcome, Went,
+    Actor, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, BodyNow, Claim, DrawnMove, GestureState,
+    RobotOutcome, Went,
 };
 use serde_json::json;
 use std::{
@@ -26,19 +27,21 @@ use std::{
 const SERVICE: &str = BodyMoveRequest::SERVICE;
 const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
-    Writer::new("pai-mind.service", "root"),
+    Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
-    // The stream's step actions (contract 0.33), carried out by pai-choice.
-    Writer::new("pai-choice.service", "pai"),
     // The lamp's own minds' moves (the stream, the reflexes, the talk),
-    // ranked by pai-act and sent by it alone, once pai-choice goes (the
-    // PM's 09:39 and 10:05 on #12464): as pai, as pai-choice, whose code
-    // its core is.
+    // ranked by pai-act and sent by it alone (the PM's 09:39 and 10:05 on
+    // #12464).
     Writer::new("pai-act.service", "pai"),
 ];
 
 fn tag(source: Option<Source>) -> Option<MoveTag> {
     source?.claim
+}
+
+/// Whether an ask says what it takes the place of ([`Instead`]).
+pub(crate) fn in_turn(source: Option<Source>) -> bool {
+    tag(source).is_some_and(|tag| tag.instead != Instead::Unsaid)
 }
 // Ownership, not the array index, decides who can close or renew a slot.
 // A stale servo result cannot release the next tenant after a timeout.
@@ -66,6 +69,60 @@ impl Slot {
     }
 }
 
+/// What plays, as the motor loop last saw it, for `body/now`: a ticket, [`Playing::CALLED`] for the
+/// look on a call, [`Playing::OTHER`], or 0 for none of them.
+struct Playing {
+    key: AtomicU64,
+    since: AtomicU64,
+    /// Since when it sits at rest the way it sits, or 0 while it doesn't.
+    sits: AtomicU64,
+}
+impl Playing {
+    /// No ticket: one is a small count.
+    const CALLED: u64 = u64::MAX;
+    /// A move that came another way than `body/move`.
+    const OTHER: u64 = u64::MAX - 1;
+
+    fn new() -> Self {
+        Self {
+            key: AtomicU64::new(0),
+            since: AtomicU64::new(monotonic_us()),
+            sits: AtomicU64::new(0),
+        }
+    }
+
+    /// From the motor loop alone.
+    fn see(&self, glimpse: &Glimpse) {
+        let sits = glimpse.sits && !glimpse.limp;
+        if sits != (self.sits.load(Ordering::Acquire) != 0) {
+            let since = if sits { monotonic_us() } else { 0 };
+            self.sits.store(since, Ordering::Release);
+        }
+        let key = if glimpse.gesture == Some(clips::CALLED.name) {
+            Self::CALLED
+        } else {
+            match (glimpse.gesture, tag(glimpse.gesture_source)) {
+                (Some(_), Some(tag)) => tag.ticket,
+                (Some(_), None) if glimpse.gesture_asked => Self::OTHER,
+                _ => 0,
+            }
+        };
+        if self.key.load(Ordering::Acquire) != key {
+            self.since.store(monotonic_us(), Ordering::Release);
+            self.key.store(key, Ordering::Release);
+        }
+    }
+
+    fn read(&self) -> (u64, u64) {
+        let key = self.key.load(Ordering::Acquire);
+        (key, self.since.load(Ordering::Acquire))
+    }
+
+    fn sits(&self) -> Option<u64> {
+        Some(self.sits.load(Ordering::Acquire)).filter(|since| *since != 0)
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Deadlines([(u64, u64); LIMIT], u64);
 impl Deadlines {
@@ -77,13 +134,42 @@ impl Deadlines {
     pub(crate) fn until(&self, source: Source) -> Option<u64> {
         source.claim.map(|t| {
             let (key, until) = self.0[slot(t.ticket)];
-            if key == t.ticket {
-                until.max(t.until_us)
-            } else {
-                t.until_us
-            }
+            // The slot's own: later once renewed, and now once its asker ends it.
+            if key == t.ticket { until } else { t.until_us }
         })
     }
+    /// Whether `source`'s ask still waits for its outcome. A lean's is told once it is in, and it plays
+    /// its way back after that.
+    fn open(&self, source: Source) -> bool {
+        source
+            .claim
+            .is_some_and(|tag| self.0[slot(tag.ticket)].0 == tag.ticket)
+    }
+
+    /// Whether an ask that says what it takes the place of ([`Instead`]) may take that of `there`, what
+    /// plays or waits to. None when it doesn't say, and the claims are ranked.
+    pub(crate) fn may_take(&self, new: Option<Source>, there: Option<Source>) -> Option<bool> {
+        let named = tag(new)?.instead;
+        // A move that came another way has no ticket, whether it says who sent it or not, and no ask
+        // can name it: `body/now` tells of it, so that `pai-act` waits for its end.
+        if tag(there).is_none() {
+            return (named != Instead::Unsaid).then_some(false);
+        }
+        let holds = there.filter(|&there| self.open(there));
+        match named {
+            Instead::Unsaid => None,
+            Instead::Nothing => Some(holds.is_none()),
+            Instead::Ticket(ticket) => {
+                Some(holds.is_none_or(|there| tag(Some(there)).is_some_and(|t| t.ticket == ticket)))
+            }
+        }
+    }
+
+    /// Whether `owner`'s move has the head by a turn `pai-act` gave, and isn't over.
+    pub(crate) fn holds_turn(&self, owner: Option<Source>) -> bool {
+        in_turn(owner) && owner.is_some_and(|owner| self.open(owner))
+    }
+
     pub fn expired(&self, source: Option<Source>) -> bool {
         source
             .and_then(|s| self.until(s))
@@ -99,8 +185,26 @@ struct Active {
     start: u64,
     name: &'static str,
     unit: Option<String>,
+    /// Its asker ended it ([`BodyMoveEnd`]): its claim lapsed as it did, and its outcome says so.
+    withdrawn: bool,
 }
 impl Active {
+    /// Ends it now, by the way a lapsed claim goes: it eases out if it plays, and is let go if it waits.
+    fn end(&mut self, now: u64, deadline: &AtomicU64) {
+        self.withdrawn = true;
+        self.ask.claim.until_us = now;
+        deadline.store(now, Ordering::Release);
+    }
+
+    /// What its outcome gives as why.
+    fn why(&self, why: Option<&'static str>) -> Option<&'static str> {
+        if self.withdrawn && why == Some(EXPIRED) {
+            Some(BodyMoveEnd::WHY)
+        } else {
+            why
+        }
+    }
+
     fn renew(&mut self, next: &BodyMoveRequest, unit: Option<&str>, deadline: &AtomicU64) -> bool {
         let old = &self.ask;
         let until = next.claim.until_us;
@@ -130,6 +234,16 @@ impl Active {
         self.ask.claim.until_us = until;
         true
     }
+}
+
+/// Whether `source`'s move was asked before the person's stop at `stopped_at_us`: it was on its way
+/// as the stop came, so it isn't played after it. One that doesn't say when it was asked is as it was.
+pub fn asked_before(source: Source, stopped_at_us: Option<u64>) -> bool {
+    source
+        .claim
+        .and_then(|tag| tag.asked_at_us)
+        .zip(stopped_at_us)
+        .is_some_and(|(asked, stopped)| asked < stopped)
 }
 
 type Owner = (Priority, Option<Source>);
@@ -167,6 +281,8 @@ fn by_the_person_again(new: Owner, old: Owner) -> bool {
 
 pub type Move = (&'static Clip, Priority, Source);
 
+/// Why a move whose claim lapsed ended.
+const EXPIRED: &str = "expired";
 /// Why an ask is refused, as its reply says it.
 const REFUSED: &str = "refused";
 /// A drawn move this body can't play; the journal says what is wrong with it.
@@ -182,15 +298,13 @@ fn admitted(
 ) -> Result<Move, &'static str> {
     let c = &ask.claim;
     let permitted = match unit {
-        Some("pai-mind.service") => {
+        // Both ask for a person with the line they said as its cause.
+        // `pai-act` carries such an ask from the talker or the stream.
+        Some("pai-mind.service" | "pai-act.service") => {
             c.priority <= Priority::Conversation
                 || (c.priority == Priority::Person && ask.cause.is_some())
         }
         Some("pai-skills.service") => c.priority <= Priority::Skill,
-        // A step's action always has a cause (its step), so a cause can't
-        // lift it to person as it does the mind's: a person's own ask still
-        // comes by the mind.
-        Some("pai-choice.service" | "pai-act.service") => c.priority <= Priority::Conversation,
         _ => false,
     };
     if !permitted
@@ -203,16 +317,20 @@ fn admitted(
     }
     let mut source = Source::new(&c.source).ok_or(REFUSED)?;
     let clip = match &ask.drawn {
-        // A skill's own move. The mind asks by name only.
-        Some(drawn) if unit == Some("pai-skills.service") => played(&ask.r#move, drawn, sent)
-            .map_err(|why| {
+        // A skill's own move, from the skill or passed on by `pai-act`. The
+        // mind asks by name only.
+        Some(drawn) if matches!(unit, Some("pai-skills.service" | "pai-act.service")) => {
+            played(&ask.r#move, drawn, sent).map_err(|why| {
                 eprintln!("pai-body: {}: {why}", moves::REFUSED);
                 UNPLAYABLE
-            })?,
+            })?
+        }
         Some(_) => return Err(REFUSED),
-        None => clips::look(&ask.r#move, ask.level)
-            .or_else(|| (ask.r#move == "look_at_face").then(|| clips::face_look([0.; 2])))
+        None => clips::posture(&ask.r#move)
+            .or_else(|| clips::look(&ask.r#move, ask.level))
+            .or_else(|| (ask.r#move == "look_at_face").then_some(&clips::FACE_LOOK))
             .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
+            .or_else(|| (ask.r#move == clips::SHIFT.name).then_some(&clips::SHIFT))
             .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
             .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
             .or_else(|| crate::aim_run::marker(&ask.r#move))
@@ -226,6 +344,9 @@ fn admitted(
     source.claim = Some(MoveTag {
         ticket,
         until_us: c.until_us,
+        asked_at_us: ask.asked_at_us,
+        // The door knows which asks are open, and says which one this names.
+        instead: Instead::Unsaid,
     });
     Ok((clip, c.priority, source))
 }
@@ -244,11 +365,19 @@ fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Cli
     })
 }
 
+/// The open ask `by`'s move was asked with: what an outcome's `by_ask` says.
+fn ask_of(open: &HashMap<u64, Active>, by: Option<Source>) -> Option<String> {
+    let active = open.get(&tag(by)?.ticket)?;
+    Some(active.ask.id.clone())
+}
+
 #[derive(Clone, Copy)]
 struct Motion {
     name: &'static str,
     ticket: Option<u64>,
     since: u64,
+    /// The body's own, asked by nobody.
+    own: bool,
 }
 #[derive(Clone, Copy)]
 struct End {
@@ -270,12 +399,18 @@ fn reason(why: &str) -> &'static str {
         "anti_tip"
     } else if why == crate::aim_run::NOT_CLEAR {
         "collides"
-    } else if why == crate::moves::REPLACED {
+    } else if [moves::REPLACED, moves::HANDED_ON, moves::TURN_OVER].contains(&why) {
         "replaced"
+    } else if [moves::CANT_STAND, moves::FOLDED].contains(&why) {
+        "not_standing"
+    } else if why == moves::RAISED {
+        "interrupted"
+    } else if why == moves::TURN_TAKEN {
+        BodyMoveRequest::PLAYING
     } else if why.contains("servo reads in a row were missed") {
         "blind"
-    } else if why.contains("expired") {
-        "expired"
+    } else if why.contains(EXPIRED) {
+        EXPIRED
     } else if why.contains("hand") && !why.contains("handed") {
         "hand"
     } else if why.contains("paused") {
@@ -311,6 +446,13 @@ fn holder(why: &str, by: Option<Source>) -> Option<&'static str> {
     }
 }
 
+/// Why a clip ended and by whom, as `robot/outcome` tells it, from what `body/gesture` says of it:
+/// for the part whose clip it was, so its own outcome gives the same codes.
+pub fn told_end(why: Option<&str>, by: Option<&str>) -> (&'static str, Option<&'static str>) {
+    let why = why.unwrap_or("dropped");
+    (reason(why), holder(why, by.and_then(Source::new)))
+}
+
 #[derive(Default)]
 struct Ledger {
     playing: Option<Motion>,
@@ -326,6 +468,7 @@ impl Ledger {
             name,
             ticket: tag(glimpse.gesture_source).map(|t| t.ticket),
             since: at,
+            own: !glimpse.gesture_asked,
         });
         let mut old = self.playing.take();
         // Use raw fates. The legacy gesture topic turns a stalled joint into
@@ -353,9 +496,13 @@ impl Ledger {
                     name,
                     ticket,
                     since: at,
+                    own: crate::idle::is_move_name(name) || name == clips::CALLED.name,
                 }
             };
-            let outcome = if reason(why) == "servo" {
+            // A `stand` or `fold` that what keeps the lamp as it is doesn't let happen has failed.
+            let kept = clips::posture(name).is_some()
+                && ["hand", "paused", "asleep"].contains(&reason(why));
+            let outcome = if reason(why) == "servo" || why == moves::CANT_STAND || kept {
                 Went::Failed
             } else if interrupted {
                 Went::Cut
@@ -377,7 +524,9 @@ impl Ledger {
             .zip(current)
             .is_some_and(|(a, b)| a.name == b.name && a.ticket == b.ticket);
         if !same && let Some(motion) = old {
-            let cut = !glimpse.gesture_finished || glimpse.hand || current.is_some();
+            // The arm got there, whatever the head does or a hand holds by then.
+            let there = glimpse.gesture_finished && clips::posture(motion.name).is_some();
+            let cut = !there && (!glimpse.gesture_finished || glimpse.hand || current.is_some());
             let (outcome, why) = if cut {
                 (Went::Cut, Some("interrupted"))
             } else if glimpse.gesture_short {
@@ -415,7 +564,7 @@ impl Ledger {
             self.said = false;
         }
         // A lean asked through `body/move` is done once it is in: said then,
-        // so the step's next move (`pai-choice`) follows over its way back
+        // so the step's next move (`pai-act`) follows over its way back
         // rather than after it. Its own end is not said again: the ask's slot
         // takes one end (`Slot::finish`).
         if let Some(motion) = self.playing
@@ -439,6 +588,7 @@ impl Ledger {
                     name: "called",
                     ticket: None,
                     since: at,
+                    own: true,
                 },
                 outcome: Went::Did,
                 why: None,
@@ -452,6 +602,7 @@ impl Ledger {
                     name: "yield",
                     ticket: None,
                     since: at,
+                    own: true,
                 },
                 outcome: Went::Did,
                 why: Some("hand"),
@@ -468,6 +619,7 @@ impl Ledger {
 const LIMIT: usize = 8;
 pub struct Door {
     slots: Arc<[Slot; LIMIT]>,
+    playing: Arc<Playing>,
     asks: mpsc::Receiver<Move>,
     results: mpsc::SyncSender<End>,
     legacy: mpsc::SyncSender<End>,
@@ -519,7 +671,6 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
     [
         ("pai-mind", "pai-mind.service"),
         ("pai-skills", "pai-skills.service"),
-        ("pai-choice", "pai-choice.service"),
         ("pai-act", "pai-act.service"),
     ]
     .into_iter()
@@ -609,6 +760,9 @@ impl SceneClock {
 /// clock, or on a scene's ([`SceneClock`]).
 pub struct Outcomes {
     publisher: pai_bus::Publisher,
+    /// `body/now`, and what it last said and when, on the host's clock.
+    now: pai_bus::Publisher,
+    said: Option<(BodyNow, u64)>,
     scene: Option<Arc<SceneReading>>,
 }
 
@@ -621,6 +775,8 @@ impl Outcomes {
                 &RobotOutcome::declaration(),
                 "body",
             )?,
+            now: bus.publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")?,
+            said: None,
             scene: None,
         })
     }
@@ -630,6 +786,7 @@ impl Outcomes {
         let bus = scene.bus(bus);
         let mut outcomes = Self::on(&bus)?;
         outcomes.publisher.stamp_monotonic_clock();
+        outcomes.now.stamp_monotonic_clock();
         outcomes.scene = Some(Arc::clone(&scene.reading));
         Ok(outcomes)
     }
@@ -639,6 +796,47 @@ impl Outcomes {
     fn publish(&mut self, value: &mut RobotOutcome, at: u64) -> io::Result<()> {
         value.at_us = self.scene.as_ref().map_or(at, |scene| scene.now().0);
         self.publisher.publish_json(value.at_us, value).map(drop)
+    }
+
+    /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
+    /// A change keeps the time it was seen at; on a scene, that's the scene's now.
+    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, sits: Option<u64>, now: u64) {
+        let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
+        let other = key == Playing::OTHER;
+        let at = self.scene.as_ref().map_or(now, |scene| scene.now().0);
+        let sat = self.said.as_ref().and_then(|(said, _)| said.sits_since_us);
+        let sits_since_us = match &self.scene {
+            Some(_) => sits.map(|_| sat.unwrap_or(at)),
+            None => sits,
+        };
+        let value = match &self.said {
+            Some((said, told))
+                if said.ask.as_deref() == ask
+                    && said.reflex.as_deref() == reflex
+                    && said.other == other =>
+            {
+                if sits_since_us == sat
+                    && now.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64
+                {
+                    return;
+                }
+                BodyNow {
+                    sits_since_us,
+                    ..said.clone()
+                }
+            }
+            _ => BodyNow {
+                ask: ask.map(str::to_owned),
+                reflex: reflex.map(str::to_owned),
+                other,
+                since_us: self.scene.as_ref().map_or(since, |_| at),
+                sits_since_us,
+            },
+        };
+        if self.now.publish_json(at, &value).is_err() {
+            eprintln!("pai-body: body/now can't be said");
+        }
+        self.said = Some((value, now));
     }
 }
 
@@ -692,7 +890,7 @@ impl Door {
         moves: Loaded,
         mut sent: Sent,
         simulated: bool,
-        mut outcomes: Outcomes,
+        outcomes: Outcomes,
     ) -> io::Result<Self> {
         // The whole-arm looks' grid, made off the motor loop (`aim_run::warm`).
         crate::aim_run::warm();
@@ -702,48 +900,97 @@ impl Door {
         let (stop, done) = mpsc::channel();
         let slots = Arc::new(std::array::from_fn(|_| Slot::default()));
         let deadlines = slots.clone();
+        let playing = Arc::new(Playing::new());
+        let plays = playing.clone();
         let worker = thread::Builder::new()
             .name("body-move".into())
             .spawn(move || {
                 let boot = monotonic_us();
+                let outcomes = std::cell::RefCell::new(outcomes);
                 let mut serial = 0u64;
                 let mut accepted = HashMap::<u64, Active>::new();
                 let mut recent = VecDeque::new();
-                let mut publish = |end: End, ask: Option<(BodyMoveRequest, u64)>| {
-                    serial += 1;
-                    let (id, cause, since) = ask.map_or_else(
-                        || (format!("body-{boot}-{serial}"), None, end.motion.since),
-                        |(a, start)| (a.id, a.cause, start),
-                    );
-                    let what = format!("move.{}", end.motion.name);
+                let mut publish =
+                    |end: End, ask: Option<(BodyMoveRequest, u64)>, by_ask: Option<String>| {
+                        serial += 1;
+                        let from = ask.is_none().then_some(if end.motion.own {
+                            pai_msgs::OutcomeFrom::Reflex
+                        } else {
+                            pai_msgs::OutcomeFrom::Other
+                        });
+                        let (id, cause, since) = ask.map_or_else(
+                            || (format!("body-{boot}-{serial}"), None, end.motion.since),
+                            |(a, start)| (a.id, a.cause, start),
+                        );
+                        let what = format!("move.{}", end.motion.name);
+                        let mut value = RobotOutcome {
+                            ask: id,
+                            cause,
+                            who: Actor::Body,
+                            what: if pai_msgs::is_name(&what) {
+                                what
+                            } else {
+                                "move.custom".into()
+                            },
+                            outcome: end.outcome,
+                            why: end.why.map(str::to_owned),
+                            by: end.by.map(|s| s.as_str().to_owned()),
+                            by_ask,
+                            from,
+                            at_us: end.at,
+                            took_ms: end.at.saturating_sub(since) / 1000,
+                            undone: Vec::new(),
+                        };
+                        debug_assert!(value.check().is_ok());
+                        if outcomes.borrow_mut().publish(&mut value, end.at).is_err() {
+                            eprintln!("pai-body: outcome publish failed");
+                        }
+                    };
+                // An ask refused here never reaches the motor loop, and its own reply is read by
+                // whoever sent it alone: its end is told as any other's, once.
+                let refused = |ask: &BodyMoveRequest, why: &str, now: u64| {
+                    let what = format!("move.{}", ask.r#move);
                     let mut value = RobotOutcome {
-                        ask: id,
-                        cause,
+                        ask: ask.id.clone(),
+                        cause: ask.cause.clone(),
                         who: Actor::Body,
                         what: if pai_msgs::is_name(&what) {
                             what
                         } else {
                             "move.custom".into()
                         },
-                        outcome: end.outcome,
-                        why: end.why.map(str::to_owned),
-                        by: end.by.map(|s| s.as_str().to_owned()),
-                        at_us: end.at,
-                        took_ms: end.at.saturating_sub(since) / 1000,
+                        outcome: Went::Dropped,
+                        why: Some(why.to_owned()),
+                        by: None,
+                        by_ask: None,
+                        from: None,
+                        at_us: now,
+                        took_ms: 0,
+                        undone: Vec::new(),
                     };
-                    debug_assert!(value.check().is_ok());
-                    if outcomes.publish(&mut value, end.at).is_err() {
+                    if value.check().is_ok()
+                        && outcomes.borrow_mut().publish(&mut value, now).is_err()
+                    {
                         eprintln!("pai-body: outcome publish failed");
                     }
                 };
                 let mut ticket = 0;
                 loop {
                     let stopping = done.try_recv().is_ok();
-                    for end in ends.try_iter() {
-                        if let Some(Active { ask, start, .. }) =
-                            accepted.remove(&end.motion.ticket.unwrap())
-                        {
-                            publish(end, Some((ask, start)));
+                    // Before the ends: the motor loop sends a move's end and only then lets go of it
+                    // here, so an end that isn't in yet is of a move still said to play.
+                    let (key, since) = plays.read();
+                    // Taken before the socket moves' ends and told after them: one that lost to an
+                    // ask ending in this same pass still finds that ask open, for `by_ask`.
+                    let ended: Vec<End> = ends.try_iter().collect();
+                    for end in events.try_iter().take(256) {
+                        publish(end, None, ask_of(&accepted, end.by));
+                    }
+                    for mut end in ended {
+                        if let Some(active) = accepted.remove(&end.motion.ticket.unwrap()) {
+                            end.why = active.why(end.why);
+                            let by_ask = ask_of(&accepted, end.by);
+                            publish(end, Some((active.ask, active.start)), by_ask);
                         }
                     }
                     // Allow the servo loop a full missed-wire window to
@@ -764,22 +1011,31 @@ impl Door {
                                     name: active.name,
                                     ticket: Some(key),
                                     since: active.start,
+                                    own: false,
                                 },
                                 outcome: if playing { Went::Cut } else { Went::Dropped },
-                                why: Some("expired"),
+                                why: active.why(Some(EXPIRED)),
                                 by: None,
                                 at: now,
                             },
                             Some((active.ask.clone(), active.start)),
+                            None,
                         );
                         false
                     });
-                    for end in events.try_iter().take(256) {
-                        publish(end, None);
-                    }
                     if stopping {
                         break;
                     }
+                    // After the ends, so a move's outcome is out before the body is said to
+                    // play nothing or the next.
+                    let ask = accepted.get(&key).map(|active| active.ask.id.as_str());
+                    let now = monotonic_us();
+                    // Its end came in before the motor loop's next look: it's over as of now.
+                    let over = key != 0 && ask.is_none() && key < Playing::OTHER;
+                    let since = if over { now } else { since };
+                    outcomes
+                        .borrow_mut()
+                        .say_now(ask, key, since, plays.sits(), now);
                     let request = match server.recv(Duration::from_millis(4)) {
                         Ok(Some(r)) => r,
                         Ok(None) => continue,
@@ -790,27 +1046,62 @@ impl Door {
                     };
                     let now = monotonic_us();
                     ticket += 1;
+                    let unit = if simulated {
+                        std::env::current_exe().ok().and_then(|body| {
+                            peer(
+                                &std::path::PathBuf::from(format!(
+                                    "/proc/{}/exe",
+                                    request.caller.pid
+                                )),
+                                &body,
+                            )
+                        })
+                    } else {
+                        request.caller.unit.as_deref()
+                    };
+                    if request.body.get("move").is_none()
+                        && let Ok(end) = serde_json::from_value::<BodyMoveEnd>(request.body.clone())
+                    {
+                        let open = accepted.iter_mut().find(|(_, active)| {
+                            active.ask.id == end.end && active.unit.as_deref() == unit
+                        });
+                        let why = if end.check().is_err() || request.call_id != end.id {
+                            Some(REFUSED)
+                        } else if let Some((&key, active)) = open.filter(|&(&key, _)| {
+                            deadlines[slot(key)].owner.load(Ordering::Acquire) == key
+                        }) {
+                            active.end(now, &deadlines[slot(key)].until);
+                            None
+                        } else {
+                            Some(BodyMoveEnd::OVER)
+                        };
+                        let _ = server.reply(
+                            request,
+                            Ok(json!(BodyMoveReply {
+                                accepted: why.is_none(),
+                                why: why.map(Into::into)
+                            })),
+                        );
+                        continue;
+                    }
+                    let (mut fresh, mut renewal) = (None, None);
                     let taken = serde_json::from_value::<BodyMoveRequest>(request.body.clone())
                         .map_err(|_| REFUSED)
                         .and_then(|ask| {
-                            let unit = if simulated {
-                                std::env::current_exe().ok().and_then(|body| {
-                                    peer(
-                                        &std::path::PathBuf::from(format!(
-                                            "/proc/{}/exe",
-                                            request.caller.pid
-                                        )),
-                                        &body,
-                                    )
-                                })
-                            } else {
-                                request.caller.unit.as_deref()
-                            };
                             if request.call_id != ask.id
                                 || recent.contains(&ask.id)
                                 || accepted.values().any(|a| a.ask.id == ask.id)
-                                || std::time::Instant::now() >= request.deadline
                             {
+                                return Err(REFUSED);
+                            }
+                            // Known from here on: the same id again is no new ask. A renewal is part
+                            // of its first ask, and has no end of its own.
+                            if ask.renews.is_none() {
+                                fresh = Some(ask.clone());
+                            } else {
+                                renewal = Some(ask.id.clone());
+                            }
+                            if std::time::Instant::now() >= request.deadline {
                                 return Err(REFUSED);
                             }
                             // Before a drawn move is kept, so that an ask refused
@@ -827,7 +1118,6 @@ impl Door {
                                 return Err(REFUSED);
                             }
                             let mut motion = admitted(&ask, &moves, &mut sent, ticket, now, unit)?;
-                            let id = ask.id.clone();
                             if let Some(first) = &ask.renews {
                                 let Some((&key, act)) =
                                     accepted.iter_mut().find(|(_, a)| a.ask.id == *first)
@@ -848,7 +1138,16 @@ impl Door {
                                     return Err(REFUSED);
                                 };
                                 let key = ticket * LIMIT as u64 + index as u64;
-                                motion.2.claim.as_mut().unwrap().ticket = key;
+                                let instead = match &ask.instead {
+                                    None => Instead::Unsaid,
+                                    Some(None) => Instead::Nothing,
+                                    Some(Some(id)) => accepted
+                                        .iter()
+                                        .find(|(_, active)| active.ask.id == *id)
+                                        .map_or(Instead::Nothing, |(&key, _)| Instead::Ticket(key)),
+                                };
+                                let tag = motion.2.claim.as_mut().unwrap();
+                                (tag.ticket, tag.instead) = (key, instead);
                                 deadlines[index]
                                     .until
                                     .store(ask.claim.until_us, Ordering::Release);
@@ -864,15 +1163,22 @@ impl Door {
                                         start: now,
                                         name: motion.0.name,
                                         unit: unit.map(str::to_owned),
+                                        withdrawn: false,
                                     },
                                 );
                             }
-                            recent.push_back(id);
-                            if recent.len() > 128 {
-                                recent.pop_front();
-                            }
                             Ok(())
                         });
+                    if let Some(id) = fresh
+                        .as_ref()
+                        .map(|ask| &ask.id)
+                        .or(renewal.as_ref().filter(|_| taken.is_ok()))
+                    {
+                        recent.push_back(id.clone());
+                        if recent.len() > 128 {
+                            recent.pop_front();
+                        }
+                    }
                     let _ = server.reply(
                         request,
                         Ok(json!(BodyMoveReply {
@@ -880,6 +1186,9 @@ impl Door {
                             why: taken.err().map(Into::into)
                         })),
                     );
+                    if let (Some(ask), Err(why)) = (&fresh, taken) {
+                        refused(ask, why, now);
+                    }
                 }
                 for (
                     _,
@@ -894,6 +1203,7 @@ impl Door {
                                 name,
                                 ticket: None,
                                 since: start,
+                                own: false,
                             },
                             outcome: Went::Dropped,
                             why: Some("stopped"),
@@ -901,11 +1211,13 @@ impl Door {
                             at: monotonic_us(),
                         },
                         Some((ask, start)),
+                        None,
                     );
                 }
             })?;
         Ok(Self {
             slots,
+            playing,
             asks,
             results,
             legacy,
@@ -944,6 +1256,8 @@ impl Door {
             };
             let _ = tx.try_send(end);
         });
+        // After its end is sent, so a move's outcome is said before `body/now` leaves it.
+        self.playing.see(glimpse);
     }
 }
 impl Drop for Door {
@@ -997,8 +1311,11 @@ mod simulated_tests {
             outcome: pai_msgs::Went::Did,
             why: None,
             by: None,
+            by_ask: None,
+            from: None,
             at_us: 0,
             took_ms: 600,
+            undone: Vec::new(),
         };
         outcomes.publish(&mut value, 123).unwrap();
         let message = told.recv(Duration::from_secs(3)).unwrap().unwrap();
@@ -1061,14 +1378,12 @@ mod simulated_tests {
         let body = root.join("pai-body");
         let mind = root.join("pai-mind");
         let skills = root.join("pai-skills");
-        let choice = root.join("pai-choice");
         let act = root.join("pai-act");
-        for file in [&body, &mind, &skills, &choice, &act] {
+        for file in [&body, &mind, &skills, &act] {
             std::fs::write(file, b"fixture").unwrap();
         }
         assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
         assert_eq!(peer(&skills, &body), Some("pai-skills.service"));
-        assert_eq!(peer(&choice, &body), Some("pai-choice.service"));
         assert_eq!(peer(&act, &body), Some("pai-act.service"));
         assert_eq!(peer(&body, &body), None);
         assert!(!simulated_port("pai-sim", &body));
@@ -1086,6 +1401,8 @@ mod person_tests {
         source.claim = Some(MoveTag {
             ticket,
             until_us: 1,
+            asked_at_us: None,
+            instead: crate::moves::Instead::Unsaid,
         });
         Some(source)
     }
@@ -1115,6 +1432,56 @@ mod person_tests {
             wins((person, Source::new("mind")), mind(1), true),
             Some(false)
         );
+    }
+
+    /// `pai-act` carries a person's ask as the talker sends its own: at the person's rank, with the
+    /// line it answers. Without one it is refused, and a skill never claims a person's rank. The
+    /// lamp's own, at the brain's rank, is taken as before.
+    #[test]
+    fn a_persons_ask_comes_by_the_action_layer_too() {
+        let Some(boot) = pai_bus::kernel_boot_id() else {
+            return;
+        };
+        let ask = |priority: Priority, cause: Option<&str>| BodyMoveRequest {
+            id: "d1".into(),
+            cause: cause.map(str::to_owned),
+            claim: Claim {
+                source: "pai-act".into(),
+                priority,
+                clock_id: boot.to_owned(),
+                until_us: 2_000_000,
+            },
+            renews: None,
+            r#move: "nod".into(),
+            drawn: None,
+            asked_at_us: None,
+            instead: None,
+            level: None,
+        };
+        let taken = |unit: &str, ask: &BodyMoveRequest| {
+            let (moves, mut sent) = (Loaded::default(), Sent::default());
+            admitted(ask, &moves, &mut sent, 1, 1_000_000, Some(unit))
+                .map(|(clip, priority, _)| (clip.name, priority))
+        };
+        let person = ask(Priority::Person, Some("line-7"));
+        for unit in ["pai-act.service", "pai-mind.service"] {
+            assert_eq!(
+                taken(unit, &person),
+                Ok(("nod", Priority::Person)),
+                "{unit}"
+            );
+            assert_eq!(
+                taken(unit, &ask(Priority::Person, None)),
+                Err(REFUSED),
+                "{unit}"
+            );
+            assert_eq!(
+                taken(unit, &ask(Priority::Skill, Some("s1"))),
+                Ok(("nod", Priority::Skill)),
+                "{unit}"
+            );
+        }
+        assert_eq!(taken("pai-skills.service", &person), Err(REFUSED));
     }
 
     /// A look refused as it would meet the lamp or the desk says so, not `held`.

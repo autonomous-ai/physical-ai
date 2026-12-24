@@ -1,0 +1,78 @@
+# `pai-light`: drives the ring of light
+
+## What it owns
+
+It decides which light the ring shows while the lamp rests, and says it on `light/show`.
+
+- **The person's own light** (`light/command`), as last asked.
+- **Every light asked for a short time** (`light/request`): one for each asker, 30 s at most unless it is renewed, and which of them wins.
+- **How each ask ended:** one `robot/outcome` for each request with an `id`, and `light/outranked` to an asker whose light is hidden.
+
+It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring and keeps the person's light across a restart.
+
+## What it never does
+
+- It does not draw the ring, or the lights of a turn, the mute and the privacy slide. That is `pai-voice` for now.
+- It does not choose a colour for a feeling or an idea. `pai-expression`, `pai-skills` and `pai-thought` (through `pai-act`) ask for one.
+- It does not give the lamp's minds their turn on the light. That is `pai-act`.
+- It does not understand "make it blue". `pai-actions` turns that into `light/command`.
+
+<!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
+
+## What it reads
+
+| Topic | Kind | Written by |
+|---|---|---|
+| `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
+| `light/command` | kept | `pai-actions`, `pai-cloud` |
+| `light/reached` | – | `pai-voice` |
+| `light/request` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-skills` |
+| `voice/level` (not yet) | kept | not yet: `pai-voice` |
+| `voice/progress` (not yet) | kept | `pai-voice` |
+
+## What it writes
+
+| Topic | Kind | Read by |
+|---|---|---|
+| `light/outranked` | – | `pai-skills` |
+| `light/show` | kept | `pai-act`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+
+## Its code and tests
+
+- **Code:** `os/crates/light`
+- **On a lamp:** `os/deploy/product/pai-light.service`
+- **Tests:** beside the code and in `os/crates/light/tests/program.rs`
+- **Run them,** from `os/`: `cargo test --locked -p pai-light`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+
+<!-- /facts -->
+
+## Rules to go
+
+None. The audit of 24 Dec 2026 read 13 fixed rules here and would keep them all: safety, a reflex, signal processing or plumbing.
+
+## Run it alone
+
+```sh
+os/tools/program-pages/alone.sh pai-light
+```
+
+It builds the program and runs it alone beside `pai-sim`, the virtual lamp, until Ctrl-C. It needs Rust. It prints the bus folder: `BUS` below. `LAMP` is the folder above it, and `pai-bus` and `pai-sim` are in `LAMP/alone/`. In another terminal:
+
+```sh
+pai-bus --root BUS tap light/show          # at least once a second; leave this running
+pai-bus --root BUS pub light/command latest '{"on":true,"colour":"blue","level":3}' --type pai_msgs/Light
+```
+
+After the second command, `person` in `light/show` is that blue light.
+
+The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-step`. Someone arrives and the stream asks for a warm light and a look. It checks that `light/show` carries that request, and that it ends with one `robot/outcome`. It needs no key: the models are scripted.
+
+## Start reading here
+
+- `os/crates/light/src/requests.rs`: the heart: who holds a request, who wins, and how each ends. Read the notes at the top, then `standing` and `take`.
+- `os/crates/light/src/asks.rs`: one look at the topics: what is read, and what is said.
+- `os/crates/light/src/main.rs`: the loop. `os/crates/light/src/scene.rs`: the virtual lamp's clock.
+- `os/crates/light/tests/program.rs`: the program run on a real bus.
+- The long page: [light.md](../light.md).

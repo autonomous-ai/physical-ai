@@ -1,12 +1,15 @@
 //! When each marked phrase of the lamp's words plays (`voice/phrase`,
-//! `docs/brain-v3-contract.md`). The second route says what it sends: the
-//! marks, each piece's words, and its sound as it comes. The coordinator
-//! says what the speaker has. Between the two, a mark's place in the words
-//! becomes a time at the speaker.
+//! `docs/brain-v3-contract.md`). The second route sends the coordinator the
+//! marks, each piece's words, and its sound as it comes
+//! ([`Phrases::observe`]): it is a process of its own, so nothing kept here
+//! reaches the one from the other. The coordinator says what the speaker
+//! has. Between the two, a mark's place in the words becomes a time at the
+//! speaker.
 //!
 //! The voice has no letter times from the speech service, so inside a piece a
 //! mark's place is its share of what the piece takes to say ([`spoken`]). A
 //! piece's first word is exact.
+use crate::provider_worker::ProviderOutput;
 use pai_msgs::{PhrasesEnd, VoicePhrase, WordMark};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -55,6 +58,9 @@ struct Held {
     /// it is kept back: a line with no words says that answer in its own
     /// place (`kept_round`), under the same `of`, and then it was no end.
     kept: Option<(VoicePhrase, u64)>,
+    /// The request answered last, the line it answers, and whether it has
+    /// been the reply in hand.
+    line: Option<(u64, String, bool)>,
     /// The mind's own line a newer line cut, and its words not said whole.
     cut_line: Option<(u64, Vec<String>)>,
 }
@@ -75,13 +81,14 @@ impl Held {
     }
 }
 
-/// The newest answer's phrases, between the route and the coordinator.
+/// The newest answer's phrases, the coordinator's.
 #[derive(Debug, Default)]
 pub struct Phrases {
     held: Mutex<Held>,
 }
 
-/// The process's one: the route writes it and the coordinator reads it.
+/// The process's one. The second worker has its own, which nothing fills:
+/// what the coordinator keeps here is not there.
 pub fn shared() -> Arc<Phrases> {
     static SHARED: OnceLock<Arc<Phrases>> = OnceLock::new();
     SHARED.get_or_init(Arc::default).clone()
@@ -305,6 +312,64 @@ impl Phrases {
         if let Some(answer) = answer.filter(|answer| answer.request == request) {
             change(answer);
         }
+    }
+
+    /// What the route sent, in the order it sent it: a mark, a piece's words
+    /// just before its sound, the sound, and the end of the piece.
+    pub fn observe(&self, output: &ProviderOutput) {
+        match output {
+            ProviderOutput::Marked { request, of, mark } => self.mark(*request, of, mark.clone()),
+            ProviderOutput::Transcript {
+                request: Some(request),
+                text,
+                finished: false,
+            } => self.piece(*request, Some(text)),
+            // Its words are over, sent after its last sound.
+            ProviderOutput::Transcript {
+                request: Some(request),
+                finished: true,
+                ..
+            } => self.piece_over(*request),
+            ProviderOutput::Audio {
+                request,
+                spoken,
+                samples,
+                ..
+            } => {
+                // A wait sound, or a word of the lamp's own before the
+                // answer, comes with no words before it.
+                let mut wordless = false;
+                self.with(*request, |answer| {
+                    wordless = answer
+                        .pieces
+                        .last()
+                        .is_none_or(|piece| !spoken && !piece.words.is_empty());
+                });
+                if wordless {
+                    self.piece(*request, None);
+                }
+                self.samples(*request, samples.len());
+            }
+            ProviderOutput::PieceOver { request } => self.piece_over(*request),
+            ProviderOutput::Answering { request, of } if pai_msgs::is_id(of) => {
+                self.held().line = Some((*request, of.clone(), false));
+            }
+            _ => {}
+        }
+    }
+
+    /// The line the reply in hand (`reply`) answers, if it answers one
+    /// (`voice/now`). An answer cut unheard and said after all in another
+    /// line's place names its own line again, for the request that says it.
+    pub fn answering(&self, reply: Option<u64>) -> Option<String> {
+        let mut held = self.held();
+        // Over or cut: request numbers begin again after a mute, so what is
+        // over is let go.
+        held.line
+            .take_if(|(request, _, seen)| *seen && reply != Some(*request));
+        let (request, of, seen) = held.line.as_mut()?;
+        *seen = reply == Some(*request);
+        seen.then(|| of.clone())
     }
 
     /// A phrase of `request`'s answer is marked: it is told under `of`.

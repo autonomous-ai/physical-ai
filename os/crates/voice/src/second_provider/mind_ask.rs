@@ -8,15 +8,18 @@
 //! A line is handed over once, whatever happens: the mind may act on it. A
 //! stream dropped (the lamp was talked over, told to stop, or touched) stops
 //! the mind's answer within [`pai_bus::service::KEEP_EVERY`] or so.
-use super::net::{self, ChatEvent};
+use super::{
+    net::{self, ChatEvent},
+    overtaken::Overtook,
+};
 use futures_util::{
     StreamExt,
     stream::{self, BoxStream},
 };
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{
-    AnswerEnd, Called, CalledWhy, HearingTurn, MindHearReply, MindHearRequest, MindWordsReply,
-    MindWordsRequest,
+    AnswerEnd, Called, CalledWhy, EarlierLine, HearingTurn, MindHearReply, MindHearRequest,
+    MindWordsReply, MindWordsRequest,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -37,7 +40,7 @@ const SOURCE: &str = "voice";
 /// The one server whose replies are taken on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 const MIND: &[pai_bus::service::Writer] =
-    &[pai_bus::service::Writer::new("pai-mind.service", "root")];
+    &[pai_bus::service::Writer::new("pai-mind.service", "pai")];
 /// How long the mind has to take a line: the contract's 100 ms, with room for
 /// a loaded lamp. Past it the line has failed, as with a door that is shut.
 const TAKEN_WITHIN: Duration = Duration::from_secs(1);
@@ -53,11 +56,18 @@ const LINE_ENDED_WITHIN_US: u64 = 5_000_000;
 /// A line for the mind, the voice's own number for it, and what called it.
 pub struct AgentLine {
     pub request: u64,
+    /// None for a sound that cut the answer `cut` names and brought no words.
     pub words: String,
     pub why: CalledWhy,
     /// The request whose answer was cut last, and how many of its characters
     /// were heard, spaces left out.
     pub cut: Option<(u64, u32)>,
+    /// None of that answer was played, as this line came first.
+    pub unheard: bool,
+    /// The lines called before it and never asked ([`super::overtaken`]).
+    pub earlier: Vec<Overtook>,
+    /// A care turn ([`crate::care_line::Care::is_turn`]).
+    pub care: bool,
 }
 
 /// The mind's two asks, shared by the voice's answers one at a time.
@@ -144,7 +154,12 @@ impl MindAsk {
         let Some(clients) = kept.as_mut() else {
             return Err(net::Error::Transport("mind ask").into());
         };
-        let answered = clients.answer(&self.request(bus, line)?, out);
+        let request = self.request(bus, line)?;
+        // Its id is chosen once, here: the voice says which line it answers
+        // (`voice/now`) under the one the mind has.
+        out.send(Ok(ChatEvent::Line(request.line.clone())))
+            .map_err(|_| Stopped::Cut)?;
+        let answered = clients.answer(&request, out);
         // A client whose reply socket may be gone is made again next time.
         if let Err(Stopped::Failed(net::Error::Transport(_))) = answered {
             *kept = None;
@@ -154,15 +169,17 @@ impl MindAsk {
 
     /// [`request`], with what was heard of the answer cut last.
     fn request(&self, bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
-        let mut request = request(bus, line)?;
         let mut handed = self.handed.lock().unwrap_or_else(PoisonError::into_inner);
-        request.cut = line.cut.and_then(|(of, heard)| {
+        let line_unheard = line.unheard;
+        let cut = line.cut.and_then(|(of, heard)| {
             let (_, line) = handed.iter().rev().find(|(handed, _)| *handed == of)?;
             Some(pai_msgs::CutHeard {
                 line: line.clone(),
                 heard,
+                unheard: line_unheard,
             })
         });
+        let request = request(bus, line, cut)?;
         handed.push_back((line.request, request.line.clone()));
         while handed.len() > HANDED_KEPT {
             handed.pop_front();
@@ -173,27 +190,61 @@ impl MindAsk {
 
 /// `line` as the mind takes it: under the id `hearing/line` has for it, so
 /// the mind's decision and memory's recall are of the same line, else one of
-/// the voice's own: a line typed at a computer has none, and a line the
-/// person has already followed with another is no longer the one kept. Its
+/// the voice's own: a line typed at a computer has none. Its
 /// `who` is the one `hearing/line` placed that line on; a line of the
 /// voice's own id is placed on nobody.
-fn request(bus: &Bus, line: &AgentLine) -> net::Result<MindHearRequest> {
+fn request(
+    bus: &Bus,
+    line: &AgentLine,
+    cut: Option<pai_msgs::CutHeard>,
+) -> net::Result<MindHearRequest> {
     let now = pai_bus::monotonic_us();
     let turn = turn_heard(bus, line.request, now);
-    let id = turn.as_ref().map_or_else(own_id, |turn| turn.line.clone());
+    let id = crate::hearing::line_of(line.request)
+        .or_else(|| turn.as_ref().map(|turn| turn.line.clone()))
+        .unwrap_or_else(own_id);
+    let (who, face) = crate::hearing::apart(crate::hearing::placed(&id));
     let request = MindHearRequest {
         // Who `hearing/line` placed the same line on: the person the eyes saw
         // saying it, or nobody (`crate::hearing::placed`).
-        who: crate::hearing::placed(&id),
-        line: id,
+        who,
+        face,
         words: line.words.trim().to_owned(),
         called: Called {
             open: true,
             why: Some(line.why),
         },
-        // When the turn's state began, the nearest time this side has.
-        start_us: turn.map_or(now, |turn| turn.since_us).max(1),
-        cut: None,
+        // As its own `hearing/line` said it, else when the turn's state began,
+        // the nearest time this side has.
+        start_us: crate::hearing::began(&id)
+            .or_else(|| turn.map(|turn| turn.since_us))
+            .unwrap_or(now)
+            .max(1),
+        early: crate::hearing::is_early(&id),
+        line: id,
+        cut,
+        care: line.care,
+        // One with no line of its own was never judged, so never called.
+        earlier: line
+            .earlier
+            .iter()
+            .filter_map(|earlier| {
+                let id = crate::hearing::line_of(earlier.request)?;
+                let (who, face) = crate::hearing::apart(crate::hearing::placed(&id));
+                Some(EarlierLine {
+                    words: earlier.words.trim().to_owned(),
+                    who,
+                    face,
+                    called: Called {
+                        open: true,
+                        why: Some(earlier.why),
+                    },
+                    start_us: crate::hearing::began(&id).unwrap_or(now).max(1),
+                    early: crate::hearing::is_early(&id),
+                    line: id,
+                })
+            })
+            .collect(),
     };
     request
         .check()

@@ -76,6 +76,61 @@ fn each_phrase_is_told_just_before_it_plays_and_then_the_end() {
     assert!(phrases.tick(Some(7), playing, now).is_empty());
 }
 
+/// What the route sends is all the coordinator has of an answer: the marks,
+/// each piece's words before its sound, and a wait sound with none.
+#[test]
+fn an_answers_phrases_are_placed_by_what_the_route_sends() {
+    let phrases = Phrases::default();
+    let marked = |id: &str, at| ProviderOutput::Marked {
+        request: 7,
+        of: "line-7".into(),
+        mark: mark(id, at),
+    };
+    let words = |text: &str, finished| ProviderOutput::Transcript {
+        request: Some(7),
+        text: text.into(),
+        finished,
+    };
+    let sound = |spoken, samples| ProviderOutput::Audio {
+        spoken,
+        request: 7,
+        sequence: 1,
+        provider_event_at_us: 1,
+        source_frames: samples,
+        source_offset: 0,
+        samples: vec![0; samples],
+    };
+    for sent in [
+        sound(false, SECOND / 4),
+        sound(false, SECOND / 4),
+        marked("nod", 0),
+        words("Oh, hello. ", false),
+        sound(true, SECOND / 2),
+        sound(true, SECOND / 2),
+        ProviderOutput::PieceOver { request: 7 },
+        marked("lean", 11),
+        words("Sit down.", false),
+        sound(true, SECOND),
+        ProviderOutput::PieceOver { request: 7 },
+        words("", true),
+    ] {
+        // As it comes: written as JSON by the one, read by the other.
+        let sent = serde_json::to_vec(&sent).unwrap();
+        phrases.observe(&serde_json::from_slice(&sent).unwrap());
+    }
+    // After half a second of wait sound, then a second of the first words.
+    let (playing, now) = at(300);
+    assert_eq!(
+        read(&phrases.tick(Some(7), playing, now)),
+        [("nod".into(), 10_500)]
+    );
+    let (playing, now) = at(1_300);
+    assert_eq!(
+        read(&phrases.tick(Some(7), playing, now)),
+        [("lean".into(), 11_500)]
+    );
+}
+
 #[test]
 fn a_cut_drops_what_waits_and_says_so_once() {
     let phrases = Phrases::default();
@@ -339,4 +394,32 @@ fn the_rest_of_a_cut_line_is_that_lines_alone() {
     phrases.line_cut(9, Vec::new());
     assert_eq!(phrases.rest_of(7), None);
     assert_eq!(phrases.rest_of(9), None);
+}
+
+fn answering(phrases: &Phrases, request: u64, of: &str) {
+    let of = of.to_owned();
+    phrases.observe(&ProviderOutput::Answering { request, of });
+}
+
+/// The line answered is the reply in hand's, from when it is asked until it
+/// is over or cut, marks or none.
+#[test]
+fn the_line_answered_is_the_reply_in_hands() {
+    let phrases = Phrases::default();
+    assert_eq!(phrases.answering(Some(7)), None);
+    // Told before the coordinator has the turn as its reply.
+    answering(&phrases, 7, "line-7");
+    assert_eq!(phrases.answering(None), None);
+    assert_eq!(phrases.answering(Some(7)).as_deref(), Some("line-7"));
+    // Cut unheard: nobody is answered, at once.
+    assert_eq!(phrases.answering(None), None);
+    assert_eq!(phrases.answering(Some(8)), None);
+    // Said after all, in the next line's place.
+    answering(&phrases, 8, "line-7");
+    assert_eq!(phrases.answering(Some(8)).as_deref(), Some("line-7"));
+    // Numbers begin again after a mute: an old one is nobody's.
+    assert_eq!(phrases.answering(None), None);
+    assert_eq!(phrases.answering(Some(8)), None);
+    // Nothing of it is told on `voice/phrase`.
+    assert!(phrases.tick(Some(8), None, 1).is_empty());
 }
