@@ -1,0 +1,1 @@
+skills/lib.rs retired::RETIRED	plumbing	The names of former core skills whose folders an update leaves on a lamp, so that pai-skills passes over them. An old list, moved into a function of its own; night-sleep is new in it. A skill installed under one of the names still runs.

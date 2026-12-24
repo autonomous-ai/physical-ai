@@ -189,12 +189,11 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "who": 1, "face": "example", "called": {"open": true, "why": "name"}, "start_us": 1, "cut": {"line": "example", "heard": 1, "unheard": true}, "earlier": [{"line": "example", "words": "example", "who": 1, "face": "example", "called": {"open": true, "why": "name"}, "start_us": 1, "early": true}], "care": true, "early": true}"#);
     check::<pai_msgs::MindMomentReply>(&mut failed, "topics.md mind/moment/reply", r#"{"taken": ["example"], "said": true, "why": "example", "say": "example"}"#);
     check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}, "task": "example"}}"#);
+    check::<pai_msgs::MindState>(&mut failed, "topics.md mind/state", r#"{"at_us": 1, "thinking": true, "why": "example", "since_us": 1, "attends": {"step": "example", "to": "person", "since_us": 1, "said_at_us": 1, "seen_at_us": 1, "at": {"x": 0.5, "y": 0.5}}}"#);
     check::<pai_msgs::MindWordsReply>(&mut failed, "topics.md mind/words/reply", r#"{"words": ["example"], "marks": [{"id": "example", "at": 1}], "ended": "whole", "why": "example", "back_at": 1}"#);
     check::<pai_msgs::MindWordsRequest>(&mut failed, "topics.md mind/words/request", r#"{"line": "example", "from": 1, "stop": true}"#);
     check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);
     check::<pai_msgs::SetupLanguage>(&mut failed, "topics.md setup/language", r#"{"language": "example"}"#);
-    check::<pai_msgs::ThoughtAttends>(&mut failed, "topics.md thought/attends", r#"{"step": "example", "to": "person", "since_us": 1, "said_at_us": 1, "seen_at_us": 1, "at": {"x": 0.5, "y": 0.5}}"#);
-    check::<pai_msgs::ThoughtNow>(&mut failed, "topics.md thought/now", r#"{"thinking": true, "why": "example", "since_us": 1}"#);
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }

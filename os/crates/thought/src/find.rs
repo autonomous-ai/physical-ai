@@ -1,4 +1,4 @@
-//! Where a thing is, once a step has named it as what the stream attends to (`thought/attends`'
+//! Where a thing is, once a step has named it as what the stream attends to (`mind/state`'s `attends`'
 //! `at`, contract 0.134): a short question of its own to the stream's model, with that step's
 //! newest picture alone, so no step waits for it. The step doesn't say it itself: beside its own
 //! last answers it wrote the old numbers again once the head had turned, 12 times in 13; asked by

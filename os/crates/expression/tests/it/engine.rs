@@ -1,8 +1,7 @@
 use pai_expression::{Catalogue, Engine, Input, LEASE_US, MAX_PLAYOUT_FRAMES, Output, Trigger};
 use pai_msgs::{
     BodyOffsets, ClockStamp, ExpressionFace, Face, Faces, JointState, Light, NameHeard,
-    PersonActivity, Room, RoomState, Speech, Voice, VoiceEvent, VoicePlayout, VoiceState,
-    VoiceTiming,
+    PersonActivity, Room, RoomState, Voice, VoiceEvent, VoicePlayout, VoiceState, VoiceTiming,
 };
 
 const CLOCK: &str = "test-boot";
@@ -127,28 +126,14 @@ fn shadow_runs_the_same_clips_but_emits_no_actuator_commands() {
 }
 
 #[test]
-fn words_a_name_and_legacy_state_cannot_establish_timing_or_readiness() {
+fn a_name_and_legacy_state_cannot_establish_timing_or_readiness() {
     let mut engine = Engine::new(Catalogue::builtin(), true, CLOCK).unwrap();
-    let speech = Speech {
-        text: "yes, Lamp".into(),
-        finished: true,
-        locale: None,
-        request: Some(7),
-    };
     for input in [
         Input::VoiceState {
             stamp: stamp(0, 1),
             value: VoiceState {
                 state: Voice::Listening,
             },
-        },
-        Input::Heard {
-            stamp: stamp(0, 1),
-            value: speech.clone(),
-        },
-        Input::Said {
-            stamp: stamp(0, 1),
-            value: speech,
         },
         Input::Name {
             stamp: stamp(0, 1),

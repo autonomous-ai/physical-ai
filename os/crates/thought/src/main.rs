@@ -422,10 +422,6 @@ fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
         view.now.chosen(&act);
         view.now.waits(&act);
     }
-    view.now.sits = fresh_latest(bus, pai_msgs::BodyNow::TOPIC)
-        .and_then(|body| serde_json::from_value::<pai_msgs::BodyNow>(body).ok())
-        .filter(|body| body.check().is_ok())
-        .and_then(|body| body.sits_since_us);
     view
 }
 
@@ -649,27 +645,19 @@ fn run(args: Args) -> Result<(), String> {
             SOURCE,
         )
         .map_err(|error| format!("{}: {error}", ThoughtListening::TOPIC))?;
-    // Whether it can think, for `pai-act`: a lamp nobody can think for folds once nobody is there.
-    let mut thinks = bus
+    // What it says back to the world: whether it can think, and what it attends to when nothing asks
+    // for the head (contract 0.152). No words.
+    let mut back = bus
         .publisher_declared(
-            pai_msgs::ThoughtNow::TOPIC,
-            &pai_msgs::ThoughtNow::declaration(),
+            pai_msgs::MindState::TOPIC,
+            &pai_msgs::MindState::declaration(),
             SOURCE,
         )
-        .map_err(|error| format!("{}: {error}", pai_msgs::ThoughtNow::TOPIC))?;
-    // What it attends to when nothing asks for the head: no words, beside the record.
-    let mut attends = bus
-        .publisher_declared(
-            pai_msgs::ThoughtAttends::TOPIC,
-            &pai_msgs::ThoughtAttends::declaration(),
-            SOURCE,
-        )
-        .map_err(|error| format!("{}: {error}", pai_msgs::ThoughtAttends::TOPIC))?;
+        .map_err(|error| format!("{}: {error}", pai_msgs::MindState::TOPIC))?;
     if args.clock.is_some() {
         out.stamp_monotonic_clock();
+        back.stamp_monotonic_clock();
         listening.stamp_monotonic_clock();
-        thinks.stamp_monotonic_clock();
-        attends.stamp_monotonic_clock();
         acts.stamp_monotonic_clock();
     }
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
@@ -679,7 +667,7 @@ fn run(args: Args) -> Result<(), String> {
     eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
         let mut thinking = Thinking::default();
-        let mut attending = pai_thought::attends::Attending::default();
+        let mut told_back = pai_thought::back::Back::default();
         if let Some(chat) = &chat {
             // A real chat on the stream's own route, not the service's model list: a route or
             // a field it refuses shows here, before any step (#11876 c7968944048).
@@ -1127,19 +1115,10 @@ fn run(args: Args) -> Result<(), String> {
                     ),
                 }
             }
-            if let Some(now_said) = thinking.say(known, now)
-                && let Err(error) = thinks.publish_json(now, &now_said)
+            if let Some(state) = told_back.say(thinking.why(known), stream.attends(), now)
+                && let Err(error) = back.publish_json(now, &state)
             {
-                eprintln!("pai-thought: {} not said: {error}", pai_msgs::ThoughtNow::TOPIC);
-            }
-            let held = stream.attends().filter(|_| thinking.thinks(known));
-            if let Some(held) = attending.say(held, now)
-                && let Err(error) = attends.publish_json(now, &held)
-            {
-                eprintln!(
-                    "pai-thought: {} not said: {error}",
-                    pai_msgs::ThoughtAttends::TOPIC
-                );
+                eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
             }
             if seen_said.elapsed() >= Duration::from_secs(60) {
                 let (steps, seeing) = stream.take_seen_counts();

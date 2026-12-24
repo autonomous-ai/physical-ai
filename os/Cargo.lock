@@ -3261,16 +3261,9 @@ dependencies = [
 name = "pai-gemini"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
- "futures-util",
- "log",
- "pai-env",
- "rustls",
+ "http",
  "serde",
  "serde_json",
- "sha2",
- "tokio",
- "tokio-tungstenite",
 ]
 
 [[package]]
@@ -3811,6 +3804,8 @@ dependencies = [
  "pai-mind",
  "pai-model-standin",
  "pai-msgs",
+ "pai-ring",
+ "pai-ring-loop",
  "pai-tasks",
  "pai-voice",
  "rustix",
@@ -4051,6 +4046,7 @@ dependencies = [
  "hound",
  "hyper-util",
  "jpeg-encoder",
+ "log",
  "nix 0.29.0",
  "pai-actions",
  "pai-audio",

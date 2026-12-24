@@ -170,6 +170,12 @@ function heardRow(x) {
     h("span", {}, x.called ? "for it: " + (WHY_FOR[x.why] || plain(x.why) || "no reason given") : "not for it" + (x.score != null ? `: scored ${x.score.toFixed(2)}` : ""),
       x.unsure ? ", unsure" : "", x.by ? `; step ${x.by.step ? MomentsLib.number(x.by.step) : "?"} judged it ${x.by.for_me ? "was" : "was not"} for it` : "", x.who ? `; said by ${x.who}` : ""));
 }
+const BY = { heard: "heard", judged: "judged", said: "it said", did: "it did", room: "in the room" };
+function happenedRow(e) {
+  const t = MomentsLib.tell(e), known = t.open && (t.open.open === "line" ? M.lines.has(t.open.id) : M.outcomes.has(t.open.id) || M.requests.has(t.open.id)), first = t.quote ? "“" + t.quote + "”" : t.words[0];
+  return h("div", { class: "hap", title: `entry ${e.n}` + (e.ref ? ", " + e.ref : "") }, h("span", { class: "q" }, clock(e.at) + "  " + BY[t.by]),
+    h("div", {}, known ? go(t.open, first) : first, h("span", { class: "q" }, (t.quote ? t.words : t.words.slice(1)).map(w => ", " + w).join(""))));
+}
 function fact(v) { return v.text === "yes" ? v.name : v.text === "no" ? v.name + ": no" : (v.name ? v.name + ": " : "") + plain(v.text); }
 function inColumn(m) {
   const d = m.had, facts = h("table", { class: "facts" }, d.facts.map(r => h("tr", {}, h("td", {}, r.name),
@@ -178,8 +184,10 @@ function inColumn(m) {
   return h("section", { class: "col" }, h("h3", {}, "In: what it had"),
     h("div", { class: "seen" }, picture(m), h("div", {},
       d.cause && [h("h3", {}, "It began because"), h("div", {}, d.cause.open ? go(d.cause, d.cause.text) : h("span", { title: d.cause.id }, d.cause.text))],
+      d.happened ? [h("h3", { title: d.happened.exact ? "The entries of pai-world's list that it read" : "By time: this build doesn't say how far it had read" }, "What had happened since" + (d.happened.exact ? "" : ", by time")),
+        d.happened.entries.length ? d.happened.entries.map(happenedRow) : h("div", { class: "dim" }, "nothing new")] : [
       h("h3", {}, "It heard"), d.heard.length ? d.heard.map(heardRow) : h("div", { class: "dim" }, "nothing new"),
-      h("h3", {}, "Since the moment before"), d.events.length ? h("div", {}, d.events.map(e => plain(e.kind) + (e.n > 1 ? " ×" + e.n : "")).join(", ")) : h("div", { class: "dim" }, "nothing happened"))),
+      h("h3", {}, "Since the moment before"), d.events.length ? h("div", {}, d.events.map(e => plain(e.kind) + (e.n > 1 ? " ×" + e.n : "")).join(", ")) : h("div", { class: "dim" }, "nothing happened")])),
     h("h3", {}, "The world then, and how old each fact was"), d.facts.length ? facts : h("div", { class: "dim" }, "nothing from pai-world yet"));
 }
 function thoughtColumn(m) {

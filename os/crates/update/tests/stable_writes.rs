@@ -238,7 +238,7 @@ for path in root.rglob('*.fixture'):
     if folder.startswith('skills-'):
         mapped = True
     elif folder:
-        mapped = folder in ('product', 'lamp-4ace', 'lamp-52e6') and not leaf.startswith('lamp-update')
+        mapped = folder == 'product' and not leaf.startswith('lamp-update')
     else:
         mapped = leaf in ('lampos.conf', 'exit-note.conf', 'sysstat.conf',
                           'lamp-skill-start-dir.service', 'codex', 'claude', 'hermes-run-env.sh')
@@ -297,13 +297,13 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("3ed73b6daaeacda84d5b624c01ee50bf2fb48025f08f2c8ab933e026ac045754")
         }
         "product/pai-attention.service" => {
-            Some("6c58111185b27307761ab1027ff0d527910c8d68b117d2e2b108b65b0604411c")
+            Some("0576666f262f5808fa5eed382fcc9a5eaaf906b66e82fb3159af084d9679ec13")
         }
         "product/pai-light.service" => {
             Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
         }
         "product/pai-learn.service" => {
-            Some("4586f9d1391553315b43f98d5b0e3f9cd7c504dbdb699b672470cabed047ee5a")
+            Some("fa3ba5950b043c5abb9ba933dd9f29374fad9677192ddc487282d076ae5fdb09")
         }
         "product/pai-act.service" => {
             Some("497d623168fb585d41492733ac76df07377d2c272b734a3997d1186db6159e82")
@@ -375,15 +375,6 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
             "a5b3ad5c2067dfdd4196a2039afe8fb5717708115634e4c00d3cff14ec066a48",
         )),
-        // #10152's last units step sets lamp-4ace's PAI_EYES_WHO_SOCKET to
-        // `eyes/who`, as the product's, with its comment: that lamp runs the
-        // product's units from the feed, so its own are the October
-        // prototype's record (the PM's #11258 c7879222928). The Gemini Live
-        // route's removal (23 Dec) drops the comments naming it, nothing else.
-        "lamp-4ace/pai-voice.service" => Some((
-            "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "9a7f4d95175b67b35af16529fa8856cf1c3e1410f8c7d28096ff66f59c7eb16c",
-        )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
         // #11298 the when line of ten wellbeing skills (snooze vs off).
@@ -405,9 +396,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // lamp's sleep now. Text only: no key or value changes.
         // #12713 (Brain v3): pose has no "okay" of its own: its say step and
         // `speak = true` are gone, so the stand is asked at once.
+        // #12831: night-sleep is no product skill now, and faq's knowledge
+        // doesn't name it. The mind says when the lamp sleeps, and its rest was
+        // refused already, so no lamp does anything else.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "fd05987f670e203186187a006a27902b4fd948eae77b0d9cb1c43b20b0577dd1",
+            "405325aaceeefc902f9e61491ba3b116758903ff15cb5267041a7f07db3b1a21",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -436,10 +430,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // names the settings its descriptions give by their new names, with the
         // gone summary and sooner switches no longer named. Text only. Brain v3
         // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
-        // #12018 adds `own_move` to the core permissions' names.
+        // #12018 adds `own_move` to the core permissions' names. #12831 takes out
+        // the `sleep` grant, `through` and `broken_by`: only night-sleep used them.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "1471379546afd25873433c7783516fea7b1647c6402b562f0a083073dd2b9a91",
+            "e6ffa5fecc28dfdc28a20539673480a9ecdb14a870a154c0e1a6cd7098baf83c",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -513,19 +508,6 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
-    // The Gemini Live route's removal (23 Dec): lamp-52e6's comments naming
-    // it, and no setting.
-    (
-        "lamp-52e6/pai-voice.service",
-        "relay; Gemini Live is not used. Live stays a per-lamp setting: a drop-in with\n\
-         # Environment=PAI_VOICE_ROUTE=gemini. It needs",
-        "relay. It needs",
-    ),
-    (
-        "lamp-52e6/pai-voice.service",
-        "does not start, and never falls back to Live: pai-selftest's",
-        "does not start: pai-selftest's",
-    ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.
     (
@@ -576,11 +558,6 @@ const EDITED: &[(&str, &str, &str)] = &[
     // comments that named the known file say the eyes' answer.
     (
         "product/pai-eyes.service",
-        " --known-file /run/pai-eyes/known",
-        "",
-    ),
-    (
-        "lamp-4ace/pai-eyes.service",
         " --known-file /run/pai-eyes/known",
         "",
     ),
@@ -638,20 +615,6 @@ const EDITED: &[(&str, &str, &str)] = &[
          # row 3);",
         "# One memory id per person, kept in people.json through a rename and given in the eyes' answer of who is known\n\
          # (`id`, #2176 row 3);",
-    ),
-    // lamp-4ace's pai-skills loses the known file's line and its comment, and,
-    // since the who socket went too, nothing in their place: pai-skills reads
-    // neither (the PM's #11258 c7879222928).
-    (
-        "lamp-4ace/pai-skills.service",
-        "# PAI_SKILLS_KNOWN_FILE: the eyes' known file, for the person a hello is asked for (one an hour\n\
-         # each), as the product unit; an older binary ignores it.\n",
-        "",
-    ),
-    (
-        "lamp-4ace/pai-skills.service",
-        "Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n",
-        "",
     ),
     // #10152, the app's photo of a person comes to the eyes in parts on the bus's
     // eyes/photo, held in their memory only: the folder pai-cloud and the eyes
@@ -754,23 +717,6 @@ const EDITED: &[(&str, &str, &str)] = &[
         " --who-socket /run/pai-eyes/who.sock",
         "",
     ),
-    // lamp-4ace's eyes drop --who-socket too, with a comment that its pinned
-    // eyes would not start so: that lamp runs the product's units from the
-    // feed, and this unit is the October prototype's record (the PM's #11258
-    // c7879222928).
-    (
-        "lamp-4ace/pai-eyes.service",
-        " --who-socket /run/pai-eyes/who.sock",
-        "",
-    ),
-    (
-        "lamp-4ace/pai-eyes.service",
-        "# 1280x960 returns alone with an eyes binary that takes it so (camera/image's frame, take a look's picture).\n",
-        "# 1280x960 returns alone with an eyes binary that takes it so (camera/image's frame, take a look's picture).\n\
-         # --who-socket is gone too (#10152): the eyes are asked on the bus's eyes/who and eyes/known. The pinned bee4cb54\n\
-         # eyes (19 Oct, before #11256) refuse to start with --recogniser and without it, but this lamp runs the product's\n\
-         # units from the feed (the PM's #11258 c7879222928): this file is the October prototype's record.\n",
-    ),
     // The old decision model removed (the owner's split, 20 Dec 2026): health
     // no longer expects the `policy` part, which no build has now (Builder 4
     // on #11999).
@@ -837,9 +783,9 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     (
         "product/pai-body.service",
-        "at most 15 quiet minutes and never with a warm arm; its\n\
+        "# Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its\n\
          # shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).\n",
-        "at most 15 quiet minutes and never with a warm arm\n\
+        "# Someone at the lamp (world/state) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm\n\
          # (#7301, body.md).\n\
          # --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and\n\
          # it moves when something makes it move.\n",
@@ -1331,8 +1277,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             "InaccessiblePaths=-/run/pai-eyes-image\n",
         ),
     ];
-    // The product's units only: a lamp's own folder (lamp-4ace, lamp-52e6)
-    // keeps its units as they were.
     if let Some((_, line)) = after
         .iter()
         .find(|(unit, _)| name.strip_prefix("product/") == Some(*unit))
@@ -1407,11 +1351,11 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     }
     // With Brain v3's six new parts on `first/brain-v3` (`added_digest`),
     // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
-    // the product's and lamp-4ace's record's; and the owner's language one-shot
+    // and the owner's language one-shot
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    assert_eq!(build.units.len(), 89);
+    assert_eq!(build.units.len(), 62);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

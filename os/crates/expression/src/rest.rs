@@ -10,10 +10,6 @@ use pai_msgs::{
 /// restarts with a new target session, which fences every old request.
 const MAX_SOURCES: usize = 32;
 
-/// The skill whose own clock and 15 minutes said when the lamp sleeps at
-/// night (#940). The one sleep rule says that now, at any hour, so its rest is refused.
-pub const NIGHT_SLEEP: &str = "night-sleep";
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Owner {
     pub session: String,
@@ -271,12 +267,6 @@ impl Rest {
             self.phase = Phase::Cancelled;
             self.reason = None;
             return Ok(());
-        }
-        if request.skill == NIGHT_SLEEP {
-            return self.refuse(
-                request,
-                "when the lamp sleeps is the sleep rule's, not a skill's",
-            );
         }
         if !gate.eligible || gate.owner.is_none() || (self.active.is_some() && current.is_none()) {
             if current.is_some() {
