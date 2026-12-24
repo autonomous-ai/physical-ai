@@ -2085,6 +2085,8 @@ struct Shared {
     words_back: Option<WordsBack>,
     /// Told every line's words ([`Engine::telling_every_line`]).
     every_line: Option<EveryLine>,
+    /// Told each spoken request as it begins ([`Engine::telling_each_start`]).
+    each_start: Option<Arc<dyn Fn(u64) + Send + Sync>>,
     /// What each line was, as `pai-call` settled it ([`Engine::settling`]).
     settled: Option<Arc<crate::settled::Settled>>,
     asked: Option<Asked>,
@@ -5412,6 +5414,7 @@ impl Engine {
                 voiced: Mutex::new(None),
                 words_back: None,
                 every_line: None,
+                each_start: None,
                 settled: None,
                 asked: None,
                 sound_carries: None,
@@ -7827,6 +7830,16 @@ impl Engine {
         self
     }
 
+    /// Each spoken request is told to `begun` as its turn begins here, so a
+    /// line that never reached the engine is known to have been dropped
+    /// ([`crate::hearing::begun`]). Before any turn only.
+    pub fn telling_each_start(mut self, begun: Arc<dyn Fn(u64) + Send + Sync>) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.each_start = Some(begun);
+        }
+        self
+    }
+
     /// Each spoken line is what `pai-call` says it was, and its turn waits
     /// for that (contract 0.114, [`crate::settled::Settled`]). Before any
     /// turn only.
@@ -9236,6 +9249,9 @@ impl Engine {
                 // 60 ms too late).
                 if let Some(ahead) = &self.shared.note_ahead {
                     (ahead.begin)(told_scope(&self.shared, lease.as_ref()));
+                }
+                if let Some(begun) = &self.shared.each_start {
+                    begun(request);
                 }
                 let task = tokio::spawn(spoken(
                     self.shared.clone(),

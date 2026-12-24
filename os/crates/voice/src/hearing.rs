@@ -125,6 +125,8 @@ pub struct Hearing {
     finals: Vec<(u64, Option<String>)>,
     /// The microphones shut since this was last asked ([`Self::take_shut`]).
     shut_since: bool,
+    /// The requests the engine began, newest last ([`Self::begun`]).
+    begun: VecDeque<u64>,
 }
 
 impl Hearing {
@@ -278,6 +280,8 @@ impl Hearing {
     pub fn shut(&mut self, shut: bool, at_us: u64) {
         if shut && !self.shut {
             self.shut_since = true;
+            // The requests may count from 1 again after it.
+            self.begun.clear();
             // Those made and not yet told are told with no words either.
             for line in &mut self.lines {
                 line.words = None;
@@ -439,12 +443,42 @@ impl Hearing {
         });
     }
 
+    /// The engine began `request`. It takes the lines in their order, so an
+    /// older one it never began was dropped on the way to it: its words never
+    /// come, and it is said, final, with none.
+    pub fn begun(&mut self, request: u64) {
+        if self.shut {
+            return;
+        }
+        self.begun.push_back(request);
+        while self.begun.len() > PLACED_MOST {
+            self.begun.pop_front();
+        }
+        self.say_dropped();
+    }
+
+    /// The lines over that the engine never began ([`Self::begun`]).
+    fn say_dropped(&mut self) {
+        let Some(&newest) = self.begun.back() else {
+            return;
+        };
+        while let Some(at) = self
+            .waiting
+            .iter()
+            .position(|waiting| waiting.request < newest && !self.begun.contains(&waiting.request))
+        {
+            let dropped = self.waiting.remove(at).expect("found");
+            self.say_final(dropped, "");
+        }
+    }
+
     fn wait(&mut self, waiting: Waiting) {
         self.waiting.push_back(waiting);
         while self.waiting.len() > WAITING_MOST {
             let dropped = self.waiting.pop_front().expect("over");
             self.say_final(dropped, "");
         }
+        self.say_dropped();
     }
 
     /// The line `waiting`, over, with its `words`. What called it is the name
@@ -804,7 +838,8 @@ fn take_by_a_computer(request: u64) -> bool {
 /// request, its words, and when they were told. Memory only.
 #[derive(Default)]
 pub struct Told {
-    kept: std::sync::Mutex<VecDeque<(u64, String, u64)>>,
+    /// A request's words, or none as the engine begins it, and when told.
+    kept: std::sync::Mutex<VecDeque<(u64, Option<String>, u64)>>,
     came: std::sync::Condvar,
     /// The final lines said and not settled by `pai-call` yet, for a new one
     /// ([`say_again`]). Memory only, and gone when the microphones shut.
@@ -815,11 +850,20 @@ pub struct Told {
 
 impl Told {
     fn tell(&self, request: u64, text: &str) {
+        self.keep(request, Some(text.to_owned()));
+    }
+
+    /// The engine began `request` ([`Hearing::begun`]).
+    fn begun(&self, request: u64) {
+        self.keep(request, None);
+    }
+
+    fn keep(&self, request: u64, text: Option<String>) {
         let mut kept = self
             .kept
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        kept.push_back((request, text.to_owned(), pai_bus::monotonic_us()));
+        kept.push_back((request, text, pai_bus::monotonic_us()));
         while kept.len() > PLACED_MOST {
             kept.pop_front();
         }
@@ -879,7 +923,10 @@ impl Told {
         );
         for (request, text, told_us) in kept {
             hearing.shut(microphones.shut_for(told_us, at_us), at_us);
-            hearing.words(request, &text, at_us);
+            match text {
+                Some(text) => hearing.words(request, &text, at_us),
+                None => hearing.begun(request),
+            }
         }
     }
 }
@@ -901,6 +948,11 @@ pub fn words(request: u64, text: &str) {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .retain(|(of, _)| *of != request);
     TOLD.tell(request, text);
+}
+
+/// The engine began `request` (`Engine::telling_each_start`).
+pub fn begun(request: u64) {
+    TOLD.begun(request);
 }
 
 /// Which line each request's final one is, or that it has none, newest last.

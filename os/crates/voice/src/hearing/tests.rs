@@ -723,6 +723,32 @@ fn words_with_no_open_line_are_a_line_of_their_own() {
     assert_eq!(hearing.take_finals().last(), Some(&(45, None)));
 }
 
+/// A turn cut before the engine began it owes its words to nobody: its line is
+/// said with none once the engine begins a newer one, whichever is told first,
+/// and one whose words are only late keeps waiting.
+#[test]
+fn a_line_the_engine_never_began_is_said_with_no_words() {
+    for begun_first in [true, false] {
+        let mut hearing = Hearing::new("t");
+        hearing.begun(46);
+        hearing.activity(&activity(46, true, S), S);
+        hearing.activity(&activity(47, true, 2 * S), 2 * S);
+        if begun_first {
+            hearing.begun(48);
+            hearing.activity(&activity(48, true, 3 * S), 3 * S);
+        } else {
+            hearing.activity(&activity(48, true, 3 * S), 3 * S);
+            hearing.begun(48);
+        }
+        let lines = finals(&mut hearing);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert_eq!((lines[0].start_us, &lines[0].words), (2 * S, &None));
+        hearing.words(46, "pass the salt", 4 * S);
+        let lines = finals(&mut hearing);
+        assert_eq!(lines[0].words.as_deref(), Some("pass the salt"));
+    }
+}
+
 /// Shut in the middle of a line, or before its words are in:
 /// nothing that was heard is told, then or after.
 #[test]

@@ -3930,7 +3930,9 @@ pub fn serve(
     .letting_go_cut_words_said_to_a_person(true);
     // Every line's words by its own number, for `hearing/line`.
     if files.bus_root.is_some() {
-        engine = engine.telling_every_line(Arc::new(crate::hearing::words));
+        engine = engine
+            .telling_every_line(Arc::new(crate::hearing::words))
+            .telling_each_start(Arc::new(crate::hearing::begun));
     }
     if let Some(ahead) = note_ahead {
         engine = engine.asking_the_note_ahead(ahead.told_as());
