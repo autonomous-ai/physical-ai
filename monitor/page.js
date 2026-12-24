@@ -246,12 +246,15 @@ function soon() { if (!due) due = setTimeout(() => { due = 0; if (!document.hidd
 document.addEventListener("visibilitychange", () => { if (!document.hidden) soon(); });
 window.addEventListener("resize", soon);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { inks = null; soon(); });
+// Everything this page holds of the robot goes with what the server let go of: on a forget, and when none could be heard.
+function letGo() { typedHere.length = 0; letGoOfRecord(); letGoOfPicture(); }
 function take(items) {
   for (const [n, item] of items) {
     if (n <= lastN) continue;
     lastN = n;
     const [kind, topic, at, body] = item;
-    if (topic === "memory/forgot" || topic === "memory/forgot_one") { words.forget(at); typedHere.length = 0; letGoOfRecord(); }
+    if (topic === "memory/forgot" || topic === "memory/forgot_one") { words.forget(at); letGo(); }
+    if (kind === "x") letGo();
     if (kind === "u") MomentsLib.insert(units, [at, body]); else M.add(item);
   }
   if (live || M.newest - heldAt > WINDOW_MS) M.trim();
@@ -269,12 +272,15 @@ function connect() {
     $("robot").textContent = c.lamp; document.title = "Robot Monitor: " + c.lamp;
     $("conn").className = c.state === "live" ? "live" : ""; $("conn").lastChild.textContent = (CONN[c.state] || c.state) + (c.state === "down" && c.error ? ": " + c.error : "");
   });
-  es.onerror = () => { $("conn").className = ""; $("conn").lastChild.textContent = "this page's server is not answering"; };
+  es.onerror = () => {                            // the server is gone, or was begun again: it sends all it has anew
+    M.clear(); words.forget(0); letGo(); units.length = 0; lastN = 0; soon();
+    $("conn").className = ""; $("conn").lastChild.textContent = "this page's server is not answering";
+  };
 }
 async function pollMedia() {                       // the words, once a second; asking also keeps the pictures coming
   try {
     const r = document.hidden ? null : await fetch("/media/state.json");
-    if (r && r.ok) { media = await r.json(); skew = media.skew || 0; if (words.take(media.events, skew, M.newest || Date.now() - skew)) soon(); }
+    if (r && r.ok) { const gone = media && media.gone; media = await r.json(); skew = media.skew || 0; if (media.gone !== gone) { words.forget(0); soon(); } if (words.take(media.events, skew, M.newest || Date.now() - skew)) soon(); }
   } catch { /* the stream says that the server is gone */ }
   setTimeout(pollMedia, 1000);
 }

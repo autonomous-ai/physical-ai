@@ -234,7 +234,13 @@ class Hub:
     def event(self, level, kind, text, **extra):
         log("%s: %s" % (kind, redact(text)))
 
-    def set_conn(self, state, error=None, retry_at=None):
+    def set_conn(self, state, error=None, retry_at=None, at=None):
+        """`at`: when the session went live, on the robot's clock. In any other state a forget isn't heard, so
+        everything kept goes first."""
+        if state == "live":
+            KEPT.hear(at or 0)
+        else:
+            KEPT.let_go(now_ms())
         with self.cond:
             self.conn = {"state": state, "since": now_ms(), "error": redact(error) if error else None,
                          "attempt": self.conn.get("attempt", 0), "retry_at": retry_at}
@@ -246,6 +252,9 @@ class Hub:
         if raw.get("k") == "m":
             if raw.get("w"):
                 KEPT.wire(raw["w"], now_ms())
+                for w in raw["w"]:
+                    if MEDIA and isinstance(w, list) and len(w) > 1 and w[0] in kept.FORGOT:
+                        MEDIA.line({"k": "forgot", "t": w[1]})      # its own session may be slower
         elif raw.get("k") == "s":
             at = raw.get("t") if isinstance(raw.get("t"), int) else now_ms()
             if isinstance(raw.get("mono_ms"), int):
@@ -362,10 +371,12 @@ class Hub:
                     for line in iter(proc.stderr.readline, b""):
                         text = line.decode("utf-8", "replace").rstrip("\n")
                         if text.startswith("J "):
-                            self.journal_line(text)
+                            if self.proc is proc:       # none of an ended session's
+                                self.journal_line(text)
                         else:
                             err_tail.append(text.strip()[:300])
-                threading.Thread(target=read_err, daemon=True).start()
+                err_reader = threading.Thread(target=read_err, daemon=True)
+                err_reader.start()
                 proc.stdin.write(script)
                 proc.stdin.close()
                 last_line = [time.time()]
@@ -395,8 +406,8 @@ class Hub:
                         raw = json.loads(line)
                     except ValueError:
                         continue
-                    if got == 0:
-                        self.set_conn("live")
+                    if got == 0:                # its first line comes once it listens to every topic
+                        self.set_conn("live", at=raw.get("t") if isinstance(raw.get("t"), int) else now_ms())
                         self.event("good", "conn", "connected to %s" % LAMP)
                         log("live")
                     got += 1
@@ -412,11 +423,12 @@ class Hub:
                 if self.proc and self.proc.poll() is None:
                     self.proc.kill()
                 self.proc = None
+                self.set_conn("connecting")
             if self.stopping:
                 break
             if renewed:
                 backoff = 2
-                continue          # new code: connect again at once; the page keeps what it holds meanwhile
+                continue          # new code: connect again at once
             tail = " | ".join(x for x in err_tail if x)
             if tail:
                 why += ": " + tail
@@ -658,7 +670,7 @@ def main(argv=None):
     HUB = Hub()
     # The camera and the microphone: a session of their own, also only while watched
     MEDIA = media.Media(ssh=SSH, lamp=LAMP, lock_state=lock_state, beside_lock=BESIDE_LOCK, log=log,
-                        tell=lambda topic, at, body: KEPT.wire([[topic, at, body]], now_ms()),
+                        tell=lambda topic, at, body: KEPT.told(topic, at, body, now_ms()),
                         replay=os.path.abspath(args.media_replay) if args.media_replay else None)
     server = None
     err = None

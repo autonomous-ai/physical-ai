@@ -52,14 +52,16 @@ function renderSenses(t){
 // The picture of the time shown and, on it, as the bus says at that time: each face (humans/faces/tracked, 0 to 1 of the
 // picture), the person's points and their box (humans/bodies/tracked), the face pai-attention attends to
 // (attention/focus), and where the head is told to look (body/gaze_command, -1 to 1 from the middle).
-const frame = {img: null, at: 0, asked: false};
+const frame = {img: null, at: 0, asked: false, turn: 0};
+function letGoOfPicture(){ frame.img = null; frame.at = 0; frame.turn++; }
 async function fetchFrame(){
   if (!isOpen("d-senses") || document.hidden || frame.asked || !M.newest) return;
   frame.asked = true;
+  const turn = frame.turn;
   try {
     const r = await fetch("/media/frame.jpg?at=" + Math.round(now())), at = +r.headers.get("X-Taken-At");
     if (r.status !== 200 || Math.abs(at - now()) > NEAR_MS) frame.at = 0;
-    else if (at !== frame.at){ frame.img = await createImageBitmap(await r.blob()); frame.at = at; }
+    else if (at !== frame.at){ const img = await createImageBitmap(await r.blob()); if (turn === frame.turn){ frame.img = img; frame.at = at; } }
     renderFollow(now());
   } catch { frame.at = 0; }
   frame.asked = false;

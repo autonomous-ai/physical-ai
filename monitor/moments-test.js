@@ -96,6 +96,10 @@ test("ten minutes are kept, and a forget takes everything but the clocks", () =>
     assert.deepEqual([f.steps().length, f.lines.size, f.outcomes.size, f.open("line", "h-9"), f.offset], [0, 0, 0, null, LESS]);
   }
 });
+test("when the robot can't be heard, all it said goes, as on a forget", () => {
+  const m = made([...LINE, step(1, T), ["x", null, T + 2000, {}, null]]);
+  assert.deepEqual([m.steps().length, m.lines.size, m.topics.size, m.newest, m.offset], [0, 0, 0, 0, LESS]);
+});
 test("no word from before a forget comes back with a late answer", () => {
   const w = new Words(), said = (t, text) => ({ topic: "voice/heard", t: t + 5000, f: { text, request: 1 } });       // this computer is 5 s ahead
   assert.equal(w.take([said(T, "my name is Sam")], 5000, T), true); assert.equal(w.items[0].at, T);

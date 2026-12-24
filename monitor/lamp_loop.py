@@ -641,7 +641,8 @@ RECEIPT = {"service": _topic, "unit": _unit, "status": _enum("ok", "refused", "e
 
 # What pai-act said to each ask, and what holds each part now. No program needs to hear either, and without them no act
 # shows what became of it, so this listens there as to a receipt topic: pai-act then sends each to one listener.
-FOR_THE_PAGE = ("act/turns", "act/now")
+# And a forget is always heard, whoever else listens: the page and its server let go of all they hold.
+FOR_THE_PAGE = ("act/turns", "act/now", "memory/forgot", "memory/forgot_one")
 
 
 def is_receipt(name, decl):

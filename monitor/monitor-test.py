@@ -109,6 +109,7 @@ class TenMinutes(unittest.TestCase):
     def test_it_keeps_ten_minutes_in_memory_and_hands_out_only_what_is_newer(self):
         d = kept.Kept()
         t = 1766460000000
+        d.hear(t)
         d.wire([["thought/step", t, {"id": "s-1"}, 7], ["bad"], ["x/y", "late", {}]], t)
         d.journal({"k": "tstep", "at": t + 5, "id": "s-1", "ms": 700}, t + 5)
         d.journal({"k": "no time"}, t + 5)
@@ -120,6 +121,69 @@ class TenMinutes(unittest.TestCase):
         self.assertEqual([json.loads(x)[1] for _, x in d.since(0)[0]], ["world/state"])
         d.wire([["memory/forgot", t + kept.WINDOW_MS + 20, {}, 9]], t + kept.WINDOW_MS + 20)
         self.assertEqual([json.loads(x)[1] for _, x in d.since(0)[0]], ["memory/forgot"])
+
+    def held(self, d):
+        return [json.loads(x)[1] or json.loads(x)[0] for _, x in d.since(0)[0]]
+
+    def test_nothing_from_before_a_forget_stays_however_late_it_comes(self):
+        d, t = kept.Kept(), 1766460000000
+        d.hear(t)
+        d.clocks({"unix_less_mono_ms": 5}, t, t)
+        # one batch goes by topic, not by time: a step sent before the forget is listed after it, one sent after it before
+        d.wire([["world/state", t + 900, {}], ["memory/forgot_one", t + 500, {}], ["thought/step", t + 200, {}]], t + 1000)
+        self.assertEqual(self.held(d), ["o", "memory/forgot_one", "world/state"])
+        d.told("voice/line", t + 100, {"text": "said before it"}, t + 2000)           # the slower session
+        d.journal({"k": "tstep", "at": t + 300, "id": "s-1"}, t + 2000)
+        d.told("voice/line", t + 1500, {"text": "said after it"}, t + 2000)
+        self.assertEqual(self.held(d), ["o", "memory/forgot_one", "world/state", "voice/line"])
+
+    def test_nothing_is_kept_while_a_forget_would_not_be_heard(self):
+        old, serve.KEPT = serve.KEPT, kept.Kept()
+        try:
+            d, hub, t = serve.KEPT, serve.Hub(), serve.now_ms()
+            d.told("voice/line", t, {}, t)
+            self.assertEqual(self.held(d), [])
+            hub.set_conn("live", at=t)
+            hub.line({"k": "m", "w": [["thought/step", t + 10, {}, 7]]})
+            self.assertEqual(self.held(d), ["thought/step"])
+            hub.set_conn("connecting")                          # the session ended, whatever ended it
+            self.assertEqual(self.held(d), ["x"])               # and the page is told to let go too
+            hub.set_conn("down", error="gone")
+            hub.line({"k": "m", "w": [["thought/step", t + 20, {}, 7]]})
+            self.assertEqual(self.held(d), ["x"])
+            hub.set_conn("live", at=t + 5000)
+            d.journal({"k": "tstep", "at": t + 15, "id": "s-1"}, t + 5000)   # the journal's own last 15 minutes
+            d.told("voice/line", t + 4000, {}, t + 5000)
+            self.assertEqual(self.held(d), ["x"])
+            hub.line({"k": "m", "w": [["thought/step", t + 5010, {}, 7]]})
+            self.assertEqual(self.held(d), ["x", "thought/step"])
+        finally:
+            serve.KEPT = old
+
+    def test_a_session_that_ends_takes_everything_with_it(self):
+        old = serve.KEPT, serve.SSH, serve.BESIDE_LOCK, serve.STAYS, serve.LAMP, serve.log
+        serve.KEPT, serve.BESIDE_LOCK, serve.STAYS, serve.LAMP, serve.log = kept.Kept(), True, ["a/b"], "lamp-test", lambda m: None
+        batch = json.dumps({"k": "m", "t": 1000, "w": [["voice/line", 1000, {"text": "words"}, 7]]})
+        serve.SSH = [sys.executable, "-c", "import sys, time; sys.stdin.read(); print(%r, flush=True); time.sleep(1)" % batch]
+        hub = serve.Hub()
+        real, states = hub.set_conn, []
+
+        def seen(state, **more):
+            real(state, **more)
+            states.append((state, self.held(serve.KEPT)))
+            if state == "down":
+                hub.stopping = True
+        hub.set_conn = seen
+        try:
+            hub.watch(+1)
+            real_now, serve.now_ms = serve.now_ms, lambda: 1000
+            try:
+                hub.run()
+            finally:
+                serve.now_ms = real_now
+            self.assertEqual(states, [("connecting", []), ("live", []), ("connecting", ["x"]), ("down", ["x"])])
+        finally:
+            serve.KEPT, serve.SSH, serve.BESIDE_LOCK, serve.STAYS, serve.LAMP, serve.log = old
 
     def test_the_thread_of_the_talk_is_never_read_even_in_debug(self):
         old = lamp_loop.DEBUG
@@ -291,7 +355,7 @@ class WhatIsAskedOfTheRobot(unittest.TestCase):
     def test_what_pai_act_said_is_listened_to_though_no_program_needs_it(self):
         with tempfile.TemporaryDirectory() as root:
             topics = {}
-            for name in ("act/turns", "act/now", "quiet/topic"):
+            for name in ("act/turns", "act/now", "memory/forgot_one", "quiet/topic"):
                 path = os.path.join(root, name)
                 os.makedirs(path)
                 topics[name] = (path, None)
@@ -299,7 +363,7 @@ class WhatIsAskedOfTheRobot(unittest.TestCase):
             it.lock, it.stopped, it.socks, it.skipped, asked = threading.Lock(), False, {}, {}, []
             it.subscribe = lambda name, *rest: asked.append((name, rest[1:]))
             it.sync(topics, {})
-            self.assertEqual(asked, [("act/turns", (False, True)), ("act/now", (False, True))])
+            self.assertEqual(asked, [(name, (False, True)) for name in ("act/turns", "act/now", "memory/forgot_one")])
             self.assertEqual(it.skipped, {"quiet/topic": "nobody_listens"})
 
 

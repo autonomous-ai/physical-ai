@@ -288,7 +288,7 @@
     try {
       const r = await fetch("/media/state.json", { cache: "no-store" });
       if (r.ok) st = await r.json();
-    } catch (e) { st = st && Object.assign({}, st, { conn: { state: "down", error: "the dashboard server is not answering" } }); }
+    } catch (e) { st = st && Object.assign({}, st, { frame: null, faces: null, events: [], level: [], conn: { state: "down", error: "the dashboard server is not answering" } }); }
     if (!mounted) return;
     if (st) for (const p of [cam, aud]) {
       if (!p) continue;

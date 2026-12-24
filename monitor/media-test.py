@@ -99,7 +99,7 @@ check("a joined line is timed by its first piece", ev[0]["t"] == m3.here(now - 5
 # a forget reaches the words: a forget clears every event and the line still coming; words go after 10 minutes;
 # and no words are kept while the loop can't hear forgets
 m3.line({"k": "forgot", "t": now})
-m3.line({"k": "ev", "topic": "voice/heard", "t": now, "f": {"text": " more", "finished": True, "request": 5}})
+m3.line({"k": "ev", "topic": "voice/heard", "t": now + 1, "f": {"text": " more", "finished": True, "request": 5}})
 check("a forget clears the words kept, and the line still coming", [e["f"]["text"] for e in m3.state()["events"]]
       == [" more"])
 m4 = media.Media()
@@ -239,7 +239,39 @@ check("a moment finds the picture nearest its time", m3.frame_at(now - 298900) =
 m3.line({"k": "cam", "t": now + 301500, "w": 640, "h": 480, "b": base64.b64encode(jpg).decode()})
 check("pictures over 10 minutes old go", [t for t, _ in m3.shown] == [now - 298000, now + 301500])
 m3.line({"k": "forgot", "t": now})
-check("a forget takes every kept picture", m3.frame_at(now) is None and m3.shown_bytes == 0)
+check("a forget takes every kept picture, and the newest", m3.frame_at(now) is None and m3.shown_bytes == 0 and m3.frame is None)
+for kind in ({"k": "cam", "w": 640, "h": 480, "b": base64.b64encode(jpg).decode()}, {"k": "faces", "f": [{"name": "Sam"}]},
+             {"k": "ev", "topic": "hearing/line", "f": {"line": "h-1"}}):
+    m3.line(dict(kind, t=now - 1))
+check("a picture, a face or an event from before a forget is refused, however late it comes",
+      m3.frame is None and m3.faces is None and not m3.shown and not m3.events)
+m3.line({"k": "cam", "t": now + 1, "w": 640, "h": 480, "b": base64.b64encode(jpg).decode()})
+check("one from after it is kept", m3.frame_bytes() == jpg)
+
+# a session that ends takes everything with it, and the page is told
+ends = media.Media(ssh=[sys.executable, "-c", """import json, sys, time
+sys.stdin.buffer.readline()
+for x in ({"k": "st", "cam": True, "subs": {"memory/forgot": "ok"}}, {"k": "cam", "w": 4, "h": 3, "b": %r},
+          {"k": "ev", "topic": "voice/heard", "f": {"text": "words", "finished": True}}):
+    print(json.dumps(dict(x, t=%d)), flush=True)
+time.sleep(0.5)""" % (base64.b64encode(jpg).decode(), now)])
+ends.asked_at, seen = time.time(), []
+real = ends.set_conn
+
+
+def set_conn(state, error=None):
+    real(state, error)
+    seen.append((state, len(ends.shown), len(ends.events), ends.frame is None, ends.gone))
+    if state == "down":
+        ends.stopping = True
+
+
+ends.set_conn = set_conn
+line = ends.line
+most = []
+ends.line = lambda raw: (line(raw), most.append((len(ends.shown), len(ends.events))))
+ends.run()
+check("a dropped session keeps no picture and no word", most[-1] == (1, 1) and [x for x in seen if x[0] == "down"] == [("down", 0, 0, True, 1)])
 
 # the robot's own lines go to the moments, whole, only while forgets are heard
 told = []

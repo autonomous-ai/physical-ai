@@ -55,7 +55,8 @@ page has no button that moves the robot by another way.
   the robot can't be heard. It has what was said near the robot and not to it, too.
 - **It stays in memory on your computer** for 10 minutes and is served on `127.0.0.1` alone. Nothing is written down but
   `serve.log` (in `~/.cache/robot-monitor/<robot>`), which has no word of it. A forget on the robot
-  (`memory/forgot`, `memory/forgot_one`) clears it here at once.
+  (`memory/forgot`, `memory/forgot_one`) clears it here at once, and nothing from before it is taken after it.
+- **It goes when the robot can't be heard, too,** since a forget couldn't be: the strip is empty after a dropped link.
 - **Post a screenshot only** with no person and no words in it.
 
 It installs nothing on the robot and changes nothing there. It is a listener on its bus, as `pai-bus tap` is, so a
