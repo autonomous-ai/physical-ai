@@ -605,14 +605,18 @@ impl Turns {
                 && request.cause.is_some()
                 && request.cause == turn.act.cause
                 && rank(request.from) == turn.rank;
-            if same_plan {
+            // A run keeps its own beat: its next move goes as it is asked, and the body lays it over
+            // the last one, already on its way home.
+            let next_step = same_plan && request.from == ActFrom::Skill;
+            if same_plan && !next_step {
                 if request.from == ActFrom::Attention {
                     self.pass_older_looks();
                 }
                 self.following.push_back(request.clone());
                 return Taken::Follows;
             }
-            let instead = device == Device::Head && self.takes_the_place(request, turn);
+            let instead =
+                next_step || device == Device::Head && self.takes_the_place(request, turn);
             if !instead && !goes_before(request, turn, device) {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
                 // waits it out, where it was lost. One only, as a second would land on other words.
@@ -2666,9 +2670,11 @@ mod tests {
         );
         let asked_by = turns.now().head.now.unwrap().asked_by;
         assert_eq!(asked_by.as_deref(), Some("line-1"));
-        assert_eq!(
-            turns.request(&step("w2", "run-1"), &open(), no, 3),
-            Taken::Follows
+        // The next step doesn't wait for the last to be home, or the dance would stop between them.
+        let taken = turns.request(&step("w2", "run-1"), &open(), no, 3);
+        assert!(
+            matches!(given(&taken), Ask::Move { instead: Some(Some(last)), .. } if last == "w1"),
+            "{taken:?}"
         );
         let mut turns = Turns::new();
         let own = req("run-2", "s2", "thought", "skill", "wiggles");
