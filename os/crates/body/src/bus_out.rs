@@ -81,8 +81,7 @@ const FULL_LOAD: f64 = 1000.0;
 /// stop (`Limits::temperature`, 69) on a joint it commands and sends the arm
 /// down at the same reading (`Standing::TEMPERATURE`); this is far enough
 /// under to be told before that. Kept at 55 when the stop went from 62 to 69
-/// (#8828): a warm arm is still told early and still keeps a lamp from
-/// staying up for someone at it.
+/// (#8828): a warm arm is still told early. It moves nothing.
 pub const WARM: u8 = 55;
 /// Resistance met is said for this long after it happened.
 const RESISTANCE_SAID_FOR: Duration = Duration::from_secs(60);

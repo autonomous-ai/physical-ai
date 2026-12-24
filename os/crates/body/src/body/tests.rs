@@ -9183,38 +9183,25 @@ fn someone_who_leaves_is_folded_for_ninety_seconds_later() {
     );
 }
 
-/// An arm joint as warm as `bus_out::WARM` keeps it up no longer: it folds
-/// calmly at the end of its window, before the strain guard's hot sit-down.
+/// A warm arm folds nothing by itself (#12872): the stream is told what its motors read and may sit
+/// down, or stay. At the body's own mark it sits down, whoever is there and whatever was asked.
 #[test]
-fn a_warm_arm_is_not_kept_standing_for_someone() {
-    let (_, _, folding, _, _) = at_rest_with(
-        true,
-        false,
-        8,
-        someone_there,
-        Some((Duration::from_secs(3 * 60), 1, crate::bus_out::WARM)),
-        None,
-    );
-    let folding = folding.expect("it never folded");
-    assert!(
-        (Duration::from_secs(3 * 60)..=Duration::from_secs(3 * 60 + 92)).contains(&folding),
-        "{folding:?}"
-    );
-}
-
-/// The same with `pai-act` there: no time folds the lamp then (contract 0.119), and a warm arm does.
-#[test]
-fn a_warm_arm_folds_a_lamp_that_no_time_folds() {
-    let nobody = |_| Asked::default();
-    let hot = Some((Duration::from_secs(3 * 60), 1, crate::bus_out::WARM));
-    let (_, _, folding, _, _) = at_rest_told(false, true, false, 20, nobody, None, None);
-    assert_eq!(folding, None, "past the 90 s, with nobody there");
-    let (_, _, folding, _, _) = at_rest_told(false, true, false, 8, nobody, hot, None);
-    let folding = folding.expect("it never folded");
-    assert!(
-        (Duration::from_secs(3 * 60)..=Duration::from_secs(3 * 60 + 92)).contains(&folding),
-        "{folding:?}"
-    );
+fn a_warm_arm_stands_until_the_bodys_own_mark() {
+    let from = Duration::from_secs(3 * 60);
+    let nobody = (|_| Asked::default()) as fn(Duration) -> Asked;
+    // With `pai-act` there and nobody at the lamp; and with it gone and someone there.
+    for (act_gone, presence, asked) in [(false, false, nobody), (true, true, someone_there)] {
+        let at = |reads| {
+            let heat = Some((from, 1, reads));
+            at_rest_told(act_gone, presence, false, 8, asked, heat, None).2
+        };
+        assert_eq!(at(Standing::TEMPERATURE - 1), None, "{act_gone}");
+        let folding = at(Standing::TEMPERATURE).expect("it never folded");
+        assert!(
+            (from..=from + Duration::from_secs(5)).contains(&folding),
+            "{act_gone}: {folding:?}"
+        );
+    }
 }
 
 /// Sixth's P1 on #7313: presence never stands a lamp folded for its load.

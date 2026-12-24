@@ -175,7 +175,7 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
 - The body (#7301, presence, `crates/body/src/presence_in.rs`):
   with `pai-act` there, no time folds a standing lamp; without it, it stays
   up while someone is there (`HeldPresence`), on a value that has not run
-  out, never once an arm joint is warm. A value run out is nobody, so
+  out. A value run out is nobody, so
   with the camera closed the lamp folds 90 s after talk, as before. It
   never stands a folded lamp, nor stands again one folded for a load or
   heat retreat or its seat ([body.md](body.md), "Someone at the lamp").

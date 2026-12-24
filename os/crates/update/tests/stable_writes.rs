@@ -825,7 +825,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "# Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its\n\
          # shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).\n",
         "# While pai-act is there to ask it down, no time folds a standing lamp (#12872). With it gone, someone at the lamp\n\
-         # (room/presence) keeps it up, never with a warm arm (#7301, body.md).\n\
+         # (room/presence) keeps it up (#7301, body.md). A warm arm folds nothing before the body's own 69 degrees.\n\
          # --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and\n\
          # it moves when something makes it move.\n",
     ),

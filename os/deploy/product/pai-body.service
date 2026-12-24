@@ -58,7 +58,7 @@ Environment=PAI_UNPLUG=on
 # body.md "How lively it moves"); set on Body, Expression, Skills and Voice together. lamp-52e6 15 Nov, row-6893h:
 # level 5 PASS (https://github.com/autonomous-ai/lampOS/issues/6893#issuecomment-6885667954).
 # While pai-act is there to ask it down, no time folds a standing lamp (#12872). With it gone, someone at the lamp
-# (room/presence) keeps it up, never with a warm arm (#7301, body.md).
+# (room/presence) keeps it up (#7301, body.md). A warm arm folds nothing before the body's own 69 degrees.
 # --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and
 # it moves when something makes it move.
 # A lamp with no --gaze of its own (every product lamp until it is measured with a face) looks with the product

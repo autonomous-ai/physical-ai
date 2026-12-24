@@ -9080,13 +9080,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     .push_told((clip.name, crate::moves::RAISED), Told { source, by: None });
             }
         }
-        // Down for a reason of its own it stands by nobody's choice, nor with an arm that is warm: it
-        // folds calmly, as below. And with `pai-act` gone nobody could choose again.
-        let warm = report.last.is_some_and(|last| {
-            ARM.iter()
-                .any(|joint| last[joint.index()].temperature >= crate::bus_out::WARM)
-        });
-        let not_up = kept_down || slumped || asked_now.paused || asked_now.asleep || warm;
+        // Down for a reason of its own it stands by nobody's choice. And with `pai-act` gone nobody
+        // could choose again. How warm its arm may get is the stream's to weigh, told by `body/motors`,
+        // up to where the body sits down by itself.
+        let not_up = kept_down || slumped || asked_now.paused || asked_now.asleep;
         if turning.is_none() && (asked_now.act_gone || (chosen == Some(true) && not_up)) {
             chosen = None;
         }
@@ -9130,16 +9127,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if (!asked_now.act_gone || present)
                 && stand > 0.0
                 && !kept_down
-                && !warm
                 && awake_until.is_some_and(|until| now < until)
             {
                 // A lamp that is up stays up until it is asked down, by the
                 // stream or a person (contract 0.119): no time of the body's
                 // folds it while `pai-act` is there to be asked. With `pai-act`
                 // gone, someone at the lamp keeps it up (#7301). As with the
-                // lease never standing a folded one, and never once an arm
-                // joint is warm: it folds calmly at the window's end,
-                // before the strain guard's hot sit-down.
+                // lease never standing a folded one.
                 awake_until = Some(now + up.awake);
                 presence_until = awake_until;
             }

@@ -1498,8 +1498,8 @@ when an arrival came to turn the head within a second of it):
 - **It stays up for them.** A lamp that is up keeps its `--awake-seconds`
   window open while someone is there, as the lease does. It never stands a
   folded lamp: an arrival alone raises nothing. Bounded:
-  - by heat: not once the shoulder or the elbow reads 55 (`bus_out::WARM`),
-    so it folds before the strain guard's hot sit-down at 69;
+  - by heat: the strain guard's hot sit-down at 69 (until 24 December it folded
+    calmly from 55, `bus_out::WARM`, on);
   - never through a fold of its own: a lamp resting after a load, heat or
     tracking retreat, unplugged, unable to lift or seated (#4501) is not
     kept up, and the window presence last gave it ends then, so it does not
@@ -5284,8 +5284,8 @@ the head's turn like any other move, and is over once the lamp is there: `did`, 
   stays up; and the body's own safety.
 - **Kept down for a reason of its own** (a rest after a load or heat, its seat, the plug, a pause, a hand's sleep,
   a slump) a `stand` ends `failed` with why: `paused`, `asleep`, `hand`, or `not_standing` for the rest. It isn't
-  kept for later. An arm joint at the warm mark (55 degrees) ends the staying up too: the lamp then folds
-  `--awake-seconds` later, calmly, before the strain guard would sit it down.
+  kept for later. A warm arm ends nothing (since 24 December, #12872): the stream is told what its motors
+  read (`body/motors`, 0.144) and may ask it down, up to 69 degrees, where the body sits down by itself.
 - **A person's stop,** or a claim that lapses, ends one on its way as `cut`; the arm goes on up and stays, or on down.
 - **`act/now` never said, or older than its 3 s** (`act_in.rs`: `pai-act` is gone): the body's own clocks.
 
