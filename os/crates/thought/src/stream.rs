@@ -1,21 +1,18 @@
 //! The stream: one conversation with the model, kept open all day, one step at a time.
 //!
 //! The conversation starts with a fixed opening (the character, the person, yesterday's page
-//! and the skills), then the day so far. Each step is asked with that and the new moment: the
-//! picture, the events and the lines heard since the last step, the frames, what was said by both
-//! sides, what the body did and the step's own notes. The model answers with a record
-//! ([`crate::record`]).
+//! and the skills), then the day so far, then what has happened since, one entry for each thing
+//! that happened ([`Entry`]), and last the new moment: the picture, the events and the lines heard
+//! since the last step, and the frames. The model answers with a record ([`crate::record`]).
 //!
-//! **Its own old answers aren't sent back to it.** It copied them, whatever it was told: on a lamp
-//! 488 of 624 steps heard, noticed and thought word for word what the step before had, and after
-//! "I need to focus" it asked the same question for 48 s, with his words in front of it. Off the
-//! lamp, from that state, it asked again in 9 of 12 runs with them and in none of 12 without
-//! (core-loop-m2, #12831 c8028512954). tests-9674 found the same of rests (#12464 c7983432178).
-//!
-//! After each step the moment is kept in the history as one short line with the model's record,
-//! never a whole picture, for the day so far alone. A run of steps that end in rest (no action) is
-//! folded into one exchange, the newest rest's line marked "(N quiet moments like this)" and its
-//! own record, so a long quiet stays one exchange.
+//! **An entry is an event, not a tick** (the product owner, 24 Dec, #12831 c8029674363). A step runs
+//! about every second whether anything changed or not. Kept each on its own, the history was forty
+//! copies of one moment, and the model copied them: on a lamp 488 of 624 steps heard, noticed and
+//! thought word for word what the step before had, and after "I need to focus" it asked the same
+//! question for 48 s. So an entry holds its input, what had happened by then with what came of it,
+//! and its output, the record. A step to which nothing new had come, and which does what the one
+//! before did, is no entry of its own: the one before stands for it, its newest record in place, an
+//! act as a rest. What the lamp did comes back once, with its result, in the entry after it.
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
@@ -56,8 +53,6 @@ pub const LONG_CHARS: usize = 24_000;
 pub const KEEP_EXCHANGES: usize = 4;
 /// The most lines, events or frames one moment carries; older ones are counted, not told.
 pub const MOST_PER_MOMENT: usize = 12;
-/// The most characters of a moment's line in the history.
-pub const MOST_LINE_CHARS: usize = 300;
 /// The most of each (events, lines, frames) kept between whole steps: while every step fails
 /// (the relay at its limit all night), older ones are let go and counted, never kept without end.
 pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
@@ -485,6 +480,9 @@ pub struct Fresh {
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
+    /// Those of `events` and `own` that a line heard says itself (`WorldEventKind::is_of_a_line`):
+    /// told as new, and not again among what has happened.
+    pub once: Vec<String>,
     /// Each heard line as told, and beside it, in the same order, its `hearing/line` id: told in
     /// the next step, never a change.
     pub lines: Vec<String>,
@@ -506,11 +504,11 @@ pub struct Fresh {
     /// The lines the lamp itself said (`voice/line`'s words), each with when, and whether it was
     /// cut short: told in every moment while there is room, never a change.
     pub said: Vec<Said>,
-    /// What the body and the light did (`robot/outcome`): told in every moment for
-    /// [`DID_KEEPS`], never a change.
+    /// The lamp's acts and what came of each (`robot/outcome`): told in every moment while there is
+    /// room, never a change.
     pub did: Vec<Did>,
-    /// What people did just after the lamp's acts (`learn/notes`): told in every moment for
-    /// [`LEARNED_KEEPS`], never a change.
+    /// What people did just after the lamp's acts (`learn/notes`): told with the act while there is
+    /// room, never a change.
     pub learned: Vec<Learned>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
@@ -547,7 +545,7 @@ pub struct Said {
     pub cut: bool,
 }
 
-/// One act the body or the light began and ended, as `robot/outcome` gives it: no words.
+/// One act of the lamp and what came of it, as `robot/outcome` gives it: no words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Did {
     pub at_us: u64,
@@ -571,11 +569,41 @@ pub struct Learned {
     pub within_ms: u32,
 }
 
-/// How long what people did after the lamp's acts is told in each moment, so the brain learns
-/// from being cut in on or thanked, with no rule in code (the PM's 13:35 on #12464, item 4).
-pub const LEARNED_KEEPS: Duration = Duration::from_secs(600);
-/// The most of them told in one moment: the newest.
-pub const LEARNED_MOST: usize = 12;
+/// One thing that happened, in the stream's one list.
+#[derive(Clone, Debug)]
+struct Happening {
+    /// When it came to the stream: which step was the first to be told it. What came of an act may
+    /// come after a step began that the act had already ended by, and is new to the step after it.
+    came_us: u64,
+    /// When it was so, which is what is told.
+    at_us: u64,
+    what: What,
+}
+
+#[derive(Clone, Debug)]
+enum What {
+    /// What the world said that a step was already told as new.
+    World(String),
+    Heard(Heard),
+    Said(Said),
+    Act(Act),
+    /// What people did after one of its acts.
+    After(Learned),
+}
+
+impl Happening {
+    /// Its room, in characters.
+    fn size(&self) -> usize {
+        let size = |text: &str| text.chars().count().min(SAID_CHARS);
+        match &self.what {
+            What::World(what) => size(what),
+            What::Heard(heard) => size(&heard.text),
+            What::Said(said) => size(&said.text),
+            What::Act(act) => act.words().chars().count(),
+            What::After(learned) => size(&learned.what),
+        }
+    }
+}
 
 /// How long the notes the stream wrote are told in each moment, so it doesn't write the same one
 /// again (the PM's 13:46 on #12464: 97 notes in 10 minutes in an empty room).
@@ -583,17 +611,8 @@ pub const NOTES_KEEPS: Duration = Duration::from_secs(600);
 /// The most of them told in one moment: the newest.
 pub const NOTES_MOST: usize = 12;
 
-/// How long what the body and the light did is told in each moment, with how long ago, so the
-/// stream knows it is already looking at him and doesn't ask the same look again (the product
-/// owner at the desk, the PM's 12:25 on #12464, c7980705740).
-pub const DID_KEEPS: Duration = Duration::from_secs(60);
-
-/// The most of them told in one moment: the newest.
-pub const DID_MOST: usize = 12;
-
-/// The room, in characters, for what was said, both sides, in one moment: past it the oldest
-/// line goes, whoever said it. Room is its only limit (contract 0.116): each line says how long
-/// ago it was, and none is hidden for its age. A quarter of the history's own.
+/// The room, in characters, for the moments it chose to keep, in one moment ([`crate::moment`]): past
+/// it the oldest goes. Room is its only limit (contract 0.116). A quarter of the history's own.
 pub const SAID_ROOM: usize = LONG_CHARS / 4;
 /// The most characters of one of them told.
 pub const SAID_CHARS: usize = 300;
@@ -680,22 +699,70 @@ pub enum Out {
     /// The route refused the step for its picture: it goes on without, and this many have been
     /// refused so far.
     ImagesRefused(u64, u64),
-    /// A step whose early "for me" went out ended with no talk, or failed: the line was called
-    /// and gets no answer (Hearing asked for the count).
-    EarlyYesUnanswered(u64),
+    /// A step asked this many things a person had said to the lamp asks for, a talk that answers
+    /// them, or an act or work they asked for: the talker's, so left out.
+    TheTalkers(u64, usize),
 }
 
-/// The conversation: the opening, the day so far, and the exchanges the next page of it is written
-/// from.
+/// The conversation: the opening, the day so far, and an entry for each thing that happened since.
 #[derive(Clone, Debug)]
 pub struct Conversation {
     opening: String,
     summary: Option<String>,
-    /// Each step's moment as one line, and the model's answer: for the day so far, never sent back
-    /// to a step.
-    history: Vec<(String, String)>,
-    /// How many plain quiet moments the newest exchange folds (0: it isn't a run of them).
-    rests: usize,
+    history: Vec<Entry>,
+}
+
+/// One thing that happened, as the history keeps it: when, and what the lamp made of it. What it was
+/// is told from the stream's own lists as they stand ([`Stream::history`]), so a verdict or a result
+/// that comes later is told where it belongs.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    /// When its last step began, on the host's clock: it holds what came after the entry before it,
+    /// up to then.
+    pub until_us: u64,
+    /// The time its first and its last step were told, in words.
+    pub when: (String, String),
+    /// How many steps it stands for.
+    pub times: usize,
+    /// What its record did, as the model wrote it.
+    pub actions: Vec<(record::Kind, String)>,
+    /// The record of the newest of them, whole.
+    pub answer: String,
+}
+
+impl Entry {
+    /// A step begun at `at_us`, told it was `when`, that answered `answer`.
+    pub fn new(at_us: u64, when: &str, answer: String) -> Self {
+        let actions = record::parse(&answer).map_or_else(
+            |_| Vec::new(),
+            |record| {
+                (record.actions.into_iter())
+                    .map(|act| (act.kind, act.what))
+                    .collect()
+            },
+        );
+        Self {
+            until_us: at_us,
+            when: (when.to_owned(), when.to_owned()),
+            times: 1,
+            actions,
+            answer,
+        }
+    }
+
+    /// Its first line: when it was, and how many steps like it there were.
+    fn words(&self) -> String {
+        let (from, to) = (&self.when.0, &self.when.1);
+        let at = match from.is_empty() {
+            true => "Earlier".to_owned(),
+            false => format!("At {from}"),
+        };
+        match self.times {
+            1 => format!("{at}:"),
+            times if from == to => format!("{at}, {times} moments alike:"),
+            times => format!("{at}, {times} moments alike, the last at {to}:"),
+        }
+    }
 }
 
 /// A user message's content with pictures: its words, then each as an `image_url` part
@@ -715,7 +782,6 @@ impl Conversation {
             opening,
             summary: None,
             history: Vec::new(),
-            rests: 0,
         }
     }
 
@@ -726,31 +792,25 @@ impl Conversation {
         }
     }
 
-    /// The request for a step: the opening with the day so far, then the whole new moment. Never
-    /// its own old answers: it copies them over what it is told (the module's page).
-    pub fn ask(&self, moment: &str) -> Ask {
+    /// The request for a step: the opening with the day so far, `history` (each entry's words and its
+    /// record), then the whole new moment.
+    pub fn ask(&self, history: &[(String, String)], moment: &str) -> Ask {
+        let mut messages = vec![json!({"role": "system", "content": self.system()})];
+        for (line, answer) in history {
+            messages.push(json!({"role": "user", "content": line}));
+            messages.push(json!({"role": "assistant", "content": answer}));
+        }
+        messages.push(json!({"role": "user", "content": moment}));
         Ask {
-            messages: vec![
-                json!({"role": "system", "content": self.system()}),
-                json!({"role": "user", "content": moment}),
-            ],
+            messages,
             tools: Vec::new(),
         }
     }
 
-    /// The exchanges kept for the day so far, each line and its answer in turn.
-    #[cfg(test)]
-    pub(crate) fn kept(&self) -> Vec<&str> {
-        self.history
-            .iter()
-            .flat_map(|(line, answer)| [line.as_str(), answer.as_str()])
-            .collect()
-    }
-
     /// The ask for `moment` with pictures: the moment's user message holds its words and then
     /// each picture as an `image_url` part. The history never holds one.
-    pub fn ask_seeing(&self, moment: &str, images: &[&str]) -> Ask {
-        let mut ask = self.ask(moment);
+    pub fn ask_seeing(&self, history: &[(String, String)], moment: &str, images: &[&str]) -> Ask {
+        let mut ask = self.ask(history, moment);
         if !images.is_empty()
             && let Some(last) = ask.messages.last_mut()
         {
@@ -759,40 +819,30 @@ impl Conversation {
         ask
     }
 
-    pub fn keep(&mut self, line: String, answer: String) {
-        self.history.push((line, answer));
-        self.rests = 0;
-    }
-
-    /// A step that ended in rest: kept like any other, but a run of plain ones (a moment with
-    /// nothing new: no event, line heard or frame) folds into one exchange, the newest moment's
-    /// line with how many quiet moments it stands for and the newest record, so the history
-    /// doesn't grow a line a second. A rest whose moment held something keeps its
-    /// own exchange, so a muttered line or a buzz stays in view (tests-9674, #12641
-    /// c7983976973).
-    pub fn keep_rest(&mut self, line: String, answer: String, plain: bool) {
-        if !plain {
-            self.history.push((line, answer));
-            self.rests = 0;
+    /// Keeps a step. One to which nothing `new` had come, and which does what the newest entry did,
+    /// is that entry going on: the entry stands for it too, with its record.
+    pub fn keep(&mut self, step: Entry, new: bool) {
+        if let Some(last) = self.history.last_mut()
+            && !new
+            && last.actions == step.actions
+        {
+            last.until_us = step.until_us;
+            last.when.1 = step.when.1;
+            last.times += 1;
+            last.answer = step.answer;
             return;
         }
-        if self.rests > 0 {
-            self.history.pop();
-        }
-        self.rests += 1;
-        let line = if self.rests == 1 {
-            line
-        } else {
-            format!("({} quiet moments like this) {line}", self.rests)
-        };
-        self.history.push((line, answer));
+        self.history.push(step);
     }
 
-    pub fn chars(&self) -> usize {
-        self.history
-            .iter()
-            .map(|(line, answer)| line.len() + answer.len())
-            .sum()
+    /// The newest entry.
+    pub fn newest(&self) -> Option<&Entry> {
+        self.history.last()
+    }
+
+    /// Up to when the history tells what happened.
+    fn until_us(&self) -> Option<u64> {
+        self.history.last().map(|entry| entry.until_us)
     }
 
     pub fn exchanges(&self) -> usize {
@@ -803,15 +853,15 @@ impl Conversation {
         self.summary.as_deref()
     }
 
-    /// The request that writes the day so far from the first `older` exchanges.
-    pub fn summary_ask(&self, older: usize) -> Ask {
+    /// The request that writes the day so far from the entries `older`, the first of the history.
+    pub fn summary_ask(&self, older: &[(String, String)]) -> Ask {
         let mut text = String::new();
         if let Some(summary) = &self.summary {
             text.push_str("Earlier today:\n");
             text.push_str(summary);
             text.push_str("\n\n");
         }
-        for (line, answer) in self.history.iter().take(older) {
+        for (line, answer) in older {
             text.push_str(line);
             text.push('\n');
             text.push_str(answer);
@@ -830,9 +880,6 @@ impl Conversation {
     pub fn swap(&mut self, summary: String, older: usize) {
         let older = older.min(self.history.len());
         self.history.drain(..older);
-        if self.history.is_empty() {
-            self.rests = 0;
-        }
         self.summary = Some(summary);
     }
 }
@@ -938,7 +985,8 @@ struct Running {
     line_ids: Vec<String>,
     at_us: u64,
     began: Instant,
-    line: String,
+    /// The time it was told it was, in words.
+    when: String,
     /// How many of each buffer the moment took: the events and the lines.
     took: (usize, usize),
     /// Whether the ask carried a picture.
@@ -948,8 +996,6 @@ struct Running {
     /// The line that started this step, for its early "for me" (`thought/listening`); none for a
     /// clock step or one an event started.
     early_line: Option<String>,
-    /// Whether that early "for me" went out.
-    early_sent: bool,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
     /// Its rows in the day's record, if one is kept.
@@ -971,6 +1017,36 @@ impl Running {
         self.ended(pai_mind::clock::now_us(), why, None, None);
         Out::Cut(self.id)
     }
+}
+
+/// An act as the stream keeps it.
+#[derive(Clone, Debug)]
+struct Act {
+    did: Did,
+    /// What the step that asked for it wrote (`talk: ask what the noise was`), if one of its own did.
+    asked: Option<String>,
+    /// How many times in a row: the first of them is when it was new.
+    times: usize,
+}
+
+impl Act {
+    /// As a moment tells it, without when.
+    fn words(&self) -> String {
+        let what = self.asked.as_deref().unwrap_or(&self.did.what);
+        let times = if self.times > 1 {
+            format!(", {} times in a row", self.times)
+        } else {
+            String::new()
+        };
+        let went = self.did.went.replace('_', " ");
+        format!("your act: {} ({went}{times})", quoted(what))
+    }
+}
+
+/// Words of a line in a moment: on one line, at most [`SAID_CHARS`], with no quote mark of their own.
+fn quoted(words: &str) -> String {
+    let words: String = words.chars().take(SAID_CHARS).collect();
+    words.replace('"', "'").replace(['\n', '\r'], " ")
 }
 
 struct Summarising {
@@ -996,14 +1072,12 @@ pub struct Stream {
     /// Failed steps in a row, for [`failed_wait`].
     failures: u32,
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
-    /// The lamp's own lines, oldest first, as many as fit [`SAID_ROOM`] with what people said.
-    said: std::collections::VecDeque<Said>,
-    /// What people said, oldest first.
-    heard: std::collections::VecDeque<Heard>,
-    /// What the body and the light did in the last [`DID_KEEPS`], oldest first.
-    did: std::collections::VecDeque<Did>,
-    /// What people did after its acts, in the last [`LEARNED_KEEPS`], oldest first.
-    learned: std::collections::VecDeque<Learned>,
+    /// All that has happened, each thing once, in the order it came to the stream.
+    past: std::collections::VecDeque<Happening>,
+    /// Of `events`, those a line heard says itself ([`Fresh::once`]).
+    once: Vec<String>,
+    /// The words of each act its own steps asked for, by the ask's id, for what came of it.
+    asked: std::collections::VecDeque<(String, String)>,
     /// The `note`s its own published steps wrote, with when, oldest first.
     notes: std::collections::VecDeque<(u64, String)>,
     /// When the last whole step ended: a moment with nothing new says how long ago.
@@ -1015,17 +1089,13 @@ pub struct Stream {
     /// The feeling its steps name, and when the first of them began: told in every moment and said
     /// with every step (contract 0.116). None while calm.
     felt: Option<pai_msgs::StepFelt>,
-    /// Its own running notes, as the last step that wrote any left them (contract 0.91): told
-    /// in the next moment, so a curiosity, a boredom or something to bring up carries over. With
-    /// when that step began.
-    running_notes: Option<(u64, String)>,
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
+    /// When the lamp's own words were last said: known also once the page of the day has them.
+    spoke_us: Option<u64>,
     /// When a line with words was last heard, so the stream knows whether it spoke last.
     heard_us: Option<u64>,
-    /// The act each recent ask was (ask id, its name), so a note can say which act it followed.
-    acts: std::collections::VecDeque<(String, String)>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
     /// are told at the wake. A fresh conversation keeps them.
     before_waking: Vec<(u64, String)>,
@@ -1113,12 +1183,6 @@ fn told(items: &[(u64, String)], now_us: u64) -> String {
     text
 }
 
-/// What came, in one line for the history.
-fn joined(items: &[(u64, String)]) -> String {
-    let items: Vec<&str> = items.iter().map(|(_, item)| item.as_str()).collect();
-    items.join("; ")
-}
-
 impl Stream {
     pub fn new(model: Arc<dyn Model>, opening: String) -> Self {
         Self {
@@ -1132,19 +1196,17 @@ impl Stream {
             due_us: None,
             pending: false,
             failures: 0,
-            said: std::collections::VecDeque::new(),
-            heard: std::collections::VecDeque::new(),
-            did: std::collections::VecDeque::new(),
-            learned: std::collections::VecDeque::new(),
+            past: std::collections::VecDeque::new(),
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
-            running_notes: None,
             felt: None,
             recent: std::collections::VecDeque::new(),
             words_us: None,
+            spoke_us: None,
             heard_us: None,
-            acts: std::collections::VecDeque::new(),
+            once: Vec::new(),
+            asked: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
             summary_failed_at: None,
@@ -1229,7 +1291,8 @@ impl Stream {
 
     /// Lets go of everything waiting for the next moment.
     fn forget(&mut self) {
-        self.heard.clear();
+        self.past
+            .retain(|past| !matches!(past.what, What::Heard(_) | What::World(_)));
         self.events.clear();
         self.lines.clear();
         self.line_ids.clear();
@@ -1266,6 +1329,19 @@ impl Stream {
         self.summary_failed_at = None;
         self.pending = false;
         self.events.clear();
+        // What its steps wrote goes with them; that an act was done is still told.
+        // One left out has no name but those words, so it goes too (Reviewer 1).
+        self.past.retain(|past| match &past.what {
+            What::World(_) => false,
+            What::Act(act) => !act.did.ask.is_empty(),
+            _ => true,
+        });
+        self.asked.clear();
+        for past in &mut self.past {
+            if let What::Act(act) = &mut past.what {
+                act.asked = None;
+            }
+        }
         self.lines.clear();
         self.line_ids.clear();
         self.recent.clear();
@@ -1274,8 +1350,6 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
-        // So do its running notes.
-        self.running_notes = None;
         // Sleep ends a feeling, as `mood/state` has it (Reviewer 1).
         self.felt = None;
         self.conversation = Conversation::new(opening);
@@ -1288,19 +1362,26 @@ impl Stream {
     /// keeps it, so a fresh conversation still knows what it said a minute ago and doesn't say
     /// it again (the PM's 12:23 on #12464).
     pub fn forget_said(&mut self) {
-        self.said.clear();
-        // What people said most of all.
-        self.heard.clear();
+        // What people said most of all, its acts, what the world said, and what people did after.
+        self.past.clear();
+        self.spoke_us = None;
+        self.asked.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
         self.withheld = None;
     }
 
+    /// When each line was said that came by `until_us` and is still told.
+    fn told_at_by(&self, until_us: u64) -> impl Iterator<Item = u64> + '_ {
+        (self.past.iter())
+            .filter(move |past| past.came_us <= until_us)
+            .filter(|past| matches!(past.what, What::Heard(_) | What::Said(_)))
+            .map(|past| past.at_us)
+    }
+
     /// When each line and note was said that a fresh conversation is still told.
     fn told_at(&self) -> impl Iterator<Item = u64> + '_ {
-        let said = self.said.iter().map(|said| said.at_us);
-        let heard = self.heard.iter().map(|heard| heard.at_us);
-        said.chain(heard)
+        self.told_at_by(u64::MAX)
             .chain(self.notes.iter().map(|(at_us, _)| *at_us))
     }
 
@@ -1370,64 +1451,154 @@ impl Stream {
         self.running.is_some()
     }
 
-    /// Lets the oldest of what was said go, whoever said it, until the rest fits [`SAID_ROOM`].
+    /// Lets the oldest of what has happened go, whatever it was, until the rest fits [`LONG_CHARS`]: the
+    /// page of the day takes them long before that, unless it can't be written.
     fn keep_to_room(&mut self) {
-        let size = |text: &str| text.chars().count().min(SAID_CHARS);
-        let mut used: usize = (self.said.iter().map(|said| size(&said.text)))
-            .chain(self.heard.iter().map(|heard| size(&heard.text)))
-            .sum();
-        while used > SAID_ROOM {
-            let said = self.said.front().map(|said| said.at_us);
-            let heard = self.heard.front().map(|heard| heard.at_us);
-            let own_first = said.is_some_and(|said| heard.is_none_or(|heard| said <= heard));
-            let gone = if own_first {
-                self.said.pop_front().map(|said| size(&said.text))
-            } else {
-                self.heard.pop_front().map(|heard| size(&heard.text))
-            };
-            let Some(gone) = gone else { return };
-            used -= gone;
+        let mut used: usize = self.past.iter().map(Happening::size).sum();
+        while used > LONG_CHARS
+            && let Some(gone) = self.past.pop_front()
+        {
+            used -= gone.size();
         }
     }
 
-    /// What was said, both sides, oldest first, each with how long ago:
-    /// a talk reads as a talk. What people said stood only beside the stream's own old answers
-    /// once its step was over. A line this moment tells for the first time, with all its fields,
-    /// isn't told twice.
-    fn both_sides(&self, now_us: u64) -> String {
-        let theirs = self
-            .heard
-            .iter()
-            .filter(|heard| !self.line_ids.contains(&heard.line))
-            .map(|heard| {
-                // `pai-call`'s word on it stands, whenever it came.
-                let who = match heard.to_lamp {
-                    Some(true) => "they said to you",
-                    Some(false) => "heard in the room",
-                    None => "they said",
-                };
-                (heard.at_us, who, &heard.text, false)
-            });
-        let own = self
-            .said
-            .iter()
-            .map(|said| (said.at_us, "you said", &said.text, said.cut));
-        let mut both: Vec<_> = theirs.chain(own).collect();
-        if both.is_empty() {
-            return String::new();
+    /// Puts `what`, that was so at `at_us`, in the list in the place it came at.
+    fn happens(&mut self, came_us: u64, at_us: u64, what: What) {
+        let place =
+            (self.past.iter().rposition(|past| past.came_us <= came_us)).map_or(0, |n| n + 1);
+        self.past.insert(
+            place,
+            Happening {
+                came_us,
+                at_us,
+                what,
+            },
+        );
+    }
+
+    /// Keeps an act that ended: the same act with the same end again, and nothing said, heard or
+    /// happened between, is counted on the one before, so a head that looks up all day is one line.
+    fn keep_act(&mut self, came_us: u64, did: Did) {
+        let asked = (self.asked.iter().rev())
+            .find(|(ask, _)| *ask == did.ask)
+            .map(|(_, words)| words.clone());
+        if let Some(What::Act(last)) = self.past.back_mut().map(|past| &mut past.what)
+            && (&last.did.what, &last.did.went, &last.asked) == (&did.what, &did.went, &asked)
+        {
+            last.did = did;
+            last.times += 1;
+            return;
         }
-        both.sort_by_key(|(at_us, ..)| *at_us);
-        let mut text = String::from("What was said, oldest first:\n");
-        for (at_us, who, words, cut) in both {
-            let words: String = words.chars().take(SAID_CHARS).collect();
-            text.push_str(&format!(
-                "  - {}, {who}: \"{}\"{}\n",
-                ago(now_us.saturating_sub(at_us)),
-                words.replace('"', "'").replace(['\n', '\r'], " "),
-                if cut { " (cut short)" } else { "" }
-            ));
+        let at_us = did.at_us;
+        let act = Act {
+            did,
+            asked,
+            times: 1,
+        };
+        self.happens(came_us, at_us, What::Act(act));
+    }
+
+    /// What came to the stream after `after_us` (all of it for none) and by `by_us`, each thing once,
+    /// oldest first, with when it was and what came of it: what was said by both sides, the lamp's own
+    /// acts, and what the world said. What this moment tells as new, with all its fields, isn't told
+    /// twice.
+    fn happened(&self, after_us: Option<u64>, by_us: u64) -> Vec<(u64, String)> {
+        let within = |past: &&Happening| {
+            past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
+        };
+        let after = |learned: &Learned| {
+            let soon = f64::from(learned.within_ms) / 1000.0;
+            let what = learned.what.replace('_', " ");
+            format!("they: {what}, {soon:.1} s after")
+        };
+        let mut all: Vec<(u64, String)> = Vec::new();
+        for past in self.past.iter().filter(within) {
+            let words = match &past.what {
+                What::World(what) => what.clone(),
+                What::Heard(heard) if self.line_ids.contains(&heard.line) => continue,
+                What::Heard(heard) => {
+                    // `pai-call`'s word on it stands, whenever it came.
+                    let who = match heard.to_lamp {
+                        Some(true) => "they said to you",
+                        Some(false) => "heard in the room",
+                        None => "they said",
+                    };
+                    format!("{who}: \"{}\"", quoted(&heard.text))
+                }
+                What::Said(said) => {
+                    let cut = if said.cut { " (cut short)" } else { "" };
+                    format!("you said: \"{}\"{cut}", quoted(&said.text))
+                }
+                // What people did after an act is told with it, or on a line of its own when it came
+                // after the act was told.
+                What::Act(act) => {
+                    let mut words = act.words();
+                    for learned in self.past.iter().filter(within) {
+                        if let What::After(learned) = &learned.what
+                            && learned.after == act.did.ask
+                        {
+                            words.push_str(&format!("; {}", after(learned)));
+                        }
+                    }
+                    words
+                }
+                What::After(learned) => {
+                    let act = self.past.iter().rev().find_map(|past| match &past.what {
+                        What::Act(act) if act.did.ask == learned.after => Some((past, act)),
+                        _ => None,
+                    });
+                    if act.is_some_and(|(past, _)| within(&past)) {
+                        continue;
+                    }
+                    let its =
+                        act.map_or_else(|| "one of your acts".to_owned(), |(_, act)| act.words());
+                    format!("{} {its}", after(learned))
+                }
+            };
+            all.push((past.at_us, words));
         }
-        text
+        all.sort_by_key(|(at_us, _)| *at_us);
+        all
+    }
+
+    /// The history as it is sent: each entry's words, what had happened by then since the one before
+    /// it, and its record. An entry says the time and not how long ago, so it reads the same at the
+    /// next step: the service needn't read it anew, nor the day's record keep it again.
+    pub fn history(&self) -> Vec<(String, String)> {
+        let mut after_us = None;
+        let mut told = Vec::new();
+        for entry in &self.conversation.history {
+            let mut text = entry.words();
+            let happened = self.happened(after_us, entry.until_us);
+            if happened.is_empty() {
+                text.push_str(" nothing new.");
+            }
+            for (_, what) in happened {
+                text.push_str(&format!("\n  - {what}"));
+            }
+            told.push((text, entry.answer.clone()));
+            after_us = Some(entry.until_us);
+        }
+        told
+    }
+
+    /// How long the history is, in characters.
+    pub fn chars(&self) -> usize {
+        (self.history().iter())
+            .map(|(line, answer)| line.len() + answer.len())
+            .sum()
+    }
+
+    /// Lets go of what happened by `until_us`, once the page of the day has it.
+    fn paged(&mut self, until_us: u64) {
+        // A line from before a fresh conversation is in this one's page now, told for as long as it
+        // lasts: what was withheld for it stays withheld (Reviewer 4).
+        if let Some(carried) = self.carried_us
+            && (self.told_at_by(until_us)).any(|at_us| at_us <= carried)
+        {
+            self.carried_us = None;
+        }
+        self.past.retain(|past| past.came_us > until_us);
     }
 
     /// The whole moment the model is told.
@@ -1511,48 +1682,12 @@ impl Stream {
         // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
         // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
         // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
-        if let Some(said) = self.said.iter().map(|said| said.at_us).max()
+        if let Some(said) = self.spoke_us
             && self.heard_us.is_none_or(|heard| heard < said)
         {
             text.push_str(&format!(
                 "You spoke last, {}, and nobody has answered yet.\n",
                 ago(now_us.saturating_sub(said))
-            ));
-        }
-        if !self.did.is_empty() {
-            text.push_str("What your body and light did in the last minute, oldest first:\n");
-            for did in &self.did {
-                text.push_str(&format!(
-                    "  - {}: {} ({})\n",
-                    ago(now_us.saturating_sub(did.at_us)),
-                    did.what,
-                    did.went
-                ));
-            }
-        }
-        if !self.learned.is_empty() {
-            text.push_str("What people did just after your acts, in the last 10 minutes:\n");
-            for learned in &self.learned {
-                let act = self
-                    .acts
-                    .iter()
-                    .rev()
-                    .find(|(ask, _)| *ask == learned.after)
-                    .map_or("one of your acts", |(_, what)| what.as_str());
-                text.push_str(&format!(
-                    "  - {}: {}, {:.1} s after {}\n",
-                    ago(now_us.saturating_sub(learned.at_us)),
-                    learned.what,
-                    f64::from(learned.within_ms) / 1000.0,
-                    act
-                ));
-            }
-        }
-        if let Some((at_us, notes)) = &self.running_notes {
-            text.push_str(&format!(
-                "Your own notes, from your step {}: \"{}\"\n",
-                ago(now_us.saturating_sub(*at_us)),
-                notes.replace('"', "'").replace(['\n', '\r'], " ")
             ));
         }
         if !self.notes.is_empty() {
@@ -1572,7 +1707,18 @@ impl Stream {
                 text.push_str(&format!("  - {kept}\n"));
             }
         }
-        text.push_str(&self.both_sides(now_us));
+        let since = self.conversation.until_us();
+        let happened = self.happened(since, now_us);
+        if !happened.is_empty() {
+            text.push_str(match since {
+                Some(_) => "What has happened since, oldest first:\n",
+                None => "What has happened, oldest first:\n",
+            });
+        }
+        for (at_us, what) in happened {
+            let when = ago(now_us.saturating_sub(at_us));
+            text.push_str(&format!("  - {when}, {what}\n"));
+        }
         text
     }
 
@@ -1594,21 +1740,6 @@ impl Stream {
         } else {
             self.recent.len().min(1)
         }
-    }
-
-    /// The moment as it stays in the history: one line, the picture left out.
-    fn line(&self, cause: Cause, shown: usize) -> String {
-        let mut parts = vec![format!("A moment ({})", cause_name(cause))];
-        if !self.events.is_empty() {
-            parts.push(format!("events: {}", joined(&self.events)));
-        }
-        if !self.lines.is_empty() {
-            parts.push(format!("heard: {}", joined(&self.lines_told())));
-        }
-        if shown > 0 {
-            parts.push("a picture".into());
-        }
-        parts.join(". ").chars().take(MOST_LINE_CHARS).collect()
     }
 
     fn begin(&mut self, cause: Cause, view: &View, now_us: u64) {
@@ -1636,9 +1767,11 @@ impl Stream {
             .map(Frame::data_url)
             .collect();
         let images: Vec<&str> = urls.iter().map(String::as_str).collect();
-        let ask = self
-            .conversation
-            .ask_seeing(&self.moment(cause, view, now_us, shown), &images);
+        let ask = self.conversation.ask_seeing(
+            &self.history(),
+            &self.moment(cause, view, now_us, shown),
+            &images,
+        );
         let seeing = shown > 0;
         let seen_at_us = (self.recent.back())
             .filter(|frame| seeing && frame.at_us > 0)
@@ -1684,12 +1817,11 @@ impl Stream {
             line_ids: self.line_ids.clone(),
             at_us: now_us,
             began: Instant::now(),
-            line: self.line(cause, shown),
+            when: view.time.clone(),
             took: (self.events.len(), self.lines.len()),
             seeing,
             seen_at_us,
             early_line,
-            early_sent: false,
             withheld: self.withheld,
             about,
             call: Call::watching(&self.model, ask, STEP_WITHIN, listen),
@@ -1714,7 +1846,10 @@ impl Stream {
         let mut out = Vec::new();
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
-        self.said.extend(std::mem::take(&mut fresh.said));
+        for said in std::mem::take(&mut fresh.said) {
+            self.spoke_us = self.spoke_us.max(Some(said.at_us));
+            self.happens(now_us, said.at_us, What::Said(said));
+        }
         if fresh.care {
             self.withheld = Some(Withheld::Care);
             self.carried_us = None;
@@ -1725,14 +1860,13 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
-        for did in &fresh.did {
-            self.acts.push_back((did.ask.clone(), did.what.clone()));
+        for did in std::mem::take(&mut fresh.did) {
+            self.keep_act(now_us, did);
         }
-        while self.acts.len() > 64 {
-            self.acts.pop_front();
+        for learned in std::mem::take(&mut fresh.learned) {
+            self.happens(now_us, learned.at_us, What::After(learned));
         }
-        self.did.extend(std::mem::take(&mut fresh.did));
-        self.learned.extend(std::mem::take(&mut fresh.learned));
+        self.keep_to_room();
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
         while self.notes.front().is_some_and(|(at, _)| *at < notes_from) {
             self.notes.pop_front();
@@ -1740,20 +1874,8 @@ impl Stream {
         while self.notes.len() > NOTES_MOST {
             self.notes.pop_front();
         }
-        let learned_from = now_us.saturating_sub(LEARNED_KEEPS.as_micros() as u64);
-        while self.learned.front().is_some_and(|l| l.at_us < learned_from) {
-            self.learned.pop_front();
-        }
-        while self.learned.len() > LEARNED_MOST {
-            self.learned.pop_front();
-        }
-        let did_from = now_us.saturating_sub(DID_KEEPS.as_micros() as u64);
-        while self.did.front().is_some_and(|did| did.at_us < did_from) {
-            self.did.pop_front();
-        }
-        while self.did.len() > DID_MOST {
-            self.did.pop_front();
-        }
+        self.once.append(&mut fresh.once);
+        keep_newest(&mut self.once, MOST_KEPT);
         if !view.awake {
             // Asleep or offline: no step, and what arrives now is never told, not even later.
             if let Some(running) = self.running.take() {
@@ -1798,9 +1920,13 @@ impl Stream {
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events
             .extend(fresh.own.into_iter().map(|event| (now_us, event)));
-        self.heard.extend(fresh.heard);
-        for heard in &mut self.heard {
-            if let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line) {
+        for heard in fresh.heard {
+            self.happens(now_us, heard.at_us, What::Heard(heard));
+        }
+        for past in &mut self.past {
+            if let What::Heard(heard) = &mut past.what
+                && let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line)
+            {
                 heard.to_lamp = Some(called.open);
             }
         }
@@ -1811,8 +1937,8 @@ impl Stream {
         if fresh.worded {
             self.heard_us = Some(now_us);
         }
-        // Its own words count too; they went to `self.said` above.
-        if let Some(said) = self.said.iter().map(|said| said.at_us).max() {
+        // Its own words count too.
+        if let Some(said) = self.spoke_us {
             self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
         }
         self.words_us.get_or_insert(now_us);
@@ -1851,7 +1977,6 @@ impl Stream {
             && let Some(line) = running.early_line.take()
             && ForMe::of(&running.line_ids, &named).has(&line)
         {
-            running.early_sent = true;
             let step = step_id(&self.run, running.id);
             self.answer_line(Some(step), &line, true, now_us);
         }
@@ -1860,13 +1985,6 @@ impl Stream {
         {
             let running = self.running.take().expect("a step is running");
             let took = running.began.elapsed();
-            // An early yes can't be taken back: a step that then has no talk and no act the person
-            // asked for, or fails, leaves its line called and unanswered. Counted (Hearing's rule 4).
-            let talked = |record: &record::Record| {
-                let talk = |act: &record::Action| act.kind == record::Kind::Talk;
-                !record.asked.is_empty() || record.actions.iter().any(talk)
-            };
-            let answers = matches!(&said, Ok(text) if record::parse(text).is_ok_and(|record| talked(&record)));
             match &said {
                 Ok(text) => {
                     let refused = record::parse(text).err();
@@ -1879,25 +1997,11 @@ impl Stream {
                 }
                 Err(why) => running.ended(now_us, "failed", None, Some(why)),
             }
-            if running.early_sent && !answers {
-                out.push(Out::EarlyYesUnanswered(running.id));
-            }
             match said {
                 Ok(text) => {
                     self.taken(running.took);
                     let record = record::parse(&text).and_then(|record| {
                         answered(record, &running.line_ids, running.cause, &running.cause_id)
-                            // A glance goes left, then right, as a person's would.
-                            .map(|record| record::packaged(record, running.id % 2 == 1))
-                            .map(|record| {
-                                let line = about(
-                                    &running.line_ids,
-                                    running.cause,
-                                    &running.cause_id,
-                                    &record.answers.listening,
-                                );
-                                offered(record, line)
-                            })
                     });
                     // Each line it was told gets its answer, a record refused or not: the model
                     // did hear it.
@@ -1916,6 +2020,24 @@ impl Stream {
                             now_us,
                         );
                     }
+                    // The lines judged, what answers them is left out before the rest is packaged:
+                    // the step's move and light would go with its talk.
+                    let mut theirs = Vec::new();
+                    let record = record.map(|record| {
+                        let called = |line: &str| {
+                            let mut lines = self.called.iter();
+                            lines.any(|(id, called)| id == line && called.open)
+                        };
+                        let (record, left_out) = its_own(record, said.as_ref(), called);
+                        if !left_out.is_empty() {
+                            out.push(Out::TheTalkers(running.id, left_out.len()));
+                        }
+                        theirs = left_out;
+                        // A glance goes left, then right, as a person's would.
+                        record::packaged(record, running.id % 2 == 1)
+                    });
+                    // Its history shows none of them either, or it writes them again.
+                    let text = record::without(&text, &theirs);
                     match record {
                         Ok(record) => {
                             if !record.dropped.is_empty() {
@@ -1937,10 +2059,15 @@ impl Stream {
                             }
                             // No part ever sees such an ask, so its end is told here, as every
                             // other's is (contract 0.115): once, in the next moment.
-                            self.events
-                                .extend(record.dropped.into_iter().map(|(ask, why)| {
-                                    (now_us, format!("your ask: {ask} (dropped, {why})"))
-                                }));
+                            for (ask, why) in record.dropped {
+                                let dropped = Did {
+                                    at_us: now_us,
+                                    ask: String::new(),
+                                    what: ask,
+                                    went: format!("dropped, {why}, your ask"),
+                                };
+                                self.keep_act(now_us, dropped);
+                            }
                             let step = ThoughtStep {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
@@ -1958,7 +2085,6 @@ impl Stream {
                                 answers: record.answers,
                                 actions: record.actions,
                             };
-                            let rest = step.actions.is_empty();
                             self.last_whole_us = Some(now_us);
                             // Only a step that was shown a picture saw anything, when it was taken.
                             if let Some(at_us) = step.seen_at_us
@@ -1966,15 +2092,6 @@ impl Stream {
                             {
                                 self.last_seeing =
                                     Some((at_us, step.answers.seeing.trim().to_owned()));
-                            }
-                            // Its running notes are what this step left; "nothing" clears them,
-                            // and a step that wrote no such line leaves them as they were.
-                            match step.answers.notes.trim() {
-                                "" => {}
-                                notes if record::empty(notes) => self.running_notes = None,
-                                notes => {
-                                    self.running_notes = Some((step.at_us, notes.to_owned()));
-                                }
                             }
                             if step.check().is_ok() {
                                 for action in &step.actions {
@@ -1988,6 +2105,14 @@ impl Stream {
                                     self.notes.pop_front();
                                 }
                             }
+                            for (n, action) in step.actions.iter().enumerate() {
+                                let words =
+                                    format!("{} {}", record::name(action.kind), action.what);
+                                self.asked.push_back((format!("{}-{n}", step.id), words));
+                            }
+                            while self.asked.len() > MOST_KEPT {
+                                self.asked.pop_front();
+                            }
                             match step.check() {
                                 Ok(()) => out.push(Out::Step(Box::new(step), took)),
                                 Err(_) => out.push(Out::Refused(
@@ -1995,15 +2120,11 @@ impl Stream {
                                     Refused("a step the contract refuses"),
                                 )),
                             }
-                            // A rest is kept too, folded with the rests just before it: the model
-                            // copies the answers it sees, so rest must be among them.
                             // A picture alone is no news: the camera streams, as eyes do.
-                            if rest {
-                                let plain = running.took.0 == 0 && running.took.1 == 0;
-                                self.conversation.keep_rest(running.line, text, plain);
-                            } else {
-                                self.conversation.keep(running.line, text);
-                            }
+                            let after = self.conversation.until_us();
+                            let new = !self.happened(after, running.at_us).is_empty();
+                            self.conversation
+                                .keep(Entry::new(running.at_us, &running.when, text), new);
                         }
                         // A refused answer is not kept: the model isn't shown it as its own turn.
                         Err(why) => out.push(Out::Refused(running.id, why)),
@@ -2066,7 +2187,15 @@ impl Stream {
     /// answered or refused.
     fn taken(&mut self, took: (usize, usize)) {
         let (events, lines) = took;
-        self.events.drain(..events.min(self.events.len()));
+        let told: Vec<_> = (self.events)
+            .drain(..events.min(self.events.len()))
+            .collect();
+        for (at_us, what) in told {
+            match self.once.iter().position(|once| *once == what) {
+                Some(n) => drop(self.once.remove(n)),
+                None => self.happens(at_us, at_us, What::World(what)),
+            }
+        }
         self.lines.drain(..lines.min(self.lines.len()));
         self.line_ids.drain(..lines.min(self.line_ids.len()));
         self.let_go = 0;
@@ -2089,7 +2218,13 @@ impl Stream {
         }
         if self.ready.is_some() && self.running.is_none() && !changed {
             let (summary, older) = self.ready.take().expect("a summary is ready");
+            let until_us = (older.checked_sub(1))
+                .and_then(|last| self.conversation.history.get(last))
+                .map(|entry| entry.until_us);
             self.conversation.swap(summary, older);
+            if let Some(until_us) = until_us {
+                self.paged(until_us);
+            }
             out.push(Out::Summarised(older));
         }
         if self.summarising.is_none()
@@ -2097,11 +2232,11 @@ impl Stream {
             && self
                 .summary_failed_at
                 .is_none_or(|at| self.conversation.exchanges() > at)
-            && self.conversation.chars() > LONG_CHARS
             && self.conversation.exchanges() > KEEP_EXCHANGES
+            && self.chars() > LONG_CHARS
         {
             let older = self.conversation.exchanges() - KEEP_EXCHANGES;
-            let ask = self.conversation.summary_ask(older);
+            let ask = self.conversation.summary_ask(&self.history()[..older]);
             self.summary_failed_at = None;
             self.summarising = Some(Summarising {
                 older,
@@ -2172,12 +2307,11 @@ pub fn refused(why: &str) -> bool {
     code.len() == 3 && code.starts_with('4') && code != "408" && code != "429"
 }
 
-/// A talk names the line it answers (contract 0.33, `StepAction::answers`), so `pai-act`
-/// says it only once `pai-call` took that line as for the lamp. The model may name it in the
-/// talk's args (`{"answers": "line-9"}`), and it must be a line this moment told. With none
-/// named, a talk answers the line that started its step, or else the newest line this moment
-/// told, so a reply in a clock step after a line is held to `pai-call` too. Only a talk in a
-/// moment that told no line is the lamp's own, answering nobody.
+/// The line each action of a step would answer, in its `answers`: a talk's, a task's, and an act's
+/// that a person asked for (`(asked)`). The model may name a talk's in its args
+/// (`{"answers": "line-9"}`), and it must be a line this moment told. With none named, it is the
+/// line the step is about ([`about`]). None in a moment that told no line. What becomes of them is
+/// [`its_own`]'s.
 fn answered(
     mut record: record::Record,
     told: &[String],
@@ -2186,6 +2320,10 @@ fn answered(
 ) -> Result<record::Record, Refused> {
     let started_by_a_line = about(told, cause, cause_id, &record.answers.listening);
     for (n, action) in record.actions.iter_mut().enumerate() {
+        if action.kind == record::Kind::Task {
+            action.answers = started_by_a_line.clone();
+            continue;
+        }
         if action.kind != record::Kind::Talk {
             // Asked for by a person, in the line the step is about; with no line told, nobody
             // asked, and it is the lamp's own.
@@ -2222,16 +2360,32 @@ fn about(
     })
 }
 
-/// The talk made of a step's task ([`record::packaged`]) answers the line its step is about, as
-/// any other talk of the step does: with none named it went as the lamp's own remark, and could
-/// hold the voice while the person's answer came (the laptop team on #12464, 24 Dec).
-fn offered(mut record: record::Record, about: Option<String>) -> record::Record {
-    for action in &mut record.actions {
-        if action.kind == record::Kind::Talk && action.answers.is_none() {
-            action.answers = about.clone();
+/// The step's own actions, and the lines of the model's text that asked the ones left out as the
+/// talker's ([`record::Record::lines`]): words said to the lamp are the talker's alone (the product
+/// owner, 24 Dec, #12831 c8029674363), which hears the same line, answers it and does what they
+/// asked. Asked here too, a person had two answers, and the stream asked its own again at each new
+/// line. A line is said to the lamp when the step says so (`for me`), or `pai-call` does
+/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody.
+fn its_own(
+    mut record: record::Record,
+    said: Option<&Listened>,
+    called: impl Fn(&str) -> bool,
+) -> (record::Record, Vec<usize>) {
+    let for_me = matches!(said, Some(Listened::ForMe(_)));
+    let mut theirs = Vec::new();
+    let mut lines = std::mem::take(&mut record.lines).into_iter();
+    record.actions.retain_mut(|action| {
+        let written = lines.next();
+        let line = action.answers.take();
+        let own = line.is_none_or(|line| !for_me && !called(&line));
+        if !own {
+            theirs.extend(written);
         }
-    }
-    record
+        own
+    });
+    // Its places are the old ones, and what they marked has been settled here.
+    record.asked.clear();
+    (record, theirs)
 }
 
 /// What a line's field says of whoever said it, turned to the lamp as they did.

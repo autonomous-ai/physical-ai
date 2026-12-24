@@ -70,6 +70,9 @@ pub const MARGIN: Duration = Duration::from_millis(150);
 /// apart waits for the first words to be played, and 12 were lost so (24 Dec, #12464).
 pub const WHOLE_WITHIN: Duration = Duration::from_millis(500);
 
+/// How long the voice has to take words asked after an answer's first ones.
+pub(crate) const ASK_MS: u64 = 3_000;
+
 /// Short codes for a moment that said nothing.
 pub mod quiet {
     /// None of the impulses asked is one the mind words.
@@ -336,6 +339,14 @@ impl Mind {
         }
     }
 
+    /// Whether the talker is at `line`, or answered it.
+    pub(crate) fn has_begun(&self, line: &str) -> bool {
+        self.line_ends.lock().is_ok_and(|ends| {
+            let mut ends = ends.iter();
+            ends.any(|(id, end)| id == line && *end != LineEnd::Silent)
+        })
+    }
+
     /// Whether the talker has `line`: heard it and answered it, or is still at it when a talk due
     /// by `by` can wait no longer. A line it never heard, or was left silent on, it has not.
     async fn has_line(&self, line: &str, by: Instant) -> bool {
@@ -378,7 +389,7 @@ struct Wording<'a> {
 }
 
 /// The id of the ask that says part `n` of decision `id`'s words.
-fn say_id(id: &str, n: u32) -> String {
+pub(crate) fn say_id(id: &str, n: u32) -> String {
     format!("{id}-s{n}")
 }
 
@@ -841,7 +852,7 @@ impl Mind {
         }
         let (words, marked) = marks::split(&rest.join(" "));
         if current() {
-            let within = Duration::from_secs(3);
+            let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
             let more = words.clone();
             let said = self.say(id, 2, words, &marked, answers, within);
@@ -927,11 +938,22 @@ impl Mind {
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
             })
             .collect();
-        tokio::task::spawn_blocking(move || {
+        let said = crate::aloud::Said {
+            ask: call_id.clone(),
+            at: Instant::now(),
+            chars: text.chars().count(),
+        };
+        let taken = tokio::task::spawn_blocking(move || {
             actors.say(&call_id, &cause, &text, &marks, answers, within)
         })
         .await
-        .unwrap_or_else(|_| Err("failed".to_owned()))
+        .unwrap_or_else(|_| Err("failed".to_owned()));
+        if taken.is_ok()
+            && let Ok(mut last) = self.last_say.lock()
+        {
+            *last = Some(said);
+        }
+        taken
     }
 
     /// What this decision's say `n` marked, asked of `pai-act` once the voice took the words, so a
@@ -966,6 +988,10 @@ impl Mind {
 
     /// Whether what the person is doing holds the moment: on a call, read sure enough.
     async fn busy(&self) -> Option<&'static str> {
+        // A person's answer is being said, by asks the voice doesn't know are one answer.
+        if self.speaking_aloud() {
+            return Some(quiet::SUPERSEDED);
+        }
         let senses = self.senses.clone();
         let doing = tokio::task::spawn_blocking(move || senses.doing())
             .await

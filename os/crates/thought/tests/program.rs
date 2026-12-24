@@ -272,7 +272,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .expect("the call's step was asked");
     let messages = body["messages"].as_array().unwrap();
     assert_eq!(body["model"], "qwen/qwen4-35b-a3b");
-    assert_eq!(messages.len(), 2, "{messages:?}");
+    // The opening, an entry at least with its record, and the moment.
+    assert!(messages.len() >= 4, "{messages:?}");
     // The line itself was told in the first step to start after it came: nonstop, that may be
     // the call's or one just before it.
     assert!(asked.iter().any(|asked| {
@@ -615,7 +616,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: move.look_at_face (did)")
+            .contains("ago, your act: move.look_at_face (did)")
     }) {
         assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));
@@ -627,7 +628,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago: cut_in, 0.8 s after move.look_at_face")
+            .contains("they: cut in, 0.8 s after")
     }) {
         assert!(
             Instant::now() < deadline,

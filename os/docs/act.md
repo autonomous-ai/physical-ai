@@ -234,10 +234,10 @@ light and a paired computer's moves go as before.
 - **A `timer`** is `pai-actions`' `set_timer` on `actions/call`: its label and
   its seconds. It takes no turn, so two in one step are both set. The stream
   hears the talker's lines too, and the talker sets what they ask by itself:
-  a timer within 15 s of a line called by the name, the window, a touch or
-  typing is passed over as `not_ours`, so it's never set twice. A line the
-  stream alone called (`for_me`) has only this way. Its verdict comes just
-  after the step, so a timer waits a second before it is judged. The stream's
+  a timer within 15 s of a line said to the lamp, however it was called, is
+  passed over as `not_ours`, so it's never set twice. The verdict on a line
+  only the stream could tell (`for_me`) comes just after the step, so a timer
+  waits a second before it is judged. The stream's
   next steps may ask the timer again: one with the label of a timer of its own
   that is still running, or waits for its line's verdict, is passed over as
   `already_set`.
