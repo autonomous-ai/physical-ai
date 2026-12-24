@@ -299,6 +299,34 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         ..read.clone()
     };
     assert_eq!(outranked.check(), Ok(()));
+    // A run that was done, without one of its steps; and no step is undone by being done.
+    let light = Undone {
+        what: "light".into(),
+        outcome: Went::Failed,
+        why: "not_reached".into(),
+        by: None,
+    };
+    let danced = |step: Undone| RobotOutcome {
+        undone: vec![step],
+        ..read.clone()
+    };
+    assert_eq!(danced(light.clone()).check(), Ok(()));
+    for bad in [
+        Undone {
+            outcome: Went::Did,
+            ..light.clone()
+        },
+        Undone {
+            why: "The ring was away".into(),
+            ..light.clone()
+        },
+        Undone {
+            what: String::new(),
+            ..light
+        },
+    ] {
+        assert!(danced(bad).check().is_err());
+    }
     // `by_ask` is that one's ask, left out where there is none.
     assert!(
         serde_json::to_value(&outranked)
@@ -454,6 +482,19 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
     )
     .unwrap();
     assert_eq!(not_called.check(), Ok(()));
+    // Words of self-harm are told as that, and a line without says nothing.
+    assert!(!not_called.care);
+    assert!(
+        serde_json::to_value(&not_called)
+            .unwrap()
+            .get("care")
+            .is_none()
+    );
+    let care = HearingLine {
+        care: true,
+        ..not_called
+    };
+    assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
     // A slot is a number: a name is not read as one.
     assert!(
         serde_json::from_value::<HearingLine>(json!({"line": "l", "final": true,
@@ -607,6 +648,7 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     }
     declared("call/verdict", CallVerdict::declaration());
     declared("voice/phrase", pai_msgs::VoicePhrase::declaration());
+    declared("voice/now", pai_msgs::VoiceNow::declaration());
 }
 
 fn reminder() -> Value {

@@ -15,6 +15,7 @@ fn outcome(ask: &str, went: Went, at_us: u64, took_ms: u64) -> RobotOutcome {
         by_ask: None,
         at_us,
         took_ms,
+        undone: Vec::new(),
     }
 }
 
@@ -31,6 +32,7 @@ fn line(id: &str, start_us: u64, open: bool) -> HearingLine {
         words: None,
         sound: None,
         opened: None,
+        care: false,
     }
 }
 
