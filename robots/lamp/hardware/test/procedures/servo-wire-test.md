@@ -10,7 +10,11 @@ movement slow, each servo a time, check when in drop".
 
 - **A lamp with the v2 arm.** The test reads that from the arm itself (how far
   the head pitch servo can go) and refuses a v1 arm before anything moves.
-- The lamp folded on a flat desk, with 40 cm free all around, also behind it.
+- The lamp on a flat desk, 40 cm free all around, also behind it: the arm
+  reaches 29 cm from the middle of the base. Without a person there it still
+  feels its way: the slow part ends at the first light touch (`STOPPED`,
+  "something is in its way"), so never run `quick` in a place nobody has seen.
+- A lamp that stands is folded first.
 - Hands off until it says that the arm is folded. It moves by itself.
 - The lamp's ID and address on a network this Mac reaches.
 
@@ -27,7 +31,9 @@ bench/wire-test.sh ID IP quick    # 4 minutes: only the part at the test's speed
    see from which speed on it happens.
 
 At a drop the moving servo stops there. The test measures how long the power
-stays away while nothing moves, lifts the limp servos back and goes on. In the
+stays away while nothing moves, lifts the limp servos back and goes on. A servo
+that only missed some answers but kept its torque is counted apart: HAT v2 lamps
+miss 85 to 2,700 answers in 25 minutes with nothing wrong. In the
 end the arm is folded with torque off, and the lamp's own body and updates stay
 off until the next boot. The last line is the answer:
 

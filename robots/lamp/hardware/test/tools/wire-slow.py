@@ -7,6 +7,8 @@ elbow on its support, the head raised). One servo at a time goes to and fro over
   - the moving servo stops at that place, and it is timed how long the power stays away while nothing moves (5 s at most);
   - if it stays away, the servo goes on slowly, and the angle where the power is back is written down;
   - the servos that lost it come back limp: they get their place again, then the test goes on.
+It feels its way: up to 200 counts a second a moving servo that drives over 30 % (shoulder and elbow 35 %) for 0.15 s has
+met something, and the test ends there. Slow moves need 9 to 20 % (lamp-a024). So run it slow before it goes fast.
 Every read goes to CSV (WIRE_CSV, or servo-bench/slow-TIME.csv). A strain, 60 C, a power away for 60 s, or SIGTERM: it folds
 slowly and all five let go. The last lines, SLOW ..., say it for each servo."""
 import os, re, select, signal, socket, statistics, subprocess, sys, termios, time
@@ -50,7 +52,8 @@ deg = lambda sid, at: f"{(at - FOLD[sid]) * 360 / 4096:+.1f}°"
 stop = [None]
 for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
     signal.signal(sig, lambda n, _f: stop.__setitem__(0, stop[0] or f"stopped ({signal.Signals(n).name})"))
-pos, seen, lost, over, warm, moving = {}, {}, {}, {}, {i: [] for i in FOLD}, [0]
+pos, seen, lost, over, touch, warm, moving = {}, {}, {}, {}, {}, {i: [] for i in FOLD}, [0]
+low, missed = set(), [0]   # seen under 9 V since the last look at it; short silences of a servo that kept its power
 
 
 def look():
@@ -66,10 +69,13 @@ def look():
         csv.write(f"{now - T0:.3f},{moving[0]},{sid},{at},{load},{volt},{temp}\n")
         dt = now - seen.get(sid, now); pos[sid] = at; seen[sid] = now
         if volt < 9.0:
-            lost.setdefault(sid, now); continue
+            lost.setdefault(sid, now); low.add(sid); continue
         if volt > 11.0:
             lost.pop(sid, None)
         over[sid] = over.get(sid, 0.0) + min(dt, 0.2) if load > 500 else 0.0
+        touch[sid] = touch.get(sid, 0.0) + min(dt, 0.05) if sid == moving[0] and SPEED <= 200 and load > (350 if sid in (2, 3) else 300) else 0.0
+        if touch[sid] >= 0.15 and not stop[0]:
+            goal(sid, at, 100); stop[0] = f"{NAME[sid]}: something is in its way at {deg(sid, at)}, load {load / 10:.0f} %"
         warm[sid] = warm[sid][-60:] + [temp]
         if over[sid] >= 1.0:
             stop[0] = stop[0] or f"{NAME[sid]}: strain, load {load} at {at}"
@@ -99,6 +105,9 @@ def drop(joint, way, target):
         if not until(lambda: who.update(lost) or not lost, 55.0) and not stop[0]:
             stop[0] = f"{', '.join(NAME[i] for i in sorted(lost))}: no power for 60 s, since {NAME[joint]} was at {deg(joint, at)}"
     away, back = time.time() - t0, pos[joint]
+    limp = [i for i in who if i in low or (ask(i, 2, [40, 1], 1) or b"\1")[0] == 0]; low.clear()
+    if not limp and not stop[0]:   # its torque is still on: it missed some answers, its power never went
+        missed[0] += 1; goal(joint, target, SPEED); return None
     again = 0
     for _ in range(8):   # limp now: their place again; where the wire is loose it may drop once more, then a little further on
         if stop[0]:
@@ -125,7 +134,7 @@ def sweep(joint, lo, hi):
     while not stop[0] and min(done.values()) < PASSES:
         look(); way = 1 if target == hi else -1
         if lost:
-            out.append(drop(joint, way, target)); goal(joint, target, SPEED); since = time.time()
+            x = drop(joint, way, target); out += [x] if x else []; goal(joint, target, SPEED); since = time.time()
         elif abs(pos[joint] - target) <= 15:
             done[way] += 1; target = lo if target == hi else hi; goal(joint, target, SPEED); since = time.time()
         elif time.time() - since > limit:
@@ -147,16 +156,21 @@ def limits(sid):
 look(); look()
 if len(pos) < 5 or lost:
     sys.exit(f"not all five answer: {sorted(pos)}")
-if abs(pos[2] - FOLD[2]) > 60 or abs(pos[3] - FOLD[3]) > 60:
-    sys.exit(f"the arm is not folded: {pos}")
 yaw, roll, nod = limits(1), limits(4), limits(5)
 if not (660 <= nod[0] < 1060 and nod[1] < 2590):   # the arm itself tells, as in factory-run.sh: lamp.env may still say v1
     sys.exit(f"a v2 arm only (its head pitch goes from 738-892 to 2099-2466; this one {nod[0] - 60}-{nod[1] + 60}): on a v1 arm nothing holds a limp elbow")
+if abs(pos[2] - FOLD[2]) > 60 or abs(pos[3] - FOLD[3]) > 60:   # it still stands as the lamp's body left it
+    way = {i: abs(pos[i] - FOLD[i]) for i in FOLD}; far = max(way.values()); say(f"it stands at {pos}: folding it first")
+    for i in FOLD:
+        goal(i, FOLD[i], max(60, int(200 * way[i] / far)))
+    if not until(lambda: lost or all(abs(pos[i] - FOLD[i]) <= 60 for i in FOLD), 25.0) or lost:
+        sys.exit(f"stopped: it did not fold, {pos}, no power at {sorted(lost)}: torque left on so the arm does not drop")
 PLAN = [(4, *roll), (5, nod[0], FOLD[5] - 216), (1, *yaw), (2, FOLD[2] + 200, FOLD[2] + 701), (3, FOLD[3] + 1, FOLD[3] + 342)]
 PLAN = [x for sid in ONLY for x in PLAN if x[0] == sid]
 say(f"start: {SPEED} counts a second ({SPEED * 360 / 4096:.0f}° a second), at rest {pos}")
 lines = []
 try:
+    low.clear()
     for sid in FOLD:
         goal(sid, STAND[sid])
     if until(lambda: all(abs(pos[i] - STAND[i]) <= 60 for i in FOLD), 15.0):
@@ -182,5 +196,7 @@ finally:
     else:
         say(f"{'stopped: ' + why if why else 'done'}; NOT folded at {pos}: torque left on so the arm does not drop")
     csv.close()
+if missed[0]:
+    lines.append(f"{missed[0]} short silences of a servo that kept its power (missed answers, not a loose wire)")
 print("\n".join(lines), flush=True)
 sys.exit(1 if why else 0)
