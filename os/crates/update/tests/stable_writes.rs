@@ -361,9 +361,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // the mind answers every line.
         // The Gemini Live route's removal (23 Dec) drops PAI_PROVIDER_PATIENCE,
         // which only its worker read, and the comments naming Live.
+        // 0.174 gives it the speaker's volume: its card and control, and the folder
+        // of the kept level and the night's limits, pai-actions' until then.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "184657f35073469842463ba1f8f3460ba19efc96a5b891132cac66f89afe12f3",
+            "c52ef2e456357663b0638fe5b660b024244704ab2296cf1857013ea3f04716cd",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -508,6 +510,45 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // 0.174: the speaker's volume, its limits and its mixer are pai-voice's.
+    (
+        "product/pai-actions.service",
+        "# lampOS actions: carries out what the model asks for: volume, light, reminders",
+        "# lampOS actions: carries out what the model asks for: light, reminders",
+    ),
+    (
+        "product/pai-actions.service",
+        "SupplementaryGroups=audio\n",
+        "",
+    ),
+    (
+        "product/pai-actions.service",
+        "# Private durable cap state, separate from the runtime socket directory.\n\
+         # The path does not turn PAI_OUTPUT_CAPS on. It comes by environment, not --caps-dir: an\n\
+         # install takes this unit from the updater's build and the binary from the channel's newest,\n\
+         # and an older pai-actions ignores the line where it would exit 2 on the flag (#2157).\n\
+         StateDirectory=pai-output-caps\n\
+         StateDirectoryMode=0700\n\
+         Environment=PAI_OUTPUT_CAPS_DIR=/var/lib/pai-output-caps\n\
+         # Bedtime and Morning's night caps (#5753): light 24 and raw volume 35 from 21:00 to 06:00, never unmuting\n\
+         # and never writing an old volume back (#2804: all five cases on lamp-06c1, 22-23 Oct).\n\
+         Environment=PAI_OUTPUT_CAPS=on\n",
+        "",
+    ),
+    (
+        "product/pai-actions.service",
+        "# Music to relax (#1685, #5749): a spoken request for a skill's checked local recording plays it after the\n\
+         # confirmation; Stop, an interruption, the privacy slide or mute ends it, and nothing resumes (requested-audio.md).\n\
+         # The same line in pai-voice, pai-skills and pai-actions; played on lamp-4ace on 6963 (#2793). Installing\n\
+         # the skill (relaxing-music, a Store skill) is separate: with none installed nothing plays.\n\
+         Environment=PAI_REQUESTED_AUDIO=on\n",
+        "",
+    ),
+    (
+        "product/pai-actions.service",
+        " --mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 100 --bus-root",
+        " --bus-root",
+    ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.
     (
