@@ -4135,7 +4135,10 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marked: 0,
         sent_chars: 0,
         marks_out: None,
+        person: None,
         person_of_all: None,
+        forget: None,
+        forget_yes: None,
         asked: asked::Told::default(),
         forgot: false,
         telling: crate::record::Telling::default(),
@@ -8696,6 +8699,63 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
         heard("h-1.2-5", Some("my secret"), 1);
         assert!(ask("h-1.2-5").ends_with("It answers what the person just said to you."));
     }
+}
+
+/// A sound with no words that cut the answer reaches the model with what its own `hearing/line` told
+/// of it, by the bus, and one that line says nothing of is told as before.
+#[tokio::test]
+async fn the_model_is_told_what_the_sound_that_cut_it_was() {
+    use pai_msgs::HearingLine;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = Arc::new(bus_door::BusSenses::new(bus.clone()));
+    let mut heard = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let model = Scripted::new(vec![
+        Turn::says(&["Once upon a time. ", "Then a ship came."]),
+        Turn::says(&["[quiet]"]),
+        Turn::says(&["[quiet]"]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    hear(&mind, line("l-1", "tell me a story")).await;
+    for (id, more) in [
+        (
+            "l-2",
+            json!({"faced": true, "sound": {"for_ms": 640, "over_room_db": 21}}),
+        ),
+        ("l-3", json!({})),
+    ] {
+        let mut told = json!({"line": id, "final": true, "called": {"open": false}, "start_us": 1});
+        for (key, value) in more.as_object().unwrap() {
+            told[key] = value.clone();
+        }
+        heard.publish_json(crate::clock::now_us(), &told).unwrap();
+        assert!(senses.heard_words(id).is_none(), "it has no words");
+        let sound = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+                unheard: false,
+            }),
+            ..line(id, "")
+        };
+        hear_how(&mind, sound).await;
+    }
+    let asked = model.asked();
+    let known = "Of that sound you know: what sounded like speech in it lasted 0.6 s; it was 21 dB louder than the room; \
+somebody was turned to you as it came. ";
+    assert!(asked[1].words.contains(known), "{}", asked[1].words);
+    assert!(
+        !asked[2].words.contains("Of that sound"),
+        "{}",
+        asked[2].words
+    );
 }
 
 /// "Forget about the party" lets go of every line heard in the room and all the lamp said, its answer

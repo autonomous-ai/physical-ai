@@ -550,6 +550,11 @@ pub trait Senses: Send + Sync + 'static {
     fn heard_line(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
         None
     }
+    /// The line `line`, over with no words in it (`hearing/line`): none by default, or for one with
+    /// words, too old, or forgotten.
+    fn heard_sound(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
+        None
+    }
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
     /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
     /// forgets in.
@@ -1252,7 +1257,7 @@ impl Mind {
         let ended = if wordless && line.cut.is_none() {
             quiet::NO_WORDS
         } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
-            self.answer_no_words(turn, cut, &mut answer).await
+            self.answer_no_words(turn, &line, cut, &mut answer).await
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
@@ -1567,12 +1572,16 @@ impl Mind {
     async fn answer_no_words(
         &self,
         turn: u64,
+        line: &Line,
         cut: &pai_msgs::CutHeard,
         answer: &mut Answer,
     ) -> &'static str {
         // The last lines first: they let go of an answer from before a forget.
         let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
-        let Some(asked) = self.held.for_no_words(cut) else {
+        // The voice tells the line before it asks, so it is here by now.
+        let heard = self.senses.heard_sound(&line.line);
+        let sound = held::sound(heard.as_ref(), line.was.as_ref());
+        let Some(asked) = self.held.for_no_words(cut, &sound) else {
             return quiet::NO_WORDS;
         };
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
