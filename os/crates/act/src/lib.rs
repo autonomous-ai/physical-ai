@@ -978,9 +978,9 @@ fn held(
 }
 
 /// `mind/moment` is private: on a lamp only pai-mind's answer is taken, as
-/// the kernel names it (it runs as root).
+/// the kernel names it (it runs as `pai`).
 fn mind_client(bus: &Bus) -> io::Result<Client> {
-    const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "root")];
+    const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
     pai_ipc::private_call::client(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, BUS_NAME, MIND)
 }
 

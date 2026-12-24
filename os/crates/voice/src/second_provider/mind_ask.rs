@@ -37,7 +37,7 @@ const SOURCE: &str = "voice";
 /// The one server whose replies are taken on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 const MIND: &[pai_bus::service::Writer] =
-    &[pai_bus::service::Writer::new("pai-mind.service", "root")];
+    &[pai_bus::service::Writer::new("pai-mind.service", "pai")];
 /// How long the mind has to take a line: the contract's 100 ms, with room for
 /// a loaded lamp. Past it the line has failed, as with a door that is shut.
 const TAKEN_WITHIN: Duration = Duration::from_secs(1);

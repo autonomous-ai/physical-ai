@@ -18,7 +18,7 @@ use tokio::net::TcpStream;
 const SERVICE: &str = "search/ask";
 const TYPE: &str = "pai_msgs/SearchAsk";
 const CALLERS: &[Writer] = &[
-    Writer::new("pai-mind.service", "root"),
+    Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-voice.service", "root"),
 ];
 // Keep 100 ms for the local reply within the 1.5 second service budget.

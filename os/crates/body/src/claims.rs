@@ -26,7 +26,7 @@ use std::{
 const SERVICE: &str = BodyMoveRequest::SERVICE;
 const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
-    Writer::new("pai-mind.service", "root"),
+    Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     // The lamp's own minds' moves (the stream, the reflexes, the talk),
     // ranked by pai-act and sent by it alone (the PM's 09:39 and 10:05 on

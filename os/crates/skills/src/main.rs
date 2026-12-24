@@ -3042,12 +3042,12 @@ fn one_line(text: &str) -> Option<String> {
     Some(format!("{head}…"))
 }
 
-/// Who may ask `skills/brief`: the mind (its unit runs as root, #11810) and the stream
+/// Who may ask `skills/brief`: the mind (its unit runs as `pai`) and the stream
 /// (`pai-thought`, for its opening's list); off Linux or in the virtual lamp's container,
 /// pai-skills' own user too, as `skills/run` takes it.
 fn skills_brief_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
-        pai_bus::Writer::new("pai-mind.service", "root"),
+        pai_bus::Writer::new("pai-mind.service", "pai"),
         pai_bus::Writer::new("pai-thought.service", "root"),
     ])
 }
@@ -3127,8 +3127,8 @@ fn skills_run_callers() -> Vec<pai_bus::Writer> {
         // The shared action layer, which carries the stream's `skill` acts out
         // (`pai-act`, in pai-choice's place since it was retired, 23 Dec 2026).
         pai_bus::Writer::new("pai-act.service", "pai"),
-        // The mind runs as root, as the voice does (its unit, #11810).
-        pai_bus::Writer::new("pai-mind.service", "root"),
+        // The mind runs as pai, its key a credential of its unit.
+        pai_bus::Writer::new("pai-mind.service", "pai"),
     ])
 }
 
@@ -9508,7 +9508,7 @@ mod tests {
     fn skills_run_takes_the_action_layer_and_the_mind() {
         let callers = skills_run_callers();
         assert!(callers.contains(&pai_bus::Writer::new("pai-act.service", "pai")));
-        assert!(callers.contains(&pai_bus::Writer::new("pai-mind.service", "root")));
+        assert!(callers.contains(&pai_bus::Writer::new("pai-mind.service", "pai")));
         assert!(
             !callers.contains(&pai_bus::Writer::new("pai-choice.service", "pai")),
             "the retired choice still asks skills/run"

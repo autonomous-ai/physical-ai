@@ -39,7 +39,7 @@ Nothing is built to a shape that isn't written down.
 - **A topic has one writer program.** Declare its publisher (`Bus::publisher_declared`).
 - **When a topic's writer matters,** its reader names the units it takes it from: `Bus::subscribe_from` with a list compiled in (a type's `WRITERS`), never read from the bus's folders. The kernel names each message's sender, and anyone else's message is passed over. See [bus.md](bus.md), "Writers checked".
 - **A service has one server.**
-  - **The server lists its callers,** each a unit and its user (`Writer::new("pai-mind.service", "root")`). An actor knows its sender by its unit, never by what a message says about itself.
+  - **The server lists its callers,** each a unit and its user (`Writer::new("pai-mind.service", "pai")`). An actor knows its sender by its unit, never by what a message says about itself.
   - **Every actor takes `pai-mind.service` as a caller,** beside its own callers.
 - **A service is private** (`Server::bind_private`, `Client::new_private_from`) when either side carries a person's words, who they are, or what the lamp remembers. A private caller also names the server it takes answers from. Requests and answers then go only between the two; observers see a receipt with no content. See [bus.md](bus.md), "Private calls".
 - **No words on a topic.** Topics carry codes, counts and states. A person's words travel only by private calls: `mind/hear`, `voice/say`, `memory/recall`.

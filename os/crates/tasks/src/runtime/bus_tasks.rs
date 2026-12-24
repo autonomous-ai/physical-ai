@@ -250,7 +250,7 @@ fn writers(op: &str) -> Vec<Writer> {
         writers.push(Writer::new(CONTROL, "pai"));
     }
     if MIND_OPS.contains(&op) {
-        writers.push(Writer::new(MIND, "root"));
+        writers.push(Writer::new(MIND, "pai"));
         writers.push(Writer::new(ACT, "pai"));
     }
     writers
@@ -674,7 +674,7 @@ mod tests {
     /// Brain v3's mind asks `tasks/status`, `tasks/prepare` and `tasks/run`
     /// beside the voice, on the voice's route, and nothing else.
     fn the_mind_may_prepare_and_confirm_only() {
-        let mind = Writer::new(MIND, "root");
+        let mind = Writer::new(MIND, "pai");
         let act = Writer::new(ACT, "pai");
         for op in ["status", "prepare", "confirm"] {
             assert!(writers(op).contains(&mind), "{op}");
