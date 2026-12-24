@@ -37,6 +37,9 @@ Until 25 December 2026 `pai-actions` did.
 - **How it ended:** `did`; `dropped` when nothing was changed, with the tool's code (`not_found`,
   `conflict`, `bad_arguments`, …), or `no_one_match` and `not_moved`; `failed` with `unavailable`, `uncertain`, or
   `old_kept` when a move set the new one and couldn't take the old one away.
+- **How long it takes:** setting a timer took 20 ms asked of `pai-schedule` itself and 22 ms through
+  `pai-act`, nearly all of it the store's write to disk; the list took 1.7 ms (medians of 100 each;
+  the worst 43, 47 and 4 ms). That was an unoptimised build on a busy Mac; a lamp's disk is not in it.
 - **A hold on sound** holds the lamp's own timer in `pai-act`, never a person's. A skill's step was
   weighed with its run.
 

@@ -2089,7 +2089,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     );
     assert_eq!(
         decision.acts,
-        [Act::new("actions", "volume_down", Some("small".into()))]
+        [Act::new("voice", "volume_down", Some("small".into()))]
     );
     assert!(decision.said && decision.quiet.is_none());
     // Its first words came after the act: said once, whole.
@@ -2155,7 +2155,7 @@ async fn words_before_acts_that_all_did_are_the_whole_answer_in_one_call() {
     assert_eq!(model.asked().len(), 1, "one call: nothing was left to word");
     assert_eq!(
         decision.acts,
-        [Act::new("actions", "volume_down", Some("small".into()))]
+        [Act::new("voice", "volume_down", Some("small".into()))]
     );
     assert!(decision.said && decision.quiet.is_none());
     let told = kept.all();
