@@ -372,10 +372,11 @@ struct Tests(Server);
 impl Tests {
     /// None when it can't be served: the lamp goes on without it.
     fn on(bus: &Bus, source: &str) -> Option<Self> {
-        let (name, stem) = (FeelAsk::SERVICE, FeelAsk::STEM);
-        Server::bind_private(bus, name, stem, source, &testers())
+        Server::bind_private(bus, FeelAsk::SERVICE, FeelAsk::STEM, source, &testers())
             .map(Self)
-            .inspect_err(|error| eprintln!("pai-thought: {name} not served: {error}"))
+            .inspect_err(|error| {
+                eprintln!("pai-thought: {} not served: {error}", FeelAsk::SERVICE);
+            })
             .ok()
     }
 
