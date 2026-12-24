@@ -706,16 +706,19 @@ pub fn heard_line(line: String, words: &str, called: Called, at_us: u64) -> Hear
     }
 }
 
+/// The lines handed over, the newest one's number, and which line is answered now.
+type Handed<'a> = (
+    &'a std::sync::mpsc::Receiver<(u64, HearingLine)>,
+    &'a AtomicU64,
+    &'a Mutex<Option<String>>,
+);
+
 /// Asks the mind each line handed over, one at a time and in order, and says its answers. Each line goes with how much was heard of the answer cut last, as the real voice hands it over.
 fn answer_lines(
     bus: &Bus,
     asks: &Bus,
     say_socket: &Path,
-    (handed, newest, answering): (
-        &std::sync::mpsc::Receiver<(u64, HearingLine)>,
-        &AtomicU64,
-        &Mutex<Option<String>>,
-    ),
+    (handed, newest, answering): Handed<'_>,
     said: &mut pai_bus::Publisher,
     lines: &mut pai_bus::Publisher,
     phrases: &mut pai_bus::Publisher,

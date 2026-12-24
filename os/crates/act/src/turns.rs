@@ -439,8 +439,11 @@ impl Turns {
             return self.wait_or_pass(request);
         }
         // A device just let go is the first waiting person's, not whoever
-        // asks next.
-        let promised = !self.held.contains_key(&device)
+        // asks next. An answer to the line the voice answers now has no one
+        // to wait for: it is being said.
+        let said_now = device == Device::Voice && self.answer.is_some();
+        let promised = !said_now
+            && !self.held.contains_key(&device)
             && self
                 .asked
                 .iter()
