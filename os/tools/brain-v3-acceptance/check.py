@@ -42,6 +42,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "living-heard", "living-feelings", "living-feelings-big",
+           "living-feelings-medium",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3604,6 +3605,11 @@ def scene_living_feelings(messages, report, args, requests):
         held = [(s[2] - s[1]) / 1000 for s in named if s[0][0] == kind]
         report.check(len(held) == 1 and held[0] >= FEELING_HELD_MS, f"{kind}-held",
                      f"held {', '.join(f'{ms / 1000:.1f} s' for ms in held) or 'never'}, to be once for 10 s")
+
+
+def scene_living_feelings_medium(messages, report, args, requests):
+    """`living-feelings` with each feeling asked as `medium`: the same is checked, and the film shows the head's own move."""
+    scene_living_feelings(messages, report, args, requests)
 
 
 def scene_living_feelings_big(messages, report, args, requests):
