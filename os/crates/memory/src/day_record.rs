@@ -307,24 +307,24 @@ impl Day {
     }
 }
 
-/// A row as its line has it.
+/// A row as its line has it. What the row says of itself is apart from what its facts and words
+/// say, which can have fields of the same names (an act's own `what`, a stop's own `by`).
 fn fields(by: &str, row: &Row, withheld: Option<&str>) -> Map<String, Value> {
-    let mut line = row.facts.clone();
-    if withheld.is_none() {
-        line.extend(row.words.clone());
-    }
+    let mut line = Map::new();
     for (name, value) in [
         ("id", json!(row.id)),
         ("what", json!(row.what)),
         ("by", json!(by)),
         ("at_ms", json!(row.at_ms)),
         ("at_us", json!(row.at_us)),
+        ("facts", json!(row.facts)),
     ] {
         line.insert(name.to_owned(), value);
     }
-    if let Some(why) = withheld {
-        line.insert("withheld".to_owned(), json!(why));
-    }
+    match withheld {
+        Some(why) => line.insert("withheld".to_owned(), json!(why)),
+        None => line.insert("words".to_owned(), json!(row.words)),
+    };
     line
 }
 
@@ -398,7 +398,7 @@ mod tests {
             at_us: 7,
             began_us,
             withheld: None,
-            facts: object(json!({"cause_id": "line-7"})),
+            facts: object(json!({"cause_id": "line-7", "what": "nod", "by": "said"})),
             words: object(json!({"messages": ["what time is it"]})),
             parts: parts.iter().map(|&part| part.clone()).collect(),
         }
@@ -437,8 +437,13 @@ mod tests {
             (&rows[2]["id"], &rows[2]["by"]),
             (&json!("s-2"), &json!("stream"))
         );
-        assert_eq!(rows[1]["cause_id"], "line-7");
-        assert_eq!(rows[1]["messages"][0], "what time is it");
+        assert_eq!(rows[1]["facts"]["cause_id"], "line-7");
+        // Its own fields are not those of what it tells.
+        assert_eq!(
+            (&rows[1]["facts"]["what"], &rows[1]["facts"]["by"]),
+            (&json!("nod"), &json!("said"))
+        );
+        assert_eq!(rows[1]["words"]["messages"][0], "what time is it");
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&folder.0), 0o700);
         for entry in fs::read_dir(&folder.0).unwrap() {
@@ -455,7 +460,7 @@ mod tests {
         day.add("talker", &row("d-0", NOON, 9, &[&lamp()])).unwrap();
         assert_eq!(folder.rows()[0]["withheld"], "restart");
         day.add("talker", &row("d-1", NOON, 11, &[])).unwrap();
-        assert_eq!(folder.rows()[1]["messages"][0], "what time is it");
+        assert_eq!(folder.rows()[1]["words"]["messages"][0], "what time is it");
         day.forget(20).unwrap();
         assert!(folder.rows().is_empty());
         day.add("talker", &row("d-1", NOON, 11, &[&lamp()]))
@@ -469,10 +474,10 @@ mod tests {
         assert_eq!(rows.len(), 3, "{rows:?}");
         assert_eq!(rows[0]["withheld"], "forgot");
         assert_eq!(
-            (&rows[0]["messages"], &rows[0]["cause_id"]),
+            (&rows[0]["words"], &rows[0]["facts"]["cause_id"]),
             (&Value::Null, &json!("line-7"))
         );
-        assert_eq!(rows[1]["messages"][0], "what time is it");
+        assert_eq!(rows[1]["words"]["messages"][0], "what time is it");
         assert_eq!(rows[1]["withheld"], Value::Null);
         assert_eq!(rows[2]["withheld"], "care");
     }

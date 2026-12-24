@@ -1424,7 +1424,7 @@ fn a_row_handed_over_is_kept_until_a_forget() {
         (&rows[0]["id"], &rows[0]["by"]),
         (&json!("d-1"), &json!("talker"))
     );
-    assert_eq!(rows[0]["messages"][0], prompt);
+    assert_eq!(rows[0]["words"]["messages"][0], prompt);
     // Nothing in the store is about it, and the record goes all the same.
     let mut forget = client(&bus, Operation::Forget);
     let ask = json!({"op": "forget_about", "about": [["party"]]});
