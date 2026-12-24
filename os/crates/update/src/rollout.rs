@@ -8,7 +8,16 @@ use ring::{
 };
 use serde::{Deserialize, Serialize};
 
-pub const LEVEL: u64 = 17;
+/// This updater's level, and what every renamed build asks for
+/// ([`manifest::UPDATER`] is this). 18 (#12192, R12e): a lamp already on
+/// 23970's level-17 updater climbs to the build's own before it switches
+/// anything, so it takes #12550's fixes (the old layout's first update read
+/// at once, the voice started again) instead of waiting for a product switch.
+pub const LEVEL: u64 = 18;
+/// The level whose updaters know authenticated rollout: the least a staged
+/// release may ask ([`check_policy`]). Kept apart from [`LEVEL`], so an
+/// updater at 18 still reads a release that asks 17.
+pub const ROLLOUT_LEVEL: u64 = 17;
 pub const FIRST_WAVE: u16 = 1000;
 pub const ALL: u16 = 10000;
 
@@ -47,6 +56,11 @@ struct Envelope {
 }
 
 pub const ASSET: &str = "lampos-rollout.json";
+/// No grant could be read: the feed was out of reach, said no, or had none.
+pub(crate) const NO_GRANT: &str = "waiting for a signed rollout grant";
+/// A grant was read, but not for this release or not now: another build's,
+/// another envelope's, or outside its window.
+pub(crate) const NOT_THIS: &str = "rollout grant does not authorize this release or time";
 pub const FORMAT: &str = "lampos-rollout/1";
 pub const MAX_GRANT: usize = 8192;
 
@@ -91,6 +105,16 @@ pub(crate) fn renamed(build: &Manifest) -> bool {
         || build.units.iter().any(|u| u.unit.starts_with("pai-"))
 }
 
+/// Whether an ordinary round asks a grant for `build`. After the move (the
+/// product owner, 22 Dec, #12192 c7932980096) a renamed release is an
+/// ordinary update for a lamp already renamed: `admission::ordinary` keeps it
+/// off any other lamp, and a lamp still on 21233 crosses only by the
+/// migration job, which asks its own grant (`migration/job`). A staged
+/// release that isn't renamed still asks one.
+pub(crate) fn ordinary_grant(build: &Manifest) -> bool {
+    build.rollout_bps.is_some() && !renamed(build)
+}
+
 pub fn check_policy(build: &Manifest) -> Result<(), &'static str> {
     if build.files.iter().any(|f| reserved(&f.name))
         || build.units.iter().any(|u| reserved(&u.unit))
@@ -101,7 +125,7 @@ pub fn check_policy(build: &Manifest) -> Result<(), &'static str> {
     if !renamed && build.rollout_bps.is_none() {
         return Ok(());
     }
-    if build.min_updater.unwrap_or_default() < LEVEL {
+    if build.min_updater.unwrap_or_default() < ROLLOUT_LEVEL {
         return Err("a staged release needs min_updater 17 or higher");
     }
     if !build.files.iter().any(|f| f.name == "lamp-update") {
@@ -207,11 +231,11 @@ impl Lease<'_> {
             || !valid(&grant.cdn_envelope_sha256)
             || (hash != grant.github_envelope_sha256 && hash != grant.cdn_envelope_sha256)
             || grant.revision == 0
-            || !matches!(grant.share_bps, 0 | FIRST_WAVE | ALL)
+            || grant.share_bps > ALL
             || now < grant.not_before
             || now >= grant.expires_at
         {
-            return Err("rollout grant does not authorize this release or time");
+            return Err(NOT_THIS);
         }
         let allowed = match grant.audience {
             Audience::Stable if grant.gate_ids.is_empty() => {
@@ -325,7 +349,7 @@ pub(crate) fn authorize_for(
             MAX_GRANT as u64,
             &mut bytes,
         )
-        .map_err(|_| "waiting for a signed rollout grant")?;
+        .map_err(|_| NO_GRANT)?;
     let prior = previous.as_ref().map(|s| &s.receipt);
     let admission = admit(
         release,
@@ -338,14 +362,14 @@ pub(crate) fn authorize_for(
     )?;
     // Manual inspection never advances the revision. Applying checks must
     // remember even a pause before returning, so an older mirror cannot
-    // resume a wave. Never advance the record for the wrong audience.
+    // resume a wave. Never advance the record for the wrong audience. The
+    // stable switch takes either audience: a gate grant moves only the
+    // lamps it lists (`admit`), so one guest can move on the stable feed by
+    // its own rounds before a wave's stable grant (#12192).
     match purpose {
         Purpose::GateCheck => return admission.gate(),
         Purpose::GateSwitch if admission.audience != Audience::Gate => {
             return Err("a gate grant is required");
-        }
-        Purpose::StableSwitch if admission.audience != Audience::Stable => {
-            return Err("a stable rollout is required");
         }
         _ => {}
     }
@@ -374,6 +398,44 @@ mod tests {
         rand::SystemRandom,
         signature::{Ed25519KeyPair, KeyPair},
     };
+
+    /// The members `.github/scripts/lampos-rollout-members.py` names for a
+    /// 10% share (its own test pins the same list), so the list a person
+    /// works out before a stable wave is the one the lamps take.
+    #[test]
+    fn the_members_script_names_the_lamps_a_share_takes() {
+        let envelope = "ab".repeat(32);
+        let taken: Vec<String> = (0..256)
+            .map(|i| format!("lamp-{i:04x}"))
+            .filter(|host| member(host, &envelope, FIRST_WAVE))
+            .collect();
+        assert_eq!(
+            taken,
+            [
+                "lamp-002e",
+                "lamp-004d",
+                "lamp-005b",
+                "lamp-006b",
+                "lamp-0071",
+                "lamp-007b",
+                "lamp-007d",
+                "lamp-0084",
+                "lamp-008b",
+                "lamp-0093",
+                "lamp-009f",
+                "lamp-00b4",
+                "lamp-00b6",
+                "lamp-00b7",
+                "lamp-00bb",
+                "lamp-00bf",
+                "lamp-00c3",
+                "lamp-00d0",
+                "lamp-00e8",
+            ]
+        );
+        assert!((0..256).all(|i| member(&format!("lamp-{i:04x}"), &envelope, ALL)));
+        assert!((0..256).all(|i| !member(&format!("lamp-{i:04x}"), &envelope, 0)));
+    }
 
     fn release(key: &Ed25519KeyPair, host: &str) -> Vec<u8> {
         let file = |name: &str| manifest::File {
@@ -420,9 +482,12 @@ mod tests {
         let cdn = release(&key, "cdn.test");
         let host = "lamp-7071";
         let now = crate::records::unix_ms() / 1000;
+        // A gate grant listing this lamp authorizes the stable switch too
+        // (#12192): it has no wrong switch.
         for (gate, purpose, wrong) in [
-            (false, Purpose::StableSwitch, Purpose::GateSwitch),
-            (true, Purpose::GateSwitch, Purpose::StableSwitch),
+            (false, Purpose::StableSwitch, Some(Purpose::GateSwitch)),
+            (true, Purpose::GateSwitch, None),
+            (true, Purpose::StableSwitch, None),
         ] {
             let dir = tempfile::tempdir().unwrap();
             std::fs::create_dir(dir.path().join("etc")).unwrap();
@@ -486,13 +551,17 @@ mod tests {
                 );
                 authorize_for(&config, dir.path(), &mut feed, release, mode)
             };
-            assert!(attempt(wrong, &github, 1, ALL).is_err());
+            if let Some(wrong) = wrong {
+                assert!(attempt(wrong, &github, 1, ALL).is_err());
+            }
             assert_eq!(attempt(Purpose::GateCheck, &github, 1, ALL).is_ok(), gate);
             assert!(!path.exists());
             attempt(purpose, &github, 1, ALL).unwrap();
             let first = std::fs::read(&path).unwrap();
             assert!(attempt(Purpose::GateCheck, &cdn, 2, 0).is_err());
-            assert!(attempt(wrong, &cdn, 2, 0).is_err());
+            if let Some(wrong) = wrong {
+                assert!(attempt(wrong, &cdn, 2, 0).is_err());
+            }
             assert_eq!(std::fs::read(&path).unwrap(), first);
             assert_eq!(
                 attempt(purpose, &cdn, 2, 0),
@@ -590,6 +659,21 @@ mod tests {
         let ix = tampered.len() - 10;
         tampered[ix] ^= 1;
         assert!(check(&github, &tampered, host, 100, None).is_err());
+        // Any share from 0 to 10000 is a wave, so the steps can be 5%, 30% and
+        // 75% (the product owner, #12192); above 10000 is no grant at all.
+        for share in [500, 3000, 7500] {
+            grant.share_bps = share;
+            let step = check(&github, &sign(&grant), host, 100, None).unwrap();
+            assert_eq!(
+                step.allowed,
+                member(host, &grant.github_envelope_sha256, share)
+            );
+        }
+        grant.share_bps = ALL + 1;
+        assert_eq!(
+            check(&github, &sign(&grant), host, 100, None).unwrap_err(),
+            NOT_THIS
+        );
         grant.share_bps = 0;
         grant.revision = 2;
         let pause = check(&cdn, &sign(&grant), host, 100, Some(&a.receipt)).unwrap();
@@ -641,6 +725,24 @@ mod tests {
             .filter(|id| member(&format!("lamp-{id:04x}"), &digest, FIRST_WAVE))
             .count();
         assert!((6200..6900).contains(&selected));
+    }
+
+    // A wave only grows: each lamp a share takes, every larger share takes too,
+    // so a lamp that moved at 5% is still inside at 30%, 75% and 100%.
+    #[test]
+    fn a_larger_share_keeps_every_lamp_a_smaller_one_took() {
+        let digest = "ab".repeat(32);
+        let shares = [0, 1, 500, FIRST_WAVE, 3000, 7500, ALL];
+        for id in (0..=u16::MAX).step_by(7) {
+            let host = format!("lamp-{id:04x}");
+            let taken: Vec<bool> = shares.iter().map(|&s| member(&host, &digest, s)).collect();
+            assert!(taken.windows(2).all(|w| !w[0] || w[1]), "{host}");
+            assert!(!taken[0] && taken[shares.len() - 1], "{host}");
+        }
+        let five = (0..=u16::MAX)
+            .filter(|id| member(&format!("lamp-{id:04x}"), &digest, 500))
+            .count();
+        assert!((2900..3700).contains(&five), "{five}");
     }
 
     // OpenSSL reference vectors from Pipeline, #11017. No private key.

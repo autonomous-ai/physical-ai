@@ -20,7 +20,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 **Made by the bridge**, not on the bus: `camera/jpeg` (the eyes' newest frame), `think/slow/events`, and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#topic-apps-deploy)).
 
-**Made by programs**, not by the lamp: `pai ls` on a lamp can also list topics a program made, such as the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). They belong to that program and are not in this reference.
+**Made by programs**, not by the lamp: `pai topic ls` on a lamp can also list topics a program made, such as the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). They belong to that program and are not in this reference.
 
 ## Index
 
@@ -6117,7 +6117,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/UpdateStatus` v1 · **Kind** latest · **Rate** at least every 60 s; each good for 180 s · **Seen** 1 in 4 s
 
-What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no reason text; for a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped (`reason`, `UpdateResult::REASONS`: the phase it was in, or `models`), and when the round began (`started_at_unix_ms`), both absent for a round that ended before its first phase and for a value read back from the records at start; while a round runs, `round` (`UpdateRound`, #5473): when the round and its current phase began, and the build it goes to once read (`target`), absent when `idle`; `engines` (#6240): the lamp's agents by name (`hermes`, and `openclaw` while its install record is there), each an `EngineInstall` (`state` one of `EngineInstall::STATES`, `version` with `installed`, `reason` with `failed`, one of `EngineInstall::REASONS`, `at_unix_ms` the install record's), absent with the switch off; `refused` (`UpdateRefused`, #6266): the newest refused build newer than the one running, `{sequence, reason, at_unix_ms}`, `reason` one of `UpdateRefused::REASONS` (`cut_short`, `held`, `part_unwell`, `other`) and never the text, absent when none is; said at each phase by a round that acts, read by pai-cloud for the app (#2194, cloud.md)
+What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no reason text; for a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped (`reason`, `UpdateResult::REASONS`: the phase it was in, or `models`), and when the round began (`started_at_unix_ms`), both absent for a round that ended before its first phase and for a value read back from the records at start; while a round runs, `round` (`UpdateRound`, #5473): when the round and its current phase began, and the build it goes to once read (`target`), absent when `idle`; `engines` (#6240): the lamp's agents by name (`hermes`, and `openclaw` while its install record is there), each an `EngineInstall` (`state` one of `EngineInstall::STATES`, `version` with `installed`, `reason` with `failed`, one of `EngineInstall::REASONS`, `at_unix_ms` the install record's), absent with the switch off; `refused` (`UpdateRefused`, #6266): the newest refused build newer than the one running, `{sequence, reason, at_unix_ms}`, `reason` one of `UpdateRefused::REASONS` (`cut_short`, `held`, `part_unwell`, `other`) and never the text, absent when none is; `hardware` (`Hardware`, #12846): `{hat, body, hat_from, sound_cards?}`, fixed words only, passed on by pai-cloud and read by no decision (updates.md), absent from a lamp-update that does not say it; said at each phase by a round that acts, read by pai-cloud for the app (#2194, cloud.md)
 
 Fields of `UpdateStatus` (`crates/msgs/src/lib.rs`):
 
@@ -6131,6 +6131,8 @@ Fields of `UpdateStatus` (`crates/msgs/src/lib.rs`):
 | `engines` | object of object, see [`EngineInstall`](#type-engineinstall) (may be absent) | — | The agents (engines) the lamp's Harness has, by name (#6240): only said by lamp-update. |
 | `refused` | object, see [`UpdateRefused`](#type-updaterefused) (may be absent) | — | The newest build the lamp refused (put back and not tried again) that is newer than the one it runs (#6266), so the app can say that an update is blocked, and why, and offer a retry. |
 | `retry` | object, see [`UpdateRetry`](#type-updateretry) (may be absent) | — | — |
+| `updater` | object, see [`UpdaterBuild`](#type-updaterbuild) (may be absent) | — | The lamp-update saying this: the running program, never what a build or manifest names. |
+| `hardware` | object, see [`Hardware`](#type-hardware) (may be absent) | — | Which hardware the lamp is, as lamp-update found it. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6186,6 +6188,18 @@ Example values (made up from the type, not from a lamp):
     "sequence": 1,
     "cause": "example",
     "attempts": 1
+  },
+  "updater": {
+    "level": 1,
+    "sha12": "example"
+  },
+  "hardware": {
+    "hat": "v1",
+    "body": "v1",
+    "hat_from": "board",
+    "sound_cards": [
+      "c-media"
+    ]
   }
 }
 ```
@@ -8096,6 +8110,19 @@ Where a task's hand-over stands (pai-tasks' dispatch states).
 | `cancelled` | — |
 | `invalidated` | — |
 
+<a id="type-hardware"></a>
+
+### `Hardware`
+
+Which hardware the lamp is, to be told (`system.info`, health reports) and nothing else: no update, hold or voice decision may read it.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `hat` | one of `v1`, `v2`, `unknown` | — | — |
+| `body` | one of `v1`, `v2`, `unknown` | — | — |
+| `hat_from` | one of `board`, `factory`, `none` | — | — |
+| `sound_cards` | list of one of `c-media`, `respeaker-lite`, `basic-dac`, `usb-mic`, `unknown` (may be absent) | — | — |
+
 <a id="type-harnessinstall"></a>
 
 ### `HarnessInstall`
@@ -8756,6 +8783,17 @@ A round under way (#5473): when it began (its `checking`), when the step `now` n
 | `target` | object, see [`UpdateBuild`](#type-updatebuild) (may be absent) | — | — |
 | `waiting` | string (may be absent) | — | What the round waits for before it switches (#7517), with `now` `switching`: `UpdateRound::WAITING_QUIET` while it waits for a quiet moment with the new build installed beside, and `UpdateRound::WA`… |
 | `asked` | string (may be absent) | — | `UpdateRound::ASKED_NOW` for a round the owner's Update now asked for, or took over while it waited (#7517), and `UpdateRound::ASKED_AUTO` for one the owner's Auto update switches (#8769); absent o… |
+
+<a id="type-updaterbuild"></a>
+
+### `UpdaterBuild`
+
+Which lamp-update is running: its `level`, the one a release's `min_updater` is checked against, and `sha12`, the first 12 hex of its own file's SHA-256 (the name its folder under `update/` has), w…
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `level` | integer | — | — |
+| `sha12` | string (may be absent) | — | — |
 
 <a id="type-voiceplayout"></a>
 

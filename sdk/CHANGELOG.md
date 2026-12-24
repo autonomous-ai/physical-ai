@@ -6,7 +6,7 @@ line names the same one. The pages on a branch can describe a newer kit than tha
 which version first has a thing.
 
 **Your lamp.** On current builds the bridge starts after setup on the robot’s own network.
-`pai doctor` compares your kit with the library on your lamp, and `pai deploy` takes yours along when
+`pai robot doctor` compares your kit with the library on your lamp, and `pai program deploy` takes yours along when
 the lamp's is older.
 
 **An app's `min_build`** (in `app.json`) is the oldest lamp build your app runs on, not something the
@@ -24,16 +24,12 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `pai hello`, `start.sh` | 0.1.53 |
 | `pai echo --seconds`, `pai mirror` on `pai sim` | 0.1.50 |
 | `say` for think fast and think slow | 0.1.48 |
-| `pai deploy` takes the library along to an older lamp | 0.1.46 |
+| `pai program deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113rc9.dev0 · not released
+## 0.1.113rc15.dev0 · not released
 
-The Store sign-in and the simulator's background mode are set by `PAI_STORE_TOKEN`, `PAI_STORE_URL`, `PAI_ACCOUNT_URL` and `PAI_SIM_BACKGROUND`. The Store settings by their older names still work, and the new names win; the background setting is the simulator's own, set for its child. The SDK's folder is set by `PAI_HOME`, the wheel `start.sh` installs by `PAI_SDK`, both still read by their older names.
-
-- `pai sim --programs-by SOCKET` runs its programs through a host, `pai sim programs SOCKET`, as the host's user instead of the simulator's: a program can then read none of the simulator's environment, files or memory, nor signal it. The host takes only the simulator's user (`--from-user`), gives each program the host's own `HOME`, `USER`, `LOGNAME` and `TMPDIR`, and ends a program's whole group once it ends or the simulator goes. The programs' folders are readable by the host's user and written by the simulator alone. Without `--programs-by`, the simulator runs its programs itself, as before. macOS and Linux.
-
-- `pai sim` can tell its own runner from a program. Started with a token (`PAI_SIM_TRUST`, or `PAI_SIM_TRUST_FILE`: a file it reads once and removes), it trusts only the clients that open with it (`pai` sends it from `PAI_SIM_TRUST`, or `pai.client.connect(..., trust=)`; no deployed program is given it). Any other client can't publish what the simulated robot says (`light/state`, `light/drawn`, `light/mark_drawn`, `voice/said`, `sim/...`). While a moment that a trusted client started plays, it also can't publish what the room says (people, their words, the camera, the senses, the moment's own events), nor change the scene or the moment. Its publish is dropped with one error status, before the room, the moment's goals or a recorder hear it. A program's own commands (`light/command`, `photo/take`, `home/scene`...) go as before. Without a token, every client may do everything, as before.
-
+- `python -m pai.sim_worker --brain-demo` plays a scripted story of the lamp's new mind on the simulated bus, for a page that shows it.
+- The simulator speaks with the lamp's new default voice.
 - Retired: no lamp sends these, so `pai.api`, the JS api, both catalogs, `pai mcp`, the topics page and `pai.testing` no longer name them.
   - `robot/did` (and its older name `lamp/did`): no program publishes it any more, and it never left the lamp.
   - `apps/remember` and `apps/remembered`: never served, since pai-control always refused them. A future app-memory path will be a call to pai-memory as a named caller.
@@ -44,6 +40,85 @@ The Store sign-in and the simulator's background mode are set by `PAI_STORE_TOKE
   - `goals/set` and `goals/state`: `pai-policy` kept the goals and was removed (#11999). A set is no longer read.
   - `addon/proposal`, `addon/decision`, `addon/ask` and `mood/nudge`: `pai-addons` was removed and add-ons don't run (#11935); `pai-mood` no longer reads a nudge (#11957).
   - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
+
+## 0.1.113rc14 · release candidate 14
+
+- Tell a bedtime story with real shadows: `pai env open shadow-story`.
+- `pai env submit environments/my-room` sends an environment you made to the site, which checks that it is valid and draws. Only you can see it until the site's team approves it. Then anyone can open it with `pai env open my-room --trust` and submit a program for a score out of 100.
+
+## 0.1.113rc13 · release candidate 13
+
+- `pai env submit` sends The Low Ceiling (`comedy-club`) for an official score, with the lamp or Reachy Mini. `pai env test` still reports the practice goals.
+
+## 0.1.113rc12 · release candidate 12
+
+- In FILAMENT practice, the first track starts 3 to 10 seconds into each night.
+  Follow `music/now` and `position_s` to keep the beat. Forks keep their fixed cue deadlines.
+- Comedy Club uses browser speech by default. Local practice can use a personal ElevenLabs key for paid speech.
+
+## 0.1.113rc11 · release candidate 11
+
+- On CPython 3.11 to 3.13 the base install includes Reachy Mini kinematics on
+  [supported platforms](python/README.md). Elsewhere, request `physical-ai-sdk[reachy]`.
+  Use `pai robot new reachy-mini my-reachy` to start it.
+- `pai env open live` uses the selected real robot. Pass `--robot NAME` to view another.
+- **Known issue on Windows with Python 3.10.** The CLI can rarely exit with
+  `0xC0000005` after printing a successful result. In the observed
+  `pai robot use` cases, the selection was already saved. Check it with
+  `pai robot ls`. Use Python 3.11 or newer to avoid this issue.
+
+- Python and Node resolve `pai.connect("my-lamp")` from the same list as `pai robot ls`.
+  Both expose `pai.robot`, `pai.program` and `pai.skill`. Node adds speech,
+  gestures and movement. Python adds `pai.env.test` and `pai.env.submit`.
+  [Previous Python names](reference/commands.md#migration) continue to work without warnings.
+
+- `pai env submit` and `pai skill publish` exclude hidden files from folders and
+  block uploads containing recognizable credentials. Review your files before
+  uploading because the scanner cannot identify every secret.
+- Keep sign-in credentials out of simulated programs and uploads.
+
+- `pai skill check` now recognizes robot skills with `skill.toml` as well as
+  Store packages with `app.json` and packed Store archives. It reports which
+  format it checked for each path.
+
+- Practice a five-minute comedy set with Lamp or Reachy Mini in The Low Ceiling.
+  Open it with `pai env open comedy-club` and enable sound for browser speech.
+
+## 0.1.113rc10 · release candidate 10
+
+- Select a named robot with `pai robot use NAME` or `--robot NAME`. A virtual lamp is ready by default.
+  Use `pai robot new reachy-mini desk` to start Reachy Mini. The first start fetches and verifies the upstream model, then caches it locally.
+- `pai env submit` says how long a run takes and, when the site keeps a run that the judge could not score, tells you where to ask again and exits 4 (a failed run still exits 1). While it waits, a dropped status request is asked again for up to two minutes (one line says so) and then ends with the run's link; the run itself goes on.
+- Practice FILAMENT and submit runs with either model. Use `pai env fork dj-club my-club`
+  to edit a copy or `pai env open live --robot NAME` for a real robot.
+- Commands now live under `env`, `robot`, `program`, `skill`, `topic` and `service`.
+  The old spellings were removed. Use `pai think` or `pai think --slow` for model calls.
+- `pai login` signs in to the site. The Store still requires its own emailed code on first
+  `pai skill publish`. `pai logout` clears both local sign-ins.
+- The first registry setup keeps the lamp address selected in rc9. Run `pai robot ls` to see its name.
+- In rc9, `pai login` signed in to the Store. It now signs in to the site. Store tokens saved
+  without a Store address require a fresh sign-in. `pai skill check` now validates the Store
+  package with app.json. Deploy robot skills with skill.toml using `pai skill deploy`.
+
+## 0.1.113rc9 · release candidate 9
+
+Develop robot programs in 15 environments. Open FILAMENT with `pai env open dj-club`, edit the starter, then run `pai env test` and `pai env replay` from the working folder. Music, crowd reactions and MuJoCo contacts share the practice clock. Create a desk with `pai env new my-place` or fork FILAMENT with `pai env new my-club --from dj-club`. Explore `pai env parts` and compare programs with `pai env check`. Practice needs no account. Review `pai env submit --dry-run` before signing in and submitting a scored program.
+
+`pai env ls` lists FILAMENT (`dj-club`) and your own environments by default; `pai env ls --all` lists all 15, and every one is installed and opens by name.
+
+`pai env --help` ends with the installed SDK's name and version.
+
+`pai env open` opens Mirror's 3D environment viewer, with camera panes and recording.
+
+On Python 3.10 to 3.13 the SDK now installs MuJoCo (`mujoco==3.3.7`) with it, for the physics environments. On Python 3.14 it installs without MuJoCo, and the physics environments, FILAMENT among them, refuse in one line and say to use Python 3.10 to 3.13.
+
+A `pai sim` goal can name `after`, a topic that readies it, and `first`, so only the first message after each `after` is judged.
+
+The Store sign-in and the simulator's background mode are set by `PAI_STORE_TOKEN`, `PAI_STORE_URL`, `PAI_ACCOUNT_URL` and `PAI_SIM_BACKGROUND`. The Store settings by their older names still work, and the new names win; the background setting is the simulator's own, set for its child. The SDK's folder is set by `PAI_HOME`, the wheel `start.sh` installs by `PAI_SDK`, both still read by their older names.
+
+- `pai sim --programs-by SOCKET` runs its programs through a host, `pai sim programs SOCKET`, as the host's user instead of the simulator's: a program can then read none of the simulator's environment, files or memory, nor signal it. The host takes only the simulator's user (`--from-user`), gives each program the host's own `HOME`, `USER`, `LOGNAME` and `TMPDIR`, and ends a program's whole group once it ends or the simulator goes. The programs' folders are readable by the host's user and written by the simulator alone. Without `--programs-by`, the simulator runs its programs itself, as before. macOS and Linux.
+
+- `pai sim` can tell its own runner from a program. Started with a token (`PAI_SIM_TRUST`, or `PAI_SIM_TRUST_FILE`: a file it reads once and removes), it trusts only the clients that open with it (`pai` sends it from `PAI_SIM_TRUST`, or `pai.client.connect(..., trust=)`; no deployed program is given it). Any other client can't publish what the simulated robot says (`light/state`, `light/drawn`, `light/mark_drawn`, `voice/said`, `sim/...`). While a moment that a trusted client started plays, it also can't publish what the room says (people, their words, the camera, the senses, the moment's own events), nor change the scene or the moment. Its publish is dropped with one error status, before the room, the moment's goals or a recorder hear it. A program's own commands (`light/command`, `photo/take`, `home/scene`...) go as before. Without a token, every client may do everything, as before.
 
 - `pai hello` on a robot with no body (an Intern) says it connected and cannot nod, `"moved": false`, instead of failing with "body/mood failed: no such socket". On a lamp, or a robot that doesn't say its kind, that answer means its body program isn't answering, and `pai hello` still fails and says so.
 

@@ -210,7 +210,7 @@ def tools(name, text):
     if name == "os/tools/native-sim-bundle.sh":
         text = text.replace("LAMP=127.0.0.1:8799", "ROBOT=127.0.0.1:8799")
         text = text.replace("python3 -m lamp.cli", "python3 -m pai")
-        text = text.replace("lm hello failed", "pai hello failed").replace("lm skill push failed", "pai skill push failed")
+        text = text.replace("lm hello failed", "pai robot info failed").replace("lm skill push failed", "pai skill deploy failed")
     if name.startswith("os/tools/guide-parity/"):
         text = text.replace('/ "dev"', '/ "sdk"').replace('"tutorials/', '"guide/tutorials/')
     if name == "os/tools/pai-packages.py":
@@ -360,8 +360,8 @@ def main():
     roots = {p.split("/")[0] for p in git("ls-files").decode().splitlines()
              if "/" in p and not p.startswith(".")}
     expected = {"os", "sdk", "models", "robots", "skills", "team"}
-    if not apply:  # The historical migration predates these two.
-        expected |= {"agents", "monitor"}
+    if not apply:  # The historical migration predates these three.
+        expected.update({"agents", "environments", "monitor"})
     if roots != expected:
         sys.exit(f"Unexpected layout: {sorted(roots)}")
     for new in MOVES.values():

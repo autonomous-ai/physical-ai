@@ -67,6 +67,10 @@ pub const RECOVER_UNIT: &str = "lamp-setup-recover.service";
 pub const CONTROL_UNIT: &str = "lamp-control.service";
 /// The body; its unit declarations determine its restart order.
 pub const BODY_UNIT: &str = "lamp-body.service";
+/// What a dry look says of a renamed release: no grant, and nothing of its
+/// product planned until a real round (or, on a lamp not yet renamed, the
+/// migration job) takes it.
+pub const RENAMED_DRY: &str = "signed renamed release, taken by a real round or the migration job";
 
 /// How long a switch waits after lamp-body refused its restart before it
 /// tries once more (#7067): a refused start lets go of the joints, and on
@@ -609,6 +613,8 @@ pub(crate) fn observed_round(
         run.say(&line);
         run.records.log("old-program-folder", &line);
     }
+    // And one moved before the speaker's level unit followed its drop-ins.
+    run.speaker_unit();
     let developer = crate::developer::Paths::under(&config.root);
     if developer.installed() && developer.pending.exists() {
         let mut act = |args: &[&str]| match args {
@@ -808,6 +814,39 @@ impl Run<'_, '_> {
         }
         self.records.log_result(&end, &outcome.kept());
         end
+    }
+
+    /// The speaker's level unit under its new name on a lamp moved without
+    /// it (`migration::speaker_unit`), and started once, so the level the
+    /// factory set is back now and not only from the next power-on.
+    fn speaker_unit(&mut self) {
+        use crate::migration::speaker_unit;
+        let root = &self.config.root;
+        if !speaker_unit::moved(root) {
+            return;
+        }
+        let line = match speaker_unit::forward(root) {
+            Ok(false) => return,
+            Ok(true) => {
+                let started = self.world.systemd.reload().and_then(|()| {
+                    if speaker_unit::card(root) {
+                        self.world.systemd.restart(speaker_unit::UNIT)
+                    } else {
+                        Ok(())
+                    }
+                });
+                match started {
+                    Ok(()) => format!("the speaker's level unit is {} now", speaker_unit::UNIT),
+                    Err(why) => format!(
+                        "the speaker's level unit is {} from the next power-on: {why}",
+                        speaker_unit::UNIT
+                    ),
+                }
+            }
+            Err(why) => why,
+        };
+        self.say(&line);
+        self.records.log("speaker-unit", &line);
     }
 
     /// The settings writer refreshed from this lamp-update (#3689,
@@ -1186,7 +1225,7 @@ impl Run<'_, '_> {
         }
         self.phase("switching");
         if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
-            if manifest.rollout_bps.is_some()
+            if crate::rollout::ordinary_grant(&manifest)
                 && let Err(why) = crate::rollout::authorize(
                     self.config,
                     self.records.folder(),
@@ -1205,7 +1244,7 @@ impl Run<'_, '_> {
             build,
             changes,
             placing,
-            manifest.rollout_bps.is_some(),
+            crate::rollout::ordinary_grant(&manifest),
         )
     }
 
@@ -1410,13 +1449,15 @@ impl Run<'_, '_> {
             return Err(current);
         }
         self.check_refusal(state, manifest)?;
-        crate::rollout::authorize(
-            self.config,
-            self.records.folder(),
-            self.world.channel,
-            envelope,
-        )
-        .map_err(|why| Outcome::Refused(why.into()))?;
+        if crate::rollout::ordinary_grant(manifest) {
+            crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                envelope,
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
+        }
         self.envelope = envelope.to_vec();
         self.rollback_order = Some(changes.iter().map(|c| c.unit.clone()).collect());
         Ok(changes)
@@ -1450,14 +1491,23 @@ impl Run<'_, '_> {
                 )));
             }
         }
-        if manifest.rollout_bps.is_some() {
-            if !self.config.apply {
-                // A waiting lamp must be able to confirm the signed updater
-                // even before its own product wave or a writer refresh.
-                return Err(Outcome::Would(vec![
-                    "signed staged release, requires a rollout grant".into(),
-                ]));
-            }
+        // A waiting lamp must be able to confirm the signed updater even
+        // before its own product wave or a writer refresh, so a dry look
+        // stops before any staged release's product. A renamed one stops
+        // here too though it asks no grant: on a lamp not yet renamed only
+        // the migration job takes it, and planned beside the old units its
+        // parts have two names, which refused the confirmation (build 24132
+        // on every 21233 start, #12192 c7950958280).
+        if manifest.rollout_bps.is_some() && !self.config.apply {
+            return Err(Outcome::Would(vec![
+                if crate::rollout::ordinary_grant(&manifest) {
+                    "signed staged release, requires a rollout grant".into()
+                } else {
+                    RENAMED_DRY.into()
+                },
+            ]));
+        }
+        if crate::rollout::ordinary_grant(&manifest) {
             crate::rollout::authorize(
                 self.config,
                 self.records.folder(),

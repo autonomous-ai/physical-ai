@@ -48,6 +48,24 @@ def test_outside_a_checkout_it_says_how_to_get_one(tmp_path, started, monkeypatc
     assert started == []
 
 
+def test_a_robot_saved_under_the_persons_own_name_is_found(checkout, started, monkeypatch):
+    monkeypatch.chdir(checkout)
+    saved = {"current": "kitchen", "robots": {"kitchen": {"model": "lamp", "host": "lamp-1a2b.local"}, "pip": {"model": "lamp", "id": "0" * 32}}}
+    monkeypatch.setattr(cli.robots, "read", lambda: saved)
+    for line in (["monitor", "kitchen"], ["monitor", "--robot", "kitchen"], ["monitor"]):
+        assert cli.main([*line, "--no-open"]) == 0
+        assert started.pop()[3:] == ["lamp-1a2b"]
+
+
+@pytest.mark.parametrize("saved", [None, {"current": "pip", "robots": {"pip": {"model": "lamp", "id": "0" * 32}}}])
+def test_with_no_real_robot_named_it_asks_for_one(checkout, started, monkeypatch, capsys, saved):
+    monkeypatch.chdir(checkout)
+    monkeypatch.setattr(cli.robots, "read", lambda: saved)
+    assert cli.main(["monitor"]) == cli.USAGE
+    assert "lamp-1a2b" in capsys.readouterr().err
+    assert started == []
+
+
 def test_ctrl_c_ends_it_and_warns_of_nothing(checkout, monkeypatch, capsys):
     monkeypatch.chdir(checkout)
 
