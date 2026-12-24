@@ -6856,17 +6856,18 @@ fn rest_until(until: Instant, stops: Stops) -> bool {
 /// and its skill `under_way` for the rest of the length it never played. What to say of a clip the
 /// body dropped or ended for another: why, and who holds the body (#940).
 ///
-/// Only for a run that named itself to the body (`PAI_BODY_REQUESTS=on`, or a long dance), so an
-/// end can't be another asker's; any other waits its length and says what it always did (the
-/// reviewer on #1473).
+/// On a lamp a run doesn't name itself and `body/gesture` gives only the move's name and state
+/// (`PAI_BODY_REQUESTS` and `--arbitration` off), so the move is known by its name; the body plays
+/// one at a time. What became of it is said only by a run that named itself (the reviewer on
+/// #1473). With no end said, the wait is the clip's longest length.
 fn rest_with(last: &mut Sent, stops: Stops) -> Option<String> {
     let mut why = None;
     let mut began = false;
     loop {
-        let heard = match last.gestures.as_mut().filter(|_| last.source.is_some()) {
-            Some(gestures) => gestures.recv(Duration::ZERO).ok().flatten(),
-            None => None,
-        };
+        let heard = last
+            .gestures
+            .as_mut()
+            .and_then(|gestures| gestures.recv(Duration::ZERO).ok().flatten());
         // Everything said so far is read before the wait ends, on a stop too.
         let Some(message) = heard else {
             if clock::now() >= last.until() || stops.came() {
@@ -6890,6 +6891,7 @@ fn rest_with(last: &mut Sent, stops: Stops) -> Option<String> {
             // reason for is said (`--arbitration on`).
             GestureState::Dropped
                 if why.is_none()
+                    && last.source.is_some()
                     && gesture.why.is_some()
                     && gesture.why.as_deref() != Some(pai_body::moves::HANDED_ON) =>
             {
@@ -11922,7 +11924,7 @@ mod tests {
         // whom it was asked, whether the run ends early, and what it says.
         type Said<'a> = &'a [(GestureState, Option<&'a str>, Option<&'a str>)];
         type Case<'a> = (Option<&'a str>, bool, Said<'a>, bool, Option<&'a str>);
-        let cases: [Case; 10] = [
+        let cases: [Case; 12] = [
             (
                 dance,
                 false,
@@ -11944,7 +11946,16 @@ mod tests {
                 true,
                 None,
             ),
-            // Still playing; the end of an earlier clip; another asker's end; a run with no name.
+            // As on a lamp: the run and the body name nobody, and nothing more is said.
+            (
+                None,
+                false,
+                &[(Began, None, None), (Dropped, None, None)],
+                true,
+                None,
+            ),
+            (None, false, &[(Dropped, None, None)], true, None),
+            // Still playing; the end of an earlier clip; another asker's end.
             (dance, false, &[(Began, None, dance)], false, None),
             (dance, false, &[(Over, None, dance)], false, None),
             (
@@ -11958,7 +11969,7 @@ mod tests {
                 None,
                 false,
                 &[(Began, None, None), (Over, None, None)],
-                false,
+                true,
                 None,
             ),
             // A long dance: its first's end is not the run's.
@@ -12019,6 +12030,66 @@ mod tests {
             assert_eq!(told.as_deref(), said, "case {n}");
             assert_eq!(clock::now() < last.until(), early, "case {n}");
         }
+    }
+
+    /// "Do a dance" as a lamp plays it: one clip, asked with no name (`PAI_BODY_REQUESTS` off),
+    /// ended by the body after a moment, which says its name and state alone. The run ends then.
+    #[test]
+    fn one_dance_cut_short_on_a_lamp_frees_its_skill() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut says = bus
+            .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+            .unwrap();
+        let sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                ..Permissions::default()
+            },
+        );
+        let body = UnixDatagram::bind(&sockets.mood).unwrap();
+        body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut played = Played {
+            dancer: Some("dance".into()),
+            ..Played::default()
+        };
+        act(
+            &[Call::Gesture("dance_groove".into())],
+            &sockets,
+            &bus,
+            None,
+            &mut Changed::default(),
+            &mut played,
+            &mut None,
+            &mut Vec::new(),
+        );
+        let mut datagram = [0u8; 256];
+        let length = body.recv(&mut datagram).unwrap();
+        assert_eq!(&datagram[..length], br#"{"gesture":"dance_groove"}"#);
+        let cut = std::thread::spawn(move || {
+            for state in [GestureState::Began, GestureState::Dropped] {
+                let event = BodyGesture {
+                    name: "dance_groove".into(),
+                    state,
+                    source: None,
+                    why: None,
+                    by: None,
+                    mark: None,
+                };
+                says.publish_json(1, &event).unwrap();
+                clock::sleep(Duration::from_millis(300));
+            }
+        });
+        static UNSTOPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let mut last = played.last.unwrap();
+        assert_eq!(
+            rest_with(&mut last, Stops::counted(&UNSTOPPED, false)),
+            None
+        );
+        let left = last.until().saturating_duration_since(clock::now());
+        assert!(left > Duration::from_secs(4), "{left:?}");
+        cut.join().unwrap();
     }
 
     /// A long dance's second dance is sent as soon as the body says the first
