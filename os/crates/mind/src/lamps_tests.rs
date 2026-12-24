@@ -227,3 +227,25 @@ fn a_long_text_in_letters_of_many_bytes_is_cut_and_not_refused() {
     let act = action(TELL_OP, &"đ".repeat(400), None, None);
     assert!(act.check().is_ok() && act.what.len() == ThoughtStep::TEXT_MOST);
 }
+
+/// Asked for "cool white together", the talker had no such name, and chose `settle` (a real lamp, 25 Dec).
+#[test]
+fn every_colour_can_be_asked_for_together_and_is_told_by_how_it_looks() {
+    let tool = tools().remove(1);
+    let light = &tool["function"]["parameters"]["properties"]["light"];
+    assert_eq!(light["enum"], json!(together_lights()));
+    let looks = LOOKS.to_lowercase();
+    for name in together_lights() {
+        assert!(looks.contains(name), "{name}");
+        let args = json!({"do": "invite", "light": name});
+        let asked = called(&Call {
+            id: "c".into(),
+            name: TOGETHER.into(),
+            args,
+        })
+        .unwrap();
+        assert_eq!(asked.args["light"], json!({"what": name}));
+    }
+    assert_eq!(together_lights().len(), pai_msgs::Light::COLOURS.len() + 2);
+    assert!(looks.contains("cool white"));
+}

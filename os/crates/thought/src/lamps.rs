@@ -82,12 +82,12 @@ pub fn read(text: &str) -> Result<Action, Refused> {
                     Some((name, light)) => (name, Some(light.trim().trim_end_matches('.'))),
                     None => (what, None),
                 };
-                if light.is_some_and(|light| !pai_mind::marks::LIGHTS.contains(&light)) {
+                if light.is_some_and(|light| !pai_mind::lamps::together_lights().contains(&light)) {
                     return Err(refused());
                 }
                 let name = name.trim().trim_end_matches('.').to_ascii_lowercase();
                 let name = name.replace([' ', '-'], "_");
-                if light.is_none() && pai_mind::marks::LIGHTS.contains(&name.as_str()) {
+                if light.is_none() && pai_mind::lamps::together_lights().contains(&name.as_str()) {
                     // A light alone.
                     action(INVITE, pai_msgs::LampsAsk::LIGHT_ALONE, to, Some(&name))
                 } else if pai_msgs::BodyMoveRequest::NAMED.contains(&name.as_str()) {
@@ -146,6 +146,16 @@ mod tests {
                 "light",
                 json!({"do": "invite", "light": {"what": "warm"}}),
             ),
+            (
+                "invite lamp-1a2b: White.",
+                "light",
+                json!({"do": "invite", "to": "lamp-1a2b", "light": {"what": "white"}}),
+            ),
+            (
+                "invite all: nod, blue",
+                "nod",
+                json!({"do": "invite", "light": {"what": "blue"}}),
+            ),
             ("join ab12.", "ab12", json!({"do": "join"})),
             ("decline ab12", "ab12", json!({"do": "decline"})),
             (
@@ -170,6 +180,7 @@ mod tests {
             "tell the other lamp: hi",
             "invite all: explode",
             "invite all: nod, strobe",
+            "invite all: settle",
             "join",
             "join me now",
             "run all: x",
