@@ -2610,3 +2610,70 @@ async fn a_line_the_next_one_began_before_its_words_is_still_told() {
         assert_eq!(*told.lock().unwrap(), expected, "{blocks} {then:?}");
     }
 }
+
+/// #12464, 24 Dec 07:46: a sentence with a pause in it was cut in two lines,
+/// and the second held only the last 1.5 s of the first. The mind is asked
+/// once, with the first part's words first and what both heard said once, and
+/// told which line they were. A short first part, all of whose sound went
+/// first, adds none, and neither does one a stop came after.
+#[tokio::test(start_paused = true)]
+async fn a_sentence_with_a_pause_in_it_is_asked_whole() {
+    for (blocks, stopped, asked_with, goes_on) in [
+        (
+            200,
+            false,
+            "I got the job at the bakery and I start on Monday.",
+            Some((2, 1)),
+        ),
+        (20, false, "at the bakery and I start on Monday.", None),
+        (200, true, "at the bakery and I start on Monday.", None),
+    ] {
+        let played = Arc::new(Script {
+            agent_route: true,
+            finish_after: Some(Duration::from_millis(800)),
+            heard: Mutex::new(
+                [
+                    Ok("I got the job at the bakery".to_owned()),
+                    Ok("at the bakery and I start on Monday.".to_owned()),
+                ]
+                .into(),
+            ),
+            chats: Mutex::new([vec![text("Well done!"), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, now) = scripted(played.clone());
+        let mut engine = engine.telling_every_line(Arc::new(|_, _, _| {}));
+        engine.privacy((true, 1, true, 1));
+        engine.submit(start(1));
+        for block in 0..blocks {
+            engine.submit(audio_at(1, NAME_READ_US + block * 10_000));
+            tokio::task::yield_now().await;
+        }
+        engine.submit(ended(1, false));
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        *now.lock().unwrap() += Duration::from_millis(300);
+        if stopped {
+            engine.stop_through(1);
+        } else {
+            engine.retire_through(1);
+        }
+        engine.submit(start(2));
+        engine.submit(audio_at(2, NAME_READ_US + 2_300_000));
+        // The person goes on: the first part's words are back before the end.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        engine.submit(ended(2, false));
+        let out = turn_within(&mut engine, Duration::from_secs(5)).await;
+        assert_eq!(
+            out.last().unwrap(),
+            "complete",
+            "{blocks} {stopped}: {out:?}"
+        );
+        assert_eq!(
+            asked(&played),
+            [vec![Message::user(asked_with.into())]],
+            "{blocks} {stopped}"
+        );
+        assert_eq!(*engine.shared.goes_on.lock().unwrap(), goes_on);
+        assert!(engine.shared.first_part.lock().unwrap().is_none());
+    }
+}

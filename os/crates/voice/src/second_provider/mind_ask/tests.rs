@@ -153,6 +153,7 @@ fn line(request: u64, words: &str) -> AgentLine {
         words: words.into(),
         why: CalledWhy::Name,
         cut: None,
+        goes_on: None,
     }
 }
 

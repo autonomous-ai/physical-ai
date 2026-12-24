@@ -482,6 +482,7 @@ impl Hearing {
 
     fn begin(&mut self, activity: &PersonActivity, at_us: u64) {
         let line = self.next_id();
+        keep_line(activity.request, &line);
         let called = self.called(at_us).unwrap_or_else(not_called);
         self.say_line(&line, false, called, None, at_us);
         self.open = Some(Open {
@@ -725,6 +726,32 @@ pub fn placed(line: &str) -> Option<PersonSlot> {
         .rev()
         .find(|(said, _)| said == line)
         .and_then(|(_, who)| *who)
+}
+
+/// The newest lines' ids by the voice's own request, for its ask of the mind
+/// ([`line_of`]). Memory only, ids alone.
+static LINES: std::sync::Mutex<VecDeque<(u64, String)>> = std::sync::Mutex::new(VecDeque::new());
+
+/// The id `hearing/line` has for the line of `request`, if it is a new one.
+pub fn line_of(request: u64) -> Option<String> {
+    let kept = LINES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.iter()
+        .rev()
+        .find(|(of, _)| *of == request)
+        .map(|(_, line)| line.clone())
+}
+
+/// Keeps `line`'s id for [`line_of`].
+fn keep_line(request: u64, line: &str) {
+    let mut kept = LINES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.push_back((request, line.to_owned()));
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
 }
 
 /// Keeps `line`'s newest placement for [`placed`].
