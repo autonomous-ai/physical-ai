@@ -1311,8 +1311,8 @@ fn a_settled_verdict_says_what_the_line_was_over() {
         }
         let mut verdicts = call.take(100 * S + 400 * MS);
         call.turn("l-1", TurnState::Ended, 101 * S);
-        // On none of the lists: a model has to read it.
-        words(&mut call, "l-1", "Be quiet.", 102 * S);
+        // On none of the lists, nor ending in a stop: a model has to read it.
+        words(&mut call, "l-1", "You can leave it there now.", 102 * S);
         // The model says so, where nothing else does.
         verdicts.extend(call.take(102 * S));
         answer(&mut call, "l-1", Answer::ForTheLamp);

@@ -170,7 +170,11 @@ fn the_program_settles_a_line_as_soon_as_its_words_are_in() {
         lines.publish_json(monotonic_us(), &over).unwrap();
         let mut told = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
         assert_eq!((told.kind, told.settled), (kind, false), "said first");
-        told = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
+        // One nobody could be asked about is said early once more, not called, before it is settled.
+        while !told.settled {
+            assert_eq!(told.kind, kind, "{told:?}");
+            told = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
+        }
         let took = asked.elapsed();
         println!("{line} settled {took:?} after its words");
         assert_eq!((told.kind, told.settled), (kind, true), "{told:?}");
