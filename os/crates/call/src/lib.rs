@@ -599,8 +599,7 @@ impl Call {
     /// bar ([`LEAST_SCORE`]): only the line's words can make that a call.
     pub fn nearly_named(&self, line: &str) -> Option<f32> {
         let line = self.lines.iter().find(|known| known.id == line)?;
-        self.best_hearing(line.start_us)
-            .filter(|&score| score < LEAST_SCORE)
+        self.best_hearing(line).filter(|&score| score < LEAST_SCORE)
     }
 
     /// Whether the stop or pause a model heard in `line` stands: false once its
@@ -691,14 +690,19 @@ impl Call {
         verdicts
     }
 
-    /// The best hearing of the name in the window of a line begun at
-    /// `start_us`.
-    fn best_hearing(&self, start_us: u64) -> Option<f32> {
+    /// The best hearing of the name that opens `line`. One name opens one
+    /// line: said in the line before, it is that one's, however soon `line`
+    /// began ("Hey Lamp, what time is it?", then "The kettle is on").
+    fn best_hearing(&self, line: &Line) -> Option<f32> {
         self.hearings
             .iter()
             .filter(|&&(began_us, _)| {
-                began_us.saturating_add(NAME_BEFORE_US) >= start_us
-                    && began_us <= start_us.saturating_add(NAME_AT_THE_START_US)
+                line.may_open_at(began_us)
+                    && !self
+                        .lines
+                        .iter()
+                        .take_while(|before| before.id != line.id)
+                        .any(|before| before.may_open_at(began_us))
             })
             .map(|&(_, score)| score)
             .reduce(f32::max)
@@ -707,7 +711,7 @@ impl Call {
     /// Whether the lamp's name was heard in `line`, or is in its words.
     fn is_named(&self, line: &Line) -> bool {
         line.opening.names
-            || self.best_hearing(line.start_us).is_some_and(|score| {
+            || self.best_hearing(line).is_some_and(|score| {
                 score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
             })
     }
@@ -725,7 +729,7 @@ impl Call {
             return Some((called, None));
         }
         let (start_us, over_words) = (line.start_us, line.over_words);
-        let score = self.best_hearing(start_us);
+        let score = self.best_hearing(line);
         let tapped = self.taps.iter().any(|&at_us| {
             at_us <= start_us.saturating_add(TAPPED_INTO_US)
                 && at_us.saturating_add(TAPPED_BEFORE_US) >= start_us
@@ -769,6 +773,16 @@ impl Call {
             },
             score,
         ))
+    }
+}
+
+impl Line {
+    /// Whether a name begun at `began_us` can be this line's opening: not one
+    /// begun once the line was over.
+    fn may_open_at(&self, began_us: u64) -> bool {
+        began_us.saturating_add(NAME_BEFORE_US) >= self.start_us
+            && began_us <= self.start_us.saturating_add(NAME_AT_THE_START_US)
+            && self.ended_us.is_none_or(|ended_us| began_us <= ended_us)
     }
 }
 

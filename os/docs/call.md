@@ -59,6 +59,11 @@ stream, or 14 s after its end. The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 
+**If `pai-call` stops,** the voice asks for no answer until it is back; the button still
+stops the lamp. systemd starts it again 5 s after each failure and never gives up.
+Each start is a line in its journal ("pai-call: started"), beside systemd's own
+"restart counter is at N", so a health read can count them.
+
 ## The rules
 
 A line is called, in this order:
@@ -75,7 +80,9 @@ A line is called, in this order:
    "in Hanoi"). A stop ends that carry.
 3. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
    than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
-   Lamp." was heard 1.93 s in on 26 Nov). Or the line's words open with
+   Lamp." was heard 1.93 s in on 26 Nov). One name opens one line: one said
+   in the line before is that line's, and one begun after a line is over is
+   not in it. Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
    the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
    more in the same place, and words that open with "hey", "hi" or "hello" and
@@ -123,6 +130,8 @@ A line whose words or verdict come after a newer one has begun is still asked if
 it was called, once, in the newer line's turn (`second_provider/overtaken.rs`):
 beside it as a line of its own (`mind/hear`'s `earlier`), or alone when that one
 isn't called or had none. The newer turn waits for the older line. A stop, a pause or a mute lets the older one go.
+Words of self-harm are asked whatever their verdict, and the turn that asks them
+is a care turn.
 
 The voice also keeps its own stop by words until this one is shown on a lamp.
 

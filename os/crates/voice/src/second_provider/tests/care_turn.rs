@@ -95,7 +95,7 @@ fn care_turn_with(
     (said, told)
 }
 
-fn care(region: Option<&str>) -> Option<crate::care_line::Care> {
+pub(super) fn care(region: Option<&str>) -> Option<crate::care_line::Care> {
     Some(crate::care_line::Care::new(
         crate::care_line::CareLines::shipped(),
         region.map(str::to_owned),

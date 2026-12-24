@@ -796,8 +796,9 @@ fn view() -> Value {
         "touch": {"kind": "stroke", "ms_ago": 2000},
         "air": {"feel": "fine", "co2_ppm": 900},
         "hold": [{"scope": "speak", "why": "quiet_hours"}],
-        "heard": {"laughed_ms_ago": 1500},
-        "seen": {"raised_hand_ms_ago": 900}
+        "heard": {"laughed_ms_ago": 1500, "called_ms_ago": 700},
+        "seen": {"raised_hand_ms_ago": 900, "face_ms_ago": 90000, "face_at": {"x": 0.5, "y": 0.25}},
+        "watching_s": 4200
     });
     for (key, field) in more.as_object().unwrap() {
         value[key] = field.clone();
@@ -926,6 +927,16 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
             .contains(&kind),
             "{kind}"
         );
+    }
+    // When it began to be so (contract 0.115): never after it is told, and an
+    // older pai-world doesn't say it.
+    assert_eq!(event.since_us, None);
+    for (since, fine) in [(event.at_us, true), (event.at_us + 1, false)] {
+        let told = WorldEvent {
+            since_us: Some(since),
+            ..event.clone()
+        };
+        assert_eq!(told.check().is_ok(), fine, "{since}");
     }
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
     declared("world/events", WorldEvent::declaration());

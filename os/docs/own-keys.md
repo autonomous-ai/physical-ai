@@ -169,6 +169,10 @@ through the restart (`change::quiet_and_unlocked`, as the zone's
 voice it restarted changes process in its watch (`updates.md` step 9).
 While an update holds the lock it looks again 10 s later, after the quiet
 again. It waits at most 30 minutes in all.
+A unit that failed until systemd gave up on it is started by the change, with its
+failure forgotten first (`keys::restart`): a mind that had no key starts when its key
+comes. One that was stopped stays stopped, unless systemd holds it failed (it had given up
+before the stop, or had to be killed): that one is started too.
 
 What a change owes is kept per unit until that unit's own restart is made
 (`keys::settle_restarts`, #9846). Once the change is kept, and before the

@@ -14,6 +14,18 @@ pub struct Overtook {
     pub request: u64,
     pub words: String,
     pub why: pai_msgs::CalledWhy,
+    /// It says a person might harm themselves (`PAI_CARE_LINE`): asked
+    /// whatever its verdict, and its turn is a care turn.
+    pub harm: bool,
+}
+
+/// The turn in hand's line, its words in and not asked yet.
+pub(super) struct InHand {
+    request: u64,
+    pub(super) words: String,
+    pub(super) harm: bool,
+    /// Who its words are owed to, if not told yet.
+    pub(super) owed: super::Owed,
 }
 
 #[derive(Default)]
@@ -25,8 +37,9 @@ struct Lines {
     called: Vec<Overtook>,
     /// Those the newer line's turn asks with it.
     beside: Option<(u64, Vec<Overtook>)>,
-    /// The turn in hand's line, its words in and its verdict not yet.
-    judging: Option<(u64, String)>,
+    in_hand: Option<InHand>,
+    /// The line last taken from its turn by a newer one ([`Overtaken::apart`]).
+    apart: Option<u64>,
 }
 
 pub(super) struct Overtaken {
@@ -48,18 +61,36 @@ impl Overtaken {
         self.lines.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `request` waits for its verdict, its `words` in.
-    pub(super) fn judging(&self, request: u64, words: String) {
-        self.lines().judging = Some((request, words));
+    /// `request`'s `words` are in: kept until its turn asks it or lets it be.
+    pub(super) fn keep(&self, request: u64, words: String, harm: bool, owed: super::Owed) {
+        self.lines().in_hand = Some(InHand {
+            request,
+            words,
+            harm,
+            owed,
+        });
     }
 
-    /// `request` has its verdict: whether its own turn still has it, or a
-    /// newer line took it first ([`Self::apart`]).
-    pub(super) fn still_judging(&self, request: u64) -> bool {
-        self.lines()
-            .judging
-            .take_if(|(of, _)| *of == request)
-            .is_some()
+    /// `request`'s words, as a second reading heard them.
+    pub(super) fn read_again(&self, request: u64, words: &str) {
+        if let Some(line) = &mut self.lines().in_hand
+            && line.request == request
+        {
+            words.clone_into(&mut line.words);
+        }
+    }
+
+    /// `request` is asked now, by its own turn: false if a newer line took it
+    /// first ([`Self::apart`]), whose turn asks it.
+    pub(super) fn asked(&self, request: u64) -> bool {
+        let mut lines = self.lines();
+        lines.in_hand.take_if(|line| line.request == request);
+        lines.apart != Some(request)
+    }
+
+    /// `request` is not asked.
+    pub(super) fn not_asked(&self, request: u64) {
+        self.asked(request);
     }
 
     /// `request` is overtaken, its turn heard out for its words.
@@ -67,13 +98,14 @@ impl Overtaken {
         self.lines().out.push((request, false));
     }
 
-    /// `request` is overtaken while it waits for its verdict: its words, to be
-    /// awaited apart from its turn. None if it wasn't waiting.
-    pub(super) fn apart(&self, request: u64) -> Option<String> {
+    /// `request` is overtaken with its words in, and not asked yet: taken from
+    /// its turn, which is over. None if there is nothing to ask.
+    pub(super) fn apart(&self, request: u64) -> Option<InHand> {
         let mut lines = self.lines();
-        let (_, words) = lines.judging.take_if(|(of, _)| *of == request)?;
+        let line = lines.in_hand.take_if(|line| line.request == request)?;
         lines.out.push((request, true));
-        Some(words)
+        lines.apart = Some(request);
+        Some(line)
     }
 
     /// `request`, overtaken, is settled: itself if it was called.
@@ -107,7 +139,7 @@ impl Overtaken {
     pub(super) fn turn_over(&self, request: u64) {
         {
             let mut lines = self.lines();
-            lines.judging.take_if(|(of, _)| *of == request);
+            lines.in_hand.take_if(|line| line.request == request);
             lines.out.retain(|(of, apart)| *of != request || *apart);
         }
         self.changed.send_replace(());
@@ -119,6 +151,9 @@ impl Overtaken {
             let mut lines = self.lines();
             lines.out.retain(|(of, _)| *of >= request);
             lines.called.retain(|line| line.request >= request);
+            lines.in_hand.take_if(|line| line.request < request);
+            // Requests count from 1 again after a mute.
+            lines.apart = None;
         }
         self.changed.send_replace(());
     }
@@ -176,6 +211,7 @@ mod tests {
             request,
             words: words.to_owned(),
             why: pai_msgs::CalledWhy::Window,
+            harm: false,
         }
     }
 
@@ -184,9 +220,11 @@ mod tests {
         let overtaken = Arc::new(Overtaken::default());
         assert_eq!(overtaken.take(3).await, []);
         overtaken.heard_out(1);
-        overtaken.judging(2, "and tomorrow?".to_owned());
-        assert_eq!(overtaken.apart(2).as_deref(), Some("and tomorrow?"));
-        assert!(!overtaken.still_judging(2));
+        overtaken.keep(2, "and tomorow".to_owned(), false, Arc::default());
+        overtaken.read_again(2, "and tomorrow?");
+        assert_eq!(overtaken.apart(2).unwrap().words, "and tomorrow?");
+        assert!(!overtaken.asked(2));
+        assert!(overtaken.asked(3));
         let taking = {
             let overtaken = overtaken.clone();
             tokio::spawn(async move { overtaken.take(3).await })

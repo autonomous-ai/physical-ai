@@ -1565,6 +1565,12 @@ pub trait Systemd {
     fn active(&mut self, _unit: &str) -> Result<bool, String> {
         Err("service state query is unavailable".into())
     }
+    /// Whether systemd has given up on `unit`: it failed and won't be
+    /// started again by itself. One that was stopped has not given up. A
+    /// systemd that can't be asked says nothing, and nobody is started.
+    fn gave_up(&mut self, _unit: &str) -> bool {
+        false
+    }
     /// Whether `unit` is on this lamp at all, asked after its restart
     /// failed: false only when systemd has no such unit or it is masked, so
     /// there is nothing to restart. One that does not say is taken as there,
@@ -1602,6 +1608,15 @@ impl Systemd for Systemctl {
             "inactive" | "failed" | "deactivating" => Ok(false),
             _ => Err(format!("unknown active state for {unit}")),
         }
+    }
+    fn gave_up(&mut self, unit: &str) -> bool {
+        std::process::Command::new("/usr/bin/systemctl")
+            .args(["show", "--property=ActiveState", "--value", unit])
+            .output()
+            .is_ok_and(|output| {
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).trim() == "failed"
+            })
     }
     fn here(&mut self, unit: &str) -> Result<bool, String> {
         let output = std::process::Command::new("/usr/bin/systemctl")

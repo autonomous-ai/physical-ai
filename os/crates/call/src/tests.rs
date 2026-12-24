@@ -1227,3 +1227,42 @@ fn no_early_no_is_said_of_a_stop_or_a_pause() {
         }
     }
 }
+
+/// Bench M2's two lines, 24 Dec: the second begins a second after the name,
+/// which was the first's. It goes on with the call, and is no call of its own.
+#[test]
+fn one_name_opens_one_line() {
+    let second = |name_us: u64, first_us: u64, ended_us: u64, start_us: u64| {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", first_us);
+        if name_us <= ended_us {
+            call.heard(0.95, name_us);
+        }
+        take(&mut call, ended_us);
+        call.turn("l-1", TurnState::Ended, ended_us);
+        if name_us > ended_us {
+            call.heard(0.95, name_us);
+        }
+        let first = take(&mut call, start_us - 1);
+        assert!(
+            first.iter().all(|verdict| !verdict.called.open),
+            "{first:?}"
+        );
+        begun(&mut call, "l-2", start_us);
+        let verdict = take(&mut call, start_us)
+            .into_iter()
+            .find(|v| v.line == "l-2");
+        verdict.map(|v| (v.called.why, v.kind, v.score))
+    };
+    let (window, name) = (Some(CalledWhy::Window), Some(CalledWhy::Name));
+    let start = Some(CallKind::Start);
+    // In the first line: its own.
+    let theirs = second(100 * S + 200 * MS, 100 * S, 101 * S, 101 * S + 200 * MS);
+    assert_eq!(theirs, Some((window, None, None)));
+    // After the first was over: the second's.
+    let its = second(101 * S + 100 * MS, 100 * S, 101 * S, 101 * S + 200 * MS);
+    assert_eq!(its, Some((name, start, Some(0.95))));
+    // At the end of a long line, too late to open it: still the second's.
+    let its = second(104 * S, 100 * S, 104 * S + 500 * MS, 105 * S);
+    assert_eq!(its, Some((name, start, Some(0.95))));
+}
