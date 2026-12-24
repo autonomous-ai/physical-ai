@@ -96,6 +96,7 @@ impl Kept {
 const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-body.service", "pai"),
     pai_bus::Writer::new("pai-actions.service", "pai"),
+    pai_bus::Writer::new("pai-schedule.service", "pai"),
     pai_bus::Writer::new("pai-skills.service", "pai"),
     pai_bus::Writer::new("pai-tasks.service", "pai"),
     // How each light asked with an `id` went: the main test lamp's mind refused them all
@@ -194,6 +195,10 @@ mod tests {
             (
                 "pai-actions",
                 include_str!("../../../deploy/product/pai-actions.service"),
+            ),
+            (
+                "pai-schedule",
+                include_str!("../../../deploy/product/pai-schedule.service"),
             ),
             (
                 "pai-skills",

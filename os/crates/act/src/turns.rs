@@ -1539,8 +1539,19 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
         ActionKind::Talk => Output::Speak,
         _ => Output::Move,
     };
+    // A timer rings, so a hold on sound holds it as one on moves does. It is weighed here alone:
+    // `pai-schedule` does what it is asked.
+    let rings = match request.action.kind {
+        ActionKind::Timer => true,
+        ActionKind::Call => {
+            pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Schedule
+        }
+        _ => false,
+    };
     let holds = match (&gate.hold, gate.senses_open) {
-        (Some(hold), Some(_)) => hold.holds(act, output),
+        (Some(hold), Some(_)) => {
+            hold.holds(act, output) || (rings && hold.holds(act, Output::Speak))
+        }
         // The gate unheard or stale holds everything the lamp starts by
         // itself.
         _ => true,

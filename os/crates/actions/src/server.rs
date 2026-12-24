@@ -63,29 +63,16 @@ fn listen(directory: &Path) -> io::Result<UnixListener> {
     Ok(listener)
 }
 
-/// The voice's ask to cancel every reminder a person set:
-/// `{"op":"schedule_forget","person":"p-…"}`, exactly.
-pub const FORGET_OP: &str = "schedule_forget";
-
-/// The person a [`FORGET_OP`] line names, when it is exactly one.
-fn forget_asked(request: &Value) -> Option<&str> {
-    let fields = request.as_object()?;
-    (fields.len() == 2 && fields.get("op")?.as_str()? == FORGET_OP)
-        .then(|| fields.get("person")?.as_str())
-        .flatten()
-}
-
 const CALLERS: &[Writer] = &[
     Writer::new("pai-voice.service", "root"),
-    // The shared action layer (`pai-act`): the stream's timers (`set_timer`), and every setting a
-    // person asks the talker for.
+    // The shared action layer (`pai-act`): every setting a person asks the talker for.
     Writer::new("pai-act.service", "pai"),
     Writer::new("pai-control.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-cloud.service", "pai"),
 ];
 
-/// Calls can include a person's name and reminder text.
+/// Calls can include a person's name.
 pub fn bind_calls(bus: &pai_bus::Bus) -> io::Result<Server> {
     Server::bind_private(bus, SERVICE, TYPE, "actions", CALLERS)
 }
@@ -142,7 +129,6 @@ fn wait(listener: &UnixListener, service: Option<&Server>) -> io::Result<()> {
 fn answer<S: Mixer, L: Light>(
     mut incoming: Incoming<'_>,
     executive: &mut Executive<S, L>,
-    schedule: Option<&crate::schedule::Adapter>,
     mut caps: Option<&mut crate::caps_service::Service>,
     mut speaker: Option<&mut crate::speaker_state::Service>,
     now: &dyn Fn() -> Instant,
@@ -236,59 +222,20 @@ fn answer<S: Mixer, L: Light>(
                 None => crate::caps_service::unavailable(),
             };
             (op.to_owned(), response, None)
-        } else if let Some(person) = request.as_ref().and_then(forget_asked) {
-            // A person's "forget everything about me": the reminders they
-            // set go too (#4527's P2). Only the voice sends it, never a
-            // model's call: it is an op of its own, not a tool name.
-            let response = match schedule {
-                Some(adapter) => adapter.forget_person(person),
-                None => {
-                    serde_json::json!({"ok":false,"code":"unavailable","error":"I cannot use my reminder store just now."})
-                }
-            };
-            (FORGET_OP.to_owned(), response, None)
         } else {
-            match (call, schedule) {
-                (Some((name, args)), Some(adapter)) if crate::schedule::is_tool(name) => {
-                    // The voice names its line's caller beside the call
-                    // (#4527's P2); a call without one is nobody's.
-                    let fields = request.as_ref().and_then(Value::as_object);
-                    // Any ask may say its id, its cause and its claim (Brain
-                    // v3's contract), as the light's and the volume's do.
-                    let exact = fields.is_some_and(|r| {
-                        r.contains_key("args")
-                            && r.keys().all(|k| {
-                                matches!(
-                                    k.as_str(),
-                                    "op" | "name" | "args" | "caller" | "id" | "cause" | "claim"
-                                )
-                            })
-                    });
-                    let caller = fields
-                        .and_then(|r| r.get("caller"))
-                        .map(|caller| {
-                            serde_json::from_value::<crate::schedule::Caller>(caller.clone())
-                        })
-                        .unwrap_or_else(|| Ok(crate::schedule::Caller::default()));
-                    let response = if let (true, Ok(caller)) = (exact, caller) {
-                        adapter.call_for(name, args, &caller)
-                    } else {
-                        serde_json::json!({"ok":false,"code":"bad_arguments","error":"I need the exact reminder arguments before I can do that."})
-                    };
-                    (name.to_owned(), response, None)
-                }
-                (Some((name, args)), _) if crate::is_app_call(name) => {
+            match call {
+                Some((name, args)) if crate::is_app_call(name) => {
                     let response = executive
                         .app_call(name, args)
                         .expect("an app call is answered");
                     (name.to_owned(), response, None)
                 }
-                (Some((name, args)), _) => {
+                Some((name, args)) => {
                     let outcome = executive.call(name, args);
                     let line = outcome.line_for(name);
                     (name.to_owned(), line, Some(outcome))
                 }
-                (None, _) => {
+                None => {
                     let outcome = Outcome::Failed("I can't do that.".into());
                     ("(not a call)".to_owned(), outcome.line(), Some(outcome))
                 }
@@ -444,13 +391,7 @@ fn caller_unit(incoming: &Incoming<'_>) -> (Option<String>, bool) {
 /// Only names implemented here, never an arbitrary tool or caller's words.
 /// Operations that only read, or keep the caps' own books: no act, so no
 /// `robot/outcome` (as `pai-world`'s bridge had it).
-const OUTCOME_READS: [&str; 5] = [
-    "volume_level",
-    "list_reminders",
-    "caps_get",
-    "caps_put",
-    "caps_remove",
-];
+const OUTCOME_READS: [&str; 4] = ["volume_level", "caps_get", "caps_put", "caps_remove"];
 
 /// Whether the operation `name` ends with a `robot/outcome`: every one but
 /// [`OUTCOME_READS`]. `pai-mind` waits for an act's outcome only where one
@@ -520,20 +461,7 @@ pub fn serve_reporting<S: Mixer, L: Light>(
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
 ) -> io::Result<()> {
-    serve_reporting_with_schedule(directory, executive, stop, health, None)
-}
-
-/// Opt-in Schedule entry point. Existing wrappers pass no adapter and keep
-/// their original catalog and dispatch. Schedule owns persistence; this server
-/// never acknowledges reminders, opens an output device or retries a mutation.
-pub fn serve_reporting_with_schedule<S: Mixer, L: Light>(
-    directory: &Path,
-    executive: &mut Executive<S, L>,
-    stop: &AtomicBool,
-    health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
-) -> io::Result<()> {
-    serve_with_clock(directory, executive, stop, health, schedule, &Instant::now)
+    serve_with_clock(directory, executive, stop, health, &Instant::now)
 }
 
 /// Output caps are independent of Schedule and never enter the model catalog.
@@ -543,10 +471,9 @@ pub fn serve_reporting_with_caps<S: Mixer, L: Light>(
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     config: Option<&crate::caps_service::Config>,
 ) -> io::Result<()> {
-    serve_reporting_with_outputs(directory, executive, stop, health, schedule, config, None)
+    serve_reporting_with_outputs(directory, executive, stop, health, config, None)
 }
 
 /// Both optional outputs share the existing socket loop and mixer owner.
@@ -555,13 +482,10 @@ pub fn serve_reporting_with_outputs<S: Mixer, L: Light>(
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     config: Option<&crate::caps_service::Config>,
     speaker: Option<crate::speaker_state::Service>,
 ) -> io::Result<()> {
-    serve_reporting_with_volume(
-        directory, executive, stop, health, schedule, config, speaker, None,
-    )
+    serve_reporting_with_volume(directory, executive, stop, health, config, speaker, None)
 }
 
 /// [`serve_reporting_with_outputs`] that also says the speaker's volume on
@@ -572,13 +496,12 @@ pub fn serve_reporting_with_volume<S: Mixer, L: Light>(
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     config: Option<&crate::caps_service::Config>,
     speaker: Option<crate::speaker_state::Service>,
     volume_out: Option<crate::volume_out::VolumeOut>,
 ) -> io::Result<()> {
     serve_with_calls(
-        directory, executive, stop, health, schedule, config, speaker, volume_out, None,
+        directory, executive, stop, health, config, speaker, volume_out, None,
     )
 }
 
@@ -589,7 +512,6 @@ pub fn serve_with_calls<S: Mixer, L: Light>(
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     config: Option<&crate::caps_service::Config>,
     speaker: Option<crate::speaker_state::Service>,
     volume_out: Option<crate::volume_out::VolumeOut>,
@@ -600,7 +522,6 @@ pub fn serve_with_calls<S: Mixer, L: Light>(
         executive,
         stop,
         health,
-        schedule,
         &Instant::now,
         || config.map(crate::caps_service::Service::open).transpose(),
         speaker,
@@ -615,13 +536,12 @@ pub fn serve_reporting_with_speaker<S: Mixer, L: Light>(
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     speaker: Option<crate::speaker_state::Service>,
 ) -> io::Result<()> {
-    serve_reporting_with_outputs(directory, executive, stop, health, schedule, None, speaker)
+    serve_reporting_with_outputs(directory, executive, stop, health, None, speaker)
 }
 
-/// [`serve_reporting_with_schedule`] with the clock its two periods are
+/// [`serve_reporting`] with the clock its two periods are
 /// read on ([`LOOK_AGAIN`] and [`REPORT_EVERY`]): for a test that moves
 /// that clock on instead of waiting out the lamp's seconds. A caller's
 /// waits, the idle pause and the light's freshness stay on the host's.
@@ -630,10 +550,9 @@ pub fn serve_with_clock<S: Mixer, L: Light>(
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     now: &dyn Fn() -> Instant,
 ) -> io::Result<()> {
-    serve_with_clock_and_caps(directory, executive, stop, health, schedule, now, None)
+    serve_with_clock_and_caps(directory, executive, stop, health, now, None)
 }
 
 /// The existing fixture clock with an optional cap service using its own
@@ -643,13 +562,10 @@ pub fn serve_with_clock_and_caps<S: Mixer, L: Light>(
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     now: &dyn Fn() -> Instant,
     caps: Option<crate::caps_service::Service>,
 ) -> io::Result<()> {
-    serve_with_clock_and_outputs(
-        directory, executive, stop, health, schedule, now, caps, None,
-    )
+    serve_with_clock_and_outputs(directory, executive, stop, health, now, caps, None)
 }
 
 /// The requested-audio fixture wrapper retains its original argument order.
@@ -658,13 +574,10 @@ pub fn serve_with_clock_and_speaker<S: Mixer, L: Light>(
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     speaker: Option<crate::speaker_state::Service>,
     now: &dyn Fn() -> Instant,
 ) -> io::Result<()> {
-    serve_with_clock_and_outputs(
-        directory, executive, stop, health, schedule, now, None, speaker,
-    )
+    serve_with_clock_and_outputs(directory, executive, stop, health, now, None, speaker)
 }
 
 /// Both existing injectable clocks and optional services, on one owner loop.
@@ -674,7 +587,6 @@ pub fn serve_with_clock_and_outputs<S: Mixer, L: Light>(
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
     health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     now: &dyn Fn() -> Instant,
     caps: Option<crate::caps_service::Service>,
     speaker: Option<crate::speaker_state::Service>,
@@ -684,7 +596,6 @@ pub fn serve_with_clock_and_outputs<S: Mixer, L: Light>(
         executive,
         stop,
         health,
-        schedule,
         now,
         || Ok(caps),
         speaker,
@@ -731,7 +642,6 @@ fn serve_configured<S: Mixer, L: Light>(
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
     mut health: Option<pai_bus::Publisher>,
-    schedule: Option<&crate::schedule::Adapter>,
     now: &dyn Fn() -> Instant,
     start_caps: impl FnOnce() -> io::Result<Option<crate::caps_service::Service>>,
     mut speaker: Option<crate::speaker_state::Service>,
@@ -769,13 +679,7 @@ fn serve_configured<S: Mixer, L: Light>(
             let _ = sound.level();
             out.after(sound.heard());
         }
-        let offered_now = |executive: &mut Executive<S, L>| {
-            let mut offered = executive.offered();
-            if schedule.is_some() {
-                offered.extend(crate::schedule::catalog());
-            }
-            offered
-        };
+        let offered_now = |executive: &mut Executive<S, L>| executive.offered();
         let mut offered: Vec<Function> = offered_now(executive);
         put(directory, CATALOG_FILE, &catalog_file(&offered))?;
         set_ready(
@@ -848,7 +752,6 @@ fn serve_configured<S: Mixer, L: Light>(
                     answer(
                         incoming,
                         executive,
-                        schedule,
                         caps.as_mut(),
                         speaker.as_mut(),
                         now,
@@ -912,10 +815,9 @@ mod action_report_tests;
 mod callers {
     use super::*;
 
-    /// The stream's timers go through `actions/call` (the Dec 22 build, piece I): a step's `timer`
-    /// is `set_timer` from the shared action layer, `pai-act`, as the talker's is.
+    /// What the lamp's minds ask comes from the shared action layer, `pai-act`, never from a mind.
     #[test]
-    fn the_stream_may_set_a_timer() {
+    fn the_minds_ask_through_the_action_layer() {
         assert!(CALLERS.contains(&Writer::new("pai-act.service", "pai")));
         assert!(!CALLERS.contains(&Writer::new("pai-mind.service", "pai")));
     }

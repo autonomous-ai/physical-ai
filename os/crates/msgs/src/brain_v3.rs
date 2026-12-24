@@ -387,6 +387,30 @@ pub enum Actor {
     Actions,
     Skills,
     Tasks,
+    /// `pai-schedule`: timers and reminders set, moved, snoozed or cancelled, never one said.
+    Schedule,
+}
+
+impl Actor {
+    /// The changes of a timer or reminder, each asked by its name (an ask's `call`) and done by
+    /// `pai-schedule`. Reading the list is no act: it is asked of `schedule/call`.
+    pub const SCHEDULE_CALLS: [&str; 6] = [
+        "set_timer",
+        "set_reminder",
+        "repeat_reminder",
+        "cancel_reminder",
+        "snooze_reminder",
+        "move_reminder",
+    ];
+
+    /// The part that does the function an ask's `call` names.
+    pub fn of_call(name: &str) -> Self {
+        if Self::SCHEDULE_CALLS.contains(&name) {
+            Self::Schedule
+        } else {
+            Self::Actions
+        }
+    }
 }
 
 /// How an act ended.

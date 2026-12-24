@@ -144,7 +144,6 @@ impl Running {
                 &mut executive,
                 &flag,
                 None,
-                None,
                 &now,
                 service,
             )

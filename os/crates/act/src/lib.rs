@@ -9,7 +9,7 @@
 //! - `light`: `light/request`.
 //! - `talk`: `mind/moment`'s `talk`: the talker words it.
 //! - `skill`: `skills/run`.
-//! - `timer`, `call`: `actions/call`.
+//! - `timer`, and a `call` of a timer or reminder: `schedule/call`; any other `call`: `actions/call`.
 //! - `note`: `memory/note`.
 //! - `task`: `tasks/prepare`, which only offers the work, and `tasks/run` on a
 //!   person's yes ([`tasks`]).
@@ -62,6 +62,8 @@ pub const SKILLS_RUN_SERVICE: &str = "skills/run";
 pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
 pub const ACTIONS_CALL_SERVICE: &str = "actions/call";
 pub const ACTIONS_CALL_TYPE: &str = "pai_msgs/ActionsCall";
+pub const SCHEDULE_CALL_SERVICE: &str = "schedule/call";
+pub const SCHEDULE_CALL_TYPE: &str = "pai_msgs/ScheduleCall";
 /// A line called for the talker is what the stream's next steps are about
 /// for this long: a step takes a few seconds, and one may wait behind another.
 const TALKERS_LINE_US: u64 = 15_000_000;
@@ -186,10 +188,13 @@ impl Ended {
             ActionKind::Light => (Actor::Light, "light".to_owned()),
             ActionKind::Talk => (Actor::Voice, "talk".to_owned()),
             ActionKind::Skill => (Actor::Skills, named("run", Some(what))),
-            ActionKind::Timer => (Actor::Actions, "set_timer".to_owned()),
+            ActionKind::Timer => (Actor::Schedule, "set_timer".to_owned()),
             ActionKind::Call => {
                 let name = RobotOutcome::act(what, None);
-                (Actor::Actions, name.unwrap_or_else(|| "call".to_owned()))
+                (
+                    Actor::of_call(what),
+                    name.unwrap_or_else(|| "call".to_owned()),
+                )
             }
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
             ActionKind::Note | ActionKind::Withdraw | ActionKind::Intention => return None,
@@ -1522,6 +1527,7 @@ struct Parts {
     skills: Sender<turns::Ask>,
     mind: Sender<turns::Ask>,
     actions: Sender<turns::Ask>,
+    schedule: Sender<turns::Ask>,
     memory: Sender<turns::Ask>,
     tasks: Sender<turns::Ask>,
     voice: Sender<turns::Ask>,
@@ -1535,6 +1541,7 @@ impl Parts {
             skills: part("act-skills"),
             mind: part("act-mind"),
             actions: part("act-actions"),
+            schedule: part("act-schedule"),
             memory: part("act-memory"),
             tasks: part("act-tasks"),
             voice: part("act-voice"),
@@ -1546,7 +1553,11 @@ impl Parts {
         let part = match &ask {
             turns::Ask::Skill { .. } => &self.skills,
             turns::Ask::Talk { .. } => &self.mind,
-            turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
+            turns::Ask::Timer { .. } => &self.schedule,
+            turns::Ask::Call { name, .. } => match pai_msgs::Actor::of_call(name) {
+                pai_msgs::Actor::Schedule => &self.schedule,
+                _ => &self.actions,
+            },
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Task { .. } => &self.tasks,
             turns::Ask::Say { .. } | turns::Ask::More { .. } | turns::Ask::Hush { .. } => {
@@ -1569,6 +1580,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut skills = None::<Client>;
         let mut mind = None::<Client>;
         let mut actions = None::<Client>;
+        let mut schedule = None::<Client>;
         let mut memory = None::<Client>;
         let mut tasks = None::<tasks::Work>;
         let mut voice = None::<voice::Voice>;
@@ -1606,6 +1618,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 skills: &mut skills,
                 mind: &mut mind,
                 actions: &mut actions,
+                schedule: &mut schedule,
                 memory: &mut memory,
                 tasks: &mut tasks,
                 voice: &mut voice,
@@ -1633,6 +1646,7 @@ struct Clients<'a> {
     skills: &'a mut Option<Client>,
     mind: &'a mut Option<Client>,
     actions: &'a mut Option<Client>,
+    schedule: &'a mut Option<Client>,
     memory: &'a mut Option<Client>,
     /// `pai-tasks`, with the work it has prepared.
     tasks: &'a mut Option<tasks::Work>,
@@ -1780,9 +1794,9 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             priority,
         } => {
             let asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
-            let reply = held(clients.actions, || actions_client(bus))
+            let reply = held(clients.schedule, || schedule_client(bus))
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            taken(reply, clients.actions)
+            taken(reply, clients.schedule)
         }
         Ask::Call {
             id,
@@ -1793,9 +1807,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             let asked = json!({"op": "call", "name": name, "args": args, "id": id,
                 "cause": cause, "claim": claim(priority)});
-            let reply = held(clients.actions, || actions_client(bus))
-                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            taken(reply, clients.actions)
+            let (slot, client): (_, fn(&Bus) -> io::Result<Client>) =
+                match pai_msgs::Actor::of_call(&name) {
+                    pai_msgs::Actor::Schedule => (clients.schedule, schedule_client),
+                    _ => (clients.actions, actions_client),
+                };
+            let reply =
+                held(slot, || client(bus)).and_then(|part| part.call(&id, &asked, ACT_WAIT));
+            taken(reply, slot)
         }
         Ask::Note(note) => {
             let asked = json!(note);
@@ -1923,7 +1942,19 @@ fn actions_client(bus: &Bus) -> io::Result<Client> {
     )
 }
 
-/// A timer as `pai-actions`' `set_timer` takes it, as the talker asks one.
+/// `schedule/call` is private: on a lamp only pai-schedule's answer is taken.
+fn schedule_client(bus: &Bus) -> io::Result<Client> {
+    const SCHEDULE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-schedule.service", "pai")];
+    pai_ipc::private_call::client(
+        bus,
+        SCHEDULE_CALL_SERVICE,
+        SCHEDULE_CALL_TYPE,
+        BUS_NAME,
+        SCHEDULE,
+    )
+}
+
+/// A timer as `pai-schedule`'s `set_timer` takes it, as the talker asks one.
 fn timer_call(
     id: &str,
     cause: Option<&str>,

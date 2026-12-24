@@ -45,7 +45,7 @@ fn socket_call_answers_once_then_reports_without_private_input() {
         let (mut client, server) = UnixStream::pair().unwrap();
         client.write_all(request).unwrap();
         let mut executive = Executive { sound: Some(crate::sound::Volume::new(Sound(50, None), 100)), light: None::<NoLight> };
-        answer(Incoming::Socket(server), &mut executive, None, None, None, &Instant::now, &reports);
+        answer(Incoming::Socket(server), &mut executive, None, None, &Instant::now, &reports);
         let mut line = String::new();
         BufReader::new(client).read_line(&mut line).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&line).unwrap()["ok"], state == ActionOutcome::Done);
@@ -71,7 +71,6 @@ fn socket_call_answers_once_then_reports_without_private_input() {
     answer(
         Incoming::Socket(server),
         &mut executive,
-        None,
         None,
         None,
         &Instant::now,
@@ -119,7 +118,6 @@ fn owner_effect_survives_reply_failure_beside_unchanged_legacy_receipt() {
     answer(
         Incoming::Socket(server),
         &mut executive,
-        None,
         None,
         None,
         &Instant::now,
@@ -248,7 +246,6 @@ fn private_calls_and_socket_share_one_mixer_and_the_same_refusals() {
             None,
             None,
             None,
-            None,
             Some(server),
         )
     });
@@ -267,7 +264,6 @@ fn private_calls_and_socket_share_one_mixer_and_the_same_refusals() {
     for (id, body) in [
         ("bad", json!({"op":"invalid"})),
         ("caps", json!({"op":"caps_get"})),
-        ("forget", json!({"op":"schedule_forget","person":"test"})),
         (
             "args",
             json!({"op":"call","name":"volume_up","args":{"by":50}}),

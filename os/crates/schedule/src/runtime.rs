@@ -5,6 +5,7 @@ use crate::{
     protocol::{MAX_LINE_BYTES, MAX_REPLY_BYTES, Request, refusal},
     store::Store,
     time::ClockSample,
+    tools::Ask,
 };
 use pai_bus::{
     Bus, Publisher, StampClock,
@@ -13,6 +14,7 @@ use pai_bus::{
 use pai_msgs::{ClockStamp, Diagnostic, Level, ScheduleDue};
 use serde_json::Value;
 use std::{
+    cell::RefCell,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     os::unix::{
@@ -169,8 +171,16 @@ struct Report {
     requests: u64,
 }
 
+/// What one line asks of the store's thread.
+enum Job {
+    /// The store's own request.
+    Store(Request),
+    /// A person's ask of a tool ([`crate::tools`]): all its reads and its change in one go.
+    Tool(Ask),
+}
+
 struct Work {
-    request: Request,
+    job: Job,
     deadline: Instant,
     response: SyncSender<Result<Value, EngineError>>,
 }
@@ -322,6 +332,21 @@ fn report<P: crate::engine::Persistence>(
     })
 }
 
+/// Tells how `ask` ended on `robot/outcome` (Brain v3: every act ends with one); a read is no act.
+fn tell(ask: &Ask, reply: &Value, began_us: u64) {
+    let Some(act) = ask.act() else { return };
+    use pai_msgs::Went;
+    let (went, why) = match reply["code"].as_str() {
+        _ if reply["ok"] == true => (Went::Did, None),
+        Some("bad_arguments") => (Went::Dropped, Some("bad_request")),
+        Some("conflict" | "not_found") => (Went::Dropped, Some("conflict")),
+        Some("unavailable") => (Went::Failed, Some("unavailable")),
+        _ => (Went::Failed, Some("uncertain")),
+    };
+    pai_ipc::robot_outcome::begin_at(act, ask.id.as_deref(), ask.cause.as_deref(), began_us)
+        .end(went, why, None);
+}
+
 fn work<C: Clock>(
     mut engine: Engine<Store>,
     clock: C,
@@ -333,14 +358,40 @@ fn work<C: Clock>(
     while !stop.load(Ordering::Acquire) {
         match incoming.recv_timeout(TICK) {
             Ok(work) => {
-                if Instant::now() >= work.deadline {
+                let expired = Instant::now() >= work.deadline;
+                if let Job::Tool(ask) = &work.job {
+                    let began_us = pai_ipc::robot_outcome::now_us();
+                    let reply = if expired {
+                        ask.unanswered(false)
+                    } else {
+                        let now = clock.sample()?;
+                        let store = RefCell::new(&mut engine);
+                        requests = requests.saturating_add(1);
+                        ask.answer(&|request| {
+                            store
+                                .borrow_mut()
+                                .answer(request.clone(), &now)
+                                .unwrap_or_else(|error| refusal(error.code, error.message))
+                        })
+                    };
+                    // Told here, where it is done: an asker that waited no longer still has how
+                    // its act ended.
+                    tell(ask, &reply, began_us);
+                    let failed = engine.failed();
+                    let _ = work.response.try_send(Ok(reply));
+                    if failed {
+                        return Err(io::Error::other(
+                            "Schedule storage failed; restart required",
+                        ));
+                    }
+                } else if expired {
                     let _ = work.response.try_send(Err(EngineError {
                         code: "timeout",
                         message: "The queued request expired before it started.",
                     }));
-                } else {
+                } else if let Job::Store(request) = work.job {
                     let now = clock.sample()?;
-                    let result = engine.answer(work.request, &now);
+                    let result = engine.answer(request, &now);
                     requests = requests.saturating_add(1);
                     let failed = engine.failed();
                     let _ = work.response.try_send(result);
@@ -462,56 +513,88 @@ fn too_long_request() -> Value {
 }
 
 fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
-    match Request::parse(line) {
-        Err("too_long") => too_long_request(),
-        Ok(request) => {
-            let (tx, rx) = mpsc::sync_channel(1);
-            let queued = Work {
-                request,
-                deadline,
-                response: tx,
-            };
-            match owner.try_send(queued) {
-                Ok(()) => match remaining(deadline)
-                    .and_then(|left| rx.recv_timeout(left).map_err(io::Error::other))
-                {
-                    Ok(Ok(reply)) => reply,
-                    Ok(Err(error)) => refusal(error.code, error.message),
-                    Err(_) => refusal(
-                        "uncertain",
-                        "No receipt arrived. Read status and retry only the exact guarded request; it may have committed.",
-                    ),
-                },
-                Err(TrySendError::Full(_)) => refusal(
-                    "busy",
-                    "Schedule's request queue is full; this request did not start.",
-                ),
-                Err(TrySendError::Disconnected(_)) => refusal(
-                    "unavailable",
-                    "Schedule's store is unavailable; this request did not start.",
-                ),
+    if line.len() > MAX_LINE_BYTES {
+        return too_long_request();
+    }
+    let asked = serde_json::from_slice::<Value>(line)
+        .ok()
+        .and_then(|line| Ask::of(&line));
+    let job = match asked {
+        Some(ask) => Job::Tool(ask),
+        None => match Request::parse(line) {
+            Ok(request) => Job::Store(request),
+            Err(code) => {
+                return refusal(
+                    code,
+                    "Send one bounded JSON object with a recognized operation and fields.",
+                );
             }
-        }
-        Err(code) => refusal(
-            code,
-            "Send one bounded JSON object with a recognized operation and fields.",
+        },
+    };
+    let ask = match &job {
+        Job::Tool(ask) => Some(ask.clone()),
+        Job::Store(_) => None,
+    };
+    let began_us = pai_ipc::robot_outcome::now_us();
+    let (tx, rx) = mpsc::sync_channel(1);
+    let queued = Work {
+        job,
+        deadline,
+        response: tx,
+    };
+    let refused = match owner.try_send(queued) {
+        Ok(()) => match remaining(deadline)
+            .and_then(|left| rx.recv_timeout(left).map_err(io::Error::other))
+        {
+            Ok(Ok(reply)) => return reply,
+            Ok(Err(error)) => refusal(error.code, error.message),
+            // The store's thread tells how the act ends when it is done with it.
+            Err(_) => match &ask {
+                Some(ask) => return ask.unanswered(true),
+                None => refusal(
+                    "uncertain",
+                    "No receipt arrived. Read status and retry only the exact guarded request; it may have committed.",
+                ),
+            },
+        },
+        Err(TrySendError::Full(_)) => refusal(
+            "busy",
+            "Schedule's request queue is full; this request did not start.",
         ),
+        Err(TrySendError::Disconnected(_)) => refusal(
+            "unavailable",
+            "Schedule's store is unavailable; this request did not start.",
+        ),
+    };
+    match ask {
+        // It never reached the store's thread, so its end is told here.
+        Some(ask) => {
+            let reply = ask.unanswered(false);
+            tell(&ask, &reply, began_us);
+            reply
+        }
+        None => refused,
     }
 }
 
 use crate::client::{SERVICE, TYPE};
-/// Who may ask `schedule/call`: actions, voice and cloud by their units; off
+/// Who may ask `schedule/call`: the action layer (every change), the mind (the list), skills, voice
+/// and cloud by their units; off
 /// Linux (the simulator on a developer's machine) also the developer's own
 /// processes, as no kernel names a caller there (`pai-mind`'s `mind/hear` the same).
 #[cfg(target_os = "linux")]
 const CALLERS: &[Writer] = &[
-    Writer::new("pai-actions.service", "pai"),
+    Writer::new("pai-act.service", "pai"),
+    Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
 ];
 #[cfg(not(target_os = "linux"))]
 const CALLERS: &[Writer] = &[
-    Writer::new("pai-actions.service", "pai"),
+    Writer::new("pai-act.service", "pai"),
+    Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
     Writer::same_user(),

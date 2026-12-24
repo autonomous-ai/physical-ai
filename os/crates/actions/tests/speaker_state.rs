@@ -286,16 +286,7 @@ impl Running {
                     sound: Some(Volume::new(Fake(control), 100)),
                     light,
                 };
-                serve_with_clock_and_outputs(
-                    &dir,
-                    &mut executive,
-                    &stop,
-                    None,
-                    None,
-                    &now,
-                    caps,
-                    speaker,
-                )
+                serve_with_clock_and_outputs(&dir, &mut executive, &stop, None, &now, caps, speaker)
             })
         };
         let running = Self {
@@ -627,7 +618,6 @@ fn startup_is_unknown_before_the_first_mixer_read_and_restart_has_a_new_session(
         &second_dir,
         &mut executive,
         &AtomicBool::new(true),
-        None,
         None,
         Some(second),
         &Instant::now,

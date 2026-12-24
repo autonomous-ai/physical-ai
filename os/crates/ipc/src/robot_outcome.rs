@@ -158,7 +158,7 @@ fn wall_ms() -> u64 {
 /// clock in ms, base 36), so a restarted actor that gets the same pid never
 /// gives an id twice (Core Loop's P1 on #11829; the contract wants ids
 /// unique across restarts). With the count after it, an id stays within the
-/// contract's 64 characters: at most 7 + 1 + 10 + 1 + 13 + 1 + 13.
+/// contract's 64 characters: at most 8 + 1 + 10 + 1 + 13 + 1 + 13.
 pub fn stem(who: Actor, pid: u32, started_ms: u64) -> String {
     format!("{}.{pid}.{}", name_of(who), base36(started_ms))
 }
@@ -221,6 +221,7 @@ fn name_of(who: Actor) -> &'static str {
         Actor::Actions => "actions",
         Actor::Skills => "skills",
         Actor::Tasks => "tasks",
+        Actor::Schedule => "schedule",
     }
 }
 
