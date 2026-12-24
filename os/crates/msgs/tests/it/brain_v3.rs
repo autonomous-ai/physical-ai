@@ -1437,15 +1437,34 @@ fn a_moment_takes_only_what_it_was_asked() {
         &["taken", "said"],
     );
     assert_eq!(answer.check_answers(&ask), Ok(()));
+    // How it came out (stage 1, seam 3): the say that carries the words, or why there are none.
+    let said = |said, why: Option<&str>, say: Option<&str>| MindMomentReply {
+        taken: vec!["imp-1".into()],
+        said,
+        why: why.map(str::to_owned),
+        say: say.map(str::to_owned),
+    };
+    assert_eq!(said(true, None, Some("d-1-s1")).check(), Ok(()));
+    assert_eq!(said(false, Some("late"), None).check(), Ok(()));
+    for bad in [
+        said(true, Some("late"), None),
+        said(false, None, Some("d-1-s1")),
+        said(false, Some("Too late!"), None),
+        said(true, None, Some("")),
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
     let none = MindMomentReply {
         taken: vec![],
         said: false,
+        ..Default::default()
     };
     assert_eq!(none.check_answers(&ask), Ok(()));
     assert!(
         MindMomentReply {
             taken: vec![],
-            said: true
+            said: true,
+            ..Default::default()
         }
         .check()
         .is_err()
@@ -1453,7 +1472,8 @@ fn a_moment_takes_only_what_it_was_asked() {
     assert!(
         MindMomentReply {
             taken: vec!["imp-9".into()],
-            said: true
+            said: true,
+            ..Default::default()
         }
         .check_answers(&ask)
         .is_err()
@@ -1601,6 +1621,7 @@ fn ids_and_lists_are_bounded() {
     let took = MindMomentReply {
         taken: vec!["s1-0".into()],
         said: true,
+        ..Default::default()
     };
     assert_eq!(took.check_answers(&talk), Ok(()));
     assert!(took.check_answers(&moment).is_err());
@@ -1636,11 +1657,13 @@ fn ids_and_lists_are_bounded() {
     let all = MindMomentReply {
         taken: ids(MindMomentRequest::MOST),
         said: true,
+        ..Default::default()
     };
     assert_eq!(all.check(), Ok(()));
     let too_many = MindMomentReply {
         taken: ids(MindMomentRequest::MOST + 1),
         said: true,
+        ..Default::default()
     };
     assert!(too_many.check().is_err());
 

@@ -71,6 +71,8 @@ pub const TALK_WITHIN_MS: u64 = 3_000;
 const TALK_ANSWER_GRACE_MS: u64 = 1_500;
 /// The talker answered, and left the talk unsaid.
 const NOT_SAID: &str = "not_said";
+/// The most talks being said, and the most ends of the voice's, kept to match one with the other.
+const SAYS_KEPT: usize = 8;
 /// How long a part has to take or refuse an ask.
 const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// `gate/hold`'s one writer, as `gate/senses`' (`GateSenses::WRITERS`): what
@@ -86,8 +88,16 @@ pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
 struct Answer {
     id: String,
     replied: Replied,
-    /// A talk the talker answered it would not say: nothing else tells its end.
-    unsaid: Option<Ended>,
+    /// The talk it answers for, whose end is told here: nothing else names it.
+    talk: Option<Ended>,
+}
+
+/// How the talker answered a talk.
+#[derive(Debug, PartialEq)]
+enum Worded {
+    /// The voice took it: the `voice/say` ask that carries the words, when the talker named it.
+    Said(Option<String>),
+    Unsaid,
 }
 
 /// What a part said to an ask: taken, or refused with a short code; and its
@@ -98,6 +108,8 @@ struct Replied {
     why: String,
     next: Option<String>,
     result: Option<Value>,
+    /// Of a talk, once the talker answered.
+    worded: Option<Worded>,
 }
 
 impl Replied {
@@ -156,6 +168,18 @@ impl Ended {
             who,
             what,
         })
+    }
+
+    /// The end of a talk, as the voice ended the say that carried its words, and at that moment: a
+    /// reader of both hears of one end.
+    fn as_said(self, say: &pai_msgs::RobotOutcome) -> pai_msgs::RobotOutcome {
+        pai_msgs::RobotOutcome {
+            ask: self.ask,
+            cause: self.cause,
+            who: self.who,
+            what: self.what,
+            ..say.clone()
+        }
     }
 
     fn outcome(self, went: Went, why: &str, now_us: u64) -> pai_msgs::RobotOutcome {
@@ -229,6 +253,10 @@ pub struct Act {
     /// The newest light asked at each claim, and when that claim ends: what a
     /// stop gives back.
     lit: Vec<Lit>,
+    /// The talks the voice is saying, each with the ask that carries its words, the newest last.
+    saying: VecDeque<(String, Ended)>,
+    /// The voice's newest ends, for a say that ended before the talker's answer named it.
+    voice_ends: VecDeque<pai_msgs::RobotOutcome>,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
     lines: VecDeque<(String, bool)>,
     /// The newest line called for the lamp: why, and when.
@@ -355,6 +383,8 @@ impl Act {
             plays_at: None,
             stopped: None,
             lit: Vec::new(),
+            saying: VecDeque::new(),
+            voice_ends: VecDeque::new(),
             lines: VecDeque::new(),
             called: None,
             timers: Timers::default(),
@@ -711,9 +741,44 @@ impl Act {
 
     /// The one end of an act no part will tell: `robot/outcome` under its id.
     fn end(&mut self, ended: Ended, went: Went, why: &str, now_us: u64) {
-        let outcome = ended.outcome(went, why, now_us);
+        self.tell_end(&ended.outcome(went, why, now_us), now_us);
+    }
+
+    /// The voice took `talk`'s words by the ask `say`: the talk ends as that ask does.
+    fn say_takes(&mut self, say: String, talk: Ended, now_us: u64) {
+        if let Some(at) = self.voice_ends.iter().position(|end| end.ask == say)
+            && let Some(end) = self.voice_ends.remove(at)
+        {
+            self.tell_end(&talk.as_said(&end), now_us);
+            return;
+        }
+        self.saying.push_back((say, talk));
+        while self.saying.len() > SAYS_KEPT {
+            self.saying.pop_front();
+        }
+    }
+
+    /// The voice ended a say. The talk it carried ends with it; no talk's yet, it is kept, since
+    /// the talker's answer comes by another way and may be read after it.
+    fn voice_ended(&mut self, end: pai_msgs::RobotOutcome, now_us: u64) {
+        if end.who != pai_msgs::Actor::Voice {
+            return;
+        }
+        if let Some(at) = self.saying.iter().position(|(say, _)| *say == end.ask)
+            && let Some((_, talk)) = self.saying.remove(at)
+        {
+            self.tell_end(&talk.as_said(&end), now_us);
+            return;
+        }
+        self.voice_ends.push_back(end);
+        while self.voice_ends.len() > SAYS_KEPT {
+            self.voice_ends.pop_front();
+        }
+    }
+
+    fn tell_end(&mut self, outcome: &pai_msgs::RobotOutcome, now_us: u64) {
         let said = match outcome.check() {
-            Ok(()) => self.ended.publish_json(now_us, &outcome).map(|_| ()),
+            Ok(()) => self.ended.publish_json(now_us, outcome).map(|_| ()),
             Err(error) => Err(io::Error::new(io::ErrorKind::InvalidData, error.0)),
         };
         if let Err(error) = said {
@@ -901,21 +966,24 @@ impl Act {
                     self.turns
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
                 );
+                self.voice_ended(outcome, now_us);
             }
         }
-        while let Ok(Answer {
-            id,
-            replied,
-            unsaid,
-        }) = self.answers.try_recv()
-        {
+        while let Ok(Answer { id, replied, talk }) = self.answers.try_recv() {
             if !replied.accepted {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
             }
-            if let Some(ended) = unsaid {
-                self.end(ended, Went::Dropped, NOT_SAID, now_us);
+            match (talk, &replied.worded) {
+                (Some(talk), Some(Worded::Unsaid)) => {
+                    self.end(talk, Went::Dropped, &replied.why, now_us);
+                }
+                (Some(talk), Some(Worded::Said(Some(say)))) => {
+                    self.say_takes(say.clone(), talk, now_us);
+                }
+                // No answer is not a no: the talk may still be said, so its end isn't known.
+                _ => {}
             }
             if let Some(at) = self.asking.iter().position(|(asked, _)| *asked == id) {
                 let (_, call) = self.asking.swap_remove(at);
@@ -1281,13 +1349,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 memory: &mut memory,
             };
             let replied = act(&bus, clients, ask);
-            // No answer is not a no: the talk may still be said, so its end isn't known.
-            let unsaid = talk.filter(|_| !replied.accepted && replied.why == NOT_SAID);
-            let answer = Answer {
-                id,
-                replied,
-                unsaid,
-            };
+            let answer = Answer { id, replied, talk };
             if answers.send(answer).is_err() {
                 return;
             }
@@ -1332,6 +1394,7 @@ fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
                         .get("error")
                         .map(|error| json!({"error": error.clone()})),
                 },
+                worded: None,
             }
         }
         Err(error) => {
@@ -1410,10 +1473,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             match held(clients.mind, || mind_client(bus))
                 .and_then(|client| client.call(&id, &asked, limit))
             {
-                Ok(reply) if taken_of(&reply).contains(&id) && reply["said"] == true => {
-                    Replied::taken()
-                }
-                Ok(_) => Replied::refused(NOT_SAID),
+                Ok(reply) if taken_of(&reply).contains(&id) && reply["said"] == true => Replied {
+                    worded: Some(Worded::Said(reply["say"].as_str().map(str::to_owned))),
+                    ..Replied::taken()
+                },
+                Ok(reply) => Replied {
+                    worded: Some(Worded::Unsaid),
+                    ..Replied::refused(reply["why"].as_str().unwrap_or(NOT_SAID))
+                },
                 Err(error) => {
                     *clients.mind = None;
                     Replied::refused(error.to_string())
@@ -2179,14 +2246,17 @@ mod tests {
             who: pai_msgs::Actor::Voice,
             what: "talk".to_owned(),
         };
-        for (id, why, unsaid) in [
+        for (id, why, worded) in [
             ("9-0", "timed out", None),
-            ("9-1", NOT_SAID, Some(talk("9-1"))),
+            ("9-1", "late", Some(Worded::Unsaid)),
         ] {
             let answer = Answer {
                 id: id.to_owned(),
-                replied: Replied::refused(why),
-                unsaid,
+                replied: Replied {
+                    worded,
+                    ..Replied::refused(why)
+                },
+                talk: Some(talk(id)),
             };
             answers_in.send(answer).unwrap();
         }
@@ -2199,9 +2269,73 @@ mod tests {
             .unwrap();
         assert_eq!(
             (outcome.ask.as_str(), outcome.why.as_deref()),
-            ("9-1", Some(NOT_SAID))
+            ("9-1", Some("late"))
         );
         assert!(heard.recv(Duration::ZERO).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A talk the voice took ends as the voice ends the say that carries its words, a stop's cut
+    /// too, whichever of that end and the talker's answer is read first.
+    #[test]
+    fn a_said_talk_ends_as_its_say_does() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-as-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut heard = bus
+            .subscribe_typed(
+                pai_msgs::RobotOutcome::TOPIC,
+                "test",
+                pai_msgs::RobotOutcome::TYPE,
+            )
+            .unwrap();
+        let talk = |id: &str| Ended {
+            ask: id.to_owned(),
+            cause: Some("9".to_owned()),
+            who: pai_msgs::Actor::Voice,
+            what: "talk".to_owned(),
+        };
+        let said = |say: &str, outcome, by: Option<&str>| pai_msgs::RobotOutcome {
+            ask: say.to_owned(),
+            cause: Some("d-4".to_owned()),
+            who: pai_msgs::Actor::Voice,
+            what: "say.mind".to_owned(),
+            outcome,
+            why: by.map(|_| "stop".to_owned()),
+            by: by.map(str::to_owned),
+            by_ask: None,
+            at_us: 5,
+            took_ms: 2_400,
+        };
+        let mut next = || {
+            heard
+                .recv(Duration::ZERO)
+                .unwrap()
+                .map(|message| message.parse::<pai_msgs::RobotOutcome>().unwrap())
+        };
+        act.say_takes("d-4-s1".to_owned(), talk("9-0"), 6);
+        act.voice_ended(said("d-3-s1", Went::Did, None), 7);
+        assert_eq!(next(), None, "another line's end");
+        act.voice_ended(said("d-4-s1", Went::Cut, Some("person")), 8);
+        let end = next().expect("the talk ends");
+        assert_eq!((end.ask.as_str(), end.what.as_str()), ("9-0", "talk"));
+        assert_eq!(
+            (&end.cause, &end.outcome),
+            (&Some("9".to_owned()), &Went::Cut)
+        );
+        assert_eq!(
+            (end.why.as_deref(), end.by.as_deref()),
+            (Some("stop"), Some("person"))
+        );
+        assert_eq!((end.took_ms, end.at_us), (2_400, 5), "the say's own end");
+        assert_eq!(next(), None, "ended once");
+        act.voice_ended(said("d-5-s1", Went::Did, None), 9);
+        act.say_takes("d-5-s1".to_owned(), talk("9-1"), 10);
+        let end = next().expect("the talk whose say had ended");
+        assert_eq!((end.ask.as_str(), end.outcome), ("9-1", Went::Did));
+        assert_eq!(next(), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
