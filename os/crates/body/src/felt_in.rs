@@ -176,6 +176,7 @@ mod tests {
         // Said on the host's clock, the host's judges it, on a scene too.
         say(&host, host_now - 100_000, serde_json::Value::Null);
         let mut on_scene = FeltIn::on(host.clone()).on_scene(Some(scene));
+        assert_eq!(on_scene.felt(host_now), None);
         assert_eq!(on_scene.rest(host_now), Some(0.5));
         let _ = std::fs::remove_dir_all(root);
     }
