@@ -34,7 +34,7 @@ the detector missed: the bridge.
 | `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
-| `body/now`, `body/posture`, `body/lease`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding (both on `body/now`), a computer that holds the body and moves it, a skill. A stop is for that too, never for its breath (contracts 0.128 and 0.129). The first and the third from `pai-body` alone |
+| `body/now`, `body/posture`, `body/lease`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding (both on `body/now`), a computer that holds the body and moves it, a skill. A stop is for that too, never for its breath (contracts 0.128 and 0.132). The first and the third from `pai-body` alone |
 | `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
@@ -149,7 +149,7 @@ by a model, with the words as backup, and `pai-call` decides.
   too: it asks nothing (the owner's third).
 - **And while it does, without a word, what somebody or something set going**
   (the PM's 15:46 on #12464, 23 Dec; contract 0.128): a move plays (`body/now`),
-  it stands up or folds (`body/now`'s `stands`, 0.129), a computer that holds the body moves
+  it stands up or folds (`body/now`'s `stands`, 0.132), a computer that holds the body moves
   it (`body/lease`), or a skill runs (`skills/events`). A line during it, or
   begun up to 1 s after, takes a stop or a pause the same way. What the body
   does by itself at rest is none of these: its breath, a small shift, following

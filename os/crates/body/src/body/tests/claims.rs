@@ -1327,7 +1327,7 @@ fn an_asker_ends_the_one_move_it_names_and_no_other() {
     );
 }
 
-/// Contract 0.129: `body/now` says at once that the body stands up or folds, and that it doesn't any
+/// Contract 0.132: `body/now` says at once that the body stands up or folds, and that it doesn't any
 /// more, with nothing playing; `since_us` stays the move's.
 #[test]
 fn a_stand_is_said_at_once_and_leaves_the_moves_time() {

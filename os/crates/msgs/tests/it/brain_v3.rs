@@ -120,7 +120,7 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
         fields,
     );
     assert_eq!(other.check(), Ok(()));
-    // It may stand up or fold whatever plays; a writer before 0.129 never says it.
+    // It may stand up or fold whatever plays; a writer before 0.132 never says it.
     let stands: BodyNow = contract(
         json!({"ask": "step-7-1", "reflex": null, "other": false, "stands": true, "since_us": 9}),
         fields,
