@@ -155,7 +155,7 @@ To the hardware: the speaker.
 
 | It answers | Asked by |
 |---|---|
-| `voice/say` | `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/say` | `pai-act`, `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
 | `voice/talk` | no program |
 
 | It asks | Answered by |

@@ -1,0 +1,146 @@
+//! A talk said as it is written (contract 0.153, `pai_msgs::TalkPiece`). Its first piece is the
+//! whole talk's ask: it takes the voice's turn like any other act, and how the talk went comes under
+//! its id. The later ones are no acts of their own: each goes on behind the first, at once when the
+//! voice has it, and with it when it waited.
+use pai_msgs::TalkPiece;
+
+/// A later piece on its way: its ask's id, and what it carries.
+pub(crate) type Later = (String, TalkPiece);
+
+struct Talk {
+    /// The talk's own id, the same on each piece.
+    talk: String,
+    /// The first piece's ask.
+    ask: String,
+    /// The pieces behind a first one that still waits for the voice; none once it was sent.
+    behind: Option<Vec<Later>>,
+    /// Its last words were sent.
+    ended: bool,
+}
+
+/// What becomes of a later piece.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Next {
+    /// The voice has the pieces before it: this one goes now. The ask is the talk's.
+    Goes { ask: String, later: Box<Later> },
+    /// It is kept behind the talk's ask, which waits.
+    Waits { ask: String },
+    /// Nobody will hear more of this talk.
+    Cut,
+}
+
+/// The talks open now.
+#[derive(Default)]
+pub(crate) struct Pieces(Vec<Talk>);
+
+impl Pieces {
+    /// A talk's first piece, asked under `ask`. False when that talk is open: a piece sent again.
+    pub fn first(&mut self, ask: &str, piece: &TalkPiece) -> bool {
+        if self.0.iter().any(|open| open.talk == piece.talk) {
+            return false;
+        }
+        // One whose last words were sent has no more to come, if its end was never heard.
+        self.0.retain(|open| !open.ended);
+        self.0.push(Talk {
+            talk: piece.talk.clone(),
+            ask: ask.to_owned(),
+            behind: Some(Vec::new()),
+            ended: piece.ended.is_some(),
+        });
+        true
+    }
+
+    /// A later piece, asked under `id`.
+    pub fn later(&mut self, id: String, piece: TalkPiece) -> Next {
+        let Some(open) = self.0.iter_mut().find(|open| open.talk == piece.talk) else {
+            return Next::Cut;
+        };
+        open.ended |= piece.ended.is_some();
+        let ask = open.ask.clone();
+        match &mut open.behind {
+            Some(behind) => {
+                behind.push((id, piece));
+                Next::Waits { ask }
+            }
+            None => Next::Goes {
+                ask,
+                later: Box::new((id, piece)),
+            },
+        }
+    }
+
+    /// The first piece asked under `ask` goes to the voice: what waited behind it goes after it.
+    pub fn given(&mut self, ask: &str) -> Vec<Later> {
+        let open = self.0.iter_mut().find(|open| open.ask == ask);
+        open.and_then(|open| open.behind.take()).unwrap_or_default()
+    }
+
+    /// The talk asked under `ask` is over, or was never begun.
+    pub fn over(&mut self, ask: &str) {
+        self.0.retain(|open| open.ask != ask);
+    }
+
+    /// A person's stop: no talk goes on.
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    /// Whether the talk asked under `ask` came in pieces, and is with the voice.
+    pub fn sent(&self, ask: &str) -> bool {
+        self.0
+            .iter()
+            .any(|open| open.ask == ask && open.behind.is_none())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn piece(talk: &str, n: u32, ended: bool) -> TalkPiece {
+        TalkPiece {
+            talk: talk.into(),
+            n,
+            text: "words ".into(),
+            marks: Vec::new(),
+            ended: ended.then_some(pai_msgs::AnswerEnd::Whole),
+            why: None,
+            back_at: None,
+        }
+    }
+
+    /// While the first piece waits for the voice, the rest wait behind it, in order; from then on
+    /// each goes by itself, until the talk is over.
+    #[test]
+    fn later_pieces_keep_behind_the_first() {
+        let mut pieces = Pieces::default();
+        assert_eq!(pieces.later("a2".into(), piece("a", 2, false)), Next::Cut);
+        assert!(pieces.first("a1", &piece("a", 1, false)));
+        assert!(!pieces.first("a1", &piece("a", 1, false)), "asked again");
+        for (id, n) in [("a2", 2), ("a3", 3)] {
+            let ask = "a1".to_owned();
+            let next = pieces.later(id.into(), piece("a", n, false));
+            assert_eq!(next, Next::Waits { ask });
+        }
+        assert!(!pieces.sent("a1"));
+        let behind = pieces.given("a1");
+        assert_eq!(behind.iter().map(|(_, p)| p.n).collect::<Vec<_>>(), [2, 3]);
+        assert!(pieces.sent("a1") && pieces.given("a1").is_empty());
+        let next = pieces.later("a4".into(), piece("a", 4, true));
+        assert!(matches!(next, Next::Goes { ask, later } if ask == "a1" && later.0 == "a4"));
+        pieces.over("a1");
+        assert_eq!(pieces.later("a5".into(), piece("a", 5, false)), Next::Cut);
+    }
+
+    /// A talk whose end was never heard is let go as the next one comes, once its last words went.
+    #[test]
+    fn a_talk_with_no_more_to_come_is_let_go() {
+        let mut pieces = Pieces::default();
+        assert!(pieces.first("a1", &piece("a", 1, true)));
+        assert!(pieces.first("b1", &piece("b", 1, false)));
+        assert!(pieces.first("c1", &piece("c", 1, false)));
+        assert_eq!(pieces.0.len(), 2);
+        pieces.clear();
+        assert_eq!(pieces.later("b2".into(), piece("b", 2, false)), Next::Cut);
+    }
+}

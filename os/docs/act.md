@@ -118,8 +118,15 @@ light and a paired computer's moves go as before.
   own new idea is passed over as `busy`.
 - **An answer the voice gives a person has the voice** for as long as
   `voice/now` names its line (contract 0.120). It is told, never asked. Meanwhile
-  an answer the stream asks for waits, and so does the lamp's own remark. `act/now` shows it under the line's id. A voice that is gone answers
-  nobody.
+  an answer the stream asks for waits, and so does the lamp's own remark.
+  `act/now` shows it under the line's id. A voice that is gone answers nobody.
+- **A talk whose words its asker writes comes in pieces** (contract 0.160), each a
+  `talk` with `piece` on `act/ask`, as it is written. The first is the talk's own
+  ask: it takes the voice's turn, by the same holds and the same rank as any other
+  act, and `pai-voice` tells how the talk went under its id. The later ones take
+  no turn: each goes on to `voice/say` as it came, or waits behind a first one
+  that waits. After the talk's end, a stop, or a first one passed over, each is
+  refused `cut`: stop writing. A `withdraw` of the first one's id stops the talk.
 - **The lamp's own remark waits for the voice** (`waits`), behind everything a
   person asked for: it finishes its sentence, then says what it noticed. One
   waits. A newer one is what the lamp would say now, so it takes the older one's
