@@ -70,6 +70,9 @@ pub const CLAIM_US: u64 = 10_000_000;
 pub const FORGET: &str = "forget";
 /// The person asked the lamp to stop looking at them, or to look again.
 pub const WATCHING: &str = "watching";
+/// What a forget can't reach when nobody can tell who asked.
+pub const NOT_REACHED: &str = "you can't tell who is asking, so what somebody you know told you \
+    about it themselves is still kept: it goes when they ask while you see their face";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
@@ -514,6 +517,8 @@ pub fn act(
     ask: &str,
     // The line, and when it was asked: a stop asked after it ends what it asked (contract 0.122).
     (cause, said_us): (&str, u64),
+    // Who said the line, when that is known: what is kept is then theirs, else the room's.
+    person: Option<&str>,
 ) -> (Option<Act>, Value) {
     let (now, clock_id) = actors.clock();
     let claim = Claim {
@@ -566,7 +571,10 @@ pub fn act(
             let at_unix_ms = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis() as u64);
-            let body = json!({"op": "remember", "at_unix_ms": at_unix_ms, "text": text});
+            let mut body = json!({"op": "remember", "at_unix_ms": at_unix_ms, "text": text});
+            if let Some(person) = person {
+                body["person"] = json!(person);
+            }
             (None, told(actors.ask(MEMORY_REMEMBER, ask, &body)))
         }
         FORGET => {
@@ -574,11 +582,19 @@ pub fn act(
             if words.is_empty() {
                 return refused("nothing_named");
             }
-            let body = json!({"op": "forget_about", "about": [words]});
+            let mut body = json!({"op": "forget_about", "about": [words]});
+            if let Some(person) = person {
+                body["person"] = json!(person);
+            }
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
+            let answered = result["ok"] == true;
             // Nothing found is no forget done: the model says it kept nothing of it.
-            if result["ok"] == true && result["removed"] == 0 {
+            if answered && result["removed"] == 0 {
                 result = json!({"ok": false, "why": "nothing_found"});
+            }
+            // What people it knows told it is theirs: said, so it is never told as gone.
+            if answered && person.is_none() {
+                result["not_reached"] = json!(NOT_REACHED);
             }
             (None, result)
         }

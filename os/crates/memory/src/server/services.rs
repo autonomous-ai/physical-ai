@@ -159,7 +159,7 @@ impl Operation {
             Self::Recall
                 if unit == Some(LEARN.unit)
                     && matches!(op, Some("exchanges_after" | "history_issued")) => {}
-            // One thing of the room's, by its key words, and no other forget.
+            // One thing of the room's and the asker's, by its key words, and no other forget.
             Self::Forget if unit == Some(MIND.unit) => {
                 if op != Some("forget_about") || forgotten_subjects(object).is_none() {
                     return Err(denied());
@@ -206,10 +206,14 @@ impl Operation {
 }
 
 /// The folded key words of a `forget_about`, `{"op", "about": [[word]]}`
-/// exactly: at most 4 subjects of at most 6 words of at most 64 bytes, and at
+/// exactly, or with the `person` who asks, one the eyes know (0.169): at most 4 subjects of at most 6 words of at most 64 bytes, and at
 /// least one of each. None for any other shape.
 fn forgotten_subjects(ask: &serde_json::Map<String, Value>) -> Option<Vec<Vec<String>>> {
-    if ask.len() != 2 || ask.get("op")?.as_str()? != "forget_about" {
+    let person = ask.get("person");
+    if ask.len() != 2 + usize::from(person.is_some())
+        || ask.get("op")?.as_str()? != "forget_about"
+        || !person.is_none_or(|one| one.as_str().is_some_and(pai_msgs::known::is_person_id))
+    {
         return None;
     }
     let about: Vec<Vec<String>> = serde_json::from_value(ask.get("about")?.clone()).ok()?;

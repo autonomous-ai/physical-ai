@@ -2409,31 +2409,41 @@ impl Days {
         }
         self.forget_mark(person)?;
         let matching = self.exchanges_about(person, &subjects)?;
-        self.forget_each(person, matching)
+        self.forget_each(&[(person, matching)])
     }
 
-    /// The room's own forget by subject (contract 0.105): every exchange,
-    /// kept thing and observation of the room's (`everyone`) with every key
+    /// The mind's forget by subject (contract 0.105): every exchange, kept
+    /// thing and observation of the room's (`everyone`), and, when the one
+    /// who asks is known, of their own (`person`, 0.169), with every key
     /// word of any of `about`, matched as [`Self::exchanges_forget`] matches
     /// them, and forgotten as `forget {id}` forgets each. In Brain v3 the
-    /// mind keeps what it hears and is asked to keep as the room's, so
-    /// this is what "forget about the recheck party" reaches (hear-m2 on
-    /// #12756). Nothing of any known person's own scope goes. A subject so
-    /// common that it would take most of what the room has
+    /// mind keeps a line as its person's when it knows who said it and else
+    /// as the room's, so this is what "forget about the recheck party"
+    /// reaches (hear-m2 on #12756). Nothing of any other person's own goes.
+    /// A subject so common that it would take most of what the two have
     /// ([`ROOM_FORGET_FREELY`]) is refused `too_much`, and nothing goes. How
     /// many of the matching records went.
-    pub fn room_forget_about(&mut self, about: &[Vec<String>]) -> Result<u64> {
+    pub fn mind_forget_about(
+        &mut self,
+        person: Option<&Person>,
+        about: &[Vec<String>],
+    ) -> Result<u64> {
         let subjects = crate::service_records::subjects_of(about);
         if subjects.is_empty() {
             return Err(bad("a forget about a thing names its key words"));
         }
-        let person = Person::everyone();
-        let (matching, all) = {
+        if let Some(person) = person {
+            crate::service_records::owner_only(person)?;
+            self.forget_mark(person)?;
+        }
+        let room = Person::everyone();
+        let (mut matching, mut all) = (Vec::new(), 0);
+        for whose in [Some(&room), person].into_iter().flatten() {
             let mut statement = self.db.prepare(
                 "SELECT id,heard,said,text FROM entries WHERE person=?1 AND kind IN ('exchange','kept','observation') ORDER BY kind='exchange',id",
             )?;
             let rows = statement
-                .query_map([person.as_str()], |r| {
+                .query_map([whose.as_str()], |r| {
                     let text = |at| {
                         r.get::<_, Option<String>>(at)
                             .map(Option::unwrap_or_default)
@@ -2444,26 +2454,27 @@ impl Days {
                     ))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            let all = rows.len();
-            let matching: Vec<u64> = rows
+            all += rows.len();
+            let ids: Vec<u64> = rows
                 .into_iter()
                 .filter(|(_, text)| crate::service_records::about_any(&subjects, text))
                 .map(|(id, _)| id)
                 .collect();
-            (matching, all)
-        };
-        if matching.len() > ROOM_FORGET_FREELY && matching.len() * 2 > all {
+            matching.push((whose, ids));
+        }
+        let found: usize = matching.iter().map(|(_, ids)| ids.len()).sum();
+        if found > ROOM_FORGET_FREELY && found * 2 > all {
             return Err(Error::new(
                 "too_much",
-                "the words match most of what the room has kept",
+                "the words match most of what is kept",
             ));
         }
-        self.forget_each(&person, matching)
+        self.forget_each(&matching)
     }
 
-    /// Each of `person`'s records in `matching` forgotten, all in one
+    /// Each person's records in `matching` forgotten, all in one
     /// transaction. How many went.
-    fn forget_each(&mut self, person: &Person, matching: Vec<u64>) -> Result<u64> {
+    fn forget_each(&mut self, matching: &[(&Person, Vec<u64>)]) -> Result<u64> {
         // Each is forgotten as `forget {id}` forgets it, in turn, but all in
         // one transaction: one commit for the lot, not one a turn. lamp-06c1,
         // 21 Nov: ~101 matching turns took ~15 s at one commit each, far past
@@ -2473,7 +2484,10 @@ impl Days {
         // a forget only removes links, so a second time adds none.
         keep_origins(&tx)?;
         let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
-        for id in matching {
+        let each = matching
+            .iter()
+            .flat_map(|(person, ids)| ids.iter().map(move |id| (*person, *id)));
+        for (person, id) in each {
             if let Some((count, took, kept)) =
                 forget_in(&tx, person, id, true, self.unsent_asked, &self.epoch, true)?
             {
@@ -4754,9 +4768,9 @@ fn event_day(proposal: &tidy::Proposal, at: u64, local: &LocalTime) -> Option<Da
     kept_day(proposal.on.as_deref()?, at, local)
 }
 
-/// A room's forget by subject takes this many records whatever share of the
-/// room's they are; more only when they are at most half of them
-/// ([`Days::room_forget_about`]).
+/// The mind's forget by subject takes this many records whatever share of
+/// what it reaches they are; more only when they are at most half of them
+/// ([`Days::mind_forget_about`]).
 pub const ROOM_FORGET_FREELY: usize = 20;
 
 /// What one forget in a transaction took ([`forget_in`]): how many rows

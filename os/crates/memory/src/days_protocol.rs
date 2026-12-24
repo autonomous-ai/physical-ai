@@ -610,9 +610,14 @@ enum Extra {
         person: Who,
         about: Vec<Vec<String>>,
     },
-    /// The room's own exchanges and kept things about a subject forgotten
-    /// (contract 0.105, `Days::room_forget_about`), asked by `pai-mind`.
-    ForgetAbout { about: Vec<Vec<String>> },
+    /// The room's own exchanges and kept things about a subject forgotten,
+    /// and the asker's own when they are known (contracts 0.105 and 0.169,
+    /// `Days::mind_forget_about`), asked by `pai-mind`.
+    ForgetAbout {
+        #[serde(default)]
+        person: Who,
+        about: Vec<Vec<String>>,
+    },
     /// The voice's `PAI_SERVICE_CONTACTS` (connector records, PR 1c): a
     /// known person's mail contact saved, new or replacing the address
     /// kept for that name (`Days::service_contact_put`).
@@ -1895,8 +1900,10 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
         Extra::ExchangesForget { person, about } => {
             json!({"ok":true,"removed":store.exchanges_forget(&one(person)?, &about)?})
         }
-        Extra::ForgetAbout { about } => {
-            json!({"ok":true,"removed":store.room_forget_about(&about)?})
+        Extra::ForgetAbout { person, about } => {
+            let person = one(person)?;
+            let theirs = (person.as_str() != Person::EVERYONE).then_some(&person);
+            json!({"ok":true,"removed":store.mind_forget_about(theirs, &about)?})
         }
         Extra::ServiceRecordsForget { person, about, all } => {
             let person = one(person)?;

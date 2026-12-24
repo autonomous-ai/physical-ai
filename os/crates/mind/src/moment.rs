@@ -501,12 +501,12 @@ impl Mind {
                 .await;
         }
         let words = recall_words(&taken);
-        let (world, time, own, briefed, recalled, learned) = tokio::join!(
-            self.world(),
+        let world = self.world().await;
+        let (time, own, briefed, recalled, learned) = tokio::join!(
             self.time(),
             self.last_lines(&[]),
             self.briefed(&taken),
-            self.recall(&id, &words),
+            self.recall(&id, &words, None, world.as_ref()),
             self.learned()
         );
         let cause = json!({"cause": "moment", "cause_id": cause_id});
@@ -612,12 +612,12 @@ impl Mind {
             .iter()
             .map(|answers| answers.line.clone())
             .collect();
-        let (world, time, own, aware, recalled, learned, offer) = tokio::join!(
-            self.world(),
+        let world = self.world().await;
+        let (time, own, aware, recalled, learned, offer) = tokio::join!(
             self.time(),
             self.last_lines(&answering),
             self.aware(),
-            self.recall(&id, &talk.what),
+            self.recall(&id, &talk.what, None, world.as_ref()),
             self.learned(),
             self.offer_of(
                 &id,

@@ -98,6 +98,8 @@ pub struct BusSenses {
     /// time on their own.
     asks: Bus,
     recall: Mutex<Option<Client>>,
+    /// The same service's, for what people told the lamp themselves, asked beside the room's.
+    theirs: Mutex<Option<Client>>,
     /// `memory/page`'s client, for the learned list, apart from the recall's: they are asked at
     /// once.
     page: Mutex<Option<Client>>,
@@ -513,6 +515,7 @@ impl BusSenses {
             said,
             bus,
             recall: Mutex::new(None),
+            theirs: Mutex::new(None),
             page: Mutex::new(None),
             search: Mutex::new(None),
             calls: AtomicU64::new(0),
@@ -647,6 +650,13 @@ pub fn recall_ask(words: &str) -> Value {
     })
 }
 
+/// [`recall_ask`] of what `person` told the lamp themselves.
+pub fn recall_of_ask(person: &str, words: &str) -> Value {
+    let mut ask = recall_ask(words);
+    ask["person"] = json!(person);
+    ask
+}
+
 /// The `learned` page's sentences, one a line.
 pub fn learned_lines(reply: &Value) -> Vec<String> {
     reply["text"]
@@ -663,6 +673,7 @@ pub fn learned_lines(reply: &Value) -> Vec<String> {
 fn whose(entry: &Value) -> &'static str {
     match entry["speaker"].as_str() {
         Some("this") => ", from the person here now",
+        Some("in_view") => ", from somebody in view now",
         Some("other") => ", from somebody else",
         _ => "",
     }
@@ -960,6 +971,42 @@ impl Senses for BusSenses {
                 .unwrap_or_default(),
         );
         lines
+    }
+
+    fn recall_of(&self, people: &[String], asker: bool, words: &str) -> Vec<String> {
+        let Ok(mut held) = self.theirs.lock() else {
+            return Vec::new();
+        };
+        if held.is_none() {
+            *held = self.client().ok();
+        }
+        let Some(client) = held.as_mut() else {
+            return Vec::new();
+        };
+        let zone_now = crate::time::zone_now();
+        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
+        let mut lines = Vec::new();
+        for person in people {
+            let _ = self.calls.fetch_add(1, Ordering::SeqCst);
+            let ask = recall_of_ask(person, words);
+            let Ok(mut reply) = client.call(&crate::new_id("recall"), &ask, RECALL_LIMIT) else {
+                continue;
+            };
+            if !asker {
+                in_view(&mut reply);
+            }
+            lines.extend(recalled_lines(&reply, now));
+        }
+        lines
+    }
+}
+
+/// A recall of somebody in view who isn't known to be the one talking: each of its entries is
+/// theirs, and is told so ([`whose`]).
+fn in_view(reply: &mut Value) {
+    let entries = reply["entries"].as_array_mut();
+    for entry in entries.into_iter().flatten() {
+        entry["speaker"] = json!("in_view");
     }
 }
 

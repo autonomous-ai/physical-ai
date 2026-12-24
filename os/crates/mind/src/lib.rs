@@ -126,16 +126,18 @@ impl Line {
     /// Memory's id for who said it: the person of `world` whose face the eyes had at it. None when
     /// nobody can tell, never a guess.
     pub fn person(&self, world: Option<&Value>) -> Option<String> {
-        let face = self.face.as_deref()?;
-        world?["people"]
-            .as_array()?
+        whose_face(self.face.as_deref(), world)
+    }
+
+    /// Memory's id for who said all that is answered here, this line and those before it. None
+    /// when nobody can tell, or when more than one person said them: kept together, they are
+    /// nobody's own.
+    pub fn person_of_all(&self, world: Option<&Value>) -> Option<String> {
+        let person = self.person(world)?;
+        self.earlier
             .iter()
-            .find(|one| {
-                let mut ids = one["ids"].as_array().into_iter().flatten();
-                ids.any(|id| id == face)
-            })
-            .and_then(|one| one["person"].as_str())
-            .map(str::to_owned)
+            .all(|line| whose_face(line.face.as_deref(), world).as_ref() == Some(&person))
+            .then_some(person)
     }
 
     /// When it was asked: as it ended, or, where nobody said when that was, as it began.
@@ -157,6 +159,20 @@ impl Line {
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+/// Memory's id for the person of `world` with this face.
+fn whose_face(face: Option<&str>, world: Option<&Value>) -> Option<String> {
+    let face = face?;
+    world?["people"]
+        .as_array()?
+        .iter()
+        .find(|one| {
+            let mut ids = one["ids"].as_array().into_iter().flatten();
+            ids.any(|id| id == face)
+        })
+        .and_then(|one| one["person"].as_str())
+        .map(str::to_owned)
 }
 
 /// What the lamp was at as `line` was said, as the model is told it: the facts a stop is judged
@@ -454,6 +470,12 @@ pub trait Senses: Send + Sync + 'static {
     /// What memory recalls for these words, one line each for the model; empty when memory is
     /// away or refuses.
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
+    /// The same of what each of `people` told the lamp themselves, which is kept under them and
+    /// is not in [`Self::recall`]'s: they are the one who said the line (`asker`), or, where
+    /// nobody can tell who did or nobody said one, everybody in view. None by default.
+    fn recall_of(&self, _people: &[String], _asker: bool, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
     /// What `pai-learn` has learned about the people, one sentence each (`memory/page`'s
     /// `learned`, contract 0.100): none by default, before there is a list, or when memory is away.
     fn learned(&self) -> Vec<String> {
@@ -827,7 +849,8 @@ pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) ->
         // Without this said, a name from anyone's chat was taken for the one here ("Good night,
         // Lynn": the main test lamp, 23 Dec).
         text.push_str(
-            "\n\nWhat memory holds that may bear on this line, oldest first. These are from \
+            "\n\nWhat memory holds that may bear on this line: first what was said with nobody known \
+             to have said it, then what people here told you, each oldest first. These are from \
              everyone who has talked with you. A line says whose it is when that is known; a name \
              in one that isn't from the person here now may be somebody else's:",
         );
@@ -1188,6 +1211,7 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             person: None,
+            person_of_all: None,
             asked: asked::Told::default(),
             forgot: false,
             telling: self.telling(
@@ -1285,7 +1309,7 @@ impl Mind {
             self.held.forget(clock::now_us());
         } else if !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line))) {
             // One still to be answered is kept with that answer.
-            self.journal(&line, &answer.text);
+            self.journal(&line, &answer.text, answer.person_of_all.as_deref());
         }
         if let Ok(mut saying) = self.saying.lock() {
             let text = answer.text.trim();
@@ -1332,10 +1356,14 @@ impl Mind {
         let mut answering = line.also();
         answering.push(line.line.clone());
         let words = line.all_words();
-        let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
-            timed(self.world()),
+        // Read first, as it says whose memory to ask: it is the bus's latest, never waited for.
+        let world = timed(self.world()).await;
+        answer.person = line.person(world.0.as_ref());
+        answer.person_of_all = line.person_of_all(world.0.as_ref());
+        let asker = answer.person.as_deref();
+        let (time, recalled, offered, aware, own, learned) = tokio::join!(
             timed(self.time()),
-            timed(self.recall(&line.line, &words)),
+            timed(self.recall(&line.line, &words, asker, world.0.as_ref())),
             timed(async { tokio::join!(self.settings(), self.skills(), self.apps_running()) }),
             timed(self.aware()),
             timed(self.last_lines(&answering)),
@@ -1356,7 +1384,6 @@ impl Mind {
         self.told_from(&mut answer.telling, world.as_ref(), &none);
         let mut system = prompt(world.as_ref(), time.as_deref(), &recalled);
         system.push_str(&learned_note(&learned));
-        answer.person = line.person(world.as_ref());
         answer.asked = if line.is_note() {
             self.asked_here(world.as_ref()).await
         } else {
@@ -1749,13 +1776,14 @@ impl Mind {
         sent
     }
 
-    /// The line and what was said to it, journalled in memory (`memory/remember`'s `append`,
-    /// the room's: no person is named yet), so it can be recalled later by its words (the PM's
-    /// 21:18 item 3 on #12464: the talk has no other writer in Brain v3). A line with no words
+    /// The line and what was said to it, journalled in memory (`memory/remember`'s `append`)
+    /// under `person`, who said all of it, or as the room's where nobody can tell, so it can be
+    /// recalled later by its words (the PM's 21:18 item 3 on #12464: the talk has no other writer
+    /// in Brain v3) and goes when they have everything about them forgotten. A line with no words
     /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
     /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
     /// nothing but the journal's line.
-    fn journal(&self, line: &Line, said: &str) {
+    fn journal(&self, line: &Line, said: &str, person: Option<&str>) {
         let heard = line.all_words();
         let heard = heard.trim();
         if heard.is_empty() || line.is_note() || line.care {
@@ -1764,8 +1792,11 @@ impl Mind {
         let at_unix_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_millis() as u64);
-        let body = serde_json::json!({"op": "append", "at_unix_ms": at_unix_ms,
-                                      "heard": heard, "said": said.trim()});
+        let mut body = serde_json::json!({"op": "append", "at_unix_ms": at_unix_ms,
+                                          "heard": heard, "said": said.trim()});
+        if let Some(person) = person {
+            body["person"] = person.into();
+        }
         let actors = self.actors.clone();
         tokio::task::spawn_blocking(move || {
             if let Err(why) = actors.journal(&new_id("journal"), &body) {
@@ -1928,14 +1959,16 @@ impl Mind {
             }
             let actors = self.actors.clone();
             let said_us = line.said_us();
-            let (ask, cause, settings, call) = (
+            let (ask, cause, settings, call, person) = (
                 format!("{id}-a{}", at + 1),
                 cause.to_owned(),
                 settings.to_vec(),
                 call.clone(),
+                answer.person.clone(),
             );
             let done = tokio::task::spawn_blocking(move || {
-                acts::act(actors.as_ref(), &settings, &call, &ask, (&cause, said_us))
+                let (cause, person) = ((cause.as_str(), said_us), person.as_deref());
+                acts::act(actors.as_ref(), &settings, &call, &ask, cause, person)
             })
             .await;
             match done {
@@ -2423,14 +2456,37 @@ impl Mind {
         told
     }
 
-    async fn recall(&self, line: &str, words: &str) -> Vec<String> {
-        let senses = self.senses.clone();
-        let (line, words) = (line.to_owned(), words.to_owned());
-        let asked = tokio::task::spawn_blocking(move || senses.recall(&line, &words));
-        match tokio::time::timeout(RECALL_WITHIN, asked).await {
+    /// What memory recalls for `words`: the room's, then what was kept under the one who said the
+    /// line (`asker`), or, with nobody known to have, under each person in view. Asked at once,
+    /// each inside the same wait, so one that is late never loses the other.
+    async fn recall(
+        &self,
+        line: &str,
+        words: &str,
+        asker: Option<&str>,
+        world: Option<&Value>,
+    ) -> Vec<String> {
+        let (senses, line, said) = (self.senses.clone(), line.to_owned(), words.to_owned());
+        let room = tokio::task::spawn_blocking(move || senses.recall(&line, &said));
+        let people = asker.map_or_else(|| asked::people_in(world), |one| vec![one.to_owned()]);
+        let (senses, known, said) = (self.senses.clone(), asker.is_some(), words.to_owned());
+        let theirs = tokio::task::spawn_blocking(move || {
+            if people.is_empty() {
+                return Vec::new();
+            }
+            senses.recall_of(&people, known, &said)
+        });
+        let (room, theirs) = tokio::join!(
+            tokio::time::timeout(RECALL_WITHIN, room),
+            tokio::time::timeout(RECALL_WITHIN, theirs)
+        );
+        let lines = |asked: Result<Result<Vec<String>, _>, _>| match asked {
             Ok(Ok(lines)) => lines,
             _ => Vec::new(),
-        }
+        };
+        let mut all = lines(room);
+        all.extend(lines(theirs));
+        all
     }
 }
 
@@ -2487,6 +2543,8 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Memory's id for who said the line ([`Line::person`]).
     person: Option<String>,
+    /// Whose the line is kept as, with those answered with it ([`Line::person_of_all`]).
+    person_of_all: Option<String>,
     /// What the model was told that they asked of the lamp.
     asked: asked::Told,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).

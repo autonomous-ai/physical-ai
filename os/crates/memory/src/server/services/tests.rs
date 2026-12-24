@@ -1248,7 +1248,9 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         json!({"op":"forget_about","about":[]}),
         json!({"op":"forget_about","about":[[]]}),
         json!({"op":"forget_about","about":[[" "]]}),
-        json!({"op":"forget_about","about":[["party"]],"person":PERSON}),
+        json!({"op":"forget_about","about":[["party"]],"person":"everyone"}),
+        json!({"op":"forget_about","about":[["party"]],"person":null}),
+        json!({"op":"forget_about","about":[["party"]],"person":PERSON,"all":true}),
     ]
     .iter()
     .enumerate()
@@ -1291,6 +1293,23 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         theirs.to_string().contains("My recheck party plan"),
         "{theirs}"
     );
+    // Asked by that person, their own goes as well (0.169), and nobody else's.
+    let other = "p-fedcba9876543210";
+    let line = json!({"op":"append","person":other,"at_unix_ms":NOW - 1_000,
+        "heard":"The recheck party is mine","said":"Ok."});
+    assert_eq!(socket(&path, line)["ok"], true);
+    let own = json!({"op":"forget_about","about":[["recheck","party"]],"person":PERSON});
+    assert_eq!(forget.call("f3", &own, WAIT).unwrap()["removed"], 1);
+    assert!(one.recv(WAIT).unwrap().is_some());
+    let kept = |person| {
+        socket(
+            &path,
+            json!({"op":"recall","person":person,"query":"recheck party"}),
+        )
+        .to_string()
+    };
+    assert!(!kept(PERSON).contains("echeck"), "{}", kept(PERSON));
+    assert!(kept(other).contains("echeck"), "{}", kept(other));
     // Under the same id too: the answer from before the forget isn't given again.
     let today = page.call("p1", &json!({"page":"today"}), WAIT).unwrap()["text"].to_string();
     assert!(

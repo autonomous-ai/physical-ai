@@ -116,6 +116,107 @@ fn a_lines_person_is_the_one_with_its_face() {
     assert_eq!(of(Some("face-3")).person(None), None);
 }
 
+/// Senses with [`AskedOf`]'s people, that keep whose memory was asked.
+#[derive(Default)]
+struct Whose(Mutex<Vec<(Vec<String>, bool)>>);
+
+impl Senses for Whose {
+    fn world(&self) -> Option<Value> {
+        AskedOf.world()
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        vec!["kept: the room's".to_owned()]
+    }
+    fn recall_of(&self, people: &[String], asker: bool, _words: &str) -> Vec<String> {
+        self.0.lock().unwrap().push((people.to_vec(), asker));
+        vec!["kept, from the person here now: theirs".to_owned()]
+    }
+}
+
+/// A line said by somebody memory knows is kept as theirs, with what they asked kept, and the
+/// recall and a forget reach their own as well as the room's. One nobody can be told by is the
+/// room's: what those in view told it is recalled as theirs, and a forget says what it didn't
+/// reach. Two people's lines answered together are nobody's own.
+#[tokio::test]
+async fn a_known_persons_lines_are_kept_recalled_and_forgotten_as_theirs() {
+    let theirs = json!(ADA);
+    let beside = |face: &str| {
+        vec![pai_msgs::EarlierLine {
+            line: "l-0".into(),
+            words: "Hello there".into(),
+            who: None,
+            face: Some(face.into()),
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Name),
+            },
+            start_us: 1,
+            early: false,
+        }]
+    };
+    for (face, earlier, line_of, kept_of) in [
+        (Some("face-3"), Vec::new(), Some(&theirs), Some(&theirs)),
+        (
+            Some("face-3"),
+            beside("face-2"),
+            Some(&theirs),
+            Some(&theirs),
+        ),
+        (Some("face-3"), beside("face-1"), None, Some(&theirs)),
+        (Some("face-1"), Vec::new(), None, None),
+        (None, Vec::new(), None, None),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[])
+                .calling("remember", json!({"text": "Has a dog called Biscuit."}))
+                .calling("forget", json!({"words": ["party"]})),
+            Turn::says(&["Okay."]),
+        ]);
+        let stage = Arc::new(
+            Stage::default()
+                .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 1})))
+                .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 0}))),
+        );
+        let senses = Arc::new(Whose::default());
+        let mind = Mind::new(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let said = Line {
+            face: face.map(str::to_owned),
+            earlier,
+            ..line("l-1", "My dog is Biscuit, and forget the party")
+        };
+        hear(&mind, said).await;
+
+        let asked = stage.asked();
+        for service in ["memory/remember", "memory/forget"] {
+            let ask = asked.iter().find(|(name, _, _)| *name == service);
+            let (_, _, body) = ask.unwrap_or_else(|| panic!("{service}: {asked:?}"));
+            assert_eq!(body.get("person"), kept_of, "{face:?} {body}");
+        }
+        assert_eq!(
+            *senses.0.lock().unwrap(),
+            [(vec![ADA.to_owned()], kept_of.is_some())]
+        );
+        let calls = model.asked();
+        let room = calls[0].system.find("kept: the room's").unwrap();
+        assert!(room < calls[0].system.find("now: theirs").unwrap());
+        let after = format!("{:?}", calls[1]);
+        assert_eq!(after.contains(acts::NOT_REACHED), kept_of.is_none());
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while stage.journalled.lock().unwrap().is_empty() {
+            assert!(std::time::Instant::now() < deadline, "never journalled");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let journalled = stage.journalled.lock().unwrap().clone();
+        assert_eq!(journalled[0].get("person"), line_of, "{face:?}");
+    }
+}
+
 /// What a person asked of the lamp is told at their lines, with the room's; at a line nobody can be
 /// told by, the room's alone; at a remark of the lamp's own, everybody's in view, and no function.
 #[tokio::test]
@@ -1457,6 +1558,11 @@ fn a_lines_recall_passes_over_common_words_and_finds_a_words_other_forms() {
     for asked in ["recall_v2", "stem", "told_first"] {
         assert_eq!(ask[asked], true, "{asked}");
     }
+    // A person's own is the same ask, naming them.
+    let mut theirs = bus_door::recall_of_ask(ADA, "What did Biscuit chew?");
+    assert_eq!(theirs["person"], ADA);
+    theirs.as_object_mut().unwrap().remove("person");
+    assert_eq!(theirs, ask);
 }
 
 /// The mind asks for what was recalled ahead only while memory says it is
