@@ -39,8 +39,9 @@ impl Pieces {
         if self.0.iter().any(|open| open.talk == piece.talk) {
             return false;
         }
-        // One whose last words were sent has no more to come, if its end was never heard.
-        self.0.retain(|open| !open.ended);
+        // One whose last words the voice has gets no more, if its end was never heard. One that
+        // still waits for the voice keeps all of it.
+        self.0.retain(|open| !open.ended || open.behind.is_some());
         self.0.push(Talk {
             talk: piece.talk.clone(),
             ask: ask.to_owned(),
@@ -137,10 +138,24 @@ mod tests {
     fn a_talk_with_no_more_to_come_is_let_go() {
         let mut pieces = Pieces::default();
         assert!(pieces.first("a1", &piece("a", 1, true)));
+        assert!(pieces.given("a1").is_empty());
         assert!(pieces.first("b1", &piece("b", 1, false)));
         assert!(pieces.first("c1", &piece("c", 1, false)));
         assert_eq!(pieces.0.len(), 2);
         pieces.clear();
         assert_eq!(pieces.later("b2".into(), piece("b", 2, false)), Next::Cut);
+    }
+
+    /// An answer written to its end while the voice still answers somebody else keeps every piece,
+    /// though another answer begins behind it.
+    #[test]
+    fn a_whole_answer_that_waits_keeps_its_words() {
+        let mut pieces = Pieces::default();
+        assert!(pieces.first("a1", &piece("a", 1, false)));
+        let next = pieces.later("a2".into(), piece("a", 2, true));
+        assert_eq!(next, Next::Waits { ask: "a1".into() });
+        assert!(pieces.first("b1", &piece("b", 1, false)));
+        let behind = pieces.given("a1");
+        assert_eq!(behind.iter().map(|(_, p)| p.n).collect::<Vec<_>>(), [2]);
     }
 }
