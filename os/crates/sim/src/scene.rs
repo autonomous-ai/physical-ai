@@ -39,6 +39,9 @@
 //!   eyes say it (`Face::speaking`), and the room's sound scores speech with
 //!   each look, as the ears say it (`ears/classes`, what `pai-world` takes
 //!   for someone talking, its `someone_talking`).
+//! - `speak UNTIL TEXT`: they say `TEXT` over that span: their face speaks from now on, and the line has begun
+//!   (`voice/heard`, not `finished` and with no words yet, which the stand-in voice says on `hearing/turn`); its words
+//!   come at the scene time `UNTIL`, as a `say` does. A `say` is a line whose beginning and words are one moment.
 //! - `laugh UNTIL`: they laugh from now until the scene time `UNTIL`: the
 //!   room's sound scores laughter with each look, as the ears say it
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
@@ -294,6 +297,8 @@ pub enum Act {
     StopSound(Option<CallKind>),
     /// Talking until this scene time.
     Talk(Duration),
+    /// Saying a line from now until this scene time, when its words are heard.
+    Speak(Duration, String),
     /// Laughing until this scene time.
     Laugh(Duration),
     /// A short sudden sound in the room.
@@ -322,6 +327,28 @@ pub enum Act {
 pub struct Event {
     pub at: Duration,
     pub act: Act,
+}
+
+/// Each `speak`'s words, as the `say` they are at its end, put among the events there.
+fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
+    let spoken: Vec<Event> = events
+        .iter()
+        .filter_map(|event| match &event.act {
+            Act::Speak(until, text) => Some(Event {
+                at: *until,
+                act: Act::Say(text.clone()),
+            }),
+            _ => None,
+        })
+        .collect();
+    for words in spoken {
+        let place = events.partition_point(|event| event.at <= words.at);
+        if events[..place].iter().any(|event| event.act == Act::End) {
+            return Err("a speak ends after the scene does".to_owned());
+        }
+        events.insert(place, words);
+    }
+    Ok(events)
 }
 
 /// A scene's events from its text, in order; `Err` names the line.
@@ -354,6 +381,19 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
             },
+            ("speak", rest) => {
+                let (until, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                match (time_of(until), text.trim()) {
+                    (Some(until), text) if until > at && !text.is_empty() => {
+                        Act::Speak(until, text.to_owned())
+                    }
+                    _ => {
+                        return Err(bad(
+                            "speak takes the time the line ends, after its own, and its words",
+                        ));
+                    }
+                }
+            }
             ("knock", "") => Act::Knock,
             ("camera", "open") => Act::Camera(true),
             ("camera", "shut") => Act::Camera(false),
@@ -388,7 +428,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -400,7 +440,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
     if events.is_empty() {
         return Err("a scene has at least one event".to_owned());
     }
-    Ok(events)
+    spoken_out(events)
 }
 
 /// `90`, `2.5` or `1:30`, as a time from the scene's start.
@@ -968,7 +1008,18 @@ pub fn play_with(
                 }
                 Act::Sit => person.sat_us = Some(now_us),
                 // As the voice: a muted lamp hears no line.
-                Act::Say(_) | Act::StopSound(_) if muted == Some(true) => {}
+                Act::Say(_) | Act::StopSound(_) | Act::Speak(..) if muted == Some(true) => {}
+                // The line begins here; its words are a `say` of their own at its end ([`spoken_out`]).
+                Act::Speak(until, _) => {
+                    person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                    let begun = Speech {
+                        text: String::new(),
+                        finished: false,
+                        locale: None,
+                        request: None,
+                    };
+                    out.heard.publish_json(now_us, &begun)?;
+                }
                 Act::StopSound(kind) => {
                     if let Some(stop) = &mut out.stop {
                         let heard = StopHeard {
@@ -1671,6 +1722,27 @@ mod tests {
         assert_eq!(seen("0 arrive\n1 end\n"), [Slide::NotWired]);
         assert!(parse("0 slide ajar").is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_line_spoken_begins_then_its_words_come() {
+        let events = parse("0 arrive\n5 speak 8 the kettle is on\n6 look away\n10 end\n").unwrap();
+        let words = "the kettle is on".to_owned();
+        assert_eq!(
+            events[1].act,
+            Act::Speak(Duration::from_secs(8), words.clone())
+        );
+        assert_eq!(events[2].act, Act::LookAway(true));
+        assert_eq!(
+            events[3],
+            Event {
+                at: Duration::from_secs(8),
+                act: Act::Say(words)
+            }
+        );
+        assert!(parse("5 speak 4 too early").unwrap_err().contains("line 1"));
+        assert!(parse("5 speak 8").is_err());
+        assert!(parse("5 speak 12 cut off\n10 end").is_err());
     }
 
     #[test]

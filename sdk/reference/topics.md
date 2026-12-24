@@ -3033,7 +3033,7 @@ Example values (made up from the type, not from a lamp):
 Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. From when the voice waits for the mind's talk until the answer is over or cut, also for one with no words or that failed. No words (brain-v3-contract.md, 0.120)
 
 - **Published by:** the voice: the id of the person's line it answers now, or none; no words (brain-v3-contract.md)
-- **Listened to by:** pai-act
+- **Listened to by:** pai-act, pai-mind
 
 Fields of `VoiceNow` (`crates/msgs/src/phrase.rs`):
 

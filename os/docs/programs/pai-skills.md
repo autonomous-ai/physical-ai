@@ -46,12 +46,12 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `humans/posture` | – | `pai-seen` |
 | `light/outranked` | – | `pai-light` |
 | `light/reached` | – | `pai-voice` |
-| `light/state` | – | `pai-voice` |
+| `light/state` | – | – |
 | `memory/rules` | – | `pai-voice` |
 | `mind/decision` | event | `pai-mind` |
 | `mood/state` | kept | `pai-thought` |
 | `onboarding/pending` | – | `pai-voice` |
-| `ring/unplug_state` | – | `pai-voice` |
+| `ring/unplug_state` | – | – |
 | `robot/health` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
@@ -81,7 +81,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `body/request` | – | `pai-body` |
 | `body/stand_asked` | – | `pai-body`, `pai-posture` |
 | `body/unplug_cancel` | – | `pai-body` |
-| `body/unplug_request` | – | `pai-body`, `pai-expression`, `pai-voice` |
+| `body/unplug_request` | – | `pai-body`, `pai-expression` |
 | `brain/calls` | – | no program |
 | `expression/rest_request` | – | `pai-expression` |
 | `light/request` | event | `pai-light` |

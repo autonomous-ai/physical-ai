@@ -163,6 +163,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::HAPPENED),
     (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
+    (WorldView::TOPIC, WorldView::PERSON),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -3628,6 +3629,7 @@ mod tests {
                 ("world/state", "happened"),
                 ("world/state", "memory"),
                 ("world/state", "signals"),
+                ("world/state", "people.person"),
             ]
         );
         let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;

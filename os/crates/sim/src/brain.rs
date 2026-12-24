@@ -6,7 +6,7 @@
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
 //!   `pai-posture` (#11807). Each part takes its own action from the stream's step: there is no choice between them.
 //!
-//! With the real voice (`--real-voice=second` and the team's relay key) the voice hears the lines and says the answers. With no
+//! With the real voice (`--real-voice=second` on the team's relay key or the developer's own keys) the voice hears the lines and says the answers. With no
 //! key, the stand-in's lines are said by [`hear_lines`], in a process of its own that the parts' table names as `pai-voice`: so
 //! `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-call` settles as called is answered by the mind, spoken on
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
@@ -217,6 +217,19 @@ pub fn parts(
     )
 }
 
+/// A real voice answers nothing of itself: `pai-mind` answers each line it hears, so `--real-voice` is refused in these words
+/// without it, as it is without `pai-gate`.
+pub fn mind_for_real_voice(bin: &Path) -> Result<(), String> {
+    if bin.join(MIND_PROGRAM).is_file() {
+        Ok(())
+    } else {
+        Err(format!(
+            "--real-voice needs {MIND_PROGRAM} in {}: it answers every line the real voice hears (build it: cargo build --release -p {MIND_PROGRAM} --features pai-bus/sim-paths)",
+            bin.display()
+        ))
+    }
+}
+
 /// The mind's model: the settings file it is given, and the scripted stand-in behind it when there is one (kept running while
 /// this is held).
 pub struct Model {
@@ -228,8 +241,8 @@ pub struct Model {
     _standin: Option<pai_model_standin::Standin>,
 }
 
-/// The mind's model. With a real voice, the voice's own second-route settings (`voice_second_config`: the relay's chat and the
-/// voice's private copy of the key), so the mind asks what the voice would have asked. With none, the scripted model on a free
+/// The mind's model. With a real voice, the voice's own second-route settings (`voice_second_config`: the relay's chat or the
+/// developer's own DeepSeek, and the voice's private copy of the key), so the mind asks what the voice would have asked. With none, the scripted model on a free
 /// loopback port (`script`, else the stand-in's desk script), with its token in `DIR/brain/model.token` (0600), every request
 /// in `DIR/brain/model.asked.jsonl`, and a settings file for it in `DIR/brain/second.json`.
 pub fn model(
@@ -241,7 +254,7 @@ pub fn model(
     if let Some(path) = voice_second_config {
         return Ok(Model {
             second_config: path.to_owned(),
-            told: "the voice's own fast model, on the team's relay key".to_owned(),
+            told: "the voice's own fast model, on the voice's key".to_owned(),
             scripted: None,
             _standin: None,
         });
@@ -464,6 +477,8 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     turns.stamp_monotonic_clock();
     // The line said last, still open on `hearing/turn`, and since when.
     let mut open_turn: Option<(HearingTurn, Instant)> = None;
+    // A line that has begun and whose words haven't come (a scene's `speak`).
+    let mut begun: Option<HearingTurn> = None;
     let mut speaks = bus.subscribe_typed(VoiceState::TOPIC, "sim_hear_lines", VoiceState::TYPE)?;
     let mut leases = bus.subscribe_typed(
         MicrophonePrivacy::TOPIC,
@@ -492,6 +507,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             };
             turns.publish_json(now_us, &ended)?;
         }
+        // Said again for as long as they speak, as the real voice says it ([`HearingTurn::EVERY`]).
+        if let Some(turn) = &begun {
+            turns.publish_json(now_us, turn)?;
+        }
         while let Some(look) = looks.recv(Duration::ZERO)? {
             if let Ok(faces) = look.parse::<Faces>() {
                 faced.look(&faces, now_us);
@@ -519,7 +538,22 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         let Ok(line) = message.parse::<Speech>() else {
             continue;
         };
-        if shut || !line.finished || line.text.trim().is_empty() {
+        if shut {
+            begun = None;
+            continue;
+        }
+        if !line.finished && begun.is_none() {
+            let turn = HearingTurn {
+                line: own_id(),
+                state: TurnState::Speaking,
+                since_us: now_us.max(1),
+                request: None,
+                words: None,
+            };
+            turns.publish_json(now_us, &turn)?;
+            begun = Some(turn);
+        }
+        if !line.finished || line.text.trim().is_empty() {
             continue;
         }
         // Every line heard reaches the stream. Whether it was for
@@ -528,8 +562,14 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             open: false,
             why: None,
         };
-        let faced = faced.during(now_us, now_us);
-        let line = heard_line(own_id(), &line.text, unjudged, faced, now_us);
+        // One that had begun keeps its id and its beginning.
+        let (id, start_us) = match begun.take() {
+            Some(turn) => (turn.line, turn.since_us),
+            None => (own_id(), now_us),
+        };
+        // What the eyes saw covers the whole line, from its beginning.
+        let faced = faced.during(start_us, now_us);
+        let line = heard_line(id, &line.text, unjudged, faced, start_us);
         if let Err(why) = line.check() {
             // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
             let bytes = line.words.as_deref().unwrap_or_default().len();
@@ -544,9 +584,9 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             request: None,
             words: None,
         };
-        turns.publish_json(line.start_us, &turn)?;
+        turns.publish_json(now_us, &turn)?;
         open_turn = Some((turn, Instant::now()));
-        hearing.publish_json(line.start_us, &line)?;
+        hearing.publish_json(now_us, &line)?;
     }
 }
 
@@ -1197,6 +1237,28 @@ mod tests {
             }
         };
         assert!(!told.called.open);
+        // A line that begins before its words is open under its id until they come, and keeps it.
+        let begins = Speech {
+            text: String::new(),
+            finished: false,
+            ..aside.clone()
+        };
+        heard.publish_json(bus.now().monotonic_us, &begins).unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        let open = loop {
+            assert!(Instant::now() < until, "no turn");
+            let turn = bus.latest(HearingTurn::TOPIC).unwrap().unwrap();
+            let turn = turn.parse::<HearingTurn>().unwrap();
+            if turn.line != told.line && turn.state == TurnState::Speaking {
+                break turn;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(hearing.recv(Duration::from_millis(300)).unwrap().is_none());
+        heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
+        let told = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+        let told: HearingLine = told.parse().unwrap();
+        assert_eq!((told.line, told.start_us), (open.line, open.since_us));
         // With the privacy slide closed nothing is heard: the line is on no topic of the stream's.
         let mut privacy = bus
             .publisher_declared(
@@ -1424,7 +1486,10 @@ mod tests {
         assert!(parts.is_empty());
         assert_eq!(missing.len(), 1);
         assert!(missing[0].contains("no pai-mind beside pai-sim"));
+        let refused = mind_for_real_voice(&dir).unwrap_err();
+        assert!(refused.contains(MIND_PROGRAM) && !refused.contains('\n'));
         std::fs::write(dir.join(MIND_PROGRAM), "#!/bin/sh\n").unwrap();
+        assert_eq!(mind_for_real_voice(&dir), Ok(()));
         let (parts, missing) = super::parts(&dir, &dir.join("bus"), address, &config, &dir);
         assert!(missing.is_empty());
         let bus = dir.join("bus").display().to_string();

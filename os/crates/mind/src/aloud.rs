@@ -21,8 +21,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
-/// How long an answer has to begin, as its ask tells the voice: past it the voice says it never will.
-const ANSWER_BEGINS_WITHIN: Duration = Duration::from_micros(crate::acts::ANSWER_START_WITHIN_US);
 /// How often a wait for a part's end looks whether a newer line came.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
@@ -530,7 +528,9 @@ impl Mind {
             match self.say_piece(talk, piece).await {
                 Ok(()) if n == 1 => {
                     begun = true;
-                    begins_by = Instant::now() + ANSWER_BEGINS_WITHIN;
+                    // As its ask tells the voice: past it the voice says it never will.
+                    begins_by =
+                        Instant::now() + Duration::from_micros(crate::acts::ANSWER_START_WITHIN_US);
                     *taken = self.answered(talk.lines);
                 }
                 Ok(()) => {}
