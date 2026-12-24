@@ -476,7 +476,8 @@ pub fn recall_ask(words: &str) -> Value {
 /// was about: "Hey Lamp, are you there?" brought back an old "Hey Lamp, do you want some juice?",
 /// and the first answer after the name went to that (the PM's 08:45 on #12464, 24 Dec).
 pub fn past_the_call(words: &str) -> &str {
-    let named = |word: &str| ["lamp", "lamb", "lam"].contains(&word.to_lowercase().as_str());
+    // Not "Lam", a person's name, nor "lamb", food, though the name is misheard as both.
+    let named = |word: &str| word.eq_ignore_ascii_case("lamp");
     let hails =
         |word: &str| ["hey", "hi", "hello", "ok", "okay"].contains(&word.to_lowercase().as_str());
     // The first word, and what follows it.
