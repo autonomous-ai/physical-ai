@@ -1273,6 +1273,7 @@ mod tests {
             hand: false,
             tipping: Default::default(),
             gesture_source: None,
+            gesture_asked: false,
             gesture_finished: false,
             gesture_short: false,
             gesture_held: false,

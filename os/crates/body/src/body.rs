@@ -2105,6 +2105,10 @@ pub struct Glimpse {
     /// Correlation only. Never part of the public step or the motor input.
     #[serde(skip)]
     pub gesture_source: Option<Source>,
+    /// Whether it was asked of the body, and is no shift at rest or look on a call of its own. Told
+    /// by the clip: v1's asked `idle` shares its name with a shift.
+    #[serde(skip)]
+    pub gesture_asked: bool,
     /// A clip ran out of frames. Losing the stand is not completion.
     #[serde(skip)]
     pub gesture_finished: bool,
@@ -4726,6 +4730,7 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         face: None,
         gesture: None,
         gesture_source: None,
+        gesture_asked: false,
         gesture_finished: false,
         gesture_short: false,
         gesture_held: false,
@@ -12348,6 +12353,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             gesture_source: playing
                 .filter(|(clip, _)| from_outside(clip))
                 .and(playing_by.1),
+            gesture_asked: playing.is_some_and(|(clip, _)| from_outside(clip)),
             kept_where_put: report.kept_where_put,
             stalls: report.stalls,
             released: report.released.len().try_into().unwrap_or(u16::MAX),
