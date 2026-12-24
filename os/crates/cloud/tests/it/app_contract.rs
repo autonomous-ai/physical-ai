@@ -447,7 +447,10 @@ fn schedule(replies: Vec<(&'static str, Value)>) -> (pai_schedule::door::Door, R
     let replies = left.clone();
     let from = pai_msgs::ActFrom::App;
     let door = pai_schedule::door::Door::to_a_stand_in("cloud", from, move |line, _| {
-        assert_eq!(line["caller"]["everyone"], true, "{line}");
+        // A forget names whose it is, and has no caller.
+        if line["op"] == "call" {
+            assert_eq!(line["caller"]["everyone"], true, "{line}");
+        }
         let ask = Ask::of(line).expect("a tool's ask");
         Ok(ask.answer(&|request| {
             let (op, reply) = replies.lock().unwrap().pop_front().expect("a reply");
@@ -482,10 +485,11 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
     .unwrap();
     let item = json!({"id": 1, "delivery": 1, "text": "stretch", "kind": "reminder",
         "state": "scheduled", "due_unix_ms": resolved.unix_ms, "local": resolved.local,
-        "repeat": null, "snoozed": false, "late": false});
+        "repeat": null, "snoozed": false, "late": false,
+        "set_day": "today", "set_local": resolved.local, "set_by_room": true});
     let (door, left) = schedule(vec![
         (
-            "list",
+            "list_set",
             json!({"ok": true, "store_id": STORE, "revision": 0, "items": [item], "next_after_id": null}),
         ),
         (
@@ -571,6 +575,9 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
         );
     }
     assert_eq!(page["items"][0]["text"], "stretch");
+    // The app's own fields, no more.
+    let fields: Vec<_> = first.as_object().unwrap().keys().collect();
+    assert_eq!(fields.len(), 10, "{fields:?}");
     assert!(page["next_after_id"].is_null(), "{page}");
     let cancelled = replied(&mut real, "schedule.cancel", json!({"id": 1}));
     assert_eq!(cancelled["status"], "success", "{cancelled}");

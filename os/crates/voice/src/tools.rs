@@ -4655,7 +4655,9 @@ mod tests {
             crate::known_faces::FORGET,
             "light_on",
         ];
+        // Schedule's own, whatever the executive's catalog lists.
         expected.extend(SCHEDULE_NAMES);
+        expected.push(pai_schedule::tools::MOVE);
         assert_eq!(declared_names(&settings), expected);
         for tool in crate::agent_tasks::tools(&place) {
             let declared = declared(&settings)
@@ -4975,7 +4977,7 @@ mod tests {
             let (whom, (told, answered)) =
                 run_call_routed(&Route::Schedule(dir.clone()), &call, 1, true, None, false);
             crate::skill_about::set_on_here(None);
-            assert_eq!(whom, "the schedule through the executive");
+            assert_eq!(whom, "the schedule");
             assert!(answered);
             assert_eq!(served.join().unwrap()["name"], "list_reminders");
             assert_eq!(told["reminders"], json!([]), "{told}");

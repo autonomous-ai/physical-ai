@@ -31,8 +31,9 @@ fn ask(door: &Door, name: &str, args: &Value) -> Result<Value, String> {
 }
 
 /// `schedule.list`: `{"after_id"?: n}`, a page of at most eight, each as the
-/// lamp keeps it (`id`, `kind`, `text`, `state`, `local`, `due_unix_ms`,
-/// `repeat`, `snoozed`, `late`), with `next_after_id` for the next page and
+/// lamp keeps it (`id`, `kind`, `text`, `state`, `local`, `clock`,
+/// `due_unix_ms`, `repeat`, `snoozed`, `late`; when it was set is the voice's
+/// alone), with `next_after_id` for the next page and
 /// `complete` when there is none.
 pub fn list(door: &Door, data: &Value) -> Result<Option<Value>, String> {
     let after_id = match data.get("after_id") {
@@ -40,8 +41,27 @@ pub fn list(door: &Door, data: &Value) -> Result<Option<Value>, String> {
         Some(value) => value.as_u64().ok_or("after_id must be a whole number")?,
     };
     let page = ask(door, "list_reminders", &json!({"after_id": after_id}))?;
+    let items: Vec<Value> = page["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|item| {
+            json!({
+                "id": item["id"],
+                "kind": item["kind"],
+                "text": item["text"],
+                "state": item["state"],
+                "local": item["local"],
+                "clock": item["clock"],
+                "due_unix_ms": item["due_unix_ms"],
+                "repeat": item["repeat"],
+                "snoozed": item["snoozed"],
+                "late": item["late"],
+            })
+        })
+        .collect();
     Ok(Some(json!({
-        "items": page["items"],
+        "items": items,
         "next_after_id": page["next_after_id"],
         "complete": page["complete"],
     })))

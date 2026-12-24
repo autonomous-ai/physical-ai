@@ -155,6 +155,7 @@ To the hardware: the speaker.
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
 | `mind/words` | `pai-mind` |
+| `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
 | `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |

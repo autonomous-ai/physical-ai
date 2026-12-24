@@ -45,10 +45,6 @@ It changes the lamp's settings when asked: volume and light. It takes one named 
 |---|---|
 | `actions/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind` |
 
-| It asks | Answered by |
-|---|---|
-| `schedule/call` | `pai-schedule` |
-
 ## Its code and tests
 
 - **Code:** `os/crates/actions`
@@ -67,8 +63,6 @@ None marked yet: the audit of 24 Dec 2026 didn't read this program.
 
 - `STEP`, 20 points: how much "louder" or "quieter" is. The model can't ask for a little or a lot.
 - `FLOOR`, 10 points: where "quieter" stops.
-- `SNOOZE_DEFAULT_SECONDS`, 300: how long a snooze is when the person gives no time.
-- `SAME_SET_WITHIN_MS`, 2 min: the same timer asked for again this soon is taken as one timer, not two.
 
 ## Run it alone
 

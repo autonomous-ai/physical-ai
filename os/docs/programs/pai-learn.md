@@ -26,7 +26,7 @@ It has two jobs, both about what happened after.
 | `mind/thread` (not yet) | kept | not yet: `pai-mind` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-mind` |
 | `policy/decisions` (the design's; not seen in the code) | event | `pai-act`; not yet: `pai-choice` |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes

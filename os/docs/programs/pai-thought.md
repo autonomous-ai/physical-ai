@@ -34,7 +34,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `memory/pages` | kept | `pai-memory` |
 | `name/heard` | – | `pai-name` |
 | `robot/online` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
 | `voice/camera_permit` | – | `pai-voice` |

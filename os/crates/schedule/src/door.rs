@@ -196,9 +196,10 @@ impl Door {
                 },
             )?;
         let reply: ActAskReply = serde_json::from_value(reply).map_err(|_| Lost::Unknown)?;
-        let result = reply.result.unwrap_or_else(|| json!({}));
+        let result = reply.result.unwrap_or_default();
         match (reply.turn.as_str(), reply.why.as_deref()) {
-            ("given", _) => Ok(json!({"ok": true, "result": result})),
+            // Given with nothing to tell isn't the schedule's yes: what it did isn't known.
+            ("given", _) if result.is_object() => Ok(json!({"ok": true, "result": result})),
             // The schedule's own no, in its own words.
             ("refused", Some(code)) if result["error"].is_string() => {
                 Ok(json!({"ok": false, "code": code, "error": result["error"]}))
@@ -229,6 +230,16 @@ mod tests {
         });
         (door, asked)
     }
+    /// A yes with no result tells nothing of what was done: it isn't known, never told as done.
+    #[test]
+    fn a_yes_with_no_result_is_not_known() {
+        let (door, asked) = door(|| Ok(json!({"turn": "given"})));
+        let args = json!({"id": 7});
+        let told = door.call("cancel_reminder", &args, For::default(), WITHIN);
+        assert_eq!(told, Err(Lost::Unknown));
+        assert_eq!(asked.lock().unwrap().len(), 1, "asked once");
+    }
+
     /// A change goes to the action layer, as the act it is, with whose it is; the list goes to the
     /// schedule and is no act.
     #[test]

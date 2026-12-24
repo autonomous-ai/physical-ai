@@ -20,19 +20,22 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 
 ## What it reads
 
-No topic.
+| Topic | Kind | Written by |
+|---|---|---|
+| `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `schedule/due` | – | `pai-skills`, `pai-thought`, `pai-voice`, `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `schedule/call` | `pai-actions` |
+| `schedule/call` | `pai-act`, `pai-cloud`, `pai-mind`, `pai-skills`, `pai-voice` |
 
 | It asks | Answered by |
 |---|---|
@@ -44,7 +47,7 @@ No topic.
 - **On a lamp:** `os/deploy/product/pai-schedule.service`
 - **Tests:** beside the code and in `os/crates/schedule/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-schedule`
-- **Scenes that check a topic it writes:** `reminder`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 
@@ -59,6 +62,11 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 | What was just said can be snoozed for 2 min (`SAID_SNOOZABLE_MS`) | The model sees what was said and when, and can set any of it again |
 | Nothing repeats more often than every 15 min (`MIN_EVERY_MINUTES`) | The model can question a short repeat. The engine needs only a minute |
 | Flags for "late" and "waiting for an answer" (`LATE_AFTER_MS`, `SAID_LATE_MS`, `NOTICE_GRACE_MS`) | The age alone |
+
+**Look at these too**, which came with the tools from `pai-actions` and which no audit has read:
+
+- `SNOOZE_DEFAULT_SECONDS`, 300: how long a snooze is when the person gives no time.
+- `SAME_SET_WITHIN_MS`, 2 min: the same timer asked for again this soon is taken as one timer, not two.
 
 ## Run it alone
 
