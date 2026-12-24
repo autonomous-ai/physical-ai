@@ -1,0 +1,2 @@
+light/calls.rs CONFIRM_WAIT	plumbing	the longest an ask waits for the ring to say it shows the light; after it the asker is told it could not be confirmed
+light/jobs.rs WARMTH	plumbing	the names of the three warm-to-cool shades a step moves along when somebody asks for warmer or cooler
