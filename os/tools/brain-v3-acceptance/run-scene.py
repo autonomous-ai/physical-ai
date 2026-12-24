@@ -185,6 +185,7 @@ SCENES = {
     "living-heard": dict(file="living-heard.scene", at="10:00", speed=1, run=("--brain", "--thought-script", LIVING_HEARD)),
     # Each of the eleven feelings, asked by a test (`mood/feel`): how each looks (the living lamp, #12872).
     "living-feelings": dict(file="living-feelings.scene", at="10:00", speed=1, run=("--brain", "--thought-script", LIVING_FEELINGS)),
+    "living-feelings-big": dict(file="living-feelings-big.scene", at="10:00", speed=1, run=("--brain", "--thought-script", LIVING_FEELINGS)),
     # What he does after the lamp's moves is noted by `pai-learn`, and the stream is told (`docs/learn.md`).
     "thought-learned": dict(file="thought-learned.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LEARNED)),
     # A laugh marked in the lamp's own words plays (`voice/phrase`, contract 0.94 and 0.96).
