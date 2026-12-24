@@ -97,14 +97,17 @@ lamp_feed() {
 # settings name that is missing a link to the new one at the lamp's next ordinary update (settings_links.rs), and from then on
 # the factory reset refuses for good, its set-up marker already gone, since the old name of a moved file lies below a link
 # (private_stores.rs, present). Below a real folder it links the files one by one, and the reset goes through: both tried with
-# 25181's own code. Says each folder that is not a real one; with "mend" it makes them so, and says only what it could not.
+# 25181's own code. Says each folder that is not a real one; with "mend" it makes them so, and says only what it could not. It
+# makes none while lampOS updates itself, which may be at the same names.
 lamp_old_folders() {
-  local x=${LAMP_ROOT:-} d old f
-  [ $PRE = pai ] && [ -e "$x/var/lib/lampos-update/migration-kept.json" ] && [ -d "$x/etc/lampOS" ] || return 0
+  local x=${LAMP_ROOT:-} mend=${1:-} r d old f
+  r=$x/var/lib/lampos-update
+  [ $PRE = pai ] && [ -e "$r/migration-kept.json" ] && [ -d "$x/etc/lampOS" ] || return 0
+  for f in journal self migration-active; do [ ! -e "$r/$f.json" ] || mend=""; done
   for d in body policy; do
     old=$x/etc/lampOS/$d
     [ -d "$old" ] && [ ! -L "$old" ] && continue
-    if [ "${1:-}" = mend ] && { [ ! -e "$old" ] && [ ! -L "$old" ] || [ "$(readlink "$old")" = "../pai/$d" ]; }; then
+    if [ "$mend" = mend ] && { [ ! -e "$old" ] && [ ! -L "$old" ] || [ "$(readlink "$old")" = "../pai/$d" ]; }; then
       rm -rf "$old.hw-new" && mkdir -m 755 "$old.hw-new" || { echo "/etc/lampOS/$d"; continue; }
       for f in "$x/etc/pai/$d"/*; do   # the names lampOS's own link led to, each as lampOS links it
         [ -f "$f" ] && ln -s "../../pai/$d/${f##*/}" "$old.hw-new/${f##*/}"

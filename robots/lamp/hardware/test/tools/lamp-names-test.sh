@@ -1,8 +1,9 @@
 #!/bin/bash
 # Host test for lamp-names.sh, with folders standing for a lamp's / and a stand-in systemctl: no lamp, nothing real is asked.
 # Checks which kind each lamp is told to be, by the two targets alone; that sourcing the file, putting it in front of a script
-# and running it say the same; that a hold is never told to be an old one when it is the lamp's own through a link; and which
-# unit and which file get HAT v1's speaker level.
+# and running it say the same; that a hold is never told to be an old one when it is the lamp's own through a link; which
+# unit and which file get HAT v1's speaker level; which way round Controls reads the slide; whether the next release comes; and
+# the old settings folders a renamed lamp has to have.
 #
 #   bash lamp-names-test.sh
 HERE=$(cd "$(dirname "$0")" && pwd); N=$HERE/lamp-names.sh; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0
@@ -43,4 +44,37 @@ lamp moved; ok "moved: the speaker" "$(spk)" "lamp-cmedia-speaker.service lamp-c
 holds() { bash -c '. "$1"; lamp_old_holds' _ "$N" | sed "s#$LAMP_ROOT##g" | tr '\n' ' '; }
 mkdir -p "$LAMP_ROOT/etc/pai/kit" "$LAMP_ROOT/etc/lampOS"; : > "$LAMP_ROOT/etc/pai/kit/updates-held"; ok "moved: the old holds" "$(holds)" "/etc/lampOS/kit/updates-held /var/lib/lamp-test/updates-held "
 ln -s ../pai/kit "$LAMP_ROOT/etc/lampOS/kit"; ok "   and when the old folder is a link to the new one" "$(holds)" "/var/lib/lamp-test/updates-held "
+
+slide() { bash -c '. "$1"; lamp_slide_v2 && echo v2 || echo v1' _ "$N"; }
+pins() { mkdir -p "$LAMP_ROOT/etc/$1/controls"; echo "$2" > "$LAMP_ROOT/etc/$1/controls/controls-pins.json"; }
+lamp old; ok "old, no pins file: the slide" "$(slide)" v1
+pins lampOS '{"privacy": {"chip": 1, "line": 9}}'; ok "   v1's pins" "$(slide)" v1
+: > "$LAMP_ROOT/etc/lampOS/controls/controls-pins.before-hatv2-dev.json"; ok "   v1's pins with the mark of a HAT v2" "$(slide)" v1
+pins lampOS '{"privacy": {"chip": 1, "line": 9, "active_low": true}}'; ok "   active_low true" "$(slide)" v1
+mkdir -p "$U/lamp-controls.service.d"; : > "$U/lamp-controls.service.d/zz-hatv2-dev.conf"; ok "   v1's pins and the early way's drop-in" "$(slide)" v2
+rm "$U/lamp-controls.service.d/zz-hatv2-dev.conf"; pins lampOS '{"privacy": {"chip": 1, "line": 9, "active_low": false}}'; ok "   v2's pins" "$(slide)" v2
+lamp moved; pins pai '{"privacy": {"chip": 1, "line": 9}}'; mkdir -p "$U/lamp-controls.service.d"; : > "$U/lamp-controls.service.d/zz-hatv2-dev.conf"
+ok "moved: the early way's drop-in reads nothing any more" "$(slide)" v1; rm -r "$U/lamp-controls.service.d"
+pins pai '{"privacy": {"chip": 1, "line": 9, "active_low": false}}'; ok "moved, v2's pins" "$(slide)" v2
+
+printf '%s\n' '#!/bin/bash' 'case $1 in cat) cat "$LAMP_ROOT/unit" 2>/dev/null ;; is-enabled) [ -e "$LAMP_ROOT/enabled" ] ;; esac' > "$T/bin/systemctl"
+feed() { bash -c '. "$1"; lamp_feed' _ "$N" | cut -c1-46; }
+unit() { printf '%s\n' "[Service]" "ExecStart=/opt/lampOS/update/lamp-update --channel-url $1" > "$LAMP_ROOT/unit"; }
+lamp old; ok "no lamp-update there" "$(feed)" "lamp-update's command was not found"
+unit https://cdn.autonomous.ai/lampos/stable/; ok "the stable feed, but not at a power-on" "$(feed)" "lamp-update does not start at a power-on: syst"
+: > "$LAMP_ROOT/enabled"; ok "the stable feed" "$(feed)" ""
+unit https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/; ok "   and its other address" "$(feed)" ""
+printf '%s\n' "[Service]" "ExecStart=" "ExecStart=/opt/lampOS/update/lamp-update --channel-url file:///var/lib/lamp-test/pin/" >> "$LAMP_ROOT/unit"
+ok "a drop-in that pins it to one release" "$(feed)" "lamp-update is not on the stable feed but on -"
+
+old() { bash -c '. "$1"; lamp_old_folders $2' _ "$N" "${1:-}" | tr '\n' ' '; }
+lamp born; ok "born: no old folder to ask for" "$(old)" ""
+lamp moved; X=$LAMP_ROOT; mkdir -p "$X/etc/lampOS" "$X/etc/pai/body" "$X/etc/pai/policy" "$X/var/lib/lampos-update"; echo A=1 > "$X/etc/pai/body/lamp.env"
+ok "moved, the rename not done yet: nothing said" "$(old)" ""
+: > "$X/var/lib/lampos-update/migration-kept.json"; ln -s ../pai/policy "$X/etc/lampOS/policy"
+ok "moved before its first calibration" "$(old)" "/etc/lampOS/body /etc/lampOS/policy "
+: > "$X/var/lib/lampos-update/journal.json"; ok "   nothing made while lampOS updates itself" "$(old mend)$(ls "$X/etc/lampOS" | tr '\n' ' ')" "/etc/lampOS/body /etc/lampOS/policy kit policy "
+rm "$X/var/lib/lampos-update/journal.json"; ok "   mended" "$(old mend)$(old)" ""
+ok "   both real folders, the file in one linked as lampOS does" "$([ -L "$X/etc/lampOS/body" ] || [ -L "$X/etc/lampOS/policy" ] || echo real) $(readlink "$X/etc/lampOS/body/lamp.env") $(cat "$X/etc/lampOS/body/lamp.env")" "real ../../pai/body/lamp.env A=1"
+rm -r "$X/etc/lampOS/body"; : > "$X/etc/lampOS/body"; ok "   a file there is left, and said" "$(old mend)$([ -f "$X/etc/lampOS/body" ] && echo left)" "/etc/lampOS/body left"
 [ $bad = 0 ] && echo PASS || { echo FAIL; exit 1; }

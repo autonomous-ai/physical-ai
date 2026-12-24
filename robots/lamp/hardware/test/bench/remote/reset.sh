@@ -14,6 +14,8 @@ h=$(hostname); [ "$h" = "lamp-$ID" ] || no "wrong host $h, not lamp-$ID"
 case $MODE in pass|ship|any) ;; *) no "unknown mode '$MODE'";; esac
 g=$(mktemp -d) && trap 'rm -rf "$g"' EXIT && base64 -d <<<"${GUARD_B64:-}" > "$g/lamp-guard.sh" && base64 -d <<<"${NAMES_B64:-}" > "$g/lamp-names.sh" &&
   [ -s "$g/lamp-guard.sh" ] && [ -s "$g/lamp-names.sh" ] || no "lamp-guard.sh and lamp-names.sh did not come with this script: reset through bench/reset-lamp.sh"
+# A lamp that renamed itself before its first calibration lacks an old folder its later resets need (lamp-names.sh): made first.
+P bash "$g/lamp-names.sh" mend >/dev/null
 said=$(P bash "$g/lamp-guard.sh" $MODE); . "$g/lamp-names.sh"
 grep '^NOTE|' <<<"$said"
 why=$(tail -1 <<<"$said"); [ "$why" = "GUARD|ok" ] || no "${why#GUARD|refused|}"

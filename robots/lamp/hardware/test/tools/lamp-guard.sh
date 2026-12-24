@@ -274,7 +274,8 @@ record() {
     pass "the self-test since that run did not pass (${r:0:120}): run it, or factory env, again"; lead_since RESULT_SELFTEST_AT
   fi
   if renamed && [ -z "$(get LAMPOS_NAMES)" ]; then pass "the record is from before this lamp renamed itself: run factory env again"; fi
-  v=$(get SERVO_STRESS_CPU_RESULT); [[ $v == PASS* ]] || ship "no CPU stress PASS in the record (${v:0:80}): run factory env again"
+  v=$(get SERVO_STRESS_CPU_RESULT); v=${v:-none}
+  [[ $v == PASS* ]] || ship "no CPU stress PASS in the record (${v:0:80}): run factory env again"
   for r in INPUTS $([ "$BOARD" = v2 ] && echo FAN_TEST HATV2_SETUP); do
     v=$(get $r); v=${v:-none}
     [[ $v == PASS* ]] || ship "no $r=PASS in the record (${v:0:80}): run factory env again"
@@ -300,7 +301,7 @@ if renamed; then
   old=$(old_names) || no "the old names could not be read"
   while IFS= read -r l; do [ -z "$l" ] || no "$l"; done <<<"$old"
   for l in $(lamp_old_folders); do
-    no "$l is not a folder of its own: after lampOS's next update the lamp's factory reset would stop half way, for good. Factory env puts it right, or: sudo bash /home/orangepi/lamp-names.sh mend"
+    no "$l is not a folder of its own: after lampOS's next update the lamp's factory reset would stop half way, for good. Factory env and a bench reset put it right, or by hand: sudo bash lamp-names.sh mend"
   done
 fi
 if [ $ask != start ]; then
