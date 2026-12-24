@@ -214,15 +214,13 @@ of Gemini conversational memory across physical mute is claimed. There is no
 periodic context reset or timer-based reopen. A later stable unmute must satisfy
 the new runtime's ordinary readiness checks again.
 
-**Which service hears a line.** By default each admitted line's audio goes
-to Gemini Live (through the company relay on the lamps); with
-`PAI_VOICE_SECOND_CONFIG` the second route hears a line only when it takes
-one over ([second-voice.md](second-voice.md)). With `PAI_VOICE_ROUTE=second`
-it hears every one: on every turn, each admitted line's audio goes to speech
+**Which service hears a line.** The second route
+([second-voice.md](second-voice.md)) hears every one, the only route since
+Gemini Live was removed: on every turn, each admitted line's audio goes to speech
 to text (the relay's `/ws/audio/transcriptions`, or Deepgram directly with
 `deepgram_credential_file`), its words to the text model (the relay's chat,
-or with `PAI_SECOND_CHAT` Google's Gemini API, OpenRouter, and the provider
-it routes to, or DeepSeek's own API, whose data is processed in China), a
+or with `PAI_SECOND_CHAT=deepseek` DeepSeek's own API, whose data is processed
+in China, or the provider of a person's own key), a
 look's picture with them unless the model takes none, and the answer's text
 to speech (ElevenLabs or OpenAI's voice, or Google's with
 `PAI_SECOND_SPEECH=gemini`); with `PAI_SECOND_SEARCH` the model's queries

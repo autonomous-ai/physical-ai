@@ -1,5 +1,8 @@
 # Tasks
 
+> `pai-voice provider-check`, named on this page as how some things were
+> tried, was removed with the Gemini Live route on 23 December 2026.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Tasks is an optional process that keeps what the lamp proposed to an agent,
@@ -9044,7 +9047,7 @@ statement, comes before `start_agent_task`, "giving that to …" before
 `confirm_agent_task` and "let me see" before `check_agent_task`, in the same
 turn, and each answer's `next` says the person has heard it; the question
 whether to start comes from `start_agent_task`'s answer
-([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799),
+([tools.md](tools.md#the-lead-in-and-the-measurements-before-it-799),
 with what went wrong on lamp-4ace on 2026-10-16: a description too long
 for the link left those sessions without any function).
 What a prepared or handed-over task is, and what reaches the tasks part, is
@@ -10397,7 +10400,7 @@ lamp-4ace keeps the switch on from 21:30.
 ROUNDS` writes #854's requests to the model, each in a session of its own,
 and counts how often each is handed over (`as_expected`), with work asked of
 the staff handed over, the note included
-([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799)).
+([tools.md](tools.md#the-lead-in-and-the-measurements-before-it-799)).
 The model reads the words there; on the lamp it hears them.
 
 **Reopened: a story asked of the lamp was offered to Claude Code (2026-10-16).**

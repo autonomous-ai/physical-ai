@@ -82,8 +82,8 @@ export async function mintPairing(lampSim, dir, binDir, grants = PAIR_GRANTS) {
 export function writePairInfo(dir, info) { writeFileSync(join(dir, 'pair-info.json'), JSON.stringify(info), { mode: 0o600 }); }
 
 // Whether the real voice has the keys its route needs, from `pai-sim voice-keys` (it names each key and says `set` or `not set`, never a value):
-// `--real-voice` (the Live route) needs `main.gemini`; `--real-voice=second` needs the relay key, or the three own ones (`own.deepseek`,
-// `own.deepgram` and `own.elevenlabs` or `own.openai`). A lamp told `--real-voice` without them has no voice, whatever the flag says.
+// `--real-voice=second` needs the relay key, or the three own ones (`own.deepseek`, `own.deepgram` and `own.elevenlabs` or
+// `own.openai`). A lamp told it without them has no voice, whatever the flag says. pai-sim refuses the bare `--real-voice` (Live).
 export function voiceKeySet(text, route = 'second') {
   const set = (name) => new RegExp(`^${name.replace('.', '\\.')}: set`, 'm').test(String(text));
   if (route === 'live') return set('main.gemini');

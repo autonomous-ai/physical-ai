@@ -67,8 +67,8 @@ never be joined.
 With `PAI_MESSAGES=on`, the coordinator passes `--messages` to its provider
 workers, after `--holding-answer`, and the second route's worker answers
 texts (`crate::messages`). That worker runs only with the second route's
-config (`PAI_VOICE_SECOND_CONFIG`), standing by beside Gemini's or as the
-only voice. Without that config, nothing takes `chat/in`, and `pai-cloud`
+config (`PAI_VOICE_SECOND_CONFIG`). Without that config the voice does not start,
+so nothing takes `chat/in`, and `pai-cloud`
 refuses each text at once. The coordinator's journal says so once: `PAI_MESSAGES=on, but texts need the second route
 (PAI_VOICE_SECOND_CONFIG), which is not set: each text is refused`.
 
