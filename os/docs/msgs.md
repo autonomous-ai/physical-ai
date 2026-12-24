@@ -653,7 +653,12 @@ the person's microphone (contract 0.23), and `thought/step`,
 what the lamp thinks (contract 0.33), and `hearing/line`,
 every line heard, with who said it and its words (contract 0.42), and
 `thought/listening` and `call/verdict`, whether each was said to the lamp
-(contract 0.53). A part that carries the bus off
+(contract 0.53). Each person's own topic, `memory/people/<person>`
+(`person_topic` makes the name from memory's id, `person_of_topic` reads it
+back), stays too, with anything else below `memory/people`. No list can name
+those, so whether a topic stays is asked of `stays_on_the_lamp`, and whether
+a skill may never read it of `pai_skills::never_read`; a test holds every part
+to that. A part that carries the bus off
 the lamp, the developer kit's bridge to laptops (`sdk/bridge`), never lists or
 forwards one, whether or not it is switched on, and no client publishes on
 one. `FIELDS_STAY_ON_THE_LAMP` names the fields that stay though their topic

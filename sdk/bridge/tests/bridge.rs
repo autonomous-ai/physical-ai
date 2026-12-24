@@ -854,6 +854,10 @@ async fn only_a_topic_clients_made_is_declared_as_they_ask() {
     );
 }
 
+/// Two people's own topics (`pai_msgs::person_topic`), which no list names.
+const PERSON: &str = "memory/people/p_0123456789abcdef";
+const LATER: &str = "memory/people/p_fedcba9876543210_2";
+
 /// What stays on the lamp never leaves it through the bridge (#7685, #7757):
 /// each topic of `pai_msgs::STAYS_ON_THE_LAMP`, published on the bus with a
 /// kept value, is never a channel, so no client can subscribe to it, while
@@ -861,7 +865,7 @@ async fn only_a_topic_clients_made_is_declared_as_they_ask() {
 #[tokio::test]
 async fn what_stays_on_the_lamp_is_never_a_channel() {
     let lamp = Lamp::start(|bus, _| {
-        for topic in pai_msgs::STAYS_ON_THE_LAMP {
+        for topic in pai_msgs::STAYS_ON_THE_LAMP.iter().chain(&[PERSON]) {
             let mut kept = bus.publisher(topic, Kind::Latest, "fixture").unwrap();
             kept.publish_json(1, &json!({"kept": "on the lamp"}))
                 .unwrap();
@@ -874,9 +878,13 @@ async fn what_stays_on_the_lamp_is_never_a_channel() {
     .await;
     let mut client = Client::connect(&lamp).await;
     client.channel("test/beside").await;
+    // Somebody memory learns of after the bridge began.
+    let mut late = lamp.bus.publisher(LATER, Kind::Latest, "fixture").unwrap();
+    late.publish_json(1, &json!({"kept": "on the lamp"}))
+        .unwrap();
     // Past a few of the bridge's reads of the bus.
     client.hear_for(Duration::from_millis(500)).await;
-    for topic in pai_msgs::STAYS_ON_THE_LAMP {
+    for topic in pai_msgs::STAYS_ON_THE_LAMP.iter().chain(&[PERSON, LATER]) {
         assert!(!client.has_channel(topic), "{topic} is a channel");
     }
 }
@@ -888,7 +896,7 @@ async fn what_stays_on_the_lamp_is_never_a_channel() {
 async fn no_client_publishes_on_what_stays_on_the_lamp() {
     let lamp = Lamp::start(|_, _| {}).await;
     let mut client = Client::connect(&lamp).await;
-    for (id, topic) in (1..).zip(pai_msgs::STAYS_ON_THE_LAMP) {
+    for (id, topic) in (1..).zip(pai_msgs::STAYS_ON_THE_LAMP.iter().chain(&[PERSON])) {
         client.send(advertise(id, topic, Some("event"))).await;
         assert_eq!(
             status(&mut client).await,

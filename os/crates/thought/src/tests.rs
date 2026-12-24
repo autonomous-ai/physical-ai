@@ -1940,7 +1940,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
     app.from = ActFrom::App;
     assert_eq!(serde_json::to_value(&app).unwrap()["from"], "app");
     assert_eq!(ActRequest::TOPIC, "act/request");
-    assert!(pai_msgs::STAYS_ON_THE_LAMP.contains(&ActRequest::TOPIC));
+    assert!(pai_msgs::stays_on_the_lamp(ActRequest::TOPIC));
 }
 
 /// What the model's `listening` line says of what it heard, with the slips it makes.
