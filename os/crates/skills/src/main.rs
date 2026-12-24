@@ -7415,10 +7415,10 @@ fn say_with(
                     .get_ref()
                     .get_ref()
                     .set_read_timeout(Some(say_reads_within(true)));
-                if let Some(handle) = handle {
-                    handle.begun();
+                // Begun as it was taken back: the voice cuts it, and nothing goes with it.
+                if handle.is_none_or(SayHandle::begun) {
+                    begun();
                 }
-                begun();
             } else if let Some(outcome) = answer["outcome"].as_str() {
                 return Ok(match answer["why"].as_str() {
                     Some(why) => format!("{outcome} ({why})"),
@@ -8529,11 +8529,11 @@ impl SayHandle {
         Ok(true)
     }
 
-    fn begun(&self) {
-        self.0
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .begun = true;
+    /// The voice has begun it: whether it is still wanted, not taken back in the same moment.
+    fn begun(&self) -> bool {
+        let mut held = self.0.lock().unwrap_or_else(|poison| poison.into_inner());
+        held.begun = !held.taken_back;
+        held.begun
     }
 
     /// Takes the ask back if the voice hasn't begun it: cancelled on its
@@ -12553,8 +12553,13 @@ mod tests {
     }
 
     /// The voice, holding a line as it does while a person talks: once the asker takes it back it
-    /// answers `dropped`. Gives what it was sent after the ask.
-    fn voice_that_holds(say: &Path, asked: mpsc::Sender<()>) -> std::thread::JoinHandle<String> {
+    /// answers `dropped`, first `begun` if it `begins` the line in that same moment. Gives what it
+    /// was sent after the ask.
+    fn voice_that_holds(
+        say: &Path,
+        asked: mpsc::Sender<()>,
+        begins: bool,
+    ) -> std::thread::JoinHandle<String> {
         let voice = UnixListener::bind(say).unwrap();
         std::thread::spawn(move || {
             let (mut stream, _) = voice.accept().unwrap();
@@ -12563,6 +12568,9 @@ mod tests {
             lines.read_line(&mut ask).unwrap();
             asked.send(()).unwrap();
             lines.read_line(&mut then).unwrap();
+            if begins {
+                writeln!(stream, "{}", json!({"event": "begun"})).unwrap();
+            }
             let dropped = json!({"outcome": "dropped", "why": pai_voice::say::STOPPED_BY_ASKER});
             writeln!(stream, "{dropped}").unwrap();
             then
@@ -12570,9 +12578,15 @@ mod tests {
     }
 
     /// The lamp's own dance waited 5 minutes for a talk to end, its line first (24 Dec): a person
-    /// who asks for one ends it with nothing made, so theirs can run.
+    /// who asks for one ends it with nothing made, so theirs can run. The same when the voice begins the line in the moment it is taken back.
     #[test]
     fn a_run_waiting_for_its_line_gives_way_to_a_persons_ask() {
+        for begins in [false, true] {
+            gives_way_to_a_person(begins);
+        }
+    }
+
+    fn gives_way_to_a_person(begins: bool) {
         let dir = tempfile::Builder::new()
             .prefix("wl")
             .tempdir_in("/tmp")
@@ -12589,7 +12603,7 @@ mod tests {
         let body = UnixDatagram::bind(&sockets.mood).unwrap();
         body.set_nonblocking(true).unwrap();
         let (asked, waits) = mpsc::channel();
-        let voice = voice_that_holds(&sockets.say, asked);
+        let voice = voice_that_holds(&sockets.say, asked, begins);
         let skill = "waits-to-dance";
         let person = std::thread::spawn(move || {
             waits.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -12633,7 +12647,7 @@ mod tests {
         let owed = [Call::SayFrom(pai_skills::Source::Tasks, Some(1))];
         assert!(WaitingLine::of("owes-a-line", &owed, stops).is_none());
         let begun = WaitingLine::of("has-begun", &own, stops).unwrap();
-        begun.line.ask.begun();
+        assert!(begun.line.ask.begun());
         assert!(!WaitingLine::gives_way("has-begun"));
         assert!(!begun.gave_way());
 
@@ -12643,7 +12657,7 @@ mod tests {
             .unwrap();
         let socket = dir.path().join("say.sock");
         let (asked, held) = mpsc::channel();
-        let voice = voice_that_holds(&socket, asked);
+        let voice = voice_that_holds(&socket, asked, false);
         let waits = WaitingLine::of("is-stopped", &own, stops).unwrap();
         std::thread::spawn(move || {
             held.recv_timeout(Duration::from_secs(5)).unwrap();
