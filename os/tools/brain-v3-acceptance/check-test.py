@@ -1699,6 +1699,26 @@ def waits_test():
     expect("seam-answer-waits: no remark is no case", run(waits_scene(remark=False)), 1, "FAIL case-remark")
 
 
+def stop_waits_test():
+    def run(again=False, settled=18.0, remark=True, quiet=20.4):
+        r = Recording().world(4.0).add(15.0, "voice/heard", {"text": "what time is my next meeting"})
+        r.add(15.0, "hearing/line", {"line": "l1", "final": True, "words": "what time is my next meeting"}, source="voice")
+        if remark:
+            r.add(17.0, "voice/state", {"state": "speaking"})
+        if settled:
+            r.add(settled, "call/verdict", {"line": "l1", "settled": True, "called": {"open": True, "why": "for_me"}}, source="call")
+        r.add(20.0, "voice/heard", {"text": "Hey Lamp, stop."})
+        r.add(quiet, "voice/state", {"state": "resting"})
+        if again:
+            r.add(21.5, "voice/state", {"state": "speaking"}).add(23.0, "voice/state", {"state": "resting"})
+        return r.world(45.0).run("seam-stop-waits")
+    expect("seam-stop-waits: the remark ends and nothing follows, passes", run(), 0, "PASS answer-never-begins")
+    expect("seam-stop-waits: the answer begins after the stop fails", run(again=True), 1, "FAIL answer-never-begins")
+    expect("seam-stop-waits: the remark goes on fails", run(quiet=26.0), 1, "FAIL stopped-within-1s")
+    expect("seam-stop-waits: nothing settled yet is no case", run(settled=None), 1, "FAIL case-waiting")
+    expect("seam-stop-waits: no remark is no case", run(remark=False), 1, "FAIL case-waiting")
+
+
 def age_scene(sight="30 s ago you saw: a red mug", said='11 s ago he said: "hey lamp, what was i holding?"', picture=True):
     r = Recording().world(4.0)
     r.add(9.0, "voice/camera_permit", {"allowed": True}).add(20.0, "voice/camera_permit", {"allowed": False})
@@ -2101,6 +2121,7 @@ def main():
     ends_test()
     judge_test()
     waits_test()
+    stop_waits_test()
     age_test()
     nobody_test()
     stand_test()

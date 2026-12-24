@@ -40,7 +40,7 @@ HELLO_SKILL = "welcome-back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "repeat-focus", "repeat-quiet", "repeat-long", "seam-one-judge", "seam-stand-fold", "seam-offer-yes",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
@@ -3020,6 +3020,31 @@ def scene_seam_answer_waits(messages, report, args, requests):
     report.check(late_ms is not None and late_ms <= ANSWER_MS, "answer-spoken",
                  "nothing was spoken after the remark: he got no answer" if late_ms is None
                  else f"the answer began {late_ms:.0f} ms after the remark ended")
+
+
+def scene_seam_stop_waits(messages, report, args, requests):
+    """A stop said while an answer waits for the lamp's own remark to end: the remark ends, and the answer never begins."""
+    lines = [m for m in heard_lines(messages) if WAITS_WORDS in m.payload["text"].lower()]
+    stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
+    if not (need(report, lines, "the-line", "his question") and need(report, stops, "the-stop", "a heard \"stop\"")):
+        return
+    stop = stops[0]
+    states = on(messages, "voice/state")
+    before = [m for m in states if m.n < stop.n]
+    called = [m for m in verdicts_for(messages, lines[0]) if m.payload.get("settled") and (m.payload.get("called") or {}).get("open") and m.n < stop.n]
+    remark = bool(before) and before[-1].payload.get("state") == "speaking"
+    answered = [m for m in on(messages, "voice/line") if WAITS_WORDS in (m.payload.get("text") or "").lower() and m.at_us < stop.at_us]
+    if not report.check(remark and bool(called) and not answered, "case-waiting", "his question was settled as for the lamp and its answer waited when he said stop"
+                        if remark and called and not answered else "no answer was waiting behind the lamp's remark when he said stop: the "
+                        f"scene's case never came (speaking: {remark}, settled before the stop: {bool(called)}, answered already: {bool(answered)})"):
+        return
+    after = [m for m in states if m.n > stop.n]
+    quiet = next((m for m in after if m.payload.get("state") != "speaking"), None)
+    report.check(quiet is not None and quiet.at_us - stop.at_us <= STOP_WITHIN_US * args.speed, "stopped-within-1s",
+                 f"the remark ended {max(0, quiet.at_us - stop.at_us) / 1000:.0f} ms after the stop" if quiet else "the remark never ended after the stop")
+    again = [m for m in after if quiet is not None and m.n > quiet.n and m.payload.get("state") == "speaking"]
+    report.check(not again, "answer-never-begins", "the lamp said nothing more after the stop" if not again
+                 else f"the lamp began to speak again {(again[0].at_us - stop.at_us) / 1e6:.1f} s after he said stop")
 
 
 AGE = re.compile(r"(\d+)\s*(s|sec|secs|seconds?|min|mins|minutes?)\s+ago\b")
