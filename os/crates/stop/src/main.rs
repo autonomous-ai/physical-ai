@@ -99,12 +99,6 @@ impl Voice {
         self.speaking || self.own.sounds_until_us().is_some_and(|us| now_us <= us)
     }
 
-    /// Whether a skill moves the lamp, as a dance does. Its breath moves it too,
-    /// for much of the day, and there is nothing in it to stop.
-    fn performs(&self, now_us: u64) -> bool {
-        self.acting.moves(now_us) == Some(true) && self.acting.runs(now_us)
-    }
-
     /// What the lamp was doing as it heard a word, for the log.
     fn doing(&self, now_us: u64) -> &'static str {
         match self.acting.moves(now_us) {
@@ -323,7 +317,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                 let least = bar.at(
                                     score.name,
                                     voice.spoke_us,
-                                    voice.performs(now_us),
+                                    voice.acting.performs(now_us),
                                     now_us,
                                 );
                                 if let Some(best) = nears.score(score.name, least) {
