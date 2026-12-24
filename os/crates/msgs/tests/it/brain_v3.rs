@@ -3269,4 +3269,15 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
     };
     assert_eq!(early(CallKind::Stop).check(), Ok(()));
     assert!(early(CallKind::Pause).check().is_err());
+    // So does a call that came after its line, as the model's (0.166).
+    let called = Called {
+        open: true,
+        why: Some(CalledWhy::ForMe),
+    };
+    let late = CallVerdict {
+        called,
+        ended_us: Some(8),
+        ..verdict(false, json!([]))
+    };
+    assert_eq!(late.check(), Ok(()));
 }

@@ -96,7 +96,8 @@ const HEARD_BEFORE_LINE_US: u64 = 1_500_000;
 /// long at most after a stop the model heard in it: 1.8 and 2.0 s in two on
 /// the test lamp, 24 Dec.
 const HEARD_BEFORE_WORDS_US: u64 = 3_000_000;
-/// A line whose words, or their absence, are never said is given up this long after it began.
+/// A line whose words, or their absence, are never said is given up this long after its end, or, with
+/// no end said either, after it began.
 const LINE_LONGEST_US: u64 = 60_000_000;
 /// Lines remembered, judged or not, so a line said again every 100 ms on
 /// `hearing/turn` is judged once.
@@ -634,7 +635,7 @@ impl Call {
                 settled: false,
                 over: Vec::new(),
                 stop_sound: false,
-                ended_us: None,
+                ended_us: line.ended_us.filter(|_| called.open),
             });
         }
         for index in 0..self.lines.len() {
@@ -696,6 +697,7 @@ impl Call {
             return Some((called, None));
         }
         let start_us = line.start_us;
+        let last_us = line.ended_us.unwrap_or(start_us);
         let score = self.best_hearing(line);
         let tapped = self.taps.iter().any(|&at_us| {
             at_us <= start_us.saturating_add(TAPPED_INTO_US)
@@ -713,7 +715,7 @@ impl Call {
             (answer == Answer::ForTheLamp).then_some(CalledWhy::ForMe)
         } else if line.wordless {
             None
-        } else if line.heard || now_us < start_us.saturating_add(LINE_LONGEST_US) {
+        } else if line.heard || now_us < last_us.saturating_add(LINE_LONGEST_US) {
             return None;
         } else {
             None
@@ -769,7 +771,7 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
         settled,
         over,
         stop_sound: settled && line.stop_at_us.is_some(),
-        ended_us: line.ended_us.filter(|_| settled),
+        ended_us: line.ended_us.filter(|_| settled || called.open),
     }
 }
 

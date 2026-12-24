@@ -1,5 +1,5 @@
-//! A line only the stream could tell was said to the lamp ("for me", `call/verdict`'s `for_me`),
-//! answered by the talker (the PM on #12831, 24 Dec, c8030202562). Its yes comes seconds after its
+//! A line only the model could tell was said to the lamp ("for me", `call/verdict`'s `for_me`),
+//! answered by the talker (the PM on #12831, 24 Dec, c8030202562). Its yes comes after its
 //! words, when the voice has let its turn go, so nobody hands it over: the mind starts on the settled
 //! verdict itself, with the words it kept from `hearing/line`. The answer is the one every line gets,
 //! with every act a person may ask for. Only its way out differs: there is no turn to say it in, so
@@ -22,7 +22,7 @@ const MOST_SAY_BYTES: usize = 900;
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// The line `verdict` leaves to the mind to start on by itself: settled as said to the lamp, on the
-/// stream's word alone. Every other called line is the voice's to hand over, and a stop or a pause
+/// model's word alone. Every other called line is the voice's to hand over, and a stop or a pause
 /// asks for no answer.
 pub fn ours(verdict: &CallVerdict) -> Option<&str> {
     (verdict.settled
