@@ -1,5 +1,5 @@
 //! The moves a feeling makes that no other move of the body's could tell (the living lamp, #12872,
-//! contract 0.160): surprise, a fright and shyness all looked aside the same way, and nobody who
+//! contract 0.164): surprise, a fright and shyness all looked aside the same way, and nobody who
 //! watched the films could tell one from another. They are told apart by how they go, not by where:
 //!
 //! - `recoil` (surprised): a jolt up and back, and then quite still.

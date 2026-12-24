@@ -714,7 +714,7 @@ impl BodyMoveRequest {
         Self::FELT[1],
         Self::FELT[2],
     ];
-    /// What a surprise, a fright and shyness each do by themselves (contract 0.160), drawn for one
+    /// What a surprise, a fright and shyness each do by themselves (contract 0.164), drawn for one
     /// feeling each and asked by `pai-expression`. No model is offered them: it names the
     /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.
     pub const FELT: [&str; 3] = ["recoil", "shrink", "hide"];

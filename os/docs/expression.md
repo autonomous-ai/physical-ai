@@ -320,7 +320,7 @@ begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` on
   height: under a face it looks up at, the head has no room left for a `perk_up`), `lean` for
   curious (a `peek` was read as a flinch), `bob` for amused and playful, `tilt` for confused,
   `look_down` for sad and sleepy. Surprised, scared and shy have a move each (`recoil`, `shrink`
-  and `hide`, contract 0.160), told apart by how they go: a jolt and then still, away at once
+  and `hide`, contract 0.164), told apart by how they go: a jolt and then still, away at once
   with a quick look back, and slowly aside. On a lamp whose roll has no reach, only the lift of
   `tilt` shows. The curious moves (`curious::NAMES`) are asked at the `level` of the feeling's
   energy, 0 to 1 over the body's 1 to 5; the others have one size.

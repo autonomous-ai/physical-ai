@@ -97,7 +97,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.146 | `answers_line` on `voice/say`: the heard line these words answer, told on `voice/line` as `answers`, as a reply's is | the 24 Dec repeat (#12831) | Hearing, Core Loop (140c) | the voice's half built, for the repeat's group | no |
 | 0.156 | `dials`, `strength`, `since_us` and `step` on `mood/state`'s `felt`: what a feeling is made of, how strong it is, when it began and the step that named it | the living lamp (#12872) | Builder #2 | built, on `b2/medium-moves` | no |
 | 0.157 | `mood/feel`, a private service: a test asks the lamp to feel something, so that how it shows can be filmed | the living lamp (#12872) | Builder #2 | built, on `b2/medium-moves` | no |
-| 0.160 | `recoil`, `shrink` and `hide` by name on `body/move`: what a surprise, a fright and shyness each do by themselves | the living lamp (#12872) | Builder #2 | built, on `b2/bright-medium` | no |
+| 0.164 | `recoil`, `shrink` and `hide` by name on `body/move`: what a surprise, a fright and shyness each do by themselves | the living lamp (#12872) | Builder #2 | built, on `b2/bright-medium` | no |
 
 The next free number is 0.147 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.139, 0.140, 0.142 and 0.145 are given and not in yet; 0.138 was withdrawn and stays unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
@@ -108,7 +108,7 @@ What the stream may ask for, by name (the PM's 22:30 on #12464, item 4). The mod
 | Kind | Names | Number | State |
 |---|---|---|---|
 | Move, the body's own | `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`; the curious four `peek`, `tilt`, `perk_up`, `bob` | the four: 0.64 | on the branch |
-| Move, a feeling's own (no model is offered them) | `recoil`, `shrink`, `hide` | 0.160 | on `b2/bright-medium` |
+| Move, a feeling's own (no model is offered them) | `recoil`, `shrink`, `hide` | 0.164 | on `b2/bright-medium` |
 | Move, the whole arm | `aim_desk`, `aim_user`, `aim_wall`, `aim_left`, `aim_right` | 0.71 | #12656 |
 | Move, v1's 29: fifteen | `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching` | 0.65 | on the branch |
 | Move, v1's 29: two the body already had | `nod`, `headshake`, as in the first row | | on the branch |
