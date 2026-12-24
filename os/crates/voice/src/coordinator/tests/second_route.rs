@@ -278,6 +278,9 @@ struct Script {
     /// a sound with no words and its answer can be said, and at the second
     /// frame, if any, that it had words after all.
     answer_ready: Option<(u64, Option<u64>)>,
+    /// Speech to text had listened to none of the line's newer speech when
+    /// `answer_ready` said so.
+    listened_behind: bool,
     /// The rig's `open_name` (#2135): always on a lamp, off unless a test
     /// asks.
     open_name: bool,
@@ -404,6 +407,7 @@ impl Script {
             second_holds: false,
             second_waits_first: false,
             answer_ready: None,
+            listened_behind: false,
             open_name: false,
             call_takes_next: false,
             second_fails: None,
@@ -775,7 +779,15 @@ impl Peers {
                 .map(|not_ready| (not_ready, Some(not_ready)));
             self.peers[index]
                 .queued
-                .push_back(ProviderOutput::AnswerReady { request: 1, ready });
+                .push_back(ProviderOutput::AnswerReady {
+                    request: 1,
+                    ready,
+                    listened_us: if self.script.listened_behind {
+                        0
+                    } else {
+                        u64::MAX
+                    },
+                });
         }
         if let Some(when) = self.script.speak_again {
             let due = match when {
@@ -6191,6 +6203,39 @@ fn a_sound_held_for_a_ready_answer_begins_the_next_line_if_it_had_words() {
             assert_eq!(heard(2), 0, "{}", run.summary());
         }
     }
+}
+
+/// The same, said while a person is in the middle of a request that speech to
+/// text has not listened to yet (the main test lamp, 24 Dec 17:58 to 18:40: 5
+/// of 30 requests became two lines): the line goes on to its own end, whole.
+#[test]
+fn a_request_still_being_said_is_not_ended_for_a_ready_answer() {
+    let _one = super::pilot_faults::one_session();
+    let run = run(Script {
+        second: false,
+        only: true,
+        second_holds: true,
+        speech_frames: 110,
+        answer_ready: Some((110, None)),
+        listened_behind: true,
+        mute_at_frame: Some(320),
+        turn_taking: TurnTaking::VadOnly,
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    whole_line(&run.seen.second, 1);
+    let heard = |request: u64| {
+        run.seen
+            .second
+            .iter()
+            .filter(
+                |input| matches!(input, ProviderInput::Audio { request: of, .. } if *of == request),
+            )
+            .count()
+    };
+    assert!(heard(1) >= 110, "{}: {}", heard(1), run.summary());
+    assert_eq!(heard(2), 0, "{}", run.summary());
+    assert!(run.events("floor_held").is_empty(), "{}", run.summary());
 }
 
 /// #1620 on the second route: Gemini's worker that reads Stop and goes on
