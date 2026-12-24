@@ -2792,9 +2792,6 @@ fn a_thought_attends_is_kept_and_has_no_words() {
         &["step", "to", "since_us"],
     );
     assert_eq!((read.check(), read.to), (Ok(()), AttendsTo::Thing));
-    assert_eq!(ThoughtAttends::declaration().kind, Kind::Latest);
-    declared("thought/attends", ThoughtAttends::declaration());
-    assert_eq!(ThoughtAttends::WRITERS, ThoughtStep::WRITERS);
     for (step, since_us, seen_at_us) in [("", 5, None), ("s-1", 0, None), ("s-1", 5, Some(0))] {
         let wrong = ThoughtAttends {
             step: step.into(),
@@ -3057,6 +3054,9 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
     );
     assert_eq!(read.check(), Ok(()));
     assert_eq!(MindState::gone(9).check(), Ok(()));
+    assert_eq!(MindState::declaration().kind, Kind::Latest);
+    declared("mind/state", MindState::declaration());
+    assert_eq!(MindState::WRITERS, ThoughtStep::WRITERS);
     let off = |why: Option<&str>| MindState {
         thinking: false,
         why: why.map(str::to_owned),

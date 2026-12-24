@@ -406,7 +406,7 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
-/// `mind/state` is `mind`, as the mind said it (contract 0.152): what it attends to is a new moment
+/// `mind/state` is `signals.mind`, as the mind said it (contract 0.152): what it attends to is a new moment
 /// at once, the same said again isn't, and a mind that has stopped speaking is gone.
 #[test]
 fn what_the_mind_says_back_is_told_as_it_said_it_until_it_is_gone() {
@@ -472,6 +472,35 @@ fn what_the_mind_says_back_is_told_as_it_said_it_until_it_is_gone() {
     assert_eq!(
         gone.signals.as_ref().unwrap().mind,
         run.world.view(T0 + 60 * s, false).signals.unwrap().mind
+    );
+}
+
+/// A mind that hasn't spoken since `pai-world` began isn't known at first: a world that starts again
+/// would else call a mind gone that thinks, and the lamp would fold in front of someone. Silent for as
+/// long as its word lasts, it is gone as any other.
+#[test]
+fn a_mind_not_heard_yet_is_unknown_and_then_gone() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    assert_eq!(run.world.view(T0, false).signals.unwrap().mind, None);
+    assert_eq!(
+        run.world.view(T0 + 3 * s, false).signals.unwrap().mind,
+        None
+    );
+    let gone = run
+        .world
+        .view(T0 + 3 * s + MS, false)
+        .signals
+        .unwrap()
+        .mind
+        .unwrap();
+    assert_eq!(
+        (gone.why.as_deref(), gone.since_us),
+        (Some("gone"), T0 + 3 * s)
+    );
+    assert_eq!(
+        run.world.view(T0 + 60 * s, false).signals.unwrap().mind,
+        Some(gone)
     );
 }
 
@@ -2446,6 +2475,8 @@ fn the_musics_likeliest_styles_come_with_it_in_the_ears_order() {
         let view = serde_json::to_value(run.world.view(at, false)).unwrap();
         view["heard"]["music_style_guess_best_first"].clone()
     };
+    // Watched from the start: a mind never heard is gone by then, and no news later.
+    run.world.view(T0, false);
     let first = json!(["jazz", "classical", "rock", "hip_hop"]);
     song(&mut run, T0, T0 + 5 * S, json!([]));
     song(&mut run, T0 + 5 * S + 500 * MS, T0 + 9 * S, first.clone());

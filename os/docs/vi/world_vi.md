@@ -123,7 +123,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `camera` | camera có được mở lúc này không: false trừ khi giọng nói cho phép | `voice/camera_permit`, chỉ từ `pai-voice` |
 | `own_light` | ánh sáng do người đặt, cả khi vòng đèn đang thuộc về một cảm xúc hay một kỹ năng | `light/command` |
 | `sits_since_us` | thân đèn đã nghỉ ở tư thế hiện tại từ lúc nào; vắng mặt khi nó đang gập, đang chuyển động hoặc bị giữ | `body/now` |
-| `mind` | `{at_us, thinking, why, since_us, attends}`: bộ não có nghĩ được không và đang chú ý đến gì, chuyển tiếp đúng như nó đã nói (contract 0.152), theo đồng hồ của nó. Khi nó im lặng 3 s thì `why` là `gone`; vắng mặt cho đến khi nó nói lần đầu từ lúc pai-world chạy | `mind/state` |
+| `mind` | `{at_us, thinking, why, since_us, attends}`: bộ não có nghĩ được không và đang chú ý đến gì, chuyển tiếp đúng như nó đã nói (contract 0.152), theo đồng hồ của nó. Khi nó im lặng 3 s thì `why` là `gone`, cả khi nó chưa nói lần nào từ lúc pai-world chạy. Chỉ vắng mặt trong 3 s đầu của pai-world, cho đến khi bộ não nói: chưa biết | `mind/state` |
 
 `signals`, `happened` và `memory` ở lại trên đèn, và `pai-skills` bỏ chúng khỏi `world/state` trước khi một skill nhìn thấy. Không mô hình nào được kể `signals`. Một tin không bao giờ dài hơn mức bus nhận: các mục cũ nhất của `happened` bị bỏ trước.
 
