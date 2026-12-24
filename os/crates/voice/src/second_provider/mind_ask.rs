@@ -174,8 +174,7 @@ impl MindAsk {
 
 /// `line` as the mind takes it: under the id `hearing/line` has for it, so
 /// the mind's decision and memory's recall are of the same line, else one of
-/// the voice's own: a line typed at a computer has none, and a line the
-/// person has already followed with another is no longer the one kept. Its
+/// the voice's own: a line typed at a computer has none. Its
 /// `who` is the one `hearing/line` placed that line on; a line of the
 /// voice's own id is placed on nobody.
 fn request(
@@ -185,7 +184,9 @@ fn request(
 ) -> net::Result<MindHearRequest> {
     let now = pai_bus::monotonic_us();
     let turn = turn_heard(bus, line.request, now);
-    let id = turn.as_ref().map_or_else(own_id, |turn| turn.line.clone());
+    let id = crate::hearing::line_of(line.request)
+        .or_else(|| turn.as_ref().map(|turn| turn.line.clone()))
+        .unwrap_or_else(own_id);
     let request = MindHearRequest {
         // Who `hearing/line` placed the same line on: the person the eyes saw
         // saying it, or nobody (`crate::hearing::placed`).

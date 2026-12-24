@@ -2940,3 +2940,61 @@ fn a_talk_goes_whatever_the_step_had_beside_it() {
     }
     assert_eq!(record::packaged(full.clone(), true), full);
 }
+
+/// Whether a line called the lamp is told as `pai-call` last said it, in the line's own shape: said
+/// before the line came, with it, or while it waited for its step (contract 0.114).
+#[tokio::test]
+async fn a_line_is_told_with_pai_calls_word_on_it() {
+    use pai_msgs::{Called, CalledWhy};
+    let by = |why: CalledWhy| Called {
+        open: true,
+        why: Some(why),
+    };
+    let line = |id: &str, words: &str| {
+        json!({"line": id, "called": {"open": false}, "words": words}).to_string()
+    };
+    let rest = "seeing: a man\nlistening: nothing\nactions: none";
+    let model = Scripted::new(vec![Turn::says(&[rest]), Turn::says(&[rest])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    // Of a line not come yet, and of one of nobody's here.
+    let early = Fresh {
+        called: vec![
+            ("line-3".into(), by(CalledWhy::Name)),
+            ("line-9".into(), by(CalledWhy::Touch)),
+        ],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), early);
+    // Two lines wait while that first step runs. The second's word comes after it, twice.
+    let two = Fresh {
+        lines: vec![line("line-3", "hey lamp"), line("line-4", "and the news")],
+        line_ids: vec!["line-3".into(), "line-4".into()],
+        called: vec![(
+            "line-4".into(),
+            Called {
+                open: false,
+                why: None,
+            },
+        )],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_001, &awake(), two);
+    let later = Fresh {
+        called: vec![("line-4".into(), by(CalledWhy::Window))],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_002, &awake(), later);
+    let began = Instant::now();
+    while model.asked().len() < 2 && began.elapsed() < Duration::from_secs(3) {
+        stream.poll(1_000_003, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let told = &model.asked()[1].words;
+    for want in [
+        json!({"line": "line-3", "called": {"open": true, "why": "name"}, "words": "hey lamp"}),
+        json!({"line": "line-4", "called": {"open": true, "why": "window"}, "words": "and the news"}),
+    ] {
+        assert!(told.contains(&format!("  - {want}\n")), "{want} in {told}");
+    }
+    assert!(!told.contains("line-9"), "{told}");
+}

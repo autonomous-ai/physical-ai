@@ -94,6 +94,7 @@ fn heard(id: &str, start_us: u64, open: bool) -> HearingLine {
         start_us,
         words: None,
         sound: None,
+        opened: None,
     }
 }
 
@@ -102,6 +103,7 @@ fn world(kind: WorldEventKind, at_us: u64) -> WorldEvent {
         kind,
         at_us,
         r#ref: None,
+        since_us: None,
     }
 }
 

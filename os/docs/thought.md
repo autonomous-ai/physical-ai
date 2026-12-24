@@ -114,8 +114,10 @@ moment, made of:
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
-  the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
-  message.
+  who, and the words and how they sounded once piece 4 adds them to the message, with whether it
+  called the lamp and why as `pai-call` last said it (`call/verdict`, contract 0.114). The line goes
+  out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
+  one that comes after its step began is not.
 
 **What the lamp itself said** is told in every moment for ten minutes, oldest first, each with
 how long ago and whether it was cut short: `What you said in the last 10 minutes, oldest first:`,

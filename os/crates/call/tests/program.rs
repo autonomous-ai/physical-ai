@@ -4,7 +4,8 @@
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    CallKind, CallVerdict, CalledWhy, HearingTurn, StopHeard, ThoughtListening, VoiceState,
+    CallKind, CallVerdict, CalledWhy, HearingLine, HearingTurn, StopHeard, ThoughtListening,
+    VoiceState,
 };
 use serde_json::json;
 use std::process::{Child, Command, Stdio};
@@ -145,6 +146,66 @@ fn the_program_says_a_stop_and_a_pause_as_soon_as_they_are_heard() {
         assert!(!verdict.called.open, "{verdict:?}");
         // The lamp has 1 s for the whole stop; a loaded computer took 240 ms for this part.
         assert!(took < Duration::from_millis(500), "{took:?}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// What the voice waits for before it asks a model anything (contract 0.114):
+/// a line's words in, its settled verdict out, after the stop they said.
+#[test]
+fn the_program_settles_a_line_as_soon_as_its_words_are_in() {
+    let root = std::path::PathBuf::from(format!("/tmp/pcall-{}-settled", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap();
+    let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        .unwrap();
+    let mut turns = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
+        .unwrap();
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let _running = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-call"))
+            .args(["--bus-root", root.to_str().unwrap()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let up_by = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(ThoughtListening::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "pai-call never listened");
+        sleep(Duration::from_millis(10));
+    }
+    voice
+        .publish_json(monotonic_us(), &json!({"state": "speaking"}))
+        .unwrap();
+    sleep(Duration::from_millis(100));
+    for (line, words, kind) in [
+        ("l-1", "Stop the timer.", None),
+        ("l-2", "Stop.", Some(CallKind::Stop)),
+    ] {
+        let start_us = monotonic_us();
+        let turn = json!({"line": line, "state": "speaking", "since_us": start_us});
+        turns.publish_json(start_us, &turn).unwrap();
+        let first = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
+        assert!(first.called.open && !first.settled, "{first:?}");
+        let over = json!({"line": line, "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": start_us, "words": words});
+        let asked = Instant::now();
+        lines.publish_json(monotonic_us(), &over).unwrap();
+        let mut told = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
+        if kind.is_some() {
+            assert_eq!((told.kind, told.settled), (kind, false), "said first");
+            told = verdict(&mut verdicts, Duration::from_secs(20)).expect("a verdict");
+        }
+        let took = asked.elapsed();
+        println!("{line} settled {took:?} after its words");
+        assert_eq!((told.kind, told.settled), (kind, true), "{told:?}");
     }
     let _ = std::fs::remove_dir_all(&root);
 }
