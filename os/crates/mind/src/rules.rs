@@ -13,9 +13,9 @@
 //!   and contract 0.9 and 0.10 say no scope, `all` included, holds what a person asked. A person's
 //!   turn is never held in part, so the lamp never answers and then won't do what it said. The
 //!   body and the voice keep their own reflexes (a hand on the head) whatever the mind asks.
-//! - **Only the lamp's own settings reach the model** (R11, R12). Of `pai-actions`' catalog,
+//! - **Only the lamp's own settings reach the model** (R11, R12). Of the settings' catalogs,
 //!   the model is given only the lamp's volume, its light and the six timer and reminder
-//!   functions. Those go through `pai-actions`, which keeps the night's limits. Anything else
+//!   functions. Those go through `pai-act` to their part; the voice's volume keeps the night's limits. Anything else
 //!   offered there (a send, a forget, a rename, an install) is neither given
 //!   nor asked: an act in a person's name needs that person's own yes at its tool, and a new one
 //!   reaches the mind only by a change to this list.
@@ -51,7 +51,7 @@ pub const SCHEDULE: [&str; 6] = [
     "snooze_reminder",
 ];
 
-/// Whether a function `pai-actions` offers may be given to the model: the lamp's own volume and
+/// Whether a function the lamp's parts offer may be given to the model: its own volume and
 /// light, and its timers and reminders.
 pub fn lamps_own(name: &str) -> bool {
     name.starts_with("volume_")

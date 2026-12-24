@@ -50,7 +50,7 @@ fn serves_when_started_by_another_test() {
         kept: Some(home.join("kept")),
     };
     let bus = Bus::new(&place.bus).unwrap();
-    pai_ipc::robot_outcome::start(&bus, Actor::Voice, "voice");
+    pai_ipc::robot_outcome::start(&bus, Actor::Voice, "voice").unwrap();
     let speaker = Speaker::open(&place, &bus).unwrap();
     let caller = Caller {
         pid: std::process::id(),

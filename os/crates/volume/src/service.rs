@@ -169,18 +169,10 @@ pub fn serve<M: Mixer>(
     let mut tried: Option<Instant> = None;
     let mut reported: Option<(Instant, Option<bool>)> = None;
     let mut answered = 0u64;
-    let mut first = true;
     let result = (|| -> io::Result<()> {
         while !stop.load(Ordering::Acquire) {
             speaker.set_back(started, &mut tried, now);
             speaker.look(now)?;
-            if std::mem::take(&mut first)
-                && speaker.said.is_some()
-                && let Some(volume) = speaker.sound.as_mut().filter(|v| v.heard().is_none())
-            {
-                // Read once, so the level is said from the start.
-                let _ = volume.level();
-            }
             let ready = speaker.caps.as_ref().map(caps_service::Service::ready);
             if reported.is_none_or(|(at, said)| {
                 said != ready || now().saturating_duration_since(at) >= REPORT_EVERY
@@ -218,16 +210,20 @@ fn caps_warning(caps: &caps_service::Service) -> Option<&str> {
 }
 
 impl<M: Mixer> Speaker<M> {
-    /// Sets back what the person left, trying again while the control isn't there.
+    /// Sets back what the person left, or with nothing left reads the level, so it is said from the
+    /// start: tried again while the control isn't there.
     fn set_back(
         &mut self,
         started: Instant,
         tried: &mut Option<Instant>,
         now: &dyn Fn() -> Instant,
     ) {
-        let (Some(owed), Some(volume)) = (self.owed, self.sound.as_mut()) else {
+        let Some(volume) = self.sound.as_mut() else {
             return;
         };
+        if self.owed.is_none() && (self.said.is_none() || volume.heard().is_some()) {
+            return;
+        }
         let every = if now().saturating_duration_since(started) < kept::RESTORE_START_BY {
             kept::RESTORE_EVERY
         } else {
@@ -236,13 +232,18 @@ impl<M: Mixer> Speaker<M> {
         if tried.is_some_and(|at| now().saturating_duration_since(at) < every) {
             return;
         }
-        match volume.restore_kept(owed) {
-            Ok(_) => {
-                eprintln!("pai-voice: the person's volume is set back: {owed:?}");
-                self.owed = None;
+        let done = match self.owed {
+            Some(owed) => volume.restore_kept(owed).map(|_| ()),
+            None => volume.level().map(|_| ()),
+        };
+        match done {
+            Ok(()) => {
+                if let Some(owed) = self.owed.take() {
+                    eprintln!("pai-voice: the person's volume is set back: {owed:?}");
+                }
             }
             Err(why) if tried.is_none() => {
-                eprintln!("pai-voice: the person's volume is not set back yet: {why}")
+                eprintln!("pai-voice: the speaker's volume is not there yet: {why}")
             }
             Err(_) => {}
         }

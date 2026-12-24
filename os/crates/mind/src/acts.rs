@@ -10,7 +10,7 @@
 //! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
 //!   function (contract 0.15): its `args` are the function's.
-//! - the settings: each function `pai-actions` offers now (its `tools.json`: volume, light,
+//! - the settings: each function the lamp's parts offer (`tools.json`'s shape: volume, light,
 //!   timers).
 //!
 //! Every act carries its id and the line that asked for it, so `pai-act` asks it as the person's.
@@ -165,7 +165,7 @@ pub trait Actors: Send + Sync + 'static {
     /// One act a person asked for, asked of the action layer (`act/ask`): what became of it, or a
     /// short code why nothing did.
     fn act(&self, request: &ActRequest) -> Result<ActAskReply, String>;
-    /// The settings' functions `pai-actions` offers now, in its `tools.json` shape
+    /// The settings' functions the lamp offers now, in its `tools.json` shape
     /// (`{name, description, parameters}`); none when it offers none or is away.
     fn settings(&self) -> Vec<Value>;
     /// `pai-skills`' `tools.json` as it is now: null by default, or when it can't be read.
@@ -586,7 +586,7 @@ pub fn act(
     }
 }
 
-/// The actors on the bus, and the settings `pai-actions` can offer.
+/// The actors on the bus, and the settings the lamp can offer.
 pub struct BusActors {
     bus: Bus,
     /// The voice's say action, kept between asks.
@@ -761,9 +761,9 @@ impl Actors for BusActors {
             .map_err(|error| code(&error))
     }
 
-    /// Every setting `pai-actions` can offer, from its own catalog as a library: no other
+    /// Every setting the lamp can offer, from its parts' own catalogs as libraries: no other
     /// program's file is read. One it doesn't offer now (no mixer, the light not its own yet) is
-    /// refused by `pai-actions`, and the model words that.
+    /// refused by its part, and the model words that.
     fn say(
         &self,
         call_id: &str,
@@ -874,13 +874,12 @@ fn skills_file(folder: &Path) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// `pai-actions`' whole catalog in its `tools.json` shape: the volume's and the light's functions.
+/// What a setting is, in the `tools.json` shape: the volume's functions, then the light's, then the
+/// timers' and reminders'. A timer goes by `actions/call` to Schedule, as the light goes to the
+/// ring, never as a skill (the main test lamp's A/B, 20 Dec).
 pub fn settings() -> Vec<Value> {
-    // The volume's and the light's, then the timers' and reminders', as a lamp's pai-actions
-    // offers them (its unit sets `PAI_SCHEDULE_TOOLS=on`): the same functions today's voice reads
-    // from pai-actions' list, so a timer goes by `actions/call` to Schedule, as the light goes to
-    // the ring, never as a skill (the main test lamp's A/B, 20 Dec).
-    let mut functions = pai_actions::catalog(true, true);
+    let mut functions = pai_volume::catalog();
+    functions.extend(pai_actions::catalog(true));
     functions.extend(pai_actions::schedule::catalog());
     let catalog = pai_actions::catalog_file(&functions);
     serde_json::from_str::<Value>(&catalog)

@@ -1,17 +1,24 @@
 //! One bounded background client for declarative skill output ceilings.
-//! Actions is the durable authority. Its accepted snapshot is read after a
+//! The volume's service (`volume/call`) is the durable authority. Its accepted snapshot is read after a
 //! restart, so exact tokens are removed and a timed restriction is never
 //! confused with a previous person's mixer setting.
-use crate::{Skill, actions::Actions, daily::Moment, routine::Limits};
+use crate::{Skill, daily::Moment, routine::Limits};
+use pai_ipc::{
+    private_call,
+    volume_call::{SERVER, SERVICE, TYPE},
+};
 use pai_local_time::LocalTime;
 use pai_msgs::OutputCap;
 use serde_json::{Value, json};
 use std::{
     io,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, mpsc},
     time::{Duration, Instant, SystemTime},
 };
 
+/// The name this program's calls go under.
+const SOURCE: &str = "skills";
 const MOST: usize = 8;
 const INTERVAL: Duration = Duration::from_secs(1);
 const TIMEOUT: Duration = Duration::from_secs(3);
@@ -69,19 +76,20 @@ pub fn source(skill: &str) -> Result<String, String> {
 }
 
 /// Latest definitions replace earlier ones; there is no unbounded reload
-/// queue. Socket/mixer delays stay off the Skills observation loop.
+/// queue. The bus's and the mixer's delays stay off the Skills observation loop.
 #[derive(Clone)]
 pub struct Client(Arc<Mutex<Latest>>);
 
 impl Client {
-    pub fn start(actions: Actions, local: Arc<LocalTime>) -> io::Result<Self> {
-        Self::start_with_clock_trust(actions, local, false)
+    /// Asking on the bus at `root`.
+    pub fn start(root: PathBuf, local: Arc<LocalTime>) -> io::Result<Self> {
+        Self::start_with_clock_trust(root, local, false)
     }
 
     /// The override is explicit development input, as `--trust-clock` is
     /// for Schedule. Production requires the established kernel predicate.
     pub fn start_with_clock_trust(
-        actions: Actions,
+        root: PathBuf,
         local: Arc<LocalTime>,
         trust_clock: bool,
     ) -> io::Result<Self> {
@@ -110,7 +118,7 @@ impl Client {
                             },
                         )
                         .unwrap_or(0);
-                        let result = reconcile(&actions, batch, &local, now);
+                        let result = reconcile(&root, batch, &local, now);
                         let error = result.err().map(|error| error.to_string());
                         if error != last_error
                             && let Some(error) = &error
@@ -183,9 +191,9 @@ fn end(limits: &Limits, local: &LocalTime, now: u64) -> Option<u64> {
     None
 }
 
-fn reconcile(actions: &Actions, batch: &Batch, local: &LocalTime, now: u64) -> io::Result<()> {
+fn reconcile(root: &Path, batch: &Batch, local: &LocalTime, now: u64) -> io::Result<()> {
     let deadline = Instant::now() + TIMEOUT;
-    let answer = exchange(actions, &json!({"op":"caps_get"}), deadline)?;
+    let answer = exchange(root, &json!({"op":"caps_get"}), deadline)?;
     // A reload can complete while caps_get is waiting. Only the accepted
     // generation may act on its answer, including exact-token removals.
     drop(batch.fence.acquire()?);
@@ -210,7 +218,7 @@ fn reconcile(actions: &Actions, batch: &Batch, local: &LocalTime, now: u64) -> i
             });
         if remove {
             mutate(
-                actions,
+                root,
                 &json!({"op":"caps_remove","source":cap.source,"token":cap.token}),
                 deadline,
                 &batch.fence,
@@ -258,7 +266,7 @@ fn reconcile(actions: &Actions, batch: &Batch, local: &LocalTime, now: u64) -> i
         };
         cap.check().map_err(io::Error::other)?;
         mutate(
-            actions,
+            root,
             &json!({"op":"caps_put","cap":cap}),
             deadline,
             &batch.fence,
@@ -268,49 +276,31 @@ fn reconcile(actions: &Actions, batch: &Batch, local: &LocalTime, now: u64) -> i
     Ok(())
 }
 
-/// Absolute deadline and bounded bytes, including a peer that trickles a
-/// line, on the socket; on `actions/call` ([`Actions`]) within what is left
-/// of the deadline. No model text, public tool name or presentation
-/// permission enters.
-fn exchange(actions: &Actions, request: &Value, deadline: Instant) -> io::Result<Value> {
+/// One operation asked of the volume's service, within what is left of the deadline. No model
+/// text, public tool name or presentation permission enters.
+fn exchange(root: &Path, request: &Value, deadline: Instant) -> io::Result<Value> {
     let left = deadline.saturating_duration_since(Instant::now());
-    let answer = match actions.on_bus(request, left) {
-        Some(answer) => answer?,
-        None => pai_schedule::client::exchange(&actions.socket, request, deadline)
-            .map_err(io::Error::other)?,
-    };
-    accepted(answer)
+    accepted(private_call::ask(
+        root, SERVICE, TYPE, SERVER, SOURCE, request, left,
+    )?)
 }
 
-/// [`exchange`] of a cap change, sent only while `fence` holds: on the
-/// socket as each write is made; on `actions/call` checked just before the
-/// call.
-// ponytail: on the bus the fence is checked, not held, through the send (a
-// call is one send and its wait, and holding it would keep a reload waiting
-// on pai-actions), so a reload landing between the check and the send lets
-// one put or removal from the old definitions go; the next round, INTERVAL
-// (1 s) later, reads the snapshot and undoes that stale op; a send hook on
-// `pai_bus::service::Calls` if that matters.
-fn mutate(
-    actions: &Actions,
-    request: &Value,
-    deadline: Instant,
-    fence: &Fence,
-) -> io::Result<Value> {
-    if actions.calls.is_some() {
-        drop(fence.acquire()?);
-        return exchange(actions, request, deadline);
-    }
-    let answer = pai_schedule::client::exchange_guarded(&actions.socket, request, deadline, || {
-        fence.acquire().ok()
-    })
-    .map_err(io::Error::other)?;
-    accepted(answer)
+/// [`exchange`] of a cap change, sent only while `fence` holds, checked just before the call.
+// ponytail: the fence is checked, not held, through the send (a call is one send and its wait, and
+// holding it would keep a reload waiting on the answer), so a reload landing between the check and
+// the send lets one put or removal from the old definitions go; the next round, INTERVAL (1 s)
+// later, reads the snapshot and undoes that stale op; a send hook on `pai_bus::service::Calls` if
+// that matters.
+fn mutate(root: &Path, request: &Value, deadline: Instant, fence: &Fence) -> io::Result<Value> {
+    drop(fence.acquire()?);
+    exchange(root, request, deadline)
 }
 
 fn accepted(answer: Value) -> io::Result<Value> {
     if answer["ok"] != true {
-        return Err(io::Error::other("Actions did not accept the cap operation"));
+        return Err(io::Error::other(
+            "the volume did not accept the cap operation",
+        ));
     }
     Ok(answer)
 }
@@ -319,6 +309,34 @@ fn accepted(answer: Value) -> io::Result<Value> {
 mod tests {
     use super::*;
     use crate::daily::Window;
+
+    /// A bus of the test's own.
+    fn bus() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("caps-")
+            .tempdir_in("/tmp")
+            .unwrap()
+    }
+
+    /// The volume's service at `root`, answering `calls` calls of `pai-skills`.
+    fn volume(
+        root: &Path,
+        calls: usize,
+        mut answer: impl FnMut(&Value) -> Value + Send + 'static,
+    ) -> std::thread::JoinHandle<Vec<Value>> {
+        let unit = "pai-skills.service";
+        private_call::fake_server(root, (SERVICE, TYPE), unit, calls, move |body| {
+            Some(answer(body))
+        })
+    }
+
+    /// Its answers while `active` are the accepted limits.
+    fn answering(active: Vec<OutputCap>) -> impl FnMut(&Value) -> Value + Send + 'static {
+        move |body| match body["op"].as_str() {
+            Some("caps_get") => json!({"ok":true,"snapshot":{"active":active}}),
+            _ => json!({"ok":true,"accepted":true}),
+        }
+    }
     fn limits(from: &str, to: &str) -> Limits {
         Limits {
             during: Window::parse(from, to).unwrap(),
@@ -444,64 +462,14 @@ mod tests {
         now: u64,
         mutations: usize,
     ) -> (Vec<Value>, io::Result<()>) {
-        use std::{
-            io::{BufRead, BufReader, Read, Write},
-            os::unix::net::UnixListener,
-        };
-        let root = tempfile::Builder::new()
-            .prefix("caps-")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let path = root.path().join("call.sock");
-        let listener = UnixListener::bind(&path).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let server = std::thread::spawn(move || {
-            let mut requests = Vec::new();
-            let deadline = Instant::now() + Duration::from_secs(4);
-            while requests.len() <= mutations {
-                match listener.accept() {
-                    Ok((mut stream, _)) => {
-                        // macOS hands the listener's O_NONBLOCK to the
-                        // accepted socket; the read must wait for the line.
-                        stream.set_nonblocking(false).unwrap();
-                        stream
-                            .set_read_timeout(Some(Duration::from_secs(1)))
-                            .unwrap();
-                        let mut line = String::new();
-                        BufReader::new(&stream)
-                            .take(8193)
-                            .read_line(&mut line)
-                            .unwrap();
-                        let request: Value = serde_json::from_str(&line).unwrap();
-                        if request["op"] == "caps_get" {
-                            writeln!(
-                                stream,
-                                "{}",
-                                json!({"ok":true,"snapshot":{"active":active}})
-                            )
-                            .unwrap();
-                        } else {
-                            writeln!(stream, "{{\"ok\":true,\"accepted\":true}}").unwrap();
-                        }
-                        requests.push(request);
-                    }
-                    Err(error)
-                        if error.kind() == io::ErrorKind::WouldBlock
-                            && Instant::now() < deadline =>
-                    {
-                        std::thread::sleep(Duration::from_millis(1))
-                    }
-                    Err(error) => panic!("cap fixture did not receive request: {error}"),
-                }
-            }
-            requests
-        });
+        let root = bus();
+        let server = volume(root.path(), 1 + mutations, answering(active));
         let client = Client(Arc::new(Mutex::new(Latest {
             pending: Some(definitions),
             ..Latest::default()
         })));
         let result = reconcile(
-            &Actions::socket(path),
+            root.path(),
             &client.take().unwrap(),
             &LocalTime::Offset(0),
             now,
@@ -613,43 +581,34 @@ mod tests {
         );
     }
 
+    /// A reload finishes while the old get is still waiting, and the old batch then acts on nothing
+    /// it answers: neither a put nor a removal.
     #[test]
     fn reload_while_caps_get_is_held_fences_both_put_and_remove() {
-        use std::{
-            io::{BufRead, BufReader, Write},
-            os::unix::net::UnixListener,
-        };
-
         let skill = capped_skill();
         let cap = restored();
         for (before, after, active) in [
             (vec![skill.clone()], vec![], vec![]),
             (vec![], vec![skill.clone()], vec![cap.clone()]),
         ] {
-            let root = tempfile::Builder::new()
-                .prefix("caps-")
-                .tempdir_in("/tmp")
-                .unwrap();
-            let path = root.path().join("call.sock");
-            let listener = UnixListener::bind(&path).unwrap();
+            let root = bus();
+            let (arrived, on_arrival) = mpsc::channel();
+            let (go, wait) = mpsc::channel::<()>();
+            let mut answer = answering(active);
+            let served = volume(root.path(), 1, move |body| {
+                arrived.send(()).unwrap();
+                wait.recv().unwrap();
+                answer(body)
+            });
             let client = Client(Arc::default());
             client.replace(&before).unwrap();
             let batch = client.take().unwrap();
-            let now = cap.issued_unix_ms;
-            let worker = std::thread::spawn(move || {
-                reconcile(&Actions::socket(path), &batch, &LocalTime::Offset(0), now)
-            });
-            let (mut peer, _) = listener.accept().unwrap();
-            peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
-            let mut line = String::new();
-            BufReader::new(&peer).read_line(&mut line).unwrap();
-            assert_eq!(
-                serde_json::from_str::<Value>(&line).unwrap(),
-                json!({"op":"caps_get"})
-            );
+            let (at, now) = (root.path().to_path_buf(), cap.issued_unix_ms);
+            let worker =
+                std::thread::spawn(move || reconcile(&at, &batch, &LocalTime::Offset(0), now));
+            on_arrival.recv_timeout(Duration::from_secs(5)).unwrap();
 
-            // Reload must finish while the old get is still waiting. A
-            // lock held across the exchange fails this bound.
+            // A lock held across the exchange fails this bound.
             let (send, receive) = mpsc::sync_channel(1);
             let reload = client.clone();
             let reloader = std::thread::spawn(move || {
@@ -657,112 +616,35 @@ mod tests {
             });
             receive
                 .recv_timeout(Duration::from_secs(1))
-                .expect("reload waited for the held socket")
+                .expect("reload waited for the call under way")
                 .unwrap();
             reloader.join().unwrap();
-            writeln!(peer, "{}", json!({"ok":true,"snapshot":{"active":active}})).unwrap();
-            let error = worker.join().unwrap().unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
-            listener.set_nonblocking(true).unwrap();
+            go.send(()).unwrap();
             assert_eq!(
-                listener.accept().unwrap_err().kind(),
-                io::ErrorKind::WouldBlock
+                worker.join().unwrap().unwrap_err().kind(),
+                io::ErrorKind::PermissionDenied
             );
+            assert_eq!(served.join().unwrap(), [json!({"op":"caps_get"})]);
             assert!(client.take().unwrap().fence.acquire().is_ok());
         }
     }
 
-    /// Where pai-actions names pai-skills (#10709): the same cap ops on its
-    /// private service `actions/call`, its socket never dialled, and a
-    /// reload never waits for a call under way there.
+    /// A reload that lands before a cap change keeps the old definitions' change from being sent at
+    /// all.
     #[test]
-    fn caps_go_on_actions_call_where_named_and_a_reload_never_waits() {
-        let root = tempfile::Builder::new()
-            .prefix("caps-")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = pai_bus::Bus::new(root.path().join("bus")).unwrap();
-        let actions = Actions {
-            socket: root.path().join("call.sock"),
-            calls: Some(pai_ipc::actions_call::calls_for_test(&bus, "skills")),
-        };
-        let cap = restored();
-        let served = pai_ipc::actions_call::fake_actions(&bus, "pai-skills.service", 2, |asked| {
-            if asked["op"] == "caps_get" {
-                json!({"ok":true,"snapshot":{"active":[]}})
-            } else {
-                json!({"ok":true,"accepted":true})
-            }
-        });
-        let client = Client(Arc::default());
-        client.replace(&[capped_skill()]).unwrap();
-        let batch = client.take().unwrap();
-        reconcile(&actions, &batch, &LocalTime::Offset(0), cap.issued_unix_ms).unwrap();
-        let asked = served.join().unwrap();
-        assert_eq!(asked[0], json!({"op":"caps_get"}));
-        assert_eq!(asked[1]["op"], "caps_put");
-        assert_eq!(asked[1]["cap"]["source"], "skill-routine");
-
-        // caps_get held on the bus: a reload finishes meanwhile, and the
-        // old batch acts on nothing it answers.
-        let (arrived, on_arrival) = mpsc::channel();
-        let (go, wait) = mpsc::channel::<()>();
-        let served =
-            pai_ipc::actions_call::fake_actions(&bus, "pai-skills.service", 1, move |_| {
-                arrived.send(()).unwrap();
-                wait.recv().unwrap();
-                json!({"ok":true,"snapshot":{"active":[]}})
-            });
-        client.replace(&[capped_skill()]).unwrap();
-        let batch = client.take().unwrap();
-        let worker = std::thread::spawn(move || {
-            reconcile(&actions, &batch, &LocalTime::Offset(0), cap.issued_unix_ms)
-        });
-        on_arrival.recv_timeout(Duration::from_secs(5)).unwrap();
-        let (sent, reloaded) = mpsc::sync_channel(1);
-        let reload = client.clone();
-        std::thread::spawn(move || sent.send(reload.replace(&[])).unwrap());
-        reloaded
-            .recv_timeout(Duration::from_secs(1))
-            .expect("reload waited for the call under way")
-            .unwrap();
-        go.send(()).unwrap();
-        assert_eq!(
-            worker.join().unwrap().unwrap_err().kind(),
-            io::ErrorKind::PermissionDenied
-        );
-        assert_eq!(served.join().unwrap(), [json!({"op":"caps_get"})]);
-    }
-
-    /// #10709: a reload that lands before a cap change on `actions/call`
-    /// keeps the old definitions' change from being sent at all.
-    #[test]
-    fn a_reload_before_a_cap_change_on_actions_call_sends_nothing() {
-        let root = tempfile::Builder::new()
-            .prefix("caps-")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = pai_bus::Bus::new(root.path().join("bus")).unwrap();
-        let actions = Actions {
-            socket: root.path().join("call.sock"),
-            calls: Some(pai_ipc::actions_call::calls_for_test(&bus, "skills")),
-        };
-        let served = pai_ipc::actions_call::fake_actions(
-            &bus,
-            "pai-skills.service",
-            1,
-            |_| json!({"ok":true,"snapshot":{"active":[]}}),
-        );
+    fn a_reload_before_a_cap_change_sends_nothing() {
+        let root = bus();
+        let served = volume(root.path(), 1, answering(vec![]));
         let client = Client(Arc::default());
         client.replace(&[capped_skill()]).unwrap();
         let batch = client.take().unwrap();
         client.replace(&[]).unwrap();
         let deadline = Instant::now() + TIMEOUT;
         let put = json!({"op":"caps_put","cap":restored()});
-        let error = mutate(&actions, &put, deadline, &batch.fence).unwrap_err();
+        let error = mutate(root.path(), &put, deadline, &batch.fence).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         // The service's one call is the next one asked, never the put.
-        exchange(&actions, &json!({"op":"caps_get"}), deadline).unwrap();
+        exchange(root.path(), &json!({"op":"caps_get"}), deadline).unwrap();
         assert_eq!(served.join().unwrap(), [json!({"op":"caps_get"})]);
     }
 }

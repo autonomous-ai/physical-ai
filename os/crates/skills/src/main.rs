@@ -1438,7 +1438,7 @@ fn serve(
             .clone()
             .ok_or_else(|| io::Error::other("skill output limits require a local zone"))?;
         Some(pai_skills::limits::Client::start_with_clock_trust(
-            sockets.actions.clone(),
+            asks.root().to_path_buf(),
             local,
             options.trust_clock,
         )?)

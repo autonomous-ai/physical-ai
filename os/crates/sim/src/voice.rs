@@ -1,5 +1,5 @@
-//! The voice's stand-in on the say socket, and pai-actions' on its call
-//! socket (the volume). A line in, `begun`, the host's speech engine, then
+//! The voice's stand-in on the say socket, and its volume on the bus's
+//! `volume/call`. A line in, `begun`, the host's speech engine, then
 //! the outcome `spoken`, as pai-control reads them (`parts.rs`). One line at
 //! a time: a second `say` waits for the first. A computer's `stop` writes
 //! `{"cancel":true}` on its say's connection and the speech ends at once,
@@ -11,9 +11,10 @@
 use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine,
-    SpeakerVolume, Voice, VoiceEvent, VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
+    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine, Voice,
+    VoiceEvent, VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
 };
+use pai_volume::sound::{Mixer, Volume};
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -1019,134 +1020,33 @@ fn cut_off(program: &str) {
     }
 }
 
-/// The speaker's volume as pai-actions keeps it (actions/src/sound.rs): a level of 0 to 100, a step of 20 with a floor of 10
-/// that a "quieter" does not go under, a mute that is a level of 0 and remembers where it was, and an unmute that goes back there
-/// (the middle when it was never muted here). No hardware: the level is the whole of it.
-pub struct Speaker {
-    level: u8,
-    before_mute: Option<u8>,
-}
+/// The speaker's control, played: a level of 0 to 100, half way as a lamp comes up with nothing kept.
+struct Control(u8);
 
-const STEP: u8 = 20;
-const FLOOR: u8 = 10;
-
-impl Speaker {
-    /// Half way, as a lamp comes up with no memory of its last level.
-    pub fn new() -> Self {
-        Self {
-            level: 50,
-            before_mute: None,
-        }
+impl Mixer for Control {
+    fn get(&mut self) -> std::io::Result<u8> {
+        Ok(self.0)
     }
-
-    pub fn level(&self) -> u8 {
-        self.level
-    }
-
-    /// One app call (`volume_level`, `volume_to`, `volume_step`, `volume_muted`); whether the level changed. An unknown call or
-    /// argument changes nothing and is answered with the level, as the stand-in always did.
-    pub fn call(&mut self, name: &str, args: &Value) -> bool {
-        let before = self.level;
-        match name {
-            "volume_to" => {
-                if let Some(to) = args["volume"].as_u64() {
-                    self.level = u8::try_from(to.min(100)).unwrap_or(100);
-                    self.before_mute = None;
-                }
-            }
-            "volume_step" => match args["step"].as_str() {
-                Some("up") => {
-                    self.level = self.level.saturating_add(STEP).min(100);
-                    self.before_mute = None;
-                }
-                Some("down") if self.level > FLOOR => {
-                    self.level = FLOOR.max(self.level.saturating_sub(STEP))
-                }
-                _ => {}
-            },
-            "volume_muted" => match args["muted"].as_bool() {
-                Some(true) if self.level > 0 => {
-                    self.before_mute = Some(self.level);
-                    self.level = 0;
-                }
-                Some(false) if self.level == 0 => {
-                    self.level = self.before_mute.take().unwrap_or(50).clamp(1, 100);
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-        self.level != before
-    }
-
-    /// pai-actions' answer to an app call.
-    pub fn answer(&self) -> Value {
-        json!({"ok": true, "level": {"volume": self.level, "raw": self.level, "max_volume": 100}})
+    fn set(&mut self, raw: u8) -> std::io::Result<()> {
+        self.0 = raw;
+        Ok(())
     }
 }
 
-impl Default for Speaker {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Serves pai-actions' call socket at `path`, forever: the four app calls of the volume, and `speaker/volume` said on `bus` once
-/// at the start and after every change, as pai-actions says it, so pai-control's `get volume` and `volume.changed` work.
-pub fn serve_actions(path: &Path, bus: &Bus) -> std::io::Result<()> {
-    let mut publisher = bus.publisher_declared(
-        SpeakerVolume::TOPIC,
-        &SpeakerVolume::declaration(),
-        SpeakerVolume::SOURCE,
-    )?;
-    let speaker = Arc::new(Mutex::new(Speaker::new()));
-    let _ = publisher.publish_json(
-        pai_ipc::monotonic_us(),
-        &SpeakerVolume {
-            volume: Speaker::new().level(),
-            muted: false,
-        },
-    );
-    let _ = std::fs::remove_file(path);
-    let listener = UnixListener::bind(path)?;
-    let publisher = Arc::new(Mutex::new(publisher));
-    for stream in listener.incoming().flatten() {
-        let speaker = Arc::clone(&speaker);
-        let publisher = Arc::clone(&publisher);
-        thread::spawn(move || {
-            let _ = action(stream, &speaker, &publisher);
-        });
-    }
-    Ok(())
-}
-
-fn action(
-    mut stream: UnixStream,
-    speaker: &Mutex<Speaker>,
-    publisher: &Mutex<Publisher>,
-) -> std::io::Result<()> {
-    let mut line = String::new();
-    BufReader::new(stream.try_clone()?).read_line(&mut line)?;
-    let Ok(asked) = serde_json::from_str::<Value>(&line) else {
-        return Ok(());
+/// Serves the voice's volume (`pai_volume::service`, the lamp's own) on `bus` until `stop`, over a control
+/// of the simulator's: `volume/call`, `speaker/volume` and each change's outcome.
+pub fn serve_volume(bus: &Bus, stop: &std::sync::atomic::AtomicBool) -> std::io::Result<()> {
+    pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Voice, "voice")?;
+    let speaker = pai_volume::service::Speaker {
+        sound: Some(Volume::new(Control(50), 100)),
+        owed: None,
+        caps: None,
+        state: None,
+        said: Some(pai_volume::volume_out::VolumeOut::on(bus)?),
+        health: None,
     };
-    let (answer, news) = {
-        let mut speaker = speaker.lock().unwrap_or_else(|e| e.into_inner());
-        let changed = speaker.call(asked["name"].as_str().unwrap_or(""), &asked["args"]);
-        (speaker.answer(), changed.then(|| speaker.level()))
-    };
-    if let Some(level) = news
-        && let Ok(mut publisher) = publisher.lock()
-    {
-        let _ = publisher.publish_json(
-            pai_ipc::monotonic_us(),
-            &SpeakerVolume {
-                volume: level,
-                muted: level == 0,
-            },
-        );
-    }
-    writeln!(stream, "{answer}")
+    let mut server = pai_volume::service::bind(bus)?;
+    pai_volume::service::serve(&mut server, speaker, stop, &std::time::Instant::now)
 }
 
 #[cfg(test)]
@@ -1167,7 +1067,7 @@ mod tests {
     }
 
     use super::*;
-    use pai_msgs::{MicrophonePrivacy, Voice, VoiceState};
+    use pai_msgs::{MicrophonePrivacy, SpeakerVolume, Voice, VoiceState};
     use std::process::Command;
 
     /// A folder to run a fake engine from: under the crate, since a temporary
@@ -1885,56 +1785,8 @@ mod tests {
     }
 
     #[test]
-    fn the_speaker_steps_by_twenty_with_a_floor_of_ten_and_mutes_and_unmutes_as_lamp_actions_do() {
-        let mut speaker = Speaker::new();
-        assert_eq!(speaker.level(), 50);
-        assert!(speaker.call("volume_step", &json!({"step": "down"})));
-        assert_eq!(speaker.level(), 30);
-        assert!(speaker.call("volume_step", &json!({"step": "down"})));
-        assert_eq!(speaker.level(), 10);
-        assert!(
-            !speaker.call("volume_step", &json!({"step": "down"})),
-            "the floor: quieter does not go under it"
-        );
-        assert!(speaker.call("volume_step", &json!({"step": "up"})));
-        assert_eq!(speaker.level(), 30);
-        assert!(speaker.call("volume_to", &json!({"volume": 90})));
-        assert!(speaker.call("volume_step", &json!({"step": "up"})));
-        assert_eq!(speaker.level(), 100, "the ceiling");
-        assert!(!speaker.call("volume_step", &json!({"step": "up"})));
-        // Mute remembers where it was; unmute goes back; a second of either changes nothing.
-        assert!(speaker.call("volume_to", &json!({"volume": 70})));
-        assert!(speaker.call("volume_muted", &json!({"muted": true})));
-        assert_eq!(speaker.level(), 0);
-        assert_eq!(
-            speaker.answer()["level"]["raw"],
-            0,
-            "pai-control reads muted as a raw level of nothing"
-        );
-        assert!(!speaker.call("volume_muted", &json!({"muted": true})));
-        assert!(
-            !speaker.call("volume_step", &json!({"step": "down"})),
-            "a muted speaker is not stepped down"
-        );
-        assert!(speaker.call("volume_muted", &json!({"muted": false})));
-        assert_eq!(speaker.level(), 70);
-        assert!(!speaker.call("volume_muted", &json!({"muted": false})));
-        // Never muted here: an unmute of a speaker brought to 0 by volume_to goes to the middle.
-        assert!(speaker.call("volume_to", &json!({"volume": 0})));
-        assert!(speaker.call("volume_muted", &json!({"muted": false})));
-        assert_eq!(speaker.level(), 50);
-        // A call it does not know, or a bad argument, changes nothing and is answered.
-        assert!(!speaker.call("volume_level", &json!({})));
-        assert!(!speaker.call("volume_step", &json!({"step": "sideways"})));
-        assert!(!speaker.call("volume_to", &json!({"volume": "loud"})));
-        assert_eq!(
-            speaker.answer(),
-            json!({"ok": true, "level": {"volume": 50, "raw": 50, "max_volume": 100}})
-        );
-    }
-
-    #[test]
-    fn a_change_is_told_on_speaker_volume_and_the_socket_answers_each_call() {
+    fn a_volume_change_is_told_on_speaker_volume_and_answered() {
+        use std::sync::atomic::{AtomicBool, Ordering};
         let dir = crate::test_root().join(format!("lamp-sim-volume-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -1942,70 +1794,35 @@ mod tests {
         let mut told = bus
             .subscribe_typed(SpeakerVolume::TOPIC, "volume_test", SpeakerVolume::TYPE)
             .unwrap();
-        let socket = dir.join("act.sock");
-        let (path, served) = (socket.clone(), bus.clone());
-        thread::spawn(move || {
-            let _ = serve_actions(&path, &served);
-        });
-        let call = |name: &str, args: Value| -> Value {
-            let mut stream = connect(&socket);
-            writeln!(stream, "{}", json!({"name": name, "args": args})).unwrap();
-            let mut line = String::new();
-            BufReader::new(stream).read_line(&mut line).unwrap();
-            serde_json::from_str(&line).unwrap()
+        let stop = Arc::new(AtomicBool::new(false));
+        let (served, stopped) = (bus.clone(), stop.clone());
+        let serving = thread::spawn(move || serve_volume(&served, &stopped));
+        let mut said = || -> Option<(u8, bool)> {
+            told.recv(Duration::from_secs(5)).unwrap().map(|m| {
+                let said: SpeakerVolume = serde_json::from_slice(&m.payload).unwrap();
+                (said.volume, said.muted)
+            })
         };
-        let said = |told: &mut pai_bus::Subscriber| -> Option<SpeakerVolume> {
-            told.recv(Duration::from_secs(2))
-                .unwrap()
-                .map(|m| serde_json::from_slice(&m.payload).unwrap())
+        assert_eq!(said(), Some((50, false)));
+        let mut volume = pai_bus::service::Client::new_private(
+            &bus,
+            pai_ipc::volume_call::SERVICE,
+            pai_ipc::volume_call::TYPE,
+            "volume-test",
+        )
+        .unwrap();
+        let mut call = |name: &str, args: Value| {
+            let ask = json!({"op": "call", "name": name, "args": args});
+            let answer = volume.call(name, &ask, Duration::from_secs(5)).unwrap();
+            answer["result"]["level"]["volume"].clone()
         };
-        // Said once at the start (the middle), then after each change and only then.
-        assert_eq!(
-            said(&mut told),
-            Some(SpeakerVolume {
-                volume: 50,
-                muted: false
-            })
-        );
-        assert_eq!(
-            call("volume_step", json!({"step": "down"}))["level"]["volume"],
-            30
-        );
-        assert_eq!(
-            said(&mut told),
-            Some(SpeakerVolume {
-                volume: 30,
-                muted: false
-            })
-        );
-        assert_eq!(
-            call("volume_muted", json!({"muted": true}))["level"]["raw"],
-            0
-        );
-        assert_eq!(
-            said(&mut told),
-            Some(SpeakerVolume {
-                volume: 0,
-                muted: true
-            })
-        );
-        assert_eq!(call("volume_level", json!({}))["level"]["volume"], 0);
-        assert_eq!(
-            said(&mut told),
-            None,
-            "a read changes nothing and says nothing"
-        );
-        assert_eq!(
-            call("volume_muted", json!({"muted": false}))["level"]["volume"],
-            30
-        );
-        assert_eq!(
-            said(&mut told),
-            Some(SpeakerVolume {
-                volume: 30,
-                muted: false
-            })
-        );
+        assert_eq!(call("volume_step", json!({"step": "down"})), 30);
+        assert_eq!(said(), Some((30, false)));
+        assert_eq!(call("volume_muted", json!({"muted": true})), 0);
+        assert_eq!(said(), Some((0, true)));
+        assert_eq!(call("volume_level", json!({})), 0);
+        stop.store(true, Ordering::Release);
+        serving.join().unwrap().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

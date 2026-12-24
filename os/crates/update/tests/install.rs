@@ -3956,8 +3956,8 @@ fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
 
 /// Bedtime and Morning comes on in the product with its night caps (#5753):
 /// the skill installed enabled, and the output caps on in each part that
-/// keeps them, Actions (the store and the mixer), Skills (its `[limits]`)
-/// and the voice (the ring), so the light and volume stay under the night's
+/// keeps them, the voice (the store, the mixer and the ring) and Skills (its
+/// `[limits]`), so the light and volume stay under the night's
 /// ceilings from 21:00 to 06:00 (#2804's nights on lamp-06c1, 22-23 Oct).
 #[test]
 fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
@@ -3966,11 +3966,7 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
     let bedtime = pai_skills::load(&lamp.on("/var/lib/pai/skills/bedtime-morning")).unwrap();
     assert!(bedtime.enabled, "Bedtime and Morning is installed off");
     assert!(bedtime.permissions.output_limits);
-    for name in [
-        "pai-actions.service",
-        "pai-skills.service",
-        "pai-voice.service",
-    ] {
+    for name in ["pai-skills.service", "pai-voice.service"] {
         let unit = install::PRODUCT
             .iter()
             .find(|(unit, _)| *unit == name)
@@ -4331,15 +4327,11 @@ fn a_locked_down_unit_given_the_bus_root_can_write_it() {
 }
 
 /// Music to relax (#1685, #5749): a spoken request may play a skill's
-/// checked local recording only with `PAI_REQUESTED_AUDIO=on` in all three
+/// checked local recording only with `PAI_REQUESTED_AUDIO=on` in both
 /// parts that read it, so the product sets it in each.
 #[test]
-fn the_product_plays_requested_audio_in_voice_skills_and_actions() {
-    for name in [
-        "pai-voice.service",
-        "pai-skills.service",
-        "pai-actions.service",
-    ] {
+fn the_product_plays_requested_audio_in_voice_and_skills() {
+    for name in ["pai-voice.service", "pai-skills.service"] {
         let unit = install::PRODUCT
             .iter()
             .find(|(unit, _)| *unit == name)
@@ -5199,16 +5191,18 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
 fn product_routine_state_is_private_persistent_and_its_switches_owned() {
     let mut lamp = Lamp::new(196, &[]);
     lamp.install().unwrap();
-    for (unit, directory, variable, flag, path) in [
+    for (unit, user, directory, variable, flag, path) in [
         (
             "pai-skills.service",
+            install::USER,
             "pai-skills-state",
             "PAI_SKILLS_DAILY_FILE",
             "--daily-state",
             "/var/lib/pai-skills-state/daily.json",
         ),
         (
-            "pai-actions.service",
+            "pai-voice.service",
+            "root",
             "pai-output-caps",
             "PAI_OUTPUT_CAPS_DIR",
             "--caps-dir",
@@ -5219,11 +5213,10 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
             fs::read_to_string(lamp.on(&format!("/etc/systemd/system/{unit}"))).unwrap();
         let service = section(&installed, "Service");
         for required in [
-            format!("User={}", install::USER),
-            format!("Group={}", install::USER),
+            format!("User={user}"),
+            format!("Group={user}"),
             format!("StateDirectory={directory}"),
             "StateDirectoryMode=0700".into(),
-            "ProtectSystem=strict".into(),
             format!("Environment={variable}={path}"),
         ] {
             assert_eq!(
@@ -5244,7 +5237,7 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         assert!(Path::new(path).starts_with(format!("/var/lib/{directory}")));
     }
     // Bedtime and Morning's
-    // night caps are on in Actions, Skills and the voice (#5753).
+    // night caps are on in Skills and the voice (#5753).
     for (unit, text) in install::PRODUCT {
         for line in section(text, "Service") {
             assert_eq!(
@@ -5254,12 +5247,7 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
             );
             if line.contains("PAI_OUTPUT_CAPS=on") {
                 assert!(
-                    [
-                        "pai-actions.service",
-                        "pai-skills.service",
-                        "pai-voice.service"
-                    ]
-                    .contains(unit),
+                    ["pai-skills.service", "pai-voice.service"].contains(unit),
                     "{line}"
                 );
             }
@@ -5277,22 +5265,22 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         assert_eq!(on, owner, "{unit}");
         assert_eq!(mentioned, owner, "{unit}");
     }
-    // Actions needs no caps path while off, and the product's new argument
+    // The volume needs no caps path while off, and the product's new argument
     // alone must not open persistent storage or opt into the cap service.
     let caps = Path::new("/var/lib/pai-output-caps");
     let bus = Path::new("/run/pai-bus");
     assert!(
-        pai_actions::caps_service::Config::configured(None, None, None)
+        pai_volume::caps_service::Config::configured(None, None, None)
             .unwrap()
             .is_none()
     );
     assert!(
-        pai_actions::caps_service::Config::configured(None, Some(caps), Some(bus))
+        pai_volume::caps_service::Config::configured(None, Some(caps), Some(bus))
             .unwrap()
             .is_none()
     );
     assert!(
-        pai_actions::caps_service::Config::configured(
+        pai_volume::caps_service::Config::configured(
             Some(std::ffi::OsStr::new("on")),
             None,
             Some(bus)

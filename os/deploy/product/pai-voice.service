@@ -196,7 +196,14 @@ Environment=PAI_FACE_QUESTION_NOT_ASK=on
 Environment=PAI_TASK_NEWS_AT_PAUSE=on
 Environment=PAI_MEMORY_RULES=on
 Environment=PAI_LIGHT_REQUESTS=on
-# Bedtime and Morning's night caps (#5753, #1732): the ring keeps under Actions' output caps, light 24 from 21:00
+# The speaker's volume and mute, the voice's own (docs/volume.md): its ALSA card and control, and the durable folder
+# of what a person left them at and of the night's limits. By environment, so an older voice only leaves them unread.
+StateDirectory=pai-output-caps
+StateDirectoryMode=0700
+Environment=PAI_OUTPUT_CAPS_DIR=/var/lib/pai-output-caps
+Environment=PAI_MIXER_CARD=allwinnerhdmi
+Environment=PAI_MIXER_CONTROL=Speaker
+# Bedtime and Morning's night caps (#5753, #1732): the volume at 35 and the ring under the same caps, light 24 from 21:00
 # to 06:00; all night under the caps on lamp-06c1 through restarts and silence (#2804, 22-23 Oct).
 Environment=PAI_OUTPUT_CAPS=on
 Environment=PAI_START_OFFLINE=on
@@ -283,7 +290,7 @@ Environment=PAI_USE_SKILL=on
 Environment=PAI_SKILL_STATE_TOLD=on
 # #5207, with the line above; as in pai-skills
 Environment=PAI_NUDGES_PRESENT=on
-# Music to relax: a skill's checked recording plays on request (#1685, #5749, requested-audio.md); same line in pai-skills, pai-actions.
+# Music to relax: a skill's checked recording plays on request (#1685, #5749, requested-audio.md); same line in pai-skills.
 Environment=PAI_REQUESTED_AUDIO=on
 # "Stop sending reports" and asking whether they're sent (#2862, reports_stop.rs): the voice can only
 # turn them off, never on.

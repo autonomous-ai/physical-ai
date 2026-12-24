@@ -3164,7 +3164,7 @@ async fn the_chat_door_takes_a_caller_in_no_service_only_when_opened_to_it() {
 }
 
 #[test]
-fn the_settings_are_pai_actions_own_catalog() {
+fn the_settings_are_the_parts_own_catalogs() {
     let names: Vec<String> = acts::settings()
         .iter()
         .map(|setting| setting["name"].as_str().unwrap().to_owned())

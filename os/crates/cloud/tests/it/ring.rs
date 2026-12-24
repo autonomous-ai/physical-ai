@@ -61,7 +61,6 @@ fn a_light_asked_at_the_lamp_ends_the_apps_preview_and_a_drag_after_it_stays_giv
     let mut ring = (Asks::on(&bus, "boot-test").unwrap(), ring);
     let mut lamp = Real {
         places: Places {
-            actions: pai_cloud::lamp::actions_client,
             proc: root.join("proc"),
             sys: root.join("sys"),
             etc: root.join("etc"),

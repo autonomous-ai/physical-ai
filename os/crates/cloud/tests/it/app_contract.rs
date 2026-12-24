@@ -3,7 +3,7 @@
 //! leniently, so a renamed or retyped field would go blank on its page with
 //! nothing failing there: it fails here instead. Each reply is `pai-cloud`'s
 //! own answer from the real lamp (`Real`, on a lamp of files, a stand-in
-//! `pai-actions` and a bus with the ring's light on it), in V1's envelope,
+//! volume and a bus with the ring's light on it), in V1's envelope,
 //! through JSON as the broker carries it.
 use pai_bus::Bus;
 use pai_cloud::answer::answer;
@@ -120,7 +120,6 @@ fn lamp(root: &PathBuf) -> Places {
     )
     .unwrap();
     Places {
-        actions: named_actions,
         proc: root.join("proc"),
         sys: root.join("sys"),
         etc: root.join("etc"),
@@ -128,59 +127,34 @@ fn lamp(root: &PathBuf) -> Places {
     }
 }
 
-/// The caller on `actions/call` with each answer named as pai-actions' own
-/// in the kernel's place, pai-actions as root here (`pai` is no user on a
-/// test machine).
-fn named_actions(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
-    const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "root")];
-    pai_bus::service::Client::new_private_from_naming(
-        bus,
-        pai_cloud::lamp::ACTIONS_SERVICE,
-        pai_cloud::lamp::ACTIONS_TYPE,
-        pai_cloud::lamp::SOURCE,
-        SERVER,
-        Box::new(|_| {
-            Some(pai_bus::service::Caller {
-                pid: 1,
-                uid: 0,
-                unit: Some("pai-actions.service".into()),
-            })
-        }),
-    )
-}
-
-/// A stand-in `pai-actions` on `bus_root`'s bus, answering `calls` volume
-/// calls on `actions/call` from `pai-cloud.service`, with the level it says.
-fn actions(bus_root: &std::path::Path, calls: usize) -> std::thread::JoinHandle<()> {
-    use pai_bus::service::{Caller, Server, Writer};
-    let bus = Bus::new(bus_root).unwrap();
-    let mut actions = Server::bind_private_for_test(
-        &bus,
-        "actions/call",
-        "pai_msgs/ActionsCall",
-        "actions",
-        &[Writer::new("pai-cloud.service", "root")],
-        Caller {
-            pid: 1,
-            uid: 0,
-            unit: Some("pai-cloud.service".into()),
-        },
-    )
-    .unwrap();
-    std::thread::spawn(move || {
-        for _ in 0..calls {
-            let call = actions
-                .recv(std::time::Duration::from_secs(20))
-                .unwrap()
-                .expect("a call within 20 s");
-            actions
-                .reply(
-                    call,
-                    Ok(json!({"ok": true, "level": {"volume": 44, "raw": 35, "max_volume": 80}})),
-                )
-                .unwrap();
-        }
-    })
+/// The voice's volume and the action layer, played on `bus_root`'s bus: `reads` reads of the level
+/// and `changes` changes of it, each from `pai-cloud.service` and answered with the level.
+fn volume(
+    bus_root: &std::path::Path,
+    reads: usize,
+    changes: usize,
+) -> [std::thread::JoinHandle<Vec<Value>>; 2] {
+    use pai_ipc::{private_call::fake_server, volume_call};
+    let level = json!({"level": {"volume": 44, "raw": 35, "max_volume": 80}});
+    let read = json!({"ok": true, "result": level});
+    let given = json!({"turn": "given", "result": level});
+    let cloud = "pai-cloud.service";
+    [
+        fake_server(
+            bus_root,
+            (volume_call::SERVICE, volume_call::TYPE),
+            cloud,
+            reads,
+            move |_| Some(read.clone()),
+        ),
+        fake_server(
+            bus_root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            cloud,
+            changes,
+            move |_| Some(given.clone()),
+        ),
+    ]
 }
 
 #[test]
@@ -194,7 +168,7 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
     // previews.
     let bus_root = root.join("bus");
     std::fs::create_dir_all(&bus_root).unwrap();
-    let serving = actions(&bus_root, 2);
+    let served = volume(&bus_root, 1, 1);
     std::fs::create_dir_all(places.proc.join("sys/kernel/random")).unwrap();
     std::fs::write(places.proc.join("sys/kernel/random/boot_id"), "boot\n").unwrap();
     let ring = Bus::new(&bus_root).unwrap();
@@ -287,7 +261,9 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
         assert_eq!(reply["device"], "lamp", "{kind}: {reply}");
         replies.insert(kind, reply["data"].clone());
     }
-    serving.join().unwrap();
+    for part in served {
+        assert_eq!(part.join().unwrap().len(), 1);
+    }
 
     for (kind, path, kind_of_value) in READ {
         let value = field(&replies[kind], path);

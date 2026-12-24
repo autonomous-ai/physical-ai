@@ -251,7 +251,7 @@ def _audio(root, old):
     )
     kept = int(_read(saved, 16)) if _stat(saved) else None
     _require(kept is None or 1 <= kept <= 100)
-    speaker = _latest(root, "speaker/volume", "actions")
+    speaker = _latest(root, "speaker/volume", "actions" if old else "volume")
     level = speaker["volume"]
     _require(
         type(level) is int and 0 <= level <= 100 and speaker["muted"] is (level == 0)

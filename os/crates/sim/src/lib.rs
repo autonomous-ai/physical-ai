@@ -147,10 +147,9 @@ pub const ACTIONS_SOCKET: &str = "actions/call.sock";
 /// (`pai_bus::MOST_SOCKET_PATH_BYTES`), and a path past it was not refused anywhere: a part's listener could not bind, and the
 /// hand-over's line never reached the mind. Start-up checks this list; a test reads the sources for a `.sock` name that is not
 /// in it, so a new socket cannot be missed.
-pub const RUN_SOCKETS: [&str; 13] = [
+pub const RUN_SOCKETS: [&str; 12] = [
     "world.sock",
     "say.sock",
-    "act.sock",
     "manage.sock",
     "screen-feed.sock",
     "page-audio.sock",

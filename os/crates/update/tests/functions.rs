@@ -276,7 +276,7 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
     let folder = tempfile::tempdir().unwrap();
     // The actions part's catalog with all it offers: sound and light, both
     // there, and Schedule's (the product's PAI_SCHEDULE_TOOLS=on).
-    let mut executive = pai_actions::catalog(true, true);
+    let mut executive = pai_actions::catalog(true);
     executive.extend(pai_actions::schedule::catalog());
     std::fs::write(
         folder.path().join(pai_voice::tools::CATALOG_FILE),

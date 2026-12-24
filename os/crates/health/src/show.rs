@@ -50,7 +50,8 @@ pub fn known_as(name: &str) -> &str {
         "schedule" => "reminders",
         "memory" => "what it remembers",
         "mind-model" => "your own model",
-        "actions" => "volume and light commands",
+        "actions" => "light commands",
+        "volume" => "volume",
         "policy" => "when to speak",
         "board" => "computer",
         "selftest" => "self-test",
@@ -645,7 +646,7 @@ mod tests {
     /// the same way.
     #[test]
     fn each_part_is_named_as_a_person_knows_it() {
-        assert_eq!(known_as("actions"), "volume and light commands");
+        assert_eq!(known_as("actions"), "light commands");
         assert_eq!(known_as("selftest"), "self-test");
         assert_eq!(known_as("keeper"), "parts keeper");
         assert_eq!(known_as("ring"), "ring");
