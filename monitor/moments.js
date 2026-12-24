@@ -32,6 +32,28 @@
   // "e8-321-0" belongs to "e8-321": its place in the step is the last part (a talker's act is "d-…-a1")
   const parent = id => typeof id === "string" ? id.replace(/-a?\d+$/, "") : null;
 
+  const plain = s => String(s == null ? "" : s).replace(/_/g, " ");
+  const insertBy = (arr, x, key) => {          // by its number, and never twice
+    let i = arr.length;
+    while (i && key(arr[i - 1]) > key(x)) i--;
+    if (!i || key(arr[i - 1]) !== key(x)) arr.splice(i, 0, x);
+  };
+  // One entry of world/happened in words: {quote, by, words: [...], open}. What it doesn't know it still tells, by its names.
+  function tell(e) {
+    const line = e.ref ? { open: "line", id: e.ref } : null, act = e.ref ? { open: "act", id: e.ref } : null;
+    const call = c => c ? (c.open ? "for it" + (c.why ? ": " + plain(c.why) : "") : "not for it" + (c.why ? ": " + plain(c.why) : "")) : "not judged yet";
+    if (e.heard) {
+      const x = e.heard, whose = x.who || (x.face ? "face " + x.face : null);
+      return { by: "heard", quote: x.words || null, open: line, words: [x.words ? null : "a sound with no words" + (x.sound ? ": " + plain(x.sound) : ""), whose, x.faced ? "turned to it" : "not turned to it", call(x.called), x.care ? "care" : null].filter(Boolean) };
+    }
+    if (e.judged) return { by: "judged", quote: null, open: line, words: [(e.ref || "a line") + " was " + call(e.judged)] };
+    if (e.said) return { by: "said", quote: e.said.text, open: act, words: [e.said.answers ? "answers " + e.said.answers : null, e.said.app ? "for " + plain(e.said.app) : null, e.said.cut ? "cut short" : null, e.said.care ? "care" : null].filter(Boolean) };
+    if (e.went) return { by: "did", quote: null, open: act, words: [[e.went.who, plain(e.went.what)].filter(Boolean).join(": "), plain(e.went.outcome), e.went.why ? plain(e.went.why) : null, e.went.by ? "by " + e.went.by : null,
+      ...(e.went.undone || []).map(u => "not done: " + plain(u.what))].filter(Boolean) };
+    const rest = Object.entries(e).filter(([k, v]) => !["n", "kind", "at_us", "since_us", "ref", "at", "came"].includes(k) && v != null);
+    return { by: "room", quote: null, open: null, words: [plain(e.kind), e.ref || null, ...rest.map(([k, v]) => plain(k) + " " + (typeof v === "object" ? JSON.stringify(v) : plain(v)))].filter(Boolean) };
+  }
+
   class Moments {
     constructor() { this.clear(); this.offset = null; }
 
@@ -45,6 +67,7 @@
       this.ends = new Map();                   // step id -> {tstep, tend} from the journal
       this.choices = new Map();                // act id -> pai-choice's journal line
       this.lines = new Map();                  // heard line id -> {line, verdicts, listening, model}
+      this.happened = [];                      // world/happened: each entry once, in its order, with `at` and when it came
       this.newest = 0;
       this.version = (this.version || 0) + 1;
     }
@@ -62,6 +85,7 @@
         if (topic === "act/turns") push(this.turns, body.id, [at, body]);
         else if (topic === "act/request") push(this.requests, body.id, [at, body]);
         else if (topic === "robot/outcome") push(this.outcomes, body.ask, [at, body]);
+        else if (topic === "world/happened") for (const e of body.entries || []) insertBy(this.happened, Object.assign({}, e, { at: this.unix(e.at_us, at), came: at }), x => x.n);
         else if (topic === "hearing/line") this.line(body.line).line = [at, body];
         else if (topic === "call/verdict") this.line(body.line).verdicts.push([at, body]);
         else if (topic === "thought/listening") this.line(body.line).listening = [at, body];
@@ -83,6 +107,7 @@
       const old = list => list.length && list[list.length - 1][0] < floor;
       for (const arr of this.topics.values()) { let n = 0; while (n < arr.length - 1 && arr[n][0] < floor) n++; if (n) arr.splice(0, n); }
       while (this.journal.length && this.journal[0][0] < floor) this.journal.shift();
+      while (this.happened.length && Math.max(this.happened[0].at, this.happened[0].came) < floor) this.happened.shift();
       for (const map of [this.turns, this.requests, this.outcomes]) for (const [k, v] of map) if (old(v)) map.delete(k);
       for (const [k, v] of this.ends) if (v.at < floor) { this.ends.delete(k); }
       for (const [k, v] of this.choices) if (v.at < floor) this.choices.delete(k);
@@ -207,17 +232,26 @@
       return rows;
     }
 
+    // The one list of what happened (pai-world's), from after `from` up to `to`: {entries, exact}, or null on a build without
+    // it. `from` and `to` are {n, at}: the last entry that part says it had read, else what had come by that time.
+    since(from, to) {
+      if (!this.happened.length) return null;
+      const upto = x => x.n != null ? x.n : this.happened.reduce((n, e) => e.came <= x.at ? Math.max(n, e.n) : n, -1);
+      const a = upto(from), b = upto(to);
+      return { entries: this.happened.filter(e => e.n > a && e.n <= b), exact: to.n != null && from.n != null };
+    }
+
     // One moment, opened: {had, made, came}. `words`: the words heard and said that serve.py keeps.
     open(kind, id, words) {
       if (kind === "step") return this.openStep(id, words);
       if (kind === "line") return this.openLine(id, words);
       return this.openAct(id, words);
     }
-    had(at, then, cause, lines, words, seen) {
+    had(at, then, cause, lines, words, seen, from, to) {
       const events = new Map();
       for (const [, b] of this.between("world/events", then, at)) events.set(b.kind || "?", (events.get(b.kind || "?") || 0) + 1);
       return { at, seen: seen || at, cause, heard: lines.map(l => this.heard(l, words)), facts: this.facts(at, then),
-               events: [...events].map(([kind, n]) => ({ kind, n })) };
+               events: [...events].map(([kind, n]) => ({ kind, n })), happened: this.since(from || { at: then }, to || { at }) };
     }
     openStep(id, words) {
       const steps = this.steps(), i = steps.findIndex(s => s.id === id);
@@ -234,7 +268,8 @@
       const answers = Object.entries(b.answers || {}).filter(([, v]) => v).map(([name, text]) => ({ name, text, changed: !!old && old[name] !== text }));
       const feltOld = before && before.body.felt ? before.body.felt.kind : null, felt = b.felt ? b.felt.kind : null;
       return Object.assign(base, {
-        had: this.had(s.at, then, this.cause(b.cause, b.cause_id), lines, words, b.seen_at_us ? this.unix(b.seen_at_us, s.at) : null),
+        had: this.had(s.at, then, this.cause(b.cause, b.cause_id), lines, words, b.seen_at_us ? this.unix(b.seen_at_us, s.at) : null,
+                       { n: before ? before.body.happened_n : null, at: then }, { n: b.happened_n, at: s.at }),
         made: { answers, felt: b.felt ? { name: b.felt.kind, since: this.unix(b.felt.since_us, null), changed: felt !== feltOld } : null,
                 lastSaw: b.last_saw ? { at: this.unix(b.last_saw.at_us, null), text: b.last_saw.what } : null, withheld: b.withheld || null,
                 ended: (this.ends.get(id) || {}).tend || null, raw: b },
@@ -261,7 +296,7 @@
       if (answered.length && voiced) voiced.said = answered;
       else if (answered.length && !came.some(a => a.said.length)) came.unshift({ id: d ? d[1].id : id, kind: "talk", what: "the answer", answers: id, args: {}, turns: [], outcome: null, choice: null, said: answered });
       return { kind: "line", id, number: number(id), title: "line " + number(id), at: h.start, end: Math.max(at, ...came.map(a => a.outcome ? a.outcome.at : 0)), result: this.result(came),
-               took: m ? m.end_ms : null, had: this.had(h.at, h.start - 5000, null, [id], words),
+               took: m ? m.end_ms : null, had: this.had(h.at, h.start - 5000, null, [id], words, null, null, { n: d ? d[1].happened_n : null, at }),
                made: { answers: [], decision: d ? d[1] : null, model: m || null, raw: d ? d[1] : null }, came };
     }
     openAct(id) {
@@ -344,6 +379,6 @@
     return rows;
   }
 
-  const api = { Moments, Words, table, number, parent, insert, lastBefore, KEEP_MS, RESULTS };
+  const api = { Moments, Words, tell, table, number, parent, insert, lastBefore, KEEP_MS, RESULTS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MomentsLib = api;
 })(typeof self !== "undefined" ? self : this);

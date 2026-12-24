@@ -901,7 +901,7 @@ class Listener:
                         raw = bytes(self.whole[:n])
                         cut = raw.find(b"\n")
                         f = allowed(rules, raw[cut + 1:]) if cut >= 0 and rules is not None else None
-                        if DEBUG and cut >= 0 and n - cut - 1 <= WHOLE_MOST:
+                        if DEBUG and cut >= 0 and (n - cut - 1 <= WHOLE_MOST or topic == Happened.TOPIC):
                             try:
                                 body = json.loads(raw[cut + 1:])
                             except ValueError:
@@ -933,6 +933,35 @@ class Listener:
                     pass
             for d in list(self.made):
                 self.rmdir(d)
+
+
+class Happened:
+    """world/happened comes whole each second: every entry goes to the page once, by its number. One from before a forget
+    never goes: a list sent before pai-world let go of it may come after the forget."""
+    TOPIC = "world/happened"
+
+    def __init__(self):
+        self.last = self.forgot_us = 0
+
+    def once(self, wholes, mono_less_unix_ms):
+        """The batch's messages, with only the entries that are new in each list, and without a list that has none."""
+        for topic, ms, _, _ in wholes:
+            if topic in ("memory/forgot", "memory/forgot_one"):
+                self.forgot_us = max(self.forgot_us, (ms + mono_less_unix_ms) * 1000)
+        out = []
+        for topic, ms, body, pid in wholes:
+            if topic == self.TOPIC:
+                all_ = [e for e in body.get("entries") or [] if isinstance(e, dict) and type(e.get("n")) is int]
+                newest = max((e["n"] for e in all_), default=self.last)
+                if newest < self.last:
+                    self.last = 0               # numbered from the start again
+                new = [e for e in all_ if e["n"] > self.last and not (type(e.get("at_us")) is int and e["at_us"] <= self.forgot_us)]
+                self.last = newest
+                if not new:
+                    continue
+                body = dict(body, entries=new)
+            out.append([topic, ms, body, pid])
+        return out
 
 
 def wire_most():
@@ -1267,6 +1296,7 @@ def main():
     units = Units()
     procs = Procs()
     status = Status()
+    happened = Happened()
     listener = Listener()
     LISTENER[0] = listener
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
@@ -1296,7 +1326,7 @@ def main():
                      "m": {t: [ms - base for ms in v] for t, v in times.items()},
                      "z": sizes, "s": senders, "f": fields}
             if DEBUG and listener.last_wholes:
-                batch["w"] = listener.last_wholes
+                batch["w"] = happened.once(listener.last_wholes, time.monotonic_ns() // 1000000 - int(time.time() * 1000))
             emit(batch)
             now_m = time.monotonic()
             for v in senders.values():

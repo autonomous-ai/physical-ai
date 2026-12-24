@@ -1,7 +1,7 @@
 // node monitor/moments-test.js: the robot's messages become the right moments (moments.js), on made-up ones.
 "use strict";
 const assert = require("node:assert"), test = require("node:test");
-const { Moments, Words, table } = require("./moments.js");
+const { Moments, Words, tell, table } = require("./moments.js");
 const T = 1766460000000, LESS = 1766000000000, us = t => (t - LESS) * 1000;
 const answers = { seeing: "someone writes", thought: "I stay quiet" };
 function made(items) { const m = new Moments(); m.add(["o", null, T, { unix_less_mono_ms: LESS }]); for (const i of items) m.add(i); return m; }
@@ -87,6 +87,25 @@ test("the thin rows hold what the others did on the same time line", () => {
   assert.equal(rows.heard.length, 1); assert.equal(rows.calls[0].good, true); assert.equal(rows.moves[0].id, "d-4-a1"); assert.equal(rows.reflexes.length, 0);
 });
 
+test("the one list of what happened: each thing once, and each step has what it had read", () => {
+  const e = (n, at, more) => Object.assign({ n, at_us: at * 1000 - LESS * 1000 }, more);
+  const line = e(12, T + 100, { kind: "heard", ref: "h-9", heard: { words: "I need to focus.", faced: true, called: { open: true, why: "conversation" } } });
+  const said = e(13, T + 900, { kind: "said", ref: "a31", said: { text: "Okay.", answers: "h-9", cut: false } });
+  const went = e(14, T + 1200, { kind: "outcome", ref: "a32", went: { who: "body", what: "move.nod", outcome: "did", undone: [] } });
+  const list = (at, ...entries) => msg("world/happened", at, { entries });
+  const by = (n, at, had) => { const s = step(n, at); if (had) s[3].happened_n = had; return s; };
+  const m = made([by(1, T), list(T + 110, line), list(T + 910, line, said), list(T + 1210, went), by(2, T + 9000)]);
+  assert.deepEqual(m.happened.map(x => x.n), [12, 13, 14]); assert.equal(m.happened[0].at, T + 100);
+  const id = m.steps()[1].id, had = m.open("step", id, []).had.happened;
+  assert.deepEqual([had.exact, had.entries.map(x => x.n)], [false, [12, 13, 14]]);
+  const x = made([by(1, T, 11), list(T + 110, line), list(T + 910, said), list(T + 1210, went), by(2, T + 9000, 13)]);
+  const told = x.open("step", x.steps()[1].id, []).had.happened;
+  assert.deepEqual([told.exact, told.entries.map(y => y.n)], [true, [12, 13]]);
+  assert.deepEqual([tell(line).quote, tell(line).words, tell(line).open], ["I need to focus.", ["turned to it", "for it: conversation"], { open: "line", id: "h-9" }]);
+  assert.deepEqual([tell(said).quote, tell(went).words, tell({ n: 1, kind: "sudden_sound", ref: null, loud: 3 }).words], ["Okay.", ["body: move.nod", "did"], ["sudden sound", "loud 3"]]);
+  assert.equal(made([step(1, T)]).open("step", made([step(1, T)]).steps()[0].id, []).had.happened, null);      // a build without it
+  x.clear(); assert.equal(x.happened.length, 0);
+});
 test("ten minutes are kept, and a forget takes everything but the clocks", () => {
   const m = made([...LINE, step(1, T)]);
   m.add(step(2, T + 700000)); m.trim();

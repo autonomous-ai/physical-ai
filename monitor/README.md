@@ -45,6 +45,11 @@ whose build is from before 0.124 has none, and the page says so.
 **To try a move,** type it as a line ("look left"). `pai-act` takes an ask from the brain's own programs only, so this
 page has no button that moves the robot by another way.
 
+**What had happened** in an open moment is `pai-world`'s one list (`world/happened`), the same that `pai-thought` and
+`pai-talk` read: each thing once, in order. "By time" beside it means that this build doesn't say how far a step had
+read, so the page goes by when each thing came. On a build without the list, the page shows what was heard and what
+changed in the room.
+
 ## What it reads, and where that goes
 
 - **Everything on the bus, whole,** the topics that stay on the robot too (`pai_msgs::STAYS_ON_THE_LAMP`), the camera's
