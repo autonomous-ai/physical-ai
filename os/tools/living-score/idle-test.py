@@ -117,6 +117,14 @@ def tests():
     c = lamp.counted()
     expect("eight different moves are eight different moves", c["same_again"] <= 1 and c["pieces"] >= 8, c)
 
+    lamp = Lamp().rest(30)
+    for _ in range(40):
+        lamp.shift([0, 0, 160, 0, 0], 0.8).shift([0, 0, -160, 0, 0], 0.8)
+    c = lamp.rest(30).counted()
+    expect("a head that swings without a pause is told by how often it turns back", 75 <= c["turns_back_a_minute"] * c["minutes"] <= 83
+           and c["turns_back_joint"] == "base_yaw", c)
+    expect("a breath never turns back", Lamp().rest(120).counted()["turns_back_a_minute"] == 0, "")
+
     lamp = Lamp().rest(60)
     for by in ([0, 0, 300, 0, 0], [0, 80, 0, -200, -150], [0, 0, -500, 100, 0], [90, 0, 200, 0, 200]):
         lamp.shift(by).rest(60)
@@ -139,7 +147,7 @@ def tests():
     c = lamp.rest(30).counted()
     expect("a hole in the recording is no spell of stillness", c["holes"] == 1 and c["longest_breath_only_s"] < 31, c)
     expect("a recording with no joints counts nothing", Lamp().now(topic="body/hand").counted() is None, "")
-    expect("the table says every row", idle.table(c).count("\n") == 8, idle.table(c))
+    expect("the table says every row", idle.table(c).count("\n") == 10, idle.table(c))
 
 
 def measure():
