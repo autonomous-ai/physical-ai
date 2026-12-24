@@ -4574,6 +4574,18 @@ asking (`a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not`). It
 perk_up tries wrist_pitch once past the stop kept at 1736`
 (`a_move_gets_past_a_kept_stop_that_is_no_longer_there`,
 `a_kept_stop_that_is_real_is_tried_by_one_move_only`).
+The try is judged as the move ends: a joint that came to the stop and no
+farther has met it. A `perk_up` is over before the stall rule's second of
+pushing, and the stop was forgotten, so every move after it pushed there.
+
+**Under a stop met again, a stood head rests 90 counts (`MOVE_HEADROOM`, 8
+degrees) lower,** under its home too, for as long as the stop is kept. It
+rested right at the stop, and a `perk_up` had none of its 90 counts ("its
+goal held to 0 by the body's bounds"; the PM's 06:01 on #12464, 24 Dec). Now
+a level-1 `perk_up` or `look_up` plays its whole way up to the stop, and none
+pushes at it. No bound is raised. A stop no move has tried yet moves nothing,
+as it may be no stop at all, and a look or a pose a holder asks is not moved
+(`a_stop_met_by_a_move_leaves_room_for_the_next_moves_up`).
 
 **`return`: a joint that gave way comes back,** as without the option
 ("When it stops"), once the hand has let go.
