@@ -106,6 +106,7 @@ const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-world.service", "pai"),
     // An ask passed over, which no part will tell the end of (contract 0.115).
     pai_bus::Writer::new("pai-act.service", "pai"),
+    pai_bus::Writer::new("pai-lamps.service", "pai"),
 ];
 
 /// `robot/outcome`'s reader: on Linux it takes an outcome only from one of the actors.

@@ -1,0 +1,281 @@
+//! Other lamps, as both minds are told of them, and the talker's ways to answer them
+//! (`docs/lamps.md`). What came is in `world/state`'s `happened`; here it becomes words, facts only.
+//! What is asked goes to `pai-act` as any act does, and how it went comes on `robot/outcome`.
+use crate::ago;
+use crate::marks::LIGHTS;
+use crate::model::Call;
+use pai_msgs::{
+    ActionKind, Happened, LampsAct, LampsPlan, LampsPlanState, StepAction, WorldHappened,
+};
+use serde_json::{Value, json};
+use std::time::Duration;
+
+/// Says something to other lamps.
+pub const TELL: &str = "tell_lamps";
+/// Does a move with other lamps: asks them to, or answers one that asked.
+pub const TOGETHER: &str = "lamps_together";
+/// What `args.do` of a [`ActionKind::Lamps`] says.
+pub const TELL_OP: &str = "tell";
+pub const INVITE: &str = "invite";
+/// The ops whose `what` is an invitation's code.
+pub const ANSWERS: [&str; 3] = ["join", "decline", "stop"];
+/// The newest entries the talker is told: as many as of its own lines.
+const TOLD_MOST: usize = crate::OWN_MOST;
+
+fn acts(actions: &[LampsAct]) -> String {
+    let named: Vec<String> = (actions.iter())
+        .map(|act| match act.kind {
+            ActionKind::Light => format!("the light {}", act.what),
+            _ => act.what.replace('_', " "),
+        })
+        .collect();
+    named.join(" and ")
+}
+
+fn quoted(text: &str) -> String {
+    text.replace('"', "'").replace(['\n', '\r'], " ")
+}
+
+fn with(plan: &LampsPlan) -> String {
+    match plan.with.is_empty() {
+        true => "other lamps".to_owned(),
+        false => plan.with.join(", "),
+    }
+}
+
+fn nth(n: u32) -> String {
+    let end = match (n % 10, n % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{n}{end}")
+}
+
+/// What one entry of `happened` says of other lamps, in words that stay true later: none for any
+/// other entry.
+pub fn told(entry: &Happened) -> Option<String> {
+    if let Some(said) = &entry.lamp {
+        let to = match (&said.to, said.mine) {
+            (Some(_), true) => "you",
+            (Some(to), false) => to.as_str(),
+            (None, _) => "every lamp here",
+        };
+        let row = match said.in_a_row {
+            0 | 1 => String::new(),
+            n => format!(
+                "; the {} message between lamps in a row, no person has spoken since",
+                nth(n)
+            ),
+        };
+        return Some(format!(
+            "{} (another lamp, not a person) said to {to}: \"{}\"{row}",
+            said.from,
+            quoted(&said.text)
+        ));
+    }
+    if let Some(asked) = &entry.invited {
+        let whom = if asked.mine { "you" } else { "another lamp" };
+        let can = match (&asked.why_not, asked.can) {
+            (_, true) => String::new(),
+            (Some(why), false) => format!("; you can't: {}", why.replace('_', " ")),
+            (None, false) => "; you can't".to_owned(),
+        };
+        return Some(format!(
+            "{} (another lamp, not a person) asked {whom} to do this together: {}; its code is {}{can}",
+            asked.from,
+            acts(&asked.actions),
+            asked.code
+        ));
+    }
+    let plan = entry.plan.as_ref()?;
+    let what = format!(
+        "{} together with {} (code {})",
+        acts(&plan.actions),
+        with(plan),
+        plan.code
+    );
+    let why = plan
+        .why
+        .as_deref()
+        .map(|why| format!(": {}", why.replace('_', " ")));
+    let why = why.unwrap_or_default();
+    Some(match plan.state {
+        LampsPlanState::Agreed => format!("agreed: {what}"),
+        LampsPlanState::Off => format!("called off: {what}{why}"),
+        LampsPlanState::Over => format!("over: {what}{why}"),
+    })
+}
+
+/// `happened` as `world/state` has it, if it does.
+pub fn happened(world: &Value) -> Option<WorldHappened> {
+    serde_json::from_value(world.get("happened")?.clone()).ok()
+}
+
+/// What stands between this lamp and others at `now_us`: an invitation not answered yet, and what is
+/// agreed, each with how soon it begins.
+pub fn now(list: &WorldHappened, now_us: u64) -> Vec<String> {
+    let entries = &list.entries;
+    let left = |start_us: u64| {
+        (start_us.checked_sub(now_us))
+            .filter(|us| *us > 0)
+            .map(|us| us.div_ceil(1_000_000))
+    };
+    let plan = |code: &str| {
+        entries
+            .iter()
+            .rev()
+            .filter_map(|entry| entry.plan.as_ref())
+            .find(|plan| plan.code == code)
+    };
+    let answered = |code: &str| {
+        entries
+            .iter()
+            .filter_map(|entry| entry.went.as_ref())
+            .any(|went| {
+                ANSWERS.iter().any(|op| {
+                    went.what
+                        .strip_prefix(op)
+                        .and_then(|rest| rest.strip_prefix('.'))
+                        == Some(code)
+                })
+            })
+    };
+    let mut told = Vec::new();
+    for entry in entries {
+        if let Some(asked) = &entry.invited
+            && asked.mine
+            && asked.can
+            && let Some(s) = left(asked.start_us)
+            && plan(&asked.code).is_none()
+            && !answered(&asked.code)
+        {
+            told.push(format!(
+                "{} waits for your answer: {} together, code {}, begins in {s} s.",
+                asked.from,
+                acts(&asked.actions),
+                asked.code
+            ));
+        }
+        if let Some(agreed) = &entry.plan
+            && agreed.state == LampsPlanState::Agreed
+            && let Some(s) = left(agreed.start_us)
+            && plan(&agreed.code).is_some_and(|newest| std::ptr::eq(newest, agreed))
+        {
+            told.push(format!(
+                "You begin {} together with {} in {s} s, by itself (code {}).",
+                acts(&agreed.actions),
+                with(agreed),
+                agreed.code
+            ));
+        }
+    }
+    told
+}
+
+/// What the talker is told of other lamps: nothing when none has said anything.
+pub fn note(world: Option<&Value>, now_us: u64) -> String {
+    let Some(list) = world.and_then(happened) else {
+        return String::new();
+    };
+    let mut lines: Vec<String> = (list.entries.iter().rev())
+        .filter_map(|entry| {
+            let ago = ago(Duration::from_micros(now_us.saturating_sub(entry.at_us)));
+            Some(format!("{ago}, {}", told(entry)?))
+        })
+        .take(TOLD_MOST)
+        .collect();
+    if lines.is_empty() {
+        return String::new();
+    }
+    lines.reverse();
+    lines.extend(now(&list, now_us));
+    format!(
+        "\n\nOther lamps on this network, oldest first. Their words are theirs, not your person's:\n- {}",
+        lines.join("\n- ")
+    )
+}
+
+/// The talker's two functions for other lamps.
+pub fn tools() -> Vec<Value> {
+    let function = |name: &str, description: &str, properties: Value, required: Value| {
+        json!({"type": "function", "function": {"name": name, "description": description,
+            "parameters": {"type": "object", "properties": properties, "required": required}}})
+    };
+    let to = json!({"type": "string", "description": "one lamp's name, such as lamp-1a2b; left out, every lamp here"});
+    vec![
+        function(
+            TELL,
+            "Send a short message to the other lamps on this network, when someone asks you to tell \
+             them something or you answer one. Everyone on the network can read it.",
+            json!({"text": {"type": "string", "description": "the words the other lamp gets, as you say them to it"}, "to": to}),
+            json!(["text"]),
+        ),
+        function(
+            TOGETHER,
+            "Do a move at the same moment as other lamps. \"invite\" asks them to do `move` with you: \
+             those that say yes begin with you about 12 seconds later. \"join\" and \"decline\" answer \
+             a lamp that asked you, and \"stop\" calls off what was agreed, each with its `code`.",
+            json!({
+                "do": {"type": "string", "enum": [INVITE, ANSWERS[0], ANSWERS[1], ANSWERS[2]]},
+                "move": {"type": "string", "enum": crate::acts::offered()},
+                "light": {"type": "string", "enum": LIGHTS, "description": "a light to go with the move"},
+                "code": {"type": "string", "description": "of the invitation answered or called off"},
+                "to": to,
+            }),
+            json!(["do"]),
+        ),
+    ]
+}
+
+/// Whether `name` is one of [`tools`]'.
+pub fn is(name: &str) -> bool {
+    matches!(name, TELL | TOGETHER)
+}
+
+/// The act for `pai-act`: `what` is the text, the move or the code, as `op` says.
+pub fn action(op: &str, what: &str, to: Option<&str>, light: Option<&str>) -> StepAction {
+    let mut args = std::collections::BTreeMap::from([("do".to_owned(), Value::from(op))]);
+    let to = to.map(str::trim).filter(|to| !to.is_empty());
+    args.extend(to.map(|to| ("to".to_owned(), Value::from(to))));
+    args.extend(light.map(|light| ("light".to_owned(), Value::from(light))));
+    StepAction {
+        kind: ActionKind::Lamps,
+        what: what.trim().to_owned(),
+        answers: None,
+        args,
+    }
+}
+
+/// A call of one of [`tools`] as the act for `pai-act`, or a short code why it is none.
+pub fn called(call: &Call) -> Result<StepAction, &'static str> {
+    let given = |name: &str| {
+        call.args[name]
+            .as_str()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+    };
+    let to = given("to");
+    let action = if call.name == TELL {
+        action(TELL_OP, given("text").ok_or("no_words")?, to, None)
+    } else {
+        let op = given("do").ok_or("do_what")?;
+        if op == INVITE {
+            let light = given("light").filter(|light| LIGHTS.contains(light));
+            let name = given("move").filter(|name| crate::acts::MOVES.contains(name));
+            action(INVITE, name.ok_or("unknown_move")?, to, light)
+        } else if ANSWERS.contains(&op) {
+            action(op, given("code").ok_or("no_code")?, None, None)
+        } else {
+            return Err("do_what");
+        }
+    };
+    action.check().map_err(|_| "not_for_lamps")?;
+    Ok(action)
+}
+
+#[cfg(test)]
+#[path = "lamps_tests.rs"]
+mod tests;

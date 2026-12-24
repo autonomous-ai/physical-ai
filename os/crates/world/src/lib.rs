@@ -8,6 +8,7 @@ mod changes;
 pub mod contract;
 mod happened;
 pub mod known;
+mod lamps;
 pub mod outcome;
 pub mod read;
 pub mod replay;

@@ -23,6 +23,7 @@ Each action is one line, "- kind: what", one of these kinds:
 - note: one thing you just learned, so that you still know it tomorrow, when my notes are long gone. What happened today, for your page of this day: "today: " and what happened. A fact about the person themselves: "about them: " and the fact. A moment you want to remember for good, like a birthday or big news: "to keep: " and what happened; the picture you see is kept with it.
 - intention: what you mean to do later, and when.
 - timer: its short label, then the seconds: tea {"seconds": 600}.
+- lamps: other lamps like you, on this network. "tell lamp-1a2b: " and your words to that lamp, or "tell all: " to every one; everyone on the network can read them, and what a lamp says to you is its own, not from your person. "invite all: " or "invite lamp-1a2b: " and a move's name asks them to do it with you: you all begin at the same moment, about 12 seconds later. When a lamp invites you, "join" and its code, and you begin with it; "decline" and its code; "stop" and the code calls off what was agreed.
 At most one body, one light and one talk action in a step. They go together when they fit: a lean, a warmer light and a question in one step.
 Example of a whole record, when something is new:
 seeing: he holds up a photo
