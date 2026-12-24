@@ -495,6 +495,9 @@ def happened_once(messages, report):
         by_words = p.get("outcome") in ("did", "cut") and (what in ("reply", "exact", "cached", "recording")
                                                           or what == "say" and any(ref == p.get("ask") or by_skill(p, s) for ref, s in said)
                                                           or what == "say" and p.get("ask") in went_with)
+        # A line told as it began can't say that it was cut: then the act's own end says so, beside the words.
+        if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and not any(ref == p.get("ask") and s.get("cut") for ref, s in said):
+            continue
         if there + by_words != 1:
             wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
     for at in forgot:
@@ -3509,6 +3512,18 @@ def scene_mind_bang(messages, report, args, requests):
     then_says_so(messages, report, answer, asked, bang[0], "remark")
 
 
+def moves_asked(messages):
+    """Each move asked of the body, by whom, and what became of it: for a check that finds none done."""
+    told = []
+    for m, ends, turn in asks_ended(messages):
+        if act_kind(m) == "body":
+            end = ends[0].payload if ends else {"outcome": "never ended"}
+            turn = turn.payload if turn else {"turn": "none"}
+            how = lambda p, part: " ".join(filter(None, (p.get(part), p.get("why"))))
+            told.append(f"{(m.payload.get('action') or m.payload).get('what')} by {m.payload.get('from')}: turn {how(turn, 'turn')}, {how(end, 'outcome')}")
+    return "; ".join(told) or "none"
+
+
 def scene_mind_both_know(messages, report, args, requests):
     """Two programs, the same facts: he asks about a bang that the thinking half noticed, looked for and spoke of, and the talking half is
     told all three; then the thinking half is told what he said and what he was answered."""
@@ -3522,7 +3537,7 @@ def scene_mind_both_know(messages, report, args, requests):
     remark = [m for m in spoken if bang[0].at_us <= m.at_us < line.at_us]
     peek = [m for m in before if str(m.payload.get("what")).split(".")[-1] == "peek"]
     if not report.check(bool(remark) and bool(peek), "case-said-and-did", "the thinking half had the lamp peek and speak before he asked" if remark and peek
-                        else f"before he asked, the lamp spoke {len(remark)} time(s) and peeked {len(peek)}: nothing to know of"):
+                        else f"before he asked, the lamp spoke {len(remark)} time(s) and peeked {len(peek)}: nothing to know of. The body's asks: {moves_asked(messages)}"):
         return
     asks = [r for r in requests or [] if any("what was that noise" in t for t in texts(r, newest=True))]
     if not need_asks(report, asks, "talk-asked", "the talking half's model was asked on his question"):
