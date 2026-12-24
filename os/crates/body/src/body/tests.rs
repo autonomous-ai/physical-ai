@@ -58,6 +58,8 @@ struct Lamp {
     register_times: Vec<Duration>,
     /// One servo cannot pass this position and presses on it instead.
     wall: Option<(usize, f32)>,
+    /// Others that cannot pass theirs, as `wall`.
+    walls: Vec<(usize, f32)>,
     /// One servo cannot go under this position, as an arm that meets its
     /// rest before its folded count (a factory lamp's elbow, 23 Nov, 61 counts up, its
     /// head askew under it): it stops there and reads this load while its
@@ -217,6 +219,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             goal_positions: Vec::new(),
             register_times: Vec::new(),
             wall: None,
+            walls: Vec::new(),
             floor: None,
             floor_until: None,
             short: None,
@@ -412,12 +415,11 @@ impl Lamp {
             };
             let moved = (wanted - servo.position).clamp(-rising * step, fastest * step);
             servo.position += moved;
-            if let Some((walled, at)) = self.wall
-                && walled == index
-                && servo.position > at
-            {
-                servo.position = at;
-                servo.load = 300;
+            for &(walled, at) in self.wall.iter().chain(&self.walls) {
+                if walled == index && servo.position > at {
+                    servo.position = at;
+                    servo.load = 300;
+                }
             }
             if let Some((rests, at, load)) = self.floor
                 && rests == index
@@ -4855,6 +4857,7 @@ fn gesture_run_full(
                 (Priority::Conversation, None)
             };
             let asked = Asked {
+                act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
                 seen: None,
@@ -5025,6 +5028,7 @@ fn expression_stream(
         None,
         move || Some((mood, 60)),
         move || Asked {
+            act_gone: false,
             deadlines: Default::default(),
             toward: None,
             seen: None,
@@ -5291,7 +5295,7 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
     // The base's yaw at each step, and the person's place, 137 counts round.
     let yaws: Rc<std::cell::RefCell<Vec<(Duration, u16)>>> = Rc::default();
-    let taken_from = yaws.clone();
+    let (taken_from, went) = (yaws.clone(), yaws.clone());
     let mut last = Duration::ZERO;
     let mut steps: Vec<(Duration, u16, f32)> = Vec::new();
     let report = run_alive(
@@ -5326,6 +5330,9 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
             Asked {
                 seen,
                 seen_age: seen.map(|_| age),
+                // Expression's small sway, as at any rest: a glance is
+                // under way when they come.
+                expression: Some([(now.as_secs_f32() * 1.2).sin() * 4.0, 0.0, 0.0]),
                 someone: Some(there),
                 breath: breathes(None),
                 ..Asked::default()
@@ -5346,6 +5353,15 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     assert!((0.2..=0.6).contains(&turned), "{turned}");
     let farthest = steps.iter().map(|step| step.2).fold(0.0, f32::max);
     assert!((68.0..=150.0).contains(&farthest), "{farthest}");
+    // The base itself goes there, not only the look worked out for it.
+    let base = went
+        .borrow()
+        .iter()
+        .filter(|(at, _)| (15.0..19.0).contains(&at.as_secs_f32()))
+        .map(|(_, yaw)| *yaw)
+        .max()
+        .unwrap();
+    assert!((2_083..=2_165).contains(&base), "{base}");
     // It breathes through the turn: no half second of it keeps the arm still.
     let still = steps
         .iter()
@@ -5672,6 +5688,7 @@ fn speaking_run_with(
             })
         },
         move || Asked {
+            act_gone: false,
             deadlines: Default::default(),
             toward: None,
             seen: None,
@@ -6517,6 +6534,7 @@ fn rest_glances_watched(
         None,
         || Some((Mood::Resting, 0)),
         move || Asked {
+            act_gone: false,
             deadlines: Default::default(),
             toward: None,
             seen: None,
@@ -6721,6 +6739,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
             let looking = now >= Duration::from_secs(12);
             let steps = ((now.as_millis() as f32 - 12_000.0) / 200.0).floor() + 1.0;
             Asked {
+                act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
                 seen: None,
@@ -8376,6 +8395,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
         None,
         || Some((Mood::Speaking, 60)),
         || Asked {
+            act_gone: false,
             deadlines: Default::default(),
             toward: None,
             seen: None,
@@ -8461,6 +8481,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
         None,
         || Some((Mood::Speaking, 60)),
         move || Asked {
+            act_gone: false,
             deadlines: Default::default(),
             toward: None,
             seen: None,
@@ -8564,6 +8585,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
             let due = !asked_once && time.get() >= Duration::from_secs(8);
             asked_once |= due;
             Asked {
+                act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
                 seen: None,
@@ -9339,6 +9361,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                 last = now;
                 let there = (from..until).contains(&now.as_secs());
                 Asked {
+                    act_gone: false,
                     deadlines: Default::default(),
                     toward: None,
                     seen: Some(Seen {
@@ -9437,6 +9460,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 return Asked::PAUSED;
             }
             Asked {
+                act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
                 seen: Some(Seen {
@@ -9540,6 +9564,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 return Asked::ASLEEP;
             }
             Asked {
+                act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
                 seen: Some(Seen {
@@ -12208,6 +12233,7 @@ fn called_run_by(
                 last = now;
             }
             Asked {
+                act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
                 seen: look.then(|| Seen {
@@ -12322,6 +12348,7 @@ fn called_standing_run(
                 last = now;
             }
             Asked {
+                act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
                 seen: look.then(|| Seen {

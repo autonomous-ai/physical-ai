@@ -630,6 +630,12 @@ impl Pages {
         self.forget_list_now().and(marked)
     }
 
+    /// One thing was to be forgotten, and memory had none of it: what another part keeps of its own
+    /// may still have it, so the mark moves, as `memory/forgot_one` is told. No page changed.
+    pub fn forgot_elsewhere(&self) -> io::Result<()> {
+        self.mark_forgot()
+    }
+
     fn forget_list_now(&self) -> io::Result<()> {
         self.mark.fetch_add(1, Ordering::Relaxed);
         self.changed(|n| n.learned += 1);
