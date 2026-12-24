@@ -2,23 +2,24 @@
 //! outcome"): a small list of functions the model may call, each one ask on the bus to the actor
 //! that owns the act.
 //!
-//! - `move`: a named move, `body/move` to `pai-body`.
+//! - `move`: a named move via `act/ask` to `pai-act`.
 //! - the skills installed now (`pai-skills`' `tools.json`, [`skill_functions`]): each one's own
-//!   function, asked as `run_skill`, `skills/run` to `pai-skills` by the skill's name. With no
+//!   function, asked as `run_skill`, `act/ask` to `pai-act` by the skill's name. With no
 //!   list to be read, `run_skill` itself is offered.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
 //! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
-//!   function, by `skills/run` to `pai-skills` (contract 0.15): its `args` are the function's.
+//!   function, by `act/ask` to `pai-act` (contract 0.15): its `args` are the function's.
 //! - the settings: each function `pai-actions` offers now (its `tools.json`: volume, light,
-//!   timers), `actions/call` to `pai-actions`.
+//!   timers), via `act/ask` to `pai-act`.
 //!
-//! Every ask to an actor carries its id, its cause (the line) and a claim at the person's priority.
+//! Turn requests carry the line in asked_by. Only pai-act makes their actor claims.
 //! An actor that refuses, or is not there, is told to the model as a short code, and the model
 //! words what happened. The decision lists every act asked, by actor, verb and a closed setting;
 //! never words (a thing remembered is no actor's act, and is not listed).
 use crate::Act;
 use crate::model::Call;
+mod turn;
 use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
@@ -466,7 +467,7 @@ pub fn act(
             };
             let body = json!({"id": ask, "cause": cause, "claim": claim, "move": name});
             let act = Act::new("body", "move", Some(name.to_owned()));
-            (Some(act), told(actors.ask(BODY_MOVE, ask, &body)))
+            (Some(act), turn::told(actors.ask(BODY_MOVE, ask, &body)))
         }
         "run_skill" => {
             let Some(skill) = call.args["skill"].as_str().filter(|s| named(s)) else {
@@ -480,7 +481,7 @@ pub fn act(
                 body["args"] = Value::Object(args);
             }
             let act = Act::new("skills", "run", Some(skill.to_owned()));
-            (Some(act), told(actors.ask(SKILLS_RUN, ask, &body)))
+            (Some(act), turn::told(actors.ask(SKILLS_RUN, ask, &body)))
         }
         SET_POSE => {
             let Some(pose) = call.args["pose"].as_str().filter(|p| POSES.contains(p)) else {
@@ -489,7 +490,7 @@ pub fn act(
             let body = json!({"id": ask, "cause": cause, "claim": claim, "skill": POSE_SKILL,
                               "args": {"pose": pose}});
             let act = Act::new("skills", "run", Some(POSE_SKILL.to_owned()));
-            (Some(act), told(actors.ask(SKILLS_RUN, ask, &body)))
+            (Some(act), turn::told(actors.ask(SKILLS_RUN, ask, &body)))
         }
         "remember" => {
             let Some(text) = call.args["text"]
@@ -529,7 +530,7 @@ pub fn act(
             let body = json!({"op": "call", "name": name, "args": args,
                 "id": ask, "cause": cause, "claim": claim});
             let act = Act::new("actions", name, closed(&args));
-            (Some(act), told(actors.ask(ACTIONS_CALL, ask, &body)))
+            (Some(act), turn::told(actors.ask(ACTIONS_CALL, ask, &body)))
         }
         _ => refused("unknown_function"),
     }
@@ -557,15 +558,14 @@ pub struct BusActors {
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
 #[cfg(target_os = "linux")]
 fn servers(service: Service) -> &'static [Writer] {
-    const ACTIONS: &[Writer] = &[Writer::new("pai-actions.service", "pai")];
+    const ACT: &[Writer] = &[crate::moment::ACT];
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
-    const SKILLS: &[Writer] = &[Writer::new("pai-skills.service", "pai")];
-    if service == MEMORY_REMEMBER || service == MEMORY_FORGET {
+    if service == turn::ACT_ASK {
+        ACT
+    } else if service == MEMORY_REMEMBER || service == MEMORY_FORGET {
         MEMORY
-    } else if service == SKILLS_RUN {
-        SKILLS
     } else {
-        ACTIONS
+        &[]
     }
 }
 
@@ -624,11 +624,7 @@ impl BusActors {
     /// Each ask's client, its name written out so the no-orphans check sees every call.
     fn client(&self, service: Service) -> io::Result<Client> {
         let bus = &self.bus;
-        let source = crate::bus_door::SOURCE;
         match service.name {
-            "body/move" => Client::new(bus, "body/move", BODY_MOVE.stem, source),
-            "skills/run" => private(bus, "skills/run", SKILLS_RUN.stem, service),
-            "actions/call" => private(bus, "actions/call", ACTIONS_CALL.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
@@ -674,6 +670,9 @@ impl Actors for BusActors {
     }
 
     fn ask(&self, service: Service, call_id: &str, body: &Value) -> Result<Value, String> {
+        if matches!(service, BODY_MOVE | SKILLS_RUN | ACTIONS_CALL) {
+            return self.ask_turn(service, call_id, body);
+        }
         let mut clients = self.clients.lock().map_err(|_| "busy".to_owned())?;
         if !clients.contains_key(service.name) {
             let client = self.client(service).map_err(|error| code(&error))?;
