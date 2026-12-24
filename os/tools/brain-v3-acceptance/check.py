@@ -2324,12 +2324,12 @@ def scene_first_stop_word(messages, report, args, requests):
                  else f"a stop was answered: `mind/decision` with `said: true` at {ns(spoke)}")
 
 
-SAID_BLOCK = "what was said in the last 10 minutes"   # both sides, in the moment (seam 4; the lamp's own alone in #12595)
+SAID_BLOCK = "what was said, oldest first"   # both sides, in the moment (seam 4; the lamp's own alone in #12595)
 
 
 def scene_thought_said(messages, report, args, requests):
     """The lamp remembers what it said (#12595): after the talker's answer, the stream's asks carry it under "What was
-    said in the last 10 minutes", with how long ago. Prints no words: only whether the lamp's own line is there."""
+    said, oldest first", with how long ago. Prints no words: only whether the lamp's own line is there."""
     lines = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("text")]
     if not need(report, lines, "spoke", "a `voice/line` of the talker's answer"):
         return

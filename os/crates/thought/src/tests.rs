@@ -1593,11 +1593,12 @@ fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
     }
 }
 
-/// What the lamp itself said is told in every moment for ten minutes, with how long ago, so the
-/// stream doesn't say it again (the PM's 11:53 on #12464). It starts no step; a forget lets it go.
+/// What the lamp itself said is told in every moment, with how long ago, so the stream doesn't say
+/// it again (the PM's 11:53 on #12464): only room lets the oldest go, never its age. It starts no
+/// step; a forget lets it go.
 #[tokio::test]
-async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
-    use crate::stream::{SAID_MOST, Said};
+async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
+    use crate::stream::{SAID_CHARS, SAID_ROOM, Said};
     let model = Scripted::new((0..10).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let said = |at_us: u64, text: &str, cut: bool| Said {
@@ -1621,10 +1622,7 @@ async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
     // They started no step of their own: the first was the clock's.
     assert_eq!(step.cause, Cause::Clock);
     let words = model.asked()[0].words.clone();
-    assert!(
-        words.contains("What was said in the last 10 minutes, oldest first:"),
-        "{words}"
-    );
+    assert!(words.contains("What was said, oldest first:"), "{words}");
     assert!(
         words.contains("  - 2 min ago, you said: \"Oh, you're back!\"\n"),
         "{words}"
@@ -1633,17 +1631,22 @@ async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
         words.contains("  - 1 min ago, you said: \"What 'is' that?\" (cut short)\n"),
         "{words}"
     );
-    // The next step began at 640 s: past ten minutes the first went, the second stays.
+    // The next step began at 640 s: past ten minutes, and both are still told, with their age.
     until_said(&mut stream, 641_000_000, &awake()).await;
     let words = model.asked()[1].words.clone();
     assert!(
-        !words.contains("you're back") && words.contains("What 'is' that?"),
+        words.contains("  - 10 min ago, you said: \"Oh, you're back!\"")
+            && words.contains("What 'is' that?"),
         "{words}"
     );
-    // At most the newest twelve.
+    // Past the room for them, the oldest go.
+    let fit = SAID_ROOM / SAID_CHARS;
     let many = Fresh {
-        said: (0..SAID_MOST + 3)
-            .map(|n| said(641_000_000, &format!("line {n}"), false))
+        said: (0..fit + 5)
+            .map(|n| {
+                let text = format!("line {n} {}", "x".repeat(SAID_CHARS));
+                said(641_000_000, &text, false)
+            })
             .collect(),
         ..Fresh::default()
     };
@@ -1652,21 +1655,17 @@ async fn what_the_lamp_said_is_told_for_ten_minutes_and_starts_no_step() {
     until_said(&mut stream, 642_000_001, &awake()).await;
     let words = model.asked()[3].words.clone();
     assert!(
-        words.contains("\"line 14\"") && !words.contains("\"line 2\""),
+        words.contains("\"line 24 ") && !words.contains("\"line 4 "),
         "{words}"
     );
-    assert_eq!(
-        words.matches(", you said: \"").count(),
-        SAID_MOST,
-        "{words}"
-    );
+    assert_eq!(words.matches(", you said: \"").count(), fit, "{words}");
     // A wake's fresh conversation keeps them: it still knows what it said.
     stream.afresh("opening".into());
     stream.poll(643_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 643_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(
-        words.contains("What was said") && words.contains("\"line 14\""),
+        words.contains("What was said") && words.contains("\"line 24 "),
         "{words}"
     );
     // A forget lets every one go.
@@ -1734,7 +1733,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     let words = told(12_000_000, &awake(), Fresh::default()).await;
     assert!(
         words.contains(
-            "What was said in the last 10 minutes, oldest first:\n  \
+            "What was said, oldest first:\n  \
              - 11 s ago, they said to you: \"a long 'day'\"\n  \
              - 8 s ago, you said: \"Is it nearly done?\"\n  \
              - 3 s ago, heard in the room: \"pass the salt\"\n"

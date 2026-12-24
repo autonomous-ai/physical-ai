@@ -380,14 +380,14 @@ pub struct Fresh {
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
     /// The words of those that had any, each with when it was heard: told in every moment for
-    /// [`SAID_KEEPS`], beside the lamp's own.
+    /// as long as there is room ([`SAID_ROOM`]), beside the lamp's own.
     pub heard: Vec<Heard>,
     /// Pictures from the camera, about three a second: the newest few are shown to the model in
     /// the next moment, and none is kept in the history (the product owner: feed the image to
     /// Qwen, a VLM; the PM's 15:15 on #12464).
     pub frames: Vec<Frame>,
     /// The lines the lamp itself said (`voice/line`'s words), each with when, and whether it was
-    /// cut short: told in every moment for [`SAID_KEEPS`], never a change.
+    /// cut short: told in every moment while there is room, never a change.
     pub said: Vec<Said>,
     /// What the body and the light did (`robot/outcome`): told in every moment for
     /// [`DID_KEEPS`], never a change.
@@ -547,12 +547,10 @@ pub const LIT_KEEPS: Duration = Duration::from_secs(5);
 /// The most of them told in one moment: the newest.
 pub const DID_MOST: usize = 12;
 
-/// How long the lamp's own lines are told in each moment, with how long ago each was said, so
-/// the stream knows what it already said and never says it again (the product owner at the desk,
-/// the PM's 11:53 on #12464, c7979927878).
-pub const SAID_KEEPS: Duration = Duration::from_secs(600);
-/// The most of the lamp's own lines told in one moment: the newest.
-pub const SAID_MOST: usize = 12;
+/// The room, in characters, for what was said, both sides, in one moment: past it the oldest
+/// line goes, whoever said it. Room is its only limit (contract 0.116): each line says how long
+/// ago it was, and none is hidden for its age. A quarter of the history's own.
+pub const SAID_ROOM: usize = LONG_CHARS / 4;
 /// The most characters of one of them told.
 pub const SAID_CHARS: usize = 300;
 
@@ -877,9 +875,9 @@ pub struct Stream {
     /// Failed steps in a row, for [`failed_wait`].
     failures: u32,
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
-    /// The lamp's own lines of the last [`SAID_KEEPS`], oldest first.
+    /// The lamp's own lines, oldest first, as many as fit [`SAID_ROOM`] with what people said.
     said: std::collections::VecDeque<Said>,
-    /// What people said in the last [`SAID_KEEPS`], oldest first.
+    /// What people said, oldest first.
     heard: std::collections::VecDeque<Heard>,
     /// What the body and the light did in the last [`DID_KEEPS`], oldest first.
     did: std::collections::VecDeque<Did>,
@@ -1119,7 +1117,27 @@ impl Stream {
         self.running.is_some()
     }
 
-    /// What was said in the last ten minutes, both sides, oldest first, each with how long ago:
+    /// Lets the oldest of what was said go, whoever said it, until the rest fits [`SAID_ROOM`].
+    fn keep_to_room(&mut self) {
+        let size = |text: &str| text.chars().count().min(SAID_CHARS);
+        let mut used: usize = (self.said.iter().map(|said| size(&said.text)))
+            .chain(self.heard.iter().map(|heard| size(&heard.text)))
+            .sum();
+        while used > SAID_ROOM {
+            let said = self.said.front().map(|said| said.at_us);
+            let heard = self.heard.front().map(|heard| heard.at_us);
+            let own_first = said.is_some_and(|said| heard.is_none_or(|heard| said <= heard));
+            let gone = if own_first {
+                self.said.pop_front().map(|said| size(&said.text))
+            } else {
+                self.heard.pop_front().map(|heard| size(&heard.text))
+            };
+            let Some(gone) = gone else { return };
+            used -= gone;
+        }
+    }
+
+    /// What was said, both sides, oldest first, each with how long ago:
     /// a talk reads as a talk. What people said stood only beside the stream's own old answers
     /// once its step was over. A line this moment tells for the first time, with all its fields,
     /// isn't told twice.
@@ -1145,7 +1163,7 @@ impl Stream {
             return String::new();
         }
         both.sort_by_key(|(at_us, ..)| *at_us);
-        let mut text = String::from("What was said in the last 10 minutes, oldest first:\n");
+        let mut text = String::from("What was said, oldest first:\n");
         for (at_us, who, words, cut) in both {
             let words: String = words.chars().take(SAID_CHARS).collect();
             text.push_str(&format!(
@@ -1401,17 +1419,10 @@ impl Stream {
     /// 50 ms or so), on the runtime that runs the model's calls.
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         let mut out = Vec::new();
-        // The lamp's own lines are kept awake or not (it answers its name asleep too), and go
-        // after their 10 minutes.
+        // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
         self.said.extend(std::mem::take(&mut fresh.said));
-        let keep_from = now_us.saturating_sub(SAID_KEEPS.as_micros() as u64);
-        while self.said.front().is_some_and(|said| said.at_us < keep_from) {
-            self.said.pop_front();
-        }
-        while self.said.len() > SAID_MOST {
-            self.said.pop_front();
-        }
+        self.keep_to_room();
         for did in &fresh.did {
             self.acts.push_back((did.ask.clone(), did.what.clone()));
         }
@@ -1502,11 +1513,7 @@ impl Stream {
         self.events
             .extend(fresh.own.into_iter().map(|event| (now_us, event)));
         self.heard.extend(fresh.heard);
-        let heard_from = now_us.saturating_sub(SAID_KEEPS.as_micros() as u64);
-        self.heard.retain(|heard| heard.at_us >= heard_from);
-        while self.heard.len() > SAID_MOST {
-            self.heard.pop_front();
-        }
+        self.keep_to_room();
         if !fresh.lines.is_empty() {
             self.words_us = Some(now_us);
         }

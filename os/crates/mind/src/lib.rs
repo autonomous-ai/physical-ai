@@ -210,8 +210,8 @@ pub struct Own {
 }
 
 /// How long the lamp's own lines are told to the talker, how many, and how many characters of
-/// each: as the stream tells them to itself (`pai-thought`'s `SAID_KEEPS`, `SAID_MOST`,
-/// `SAID_CHARS`), so both know the same of what was said.
+/// each. The stream tells itself as many as there is room for (`pai-thought`'s `SAID_ROOM`,
+/// contract 0.116): the talker's two limits here go next.
 pub const OWN_KEEPS: Duration = Duration::from_secs(600);
 pub const OWN_MOST: usize = 12;
 pub const OWN_CHARS: usize = 300;
@@ -220,7 +220,8 @@ pub const OWN_CHARS: usize = 300;
 pub fn ago(since: Duration) -> String {
     match since.as_secs() {
         s @ 0..60 => format!("{s} s ago"),
-        s => format!("{} min ago", s / 60),
+        s @ 60..3_600 => format!("{} min ago", s / 60),
+        s => format!("{} h ago", s / 3_600),
     }
 }
 

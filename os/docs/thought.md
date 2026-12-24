@@ -114,18 +114,20 @@ moment, made of:
   the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
   message.
 
-**What was said, on both sides,** is told in every moment for ten minutes, oldest first, each line
-with how long ago: `What was said in the last 10 minutes, oldest first:`, then
+**What was said, on both sides,** is told in every moment, oldest first, each line with how long ago:
+`What was said, oldest first:`, then
 `  - 2 min ago, they said to you: "Hey Lamp, I'm home."` and `  - 2 min ago, you said: "Oh, you're
-back!"` (`Stream::both_sides`; `SAID_KEEPS`, at most `SAID_MOST` = 12 of each side, 300 characters
-each). A line the call's verdict didn't take as said to the lamp is `heard in the room`. **What
+back!"` (`Stream::both_sides`, 300 characters each). None is hidden for its age (contract 0.116): only room lets
+the oldest go, whoever said it (`SAID_ROOM` = 6,000 characters for both sides, a quarter of the
+history's own). A line the call's verdict didn't take as said to the lamp is `heard in the room`. **What
 people said** (`stream::Heard`, from `hearing/line`, only lines with words) was told once before, and
 then stood only beside the stream's own old answers, with no age (seam 4 of the product owner's
 order of 24 December). A line told for the first time in a moment comes with all its fields, and not
 in this list too. A forget lets people's lines go, and so does sleep: nothing said before it is told
 once the lamp wakes.
 
-**The lamp's own lines** (`stream::Said`) say whether they were cut short. They come from `voice/line`, the voice's one message for each line it plays,
+**The lamp's own lines** (`stream::Said`) say whether they were cut short. They come from
+`voice/line`, the voice's one message for each line it plays,
 the lamp's own words and never a person's, so the stream knows what it already said and doesn't
 say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
