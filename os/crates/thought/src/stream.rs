@@ -71,6 +71,10 @@ pub const PICTURES_MOST: usize = 10;
 /// How much of a picture has to change for something to be moving, in percent of its area: a
 /// waving hand across a desk is a few. A first number, not measured on a lamp yet.
 pub const MOVING_PCT: u8 = 2;
+/// How old the picture the model last saw may be while a quiet moment tells how little of the view
+/// has changed since, in place of a new one: the model's server started each request that carries a
+/// picture cold, and reused the conversation so far for one of words alone (24 Dec).
+pub const PICTURE_AGAIN: Duration = Duration::from_secs(6);
 
 /// The most bytes of one picture: a larger one is never shown (`camera/glimpse`'s own most).
 pub const FRAME_MOST_BYTES: usize = pai_msgs::camera_glimpse::MOST_BYTES;
@@ -945,6 +949,13 @@ pub struct Stream {
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<(u64, String)>,
+    /// When the picture the model last saw was taken, while the next moment may tell of it in place
+    /// of a new one: none once a step begins with a newer picture, until that step ends whole and
+    /// says what it saw, and none once the camera shuts.
+    shown_us: Option<u64>,
+    /// How much the view changed since that picture, each later one's percent added up, so many
+    /// small changes count as one large one; a picture that doesn't say counts as all of it.
+    changed_since: u32,
     /// The feeling its steps name, and when the first of them began: told in every moment and said
     /// with every step (contract 0.116). None while calm.
     felt: Option<pai_msgs::StepFelt>,
@@ -1073,6 +1084,8 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
+            shown_us: None,
+            changed_since: 0,
             running_notes: None,
             felt: None,
             recent: std::collections::VecDeque::new(),
@@ -1207,6 +1220,7 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
+        self.shown_us = None;
         // So do its running notes.
         self.running_notes = None;
         // Sleep ends a feeling, as `mood/state` has it (Reviewer 1).
@@ -1285,6 +1299,8 @@ impl Stream {
         // Every picture kept for the next moment, so a step that fails doesn't send one again
         // either (Reviewer 1's HOLD on #12676). None is kept with a step or in the history.
         self.recent.clear();
+        // The first one after this is shown, however little changed.
+        self.shown_us = None;
     }
 
     /// The camera's permission was taken back (a no on `voice/camera_permit`, or no yes for its
@@ -1416,6 +1432,21 @@ impl Stream {
                 ));
             }
         }
+        // None attached, by choice: how little changed and how old that picture is, for the model
+        // to judge by, never that nothing did.
+        if shown == 0
+            && cause == Cause::Clock
+            && let Some(seeing) = self.still_stands(now_us)
+        {
+            let words: String = seeing.chars().take(SAID_CHARS).collect();
+            text.push_str(&format!(
+                "No new picture is attached: your camera is on, and about {}% of its view has \
+                 changed since the picture you saw, taken {}. In that one you saw: \"{}\"\n",
+                self.changed_since,
+                ago(now_us.saturating_sub(self.shown_us.unwrap_or(now_us))),
+                words.replace('"', "'").replace(['\n', '\r'], " ")
+            ));
+        }
         if self.let_go > 0 {
             text.push_str(&format!(
                 "({} more since the last moment, not kept)\n",
@@ -1531,17 +1562,34 @@ impl Stream {
 
     /// How many of the newest pictures this moment shows: all of them when something moves in
     /// them, someone spoke, or a change began the step (a touch, someone arriving), so the model
-    /// sees the movement; the newest alone when nothing changes; none without one of now.
-    fn to_show(&self, cause: Cause) -> usize {
+    /// sees the movement; the newest alone when nothing changes, and none while what the model
+    /// just saw still stands ([`Self::still_stands`]); none without one of now.
+    fn to_show(&self, cause: Cause, now_us: u64) -> usize {
         let moving = self
             .recent
             .iter()
             .any(|frame| frame.changed_pct.is_some_and(|pct| pct >= MOVING_PCT));
         if moving || cause == Cause::Change || !self.lines.is_empty() {
             self.recent.len()
+        } else if self.still_stands(now_us).is_some() {
+            0
         } else {
             self.recent.len().min(1)
         }
+    }
+
+    /// What the model said it saw in its last picture, while that still stands: the camera is on,
+    /// under [`MOVING_PCT`] of the view changed since, nothing was heard or happened, and the
+    /// picture is younger than [`PICTURE_AGAIN`].
+    fn still_stands(&self, now_us: u64) -> Option<&str> {
+        let (at_us, seeing) = self.last_seeing.as_ref()?;
+        (self.shown_us == Some(*at_us)
+            && !self.recent.is_empty()
+            && self.events.is_empty()
+            && self.lines.is_empty()
+            && self.changed_since < u32::from(MOVING_PCT)
+            && now_us.saturating_sub(*at_us) < PICTURE_AGAIN.as_micros() as u64)
+            .then_some(seeing.as_str())
     }
 
     /// The moment as it stays in the history: one line, the picture left out.
@@ -1576,7 +1624,7 @@ impl Stream {
         }
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
-        let shown = self.to_show(cause);
+        let shown = self.to_show(cause, now_us);
         let urls: Vec<String> = self
             .recent
             .iter()
@@ -1591,6 +1639,11 @@ impl Stream {
         let seen_at_us = (self.recent.back())
             .filter(|frame| seeing && frame.at_us > 0)
             .map(|frame| frame.at_us);
+        if seeing {
+            // Known again once this step says what it saw: one that fails showed the model nothing.
+            self.shown_us = None;
+            self.changed_since = 0;
+        }
         self.seen_counts.0 += 1;
         self.seen_counts.1 += u64::from(seeing);
         let id = self.next_id;
@@ -1766,6 +1819,10 @@ impl Stream {
         self.lines
             .extend(fresh.lines.into_iter().map(|line| (now_us, line)));
         self.line_ids.extend(fresh.line_ids);
+        for frame in &fresh.frames {
+            let pct = frame.changed_pct.unwrap_or(100);
+            self.changed_since = self.changed_since.saturating_add(u32::from(pct));
+        }
         // The newest few wait for the next moment, whichever of them it shows.
         self.recent.extend(
             fresh
@@ -1911,6 +1968,7 @@ impl Stream {
                             if let Some(at_us) = step.seen_at_us
                                 && !step.answers.seeing.trim().is_empty()
                             {
+                                self.shown_us = Some(at_us);
                                 self.last_seeing =
                                     Some((at_us, step.answers.seeing.trim().to_owned()));
                             }

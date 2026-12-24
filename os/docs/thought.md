@@ -211,7 +211,12 @@ a change began the step (a touch, someone arriving), the moment shows all ten** 
 sees the movement; **when nothing changes, the newest alone** (`Stream::to_show`). Something moves
 when at least `MOVING_PCT` = 2% of a picture changed since the one before it, as `pai-eyes`
 measured it (`changed_pct`); the lamp's own turning head counts too. That number is a first one,
-not measured on a lamp yet. The moment's words say `Your camera's newest picture is attached (0 s
+not measured on a lamp yet. **While what the model just saw still stands, no new picture goes** (`Stream::still_stands`): on a
+clock step with nothing heard or happened, with the changes since that picture adding up to less than `MOVING_PCT` and the
+picture under `PICTURE_AGAIN` = 6 s old, the moment carries words alone: `No new picture is attached: your camera is on, and
+about 1% of its view has changed since the picture you saw, taken 2 s ago. In that one you saw: "…"`. The Qwen server started
+each request with a picture cold and reused the conversation so far for one of words alone (24 December). A step that fails,
+or the camera shutting, brings the picture back at once. The moment's words say `Your camera's newest picture is attached (0 s
 ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
 apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message
 as `image_url` parts (`data:image/jpeg;base64,…`, `Conversation::ask_seeing`). The history holds no

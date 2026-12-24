@@ -2229,6 +2229,103 @@ async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothin
     assert!(history.contains("a picture"), "{history}");
 }
 
+/// Whether each request asked of `model` carried a picture.
+fn carried(model: &Scripted) -> Vec<bool> {
+    let asked = model.asked();
+    let last = |ask: &pai_mind::model::Asked| ask.messages.last().unwrap()["content"].is_array();
+    asked.iter().map(last).collect()
+}
+
+/// A picture of the desk taken at `at_us`, with how much changed since the one before.
+fn desk(at_us: u64, changed_pct: Option<u8>) -> Fresh {
+    Fresh {
+        frames: vec![Frame {
+            at_us,
+            jpeg: b"desk".to_vec(),
+            changed_pct,
+        }],
+        ..Fresh::default()
+    }
+}
+
+/// While under `MOVING_PCT` of the view has changed, a quiet moment tells how much and how old the
+/// picture the model saw is, and carries words alone. More change, many small changes, a line
+/// heard, `PICTURE_AGAIN` or the camera shutting brings the picture back.
+#[tokio::test]
+async fn a_view_that_hardly_changed_is_told_in_words() {
+    // A step shown no picture answers `seeing` too: that is never told as what a picture showed.
+    let guess = RECORD.replace("a man at the desk, typing", "a guess");
+    assert_ne!(guess, RECORD);
+    let shown = [true, false, false, true, false, true, true, true, false];
+    let turns = shown.map(|seen| Turn::says(&[if seen { RECORD } else { guess.as_str() }]));
+    let model = Scripted::new(turns.into_iter().chain([Turn::says(&[RECORD])]).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let spoken = Fresh {
+        lines: heard("look at this").lines,
+        ..desk(17_000_000, Some(0))
+    };
+    for (at_us, fresh) in [
+        (1_000_000, desk(1_000_000, Some(0))),   // The first is shown.
+        (3_000_000, desk(3_000_000, Some(0))),   // Nothing changed,
+        (5_000_000, desk(5_000_000, Some(1))),   // then a little,
+        (6_000_000, desk(6_000_000, Some(1))),   // then enough, added up.
+        (8_000_000, desk(8_000_000, Some(0))),   // Nothing changed.
+        (13_000_000, desk(13_000_000, Some(0))), // The one it saw is too old.
+        (15_000_000, desk(15_000_000, None)),    // One that doesn't say how much changed.
+        (17_000_000, spoken),
+        (19_000_000, desk(19_000_000, Some(0))), // Nothing changed.
+    ] {
+        stream.poll(at_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(carried(&model), shown);
+    let asked = model.asked();
+    for (at, told) in [
+        (
+            1,
+            "0% of its view has changed since the picture you saw, taken 2 s ago",
+        ),
+        (
+            2,
+            "1% of its view has changed since the picture you saw, taken 4 s ago",
+        ),
+    ] {
+        let words = &asked[at].words;
+        assert!(words.contains(told), "{words}");
+        assert!(
+            words.contains("In that one you saw: \"a man at the desk, typing\"\n"),
+            "{words}"
+        );
+        assert!(!words.contains("a guess"), "{words}");
+    }
+    // The camera shut and open again: the first picture is shown, however little changed.
+    stream.no_picture();
+    stream.poll(20_000_000, &awake(), desk(20_000_000, Some(0)));
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(carried(&model).last(), Some(&true));
+}
+
+/// A step with a picture that fails showed the model nothing: the next one carries a picture.
+#[tokio::test]
+async fn a_failed_steps_picture_was_not_seen() {
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        Turn::says(&[]).ending(End::Failed),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    for (at_us, pct) in [(1_000_000, 0), (1_100_000, 50)] {
+        stream.poll(at_us, &awake(), desk(at_us, Some(pct)));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // It ends here, and the next waits out its backoff, while the first picture is still young.
+    let out = stream.poll(1_200_000, &awake(), Fresh::default());
+    assert!(matches!(out.as_slice(), [Out::Failed(2, _)]), "{out:?}");
+    stream.poll(6_300_000, &awake(), desk(6_300_000, Some(0)));
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(carried(&model), [true, true, true]);
+}
+
 /// The number a moment shows is a setting (`--pictures`), kept within 1 to 10.
 #[tokio::test]
 async fn how_many_pictures_a_moment_shows_is_a_setting() {
