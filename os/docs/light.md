@@ -90,7 +90,9 @@ A `light/request` with an `id` ends with exactly one `robot/outcome`
 ([brain-v3-contract.md](brain-v3-contract.md), "What the ring of light
 shows"): `ask` is the `id`, `what` is `light.<colour>` (`light.off` for a light
 that is off), and `took_ms` runs from the first ask. The stream's lights
-carry one, a new one for each step. One without is told nothing here.
+carry one, a new one for each step. A skill's run carries one for its whole light,
+the same through its steps and renewals (contract 0.115). One without is told
+nothing here.
 
 | What happened | `outcome` | `why` | `by` |
 |---|---|---|---|
