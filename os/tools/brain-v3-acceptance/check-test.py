@@ -655,7 +655,7 @@ def first_minute_test():
            "FAIL posture-known")
     expect("first-arrival, folded: a turn past the owed 10 s and grace fails", folded(rise_s=8.0, turn_s=17.5)
            .run("first-arrival"), 1, "FAIL head-after-the-rise")
-    def awake(stand="standing", head=True):
+    def awake(stand="standing", head=True, turns_s=42.6, nods_s=None):
         """He arrived at 5 s and left; he comes back at 42 s to a lamp that is `stand`, and the light and head answer."""
         r = Recording().world(4.0, stand=stand)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
@@ -664,9 +664,10 @@ def first_minute_test():
         rad = lambda c: (c - 2048) * 2 * math.pi / 4096
         t = 41.5
         while t < 44.0:
-            yaw = 2048 + (40 if head and t >= 42.6 else 0)
+            yaw = 2048 + (40 if head and t >= turns_s else 0)
+            pitch = 0.2 if nods_s and t >= nods_s else 0.0
             r.add(t, "body/joint_states", {"name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
-                                           "position": [rad(yaw), 0.0, 0.0, 0.0, 0.0], "velocity": [0.0] * 5,
+                                           "position": [rad(yaw), 0.0, 0.0, 0.0, pitch], "velocity": [0.0] * 5,
                                            "effort": [0.0] * 5})
             t = round(t + 0.1, 3)
         r.outcome(42.4, "l2", "s2", who="light", what="light.warm", took_ms=100)
@@ -675,6 +676,8 @@ def first_minute_test():
            "PASS light-then-head")
     expect("first-arrival-awake: a folded lamp at the return fails", awake(stand="folded").run("first-arrival-awake"), 1,
            "FAIL up-at-the-return")
+    expect("first-arrival-awake: a nod in time and the turn at 1.7 s fails, and says the turn's time",
+           awake(turns_s=43.7, nods_s=42.5).run("first-arrival-awake"), 1, "it turned 17")
     expect("first-arrival-awake: no turn at the return fails", awake(head=False).run("first-arrival-awake"), 1,
            "FAIL head-within-1s")
     r = Recording().world(4.0)
