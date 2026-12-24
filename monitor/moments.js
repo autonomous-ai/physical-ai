@@ -10,6 +10,9 @@
   const KEEP_MS = 10 * 60 * 1000;
   // What a step led to, the first that is true (its cell's colour in the strip)
   const RESULTS = ["failed", "held", "spoke", "moved", "light", "did", "asked", "nothing"];
+  // A line of a turn that says nothing of whom it was for (contract 0.155): why nobody can say
+  const UNTOLD = "nobody could tell";
+  const untold = (turn, line) => line.called ? null : turn.half === "talk" ? "answered with the line beside it" : turn.end === "stopped" ? "stopped before anybody could tell" : UNTOLD;
   const REFLEX = new Set(["attention", "expression"]);
   const HELD = new Set(["passed", "refused", "dropped"]);
 
@@ -100,7 +103,7 @@
           this.minds.set(body.id, [at, body]);
           for (const l of body.lines || []) {                      // said as the turn begins and as it ends: one word on the line
             const v = this.line(l.line).verdicts, i = v.findIndex(([, x]) => x.turn === body.id);
-            if (i < 0) v.push([at, { line: l.line, called: l.called || null, waited_ms: l.took_ms, turn: body.id }]);
+            if (i < 0) v.push([at, { line: l.line, called: l.called || null, untold: untold(body, l), waited_ms: l.took_ms, turn: body.id }]);
           }
         }
         else if (topic === "thought/listening") this.line(body.line).listening = [at, body];
@@ -230,7 +233,7 @@
       return [
         { name: "heard", marks: [...lines.values()] },
         { name: "calls", marks: this.between("mind/turn", from, to).filter(([, b]) => !b.half || !b.end).flatMap(([at, b]) => (b.lines || []).map(l => (
-          { at, id: l.line, open: "line", good: !!(l.called && l.called.open), text: !l.called ? "nobody could tell" : l.called.open ? "for the lamp, " + (l.called.why || "?") : "not for the lamp" }))).concat(within("call/verdict", ([at, b]) => ({ at, id: b.line, open: "line", good: !!(b.called && b.called.open), text: (b.kind || "call") + ": " + (b.called && b.called.open ? "for the lamp, " + (b.called.why || "?") : "not for the lamp") }))) },
+          { at, id: l.line, open: "line", good: !!(l.called && l.called.open), text: !l.called ? untold(b, l) : l.called.open ? "for the lamp, " + (l.called.why || "?") : "not for the lamp" }))).concat(within("call/verdict", ([at, b]) => ({ at, id: b.line, open: "line", good: !!(b.called && b.called.open), text: (b.kind || "call") + ": " + (b.called && b.called.open ? "for the lamp, " + (b.called.why || "?") : "not for the lamp") }))) },
         { name: "reflexes", marks: within("act/request", ([at, b]) => REFLEX.has(b.from) ? { at, id: b.id, open: "act", good: true, text: b.from + ": " + this.asked(b).what } : null) },
         { name: "moves", marks: span("body", "act") },
         { name: "its voice", marks: span("voice", "act") },
@@ -253,7 +256,7 @@
       return { id, at, start, text: (l.line && l.line[1].words && l.line[1].words + (l.line[1].final === false ? " …" : "")) || (near && near.text) || null,   // " …": still being said (contract 0.158)
                called: !!(called && called.open), why: called ? called.why || null : null,
                kind: verdict ? verdict.kind || null : null, score: verdict && verdict.score != null ? verdict.score : null, waited: verdict ? verdict.waited_ms : null,
-               unsure: !!(verdict && verdict.unsure), unknown: !!(verdict && !verdict.called), by: l.listening ? { step: l.listening[1].step || null, for_me: l.listening[1].for_me } : null,
+               unsure: !!(verdict && verdict.unsure), unknown: verdict && !verdict.called ? verdict.untold || UNTOLD : null, by: l.listening ? { step: l.listening[1].step || null, for_me: l.listening[1].for_me } : null,
                who: l.line ? l.line[1].who : null, model: l.model };
     }
 

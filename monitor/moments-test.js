@@ -148,12 +148,18 @@ test("a line is told as it is being said, once, and whole when it is over", () =
   assert.deepEqual([2, 3].map(n => made(all.slice(0, n)).heard("h-9").text), ["What is that …", "What is that thing?"]);
   assert.equal(made(all).rows(T - 1000, T + 2000)[0].marks.length, 1);
 });
+test("a line nobody judged: taken along by an answer, or stopped first", () => {
+  const along = made([turn(5, T, { half: "talk", lines: [{ line: "h-6", took_ms: 8000 }].concat(YES), end: "done" })]);
+  assert.deepEqual([along.steps().length, along.heard("h-6").unknown, along.heard("h-9").called], [1, "answered with the line beside it", true]);
+  const stop = made([turn(6, T, { lines: [{ line: "h-5", took_ms: 90 }], end: "stopped" })]);          // no answer and no step: only the line says so
+  assert.deepEqual([stop.steps().length, stop.heard("h-5").unknown, stop.rows(T - 9000, T + 9000)[1].marks.map(k => k.text)], [0, "stopped before anybody could tell", ["stopped before anybody could tell"]]);
+});
 test("a turn that failed, was cut, or a line that was not for it", () => {
   const no = [{ line: "h-8", called: { open: false }, took_ms: 200 }];
   const m = made([turn(1, T, { half: "talk", lines: YES, end: "failed", why: "offline" }), turn(2, T + 100, { half: "talk", lines: YES, end: "superseded" }), turn(3, T + 200, { lines: no, end: "done" })]);
   assert.deepEqual(m.steps().map(s => [s.result, s.ended && s.ended.why]), [["failed", "offline"], ["cut", "a_newer_line"]]);      // and no step for the third
   const lost = made([turn(4, T, { lines: [{ line: "h-7", took_ms: 8000 }], end: "failed", why: "no_answer" })]), x = lost.heard("h-7");        // asked, and no answer came: that is not a no
-  assert.deepEqual([x.unknown, x.called, m.heard("h-8").unknown, lost.steps()[0].result, lost.open("step", "t-4", []).title], [true, false, false, "failed", "question #4"]);
+  assert.deepEqual([x.unknown, x.called, m.heard("h-8").unknown, lost.steps()[0].result, lost.open("step", "t-4", []).title], ["nobody could tell", false, null, "failed", "question #4"]);
   assert.deepEqual(lost.rows(T - 9000, T + 9000)[1].marks.map(k => k.text), ["nobody could tell"]);
   assert.equal(m.heard("h-8").called, false); assert.equal(m.lines.get("h-8").verdicts[0][1].waited_ms, 200);
 });

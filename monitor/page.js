@@ -91,7 +91,7 @@ function drawStrip() {
       if (m.good) g.fillRect(x0, y - 4, x1 - x0, 8); else { g.strokeStyle = c["--faint"]; g.lineWidth = 1; g.strokeRect(x0 + .5, y - 3.5, x1 - x0 - 1, 7); }
       if (opened && opened.id === m.id && opened.kind !== "step") { g.strokeStyle = c["--pick"]; g.lineWidth = 2; g.strokeRect(x0 - 2, y - 6, x1 - x0 + 4, 12); }
       const said = m.open === "line" ? M.heard(m.id, words.items) : {}, line = said.text;
-      hits.push([x0, x1, y - ROW_H / 2, y + ROW_H / 2, { kind: m.open, id: m.id }, `${clock(m.at)}  ${row.name === "heard" ? (line ? "“" + line + "”" : "a line") + (m.good ? ", for it" : said.unknown ? ", nobody could tell for whom" : ", not for it") : plain(m.text)}`]);
+      hits.push([x0, x1, y - ROW_H / 2, y + ROW_H / 2, { kind: m.open, id: m.id }, `${clock(m.at)}  ${row.name === "heard" ? (line ? "“" + line + "”" : "a line") + (m.good ? ", for it" : said.unknown ? ", " + said.unknown : ", not for it") : plain(m.text)}`]);
     }
   });
 }
@@ -167,7 +167,7 @@ function picture(m) {
 }
 function heardRow(x) {
   return h("div", { class: "answer", title: x.id }, go({ open: "line", id: x.id }, x.text ? "“" + x.text + "”" : "a line, its words not kept"),
-    h("span", {}, x.unknown ? "nobody could tell whether it was for it" : x.called ? "for it: " + (WHY_FOR[x.why] || plain(x.why) || "no reason given") : "not for it" + (x.score != null ? `: scored ${x.score.toFixed(2)}` : ""),
+    h("span", {}, x.unknown ? x.unknown : x.called ? "for it: " + (WHY_FOR[x.why] || plain(x.why) || "no reason given") : "not for it" + (x.score != null ? `: scored ${x.score.toFixed(2)}` : ""),
       x.unsure ? ", unsure" : "", x.by ? `; step ${x.by.step ? MomentsLib.number(x.by.step) : "?"} judged it ${x.by.for_me ? "was" : "was not"} for it` : "", x.who ? `; said by ${x.who}` : ""));
 }
 const BY = { heard: "heard", judged: "judged", said: "it said", did: "it did", room: "in the room" };
