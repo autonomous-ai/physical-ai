@@ -406,6 +406,101 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
+/// The line the voice answers now is `signals.talk` with the talk's words to it (contract 0.162): each
+/// new word is a new moment, words to another line or from before a forget aren't told, and it lasts
+/// as long as the voice says so.
+#[test]
+fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let voice = |run: &mut Replay, at: u64, line: Value| {
+        let now = json!({"answers": line, "at_us": at});
+        run.feed(Input::Answers, "voice", at, now);
+    };
+    let says = |run: &mut Replay, at: u64, line: &str, said: &str| {
+        let talk = json!({"at_us": at, "answers": line, "said": said, "withheld": "care"});
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let at_it = |run: &mut Replay, at: u64, line: &str, said: &str| {
+        let talk = json!({"at_us": at, "answers": line, "at_it": true, "said": said,
+                          "withheld": "care"});
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let talk = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        assert_eq!(view.check(), Ok(()));
+        let talk = view.signals.unwrap().talk;
+        talk.map(|talk| (talk.line, talk.since_us, talk.said, talk.withheld.is_some()))
+    };
+    let told = |line: &str, since: u64, said: &str| {
+        Some((line.to_owned(), since, said.to_owned(), !said.is_empty()))
+    };
+    // Words alone are no talk: the voice says when it answers, and whom.
+    says(&mut run, T0, "l-1", "Once ");
+    assert_eq!(talk(&mut run, T0), None);
+    voice(&mut run, T0, json!("l-1"));
+    assert_eq!(talk(&mut run, T0), told("l-1", T0, "Once "));
+    let first = run.world.view(T0, false);
+    says(&mut run, T0 + s, "l-1", "Once a fox ");
+    voice(&mut run, T0 + s, json!("l-1"));
+    assert_eq!(talk(&mut run, T0 + s), told("l-1", T0, "Once a fox "));
+    let more = run.world.view(T0 + s, false);
+    assert!(!same_view(&first, &more));
+    voice(&mut run, T0 + 2 * s, json!("l-1"));
+    says(&mut run, T0 + 2 * s, "l-1", "Once a fox ");
+    assert!(same_view(&more, &run.world.view(T0 + 2 * s, false)));
+    // A new line, whose words the talk hasn't written yet.
+    voice(&mut run, T0 + 3 * s, json!("l-2"));
+    assert_eq!(talk(&mut run, T0 + 3 * s), told("l-2", T0 + 3 * s, ""));
+    says(&mut run, T0 + 3 * s, "l-2", "Hm.");
+    let aware = |at: u64, what: &str| {
+        json!({"at_us": at, "thinking": true, "since_us": T0, "aware": {"at_us": at, "what": what},
+               "withheld": {"at_us": at, "why": "care"}})
+    };
+    let mind = |run: &mut Replay, at: u64| {
+        let mind = run.world.view(at, false).signals.unwrap().mind.unwrap();
+        (mind.aware.map(|aware| aware.what), mind.withheld.is_some())
+    };
+    let sad = aware(T0 + 3 * s, "He is low.");
+    run.feed(Input::Mind, "thought", T0 + 3 * s, sad.clone());
+    assert_eq!(
+        mind(&mut run, T0 + 3 * s),
+        (Some("He is low.".into()), true)
+    );
+    // A forget: neither the words nor what was noticed until then, also said again.
+    run.feed(Input::Forgot, "memory", T0 + 4 * s, json!({}));
+    says(&mut run, T0 + 4 * s, "l-2", "Hm. Your party");
+    run.feed(Input::Mind, "thought", T0 + 4 * s, sad);
+    voice(&mut run, T0 + 4 * s, json!("l-2"));
+    assert_eq!(talk(&mut run, T0 + 4 * s), told("l-2", T0 + 3 * s, ""));
+    assert_eq!(mind(&mut run, T0 + 4 * s), (None, false));
+    // Over as the voice says so, and once the voice says nothing more.
+    voice(&mut run, T0 + 5 * s, json!("l-3"));
+    says(&mut run, T0 + 5 * s, "l-3", "Yes.");
+    assert_eq!(talk(&mut run, T0 + 5 * s), told("l-3", T0 + 5 * s, "Yes."));
+    assert_eq!(talk(&mut run, T0 + 8 * s + MS), None);
+    voice(&mut run, T0 + 9 * s, json!("l-3"));
+    assert_eq!(talk(&mut run, T0 + 9 * s), told("l-3", T0 + 9 * s, ""));
+    voice(&mut run, T0 + 9 * s, Value::Null);
+    assert_eq!(talk(&mut run, T0 + 9 * s), None);
+    // A line the talk took up by itself, which `voice/now` never names: while the talk is at it, also
+    // as the voice ends the one before.
+    voice(&mut run, T0 + 10 * s, json!("l-3"));
+    at_it(&mut run, T0 + 10 * s, "l-4", "Sure.");
+    assert_eq!(
+        talk(&mut run, T0 + 11 * s),
+        told("l-4", T0 + 10 * s, "Sure.")
+    );
+    voice(&mut run, T0 + 12 * s, Value::Null);
+    at_it(&mut run, T0 + 12 * s, "l-4", "Sure.");
+    assert_eq!(
+        talk(&mut run, T0 + 12 * s),
+        told("l-4", T0 + 10 * s, "Sure.")
+    );
+    says(&mut run, T0 + 12 * s, "l-4", "Sure.");
+    assert_eq!(talk(&mut run, T0 + 12 * s), None);
+}
+
 /// `mind/state` is `signals.mind`, as the mind said it (contract 0.152): what it attends to is a new moment
 /// at once, the same said again isn't, and a mind that has stopped speaking is gone.
 #[test]

@@ -1046,6 +1046,16 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             let said = stream.poll(now, &view, fresh);
+            macro_rules! say_back {
+                () => {
+                    if let Some(state) =
+                        told_back.say(thinking.why(known), stream.attends(), stream.noticed(), now)
+                        && let Err(error) = back.publish_json(now, &state)
+                    {
+                        eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
+                    }
+                };
+            }
             // Before the record, so a line's answer is there when its talk is weighed.
             for heard in stream.lines_answered() {
                 if let Err(error) = listening.publish_json(now, &heard) {
@@ -1074,6 +1084,8 @@ fn run(args: Args) -> Result<(), String> {
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
                         }
+                        // The world has it before the talk that words its acts looks.
+                        say_back!();
                         // After the record, in its order: a rest asks nothing.
                         for act in stream::act_requests(&step, now) {
                             if let Err(error) =
@@ -1127,11 +1139,7 @@ fn run(args: Args) -> Result<(), String> {
                     ),
                 }
             }
-            if let Some(state) = told_back.say(thinking.why(known), stream.attends(), now)
-                && let Err(error) = back.publish_json(now, &state)
-            {
-                eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
-            }
+            say_back!();
             if seen_said.elapsed() >= Duration::from_secs(60) {
                 let (steps, seeing) = stream.take_seen_counts();
                 eprintln!(

@@ -23,6 +23,7 @@ use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
+use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     ActAskReply, ActFrom, ActRequest, ActionKind, Claim, Priority, RobotOutcome, StepAction,
 };
@@ -496,13 +497,15 @@ pub fn stop(actors: &dyn Actors, line: &str, said_us: u64, ask: &str) -> Value {
 }
 
 /// One call the model made: the ask it becomes, its act for the decision, and what the model is
-/// told. `ask` is the act's id (the decision's id and its place), `cause` the line's id.
+/// told. `ask` is the act's id (the decision's id and its place), `cause` the line's id, and
+/// `withheld` why no record may keep the act's words, where it may say again what none may have.
 pub fn act(
     actors: &dyn Actors,
     settings: &[Value],
     call: &Call,
     ask: &str,
     cause: &str,
+    withheld: Option<Withheld>,
 ) -> (Option<Act>, Value) {
     let by_act = |kind: ActionKind, what: &str, args: Map<String, Value>| {
         told_act(actors.act(&ActRequest {
@@ -518,6 +521,7 @@ pub fn act(
                 args: args.into_iter().collect(),
             },
             when: None,
+            withheld,
             drawn: None,
             work: None,
             piece: None,

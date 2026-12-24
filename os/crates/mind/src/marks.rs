@@ -71,6 +71,7 @@ impl Marked {
                 args: Default::default(),
             },
             when,
+            withheld: None,
             drawn: None,
             work: None,
             piece: None,

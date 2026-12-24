@@ -15,3 +15,4 @@ brain/turn	a turn handed to an agent
 cloud/model_calls	a model call or a search through pai-cloud
 tasks/approvals	an agent's question for a yes, answered
 act/turns	what became of each act/request (given, follows, waits, passed and its code), from pai-act, ids and codes only: read by the Stream screen and the live watch
+thought/step	what the thinking saw, heard and thought, a record for each step: read on the lamp by the live check, by the virtual lamp's scenes and by a person who looks for a fault. It never leaves the lamp, and goes once `mind/turn` (0.155) is said

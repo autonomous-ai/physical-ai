@@ -3439,6 +3439,17 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
             what: "a man at the desk, typing".into(),
         })
     );
+    // The talk has the same from the world (contract 0.162), until a fresh start or a forget.
+    let noticed = stream.noticed();
+    let saw = noticed.saw.expect("it saw something");
+    assert_eq!(
+        (saw.at_us, saw.what.as_str()),
+        (4_000_000, "a man at the desk, typing")
+    );
+    assert!(noticed.aware.is_some());
+    stream.afresh("opening".into());
+    stream.forget_said();
+    assert_eq!(stream.noticed(), crate::back::Noticed::default());
 }
 
 /// A long quiet with someone there is told: a minute or more with no words heard or said.
@@ -3689,6 +3700,55 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     );
     let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});
     assert_eq!(Now::of(&let_go).words(now), "");
+}
+
+/// While its voice answers somebody the moment says so, with their words and the answer so far
+/// (`signals.talk`, contract 0.162). Words the record may not have mark the step, also when they come
+/// here before the line itself.
+#[tokio::test]
+async fn the_moment_says_whom_its_voice_is_answering_and_what_it_has_said() {
+    let world = |talk: serde_json::Value, care: bool| {
+        json!({"people_in_view": 1, "signals": {"talk": talk}, "happened": {"n": 2, "entries": [
+            {"n": 1, "kind": "heard", "ref": "l-0", "heard": {"words": "hello"}},
+            {"n": 2, "kind": "heard", "ref": "l-1",
+                "heard": {"words": "why is the \"sky\" blue?", "care": care}}]}})
+    };
+    let told = async |world: serde_json::Value| {
+        let model = Scripted::new((0..2).map(|_| Turn::says(&[RECORD])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let view = crate::stream::view(Some(&world), Some(true), Some(false));
+        stream.poll(1_000_000, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let out = stream.poll(1_000_001, &view, Fresh::default());
+        let step = out.into_iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let step = step.expect("a step");
+        let noticed = stream.noticed().withheld.map(|told| told.why);
+        assert_eq!(noticed, step.withheld);
+        (model.asked()[0].words.clone(), step.withheld)
+    };
+    let said = json!({"line": "l-1", "since_us": 5, "said": "Blue light scatters "});
+    let (words, withheld) = told(world(said.clone(), false)).await;
+    let answering = "They are talking with you, and your voice is answering them: \"why is the \
+                     'sky' blue?\".";
+    assert!(
+        words.contains(&format!(
+            "{answering} It has said so far: \"Blue light scatters\"\n"
+        )),
+        "{words}"
+    );
+    assert_eq!(withheld, None);
+    let (words, withheld) = told(world(json!({"line": "l-1", "since_us": 5}), true)).await;
+    assert!(words.contains(&format!("{answering}\n")), "{words}");
+    assert_eq!(withheld, Some(pai_msgs::memory_record::Withheld::Care));
+    // A line that isn't told, as after a forget; and nobody answered.
+    let (words, _) = told(world(json!({"line": "l-9", "since_us": 5}), false)).await;
+    let alone = "They are talking with you, and your voice is answering them.\n";
+    assert!(words.contains(alone), "{words}");
+    let (words, _) = told(world(serde_json::Value::Null, false)).await;
+    assert!(!words.contains("your voice is answering"), "{words}");
 }
 
 /// What was asked and has no turn yet is told, with whose idea it was and for how long, so it isn't

@@ -1471,104 +1471,65 @@ fn the_settings_name_the_voices_fast_model() {
     }
 }
 
-/// A step published as an event (kept nowhere) still reaches the talker: the mind subscribes
-/// from the start and keeps the newest step's awareness, from `pai-thought` alone. Its sender is
-/// named here as the kernel names it on a lamp (`ThoughtStep::WRITERS`).
+/// `mind/state` as `world/state` passes it on (contract 0.162), aware of this since `at_us`.
+fn mind_aware(aware: &str, at_us: u64) -> Value {
+    json!({"at_us": at_us, "thinking": true, "since_us": 1,
+        "aware": {"at_us": at_us, "what": aware}})
+}
+
+/// The answer goes to the world as its words go to the voice (`talk/state`, contract 0.162), one
+/// from a step told of a care turn's words marked so, and a forget takes the words out.
 #[test]
-fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
-    use std::sync::atomic::{AtomicBool, Ordering};
+fn on_the_bus_the_talk_says_what_it_is_answering_until_a_forget() {
+    use pai_msgs::TalkState;
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let as_thought = Arc::new(AtomicBool::new(true));
-    let naming = Arc::clone(&as_thought);
-    let steps = bus
-        .subscribe_from_naming(
-            pai_msgs::ThoughtStep::TOPIC,
-            "mind",
-            pai_msgs::ThoughtStep::TYPE,
-            pai_msgs::ThoughtStep::WRITERS,
-            Box::new(move |_| {
-                let unit = if naming.load(Ordering::Acquire) {
-                    "pai-thought.service"
-                } else {
-                    "pai-skills.service"
-                };
-                Some(pai_bus::caller::Caller {
-                    pid: std::process::id(),
-                    uid: 0,
-                    unit: Some(unit.to_owned()),
-                })
-            }),
-        )
+    let mind = Mind::new(
+        Scripted::new(vec![Turn::says(&["Once a fox ", "found a lamp."])]),
+        Arc::new(bus_door::BusSenses::new(bus.clone())),
+        Arc::new(bus_door::BusDecisions::new(&bus).unwrap()),
+        Stage::none(),
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
         .unwrap();
-    let senses = bus_door::BusSenses::new(bus.clone()).with_steps(steps);
-    assert_eq!(senses.aware(), None, "before the stream has stepped");
-    // Without the seconds, which the test's own pace sets.
-    let told = || {
-        let aware = senses.aware().unwrap();
-        let (before, after) = aware.split_once(" s ago: ").expect(&aware);
-        format!(
-            "{}ago: {after}",
-            before.trim_end_matches(|c: char| c.is_ascii_digit())
-        )
+    runtime.block_on(async {
+        let mut told = line("l-1", "tell me a story");
+        told.care = true;
+        hear(&mind, told).await;
+        // Everything said before it has gone out.
+        mind.published(None).await;
+    });
+    let said = || -> TalkState {
+        let said = bus.latest(TalkState::TOPIC).unwrap().unwrap();
+        said.parse::<TalkState>().unwrap()
     };
-    let step = pai_msgs::ThoughtStep::declaration();
-    let mut out = bus
-        .publisher_declared(THOUGHT_TOPIC, &step, "thought")
-        .unwrap();
-    for aware in ["Nobody is here.", "Sam is back at the desk."] {
-        out.publish_json(pai_bus::monotonic_us(), &step_aware(aware))
+    let talk = said();
+    assert_eq!(
+        (talk.answers.as_deref(), talk.at_it),
+        (Some("l-1"), false),
+        "its last word is with the voice"
+    );
+    assert_eq!(talk.said.trim(), "Once a fox found a lamp.");
+    assert_eq!(talk.withheld, Some(Withheld::Care));
+    // A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
+    if cfg!(not(target_os = "linux")) {
+        use pai_msgs::MemoryForgot;
+        let mut memory = bus
+            .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
             .unwrap();
+        memory
+            .publish_json(crate::clock::now_us(), &json!({}))
+            .unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(10);
+        while said().answers.is_some() {
+            assert!(std::time::Instant::now() < by, "the words are still told");
+            std::thread::sleep(Duration::from_millis(20));
+            mind.talk_again();
+        }
+        assert_eq!(said().said, "");
     }
-    assert_eq!(
-        told(),
-        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
-    );
-    // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
-    // said something.
-    out.publish_json(pai_bus::monotonic_us(), &step_aware(""))
-        .unwrap();
-    let mut refused = step_aware("Someone else entirely.");
-    refused["at_us"] = json!(0);
-    out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
-    assert_eq!(
-        told(),
-        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
-    );
-    // One that was told of words the record may not have says so, with nothing in its awareness too:
-    // the talk it asks comes after it (contract 0.124).
-    assert_eq!(senses.step_withheld(), None);
-    let mut told_care = step_aware("");
-    told_care["withheld"] = json!("care");
-    out.publish_json(pai_bus::monotonic_us(), &told_care)
-        .unwrap();
-    let _ = senses.aware();
-    assert_eq!(
-        senses.step_withheld().map(|(_, why)| why),
-        Some(pai_msgs::memory_record::Withheld::Care)
-    );
-    // A step another unit writes is never read.
-    as_thought.store(false, Ordering::Release);
-    out.publish_json(
-        pai_bus::monotonic_us(),
-        &step_aware("Forged by another unit."),
-    )
-    .unwrap();
-    assert_eq!(
-        told(),
-        "You feel calm.\nago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
-    );
-    as_thought.store(true, Ordering::Release);
-    // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
-    // stamp is the clock's first microsecond, the oldest a step can say (0 is refused), so it is
-    // old on any computer up longer than `AWARE_FRESH`, however soon after boot the test runs.
-    let long_ago = 1;
-    out.publish_json(
-        pai_bus::monotonic_us(),
-        &step_at("Morning light.", long_ago),
-    )
-    .unwrap();
-    assert_eq!(senses.aware(), None);
 }
 
 /// A bus of its own under a short path: a socket's path must fit a Unix socket address.
@@ -2445,13 +2406,14 @@ struct Aware(Option<&'static str>);
 
 impl Senses for Aware {
     fn world(&self) -> Option<Value> {
-        Some(standing())
+        let mut world = standing();
+        if let Some(aware) = self.0 {
+            world["signals"]["mind"] = mind_aware(aware, clock::now_us());
+        }
+        Some(world)
     }
     fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
         Vec::new()
-    }
-    fn aware(&self) -> Option<String> {
-        self.0.map(str::to_owned)
     }
     fn own_lines(&self) -> Vec<Own> {
         vec![Own {
@@ -2482,7 +2444,9 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         // With no step it is told that it sees nothing yet, or it makes up what it is asked about.
         let told = format!(
             "from your own stream of thought (yours, not the person's):\n{}",
-            aware.unwrap_or(SEES_NOTHING)
+            aware.map_or(SEES_NOTHING.to_owned(), |aware| format!(
+                "You feel calm.\n0 s ago: {aware}\n{SEES_NOTHING}"
+            ))
         );
         assert!(system.ends_with(&told), "{system}");
     }
@@ -2549,74 +2513,102 @@ impl Senses for AskedWhatKind {
     }
 }
 
-/// The voice tells a line of the lamp's only once it is over, so while a story is still being told
-/// the lamp's own remark is worded knowing the story; once the voice told it, it is told once.
+/// While the voice still says an answer (`signals.talk`), the lamp's own remark is worded knowing it.
 #[tokio::test]
 async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
-    struct Told(std::sync::atomic::AtomicBool, AtomicU64);
-    impl Senses for Told {
-        fn forgot_us(&self) -> u64 {
-            self.1.load(Ordering::SeqCst)
-        }
-        fn world(&self) -> Option<Value> {
-            None
-        }
-        fn recall(&self, _: &str, _: &str) -> Vec<String> {
-            Vec::new()
-        }
-        fn own_lines(&self) -> Vec<Own> {
-            let over = self.0.load(Ordering::SeqCst);
-            over.then(|| Own {
-                ago: Duration::ZERO,
-                theirs: false,
-                text: "Once a fox found a lamp.".to_owned(),
-                cut: false,
-            })
-            .into_iter()
-            .collect()
-        }
-    }
+    let telling = |said: &str| {
+        let mut world = standing();
+        world["signals"]["talk"] = json!({"line": "l-1", "since_us": 1, "said": said});
+        world
+    };
     let model = Scripted::new(vec![
-        Turn::says(&["Once a fox found a lamp."]),
         Turn::says(&["I like foxes."]),
         Turn::says(&["Shall I go on?"]),
-        Turn::says(&["Once a fox found a lamp."]),
+        Turn::says(&["Shall I go on?"]),
     ]);
-    let senses = Arc::new(Told(false.into(), 0.into()));
     let mind = Mind::new(
         model.clone(),
-        senses.clone(),
+        Arc::new(Changing(Mutex::new(vec![
+            telling("Once a \"fox\"\nfound a lamp. "),
+            telling(""),
+            standing(),
+        ]))),
         Arc::new(Kept::default()),
         Arc::new(Stage::default()),
     );
-    hear(&mind, line("l-1", "tell me a story")).await;
-    for id in ["s-1-1", "s-2-1"] {
+    for id in ["s-1-1", "s-2-1", "s-3-1"] {
         let talk = moment::Talk {
             id: id.into(),
             what: "tell him a story".into(),
             answers: None,
             with: String::new(),
             task: None,
+            withheld: None,
         };
         let by = std::time::Instant::now() + Duration::from_secs(3);
         mind.talk_by(talk, by, |_| {}).await;
-        senses.0.store(true, Ordering::SeqCst);
     }
     let asked = model.asked();
-    let still = "- now, you are still saying: \"Once a fox found a lamp.\"";
-    assert!(!asked[0].system.contains("still saying"));
-    assert!(asked[1].system.contains(still), "{}", asked[1].system);
+    let still = "- now, you are still saying: \"Once a 'fox' found a lamp.\"";
+    assert!(asked[0].system.contains(still), "{}", asked[0].system);
     let after_it = "this would come right after it";
-    assert!(asked[1].words.contains(after_it), "{}", asked[1].words);
-    assert!(!asked[2].words.contains(after_it), "{}", asked[2].words);
-    assert!(!asked[2].system.contains("still saying"));
-    assert_eq!(asked[2].system.matches("Once a fox found").count(), 1);
-    // Forgotten while it is still being said: no longer told either.
-    senses.0.store(false, Ordering::SeqCst);
-    hear(&mind, line("l-2", "tell me another")).await;
-    senses.1.store(u64::MAX, Ordering::SeqCst);
-    let own = mind.last_lines(&[]).await;
-    assert_eq!(mind.saying_note(&own), "");
+    assert!(asked[0].words.contains(after_it), "{}", asked[0].words);
+    for asked in &asked[1..] {
+        assert!(!asked.words.contains(after_it), "{}", asked.words);
+        assert!(!asked.system.contains("still saying"), "{}", asked.system);
+    }
+}
+
+/// The thinking was told of words the record may not have (contract 0.162): an answer told from it
+/// is withheld too, and so is a talk whose own step was, before the world has that step.
+#[tokio::test]
+async fn what_the_thinking_may_not_keep_the_talk_does_not_either() {
+    let mut world = standing();
+    let now = clock::now_us();
+    world["signals"]["mind"] = mind_aware("He is low.", now);
+    world["signals"]["mind"]["withheld"] = json!({"at_us": now, "why": "care"});
+    for (world, own) in [(world, None), (standing(), Some(Withheld::Care))] {
+        let mind = Mind::new(
+            Scripted::new(vec![Turn::says(&["I'm here."])]),
+            Arc::new(Changing(Mutex::new(vec![world]))),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        assert_eq!(mind.withheld(), None);
+        let talk = moment::Talk {
+            id: "s-1-1".into(),
+            what: "say you are here".into(),
+            answers: None,
+            with: String::new(),
+            task: None,
+            withheld: own,
+        };
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(mind.withheld(), Some(Withheld::Care));
+    }
+}
+
+/// An act asked in a line whose words no record may have says so to `pai-act` (contract 0.162).
+#[tokio::test]
+async fn an_act_asked_in_words_no_record_may_have_says_so() {
+    for (care, withheld) in [(true, Some(Withheld::Care)), (false, None)] {
+        let (mind, _, _, stage) = acting(
+            vec![
+                Turn::says(&[]).calling("move", json!({"move": "headshake"})),
+                Turn::says(&[]),
+            ],
+            Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true}))),
+        );
+        let said = Line {
+            care,
+            ..line("l-1", "shake your head")
+        };
+        hear(&mind, said).await;
+        let asked = stage.asked();
+        let moved = asked.iter().find(|asked| asked.0 == BODY_MOVE.name);
+        assert_eq!(moved.unwrap().2["withheld"], json!(withheld));
+    }
 }
 
 /// "A big one" is an answer only beside what it answers: the lines said to the lamp before this
@@ -2661,70 +2653,45 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     );
 }
 
-/// A step as the contract has it (0.33), with this awareness.
-fn step_aware(aware: &str) -> Value {
-    step_at(aware, pai_bus::monotonic_us())
-}
-
-/// [`step_aware`], begun at `at_us` on the host's monotonic clock.
-fn step_at(aware: &str, at_us: u64) -> Value {
-    json!({"id": "t-7f3a.12", "at_us": at_us, "cause": "clock",
-        "answers": {"seeing": "", "listening": "", "people": "One person, near.",
-            "mood": "Calm.", "awareness": aware, "thought": "", "habits": "", "selection": "",
-            "learning": ""},
-        "actions": []})
-}
-
 #[test]
-fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
-    let step = |aware: &str| -> pai_msgs::ThoughtStep {
-        serde_json::from_value(step_at(aware, 10_000_000)).unwrap()
+fn what_the_thinking_noticed_is_told_by_its_age_until_a_forget() {
+    let mind = |more: Value| -> pai_msgs::MindState {
+        let mut mind = json!({"at_us": 49_000_000, "thinking": true, "since_us": 1});
+        mind.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        serde_json::from_value(mind).unwrap()
     };
-    let told = |step: &pai_msgs::ThoughtStep, now_us: u64| awareness(step, now_us);
+    let told = |more: Value, forgot_us: u64| awareness(&mind(more), 49_000_000, forgot_us);
+    let back = json!({"at_us": 10_000_000, "what": "Sam is back."});
+    let vase = json!({"at_us": 9_000_000, "what": "A vase of flowers on the desk."});
+    assert_eq!(told(json!({}), 0), None);
     assert_eq!(
-        told(&step("  Sam is back.  "), 14_000_000).as_deref(),
-        Some("You feel calm.\n4 s ago: Sam is back.\nWhat you see now: nothing clearly yet.")
+        told(json!({"aware": back}), 0).as_deref(),
+        Some("You feel calm.\n39 s ago: Sam is back.\nWhat you see now: nothing clearly yet.")
     );
-    assert_eq!(told(&step("  "), 14_000_000), None);
     // What it saw goes with it, or alone, by when its picture was taken: the talker's only eyes.
-    let mut saw = step("Sam is back.");
-    saw.seen_at_us = Some(9_000_000);
-    saw.answers.seeing = " A vase of flowers on the desk. ".into();
+    let saw = "What you saw 40 s ago, and all you saw (the rest you haven't seen yet): A vase of \
+flowers on the desk.";
     assert_eq!(
-        told(&saw, 49_000_000).as_deref(),
-        Some(
-            "You feel calm.\n39 s ago: Sam is back.\nWhat you saw 40 s ago, and all you saw (the \
-rest you haven't seen yet): A vase of flowers on the desk."
-        )
+        told(json!({"aware": back, "saw": vase}), 0),
+        Some(format!("You feel calm.\n39 s ago: Sam is back.\n{saw}"))
+    );
+    assert_eq!(
+        told(json!({"saw": vase}), 0),
+        Some(format!("You feel calm.\n{saw}"))
     );
     // A feeling held says since when.
-    let mut felt = step("Sam is back.");
-    felt.felt = Some(pai_msgs::StepFelt {
-        kind: pai_msgs::FeltKind::Happy,
-        since_us: 4_000_000,
-    });
-    let words = told(&felt, 14_000_000).unwrap();
+    let happy = json!({"kind": pai_msgs::FeltKind::Happy, "since_us": 4_000_000});
+    let words = told(json!({"aware": back, "felt": happy}), 0).unwrap();
     assert!(
-        words.starts_with("You feel happy, since 10 s ago.\n4 s ago: Sam"),
+        words.starts_with("You feel happy, since 45 s ago.\n39 s ago: Sam"),
         "{words}"
     );
-    // A step shown no picture has seen nothing itself: what the last picture showed is told, by
-    // when that one was taken, whatever the step wrote (contract 0.123).
-    saw.answers.awareness.clear();
-    saw.answers.seeing = "nothing, my camera is shut".into();
-    saw.seen_at_us = None;
-    assert_eq!(told(&saw, 49_000_000), None);
-    saw.last_saw = Some(pai_msgs::StepSaw {
-        at_us: 9_000_000,
-        what: "A vase of flowers on the desk.".into(),
-    });
-    assert_eq!(
-        told(&saw, 49_000_000).as_deref(),
-        Some(
-            "You feel calm.\nWhat you saw 40 s ago, and all you saw (the rest you haven't seen \
-yet): A vase of flowers on the desk."
-        )
-    );
+    // Nothing from before memory forgot, also before the world has heard of it.
+    let after = told(json!({"aware": back, "saw": vase}), 9_500_000).unwrap();
+    assert!(!after.contains("vase") && after.contains("Sam"), "{after}");
+    assert_eq!(told(json!({"aware": back, "saw": vase}), 10_000_000), None);
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
     let note = aware_note(&long);
     assert!(note.ends_with(&format!("{} (cut)", "é".repeat(MOST_AWARE_CHARS))));
@@ -3500,8 +3467,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     );
     assert_eq!(told_rounds(&[]), "");
     assert_eq!(
-        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(1), ms(3)]),
-        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, stream 1 ms, own lines 3 ms"
+        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(3)]),
+        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, own lines 3 ms"
     );
 }
 
@@ -7185,6 +7152,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         answers: None,
         with: String::new(),
         task: None,
+        withheld: None,
     };
     let (tx, rx) = std::sync::mpsc::channel();
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
@@ -7407,6 +7375,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
         }),
         with: String::new(),
         task: None,
+        withheld: None,
     };
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
     let decision = mind.talk_by(talk, by, |_| {}).await;
@@ -7949,6 +7918,7 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     hear(&mind, line("h-1.2-3", "where are my keys?")).await;
     let talk = |answers: &str| pai_msgs::MindTalk {
         task: None,
+        withheld: None,
         id: "t-1.2-0".into(),
         what: "tell her they're on the shelf".into(),
         answers: Some(answers.into()),
@@ -7999,6 +7969,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     let ask = |id: &str| {
         let talk = mind.talk_of(&pai_msgs::MindTalk {
             task: None,
+            withheld: None,
             id: "t-1.2-0".into(),
             what: "ask what it is".into(),
             answers: Some(id.into()),
@@ -8073,16 +8044,6 @@ fn a_forget_of_one_thing_lets_go_of_all_said_before_it() {
     assert_eq!(told, ["Friday it is."]);
 }
 
-#[test]
-fn a_steps_awareness_is_current_by_its_own_time() {
-    let minute = 60 * 1_000_000;
-    let now = 100 * minute;
-    assert!(bus_door::fresh(now - minute + 1, now));
-    assert!(!bus_door::fresh(now - minute, now));
-    assert!(!bus_door::fresh(now - 20 * minute, now));
-    assert!(bus_door::fresh(now + 5, now), "stamped ahead: current");
-}
-
 /// A stream's `talk` answering a line the talker already heard by `mind/hear` is not a second
 /// answer to it: taken, nothing worded or said (one voice). A line it never heard is worded.
 #[tokio::test]
@@ -8107,6 +8068,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
         }),
         with: String::new(),
         task: None,
+        withheld: None,
     };
     let (tx, rx) = std::sync::mpsc::channel();
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
@@ -8134,6 +8096,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
 async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
     let talk = || moment::Talk {
         task: None,
+        withheld: None,
         id: "t-1.2-0".into(),
         what: "say you are sorry about his dog".into(),
         answers: Some(moment::Answers {
@@ -8380,6 +8343,7 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
     let mind = bare(&model, &stage);
     let asked = pai_msgs::MindTalk {
         task: None,
+        withheld: None,
         id: "s-7-1".into(),
         what: "say the rain stopped".into(),
         answers: None,

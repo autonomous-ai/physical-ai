@@ -109,6 +109,8 @@ pub(crate) fn ask(
             args,
         },
         when: None,
+        // A colour is no words of theirs.
+        withheld: None,
         drawn: None,
         piece: None,
         said_us: None,

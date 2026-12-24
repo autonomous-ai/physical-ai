@@ -953,6 +953,7 @@ impl GateStop {
             drawn: None,
             work: None,
             piece: None,
+            withheld: None,
             said_us: Some(self.said()),
         }
     }

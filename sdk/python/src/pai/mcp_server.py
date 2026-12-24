@@ -103,7 +103,7 @@ skills/ask skills/tasks speaker/audio speaker1/play tasks/engines tasks/status t
 voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
 body/move/reply body/move/request body/posture body/request brain/calls brain/config brain/cut brain/reply brain/run
 brain/turn cloud/model_calls gate/ask_stop/reply gate/ask_stop/request gate/hold gate/senses hearing/turn learn/notes memory/ahead
-mind/decision mind/moment/reply mind/moment/request mind/state
+mind/decision mind/moment/reply mind/moment/request
 robot/outcome skills/changed skills/impulses skills/run/reply skills/run/request
 tasks/approvals world/events
 act/ask/reply act/ask/request act/now act/turns body/lease body/motors body/now memory/forgot_one

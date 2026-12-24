@@ -461,10 +461,27 @@ impl ThoughtAttends {
     }
 }
 
-/// What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, and what
-/// it attends to when nothing asks for its head. On a change, and once a second. `pai-world` alone
-/// reads it and passes it on whole as `world/state`'s `signals.mind`, as it does `mood/state`; every other
-/// program reads it there. No words.
+/// Something the thinking wrote in a step, and when it was so.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindNotice {
+    /// On the host's monotonic clock.
+    pub at_us: u64,
+    pub what: String,
+}
+
+/// The newest step that was told of words the record may not have (0.124).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindWithheld {
+    /// When that step began, on the host's monotonic clock.
+    pub at_us: u64,
+    pub why: crate::memory_record::Withheld,
+}
+
+/// What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, what
+/// it attends to when nothing asks for its head, and what it noticed (0.162). On a change, and once a
+/// second. `pai-world` alone reads it and passes it on whole as `world/state`'s `signals.mind`, as it
+/// does `mood/state`; every other program reads it there. It has the thinking's own words, so it stays
+/// on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
 ///
 /// Its times are the writer's own clock. How long ago one was is counted from `at_us`, once, as a
 /// message with a new `at_us` comes; they are the same clock on a lamp, and need not be on a desk.
@@ -483,6 +500,20 @@ pub struct MindState {
     /// head stays on a thing nobody thinks of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attends: Option<ThoughtAttends>,
+    /// What it is aware of (0.162): the newest step's `awareness` that said anything, and when that
+    /// step began. It, `saw` and `felt` go as it falls asleep, and with a forget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aware: Option<MindNotice>,
+    /// What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saw: Option<MindNotice>,
+    /// The feeling it holds (0.162), as on [`ThoughtStep::felt`]. Absent while calm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt: Option<StepFelt>,
+    /// The newest step told of words the record may not have (0.162): what the thinking says since
+    /// then may say them again. Kept until a forget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<MindWithheld>,
 }
 
 impl MindState {
@@ -530,6 +561,10 @@ impl MindState {
             why: Some(Self::GONE.to_owned()),
             since_us: now_us,
             attends: None,
+            aware: None,
+            saw: None,
+            felt: None,
+            withheld: None,
         }
     }
 
@@ -541,6 +576,23 @@ impl MindState {
         if self.since_us == 0 || self.since_us > self.at_us {
             return invalid("since_us is 0 or after at_us".into());
         }
+        for (what, notice) in [("aware", &self.aware), ("saw", &self.saw)] {
+            if let Some(notice) = notice {
+                if notice.at_us == 0 || notice.at_us > self.at_us {
+                    return invalid(format!("{what} is at 0 or after at_us"));
+                }
+                if notice.what.trim().is_empty() || notice.what.len() > ThoughtStep::TEXT_MOST {
+                    let most = ThoughtStep::TEXT_MOST;
+                    return invalid(format!("{what} is empty or over {most} bytes"));
+                }
+            }
+        }
+        if (self.felt).is_some_and(|felt| felt.since_us == 0 || felt.since_us > self.at_us) {
+            return invalid("felt began at 0 or after at_us".into());
+        }
+        if (self.withheld).is_some_and(|told| told.at_us == 0 || told.at_us > self.at_us) {
+            return invalid("withheld is at 0 or after at_us".into());
+        }
         let Some(attends) = &self.attends else {
             return Ok(());
         };
@@ -551,6 +603,71 @@ impl MindState {
             return invalid("it attends to something from after at_us".into());
         }
         attends.check()
+    }
+}
+
+/// What the talk says back to the world (`talk/state`, contract 0.162): the last line it answered, and
+/// its answer as far as it is written. As words of it go to the voice, and once a second. `pai-world`
+/// alone reads it, and shows it as `world/state`'s `signals.talk` while the talk is at it, and for as
+/// long as the voice says that it answers that line (`voice/now`): how long an answer is still being
+/// said is never guessed. It has words, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkState {
+    /// When it was said, on the host's monotonic clock.
+    pub at_us: u64,
+    /// The line, by the id `voice/now` and `hearing/line` have it under. Absent before the first one,
+    /// and after a forget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
+    /// The talk is still at that answer: words of it are to come, or it waits to hear that the voice
+    /// has said them. An answer handed to the voice whole may still be playing (`voice/now`).
+    #[serde(default)]
+    pub at_it: bool,
+    /// The answer so far; empty before its first words.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub said: String,
+    /// It was told of words the record may not have, so its own may say them again (0.124).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
+}
+
+impl TalkState {
+    pub const TYPE: &str = "pai_msgs/TalkState";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "talk/state";
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+    /// Good for three periods: a talk that says nothing is gone.
+    pub const LASTS: std::time::Duration = std::time::Duration::from_secs(3);
+    /// The most of an answer it carries, in bytes, from its beginning: the bus refuses a message that
+    /// is too long, and then `world/state`, which passes it on, would be missing whole.
+    pub const SAID_MOST: usize = 4_000;
+    /// The program that talks.
+    pub const WRITERS: &[pai_bus::Writer] = crate::MindDecision::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    /// More of the answer, as far as there is room.
+    pub fn says(&mut self, text: &str) {
+        let room = Self::SAID_MOST.saturating_sub(self.said.len());
+        self.said.push_str(&text[..text.floor_char_boundary(room)]);
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.at_us == 0 {
+            return invalid("at_us is 0".into());
+        }
+        if self.said.len() > Self::SAID_MOST {
+            return invalid(format!("said is over {} bytes", Self::SAID_MOST));
+        }
+        match &self.answers {
+            Some(line) => check_id("answers", line),
+            None if self.at_it || !self.said.is_empty() => invalid("it answers no line".into()),
+            None => Ok(()),
+        }
     }
 }
 
@@ -616,6 +733,10 @@ pub struct ActRequest {
     /// talker marks in its words. None, at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<ActWhen>,
+    /// The step that asks it was told of words the record may not have (0.124, 0.162), so the act may
+    /// say them again: no record keeps its words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
     /// A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it.
     /// `pai-act` passes it on unread, and what a joint may do is the body's to judge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -735,5 +856,6 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
         (ActRequest::TOPIC, ActRequest::declaration()),
         (ThoughtListening::TOPIC, ThoughtListening::declaration()),
         (MindState::TOPIC, MindState::declaration()),
+        (TalkState::TOPIC, TalkState::declaration()),
     ]
 }

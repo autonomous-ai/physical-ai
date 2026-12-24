@@ -930,6 +930,7 @@ impl World {
     /// Memory forgot at `at_us`: what was said before it goes.
     pub fn forget(&mut self, at_us: u64) {
         self.grown.happened.forget(at_us);
+        self.signals.forget(at_us);
     }
 
     /// The eyes looked at a picture taken at `at_us`.

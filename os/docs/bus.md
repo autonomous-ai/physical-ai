@@ -645,10 +645,11 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `policy/decisions` (grown) | event | as today | `pai-act` until 10 January 2027, one for each request's turn (contract 0.81; `pai-choice` wrote it until it was retired, and the old decision model in `pai-policy` until it was removed on 20 Dec 2026) | `pai-learn`, the why tool |
 | `mind/decision` | event | none | `pai-mind` (merged on the branch) | `pai-learn`, `pai-world` |
 | `mind/turn` | event | none | `pai-mind` alone, from step 3 of the one mind (contract 0.155; checked by the kernel, `MindTurn::WRITERS`) | `pai-world`: for each line, whether it was for the lamp and is dealt with, in its list; `pai-learn` and Robot Monitor. No words |
-| `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | `pai-mind` (its awareness). Carries words: it stays on the lamp and no skill reads it |
+| `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | no program of the brain since 0.162 (`mind/state` has what the talk needs). Carries words: it stays on the lamp and no skill reads it |
 | `act/request` | event | none | `pai-thought`, `pai-attention` for turning to someone (0.72), `pai-mind` for the moves and lights it marks in its words, `pai-expression` for the mood's lights, and `pai-gate` for a person's stop (contract 0.52, 0.96 and 0.151; checked by the kernel, `ActRequest::WRITERS`) | `pai-act`: the acts the lamp's minds ask, one turn per device by rank. A stop, from `pai-gate` alone, also `pai-body`, `pai-voice`, `pai-skills` and `pai-mind`. Carries words: it stays on the lamp and no skill reads it |
 | `thought/listening` | event | none | `pai-thought` alone (contract 0.53; checked by the kernel, `ThoughtListening::WRITERS`) | `pai-call`: a line nothing faster called is called on a yes. Every line the stream is given gets one answer, yes or no. No words |
-| `mind/state` | latest | 1 s / 3 s | the program that thinks alone, `pai-thought` today (contract 0.152; checked by the kernel, `MindState::WRITERS`) | `pai-world`, which passes it on whole as `world/state`'s `signals.mind`: `pai-act` and `pai-attention` read it there. No words |
+| `mind/state` | latest | 1 s / 3 s | the program that thinks alone, `pai-thought` today (contract 0.152; checked by the kernel, `MindState::WRITERS`) | `pai-world`, which passes it on whole as `world/state`'s `signals.mind`: `pai-act` and `pai-attention` read it there, and `pai-mind` what the thinking noticed (0.162). Carries words: it stays on the lamp and no skill reads it |
+| `talk/state` | latest | 1 s / 3 s | the program that talks alone, `pai-mind` today (contract 0.162; checked by the kernel, `TalkState::WRITERS`) | `pai-world`, which shows it as `world/state`'s `signals.talk` while the talk is at it or the voice answers that line. Carries words: it stays on the lamp and no skill reads it |
 | `world/state` (grown) | latest | at once on a change, and 1 s | `pai-world` (merged on the branch) | every program. Its `signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out before a skill sees it (contract 0.149) |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
@@ -912,11 +913,11 @@ at once with 53,760; 16 Dec, #11188). The two runs' output is in
 | a stream per ask, as faces.sock | p50 0.164 ms, p95 0.238 ms | p50 0.376 ms, p95 2.054 ms |
 | a private call, both attached | p50 0.428 ms, p95 0.592 ms | p50 7.025 ms, p95 27.4 ms |
 | the call alone, nothing attached | p50 0.106 ms, p95 0.119 ms | p50 0.196 ms, p95 0.284 ms |
-| the two files alone, made, sealed, read | p50 0.160 ms, p95 0.180 ms | p50 3.705 ms, p95 10.2 ms |
+| the two files alone, made, sealed, read | p50 0.162 ms, p95 0.180 ms | p50 3.705 ms, p95 10.2 ms |
 
 On Linux a look's transport costs about a quarter of a millisecond more than
 a stream: 0.264 ms at p50 (0.428 − 0.164) and 0.354 ms at p95. The two memory
-files, timed alone, are 0.160 ms of that at p50 (0.180 ms at p95); the rest
+files, timed alone, are 0.162 ms of that at p50 (0.180 ms at p95); the rest
 was not timed apart. The call with nothing attached takes 0.106 ms at p50. A
 Mac number says nothing about a lamp: its temporary files and its descriptor
 passing are far slower than a memory file. The NPU's own bench, with
@@ -1152,7 +1153,7 @@ that owns it:
 | `stop/heard` | `pai-stop`: "stop", "wait" or "hold on" heard in `mic2/audio`, never one the lamp is saying itself ([stop-word.md](stop-word.md)) | `pai-call`: a stop or a pause while the lamp speaks, moves or runs a skill |
 | `voice/remarked` | No longer published (Brain v3: no program read it; its publisher was never used). | No expression response |
 | `voice/line` | the voice, one for each line the lamp says: a reply once it has played out (`cut` when it was talked over or stopped: the words are then what the model wrote, not all of what was said; `scope: owner` when the owner was alone in view throughout, `voice/src/said_scope.rs`), a computer's or a skill's word-for-word `say` or a cached phrase, as it begins to play; one of the voice's own lines names itself in `own` and has no model or skill behind it (`turn_lost`, `offline`, `call_answered`, `reminder`, `care` with no text, …), a recording as it begins; `answers` is the heard line it was said to; a recording `pai-setup` asks for (the two Wi-Fi lines) has its words, `source: recording` and no `own` | pai-control, for `lamp.said` to a computer holding `speech` ; pai-thought, which tells each line, with how long ago, in every moment for ten minutes, so the stream doesn't say it again |
-| `voice/now` | the voice: the id of the person's line it answers now, or none; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act |
+| `voice/now` | the voice: the id of the person's line it answers now, or none; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act, pai-world |
 | `voice/phrase` | the voice: when each marked phrase of the lamp's words starts at the speaker, and when those words end; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act |
 | `light/test` | the self-test (#812) | the voice's ring worker |
 | `light/drawn` | the voice's ring worker, from its own write receipts ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the self-test; `pai-world`, for `self.light`'s `drawn` ([world.md](world.md)) |
