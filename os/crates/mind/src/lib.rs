@@ -83,6 +83,8 @@ pub struct Line {
     pub earlier: Vec<pai_msgs::EarlierLine>,
     /// A care turn, as the voice says: not journalled.
     pub care: bool,
+    /// What the lamp was at as it was said, and when it ended (contract 0.122).
+    pub was: Option<pai_msgs::LineWas>,
 }
 
 impl From<pai_msgs::MindHearRequest> for Line {
@@ -96,6 +98,7 @@ impl From<pai_msgs::MindHearRequest> for Line {
             cut: asked.cut,
             earlier: asked.earlier,
             care: asked.care,
+            was: asked.was,
         }
     }
 }
@@ -105,6 +108,12 @@ impl Line {
     /// to be worded, a hello, a task's news), which the voice hands over as any line.
     pub fn is_note(&self) -> bool {
         self.why == Some(pai_msgs::CalledWhy::Computer)
+    }
+
+    /// When it was asked: as it ended, or, where nobody said when that was, as it began.
+    fn said_us(&self) -> u64 {
+        let ended = self.was.as_ref().and_then(|was| was.ended_us);
+        ended.unwrap_or(self.start_us)
     }
 
     /// The ids of the lines answered with this one.
@@ -120,6 +129,30 @@ impl Line {
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+/// What the lamp was at as `line` was said, as the model is told it: the facts a stop is judged
+/// with, beside the words. Nothing for a line said to a still and silent lamp.
+fn over_note(line: &Line) -> String {
+    let Some(was) = &line.was else {
+        return String::new();
+    };
+    let over = |what| was.over.contains(&what);
+    let at = match (
+        over(pai_msgs::OverWhat::Words),
+        over(pai_msgs::OverWhat::Move),
+    ) {
+        (true, true) => "You were speaking and moving when they said this.",
+        (true, false) => "You were speaking when they said this.",
+        (false, true) => "You were moving, or doing a skill, when they said this.",
+        (false, false) => return String::new(),
+    };
+    let sound = if was.stop_sound {
+        " It sounded as if it might be a stop, so you went still: the words tell whether it was."
+    } else {
+        ""
+    };
+    format!("\n\n{at}{sound}")
 }
 
 /// The lines said to the lamp before `line` and not answered yet, as the model is told them: who
@@ -958,6 +991,7 @@ impl Mind {
         system.push_str(&own_lines_note(&own.0));
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(&earlier_note(line, clock::now_us()));
+        system.push_str(&over_note(line));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         let cut = self.take_cut(line);
@@ -969,9 +1003,12 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&settings, &skills);
-        // A program's note is only worded: nobody asked for anything to be forgotten.
+        // A program's note is only worded: nobody asked for anything to be forgotten, or to stop.
         if line.is_note() {
-            tools.retain(|tool| tool["function"]["name"] != acts::FORGET);
+            tools.retain(|tool| {
+                let name = &tool["function"]["name"];
+                name != acts::FORGET && name != acts::STOP
+            });
         }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
         // through pai-cloud's search, and worded in the next round: never an agent's task.
@@ -1389,33 +1426,55 @@ impl Mind {
         // A round of only moves and heights doesn't wait: asked twice, the body plays one again,
         // and nothing is set twice (the main test lamp, 23 Dec 16:12: a look asked for came 14 s
         // late, behind an 11 s line of room sound).
-        if calls.iter().any(|call| !acts::is_motion(&call.name)) {
+        if calls
+            .iter()
+            .any(|call| !acts::is_harmless_twice(&call.name))
+        {
             self.wait_on_newer_lines(turn, line, answer).await;
         }
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
-        for (at, call) in calls.iter().enumerate() {
+        // A stop first, wherever the model put it: what is asked beside it is asked after it.
+        let mut order: Vec<usize> = (0..calls.len()).collect();
+        order.sort_by_key(|&at| calls[at].name != acts::STOP);
+        for &at in &order {
+            let call = &calls[at];
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
             // line took them back.
             let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
-            let not_asked = if line.is_note() && call.name == acts::FORGET {
-                Some("not_asked")
-            } else if !promised && answer.out.is_closed() {
-                Some(rules::why::CUT)
-            } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
-                Some(rules::why::SUPERSEDED)
-            } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
-                Some(rules::why::HELD)
-            } else {
-                None
-            };
+            let not_asked =
+                if line.is_note() && matches!(call.name.as_str(), acts::FORGET | acts::STOP) {
+                    Some("not_asked")
+                } else if !promised && answer.out.is_closed() {
+                    Some(rules::why::CUT)
+                } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
+                    Some(rules::why::SUPERSEDED)
+                } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
+                    Some(rules::why::HELD)
+                } else {
+                    None
+                };
             if let Some(why) = not_asked {
                 results.push(serde_json::json!({"ok": false, "why": why}));
                 continue;
             }
             if call.name == search::NAME {
                 results.push(self.web_search(line, call).await);
+                continue;
+            }
+            if call.name == acts::STOP {
+                let (actors, line_id, said_us) =
+                    (self.actors.clone(), cause.to_owned(), line.said_us());
+                let ask = format!("{id}-a{}", at + 1);
+                let asked = tokio::task::spawn_blocking(move || {
+                    acts::stop(actors.as_ref(), &line_id, said_us, &ask)
+                });
+                results.push(
+                    asked
+                        .await
+                        .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"})),
+                );
                 continue;
             }
             if let Some(app) = apps.iter().find(|app| app.function == call.name) {
@@ -1460,7 +1519,7 @@ impl Mind {
                         } else {
                             outcomes::OUTCOME_WAIT
                         };
-                        awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
+                        awaited.push((at, format!("{id}-a{}", at + 1), most));
                     }
                     answer.forgot |= calls[at].name == acts::FORGET && result["ok"] == true;
                     answer.acts.extend(act);
@@ -1469,6 +1528,10 @@ impl Mind {
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
             }
         }
+        // Each beside its own call again.
+        let mut placed: Vec<(usize, Value)> = order.into_iter().zip(results).collect();
+        placed.sort_by_key(|&(at, _)| at);
+        let mut results: Vec<Value> = placed.into_iter().map(|(_, result)| result).collect();
         // The words after the acts say only what the outcomes say (checklist test 35): waited
         // for together, so a round's acts wait no longer than one of them.
         // No words follow a stopped answer's acts: nothing waits for their outcomes.

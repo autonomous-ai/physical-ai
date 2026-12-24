@@ -1347,6 +1347,7 @@ fn a_settled_verdict_says_what_the_line_was_over() {
             assert!(call.stop_heard(None, 100 * S + 400 * MS));
         }
         let mut verdicts = call.take(100 * S + 400 * MS);
+        call.turn("l-1", TurnState::Ended, 101 * S);
         // On none of the lists: a model has to read it.
         words(&mut call, "l-1", "Be quiet.", 102 * S);
         // The stream calls it, where nothing else does.
@@ -1355,9 +1356,10 @@ fn a_settled_verdict_says_what_the_line_was_over() {
         let settled = verdicts.pop().expect("settled last");
         assert!(settled.settled && settled.check() == Ok(()), "{settled:?}");
         assert_eq!((settled.over, settled.stop_sound), (over, heard));
+        assert_eq!(settled.ended_us, Some(101 * S));
         for early in verdicts {
             assert!(early.over.is_empty() && !early.stop_sound, "{early:?}");
-            assert!(!early.settled, "{early:?}");
+            assert!(!early.settled && early.ended_us.is_none(), "{early:?}");
         }
     }
 }

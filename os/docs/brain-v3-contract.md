@@ -270,7 +270,7 @@ What a line asks beyond a bare stop or pause ("never mind", "stop that task") is
 
 ### A stop in the words is the model's to judge (0.122, in part)
 
-**Built:** `pai-gate` serves `gate/ask_stop` and says `said_us`; `pai-call` says `over` and `stop_sound` on each settled line. **Not yet:** the action `stop`, the two facts on `mind/hear`, and the readers of `said_us`. So nobody asks for a stop yet, and the word lists judge as before.
+**Built:** `pai-gate` serves `gate/ask_stop` and says `said_us`; `pai-call` says the facts on each settled line, and the voice hands them on; the talker has `stop`. **Not yet:** the stream's `stop`; `said_us` in `pai-act`, the body and `pai-skills`. **The word lists still judge first:** a line they call a stop or a pause never reaches the talker, so it judges only what they don't know, such as "Be quiet."
 
 Stage 2, the first rule to go in `pai-call` (#12831). It builds on "One judge" (0.114) and on `pai-act`'s turns (0.113). Today a list of words (`asked.rs`) says whether a line was a stop, also when `pai-stop` heard one in it: "Be quiet." and "You can stop now." are on none of it, and "A quiet moment." is. The model that answers reads the same words and knows what they mean, but it has nothing to say "they asked me to stop" with. Whatever it answers, a dance or a skill goes on.
 
@@ -280,12 +280,14 @@ Stage 2, the first rule to go in `pai-call` (#12831). It builds on "One judge" (
 
 1. **An action, `stop`, for the talker's model and for the stream's.** Each judges the lines that are its own (0.114): the talker the ones settled as called, the stream the others, such as a "stop" said to a silent lamp that dances, with no name. It means: the person asked the lamp to stop what it is saying or doing. A line that asks nothing more gets no words with it. One that does ("Stop, what time is it?") gets both: the stop ends what was going on, and the answer is said, since it is asked after `said_us` and is a person's. The model says `stop` for all of it, not for one thing: "stop the timer" stays a call of the timer's own function.
 2. **`gate/ask_stop`** (new; a private service, so it is acknowledged and asked again if it isn't: when the sound had no stop in it, this is all that stops the lamp). `pai-gate` serves it, to `pai-mind` and `pai-thought` alone: `{line, said_us}`, the line it was asked in and when that line ended. No words. `pai-gate` says `gate/stop` for it, `by: "said"`, with the line's id. So there is still one stop for every program. **A stop asked no earlier than this one has ended all of it already,** so an ask repeated, or one for a line before a press, stops nothing twice. The answer is `{said}`, whether `gate/stop` was said for it. One with a `said_us` still to come is refused, `bad_request`.
-3. **`gate/stop` gains `said_us`:** when the person asked, on the lamp's clock. `at_us` stays when the gate took it, as a reader passes over a stop older than a second by it. For a press the two are one. **A stop ends what was asked before `said_us`, and nothing asked after it:** the model answers about a second after the words, and a dance asked for just after "Be quiet." is not what they stopped. `pai-act` goes by `at_us` for that today; it, the body, `pai-skills` and the voice go by `said_us`. The hold after a stop counts from `said_us` too, so a line called since then has ended it already.
-4. **Two facts on the settled `call/verdict`,** and with the line on `mind/hear`:
+3. **`gate/stop` gains `said_us`:** when the person asked, on the lamp's clock. `at_us` stays when the gate took it, as a reader passes over a stop older than a second by it. For a press the two are one. **The voice** ends every answer but the one to the stop's own line and those to lines said after it. **A stop ends what was asked before `said_us`, and nothing asked after it:** the model answers about a second after the words, and a dance asked for just after "Be quiet." is not what they stopped. `pai-act` goes by `at_us` for that today; it, the body, `pai-skills` and the voice go by `said_us`. The hold after a stop counts from `said_us` too, so a line called since then has ended it already.
+4. **Three facts on the settled `call/verdict`,** and with the line on `mind/hear`, together as `was`:
    - **`over`**: what the lamp was at as the line was said, any of `"words"` (it spoke as the line began, or its words were paused) and `"move"` (it moved, or a skill ran, before the line ended). `pai-call` had both and told neither.
    - **`stop_sound`**: `true` when `pai-stop` heard what may be a stop in the line, or just before it began.
 
-   The model is told them in plain words beside the line ("You were telling a story when they said this. It sounded as if it might be a stop."). What it was saying it knows already.
+   - **`ended_us`**: when the line ended, which is the stop's `said_us`. Absent when nobody said its end; the stop's time is then the line's start.
+
+   The model is told the first two in plain words beside the line ("You were telling a story when they said this. It sounded as if it might be a stop."). What it was saying it knows already.
 5. **A "wait" needs no action.** The model says nothing (`[quiet]`), and what was cut stays kept for the next line, as after a pause today.
 
 **What it does not do**

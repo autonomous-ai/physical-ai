@@ -212,6 +212,7 @@ mod tests {
             settled,
             over: Vec::new(),
             stop_sound: false,
+            ended_us: None,
         };
         let calls = Calls::default();
         calls.keep(&verdict(true));

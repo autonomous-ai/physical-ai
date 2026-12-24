@@ -254,6 +254,7 @@ mod late {
             settled: false,
             over: Vec::new(),
             stop_sound: false,
+            ended_us: None,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();
         // A "stop" and a "wait" on later lines, and a lineless stop: none is a yes.

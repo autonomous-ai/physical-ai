@@ -58,7 +58,8 @@ pause gets none. It is settled by the
 stream, or 14 s after its end. It also says two facts for the model that
 answers the line (contract 0.122): `over`, what the lamp was at as the line was
 said (`words`, `move`, both, or absent), and `stop_sound`, that `pai-stop` heard
-what may be a stop in it or just before it. Nobody reads them yet. The journal
+what may be a stop in it or just before it; and `ended_us`, when the line ended.
+The voice hands them to `pai-mind` with the line ([mind.md](mind.md)). The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 

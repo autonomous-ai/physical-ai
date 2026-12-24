@@ -66,6 +66,8 @@ pub struct AgentLine {
     pub earlier: Vec<Overtook>,
     /// A care turn ([`crate::care_line::Care::is_turn`]).
     pub care: bool,
+    /// What `pai-call` settled of it beside its call.
+    pub was: Option<pai_msgs::LineWas>,
 }
 
 /// The mind's two asks, shared by the voice's answers one at a time.
@@ -230,6 +232,7 @@ fn request(
                 })
             })
             .collect(),
+        was: line.was.clone(),
     };
     request
         .check()

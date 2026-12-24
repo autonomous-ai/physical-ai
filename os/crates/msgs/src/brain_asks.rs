@@ -84,6 +84,32 @@ pub struct MindHearRequest {
     /// answer (contract 0.121).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// What `pai-call` settled of the line beside its call (contract 0.122): for the mind, which
+    /// judges by the words whether it was a stop. Absent when nobody settled it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<LineWas>,
+}
+
+/// What a line was said over, and when it ended ([`MindHearRequest::was`]), as its settled
+/// `call/verdict` says.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineWas {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub over: Vec<crate::OverWhat>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_sound: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_us: Option<u64>,
+}
+
+impl From<&crate::CallVerdict> for LineWas {
+    fn from(settled: &crate::CallVerdict) -> Self {
+        Self {
+            over: settled.over.clone(),
+            stop_sound: settled.stop_sound,
+            ended_us: settled.ended_us,
+        }
+    }
 }
 
 /// A line asked beside a newer one ([`MindHearRequest::earlier`]).

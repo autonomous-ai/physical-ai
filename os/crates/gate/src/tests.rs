@@ -462,6 +462,7 @@ fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
         settled: false,
         over: Vec::new(),
         stop_sound: false,
+        ended_us: None,
     }
 }
 
