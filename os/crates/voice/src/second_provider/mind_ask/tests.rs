@@ -325,6 +325,7 @@ fn an_overtaken_line_goes_beside_the_newer_one() {
             request: 9_401,
             words: "tell me a story".to_owned(),
             why: CalledWhy::Name,
+            harm: false,
         }],
         ..line(9_402, "a long one")
     };
