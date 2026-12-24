@@ -46,6 +46,8 @@ The virtual lamp (`pai-sim run`) starts it the same way when `pai-learn` is
 beside `pai-sim`, as it starts `pai-world`, `pai-posture`, `pai-gate` and
 `pai-attention`, so a `pai-bus record-all` of a scene holds its notes beside
 what they came from.
+The scene `thought-learned` checks a call that cuts a move (`cut_in`), a move he
+stays after (`went_on`), and that the stream is told both.
 
 **On a scene's clock** (`--clock-file FILE --boot-id ID`, the virtual lamp's
 `DIR/scene-clock` and `pai-sim-scene`), its notes and reports carry the scene's

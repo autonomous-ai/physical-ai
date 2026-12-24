@@ -1412,6 +1412,32 @@ def look_stays_scene(stays=110, out=160, outcome="did", already=0):
     return r
 
 
+def learned_scene(lean="cut_in", nod="went_on", told=("cut_in, 0.6 s after lean", "went_on, 10.0 s after nod"), lean_went="cut"):
+    """A laugh at 20 s, and the lean his call cuts; a look away at 40 s, and the nod he stays after. `lean` and `nod`: the
+    notes said of each, several by commas."""
+    r = Recording().world(5.0)
+    for at, kind, word, went, end, notes, noted_s in ((20.0, "laughed", "lean", lean_went, 21.8, lean, 22.0),
+                                                      (40.8, "facing_away", "nod", "did", 43.0, nod, 53.0)):
+        r.add(at, "world/events", {"kind": kind, "at_us": int(at * S)})
+        r.add(at + 0.8, "act/request", {"id": f"{word}-0", "cause": word, "from": "thought", "action": {"kind": "body", "what": word}})
+        r.outcome(end, f"{word}-0", word, who="body", what=f"move.{word}", outcome=went)
+        for what in filter(None, notes.split(",")):
+            r.add(noted_s, "learn/notes", {"after": f"{word}-0", "what": what, "within_ms": 600}, source="learn")
+    r.files = {"thought.jsonl": stream_asked([ask(19.0, "a moment"), ask(23.0, told[0]), ask(54.0, " ".join(told))])}
+    return r
+
+
+def learned_test():
+    run = lambda r: r.run("thought-learned", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-learned: passes", run(learned_scene()), 0, "PASS nod-told")
+    expect("thought-learned: a cut move noted as gone on fails", run(learned_scene(lean="went_on")), 1, "FAIL lean-noted")
+    expect("thought-learned: a move noted twice fails", run(learned_scene(nod="went_on,left")), 1, "FAIL nod-noted")
+    expect("thought-learned: no note at all fails", run(learned_scene().without("learn/notes")), 1, "FAIL lean-noted")
+    expect("thought-learned: a note the stream is never told fails", run(learned_scene(told=("cut_in, 0.6 s after lean", ""))), 1,
+           "FAIL nod-told")
+    expect("thought-learned: a lean his call didn't cut fails", run(learned_scene(lean_went="did")), 1, "FAIL lean-ended")
+
+
 def look_stays_test():
     run = lambda r: r.run("thought-look-stays")
     expect("thought-look-stays: passes", run(look_stays_scene()), 0, "PASS look-stays")
@@ -1505,6 +1531,7 @@ def main():
     first_joke_test()
     first_dance_test()
     look_stays_test()
+    learned_test()
     note_test()
     first_minute_test()
     speed_test()

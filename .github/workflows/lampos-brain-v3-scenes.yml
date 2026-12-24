@@ -281,6 +281,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-look-stays --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "what he does after the lamp's moves is noted, and the stream is told"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-learned --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "a joke: the laugh marked in the lamp's words plays as they begin"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-joke --root "$HOME/.lampsim" --no-build
