@@ -723,6 +723,7 @@ fn a_programs_ask_is_told_by_its_unit_and_not_by_the_name_it_writes() {
         ("pai-control.service", None, true),
         ("pai-skills.service", Some("control:c_1"), false),
         ("pai-skills.service", Some("skill:dance"), false),
+        ("pai-skills.service", None, false),
         ("pai-voice.service", Some("pai-control/control:c_1"), false),
     ] {
         let mut ask = serde_json::json!({"gesture": "nod", "priority": "skill"});
@@ -750,5 +751,8 @@ fn a_programs_ask_is_told_by_its_unit_and_not_by_the_name_it_writes() {
             "{unit} {source:?}"
         );
         assert_eq!(heard.program, program, "{unit} {source:?}");
+        // A skill's is played whole too, named or not; the voice's own fill is not.
+        let whole = unit != "pai-voice.service";
+        assert_eq!(heard.whole, whole, "{unit} {source:?}");
     }
 }

@@ -67,6 +67,8 @@ pub(super) struct MoodIntake {
     /// Sent by a program's way in: the PhysicalAI SDK's bridge, or
     /// pai-control for a paired computer (`Asked::program`).
     pub program: bool,
+    /// Sent by a program or by `pai-skills` (`Asked::whole`).
+    pub whole: bool,
     pub selection: Option<Selection>,
     /// Sent by `pai-bridge`, for an app of the PhysicalAI SDK, as the kernel
     /// names the sender (not as the payload says).
@@ -202,6 +204,7 @@ impl Door {
                         )),
                         asker: Asker::default(),
                         program: false,
+                        whole: false,
                         selection: None,
                         app: false,
                     });
@@ -246,6 +249,15 @@ impl Door {
                         .is_some_and(pai_body::moves::from_control)
             }
         };
+        let whole = program
+            || match who {
+                Some(Who::Part(unit)) => unit == Unit::Skills,
+                Some(Who::Root) => false,
+                Some(Who::Own) | None => asker
+                    .source
+                    .as_deref()
+                    .is_some_and(|source| source.starts_with("skill:")),
+            };
         call.operation(operation);
         let (selection, reason) = match &heard {
             Heard::Gesture(clip) => {
@@ -278,6 +290,7 @@ impl Door {
             heard,
             asker,
             program,
+            whole,
             selection,
             app: matches!(who, Some(Who::Part(Unit::Bridge))),
         })

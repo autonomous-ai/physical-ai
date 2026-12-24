@@ -160,7 +160,11 @@ dịch vụ gửi, đồng hồ của lần khởi động này và thời hạn
 Skills được yêu cầu đến mức `skill`. Mind được yêu cầu đến mức
 `conversation`, hoặc `person` nếu có nguyên nhân. Mức cao hơn được ưu tiên.
 Nếu ngang nhau, bên đang giữ quyền tiếp tục. Khi so với yêu cầu có quyền,
-Body giới hạn mức ưu tiên chưa xác minh từ socket ở `skill`. Hai cử chỉ từ
+Body giới hạn mức ưu tiên chưa xác minh từ socket ở `skill`. Riêng cử chỉ do
+`pai-skills`, `pai-bridge` hay `pai-control` gửi (như điệu nhảy, nhận theo unit mà
+kernel cho biết, không theo tên tự ghi) chỉ nhường yêu cầu của người và của an toàn:
+động tác đèn tự làm, như động tác đánh dấu trong câu trả lời, bị bỏ vì `busy` và điệu
+nhảy đi tiếp. Hai cử chỉ từ
 socket vẫn dùng quy tắc cũ. Nếu phải dừng, gập lại hoặc ngồi xuống để bảo vệ
 khớp giữa chừng, Body báo `cut`. Chỉ khi chạy hết các khung mới có thể báo
 `did`, và đèn phải thật sự làm được động tác. Nếu mọi khớp được yêu cầu đi từ 20
