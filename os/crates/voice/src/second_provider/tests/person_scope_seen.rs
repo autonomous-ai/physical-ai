@@ -723,18 +723,17 @@ async fn lines_known(
         );
         told_leases.extend(told.clone());
         // The line's answer kept in the thread as the worker keeps it.
-        if let Some(kept) = &kept_thread {
-            if let Some(lease) = told
-                && let Some(scope) = lease.scope()
-            {
-                kept.lock().unwrap().lamp_for_named(
-                    request,
-                    "Answered.",
-                    Instant::now(),
-                    scope.person(),
-                    lease.named_for_conversation(),
-                );
-            }
+        if let Some(kept) = &kept_thread
+            && let Some(lease) = told
+            && let Some(scope) = lease.scope()
+        {
+            kept.lock().unwrap().lamp_for_named(
+                request,
+                "Answered.",
+                Instant::now(),
+                scope.person(),
+                lease.named_for_conversation(),
+            );
         }
     }
     clean(&path);

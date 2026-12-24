@@ -6889,18 +6889,13 @@ async fn spoken(
         drop(stt_open);
         finished
     };
-    tokio::pin!(finish);
-    let finished = loop {
-        tokio::select! {
-            finished = &mut finish => {
-                if shared.measure_stages && finished.is_ok()
-                    && let Ok(mut marks) = times.lock() {
-                    marks.stt_final_ready_us = Some(monotonic_us());
-                }
-                break finished
-            },
-        }
-    };
+    let finished = finish.await;
+    if shared.measure_stages
+        && finished.is_ok()
+        && let Ok(mut marks) = times.lock()
+    {
+        marks.stt_final_ready_us = Some(monotonic_us());
+    }
     // The service's fillers were asked for the end's judgement alone
     // (`PAI_SECOND_UNFINISHED_WAIT`, #3126): nothing after it reads them.
     let finished = if shared.unfinished_words {

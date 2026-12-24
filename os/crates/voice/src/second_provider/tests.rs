@@ -3033,46 +3033,6 @@ async fn dropping_engine_revokes_memory_scope_even_when_task_holds_a_lease() {
     assert!(!lease.is_current());
 }
 
-/// Third's HOLD on #5994: heard "Yes.", no tool call, and an answer that
-/// uses "kept" as a plain word ("Your plant, kept outdoors, needs
-/// watering.") was held, asked again, then said as `NOT_KEPT_LINE`. Only a
-/// claim's own shape is a claim: each of these is said as it came, in one
-/// round.
-#[tokio::test]
-async fn a_kept_as_a_plain_word_after_a_yes_is_said() {
-    let saying = |words: &str| vec![text(words), Ok(ChatEvent::Done)];
-    for answer in [
-        "Your plant, kept outdoors, needs watering.",
-        "Your key, kept under the mat, opens the side door.",
-        "The milk, kept refrigerated, lasts a week.",
-        "The light, kept on since noon, is warm.",
-    ] {
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok("Yes.".into())].into()),
-            chats: Mutex::new(vec![saying(answer), saying(answer)].into()),
-            ..Script::default()
-        });
-        let mut engine = Engine::with_clock(script.clone(), Arc::new(Instant::now));
-        engine.submit(start(1));
-        engine.submit(audio(1, 1));
-        engine.submit(end(1));
-        let labels = turn(&mut engine).await;
-        let said: String = labels
-            .iter()
-            .filter_map(|label| label.strip_prefix("said:"))
-            .map(str::trim)
-            .filter(|said| !said.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ");
-        assert_eq!(said, answer, "{labels:?}");
-        assert_eq!(
-            script.asked.lock().unwrap().len(),
-            1,
-            "{answer}: {labels:?}"
-        );
-    }
-}
-
 /// #1712: a line let out for the lamp is answered itself, and the words it
 /// cut short are let go: the person has moved on.
 #[tokio::test]

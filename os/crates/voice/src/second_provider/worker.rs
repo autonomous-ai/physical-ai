@@ -2280,16 +2280,6 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.name_led_for(request))
             }));
         }
-        if files.name_note {}
-        // A made skill's said start, in a line let out only as the
-        // conversation going on, needs a face seen speaking it or one in
-        // view (`PAI_MADE_SKILL_SAID`, #7448). The catalogs are read only
-        // for such a line.
-        if crate::made_skill::said_on() {
-            eprintln!(
-                "pai-voice second: a made skill's said start needs the lamp's name, a face seen speaking it, or a conversation going on with a face in view (PAI_MADE_SKILL_SAID, #7448)"
-            );
-        }
         // A camera close or a mute: no face id outlives it.
         let forgets = heeding.clone();
         engine = engine.forgetting_on_privacy(Box::new(move || {

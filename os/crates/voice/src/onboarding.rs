@@ -13697,9 +13697,8 @@ mod tests {
                 // answers it then: its last words.
                 if cut_at.is_some_and(|at| room.at >= at + S) {
                     cut_at = None;
-                    match case {
-                        "words" => room.walk.heard_line("And you're late."),
-                        _ => {}
+                    if case == "words" {
+                        room.walk.heard_line("And you're late.");
                     }
                     if case != "touch" {
                         room.said = room.at;
