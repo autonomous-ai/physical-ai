@@ -8874,6 +8874,42 @@ async fn the_prompts_of_the_count() {
         assert_eq!(names, asked.tools, "the functions the line was asked with");
         told.insert(case.into(), json!({"system": asked.system, "tools": tools}));
     }
+    // Two at the desk: the first tells it something, then one of the two asks about it.
+    let two = json!([
+        {"track": "f1", "ids": ["f1"], "person": "p-0123456789abcdef", "known": true,
+            "near": true, "facing": true, "speaking": false, "here_s": 900},
+        {"track": "f2", "ids": ["f2"], "known": false, "near": true, "facing": true,
+            "speaking": false, "here_s": 300},
+    ]);
+    for (case, first, then) in [
+        ("another asks", "f1", "f2"),
+        ("the known one asks after another", "f2", "f1"),
+        ("the same one asks", "f1", "f1"),
+    ] {
+        let mut world = standing();
+        world["at_ms"] = json!(5_000_000);
+        world["people_in_view"] = json!(2);
+        world["known_in_view"] = json!(1);
+        world["people"] = two.clone();
+        world["here"] = json!({"someone": true, "since_us": 4_100_000_000_u64});
+        world["heard"] = json!({"spoke_ms_ago": 1_000});
+        let aware = "You feel calm.\n4 s ago: Two people are at the desk.\nWhat you saw 5 s ago, \
+                     and all you saw (the rest you haven't seen yet): Two people at a desk.";
+        let model = Scripted::new(vec![Turn::says(&["Ooh."]), Turn::says(&["Hm."])]);
+        let senses = Arc::new(Evening(world, Some(aware)));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, kept, Arc::new(Stage::default()));
+        for (id, words, face) in [("l-1", "FACT_HERE", first), ("l-2", "hi", then)] {
+            let mut said = line(id, words);
+            (said.who, said.face) = (Some(0), Some(face.to_owned()));
+            hear(&mind, said).await;
+        }
+        let system = &model.asked()[1].system;
+        assert!(system.contains("said: \"FACT_HERE\""), "{system}");
+        let mut tools = acts::tools(&[], &[]);
+        tools.push(search::tool());
+        told.insert(case.into(), json!({"system": system, "tools": tools}));
+    }
     let to = std::env::var("WHO_PROMPTS").unwrap();
     std::fs::write(to, serde_json::to_string_pretty(&told).unwrap()).unwrap();
 }
