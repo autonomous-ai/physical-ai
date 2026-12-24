@@ -192,10 +192,6 @@ pub mod quiet {
     pub const SUPERSEDED: &str = "superseded";
     /// It acted, and had nothing to say about it.
     pub const ACTED: &str = "acted";
-    /// The line asked the lamp to wait: it says nothing, and holds its answer (`held`).
-    pub const PAUSED: &str = "paused";
-    /// The line asked the lamp to stop, by `pai-call`: it says nothing.
-    pub const STOPPED: &str = "stopped";
 }
 
 /// One line said lately, by the lamp or to it, as the talker is told it.
@@ -740,8 +736,6 @@ impl Mind {
             read_back: false,
             heard: false,
             stopped: None,
-            over: line.cut.is_some(),
-            before: None,
             text: String::new(),
             back_at: None,
             marks: marks::Marks::default(),
@@ -755,8 +749,6 @@ impl Mind {
         let wordless = line.words.trim().is_empty();
         let ended = if wordless && line.cut.is_none() {
             quiet::NO_WORDS
-        } else if let Some(asked) = self.asks_for_quiet(&line).await {
-            asked
         } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
             self.answer_no_words(turn, cut, &mut answer).await
         } else {
@@ -853,33 +845,6 @@ impl Mind {
         cut.is_some()
     }
 
-    /// Why `line` is answered with nothing, when it is itself the "wait" or the "stop" `pai-call`
-    /// judged. A "wait" holds the last answer for the next line. The verdict that opens the line
-    /// again ("stop, what time is it?") may be a moment behind, and nobody hears this wait.
-    async fn asks_for_quiet(&self, line: &Line) -> Option<&'static str> {
-        let judged = self.senses.judged();
-        let kind = self.held.asks_for_quiet(&line.line, judged.as_ref())?;
-        tokio::time::sleep(held::JUDGED_WITHIN).await;
-        if self.senses.judged().is_some_and(|judged| judged.reopened) {
-            return None;
-        }
-        self.take_cut(line);
-        Some(quiet_for(kind))
-    }
-
-    /// The same, asked again before each of the answer's words and acts goes: the verdict may come
-    /// after the line. What this answer let go is held again.
-    async fn asks_after_all(&self, answer: &mut Answer) -> Option<&'static str> {
-        if answer.over {
-            let left = held::JUDGED_WITHIN.saturating_sub(answer.asked_at());
-            tokio::time::sleep(left).await;
-        }
-        let judged = self.senses.judged();
-        let kind = held::Held::asks_after_all(&answer.cause_id, judged.as_ref())?;
-        self.held.put_back(answer.before.take());
-        Some(quiet_for(kind))
-    }
-
     async fn answer(&self, turn: u64, id: &str, line: &Line, answer: &mut Answer) -> &'static str {
         let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
             timed(self.world()),
@@ -908,7 +873,6 @@ impl Mind {
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         let cut = self.take_cut(line);
-        answer.before = self.held.now();
         if let Some(held) = self.held.for_the_next(self.senses.judged().as_ref()) {
             system.push_str("\n\n");
             system.push_str(&held);
@@ -973,9 +937,6 @@ impl Mind {
             let results = self
                 .act(turn, id, line, (&settings, &apps), &calls, answer)
                 .await;
-            if let Some(asked) = self.asks_after_all(answer).await {
-                return asked;
-            }
             // Stopped once its words were heard: the acts they promised are asked, and nothing
             // more is said.
             if let Some(stopped) = answer.stopped {
@@ -1092,11 +1053,6 @@ impl Mind {
                     return Err(quiet::SUPERSEDED);
                 }
                 answer.stopped = Some(quiet::SUPERSEDED);
-            }
-            if matches!(piece, Some(Piece::Text(_) | Piece::Calls(_)))
-                && let Some(asked) = self.asks_after_all(answer).await
-            {
-                return Err(asked);
             }
             match piece {
                 Some(Piece::Text(_)) if answer.stopped.is_some() => {}
@@ -1351,12 +1307,9 @@ impl Mind {
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
             // line took them back.
             let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
-            let quiet = self.senses.judged();
             let not_asked = if line.is_note() && call.name == acts::FORGET {
                 Some("not_asked")
-            } else if held::Held::asks_after_all(cause, quiet.as_ref()).is_some()
-                || !promised && answer.out.is_closed()
-            {
+            } else if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)
             } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)
@@ -1882,10 +1835,6 @@ struct Answer {
     /// acts it called, which its words promised ([`PROMISED_WITHIN`]), unless a newer line took
     /// it back ([`repair::takes_back`]); and it says no more.
     stopped: Option<&'static str>,
-    /// The line was said over the lamp's words, which the voice cut for it.
-    over: bool,
-    /// The answer that was held as this one began ([`held::Held::now`]).
-    before: Option<held::Telling>,
     /// [`Heard::back_at`].
     back_at: Option<i64>,
     /// The model's text, its marks taken out of it.
@@ -1904,14 +1853,6 @@ struct Answer {
 
 /// Where an answer's marked phrases begin, for the door that gives the voice its words.
 pub type WordMarks = Arc<std::sync::Mutex<Vec<pai_msgs::WordMark>>>;
-
-/// Why a line that asks for quiet is answered with nothing.
-fn quiet_for(kind: pai_msgs::CallKind) -> &'static str {
-    match kind {
-        pai_msgs::CallKind::Pause => quiet::PAUSED,
-        _ => quiet::STOPPED,
-    }
-}
 
 /// The most a stopped answer waits for the rest of its model's round: what its words promised
 /// is asked within this, or not at all.

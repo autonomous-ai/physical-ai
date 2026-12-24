@@ -248,6 +248,12 @@ pub fn quiet_stop_taken(
     with_under_way(|record| record.quiet_stop(text, named, facing, now))
 }
 
+/// The run under way at `now`, taken as stopped: a stop was said while the
+/// lamp was quiet (`pai-call`'s verdict).
+pub fn run_stopped(now: std::time::Instant) -> Option<String> {
+    with_under_way(|record| record.stopped(now)).map(|(skill, _)| skill)
+}
+
 /// Words that soften a stop and say nothing else: "okay, stop", "please
 /// stop", "stop now".
 const STOP_SOFT: &[&str] = &[
