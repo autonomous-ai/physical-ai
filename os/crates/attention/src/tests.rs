@@ -1070,7 +1070,7 @@ fn the_place_of_the_thing_goes_with_the_aim_until_someone_speaks() {
     };
     look(&mut attention, T0, vec![]);
     assert_eq!(attention.aim(T0).thing, None);
-    attention.attends_aged(&said("s-1", 0.75), Some(1_500 * MS), T0 + S);
+    attention.attends_aged(&said("s-1", 0.75), Some(1_500 * MS), None, T0 + S);
     let thing = |x: f32, age_ms: u32, look: u32| {
         Some(Thing {
             x,
@@ -1081,7 +1081,7 @@ fn the_place_of_the_thing_goes_with_the_aim_until_someone_speaks() {
     };
     assert_eq!(attention.aim(T0 + S).thing, thing(0.5, 1_500, 1));
     // Said again a second later, its picture is a second older.
-    attention.attends_aged(&said("s-1", 0.75), Some(2_500 * MS), T0 + 2 * S);
+    attention.attends_aged(&said("s-1", 0.75), Some(2_500 * MS), None, T0 + 2 * S);
     assert_eq!(attention.aim(T0 + 2 * S).thing, thing(0.5, 2_500, 1));
     let there = || looking(face("a", 0.3, 0.3));
     look(&mut attention, T0 + 2 * S, vec![speaking(there())]);
@@ -1089,7 +1089,7 @@ fn the_place_of_the_thing_goes_with_the_aim_until_someone_speaks() {
     // They stop, and the stream turns to another thing.
     look(&mut attention, T0 + 9 * S, vec![there()]);
     let _ = attention.aim(T0 + 9 * S);
-    attention.attends_aged(&said("s-2", 0.25), Some(S), T0 + 10 * S);
+    attention.attends_aged(&said("s-2", 0.25), Some(S), None, T0 + 10 * S);
     look(&mut attention, T0 + 10 * S, vec![there()]);
     let aim = attention.aim(T0 + 10 * S);
     assert_eq!((aim.thing, aim.let_go), (thing(-0.5, 1_000, 2), true));
@@ -1109,6 +1109,33 @@ fn someone_new_is_looked_at_though_the_stream_attends_to_a_thing() {
     assert!(follows(&mut attention, T0 + 2 * S + 100 * MS, vec![came()]));
     attends(&mut attention, T0 + 3 * S, "s-2", "thing");
     assert!(!follows(&mut attention, T0 + 3 * S, vec![came()]));
+}
+
+/// The same, with the times the stream says: a step that had begun before they
+/// came doesn't know of them, though it ends after. The next one saw them, says
+/// `still`, and the head goes back to the thing. Someone leaving takes it nowhere.
+#[test]
+fn the_head_goes_back_to_the_thing_once_a_step_that_saw_them_still_chooses_it() {
+    let mut attention = Attention::new();
+    let said: ThoughtAttends =
+        serde_json::from_value(json!({ "step": "s-1", "to": "thing", "since_us": 1 })).unwrap();
+    look(&mut attention, T0, vec![]);
+    let came = || vec![face("a", 0.3, 0.3)];
+    attention.attends_aged(&said, None, Some(S), T0 + S);
+    assert!(follows(&mut attention, T0 + 2 * S, came()));
+    // Begun a second before they came, and read half a second after.
+    let t = T0 + 2 * S + 500 * MS;
+    attention.attends_aged(&said, None, Some(1_500 * MS), t);
+    assert!(follows(&mut attention, t, came()), "it can't know of them");
+    let t = T0 + 4 * S;
+    look(&mut attention, t - 500 * MS, came());
+    attention.attends_aged(&said, None, Some(S), t);
+    assert!(!follows(&mut attention, t, came()));
+    // They leave: nothing calls the head back from the thing.
+    look(&mut attention, t + 2 * S, vec![]);
+    attention.attends_aged(&said, None, Some(3 * S), t + 2 * S);
+    assert_eq!(focus(&mut attention, t + 2 * S), (None, None));
+    assert!(attention.elsewhere(t + 2 * S));
 }
 
 /// A conversation is with a person, and while the lamp speaks it looks at who

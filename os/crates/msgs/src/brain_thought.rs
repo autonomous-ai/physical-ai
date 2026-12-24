@@ -470,6 +470,10 @@ pub struct ThoughtAttends {
     pub to: AttendsTo,
     /// When that step began, on the host's monotonic clock.
     pub since_us: u64,
+    /// When the newest step that said it again began, on the same clock: what it knew by then, it
+    /// knew as it chose this again. Absent until one has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_at_us: Option<u64>,
     /// When the newest picture that step was shown was taken, on the same clock. Absent when it was
     /// shown none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -508,6 +512,9 @@ impl ThoughtAttends {
         check_id("step", &self.step)?;
         if self.since_us == 0 || self.seen_at_us == Some(0) {
             return invalid("since_us or seen_at_us is 0".into());
+        }
+        if self.said_at_us.is_some_and(|said| said < self.since_us) {
+            return invalid("said again before it was named".into());
         }
         if let Some(at) = self.at {
             if self.to != AttendsTo::Thing || self.seen_at_us.is_none() {

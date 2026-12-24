@@ -1943,17 +1943,29 @@ impl Stream {
                                 _ => {}
                             }
                             // So does what it attends to: `still`, or the same one named again.
-                            if let Some(record::Attending::On(to, which)) = record.attending
-                                && !(self.attends.as_ref())
-                                    .is_some_and(|(held, was)| held.to == to && *was == which)
+                            // Then only when it was last said moves on.
+                            let again = match (&record.attending, &self.attends) {
+                                (Some(record::Attending::Still), Some(_)) => true,
+                                (Some(record::Attending::On(to, which, _)), Some((held, was))) => {
+                                    held.to == *to && was == which
+                                }
+                                _ => false,
+                            };
+                            if again {
+                                if let Some((held, _)) = &mut self.attends {
+                                    held.said_at_us = Some(running.at_us);
+                                }
+                            } else if let Some(record::Attending::On(to, which, at)) =
+                                record.attending
                             {
                                 let named = pai_msgs::ThoughtAttends {
                                     step: step_id(&self.run, running.id),
                                     to,
                                     since_us: running.at_us,
+                                    said_at_us: None,
                                     seen_at_us: running.seen_at_us,
-                                    // The record's line has no place yet.
-                                    at: None,
+                                    // A place is one in the newest picture it was shown.
+                                    at: at.filter(|_| running.seen_at_us.is_some()),
                                 };
                                 self.attends = Some((named, which));
                             }

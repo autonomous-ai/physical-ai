@@ -364,8 +364,9 @@ struct Attends {
     to: AttendsTo,
     /// The step that named it, as said: another one is a new turn.
     step: String,
-    /// When that was first read, and when it was last.
-    first_us: u64,
+    /// When the newest step that chose it began: who came after is news to it.
+    chosen_us: u64,
+    /// When it was last read.
     last_us: u64,
     /// Where the thing is, when the picture that shows it was taken, and which
     /// look at a thing it is.
@@ -508,13 +509,21 @@ impl Attention {
     /// again each second, it is the same turn of its attention for as long as
     /// the step that named it is the same.
     pub fn attends(&mut self, said: &ThoughtAttends, now_us: u64) {
-        self.attends_aged(said, None, now_us);
+        self.attends_aged(said, None, None, now_us);
     }
 
     /// As [`Self::attends`], with how old its picture was as it was said: a
     /// place in a picture is of use only with the moment it was taken. The
     /// first word of a turn's place counts, so it stays the same place.
-    pub fn attends_aged(&mut self, said: &ThoughtAttends, age_us: Option<u64>, now_us: u64) {
+    /// `chosen_age_us` is how long ago the newest step that said it began: that
+    /// step knew who was there by then, and nobody who came later.
+    pub fn attends_aged(
+        &mut self,
+        said: &ThoughtAttends,
+        age_us: Option<u64>,
+        chosen_age_us: Option<u64>,
+        now_us: u64,
+    ) {
         let was = self
             .attends
             .as_ref()
@@ -522,7 +531,11 @@ impl Attention {
         self.attends = Some(Attends {
             to: said.to,
             step: said.step.clone(),
-            first_us: was.map_or(now_us, |was| was.first_us),
+            chosen_us: match (chosen_age_us, was) {
+                (Some(age), _) => now_us.saturating_sub(age),
+                (None, Some(was)) => was.chosen_us,
+                (None, None) => now_us,
+            },
             last_us: now_us,
             at: was.and_then(|was| was.at).or_else(|| {
                 said.at.zip(age_us).map(|(at, age)| {
@@ -546,7 +559,7 @@ impl Attention {
     }
 
     /// Whether the stream's attention is on a thing or on nothing, and nothing
-    /// calls the head back: it turned there after the focus became who it is,
+    /// calls the head back: it chose that after the focus became who it is,
     /// they neither call nor speak, and no conversation is open.
     fn elsewhere(&self, now_us: u64) -> bool {
         let focus_since = match &self.held {
@@ -554,14 +567,15 @@ impl Attention {
                 return false;
             }
             Some(held) => Some(held.since_us),
-            None => self.nobody_since,
+            // Whoever left calls nothing back.
+            None => None,
         };
         !self.conversation_open
             && !self.lamp_speaks
             && self.attends.as_ref().is_some_and(|attends| {
                 attends.to != AttendsTo::Person
                     && attends.held(now_us)
-                    && focus_since.is_none_or(|since| attends.first_us > since)
+                    && focus_since.is_none_or(|since| attends.chosen_us > since)
             })
     }
 
