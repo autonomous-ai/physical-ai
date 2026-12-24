@@ -746,27 +746,38 @@ giống hệt trước, từng byte. Memory cũ từ chối trường này (`bad
 Bản tiếng Anh: [memory-days.md](../memory-days.md), "Habits in a person's
 note".
 
-## Điều đã học trong ghi chú của một người (`rich`, #10740)
+## Điều đã học trong ghi chú của một người (`rich`, #10740, `PAI_MEMORY_NOTE_LEARNED`)
 
-Với `rich:true`, ghi chú riêng của một người đã biết (id `p-`) có thêm trường
-`"learned"` (`[{id,text}]`, `Days::note_learned`): các điều hằng đêm mới nhất
-của chính họ, để câu hỏi kiểu "bạn đã biết gì về tôi?" tìm được một điều nói
-từ vài tuần trước mà không cần gọi công cụ (#10740: điều 27 ngày tuổi bị
-sót, vì danh sách điều trong ghi chú, các dòng recall của mind và
-`about_me` đều bỏ loại `fact`). Chỉ những điều chính họ nói, không có ngày
-hết hạn, đọc như `about_me` đọc (`summaries::SAID_FACT`, `Strength::of`):
-không bao giờ là `plan`, `maybe` hay điều có hạn tới một ngày; không bao giờ
-của người khác, đã không còn hiệu lực hay của một app; không bao giờ là loại
-riêng tư (`nightly::private`, như thói quen). Mới nhất trước, tối đa 32
-(`LEARNED_MOST`), thêm tối đa 4.096 byte (`LEARNED_BYTES`), lấy từ giới hạn
-sau thói quen và trước các điều; điều đầu tiên không vừa thì dừng. Lần sót
-cần điều mới thứ 12, 13 và 19; điều cũ hơn để recall tìm. Không phải điều:
-không nằm trong `source_ids` (64 nguồn của voice như trước), không bao giờ
-đánh dấu đã dùng; quên một điều thì ghi chú đã đóng băng mất hiệu lực. Ghi
-chú của căn phòng, của một phạm vi quy tắc, của khách và ghi chú không có
-`rich` không bao giờ có trường này; không có điều nào như vậy thì ghi chú
-giống hệt trước, từng byte. Bản tiếng Anh: [memory-days.md](../memory-days.md),
-"Learned facts in a person's note".
+`PAI_MEMORY_NOTE_LEARNED` là công tắc riêng của pai-memory, bật trong unit
+sản phẩm. Khi bật và có `rich:true`, ghi chú riêng của một người đã biết
+(id `p-`) có thêm trường `"learned"` (`[{id,text}]`, `Days::note_learned`):
+các điều hằng đêm mới nhất của chính họ, để câu hỏi kiểu "bạn đã biết gì về
+tôi?" tìm được một điều nói từ vài tuần trước mà không cần gọi công cụ (RCA
+của #10740, comment 8021690631: điều bị sót là điều 27 ngày tuổi, vì danh
+sách điều, các dòng recall của mind và `about_me` đều bỏ loại `fact`). Ai
+nhận: bên nào mở ghi chú `rich` cho một người đã biết, và chỉ điều của chính
+người đó: voice cho người ở đèn (cả hai tuyến), và trên brain-v3 là ghi chú
+cuộc nói chỉ để test của mind cho `PAI_TEST_WHO`; không bao giờ căn phòng,
+phạm vi quy tắc hay khách. Như mọi ghi chú của một người, nó theo quy tắc
+tên đang giữ của PAI_MEMORY_NOTE_RICH (S5). Chỉ dùng nhãn đêm đã lưu, không
+kiểm tra theo từ: được lưu `said` và không có ngày hết hạn
+(`summaries::SAID_FACT`, nhãn mà `about_me` đọc), còn hiệu lực, không phải
+của một app, và không bao giờ là điều dẫn tới một thứ được giữ hay thứ dựa
+trên nó. Chỉ điều như vậy mới được nói về sức khỏe, thuốc hay tiền
+(`privacy` của đêm, `private_kind`), và thứ được giữ đó đã nằm trong ghi chú.
+Người khác được nhắc trong điều của chính họ không bị lọc: không có nhãn lưu
+nào đánh dấu, và không thêm kiểm tra theo từ (`sensitive_text`, thói quen
+dùng vì được mời ở mọi lần mở); quy tắc "chỉ dùng một điều khi chủ đề của nó
+được nhắc tới" vẫn giữ. Mới nhất trước, tối đa 32 (`LEARNED_MOST`), thêm tối
+đa 4.096 byte (`LEARNED_BYTES`), trong phần mà lời hứa, thứ được giữ và sở
+thích để lại của giới hạn: những thứ đó được chọn trước, nên ghi chú 1.200
+byte của tuyến Live chỉ cho phần còn lại. Điều đầu tiên không vừa thì dừng;
+điều cũ hơn để recall tìm. Không phải điều: không nằm trong `source_ids` (64
+nguồn của voice như trước), không bao giờ đánh dấu đã dùng; quên một điều thì
+ghi chú đã đóng băng mất hiệu lực. Tắt, không có `rich` hoặc không có điều
+nào như vậy thì ghi chú giống hệt trước, từng byte. Chưa đo trên đèn. Bản
+tiếng Anh: [memory-days.md](../memory-days.md), "Learned facts in a person's
+note".
 
 ## Bản ghi dịch vụ (`service_record`, `PAI_SERVICE_RECORDS` của voice)
 

@@ -43,6 +43,9 @@ InaccessiblePaths=-/run/pai-eyes-image
 Environment=PAI_MEMORY_ABOUT_ME_MORE=on
 # PAI_MEMORY_ABOUT_ME_THREADS: about_me also answers up to 24 of the person's said fact lines, then up to 12 thread lines, after the others (#9774); its row in docs/switches.md.
 Environment=PAI_MEMORY_ABOUT_ME_THREADS=on
+# PAI_MEMORY_NOTE_LEARNED: a known person's rich session note also holds up to 32 of their newest said nightly facts, in
+# what its promises, kept things and preferences leave (#10740); its row in docs/switches.md.
+Environment=PAI_MEMORY_NOTE_LEARNED=on
 # The owner's typed setup name, for `memory/person` (#10709's A42; docs/memory.md "The owner's name"), which
 # answers pai-skills alone, for a made skill's read (#5288). A blank fallback when there is none, so the answer is no
 # name, never the unit refused. One newline, never empty: an empty SetCredential= in a unit file fails the start at
