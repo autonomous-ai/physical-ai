@@ -20,6 +20,9 @@ office lamps asks. Each line is PASS, FAIL or SHOW (a number for a person to jud
 - **The done bar (the PM's 14:47), first, as Builder 3's strip counts it (#12644):** "Hey Lamp" answered within 3 s, a
   stop held within 1 s, rest at 90% or more, steps cut under 10%, awake or asleep, restarts, and `pai-act`'s turns given,
   cut and passed by rank. `--bar` prints only this table, for Pipeline after every switch.
+- **The seams (the product owner's stage 1, 24 Dec),** the same counts as the `seam-*` scenes: acts done with no turn from
+  `pai-act`; asks that never got their own `robot/outcome`; answers to a person's line, asked and never spoken; lines with
+  no settled `call/verdict` or more than one. Each is 0 when its seam holds. `--seams` prints only these.
 - **Robotic (the PM's 12:49):** the lamp's own lines said again within 10 min (by a hash, never the words), looks at the
   same target in a row, body moves a minute by kind, and the share of steps that end in rest.
 """
@@ -189,6 +192,37 @@ def moves(messages):
             f"{(top[0] - warm[0][0]) / 60e6:.1f} min in), {warm[-1][1]} at the end, over {(warm[-1][0] - warm[0][0]) / 60e6:.1f} min")
     else:
         say("SHOW", "warmest", "no body `diagnostics` with a warmest reading")
+
+
+def seams(messages):
+    """Stage 1's seams, counted on a lamp's own recording. SHOW, not FAIL: they go down build by build."""
+    if not check.on(messages, "act/turns"):
+        say("SHOW", "seams", "no `act/turns`: the build has no `pai-act`, or it gave no turn")
+        return
+    acts, free = check.acts_done(messages), check.turnless(messages)
+    say("SHOW", "seam-1-turns", f"{len(free)} of {len(acts)} acts done with no turn from `pai-act`"
+        + (f": {check.acts_by_actor(free)}" if free else ""))
+    asked = check.asks_ended(messages)
+    lost = check.unended(asked)
+    say("SHOW", "seam-3-ends", f"{sum(not ends for _, ends, _ in asked)} of {len(asked)} asks with no `robot/outcome` of their own"
+        + (f": {lost}" if lost else ""))
+    # An answer to a person: a talk that names the line it answers.
+    turns = {}
+    for m in check.on(messages, "act/turns"):
+        turns.setdefault(m.payload.get("id"), []).append(m.payload)
+    answers = [m for m, _, _ in asked if check.act_kind(m) == "talk" and (m.payload.get("action") or {}).get("answers")]
+    never = [m for m in answers if not any(t.get("turn") == "given" for t in turns.get(m.payload.get("id"), []))]
+    whys = Counter(t.get("why") for m in never for t in turns.get(m.payload.get("id"), [])[-1:])
+    say("SHOW", "seam-1-answers", f"{len(never)} of {len(answers)} answers to a person's line never got a turn"
+        + (f" ({', '.join(f'{k} {v}' for k, v in whys.most_common())})" if never else ""))
+    # Seam 2: one settled verdict for each final line (contract 0.114).
+    finals_ = {m.payload.get("line") for m in check.on(messages, "hearing/line") if m.payload.get("final") is True}
+    settled = Counter(m.payload.get("line") for m in check.on(messages, "call/verdict") if m.payload.get("settled") is True)
+    if not settled:
+        say("SHOW", "seam-2-verdicts", f"no settled `call/verdict` for {len(finals_)} lines: a build before 0.114")
+        return
+    none, more = sum(not settled[i] for i in finals_), sum(settled[i] > 1 for i in finals_)
+    say("SHOW", "seam-2-verdicts", f"of {len(finals_)} lines, {none} with no settled verdict, {more} with more than one")
 
 
 LOOKS = ("look_at_face", "look_left", "look_right", "look_up", "look_down", "glance", "peek")
@@ -415,12 +449,18 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("recording")
     parser.add_argument("--bar", action="store_true", help="only the done bar's table")
+    parser.add_argument("--seams", action="store_true", help="only the seams' counts")
     args = parser.parse_args(argv)
     messages = check.read(args.recording)
+    if args.seams:
+        seams(messages)
+        return 0
     steps = check.on(messages, "thought/step")
     done_bar(messages, steps, raw_rows(args.recording))
     if args.bar:
         return 0
+    print("--- the seams")
+    seams(messages)
     print("--- the rest")
     talk(messages)
     sees(messages, steps)
