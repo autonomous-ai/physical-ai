@@ -758,6 +758,10 @@ fn a_mind_decision_names_acts_and_never_words() {
             ..read.clone()
         },
         MindDecision {
+            also: vec![String::new()],
+            ..read.clone()
+        },
+        MindDecision {
             cause_id: String::new(),
             ..read
         },
