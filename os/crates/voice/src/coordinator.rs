@@ -5493,6 +5493,9 @@ thread_local! {
     /// hold, as `TEST_CAMERA_FOLLOWS_EYES`: the fixture plays no three
     /// unanswered lines.
     static TEST_ROOM_BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A loop test's answers are all kept from a voice over them, as those
+    /// asked in a busy room are for [`KEEP_ANSWER_US`].
+    static TEST_ANSWER_KEPT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's face at the lamp for news that waits for someone
     /// there, as `TEST_ROOM_BUSY`: the fixture keeps no presence file.
     static TEST_FACE_THERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -7456,6 +7459,22 @@ fn conversation_with_gate_inner(
                 ) {
                     make_held_ended(trace, "stopped")?;
                 }
+                // A word said over the lamp stopped it, and no line has the
+                // word: under a kept answer nothing said makes one, and
+                // elsewhere it wasn't decided yet. It is the next line's, so
+                // that its words say what it was.
+                let mut said = Vec::new();
+                if spoken_pause
+                    && asked.no_line
+                    && !(stop || muted || gap_cut || head_stop)
+                    && let Some(undecided) = admission.undecided()
+                {
+                    said.extend_from_slice(undecided);
+                    said.extend(detector.sound_before());
+                    if let Some(rejection) = admission.release_prospective(monotonic_us())? {
+                        record_input_rejection(trace, rejection)?;
+                    }
+                }
                 let observed_at_us = monotonic_us();
                 let physical_evidence = if stop || (head_stop && head_touch_at_us.is_some()) {
                     trace
@@ -7477,6 +7496,14 @@ fn conversation_with_gate_inner(
                     observed_at_us,
                     monotonic_us,
                 )?;
+                if !said.is_empty() {
+                    detector.hold_back(&said);
+                    detector.begin_held();
+                    eprintln!(
+                        "pai-voice: a word that stopped the lamp had no line: its {} ms of sound are the next one's",
+                        said.len() as u64 * u64::from(pai_audio::BLOCK_MS)
+                    );
+                }
                 if let Some(evidence) = physical_evidence {
                     evidence.accepted(cancellation.cancelled_turn.is_some());
                 }
@@ -9272,6 +9299,12 @@ fn conversation_with_gate_inner(
                         && frame.read_completed_at_us.saturating_sub(since) < KEEP_ANSWER_US
                 })
             });
+            #[cfg(test)]
+            let keeping_answer = keeping_answer
+                || TEST_ANSWER_KEPT.with(std::cell::Cell::get)
+                    && reply
+                        .as_ref()
+                        .is_some_and(|current| current.playback.is_some());
             let faint = room_floor
                 .as_mut()
                 .map(|floor| floor.at(frame.read_completed_at_us));
@@ -9498,7 +9531,9 @@ fn conversation_with_gate_inner(
                 observation,
                 frame.timing.first_read_started_at_us,
                 heard,
-                frame.echo.is_some().then_some(probability),
+                // Its own score, also while an answer is kept: what was said
+                // then is a line's first words once there is one.
+                frame.echo.is_some().then_some(frame.probability),
                 observed_at_us,
             )?;
             // The pauses the person went on from (`PAI_ENDPOINT_PAUSE_SHADOW`,
