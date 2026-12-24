@@ -8,6 +8,7 @@ in memory (kept.py). moments-test.js tests how they become moments, media-test.p
 import http.client
 import os
 import re
+import shlex
 import subprocess
 import sys
 import json
@@ -311,6 +312,110 @@ class TheOnePage(unittest.TestCase):
             top = f.read().split("```")
         self.assertLessEqual(top[0].count("\n"), 6)
         self.assertEqual(top[1].split("\n")[1], "pai monitor lamp-XXXX")
+
+
+H = 480000 * 3600000               # an hour's first ms
+
+
+class TheDaysRecord(unittest.TestCase):
+    """record_loop.py, sent and run as serve.py does, but for the root, on a made-up record."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+
+    def write(self, rows, hour=480000, end=""):
+        with open(os.path.join(self.dir.name, "day.%010d.jsonl" % hour), "w") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in rows) + end)
+
+    def ask(self, **ask):
+        with open(serve.RECORD_PY) as f:
+            script = f.read().replace('"/var/lib/pai-memory/Record"', json.dumps(self.dir.name)).encode()
+        cmd = serve.RECORD_COMMAND.replace("sudo -n nice -n 19 ionice -c 3 /usr/bin/python3", shlex.quote(sys.executable))
+        self.assertNotIn("sudo", cmd)
+        p = subprocess.run(["sh", "-c", cmd], input=b"%d\n%s%s\n" % (len(script), script, json.dumps(ask).encode()),
+                           capture_output=True, timeout=20)
+        self.assertEqual(p.stderr, b"")
+        self.assertEqual(p.stdout.count(b"\n"), 1)
+        return json.loads(p.stdout)
+
+    def ids(self, **ask):
+        return [(r["id"], r["what"]) for r in self.ask(**ask).get("rows", [])]
+
+    def row(self, id, what, at, by="talker", words=None, **facts):
+        return {"id": id, "what": what, "by": by, "at_ms": H + at, "at_us": at * 1000, "facts": facts, "words": words or {}}
+
+    def test_a_line_opens_with_its_decision_its_acts_and_how_they_ended(self):
+        self.write([
+            self.row("line-7", "verdict", 100, "act"),
+            {"what": "part", "by": "talker", "is": "aa", "text": "You are a lamp."},
+            self.row("d-1", "asked", 200, cause="line", cause_id="line-7", words={"messages": [{"role": "system", "content": {"part": "aa"}}]}),
+            self.row("d-1-a1", "turn", 300, "act", cause="d-1"),
+            self.row("x-9", "said", 350, "act", answers="line-7", words={"text": "Hi."}),
+            self.row("lit", "light", 360, "act", asked={"cause": "d-1"}),
+            self.row("4520", "asked", 5000, "stream", cause="clock"),
+        ])
+        whole = [("line-7", "verdict"), ("d-1", "asked"), ("d-1-a1", "turn"), ("x-9", "said"), ("lit", "light")]
+        for one in ("line-7", "d-1-a1", "x-9", "lit"):
+            self.assertEqual(self.ids(id=one, at_ms=H + 300), whole, one)
+        got = self.ask(id="line-7", at_ms=H + 300)
+        self.assertEqual((got["parts"], got["before_ms"], got["after_ms"]), ({"aa": "You are a lamp."}, None, H + 5000))
+        self.assertEqual(self.ids(at_ms=H + 4000), [("4520", "asked")])            # by time: the nearest thing
+
+    def test_the_exceptions_of_the_tying_rule(self):
+        self.write([
+            self.row("10", "asked", 0, "stream", cause_id="t7"), self.row("11", "asked", 10, "stream", cause_id="t7"),
+            self.row("10-0", "turn", 20, "act"), self.row("10-0-b", "did", 30, "act"),                # names nothing
+            self.row("voice", "said", 40, "act", cause="10"), self.row("voice", "said", 50, "act"),
+            self.row("d-2", "asked", 60, cause_id="11"), self.row("d-2", "ended", 70, cause_id="10"),  # the first stays
+            self.row("r1", "asked", 80, cause_id="r2"), self.row("r2", "asked", 90, cause_id="r1"),    # a ring
+        ], end='{"id":"10","what":"answ')
+        self.assertEqual(self.ids(id="10", at_ms=H), [("10", "asked"), ("10-0", "turn"), ("10-0-b", "did"), ("voice", "said")])
+        self.assertEqual(self.ids(id="11", at_ms=H), [("11", "asked"), ("d-2", "asked"), ("d-2", "ended")])
+        self.assertEqual(self.ids(at_ms=H + 50), [("voice", "said")])
+        self.assertEqual(self.ids(id="r1", at_ms=H), self.ids(id="r2", at_ms=H))
+        self.assertEqual(self.ask(id="t7", at_ms=H), {"why": "not_there"})
+
+    def test_a_thing_goes_over_the_hour_and_only_the_hours_beside_it_are_read(self):
+        self.write([self.row("d-3", "asked", -50)], 479999)
+        self.write([self.row("d-3", "ended", 50)])
+        self.write([self.row("far", "asked", 3 * 3600000)], 480003)
+        self.assertEqual(self.ids(id="d-3", at_ms=H + 50), [("d-3", "asked"), ("d-3", "ended")])
+        self.assertEqual(self.ask(id="far", at_ms=H), {"why": "not_there"})
+
+    def test_nothing_is_shown_while_a_forget_is_not_finished_or_there_is_no_record(self):
+        self.write([self.row("d-4", "asked", 0)])
+        open(os.path.join(self.dir.name, "forgets"), "w").close()
+        self.assertEqual(self.ask(id="d-4", at_ms=H), {"why": "forget"})
+        self.dir.cleanup()
+        self.assertEqual(self.ask(id="d-4", at_ms=H), {"why": "no_record"})
+
+    def test_the_server_reads_one_only_while_it_hears_the_robot_and_keeps_none(self):
+        old = serve.KEPT, serve.HUB, serve.SSH, serve.BESIDE_LOCK, serve.RECORD_COMMAND
+        with tempfile.NamedTemporaryFile("w", suffix=".py") as f:
+            f.write("import sys\nsys.stdin.read()\nprint('{\"rows\": [], \"id\": \"d-5\"}')\n")
+            f.flush()
+            try:
+                serve.KEPT, serve.HUB, serve.BESIDE_LOCK = kept.Kept(), serve.Hub(), True
+                serve.SSH = [sys.executable, "-B", f.name]
+                ask, it = {"id": "d-5", "at_ms": H}, serve.Handler.__new__(serve.Handler)
+                self.assertEqual(it.record(ask), {"why": "not_live"})
+                serve.HUB.conn["state"] = "live"
+                self.assertEqual(it.record(ask), {"rows": [], "id": "d-5"})
+                self.assertEqual(serve.KEPT.since(0)[0], [])
+                run = subprocess.run
+
+                def with_a_forget(*a, **k):
+                    out = run(*a, **k)
+                    serve.KEPT.wire([["memory/forgot", 1, {}]], 1)
+                    return out
+                serve.subprocess.run = with_a_forget
+                try:
+                    self.assertEqual(it.record(ask), {"why": "forget"})
+                finally:
+                    serve.subprocess.run = run
+            finally:
+                serve.KEPT, serve.HUB, serve.SSH, serve.BESIDE_LOCK, serve.RECORD_COMMAND = old
 
 
 if __name__ == "__main__":

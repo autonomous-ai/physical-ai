@@ -429,10 +429,12 @@ function renderSections(t, force){
   if (isOpen("d-senses")){ renderSenses(t); renderFollow(t); }
   if (isOpen("d-talk")) renderTalk(t);
   if (isOpen("d-steps")){ renderRest(t); renderSteps(t); }
+  if (isOpen("d-record")) renderRecord();
   if (isOpen("d-numbers")){ renderBar(t); renderAct(t); renderBody(t); renderCurious(t); }
 }
 window.renderSections = renderSections;
 document.querySelectorAll("#more > details").forEach(d => d.addEventListener("toggle", () => {
   if (d.id === "d-senses"){ if (d.open) Media.mount({camera: $("camera"), audio: $("audio")}); else Media.unmount(); }
+  if (d.id === "d-record" && !d.open) letGoOfRecord();
   if (d.open) renderSections(now(), true);
 }));

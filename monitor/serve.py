@@ -68,6 +68,14 @@ SAY_COMMAND = "sudo -n /opt/pai/voice/current/pai-voice type"     # #12673; it a
 SAY_MOST = 300
 SAY_TIMEOUT_S = 15
 SAY_LOCK = threading.Lock()
+# The day's record (contract 0.124), one thing at a time, for the moment a person opened (the PM's 15:41 on #12857). It
+# passes through here to the page and is not kept. The loop comes on standard input after a line with its length.
+RECORD_PY = os.path.join(HERE, "record_loop.py")
+RECORD_COMMAND = ("exec sudo -n nice -n 19 ionice -c 3 /usr/bin/python3 -B -c "
+                  "'import sys; i = sys.stdin.buffer; exec(compile(i.read(int(i.readline())), \"record_loop\", \"exec\"))'")
+RECORD_TIMEOUT_S = 30
+RECORD_ID = r"^[A-Za-z0-9_.:-]{1,128}$"
+RECORD_LOCK = threading.Lock()
 DEFAULT_SSH = "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=3"
 
 STATE = None            # this lamp's folder of kept files (--state)
@@ -433,7 +441,7 @@ HUB = None
 MEDIA = None            # media.Media: the pictures, the sound's level and the words (/media, media.py)
 # Every file the page is made of; nothing else of this folder is served
 PAGE = {"/": ("page.html", "text/html"), "/page.css": ("page.css", "text/css")}
-PAGE.update({"/" + n: (n, "text/javascript") for n in ("moments.js", "page.js", "sections.js", "media.js")})
+PAGE.update({"/" + n: (n, "text/javascript") for n in ("moments.js", "page.js", "record.js", "sections.js", "media.js")})
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -504,11 +512,50 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {"error": "an answer that isn't JSON"}
         return out if isinstance(out, dict) else {"error": "an answer that isn't an object"}
 
+    # -- the day's record --------------------------------------------------------------------------------------
+    def record(self, ask):
+        """One thing of the day's record, as record_loop.py printed it, or {"why": code}. Never logged."""
+        if REPLAY:
+            return {"why": "no_record"}
+        # Only while the robot is heard: the page lets go of what it shows on a forget, so it must hear one.
+        if HUB.conn.get("state") != "live":
+            return {"why": "not_live"}
+        if not BESIDE_LOCK and lock_state(LAMP) == "held":
+            return {"why": "held"}
+        with open(RECORD_PY, "rb") as f:
+            script = f.read()
+        forgets = KEPT.forgets
+        try:
+            p = subprocess.run(SSH + [RECORD_COMMAND], input=b"%d\n%s%s\n" % (len(script), script, json.dumps(ask).encode()),
+                               capture_output=True, timeout=RECORD_TIMEOUT_S)
+            out = json.loads(p.stdout)
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            return {"why": "failed"}
+        if KEPT.forgets != forgets or HUB.conn.get("state") != "live":
+            return {"why": "forget" if KEPT.forgets != forgets else "not_live"}
+        return out if isinstance(out, dict) else {"why": "failed"}
+
+    def post_record(self, ask):
+        at, i = (ask.get("at_ms"), ask.get("id")) if isinstance(ask, dict) else (None, None)
+        if type(at) is not int or not 0 < at < 1 << 53 or not (i is None or isinstance(i, str) and re.match(RECORD_ID, i)):
+            self.send_body(400, "application/json", b'{"why":"failed"}')
+            return
+        if not RECORD_LOCK.acquire(blocking=False):
+            self.send_body(429, "application/json", b'{"why":"busy"}')
+            return
+        try:
+            out = self.record({"at_ms": at, "id": i} if i else {"at_ms": at})
+        finally:
+            RECORD_LOCK.release()
+        log("a moment's record: %s" % (out.get("why") if out.get("why") in ("forget", "no_record", "not_there", "too_much", "not_live", "held", "failed") else "shown"))
+        self.send_body(200, "application/json; charset=utf-8", json.dumps(out).encode())
+
     def do_POST(self):
         if self.headers.get("Host") not in ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT):
             self.send_body(403, "text/plain", b"only http://127.0.0.1:%d/ or http://localhost:%d/" % (PORT, PORT))
             return
-        if self.path.split("?", 1)[0] != "/say":
+        path = self.path.split("?", 1)[0]
+        if path not in ("/say", "/record"):
             self.send_body(404, "text/plain", b"not found")
             return
         if not self.from_this_page():
@@ -519,6 +566,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             ask = json.loads(self.rfile.read(min(n, 4096)) or b"{}")
         except ValueError:
             ask = None
+        if path == "/record":
+            self.post_record(ask)
+            return
         text = ask.get("text").strip() if isinstance(ask, dict) and isinstance(ask.get("text"), str) else ""
         if not text or len(text) > SAY_MOST or any(ord(c) < 32 for c in text):
             self.send_body(400, "application/json", b'{"error":"one line of words, at most 300 characters"}')

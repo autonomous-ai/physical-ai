@@ -114,8 +114,8 @@ $("strip").onclick = e => { const got = hitAt(e); if (got) open(got[0][4].kind, 
 
 // -- which moment is open -------------------------------------------------------------------------------------------
 function hold() { if (live) { heldAt = M.newest; live = false; } }
-function follow() { live = true; picked = null; render(); }
-function open(kind, id) { hold(); picked = { kind, id }; render(); }
+function follow() { live = true; picked = sought = null; render(); }
+function open(kind, id) { hold(); picked = { kind, id }; sought = null; render(); }
 function step(by) {
   const list = runs();
   if (!list.length) return;
@@ -250,7 +250,7 @@ function take(items) {
     if (n <= lastN) continue;
     lastN = n;
     const [kind, topic, at, body] = item;
-    if (topic === "memory/forgot" || topic === "memory/forgot_one") { words.forget(at); typedHere.length = 0; }
+    if (topic === "memory/forgot" || topic === "memory/forgot_one") { words.forget(at); typedHere.length = 0; letGoOfRecord(); }
     if (kind === "u") MomentsLib.insert(units, [at, body]); else M.add(item);
   }
   if (live || M.newest - heldAt > WINDOW_MS) M.trim();
@@ -264,6 +264,7 @@ function connect() {
   es.onmessage = e => { try { take(JSON.parse(e.data)); } catch (err) { console.error("a message not read", err); } };
   es.addEventListener("lamp", e => {
     const c = JSON.parse(e.data);
+    letGoOfRecord();                              // a forget isn't heard while the robot isn't
     $("robot").textContent = c.lamp; document.title = "Robot Monitor: " + c.lamp;
     $("conn").className = c.state === "live" ? "live" : ""; $("conn").lastChild.textContent = (CONN[c.state] || c.state) + (c.state === "down" && c.error ? ": " + c.error : "");
   });
@@ -276,4 +277,4 @@ async function pollMedia() {                       // the words, once a second; 
   } catch { /* the stream says that the server is gone */ }
   setTimeout(pollMedia, 1000);
 }
-connect(); pollMedia();
+document.addEventListener("DOMContentLoaded", () => { connect(); pollMedia(); });       // once every script is there

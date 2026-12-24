@@ -55,6 +55,7 @@ h3{margin:11px 0 3px;font-size:12px;color:var(--soft);font-weight:600}
 details.raw{margin-top:9px}details.raw summary{color:var(--soft);cursor:pointer}
 pre{white-space:pre-wrap;word-break:break-word;font:11.5px/1.45 var(--mono);margin:4px 0 0}
 #more{padding:10px 16px 40px}
+.record{max-height:70vh;overflow:auto;margin-top:8px}.record .row{border-top:1px solid var(--line);padding:6px 0}.record .one{border-left:2px solid var(--line);padding-left:8px;margin:4px 0}
 #more>details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:7px;padding:7px 12px}
 #more>details>summary{cursor:pointer;font-weight:600}
 #more>details[open]>summary{margin-bottom:8px}

@@ -20,6 +20,7 @@ class Kept:
         self.items = collections.deque()     # (n, at_ms, size, json text of [kind, topic|null, at_ms, body, pid])
         self.n = 0
         self.bytes = 0
+        self.forgets = 0                     # how many forgets came: what was read across one is not shown
 
     def _add(self, kind, topic, at, body, pid):
         text = json.dumps([kind, topic, at, body, pid], separators=(",", ":"))
@@ -42,6 +43,7 @@ class Kept:
                     if w[0] in FORGOT:
                         self.items.clear()
                         self.bytes = 0
+                        self.forgets += 1
                     self._add("m", w[0], w[1], w[2], w[3] if len(w) > 3 else None)
             self._trim(now)
             self.cond.notify_all()

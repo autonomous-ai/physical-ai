@@ -36,7 +36,11 @@ when you point at it.
 
 **Below, closed until you open them:** the live flow with any topic raw; what it sees, hears and follows now; the
 conversation, with a box to type a line to it; every step in a table, those cut short too; the last 10 minutes in
-numbers; and the day's record, which is off: contract 0.124 keeps it on the robot.
+numbers; and the day's record.
+
+**The day's record** (contract 0.124) is what the robot keeps of each moment for a day: all the model was given and all it
+answered. With the section open, it shows the record of the moment you hold open, or of an older one by its time. A robot
+whose build is from before 0.124 has none, and the page says so.
 
 **To try a move,** type it as a line ("look left"). `pai-act` takes an ask from the brain's own programs only, so this
 page has no button that moves the robot by another way.
@@ -46,6 +50,9 @@ page has no button that moves the robot by another way.
 - **Everything on the bus, whole,** the topics that stay on the robot too (`pai_msgs::STAYS_ON_THE_LAMP`), the camera's
   pictures, and the words heard and said. **Run it only on a robot you may watch that closely.**
 - **Never:** sound, `mind/thread`, memory's contents, a private service's asks and answers, or any key or credential.
+- **The day's record, one moment at a time,** only when you open that moment. It is read over your own login and shown on
+  your computer alone; the server keeps none of it. The page lets it go on a forget, when you close the section, and when
+  the robot can't be heard. It has what was said near the robot and not to it, too.
 - **It stays in memory on your computer** for 10 minutes and is served on `127.0.0.1` alone. Nothing is written down but
   `serve.log` (in `~/.cache/robot-monitor/<robot>`), which has no word of it. A forget on the robot
   (`memory/forgot`, `memory/forgot_one`) clears it here at once.
@@ -70,9 +77,10 @@ latency measured beside it is measured with it there.
 | `serve.py` | the server on your computer: the SSH session, the page, a typed line |
 | `lamp_loop.py`, `journal_filter.py` | run on the robot from standard input: the bus's messages; the journal's step times, by fixed rules, never its words |
 | `media.py`, `media_loop.py` | the pictures, the sound's level and the words, in a session of their own. The next picture is sent only once the last has arrived, so on a slow link they never queue |
+| `record_loop.py` | run once on the robot for a moment you open: finds its rows in the day's record, by their ids |
 | `kept.py` | the 10 minutes in memory |
 | `moments.js` | puts the messages together as moments, by their ids. No page and no network |
-| `page.js`, `sections.js`, `media.js`, `page.html`, `page.css` | the page |
+| `page.js`, `sections.js`, `record.js`, `media.js`, `page.html`, `page.css` | the page |
 
 A part of the world or an answer that is new on the bus shows by itself: the page draws what is there and has no list of
 its own to keep.
