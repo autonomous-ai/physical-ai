@@ -2748,6 +2748,60 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// From the request to the ring: a light the stream asked and a feeling
+    /// renewed beside it are two askers there, and a stop gives back the
+    /// stream's alone.
+    #[test]
+    fn a_feeling_renewed_leaves_the_streams_light_at_the_ring() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-mood-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut ring = bus
+            .subscribe_typed(
+                pai_msgs::LightRequest::TOPIC,
+                "ring",
+                pai_msgs::LightRequest::TYPE,
+            )
+            .unwrap();
+        let open = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let asked = |id: &str, cause: &str, from: &str, colour: &str| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": 1, "cause": cause, "from": from,
+                "action": {"kind": "light", "what": colour, "args": {"level": 2}}}))
+            .unwrap()
+        };
+        let stream = asked("s1-1", "s1", "thought", "blue");
+        let glow = asked("feeling-1", ActRequest::FEELING, "expression", "yellow");
+        for request in [&stream, &glow, &glow] {
+            let taken = act.turns.request(request, &open, &|_| None, 1);
+            act.taken(request, taken, 1);
+        }
+        let mut sent = Vec::new();
+        while let Some(message) = ring.recv(Duration::ZERO).unwrap() {
+            let light: pai_msgs::LightRequest = message.parse().unwrap();
+            sent.push((light.claim.source, light.light.colour, light.id));
+        }
+        let mood = ("expression-feeling".to_owned(), "yellow".to_owned(), None);
+        let mind = (
+            SOURCE.to_owned(),
+            "blue".to_owned(),
+            Some("s1-1".to_owned()),
+        );
+        assert_eq!(sent, [mind, mood.clone(), mood]);
+        let back = still_lit(&mut act.lit, pai_ipc::monotonic_us());
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].1["colour"], "blue");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     fn warm() -> serde_json::Map<String, Value> {
         json!({"on": true, "colour": "warm", "level": 3})
             .as_object()
