@@ -273,7 +273,10 @@ pub fn feed(
     }
     let read = match input {
         Input::Privacy => return slide(world, message, clock, counts),
-        Input::Faces => message.parse::<Faces>().map(|v| world.faces(&v, at)),
+        Input::Faces => message.parse::<Faces>().map(|v| {
+            world.eyes_boot(&message.header.boot);
+            world.faces(&v, at);
+        }),
         Input::Familiar => message
             .parse::<HumanFamiliar>()
             .map(|v| world.familiar(&v, at)),

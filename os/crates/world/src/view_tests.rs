@@ -1488,7 +1488,7 @@ fn a_face_the_eyes_say_follows_another_keeps_its_track_and_time() {
     );
     let person = &run.world.view(T0 + 12 * S, false).people[0];
     assert_eq!((person.track.as_str(), person.here_s), ("f1", 12));
-    // Gone and back is someone new.
+    // Missed by a look and back under its id is still them, by the eyes' word.
     run.feed(Input::Faces, "eyes", T0 + 13 * S, json!({ "faces": [] }));
     run.feed(
         Input::Faces,
@@ -1497,7 +1497,71 @@ fn a_face_the_eyes_say_follows_another_keeps_its_track_and_time() {
         json!({ "faces": [face_json("f4", 0.2, true, None)] }),
     );
     let person = &run.world.view(T0 + 15 * S, false).people[0];
-    assert_eq!((person.track.as_str(), person.here_s), ("f4", 1));
+    assert_eq!((person.track.as_str(), person.here_s), ("f1", 15));
+}
+
+/// Two at the desk, and a head that moves: the eyes lose a face for a look
+/// or two and give it a new id that follows the old. Nobody came, and the
+/// stream was told of 54 comers a minute (the product owner's session,
+/// 24 Dec).
+#[test]
+fn a_face_lost_for_a_look_beside_another_is_nobody_new() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    let other = || face_json("f2", 0.2, true, None);
+    let mut events = Vec::new();
+    desk_second(
+        &mut run,
+        T0 + S,
+        0,
+        &[face_json("f1", 0.3, true, None), other()],
+    );
+    desk_second(
+        &mut run,
+        T0 + 2 * S,
+        0,
+        &[face_json("f1", 0.3, true, None), other()],
+    );
+    let mut was = "f1".to_string();
+    for n in 0..20u64 {
+        let id = format!("f{}", n + 3);
+        let mut found = face_json(&id, 0.3, true, None);
+        found["follows"] = json!(was);
+        let at = T0 + (3 + 3 * n) * S;
+        events.extend(desk_second(&mut run, at, 0, &[other()]));
+        events.extend(desk_second(&mut run, at + S, 0, &[found.clone(), other()]));
+        events.extend(desk_second(&mut run, at + 2 * S, 0, &[found, other()]));
+        was = id;
+    }
+    let came = |kind: &&Kind| matches!(kind, Kind::FaceCame | Kind::FaceGone | Kind::Arrived);
+    assert_eq!(events.iter().filter(came).count(), 0, "{events:?}");
+    let view = run.world.view(T0 + 62 * S, false);
+    let tracks: Vec<_> = view.people.iter().map(|p| p.track.as_str()).collect();
+    assert_eq!(tracks, ["f1", "f2"]);
+}
+
+/// The eyes count their ids from one again when they start again, so an id
+/// from before is nobody's.
+#[test]
+fn an_id_from_before_the_eyes_began_again_is_nobodys() {
+    let mut run = Replay::new();
+    let two = |id: &str| json!({ "faces": [face_json(id, 0.3, true, None), face_json("f8", 0.2, true, None)] });
+    run.feed(Input::Faces, "eyes", T0, two("f1"));
+    let mut follows = two("f3");
+    follows["faces"][0]["follows"] = json!("f1");
+    run.feed(Input::Faces, "eyes", T0 + S, follows);
+    assert_eq!(run.world.view(T0 + S, false).people[0].track, "f1");
+    let mut again = message(Input::Faces, "eyes", T0 + 2 * S, two("f3"));
+    again.header.boot = "00000000000000ff".into();
+    let clock = Clock {
+        boot: None,
+        now_us: T0 + 2 * S,
+        now_unix_ms: 1_900_000_000_000,
+    };
+    feed(&mut run.world, Input::Faces, &again, clock, &mut run.counts);
+    let person = &run.world.view(T0 + 2 * S, false).people[0];
+    assert_eq!((person.track.as_str(), person.here_s), ("f3", 0));
 }
 
 #[test]
