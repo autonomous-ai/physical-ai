@@ -428,8 +428,11 @@ def happened_once(messages, report):
     """The one list of what happened (`world/state`'s `happened`; `world/happened` in contract 0.145): every line heard, every line the lamp said and every act's
     end is on it once, with the words it had, and an entry keeps its number and what it says."""
     lists = [(m, m.payload) for m in on(messages, "world/happened")]
-    lists += [(m, m.payload["happened"]) for m in on(messages, "world/state") if m.payload.get("happened")]
+    views = [m for m in on(messages, "world/state") if m.source == "world"]
+    lists += [(m, m.payload["happened"]) for m in views if m.payload.get("happened")]
     if not lists:
+        if views:
+            report.check(False, "happened-once", "`pai-world` says the world and no list of what happened in it")
         return
     told, changed, unordered = {}, set(), []
     for m, listed in lists:
@@ -476,6 +479,49 @@ def happened_once(messages, report):
                  if not wrong else "; ".join(f"{w}{f', {n} such' if n > 1 else ''}" for w, n in sorted(counts.items())))
 
 
+# What `world/state`'s `signals` holds just as a sense said it, and the topic it was said on (World, #12831 c8033350420).
+SIGNALS = {"turn": "hearing/turn", "verdict": "call/verdict", "mute": "voice/mute", "touch": "controls/touch", "press": "controls/gesture",
+           "faces": "humans/faces/tracked"}
+SAID_AGAIN_US = 250_000   # one more of its kind this soon: the newer one stands for both
+
+
+def signals_as_said(messages, report):
+    """Everything the senses say goes through `pai-world`: each message is in `world/state`'s `signals` as it was said. How long it took is a count."""
+    views = [m for m in on(messages, "world/state") if m.payload.get("signals")]
+    if not views:
+        return
+    until = views[-1].at_us - HAPPENED_WITHIN_US
+    lost, took, soon = [], [], 0
+    for name, topic in SIGNALS.items():
+        # A look at faces comes with its own time beside it, so the faces alone are compared.
+        what = (lambda p: p.get("faces") or []) if name == "faces" else (lambda p: p)
+        said = [m for m in on(messages, topic) if views[0].at_us <= m.at_us <= until]
+        k = 0
+        for i, m in enumerate(said):
+            while k < len(views) and views[k].at_us < m.at_us:
+                k += 1
+            told = None
+            for view in views[k:]:
+                if view.at_us > m.at_us + HAPPENED_WITHIN_US:
+                    break
+                held = view.payload["signals"].get(name)
+                if held is not None and what(held) == what(m.payload):
+                    told = view
+                    break
+            if told is not None:
+                took.append((told.at_us - m.at_us) / 1e3)
+            elif i + 1 < len(said) and said[i + 1].at_us - m.at_us <= SAID_AGAIN_US:
+                soon += 1
+            else:
+                lost.append(topic)
+    report.check(not lost, "signals-as-said", f"{len(took)} message(s) of the senses are in the world as they were said"
+                 + (f"; {soon} had a newer one of their kind at once" if soon else "") if not lost
+                 else "; ".join(f"{lost.count(t)} of `{t}` never came into the world as said" for t in sorted(set(lost))))
+    if took:
+        took.sort()
+        report.say("INFO", "signals-took", f"half of them within {took[len(took) // 2]:.0f} ms, the slowest {took[-1]:.0f} ms")
+
+
 def common(messages, report, speed=1.0):
     timed = [m for m in messages if m.topic in CONTRACT_TOPICS or m.topic in ("voice/heard", "voice/state")]
     clocks = {}
@@ -509,6 +555,7 @@ def common(messages, report, speed=1.0):
         if any(not ends for _, ends, _ in asked):
             report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
     happened_once(messages, report)
+    signals_as_said(messages, report)
     gaps = [m for m in messages if m.topic in CONTRACT_TOPICS and m.gap]
     if gaps:
         report.say("WARN", "recording-gaps", f"the recorder missed messages on {sorted({m.topic for m in gaps})} ({ns(gaps)})")

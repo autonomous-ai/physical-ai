@@ -1964,6 +1964,32 @@ def repeat_test():
     expect("repeat-long: lost to the stream fails", run_long(stream=False), 1, "FAIL stream-has-it")
 
 
+def signals_test():
+    def run(lose=None, change=False, late=0.05, quick=False):
+        said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
+                (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
+                (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
+        if quick:
+            said.insert(1, (10.1, "turn", "hearing/turn", {"line": "l1", "state": "goes_on"}))
+        r, now = Recording(), {}
+        for at, name, topic, payload in said:
+            r.add(at, topic, payload)
+            if name == lose or quick and at == 10.0:
+                continue
+            held = {**payload, "line": "l9"} if change and name == "turn" else payload
+            now = {**now, name: {**held, "at_us": 1} if name == "faces" else held}
+            r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="world")
+        r.add(20.0, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="world")
+        _, printed = r.run("thought-step")   # any scene: this check runs in all of them
+        return int("FAIL signals-" in printed), printed
+    expect("signals-as-said: each message of a sense is in the world, passes", run(), 0, "PASS signals-as-said: 4 message(s)")
+    expect("signals-as-said: how long it took is told", run(), 0, "INFO signals-took: half of them within 50 ms")
+    expect("signals-as-said: a newer one at once stands for both", run(quick=True), 0, "PASS signals-as-said")
+    expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
+    expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
+    expect("signals-as-said: told three seconds late fails", run(late=3.0), 1, "FAIL signals-as-said")
+
+
 def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
@@ -1987,6 +2013,8 @@ def happened_test():
     expect("happened: a line, the answer and a nod, each once, passes", run([line, said, nod], [said, nod], [nod]), 0, "PASS happened-once")
     expect("happened: the same list inside `world/state` passes", run([line, said, nod], [nod], in_state=True), 0, "PASS happened-once")
     expect("happened: inside `world/state`, a line never told fails", run([said, nod], [nod], in_state=True), 1, "FAIL happened-once: a line heard is there 0")
+    _, printed = Recording().add(5.0, "world/state", {"people": []}, source="world").run("thought-step")
+    expect("happened: a world that says no list fails", (int("FAIL happened-" in printed), printed), 1, "no list of what happened")
     expect("happened: a line told twice fails", run([line, said, nod], [line, said, nod, dict(line, n=14)]), 1, "FAIL happened-once: a line heard is there 2")
     expect("happened: a line never told fails", run([said, nod], [nod]), 1, "FAIL happened-once: a line heard is there 0")
     expect("happened: a say told by its words and by its end fails",
@@ -2286,6 +2314,7 @@ def main():
     repeat_test()
     happened_test()
     looks_line_test()
+    signals_test()
     idle_sitting_test()
     idle_feeling_test()
     learned_test()
