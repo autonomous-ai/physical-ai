@@ -2905,3 +2905,104 @@ fn only_a_move_or_a_light_goes_with_a_phrase() {
     assert!(plain.check().is_ok());
     assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
 }
+
+/// One turn of the mind (0.155): said as it begins and, whole, as it ends.
+#[test]
+fn a_mind_turn_says_whose_line_it_was_and_how_it_ended() {
+    let ended: MindTurn = contract(
+        json!({
+            "id": "t-1", "began_us": 5, "half": "talk", "also": ["h-7"], "about": 12, "read_to": 14,
+            "line": {"line": "h-9", "called": {"open": true, "why": "for_me"}, "judged_us": 6},
+            "seen_at_us": 4,
+            "ended": {"at_us": 9, "how": "done", "asks": ["t-1-a1"]},
+        }),
+        &["id", "began_us", "read_to"],
+    );
+    declared("mind/turn", MindTurn::declaration());
+    assert_eq!(MindTurn::declaration().kind, Kind::Event);
+    assert_eq!(MindTurn::WRITERS, MindDecision::WRITERS);
+    let line = ended.line.clone().unwrap();
+    let end = ended.ended.clone().unwrap();
+    let began = MindTurn {
+        ended: None,
+        ..ended.clone()
+    };
+    let not_for_it = MindTurn {
+        half: None,
+        also: vec![],
+        line: Some(TurnLine {
+            called: Called {
+                open: false,
+                why: None,
+            },
+            ..line.clone()
+        }),
+        ..began.clone()
+    };
+    let thought = MindTurn {
+        half: Some(MindHalf::Think),
+        also: vec![],
+        line: None,
+        about: None,
+        ..ended.clone()
+    };
+    let how = |how, why: Option<&str>, asks: &[String]| MindTurn {
+        ended: Some(TurnEnded {
+            at_us: 9,
+            how,
+            why: why.map(str::to_owned),
+            asks: asks.to_vec(),
+        }),
+        ..ended.clone()
+    };
+    for good in [
+        ended.clone(),
+        began.clone(),
+        not_for_it.clone(),
+        thought.clone(),
+        how(TurnHow::Done, Some("quiet"), &[]),
+        how(TurnHow::Cut, Some("stop"), &end.asks),
+    ] {
+        assert_eq!(good.check(), Ok(()), "{good:?}");
+    }
+    let wrong = [
+        // A line is the talk's when it was for the lamp, and nobody's when it wasn't.
+        MindTurn {
+            half: Some(MindHalf::Think),
+            also: vec![],
+            ..ended.clone()
+        },
+        MindTurn {
+            half: Some(MindHalf::Talk),
+            ..not_for_it.clone()
+        },
+        MindTurn {
+            half: None,
+            ..began.clone()
+        },
+        MindTurn {
+            line: None,
+            ..not_for_it.clone()
+        },
+        // Nothing ran, so nothing ended.
+        MindTurn {
+            ended: Some(end.clone()),
+            ..not_for_it.clone()
+        },
+        // It is about something it had read, and nothing ends before it began.
+        MindTurn {
+            read_to: 11,
+            ..ended.clone()
+        },
+        MindTurn {
+            began_us: 10,
+            line: None,
+            ..ended.clone()
+        },
+        how(TurnHow::Failed, None, &[]),
+        how(TurnHow::Done, Some("quiet"), &end.asks),
+    ];
+    for wrong in wrong {
+        assert!(wrong.check().is_err(), "{wrong:?}");
+    }
+}
