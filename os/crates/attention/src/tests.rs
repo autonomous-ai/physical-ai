@@ -470,7 +470,7 @@ fn the_aim_is_in_the_shape_the_body_takes() {
         .unwrap(),
         r#"{"face":null,"age_ms":180}"#
     );
-    // There, and the head isn't to follow them (contract 0.140).
+    // There, and the head isn't to follow them (contract 0.143).
     assert_eq!(
         serde_json::to_string(&Gaze {
             let_go: true,

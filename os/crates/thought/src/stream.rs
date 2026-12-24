@@ -1002,7 +1002,7 @@ pub struct Stream {
     /// with every step (contract 0.116). None while calm.
     felt: Option<pai_msgs::StepFelt>,
     /// What its steps attend to, from the step that named it, and which one in its own words
-    /// (contract 0.140). None until a step names one.
+    /// (contract 0.143). None until a step names one.
     attends: Option<(pai_msgs::ThoughtAttends, Option<String>)>,
     /// Its own running notes, as the last step that wrote any left them (contract 0.91): told
     /// in the next moment, so a curiosity, a boredom or something to bring up carries over. With

@@ -155,7 +155,7 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     // says it is looked at, which shows them the lamp heard.
     let mut lines = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut world = bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)?;
-    // What the stream attends to when nothing asks for its head (contract 0.140).
+    // What the stream attends to when nothing asks for its head (contract 0.143).
     let mut attends =
         bus.subscribe_typed(ThoughtAttends::TOPIC, SUBSCRIBER, ThoughtAttends::TYPE)?;
     let mut out = bus.publisher_declared(Focus::TOPIC, &Focus::declaration(), PUBLISHER)?;

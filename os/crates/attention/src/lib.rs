@@ -41,7 +41,7 @@
 //! a name.
 //!
 //! **The stream may attend to something else** (`thought/attends`, contract
-//! 0.140): a thing, or nothing, lost in thought. Once it turns to that after
+//! 0.143): a thing, or nothing, lost in thought. Once it turns to that after
 //! someone became the focus, the head no longer follows them, until they call
 //! the lamp, speak, or a conversation opens, or the stream comes back to a
 //! person ([`Attention::attends`]). They stay the focus, and their face is still
@@ -222,7 +222,7 @@ pub struct Gaze {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age_ms: Option<u32>,
     /// The face is there, but the head isn't to follow it now: the stream
-    /// attends to something else (contract 0.140). Absent when it is.
+    /// attends to something else (contract 0.143). Absent when it is.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub let_go: bool,
 }

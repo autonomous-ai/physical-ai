@@ -1823,7 +1823,7 @@ fn a_record_says_what_it_attends_to() {
 }
 
 /// What a step attends to goes on, with the time and the picture of the step that named it, until
-/// another names something else (contract 0.140). A wake or a forget starts with none.
+/// another names something else (contract 0.143). A wake or a forget starts with none.
 #[tokio::test]
 async fn what_it_attends_to_is_held_until_a_step_names_another() {
     use pai_msgs::AttendsTo::{Nothing, Thing};
