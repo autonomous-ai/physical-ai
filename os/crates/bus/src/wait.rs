@@ -2,6 +2,7 @@
 use crate::Subscriber;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::io;
+use std::os::fd::BorrowedFd;
 use std::time::Duration;
 
 /// Waits until one of `subscribers` has a message, or `most` is over: whether one has. A signal
@@ -11,6 +12,16 @@ pub fn wait<'a>(
     subscribers: impl IntoIterator<Item = &'a Subscriber>,
     most: Duration,
 ) -> io::Result<bool> {
+    wait_or(subscribers, None, most)
+}
+
+/// [`wait`], ended by `also` having something to read too: a thread of the part's own that has news
+/// for its loop. What it says is the caller's to read.
+pub fn wait_or<'a>(
+    subscribers: impl IntoIterator<Item = &'a Subscriber>,
+    also: Option<BorrowedFd<'_>>,
+    most: Duration,
+) -> io::Result<bool> {
     let subscribers: Vec<&Subscriber> = subscribers.into_iter().collect();
     if subscribers.iter().any(|subscriber| subscriber.holds()) {
         return Ok(true);
@@ -18,6 +29,7 @@ pub fn wait<'a>(
     let mut sockets: Vec<PollFd<'_>> = subscribers
         .iter()
         .map(|subscriber| PollFd::new(*subscriber, PollFlags::IN))
+        .chain(also.iter().map(|also| PollFd::new(also, PollFlags::IN)))
         .collect();
     let most = Timespec::try_from(most).map_err(|_| io::ErrorKind::InvalidInput)?;
     match poll(&mut sockets, Some(&most)) {

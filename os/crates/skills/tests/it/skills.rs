@@ -812,6 +812,13 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"robot/did\"]",
             "[permissions] topics: robot/did is never a skill's to read",
         ),
+        // What the lamp remembers about a person: no list names each of them.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"memory/people/p_0123456789abcdef\"]",
+            "[permissions] topics: memory/people/p_0123456789abcdef is never a skill's to read",
+        ),
         // Brain v3: each run ends with a robot/outcome, so the same.
         (
             "welcome-back",

@@ -760,11 +760,13 @@ def lamp_only(rust: Rust, found: list[dict]) -> None:
                 asks.append(call)
     lines = ["fn main() {", "    let mut private: Vec<&str> = Vec::new();"]
     lines += [f"    if {call}::PRIVATE {{ private.push({call}::SERVICE); }}" for call in asks]
-    lines += ['    println!("{}", serde_json::json!({"stays": pai_msgs::STAYS_ON_THE_LAMP, "private": private}));', "}"]
+    lines += ['    println!("{}", serde_json::json!({"stays": pai_msgs::STAYS_ON_THE_LAMP, "people": pai_msgs::PEOPLE_TOPICS, "private": private}));', "}"]
     out = json.loads(rust_program("lamp_only", lines))
     need(out["stays"], "pai_msgs::STAYS_ON_THE_LAMP is empty")
     types = {each["topic"]: each["declaration"].get("type", "") for each in found}
-    for topic in out["stays"]:
+    # A person's own topic is below `people`, by memory's id for them: each that the sources name.
+    people = [topic for topic in types if topic == out["people"] or topic.startswith(out["people"] + "/")]
+    for topic in [*out["stays"], out["people"], *people]:
         STAYS_HOME.extend(name for name in (topic, types.get(topic, "").split("/")[-1]) if name and name not in STAYS_HOME)
     TWO_PROGRAM_ONLY[:] = sorted(f"{service}/{end}" for service in out["private"] for end in ("request", "reply"))
 

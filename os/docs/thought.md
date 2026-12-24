@@ -458,7 +458,9 @@ whether to act on it (the PM's 08:37 on #12464).
 A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
 `args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
 page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
-action with nothing to do. On any other kind the words stay as written.
+action with nothing to do. A note
+of what happened today is written `- note: today: <what happened>`: the head comes off and nothing is
+typed, as the day's page is where a note goes by itself. On any other kind the words stay as written.
 
 A `body` action names a move of the body's: one of its own names exactly
 (`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
@@ -582,6 +584,19 @@ words. `pai-call` calls the line on a yes.
   answers.
 - **A line no step will see** gets its no with no `step`: heard asleep or offline, let go by a forget, or
   let go as too many waited.
+
+### Said to me? The question asked beside it
+
+`said_to_me.rs` asks "was it said to me?" ([mind.md](mind.md)) about each line with words that no name
+and no touch called, once it is over: the stream's model, at temperature 0, one short ask a line, as
+no part of a step. Nobody acts on the answer. The journal has it as a code, with the line's id, how
+long it took and how many lines it was told from before, and never a word of what was said:
+
+    pai-thought: said to me? line h-1.2-3: person after 310 ms, 4 lines before it
+
+`pai-call` writes its own verdict there under the same id ("line h-1.2-3 settled: not called"), so a
+day's journal tells how often the two agree on lines really said near the lamp. A `care` line isn't
+asked about. It goes out again when the one mind asks the question itself.
 
 ## Awake, asleep, and the feeling held
 

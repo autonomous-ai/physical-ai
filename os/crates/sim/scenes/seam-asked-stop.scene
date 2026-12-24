@@ -1,0 +1,17 @@
+# A stop in the words is the talker's model to judge (contract 0.122): both lines ask the lamp to stop, and neither has a word on
+# `pai-call`'s list or a "stop" in its sound, so before 0.122 the lamp danced on. (1) A laugh, and the stream asks four moves; he
+# answers with no name in the open window, and the talker's model asks for the stop. (2) After a stop the lamp keeps still until
+# he speaks to it, so he does. Once that talk's window is over he looks away, the stream asks four more, and he says it with no
+# name: the stream says it was for the lamp, and the talker, which answers it then, asks for the stop. Each time the move under
+# way ends (or the head's turn to him has broken it off already), what follows it is passed over, and nothing is said. The models are scripted: this holds the path from their answer to the body, not
+# their judgment (`os/tools/stop-count`).
+# Run it with `pai-sim run DIR --brain --mind-script seam-asked-stop.model.json --thought-script seam-asked-stop.thought.json`.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, what's that?
+0:20 laugh 0:21
+0:21 say Stay where you are, please.
+0:26 say Hey Lamp, what's that?
+0:54 look away
+0:57 say you can sit still for a bit
+1:12 end
