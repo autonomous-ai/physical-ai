@@ -486,6 +486,7 @@ fn heard(words: &str) -> Fresh {
     Fresh {
         lines: vec![format!("\"{words}\"")],
         line_ids: vec!["line-3".into()],
+        worded: true,
         ..Fresh::default()
     }
 }
@@ -2467,7 +2468,8 @@ async fn a_long_quiet_with_someone_there_is_told() {
 }
 
 /// While the lamp's own words are the last said, the moment says so and for how long: told it, the
-/// stream lets the others have their turn (core-loop-m2, #12464, 24 Dec). A line heard ends it.
+/// stream lets the others have their turn (core-loop-m2, #12464, 24 Dec). A line heard ends it; a
+/// sound with no words doesn't.
 #[tokio::test]
 async fn the_lamp_is_told_it_spoke_last() {
     use crate::stream::Said;
@@ -2499,6 +2501,16 @@ async fn the_lamp_is_told_it_spoke_last() {
     assert_eq!(
         last.as_deref(),
         Some("You spoke last, 20 s ago, and nobody has answered yet.")
+    );
+    // A sound with no words is nobody's answer, though it comes as a line.
+    let sound = Fresh {
+        worded: false,
+        ..heard("")
+    };
+    let last = told(27_000_000, sound).await;
+    assert_eq!(
+        last.as_deref(),
+        Some("You spoke last, 23 s ago, and nobody has answered yet.")
     );
     assert_eq!(told(30_000_000, heard("nearly")).await, None);
     assert_eq!(told(40_000_000, Fresh::default()).await, None);

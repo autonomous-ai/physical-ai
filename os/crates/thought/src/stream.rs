@@ -376,6 +376,8 @@ pub struct Fresh {
     /// the next step, never a change.
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
+    /// Whether any of those lines had words: a sound that brought none answers nobody.
+    pub worded: bool,
     /// Pictures from the camera, about three a second: the newest few are shown to the model in
     /// the next moment, and none is kept in the history (the product owner: feed the image to
     /// Qwen, a VLM; the PM's 15:15 on #12464).
@@ -860,6 +862,8 @@ pub struct Stream {
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
+    /// When a line with words was last heard, so the stream knows whether it spoke last.
+    heard_us: Option<u64>,
     /// When the body last made a move, whole or cut, or the stream first woke: what it did is told
     /// for [`DID_KEEPS`] alone, so past that a long stillness is told in words.
     moved_us: Option<u64>,
@@ -939,6 +943,7 @@ impl Stream {
             running_notes: None,
             recent: std::collections::VecDeque::new(),
             words_us: None,
+            heard_us: None,
             acts: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
@@ -1145,9 +1150,8 @@ impl Stream {
         // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
         // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
         // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
-        if self.lines.is_empty()
-            && let Some(said) = self.said.iter().map(|said| said.at_us).max()
-            && self.words_us == Some(said)
+        if let Some(said) = self.said.iter().map(|said| said.at_us).max()
+            && self.heard_us.is_none_or(|heard| heard < said)
         {
             text.push_str(&format!(
                 "You spoke last, {}, and nobody has answered yet.\n",
@@ -1429,6 +1433,9 @@ impl Stream {
         self.events.extend(fresh.own);
         if !fresh.lines.is_empty() {
             self.words_us = Some(now_us);
+        }
+        if fresh.worded {
+            self.heard_us = Some(now_us);
         }
         if let Some(said) = fresh.said.iter().map(|said| said.at_us).max() {
             self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
