@@ -1,10 +1,10 @@
 //! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
-    Bodies, BodyNow, CallKind, CallVerdict, CameraPermit, ControlGesture, ControlIntent,
-    ControlsState, FacesAged, HandHeld, HearingTurn, Light, MindState, MoodState, NameHeard,
-    NameSaid, SaidAt, ScheduleDue, SlideSaid, StopAsked, StopBy, StopHeard, SuddenSound,
-    TouchEvent, TouchState, TurnState, VoiceMute, WorldSignals,
+    AtDesk, Bodies, BodyNow, CallKind, CallVerdict, CameraPermit, ControlGesture, ControlIntent,
+    ControlsState, FacesAged, HandHeld, HeadPet, HearingTurn, Light, MindState, MoodState,
+    NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SlideSaid, StoodUp, StopAsked,
+    StopBy, StopHeard, SuddenSound, TouchEvent, TouchState, TurnState, VoiceMute, WorldSignals,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -21,6 +21,8 @@ pub struct Signals {
     /// The line a stop was last told of: its verdict read again is no second stop.
     stopped_line: Option<String>,
     body_at: u64,
+    desk_at: u64,
+    pat_at: u64,
 }
 
 fn us(time: std::time::Duration) -> u64 {
@@ -190,6 +192,29 @@ impl Signals {
         self.body_at = at_us;
     }
 
+    pub fn desk(&mut self, seen: &RoomActivity, at_us: u64) {
+        let was = self.at(at_us).desk;
+        self.desk_at = at_us;
+        // The eyes count in whole seconds: the first count stands, so that one state is no change.
+        self.now.desk = was.filter(|was| was.state == seen.state).or(Some(AtDesk {
+            state: seen.state,
+            since_us: at_us.saturating_sub(u64::from(seen.for_s) * 1_000_000),
+        }));
+    }
+
+    pub fn stood_up(&mut self, stood: &StoodUp, at_us: u64) {
+        self.now.stood_up = Some(SaidAt { at_us, it: *stood });
+    }
+
+    pub fn pat(&mut self, pet: &HeadPet, at_us: u64) {
+        self.pat_at = at_us;
+        self.now.pat = (pet.enabled && !pet.ended).then_some(PatNow {
+            contact_id: pet.contact_id,
+            began_us: pet.began_us,
+            resting: pet.resting,
+        });
+    }
+
     pub fn mind(&mut self, said: MindState, at_us: u64) {
         // Gone is this program's own word for a mind that says nothing.
         if said.check().is_ok() && said.why.as_deref() != Some(MindState::GONE) {
@@ -220,6 +245,13 @@ impl Signals {
         now.camera &= holds(self.camera_at, us(CameraPermit::LIFESPAN));
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);
+        let desk = holds(self.desk_at, us(RoomActivity::LASTS));
+        now.desk = now.desk.filter(|_| desk);
+        now.stood_up = now
+            .stood_up
+            .filter(|stood| holds(stood.at_us, us(StoodUp::LASTS)));
+        let pat = holds(self.pat_at, lasts(&HeadPet::declaration()));
+        now.pat = now.pat.filter(|_| pat);
         // Gone from the moment its last word ran out, so that it is one state and not a new one at
         // every look.
         let gone_us = self.mind_at.saturating_add(us(MindState::LASTS));

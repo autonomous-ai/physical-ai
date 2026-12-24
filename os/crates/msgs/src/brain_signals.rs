@@ -2,11 +2,13 @@
 //! said, as they said it, for the programs that move or stop the lamp by it. They read this one
 //! topic and no sense of their own. `pai-world` passes it on and works nothing out. It stays on
 //! the lamp ([`crate::FIELDS_STAY_ON_THE_LAMP`]), no skill is given it
-//! ([`crate::WorldView::for_skills`]), and no model is told it.
+//! ([`crate::WorldView::for_skills`]), and no model is told it as a whole: the mind names each
+//! field it takes.
 use crate::brain_v3::check_id;
 use crate::{
-    Body, CallVerdict, ControlGesture, FacesAged, Felt, HearingTurn, Invalid, Light, MindState,
-    ScheduleNotice, StopBy, StopHeard, SuddenSound, TouchEvent, TouchSource, VoiceMute,
+    Activity, Body, CallVerdict, ControlGesture, FacesAged, Felt, HearingTurn, Invalid, Light,
+    MindState, ScheduleNotice, StoodUp, StopBy, StopHeard, SuddenSound, TouchEvent, TouchSource,
+    VoiceMute,
 };
 use serde::{Deserialize, Serialize};
 
@@ -63,6 +65,16 @@ pub struct WorldSignals {
     /// Since when the body sits at rest the way it sits now (`body/now`, contract 0.148).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sits_since_us: Option<u64>,
+    /// What the person at the lamp's face shows, against how they sat down (`room/activity`):
+    /// leaning in, say. Absent once the eyes no longer say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desk: Option<AtDesk>,
+    /// Somebody stood up and left just now, and by which side of the picture (`room/stood_up`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stood_up: Option<SaidAt<StoodUp>>,
+    /// A hand is patting the head now (`controls/pet`). Absent once it is let go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pat: Option<PatNow>,
     /// What the mind last said of itself, whole (contract 0.152). Once it has stopped speaking,
     /// `gone`. Absent until it has spoken since pai-world began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -119,6 +131,22 @@ pub struct HandHeld {
     pub contact_id: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub began_us: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AtDesk {
+    pub state: Activity,
+    /// Since when, to the second the eyes give it in.
+    pub since_us: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatNow {
+    /// The same hand's on `controls/touch`.
+    pub contact_id: u64,
+    pub began_us: u64,
+    /// The hand lies still between two strokes.
+    pub resting: bool,
 }
 
 impl WorldSignals {

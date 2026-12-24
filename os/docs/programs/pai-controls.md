@@ -37,7 +37,7 @@ From the hardware: touch pads, button, slide.
 | Topic | Kind | Read by |
 |---|---|---|
 | `controls/gesture` | – | `pai-control`, `pai-expression`, `pai-voice`, `pai-world` |
-| `controls/pet` | – | `pai-control`, `pai-skills` |
+| `controls/pet` | – | `pai-control`, `pai-skills`, `pai-world` |
 | `controls/state` | – | `pai-body`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `controls/touch` | – | `pai-call`, `pai-control`, `pai-expression`, `pai-gate`, `pai-setup`, `pai-skills`, `pai-voice`, `pai-world` |
 | `controls/touch_state` | – | `pai-body`, `pai-expression`, `pai-selftest`, `pai-voice`, `pai-world` |

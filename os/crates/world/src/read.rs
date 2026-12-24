@@ -9,11 +9,12 @@ use crate::contract::{
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict, CameraPermit,
-    ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, Health, HearingLine,
-    HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot, MemoryForgotOne,
-    MicrophonePrivacy, MindState, MoodState, NameHeard, RoomPresence, RoomState, SaidLine,
-    ScheduleDue, SoundClasses, Speech, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState,
-    VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, HeadPet, Health,
+    HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot,
+    MemoryForgotOne, MicrophonePrivacy, MindState, MoodState, NameHeard, RoomActivity,
+    RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, StoodUp, StopHeard,
+    SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -55,6 +56,11 @@ pub enum Input {
     OwnLight,
     /// `body/now`, from the body alone.
     BodyNow,
+    /// `room/activity` and `room/stood_up`, from the eyes.
+    Desk,
+    StoodUp,
+    /// `controls/pet`.
+    Pat,
     VoiceState,
     Heard,
     Said,
@@ -126,7 +132,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 52] = [
+    pub const ALL: [Input; 55] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -141,6 +147,9 @@ impl Input {
         Input::Camera,
         Input::OwnLight,
         Input::BodyNow,
+        Input::Desk,
+        Input::StoodUp,
+        Input::Pat,
         Input::VoiceState,
         Input::Heard,
         Input::Said,
@@ -242,6 +251,9 @@ impl Input {
             Input::Camera => (CameraPermit::TOPIC, CameraPermit::TYPE),
             Input::OwnLight => (Light::TOPICS[0], Light::TYPE),
             Input::BodyNow => (BodyNow::TOPIC, BodyNow::TYPE),
+            Input::Desk => (RoomActivity::TOPIC, RoomActivity::TYPE),
+            Input::StoodUp => (StoodUp::TOPIC, StoodUp::TYPE),
+            Input::Pat => (HeadPet::TOPIC, HeadPet::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
             Input::Room => (RoomState::TOPIC, RoomState::TYPE),
@@ -427,6 +439,19 @@ pub fn feed(
         Input::BodyNow => message.parse::<BodyNow>().map(|v| {
             if v.check().is_ok() {
                 world.signals.body_now(&v, at);
+            }
+        }),
+        Input::Desk => message.parse::<RoomActivity>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.desk(&v, at);
+            }
+        }),
+        Input::StoodUp => message
+            .parse::<StoodUp>()
+            .map(|v| world.signals.stood_up(&v, at)),
+        Input::Pat => message.parse::<HeadPet>().map(|v| {
+            if v.check().is_ok() {
+                world.signals.pat(&v, at);
             }
         }),
         Input::OwnLight => message.parse::<Light>().map(|v| {
