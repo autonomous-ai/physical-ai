@@ -865,7 +865,9 @@ impl Mind {
             } else {
                 whole = false;
             }
-        } else {
+        } else if !words.is_empty() || !marked.is_empty() {
+            // Something was left to say. A line begun once all was said cuts nothing: it may be
+            // the yes to what these words asked.
             whole = false;
         }
         let mut decision = decide(true, None);

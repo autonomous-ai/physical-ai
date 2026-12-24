@@ -3635,6 +3635,27 @@ fn welcome_desk(
     (mind, model, kept, stage)
 }
 
+/// A person who begins a line once the voice has all the lamp's words cuts nothing: the record says
+/// the remark ended whole, and what it asked still waits for their yes.
+#[tokio::test]
+async fn a_line_begun_after_all_the_words_were_said_does_not_make_them_cut() {
+    let words = ["Welcome back, you were gone a while. ", "Good to see you."];
+    let (mind, _, _, stage) = welcome_desk(vec![Turn::says(&words)], Stage::default());
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    let speaker = mind.clone();
+    let decision = mind
+        .moment(moment_ask(&["welcome-1"], 2_000), move |taken| {
+            assert!(taken.said);
+            speaker.newest.fetch_add(1, Ordering::SeqCst);
+        })
+        .await;
+    assert!(decision.said);
+    assert_eq!(stage.said.lock().unwrap().len(), 1);
+    let ended = rows.try_iter().find(|row| row.what == "ended").unwrap();
+    assert_eq!(ended.facts["ended"], "whole");
+}
+
 /// The choice's moment: the hello is worded in one call, said through the voice, and taken as soon
 /// as the voice has its words. An owed impulse (its words stay with its
 /// skill) and one without words are never taken.
