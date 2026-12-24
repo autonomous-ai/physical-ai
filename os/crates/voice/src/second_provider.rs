@@ -4534,12 +4534,13 @@ impl Shared {
         (request, own): (u64, (u64, u64)),
         bound: tokio::time::Instant,
     ) -> Option<(u64, String)> {
-        let of = marks.began_in?;
+        // Any older line's words go now, wanted here or not.
         let first = self
             .first_part
             .lock()
             .ok()?
-            .take_if(|(request, _)| *request == of)?;
+            .take_if(|(of, _)| *of < request)?;
+        let of = marks.began_in.filter(|of| *of == first.0)?;
         let said = match &self.one_speaker {
             Some((same, kept)) => {
                 kept(request, own);
