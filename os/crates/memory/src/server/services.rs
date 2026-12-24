@@ -285,9 +285,11 @@ impl Server {
         }
     }
 
+    /// Lets go the answers kept for a retry of a read: one from before a forget
+    /// or a write is never given again.
     pub(super) fn clear_recalls(&mut self) {
         for (op, server) in &mut self.services {
-            if *op == Operation::Recall {
+            if matches!(op, Operation::Recall | Operation::Page) {
                 server.clear_replies();
             }
         }

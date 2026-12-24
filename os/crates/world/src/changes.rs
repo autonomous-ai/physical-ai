@@ -70,13 +70,14 @@ impl Changes {
     /// is, not a change; a fact not known is not a change either way.
     /// `person_in` is whether a person has a part in the talk now: they
     /// called, or a line of theirs is open. The lamp's own words open the
-    /// window too, and that alone is its doing, no conversation yet.
+    /// window too, and that alone is its doing, no conversation yet. With each
+    /// change comes when its new value was first read.
     pub(crate) fn take(
         &mut self,
         view: &WorldView,
         person_in: bool,
         now_us: u64,
-    ) -> Vec<(WorldEventKind, Option<String>)> {
+    ) -> Vec<(WorldEventKind, Option<String>, u64)> {
         let mut now = facts(view);
         let conversation = (Fact::Conversation, None);
         let going = self.told.get(&conversation) == Some(&Value::Is(true));
@@ -137,7 +138,7 @@ impl Changes {
             }
             self.waiting.remove(&key);
             if let Some(kind) = kind(key.0, &was, &value) {
-                events.push((kind, key.1.clone()));
+                events.push((kind, key.1.clone(), since));
             }
             if key.0 == Fact::Face && value == Value::Is(false) {
                 self.told.retain(|(_, track), _| *track != key.1);
