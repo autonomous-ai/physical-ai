@@ -42,9 +42,10 @@ class Recording:
         self.rows.append(row)
         return self
 
-    def world(self, at_s, speaking=False, open_="settled", stand="standing"):
+    def world(self, at_s, speaking=False, open_="settled", stand="standing", tasks_running=0):
         return self.add(at_s, "world/state", {"people": [{"track": 1, "speaking": speaking}], **facts(open_),
-                                              "self": {"posture": {"stand": stand, "share": 100}}})
+                                              "self": {"posture": {"stand": stand, "share": 100}},
+                                              "tasks_running": tasks_running})
 
     def outcome(self, at_s, ask, cause, took_ms=800, who="voice", outcome="did", what="say", words_s=None,
                 host_ahead_s=0):
@@ -201,7 +202,7 @@ FAILED = []
 
 
 def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask="d2-a1", run_early=False, twice=False,
-               told_early=False, yes="Yes, go ahead.", yes_line="l2", run_of_the_ask=False):
+               told_early=False, yes="Yes, go ahead.", yes_line="l2", run_of_the_ask=False, news=True, settles=True):
     """Scene 11: the ask at 1 s is offered, the yes at 10 s runs it, and the tasks end the run at 14 s."""
     r = Recording().world(0.5).add(1.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.",
                                                         "finished": True})
@@ -214,6 +215,10 @@ def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask=
     acts = [{"actor": "tasks", "verb": "run", "setting": ran}]
     r.add(10.4, "mind/decision", {"id": "d2", "cause": "line", "cause_id": yes_line, "acts": acts, "said": True,
                                   "quiet": None})
+    if news:
+        # The run's task working on `tasks/status`, as pai-world reads it, then settled before the end.
+        r.world(11.0, tasks_running=1)
+        r.world(13.5, tasks_running=0 if settles else 1)
     if ended:
         r.outcome(14.0, ask, cause, took_ms=3500, who="tasks", what="run", outcome=ended)
         if twice:
@@ -658,7 +663,7 @@ def first_minute_test():
            "FAIL posture-known")
     expect("first-arrival, folded: a turn past the owed 10 s and grace fails", folded(rise_s=8.0, turn_s=17.5)
            .run("first-arrival"), 1, "FAIL head-after-the-rise")
-    def awake(stand="standing", head=True, turns_s=42.6, nods_s=None):
+    def awake(stand="standing", head=True, turns_s=42.6, nods_s=None, aged=None):
         """He arrived at 5 s and left; he comes back at 42 s to a lamp that is `stand`, and the light and head answer."""
         r = Recording().world(4.0, stand=stand)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
@@ -674,9 +679,19 @@ def first_minute_test():
                                            "effort": [0.0] * 5})
             t = round(t + 0.1, 3)
         r.outcome(42.4, "l2", "s2", who="light", what="light.warm", took_ms=100)
+        if aged is not None:   # the eyes say their picture's age, and the aim does or doesn't
+            r.add(42.1, "humans/faces/tracked", {"faces": [{"id": "f1"}], "age_ms": 180}, source="eyes")
+            r.add(42.11, "body/gaze_command", {"face": {"x": 0.4, "y": 0.0}, **({"age_ms": 184} if aged else {})},
+                  source="attention")
         return r
     expect("first-arrival-awake: light then head at the return passes", awake().run("first-arrival-awake"), 0,
            "PASS light-then-head")
+    expect("first-arrival-awake: eyes that say no age are said, not judged", awake().run("first-arrival-awake"), 0,
+           "INFO aim-says-age")
+    expect("first-arrival-awake: an aim with its picture's age passes", awake(aged=True).run("first-arrival-awake"), 0,
+           "PASS aim-says-age")
+    expect("first-arrival-awake: an aim that drops the age the eyes said fails", awake(aged=False)
+           .run("first-arrival-awake"), 1, "FAIL aim-says-age")
     expect("first-arrival-awake: a folded lamp at the return fails", awake(stand="folded").run("first-arrival-awake"), 1,
            "FAIL up-at-the-return")
     expect("first-arrival-awake: a nod in time and the turn at 1.7 s fails, and says the turn's time",
@@ -1544,7 +1559,7 @@ def giver_test():
     expect("seam-one-giver: no pai-act fails", run(giver_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
-def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing new"):
+def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing new", unasked=(), ends={}):
     """The stream's eight asks, each with its turn and its own end but those in `leave`."""
     r = Recording().world(4.0)
     for at, ident, kind, what, turn, code, outcome in (
@@ -1554,6 +1569,9 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing
             (27.0, "s3-0", "skill", "dance", "given", None, dance), (53.0, "s4-0", "talk", "ask what that knock was", "given", None, "did"),
             (63.0, "s5-0", "body", "nod", "given", None, "did"), (73.0, "s6-0", "timer", "tea", "given", None, "did"),
             (83.0, "s7-0", "timer", "tea", "passed", "running", "dropped")):
+        if ident in unasked:
+            continue
+        outcome = ends.get(ident, outcome)
         r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": ident[:2], "from": "thought", "action": {"kind": kind, "what": what}})
         r.add(at + 0.01, "act/turns", {"id": ident, "cause": ident[:2], "from": "thought", "kind": kind, "turn": turn, "why": code})
         if ident not in leave:
@@ -1569,6 +1587,14 @@ def ends_test():
     run = lambda r: r.run("seam-asks-end", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-asks-end: told of the dance after the stop fails",
            run(ends_scene(told="What you are doing now: dance_jazz (body, for 13 s).")), 1, "FAIL cut-is-over: 1 of the stream's 1 asks")
+    told = "  - 1 s ago: your ask: body somersault (dropped, unknown_move)"
+    expect("seam-asks-end: an unknown move the stream itself ends passes", run(ends_scene(unasked=("s2-1",), told=told)), 0, "PASS ends-no-such-move: the stream's model")
+    late = ends_scene(ends={"s4-0": "dropped"}).add(54.0, "mind/decision", {"id": "s4-0", "cause_id": None, "said": False, "quiet": "late"})
+    expect("seam-asks-end: a talk that came too late says so", run(late), 1, "by None (the talker: `late`); it was to end `did`")
+    expect("seam-asks-end: an unknown move nobody ends fails", run(ends_scene(unasked=("s2-1",))), 1, "FAIL asked-no-such-move")
+    timers = ends_scene().add(75.0, "robot/outcome", {"ask": "s9-0", "cause": "s9", "who": "tasks", "what": "timer", "outcome": "did", "why": None,
+                                                      "by": None, "at_us": 75 * S, "took_ms": 0}, clock="9f0c-kernel-boot", source="actions")
+    expect("seam-asks-end: a timer's end on pai-actions' own clock is no second clock", run(timers), 0, "PASS one-clock")
     expect("seam-asks-end: told that it was cut passes", run(ends_scene(told="  - 9 s ago: move.dance_jazz (cut)")), 0, "PASS cut-is-over")
     expect("seam-asks-end: passes", run(ends_scene()), 0, "PASS every-ask-ends")
     expect("seam-asks-end: a passed ask never told fails", run(ends_scene(leave=("s1-0",))), 1, "FAIL ends-passed")
@@ -1691,6 +1717,10 @@ def nobody_test():
     run = lambda r: r.run("seam-nobody-told", "--asked", "{dir}/asked.jsonl")
     expect("seam-nobody-told: passes", run(nobody_scene()), 0, "PASS told-nobody-since")
     expect("seam-nobody-told: seen, in other words, passes", run(nobody_scene(told="Nobody has been seen here for 136 s.")), 0, "PASS told-nobody-since")
+    expect("seam-nobody-told: no face now, and since when, passes",
+           run(nobody_scene(told="You see no face now. The last one you saw was 2 min ago. Someone last spoke here 2 s ago.")), 0, "PASS told-nobody-since")
+    expect("seam-nobody-told: a face's wrong age fails",
+           run(nobody_scene(told="You see no face now. The last one you saw was 9 min ago.")), 1, "FAIL told-nobody-since")
     expect("seam-nobody-told: never told fails", run(nobody_scene(told='{"here":{"someone":false}}')), 1, "never told in words")
     expect("seam-nobody-told: told with no age fails", run(nobody_scene(told="Nobody is here.")), 1, "FAIL told-nobody-since")
     expect("seam-nobody-told: a wrong age fails", run(nobody_scene(told="Nobody has been here for 40 min.")), 1, "FAIL told-nobody-since")
@@ -1976,6 +2006,10 @@ def main():
     expect("task: the run told twice fails", task_scene(twice=True).run("task"), 1, "FAIL task-did")
     expect("task: a tasks outcome before the yes fails", task_scene(told_early=True).run("task"), 1,
            "FAIL nothing-before-the-yes")
+    # The agents' news back (#11876, the System 2 arrows).
+    expect("task: no task running in world/state fails", task_scene(news=False).run("task"), 1, "FAIL news-running")
+    expect("task: a task still running at the end fails", task_scene(settles=False).run("task"), 1,
+           "FAIL news-settled")
     # Core Loop's three negatives (c7895689098 on #12071).
     expect("task: a no after the ask is no yes", task_scene(yes="No, cancel it.").run("task"), 1, "FAIL the-yes")
     expect("task: a run caused by the ask's line, not the yes, fails",

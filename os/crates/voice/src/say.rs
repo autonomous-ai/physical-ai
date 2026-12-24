@@ -1979,6 +1979,8 @@ impl Ticket {
             cut: false,
             scope: None,
             ask: self.line.ask.as_deref().map(str::to_owned),
+            own: None,
+            answers: None,
         })
     }
 
@@ -8593,6 +8595,8 @@ mod tests {
                 cut: false,
                 scope: None,
                 ask: None,
+                own: None,
+                answers: None,
             })
         );
         // A computer that was not named: still a computer's.

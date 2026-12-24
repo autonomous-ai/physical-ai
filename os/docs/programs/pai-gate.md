@@ -1,0 +1,91 @@
+# `pai-gate`: the hard stops
+
+## What it owns
+
+The hard stops: what the lamp must not do now, whatever any model wants. It can only close things.
+
+- **`gate/senses`:** may the lamp listen and look? Shut until the controls say the privacy slide is open, or that this lamp has none. Shut while the slide is closed or can't be read, and while a person has muted the lamp.
+- **`gate/stop`:** a person's stop, said once, from a line `pai-call` judged a stop, from one the model that answered it found to be a stop (`gate/ask_stop`), or from a press.
+- **`gate/hold`:** what the others must hold back. Everything after a stop, until someone speaks to the lamp or touches it. Moves only, while a sound may have been a stop. The lamp's own acts, while it is asleep.
+- **The record of a person's mute,** on disk, so it is still there after a restart. Today it follows `voice/mute`.
+
+The design also gives it `gate/mute` to answer and `voice/say` to ask; neither is in the code yet.
+
+## What it never does
+
+- It does not hear a stop or judge one. `pai-stop` hears the sound, `pai-call` judges, and then the model that answers the line.
+- It does not read the slide or the buttons. That is `pai-controls`.
+- It does not decide when the lamp sleeps. That is `pai-thought`, on `mood/state`.
+- It does not end a move or a sentence itself. `pai-body`, `pai-voice`, `pai-skills` and `pai-act` each do, when they read `gate/stop`.
+
+<!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
+
+## What it reads
+
+| Topic | Kind | Written by |
+|---|---|---|
+| `call/verdict` | kept | `pai-call` |
+| `controls/state` | – | `pai-controls` |
+| `controls/touch` | – | `pai-controls` |
+| `mood/state` | kept | `pai-thought` |
+| `voice/mute` | – | `pai-voice` |
+
+## What it writes
+
+| Topic | Kind | Read by |
+|---|---|---|
+| `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-expression`, `pai-skills`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-light`, `pai-tasks` |
+| `gate/senses` | kept | `pai-act`, `pai-voice` |
+| `gate/stop` | kept | `pai-act`, `pai-body`, `pai-skills`, `pai-voice` |
+| `voice/say` (the design's; not seen in the code) | – | `pai-mind`, `pai-voice`; by the design, not seen in the code: `pai-actions`, `pai-expression`, `pai-skills`, `pai-world` |
+
+## Asks
+
+| It answers | Asked by |
+|---|---|
+| `gate/ask_stop` | `pai-mind` |
+| `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-control`, `pai-controls`, `pai-voice` |
+
+## Its code and tests
+
+- **Code:** `os/crates/gate`
+- **On a lamp:** `os/deploy/product/pai-gate.service`
+- **Tests:** beside the code and in `os/crates/gate/tests/program.rs`
+- **Run them,** from `os/`: `cargo test --locked -p pai-gate`
+- **Scenes that check a topic it writes:** `act-turns`, `first-hold-stop`, `seam-asks-end`, `seam-one-judge`, `split-stop`
+
+<!-- /facts -->
+
+## Rules to go
+
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 13 fixed rules here and marked 2 to go.
+
+| Rule | What replaces it |
+|---|---|
+| After a stop, everything the lamp would start itself is held until someone speaks to it (`hold`) | The stop itself stays. The stream is told it was stopped and when, and decides when to come back |
+| After 5 failures in 10 min it stays down, and the lamp hears and sees nothing (the unit's `StartLimitBurst`) | It restarts fast and doesn't give up |
+
+## Run it alone
+
+```sh
+os/tools/program-pages/alone.sh pai-gate
+```
+
+It builds the program and runs it alone beside `pai-sim`, the virtual lamp, until Ctrl-C. It needs Rust. It prints the bus folder: `BUS` below. `LAMP` is the folder above it, and `pai-bus` and `pai-sim` are in `LAMP/alone/`. In another terminal:
+
+```sh
+pai-bus --root BUS tap gate/senses     # shut, why `unknown`: no controls run here. Leave this running
+pai-bus --root BUS pub controls/state latest '{"stamp":{"clock_id":"hand","at_us":1,"sequence":1},"session_id":"hand","enabled":true,"ready":false,"fault":"missing","buttons":[],"head_active":false,"base_ready":false,"base_tier":"none","event_sequence":0,"rejected_inputs":0,"no_privacy_slide":true}' --type pai_msgs/ControlsState
+```
+
+The second command says "this lamp has no slide", as `pai-controls` would. The senses should open, why `no_slide`. `pai-bus --root BUS latest gate/hold` shows what is held: nothing, until a stop.
+
+The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py first-hold-stop`: a sound that may be a stop holds the body, then the word makes it a stop. It needs no key: the models are scripted.
+
+## Start reading here
+
+- `os/crates/gate/src/lib.rs`: all of the judging, with no bus. The notes at the top are the best summary; then `senses` and `hold`.
+- `os/crates/gate/src/mute.rs`: the kept mute. A record that can't be read counts as a mute.
+- `os/crates/gate/src/main.rs`: the topics in and out, and the loop.
+- `os/crates/gate/src/tests.rs`: each rule as a small case.
+- It has no long page. Its messages are in [the contract](../brain-v3-contract.md), its place in [brain-v3.md](../brain-v3.md).

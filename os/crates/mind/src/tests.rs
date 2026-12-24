@@ -3545,12 +3545,10 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
         )
         .await;
     let taken = rx.recv().unwrap();
+    let came = taken;
     assert_eq!(
-        taken,
-        moment::Taken {
-            taken: vec!["welcome-1".into()],
-            said: true
-        }
+        (came.taken, came.said),
+        (vec!["welcome-1".to_owned()], true)
     );
     let said = stage.said.lock().unwrap().clone();
     assert_eq!(
@@ -3599,13 +3597,8 @@ async fn a_moment_with_nothing_the_mind_words_takes_nothing_at_once() {
         move |taken| tx.send(taken).unwrap(),
     )
     .await;
-    assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec![],
-            said: false
-        }
-    );
+    let came = rx.recv().unwrap();
+    assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert!(model.asked().is_empty() && stage.said.lock().unwrap().is_empty());
     assert_eq!(
         kept.all()[0].quiet.as_deref(),
@@ -3626,13 +3619,8 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
         tx.send(taken).unwrap()
     })
     .await;
-    assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec![],
-            said: false
-        }
-    );
+    let came = rx.recv().unwrap();
+    assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert!(stage.said.lock().unwrap().is_empty());
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::LATE));
 
@@ -3646,13 +3634,8 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
         tx.send(taken).unwrap()
     })
     .await;
-    assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec![],
-            said: false
-        }
-    );
+    let came = rx.recv().unwrap();
+    assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::VOICE));
 
     let slow = Stage {
@@ -3665,13 +3648,8 @@ async fn a_late_or_refused_moment_says_nothing_and_takes_nothing() {
         tx.send(taken).unwrap()
     })
     .await;
-    assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec![],
-            said: false
-        }
-    );
+    let came = rx.recv().unwrap();
+    assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::LATE));
     // The voice never had the words in time: nothing was said (Scholes' P1 on #11867).
     assert!(slow.said.lock().unwrap().is_empty());
@@ -3762,7 +3740,15 @@ fn the_choice_asks_the_moment_on_the_bus() {
             answered => break answered.unwrap(),
         }
     };
-    assert_eq!(reply, json!({"taken": ["welcome-1"], "said": true}));
+    let say = reply["say"].as_str().unwrap_or_default().to_owned();
+    assert!(
+        say.starts_with("d-"),
+        "the words' own ask is named: {reply}"
+    );
+    assert_eq!(
+        reply,
+        json!({"taken": ["welcome-1"], "said": true, "say": say})
+    );
     assert_eq!(stage.said.lock().unwrap()[0].1, "Welcome back.");
     stop.store(true, Ordering::SeqCst);
     server.join().unwrap().unwrap();
@@ -3820,7 +3806,15 @@ fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
             answered => break answered.unwrap(),
         }
     };
-    assert_eq!(reply, json!({"taken": ["welcome-1"], "said": true}));
+    let say = reply["say"].as_str().unwrap_or_default().to_owned();
+    assert!(
+        say.starts_with("d-"),
+        "the words' own ask is named: {reply}"
+    );
+    assert_eq!(
+        reply,
+        json!({"taken": ["welcome-1"], "said": true, "say": say})
+    );
     assert_eq!(stage.said.lock().unwrap()[0].1, "Welcome back.");
     stop.store(true, Ordering::SeqCst);
     server.join().unwrap().unwrap();
@@ -3870,12 +3864,10 @@ async fn words_the_voice_takes_by_the_choices_deadline_are_taken() {
         tx.send(taken).unwrap()
     })
     .await;
+    let came = rx.recv().unwrap();
     assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec!["welcome-1".into()],
-            said: true
-        }
+        (came.taken, came.said),
+        (vec!["welcome-1".to_owned()], true)
     );
     assert!(late.unsaid.lock().unwrap().is_empty());
     assert_eq!(kept.all()[0].quiet, None);
@@ -3896,13 +3888,8 @@ async fn words_the_voice_takes_past_the_choices_deadline_are_stopped_and_nothing
             tx.send(taken).unwrap()
         })
         .await;
-    assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec![],
-            said: false
-        }
-    );
+    let came = rx.recv().unwrap();
+    assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert_eq!(
         *late.unsaid.lock().unwrap(),
         [format!("goal-{}-s1", decision.id)]
@@ -3926,13 +3913,8 @@ async fn a_moment_read_late_has_only_what_is_left_of_the_choices_deadline() {
         tx.send(taken).unwrap()
     })
     .await;
-    assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec![],
-            said: false
-        }
-    );
+    let came = rx.recv().unwrap();
+    assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert!(stage.said.lock().unwrap().is_empty());
     assert_eq!(kept.all()[0].quiet.as_deref(), Some(moment::quiet::LATE));
     // Read past it: nothing begun at all.
@@ -4021,13 +4003,8 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     hear(&mind, line("l-60", "hey lamp")).await;
     moment.await.unwrap();
-    assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec![],
-            said: false
-        }
-    );
+    let came = rx.recv().unwrap();
+    assert_eq!((came.taken, came.said), (Vec::<String>::new(), false));
     assert!(stage.said.lock().unwrap().is_empty());
     assert!(
         kept.all()
@@ -6731,13 +6708,12 @@ async fn an_impulse_the_mind_said_is_never_said_again() {
             tx.send(taken).unwrap();
         })
         .await;
+    let came = rx.recv().unwrap();
     assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec!["welcome-1".into()],
-            said: false
-        }
+        (came.taken, came.said),
+        (vec!["welcome-1".to_owned()], false)
     );
+    assert_eq!((came.why, came.say), (again.quiet.clone(), None));
     assert!(!again.said);
     assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
     assert_eq!(again.cause_id, "welcome-1");
@@ -6748,6 +6724,7 @@ async fn an_impulse_the_mind_said_is_never_said_again() {
     let reply = pai_msgs::MindMomentReply {
         taken: vec!["welcome-1".into()],
         said: false,
+        ..Default::default()
     };
     reply
         .check_answers(&moment_ask(&["welcome-1"], 2_000))
@@ -6784,12 +6761,10 @@ async fn a_moment_words_only_the_impulses_not_said_yet() {
             tx.send(taken).unwrap();
         })
         .await;
+    let came = rx.recv().unwrap();
     assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec!["water-1".into(), "welcome-1".into()],
-            said: true
-        }
+        (came.taken, came.said),
+        (vec!["water-1".to_owned(), "welcome-1".to_owned()], true)
     );
     assert_eq!(both.cause_id, "water-1");
     let words = &model.asked()[1].words;
@@ -6863,12 +6838,10 @@ async fn a_moment_overlapping_one_still_saying_its_impulse_never_says_it_again()
             tx.send(taken).unwrap();
         })
         .await;
+    let came = rx.recv().unwrap();
     assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec!["water-1".into(), "welcome-1".into()],
-            said: true
-        }
+        (came.taken, came.said),
+        (vec!["water-1".to_owned(), "welcome-1".to_owned()], true)
     );
     assert_eq!(second.cause_id, "water-1");
     assert!(first.await.unwrap().said);
@@ -6969,13 +6942,11 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     let decision = mind
         .talk_by(talk.clone(), by, move |taken| tx.send(taken).unwrap())
         .await;
-    assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec!["s-7-1".into()],
-            said: true
-        }
-    );
+    let came = rx.recv().unwrap();
+    assert_eq!((came.taken, came.said), (vec!["s-7-1".to_owned()], true));
+    // The ask that carries its words is named, so the talk can end as that ask does.
+    let say = format!("{}-s1", decision.id);
+    assert_eq!((came.why, came.say), (None, Some(say)));
     let said: Vec<String> = stage
         .said
         .lock()
@@ -7024,13 +6995,8 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     let again = mind
         .talk_by(talk, by, move |taken| tx.send(taken).unwrap())
         .await;
-    assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec!["s-7-1".into()],
-            said: false
-        }
-    );
+    let came = rx.recv().unwrap();
+    assert_eq!((came.taken, came.said), (vec!["s-7-1".to_owned()], false));
     assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
     assert_eq!(model.asked().len(), 1);
 }
@@ -7376,13 +7342,8 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
     let decision = mind
         .talk_by(talk, by, move |taken| tx.send(taken).unwrap())
         .await;
-    assert_eq!(
-        rx.recv().unwrap(),
-        moment::Taken {
-            taken: vec!["t-1.2-0".into()],
-            said: false
-        }
-    );
+    let came = rx.recv().unwrap();
+    assert_eq!((came.taken, came.said), (vec!["t-1.2-0".to_owned()], false));
     assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
     assert_eq!(
         (decision.cause.as_str(), decision.cause_id.as_str()),

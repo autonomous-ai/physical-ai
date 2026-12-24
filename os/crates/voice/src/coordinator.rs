@@ -1766,7 +1766,7 @@ fn sleep_line_quiet_hours() -> bool {
 fn sleep_line_now(
     cache: Option<&std::sync::Arc<crate::say::tts_cache::TtsCache>>,
     who: &str,
-) -> Option<Vec<i16>> {
+) -> Option<(Vec<i16>, &'static str)> {
     let cache = cache?;
     if sleep_line_quiet_hours() {
         eprintln!("pai-voice: {who} in the quiet hours: the breath plays, not the sleep line");
@@ -1779,6 +1779,15 @@ fn sleep_line_now(
         );
     }
     line
+}
+
+/// The sound the lamp goes to sleep with: its line, in `words`, or the breath.
+fn sleep_sound(samples: Vec<i16>, words: Option<&'static str>) -> NoticeDelivery {
+    let sound = NoticeDelivery::sound(SpeechOrigin::SleepBreath, samples);
+    match words {
+        Some(words) => sound.saying(pai_msgs::OwnLine::Sleep, words),
+        None => sound,
+    }
 }
 
 /// The person's light a hand's sleep keeps on, from the bus if there is
@@ -3888,6 +3897,8 @@ fn observe_provider_output(
         | ProviderOutput::StopAnswered { .. }
         | ProviderOutput::OwnWordsSaid { .. }
         | ProviderOutput::Marked { .. }
+        | ProviderOutput::Answering { .. }
+        | ProviderOutput::OwnLine { .. }
         | ProviderOutput::PieceOver { .. }
         | ProviderOutput::RequestedAudio { .. } => {}
         // Tied to no turn: taken by the loop (#7418).
@@ -7291,13 +7302,13 @@ fn conversation_with_gate_inner(
             // plays in its place, as for a hand's hold (#6028), and the sleep
             // is owed to it all the same.
             let line = sleep_line_now(sleep_line_cache.as_ref(), "the button's hold")
-                .map(|line| (line, "button_sleep_line"))
+                .map(|(line, words)| (sleep_sound(line, Some(words)), "button_sleep_line"))
                 .or_else(|| {
                     sleep_breath
                         .clone()
-                        .map(|breath| (breath, "button_sleep_breath"))
+                        .map(|breath| (sleep_sound(breath, None), "button_sleep_breath"))
                 });
-            let said = if let Some((line, basis)) = line {
+            let said = if let Some((sound, basis)) = line {
                 let (draining, _) = cut_for_last_words(
                     owner,
                     reply,
@@ -7312,7 +7323,7 @@ fn conversation_with_gate_inner(
                 let (now_state, _) = speaker_tone::commit_sound_turn(
                     owner,
                     reply,
-                    NoticeDelivery::sound(SpeechOrigin::SleepBreath, line),
+                    sound,
                     basis,
                     "the button's hold asked sleep: the cached sleep line or the breath, nothing sent to the provider",
                     0,
@@ -8360,6 +8371,17 @@ fn conversation_with_gate_inner(
                 | ProviderOutput::Cases { .. }
                 | ProviderOutput::MakeWaiting { .. }
                 | ProviderOutput::StayedQuiet { .. } => {}
+                // `Phrases::observe` takes it too, for `voice/now`.
+                ProviderOutput::Answering { request, of } => {
+                    if let Some(bus) = bus_out.as_mut() {
+                        bus.answering(request, of);
+                    }
+                }
+                ProviderOutput::OwnLine { request, own } => {
+                    if let Some(bus) = bus_out.as_mut() {
+                        bus.own_line(request, own);
+                    }
+                }
                 // Put on its turn by `observe_provider_output` too. A call's
                 // line the slow chat answered with its down line (#5563):
                 // its try is the provider's, never the person's miss.
@@ -8585,7 +8607,7 @@ fn conversation_with_gate_inner(
                                 .is_some_and(|current| current.owner.turn() == request)
                         })
                         .and_then(|cache| cache.sleep_line());
-                    if let (Some(line), Some(controls)) = (line, controls.as_mut()) {
+                    if let (Some((line, words)), Some(controls)) = (line, controls.as_mut()) {
                         let (draining, _) = cut_for_last_words(
                             owner,
                             reply,
@@ -8600,7 +8622,7 @@ fn conversation_with_gate_inner(
                         let (now_state, _) = speaker_tone::commit_sound_turn(
                             owner,
                             reply,
-                            NoticeDelivery::sound(SpeechOrigin::SleepBreath, line),
+                            sleep_sound(line, Some(words)),
                             "asked_sleep_line",
                             "the person asked the lamp to sleep: the cached sleep line in the model's place, nothing sent to the provider",
                             0,
@@ -10994,6 +11016,14 @@ fn conversation_with_gate_inner(
             record(trace, news)?;
         }
         if let Some((notice_owner, evidence)) = notice_attempt {
+            // The first of its sound goes out: one of the voice's own lines
+            // is told as any line is (contract 0.124).
+            if let (Some(bus), Some((own, words))) = (
+                bus_out.as_mut(),
+                reply.as_ref().and_then(|current| current.notice.own_line()),
+            ) {
+                bus.own_line_played(own, words, notice_owner.turn(), monotonic_us());
+            }
             // Named for what plays: a failure notice or the head tap's "hm?".
             let origin = reply
                 .as_ref()
@@ -11406,6 +11436,7 @@ fn conversation_with_gate_inner(
                 });
             let turn = reply.as_ref().map(|current| current.owner.turn());
             bus.phrases(phrases.tick(turn, playing, clock), clock);
+            bus.answers(phrases.answering(turn), clock);
         }
         if let Some(out) = expression_out.as_mut() {
             // The first sound of an answer that has come and is not yet
@@ -12328,10 +12359,15 @@ fn conversation_with_gate_inner(
                     // told once the link is back (#8708).
                     let untold = !own && !offer.timer;
                     let (timer, late_by_ms, frames) = (offer.timer, offer.late_by_ms, clip.len());
+                    let words = crate::offline_rings::words(
+                        &offer,
+                        own,
+                        ring_clips.as_deref().and_then(|cache| cache.owners()),
+                    );
                     snapshot = commit_offline_ring(
                         owner,
                         reply,
-                        clip,
+                        (clip, words),
                         rig.playout_start_now(),
                         trace,
                         |state| rig.publish(state),
@@ -13171,20 +13207,20 @@ fn conversation_with_gate_inner(
                 // the quiet hours, where the breath and the asleep face alone
                 // show it (#6028).
                 let sleep_line = sleep_line_now(sleep_line_cache.as_ref(), "a hand's hold");
-                let (cue, basis) = match &sleep_line {
-                    Some(line) => {
+                let (cue, basis) = match sleep_line {
+                    Some((line, words)) => {
                         eprintln!(
                             "pai-voice: a hand's hold: the sleep line starts {} ms after the hold's 2 s",
                             held_us.saturating_sub(crate::head_cue::BREATH_FROM_US) / 1_000
                         );
-                        (line, "head_sleep_line")
+                        (sleep_sound(line, Some(words)), "head_sleep_line")
                     }
-                    None => (sound, "head_sleep_breath"),
+                    None => (sleep_sound(sound.clone(), None), "head_sleep_breath"),
                 };
                 let (now_state, _) = speaker_tone::commit_sound_turn(
                     owner,
                     reply,
-                    NoticeDelivery::sound(SpeechOrigin::SleepBreath, cue.clone()),
+                    cue,
                     basis,
                     "a hand kept on the head: the lamp settles to sleep, nothing heard, nothing sent to the provider",
                     0,
@@ -13200,9 +13236,13 @@ fn conversation_with_gate_inner(
         // the first thing this conversation says, once it is quiet and
         // listening is ready, within a second and a half of its start or not
         // at all. Not held to the tap's 30 s: the person asked for it.
-        if let (Some(sound), Some((woken_us, began_us))) =
-            (back_line.as_ref().or(head_cue.as_ref()), *waking)
-        {
+        if let (Some(sound), Some((woken_us, began_us))) = (
+            back_line
+                .as_ref()
+                .map(|(line, _)| line)
+                .or(head_cue.as_ref()),
+            *waking,
+        ) {
             let at_us = monotonic_us();
             let decided = crate::head_cue::may_wake_hum(
                 &crate::head_cue::Now {
@@ -13247,10 +13287,14 @@ fn conversation_with_gate_inner(
                     choreography.set_unshown(false);
                     choreography.set_listening(true);
                 }
+                let mut cue = NoticeDelivery::sound(SpeechOrigin::WakeHum, sound.clone());
+                if let Some((_, words)) = &back_line {
+                    cue = cue.saying(pai_msgs::OwnLine::Back, *words);
+                }
                 let (now_state, _) = speaker_tone::commit_sound_turn(
                     owner,
                     reply,
-                    NoticeDelivery::sound(SpeechOrigin::WakeHum, sound.clone()),
+                    cue,
                     "head_wake_cue",
                     "the person woke the lamp: nothing heard, nothing sent to the provider",
                     0,
@@ -16216,7 +16260,7 @@ fn commit_reminder_turn(
 fn commit_offline_ring(
     owner: &mut Controller,
     reply: &mut Option<Reply>,
-    clip: Vec<i16>,
+    (clip, words): (Vec<i16>, String),
     playout_start: PlayoutStart,
     trace: &mut SessionState,
     publish: impl FnMut(Snapshot) -> io::Result<()>,
@@ -16224,7 +16268,8 @@ fn commit_offline_ring(
     let (snapshot, _) = speaker_tone::commit_sound_turn(
         owner,
         reply,
-        NoticeDelivery::sound(SpeechOrigin::OfflineRing, clip),
+        NoticeDelivery::sound(SpeechOrigin::OfflineRing, clip)
+            .saying(pai_msgs::OwnLine::Reminder, words),
         "offline_ring",
         "a timer or reminder due with no link: its clip, nothing sent to the provider",
         0,

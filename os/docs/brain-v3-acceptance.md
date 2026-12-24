@@ -129,6 +129,7 @@ Long work goes to the lamp's agent only on the person's yes (R12, [the mind's ch
 | `run-on-the-yes` | Exactly one decision on the yes has an act of the tasks `run`, `accepted`. |
 | `two-lines` | The ask's and the yes's decisions answer two lines: their `cause_id`s are both there and differ. |
 | `task-did` | The whole recording has exactly one run the tasks ended (`what: run`). It is `did`, after the yes, its `ask` an act of the yes's decision (`<id>-a<n>`) and its `cause` the yes (that decision's `cause_id`). A second run, of the ask's decision or any other, fails it. This is the bench's `task did` on a lamp. |
+| `news-running`, `news-settled` | The agents' news comes back (the System 2 arrows, #11876). After the yes, and before the run's end, `world/state` says a task running (`tasks_running` 1 or more). pai-world reads that from `tasks/status`, where the tasks say the run's task working. A later `world/state` says none running again, once the task settles. |
 
 On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain-v3` at `89dd62897e` with this scene), every one of these passed, and `one-clock` failed: `mind/decision` was on the host's clock until pai-mind takes the scene's (#11992).
 
