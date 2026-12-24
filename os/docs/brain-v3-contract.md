@@ -113,6 +113,7 @@ Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A mod
 | The stream | What it saw before, and its notes from its last step | No age | — |
 | The stream | Its own feeling | Not told what it holds, or since when | A feeling ends 90 s after it was last named, can't change for 5 s, and `calm` can't end it for 20 s (`FELT_HOLD_US`, `FELT_STAYS_US`, `CALM_WAITS_US`) |
 | The stream | What its acts did | Only the body's and the light's, without why | Dropped after 60 s (`DID_KEEPS`) |
+| The stream | The moments it chose to keep for good (`note: to keep:`) | Told only as a note it wrote. Whether the moment and its picture were kept goes to the journal, never to the stream | A picture is refused within 60 s of the last one kept (`moment.rs`, `EVERY`), and when none is newer than 15 s (`HOLDS`) |
 | The stream | That nobody has spoken for a while | — | Told only from 10 s on, and only with someone in view (`QUIET_TOLD_AFTER`) |
 
 **The lines:**
@@ -138,9 +139,10 @@ Stage 1, seam 4 of the product owner's order of 24 December 2026 (#12464). A mod
 - what it saw, each with how long ago, the newest first named as such;
 - what its own acts did, with `why` and `by` as seam 3 brings them, whoever asked them;
 - what it feels, and for how long;
+- what it chose to keep for good, the stream alone: each moment, how long ago, and what came of it: kept with its picture, how old that picture was, or not kept, and why (no picture yet, memory refused it);
 - who is here, for how long, or since when nobody has been seen. What `pai-world` says there is seam 3's, and World's page ("who says that someone is here?").
 
-**What can then go, in code:** `AWARE_FRESH`; `DID_KEEPS`, `SAID_KEEPS`, `NOTES_KEEPS`, `LEARNED_KEEPS` and `OWN_KEEPS`, with the twelve of each; `QUIET_TOLD_AFTER`; the feeling's three times, once the stream is told what it holds and for how long, and ends or changes it itself. Each one goes in its own commit, after the fact that takes its place is told.
+**What can then go, in code:** `AWARE_FRESH`; `DID_KEEPS`, `SAID_KEEPS`, `NOTES_KEEPS`, `LEARNED_KEEPS` and `OWN_KEEPS`, with the twelve of each; `QUIET_TOLD_AFTER`; the 60 s between two kept moments and the 15 s on a moment's picture, as the stream sees what it has just kept and from which picture; the feeling's three times, once the stream is told what it holds and for how long, and ends or changes it itself. Each one goes in its own commit, after the fact that takes its place is told.
 
 **What stays:** the bytes a prompt may take; the head's easing between two feelings, which is motion; a kept topic's own time to live, which says that its writer has gone.
 
