@@ -403,14 +403,11 @@ pub trait Senses: Send + Sync + 'static {
     fn heard_words(&self, _line: &str) -> Option<String> {
         None
     }
-    /// When memory last forgot, on [`clock::now_us`]'s clock: what was said to the lamp before it
-    /// is let go too. Read after [`Senses::own_lines`], which takes the forgets in.
+    /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
+    /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
+    /// forgets in.
     fn forgot_us(&self) -> u64 {
         0
-    }
-    /// As [`Senses::forgot_us`], a forget of one thing too, after which the talk goes on.
-    fn any_forgot_us(&self) -> u64 {
-        self.forgot_us()
     }
     /// The newest step, of those read by [`Senses::aware`], that was told of words the record may not
     /// have (`thought/step`'s `withheld`): when it began, and why.
@@ -884,8 +881,8 @@ impl Mind {
         }
     }
 
-    /// Whether an answer now is told of words the record may not have: a care turn's, or some from
-    /// before a forget, as the talker is told what was said for [`OWN_KEEPS`].
+    /// Whether an answer now is told of words the record may not have, a care turn's: the talker is
+    /// told what was said for [`OWN_KEEPS`]. Nothing said before a forget is told after it.
     fn withheld(&self) -> Option<Withheld> {
         let since = |at_us| Duration::from_micros(clock::now_us().saturating_sub(at_us));
         self.withheld_since()
@@ -896,9 +893,8 @@ impl Mind {
     /// When such words were last heard or said, however long ago, and why they may not be kept.
     fn withheld_since(&self) -> Option<(u64, Withheld)> {
         let ours = self.withheld_us.lock().ok().and_then(|told| *told);
-        let forgot_us = Some(self.senses.any_forgot_us()).filter(|at_us| *at_us > 0);
-        ours.into_iter()
-            .chain(forgot_us.map(|at_us| (at_us, Withheld::Forgot)))
+        ours.filter(|(at_us, _)| *at_us > self.senses.forgot_us())
+            .into_iter()
             // What the stream has in mind, and the talks it asks, may say them too.
             .chain(self.senses.step_withheld())
             .max_by_key(|(at_us, _)| *at_us)
@@ -1072,7 +1068,9 @@ impl Mind {
             );
         }
         // The line that had something forgotten names it, so it isn't kept either.
-        if !answer.forgot {
+        if answer.forgot {
+            self.held.forget(clock::now_us());
+        } else {
             self.journal(&line, &answer.text);
         }
         if let Ok(mut saying) = self.saying.lock() {
@@ -1261,10 +1259,11 @@ impl Mind {
         cut: &pai_msgs::CutHeard,
         answer: &mut Answer,
     ) -> &'static str {
+        // The last lines first: they let go of an answer from before a forget.
+        let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
         let Some(asked) = self.held.for_no_words(cut) else {
             return quiet::NO_WORDS;
         };
-        let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(world.as_ref(), None, &[]);
         system.push_str(&own_lines_note(&own));
@@ -1997,6 +1996,7 @@ impl Mind {
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
+        self.held.forget(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|(_, _, at_us)| *at_us > forgot_us);
             said.extend(

@@ -216,8 +216,8 @@ pub struct ThoughtStep {
     /// step whose `mood` names none leaves the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<StepFelt>,
-    /// It was told of a care turn's words, or of some said before a forget, or may have been: it, and
-    /// each act it asks, may say them again, so no record keeps their words (0.124). Absent when not.
+    /// It was told of a care turn's words, or may have been: it, and each act it asks, may say them
+    /// again, so no record keeps their words (0.124). Absent when not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
     pub cause: StepCause,
