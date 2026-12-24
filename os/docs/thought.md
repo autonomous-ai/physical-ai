@@ -242,7 +242,9 @@ its own and never stops a moment saying "Nothing new". A picture is never journa
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
 ask (`pai_msgs::camera_glimpse`, #12667; the JPEG goes to the stream alone as a sealed
 attachment, on no topic). `glimpse.rs` asks it for a small picture, 320 pixels on its longest side
-(`glimpse::LONGEST`; at 512 a first benchmark read a scene no better), on a thread of its own, one
+(`glimpse::LONGEST`; at 512 a first benchmark read a scene no better), and then for a larger one,
+800 pixels (`glimpse::NEWEST`), which only the newest picture of a moment goes as: the model is asked in it where a
+thing is (`find.rs`), and at 320 it missed two times in three. Without the larger one the small one goes. It asks on a thread of its own, one
 call at a time and a third of a second apart (`AT_MOST_EVERY`), so the step loop never waits on
 the camera: while awake the loop asks when `Stream::wants_picture` says so (always, unless
 pictures rest) and takes the answer at its next tick. A `no picture` answer (the camera shut,
@@ -378,7 +380,7 @@ It never logs the moment or the answer's words.
 
 ## The record
 
-The model answers each moment with ten short lines and the actions:
+The model answers each moment with eleven short lines and the actions:
 
 ```
 seeing: …
@@ -387,6 +389,7 @@ people: …
 mood: …
 awareness: …
 thought: …
+attending: …
 habits: …
 action selection: …
 learning: …
@@ -614,12 +617,20 @@ still an answer. `pai-act` reads it ([act.md](act.md#a-lamp-nobody-can-think-for
 What the lamp attends to when nothing asks for its head (`attends.rs`, `pai_msgs::ThoughtAttends`,
 contract 0.143): `person`, `thing` or `nothing`, from a step's `attending` line (`record.rs`). It is
 held from the step that named it until a step names another; `still`, or the same one in the same
-words, goes on with its first time, and `said_at_us` says when the newest step that did began. A line
-that ends in a place in thousandths of the newest picture (`the mug, 463 804`) is a thing with or without the
-word `thing`, and `at` carries the place (0.134). A step without the line changes nothing, and neither does a line
+words, goes on with its first time, and `said_at_us` says when the newest step that did began. A step without the line changes nothing, and neither does a line
 that can't be read. A wake and a forget end it, and it isn't said while the stream can't think. Which
-thing it is, in the model's words, is on `thought/step` (`attends.what`) alone. **The opening doesn't
-teach the line yet,** and `pai-attention` reads the topic.
+thing it is, in the model's words, is on `thought/step` (`attends.what`) alone. `record.md` teaches the line,
+and `pai-attention` reads the topic. Each moment tells where its eyes have been (`Stream::eyes`), its own choices
+only: `Your eyes: on him for 27 s now. Before that: the mug on the counter, 3 s; nothing, 1 min.`, the newest
+first. It names no length as long: the stream decides when to look elsewhere.
+
+**Where a thing is** (`at`, 0.134) comes from a short question of its own (`find.rs`,
+`deploy/robots/lamp/thought/where.md`), with the step's newest picture alone and none of the conversation. It is
+asked at every step that has a thing, one at a time, and no step waits for it: the head goes as the answer comes,
+about half a second later. The step itself writes no numbers: beside its own last answers it wrote the old ones
+again once the head had turned (12 times in 13; asked by itself it was right 14 in 14, Builder 4's count,
+c8031141609 on #12872). With no place in the answer the last one stays with its own picture. The camera closing,
+sleep and a forget let the question go.
 
 ## `thought/step`
 

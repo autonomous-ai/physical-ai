@@ -1171,6 +1171,42 @@ fn someone_new_is_looked_at_though_the_stream_attends_to_a_thing() {
     assert!(!follows(&mut attention, T0 + 3 * S, vec![came()]));
 }
 
+/// A conversation keeps the head with them until it closes, however quiet its
+/// end. The stream goes on saying where the mug is at each step meanwhile, so
+/// as it closes the head has a place in a picture of now, and one the body can
+/// still turn to (Builder 4 on #12887).
+#[test]
+fn after_a_long_conversation_the_thing_has_a_place_in_a_picture_of_now() {
+    let mut attention = Attention::new();
+    let there = || vec![looking(face("a", 0.3, 0.3))];
+    look(&mut attention, T0, there());
+    let mut say = |attention: &mut Attention, at: u64| {
+        let since = at - T0;
+        let said: ThoughtAttends = serde_json::from_value(json!({
+            "step": "s-1", "to": "thing", "since_us": 1, "said_at_us": since,
+            "seen_at_us": since, "at": {"x": 0.75, "y": 0.5},
+        }))
+        .unwrap();
+        said.check().unwrap();
+        // Its step began, and its picture was taken, half a second ago.
+        attention.attends_aged(&said, Some(500 * MS), Some(500 * MS), at);
+        look(attention, at, there());
+    };
+    say(&mut attention, T0 + 2 * S);
+    assert!(attention.aim(T0 + 2 * S).thing.is_some());
+    attention.conversation(true);
+    for at in 3..23 {
+        say(&mut attention, T0 + at * S);
+        assert_eq!(attention.aim(T0 + at * S).thing, None);
+    }
+    attention.conversation(false);
+    let at = T0 + 23 * S;
+    say(&mut attention, at);
+    let aim = attention.aim(at);
+    assert_eq!(aim.thing.map(|thing| thing.age_ms), Some(500));
+    assert!(aim.let_go);
+}
+
 /// The same, with the times the stream says: a step that had begun before they
 /// came doesn't know of them, though it ends after. The next one saw them, says
 /// `still`, and the head goes back to the thing. Someone leaving takes it nowhere.
