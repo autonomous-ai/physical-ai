@@ -41,6 +41,7 @@ A step's or an ask's `what` holds at most 480 bytes, so a text with many accente
 
 - **Stopping.** Any lamp that is in can stop it, and the others are told. A person's stop ends this lamp's part at once and never waits on the network.
 - **Two invite at once:** the lower code stays, and the other lamp may join it.
+- **At most eight lamps** are in one plan.
 - **A late yes** is told "closed", and its lamp stays out.
 
 ## What another lamp can't do

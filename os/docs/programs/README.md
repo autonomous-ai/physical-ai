@@ -39,6 +39,7 @@ To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh p
 | [`pai-expression`](pai-expression.md) | idle life, listening signs, reactions |
 | [`pai-skills`](pai-skills.md) | habits: an impulse, then a run |
 | [`pai-act`](pai-act.md) | the shared action layer: one turn per device by rank ([act.md](../act.md)) |
+| [`pai-lamps`](pai-lamps.md) | lamps together: what other lamps on this network say, and the books of an invitation ([lamps.md](../lamps.md)) |
 | [`pai-thought`](pai-thought.md) | the stream: one continuing conversation with the model, a step at a time ([thought.md](../thought.md); [brain-v3-contract.md](../brain-v3-contract.md), 0.33) |
 | [`pai-mind`](pai-mind.md) | words, and acts on purpose |
 | [`pai-search`](pai-search.md) | quick web lookups |

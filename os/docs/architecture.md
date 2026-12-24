@@ -58,6 +58,7 @@ flowchart LR
   - reflexes, which never wait;
   - each program's own rules, the voice's call rules among them;
   - **pai-act** (Brain v3, [act.md](act.md)), which carries out what the lamp's minds ask on `act/request` and gives each device one turn at a time by one fixed rank. It decides nothing: `pai-thought` picks when the lamp starts something. It took `pai-choice`'s place on 24 Dec 2026 (#12789, [choice.md](choice.md)), and `pai-choice` had replaced `pai-policy` on 20 Dec ([policy.md](policy.md)).
+- **pai-lamps** ([lamps.md](lamps.md)) lets lamps on one home network talk and do something together. It carries messages, keeps the books of an invitation, and decides nothing: the minds do, through `pai-act`.
 - **Actors** do the work and report it. Feedback and goals come back in.
 
 The core loop would move deciding into the Policy step by step, each step with an off switch and a measurement ([core-loop.md](core-loop.md)). Its steps are paused: #9152 closed on 9 Dec, and [The core loop](#the-core-loop) says where each stands.

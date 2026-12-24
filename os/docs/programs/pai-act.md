@@ -29,10 +29,11 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `call/verdict` | kept | `pai-call` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
+| `lamps/plan` | kept | `pai-lamps` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
 | `mind/decision` | event | `pai-mind` |
-| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-lamps`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-eyes` |
 | `voice/line` | – | `pai-voice` |
 | `voice/now` | – | `pai-voice` |
@@ -47,7 +48,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `act/turns` | event | no program |
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | by the design, not seen in the code: `pai-learn` |
-| `robot/outcome` | event | `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-call`, `pai-lamps`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
 
@@ -59,6 +60,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 |---|---|
 | `actions/call` | `pai-actions` |
 | `body/move` | `pai-body` |
+| `lamps/ask` | `pai-lamps` |
 | `memory/note` | `pai-memory` |
 | `mind/moment` | `pai-mind` |
 | `skills/run` | `pai-skills` |
