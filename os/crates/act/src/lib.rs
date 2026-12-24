@@ -172,7 +172,7 @@ impl Ended {
 
     /// The end of a talk, as the voice ended the say that carried its words, and at that moment: a
     /// reader of both hears of one end.
-    fn as_said(self, say: &pai_msgs::RobotOutcome) -> pai_msgs::RobotOutcome {
+    fn ended_as(self, say: &pai_msgs::RobotOutcome) -> pai_msgs::RobotOutcome {
         pai_msgs::RobotOutcome {
             ask: self.ask,
             cause: self.cause,
@@ -739,7 +739,7 @@ impl Act {
         if let Some(at) = self.voice_ends.iter().position(|end| end.ask == say)
             && let Some(end) = self.voice_ends.remove(at)
         {
-            self.tell_end(&talk.as_said(&end), now_us);
+            self.tell_end(&talk.ended_as(&end), now_us);
             return;
         }
         self.saying.push_back((say, talk));
@@ -757,7 +757,7 @@ impl Act {
         if let Some(at) = self.saying.iter().position(|(say, _)| *say == end.ask)
             && let Some((_, talk)) = self.saying.remove(at)
         {
-            self.tell_end(&talk.as_said(&end), now_us);
+            self.tell_end(&talk.ended_as(&end), now_us);
             return;
         }
         self.voice_ends.push_back(end);
