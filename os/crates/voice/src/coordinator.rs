@@ -14479,7 +14479,7 @@ fn observe_prospective_heard(
         Activity::End(last) => crate::name_bright::line_ended(last.captured_at_us),
         _ => {}
     }
-    // Speech heard stops the memory's nightly pass at once
+    // Speech heard: whoever is at the lamp has a day for the nightly pass
     // (`PAI_MEMORY_NIGHTLY`); off, one load.
     if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {
         crate::nightly::stir();

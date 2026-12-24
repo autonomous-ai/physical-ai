@@ -4535,7 +4535,7 @@ mod tests {
         let mut s = Scratch::new("pending-agent-task");
         let local = crate::store::LocalTime::Offset(0);
         let name = |at: u64| Day::at(at, &local).unwrap().to_string();
-        // Asked on a day past the pending window.
+        // Asked five days back: that day waits too, for its hand-off.
         let handoff = hand_off(&mut s, NOW - 5 * DAY_MS);
         let told = agent_news(&mut s, MAI, NOW - DAY_MS, ANSWER, handoff);
         assert_eq!(told["ok"], true, "{told}");
@@ -4543,7 +4543,10 @@ mod tests {
         let pending = s.ask(json!({"op":"nightly_pending"}), NOW + 10);
         assert_eq!(
             pending["pending"],
-            json!([{"person":MAI,"day":name(NOW - DAY_MS)}]),
+            json!([
+                {"person":MAI,"day":name(NOW - 5 * DAY_MS),"after_id":0},
+                {"person":MAI,"day":name(NOW - DAY_MS),"after_id":0}
+            ]),
             "{pending}"
         );
     }

@@ -1,8 +1,8 @@
 //! The voice's nightly pass with a fake Days, lamp and model, whose
 //! answers are fixed as the contract has them (the memory side is not
 //! merged yet): it runs only while nobody talks, with the slide open, for
-//! known people on earlier days; speech or the slide stop a call in
-//! flight; the caps, the timeout and an unread reply each end it; and the
+//! known people on earlier days; the slide stops a call in flight and
+//! speech does not; the caps, the timeout and an unread reply each end it; and the
 //! journal has counts only.
 use super::*;
 use std::{
@@ -27,6 +27,7 @@ const SECRET: &str = "jasmine-tea-secret";
 #[derive(Clone, Default)]
 struct FakeLamp {
     stirs: Arc<AtomicU64>,
+    shuts: Arc<AtomicU64>,
     talking: Arc<AtomicBool>,
     closed: Arc<AtomicBool>,
     /// People already noted as heard, given to the night as it is made.
@@ -49,6 +50,9 @@ impl FakeLamp {
 impl Lamp for FakeLamp {
     fn stirs(&self) -> u64 {
         self.stirs.load(Ordering::SeqCst)
+    }
+    fn shuts(&self) -> u64 {
+        self.shuts.load(Ordering::SeqCst)
     }
     fn talking(&self) -> bool {
         self.talking.load(Ordering::SeqCst)
@@ -441,10 +445,36 @@ fn stopped_by(during: impl Fn(&FakeLamp) + Send + 'static) {
 }
 
 #[test]
-fn speech_during_a_call_stops_it_at_once_and_applies_nothing() {
+fn a_slide_closed_and_opened_again_during_a_call_stops_it_too() {
     stopped_by(|lamp| {
-        lamp.stirs.fetch_add(1, Ordering::SeqCst);
+        lamp.shuts.fetch_add(1, Ordering::SeqCst);
     });
+}
+
+#[test]
+fn speech_during_a_call_leaves_it_and_what_it_read_is_given_once_the_turn_ends() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    let lamp = anna_yesterday();
+    let mut model = FakeModel::answering(PROPOSAL);
+    let (seen, given) = (lamp.clone(), memory.clone());
+    let early = Arc::new(AtomicBool::new(false));
+    let was_early = early.clone();
+    model.during = Some(Box::new(move || {
+        seen.stirs.fetch_add(1, Ordering::SeqCst);
+        seen.talking.store(true, Ordering::SeqCst);
+        let (seen, given, early) = (seen.clone(), given.clone(), was_early.clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            early.store(!given.applied().is_empty(), Ordering::SeqCst);
+            seen.talking.store(false, Ordering::SeqCst);
+        });
+    }));
+    let calls = model.calls.clone();
+    let (mut night, _) = night(memory.clone(), lamp, model, NIGHT_MS);
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert!(!early.load(Ordering::SeqCst), "given during the turn");
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(memory.applied().len(), 1);
 }
 
 #[test]
@@ -1153,18 +1183,6 @@ fn with_any_quiet_nothing_runs_while_someone_talks_or_the_slide_is_closed() {
     let (mut slid, _) = any_quiet(memory.clone(), private, DAYTIME_MS);
     assert_eq!(slid.step(), Step::Waiting(Why::Slide));
     assert!(memory.prepared().is_empty());
-    // Speech during a daytime call still drops it at once.
-    let lamp = anna_yesterday();
-    let mut model = FakeModel::answering(PROPOSAL);
-    model.delay = Duration::from_secs(30);
-    let seen = lamp.clone();
-    model.during = Some(Box::new(move || {
-        seen.stirs.fetch_add(1, Ordering::SeqCst);
-    }));
-    let (mut night, _) = night(memory.clone(), lamp, model, DAYTIME_MS);
-    night.any_quiet = true;
-    assert_eq!(night.step(), Step::Stopped);
-    assert!(memory.applied().is_empty());
 }
 
 #[test]

@@ -95,6 +95,9 @@ impl Lamp for Still {
     fn stirs(&self) -> u64 {
         0
     }
+    fn shuts(&self) -> u64 {
+        0
+    }
     fn talking(&self) -> bool {
         false
     }

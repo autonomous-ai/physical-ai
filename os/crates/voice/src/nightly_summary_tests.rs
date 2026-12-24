@@ -57,6 +57,9 @@ impl Lamp for Owned {
     fn stirs(&self) -> u64 {
         self.0.stirs()
     }
+    fn shuts(&self) -> u64 {
+        self.0.shuts()
+    }
     fn talking(&self) -> bool {
         self.0.talking()
     }

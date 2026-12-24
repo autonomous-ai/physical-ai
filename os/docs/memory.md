@@ -5029,8 +5029,8 @@ night away).
   read yet is read, however long ago it was, the oldest first (with
   `PAI_NIGHTLY_ANY_QUIET=on`, as in the product; off, only from 03:00 to
   06:00 local, and only days this run of the voice heard). The pass works
-  beside the answers and stops when someone speaks, so it waits for no
-  quiet. It waits only while
+  beside the answers and is never in their way, so it waits for no quiet.
+  It begins nothing only while
   - someone is speaking to the lamp or being answered (`nightly::talk`: the
     voice's own loop says at each pass whether a person's turn is open);
   - the privacy slide is closed, or was not told open within the last
@@ -5082,9 +5082,11 @@ night away).
   night (the relay's `usage`, else a token a byte; a call whose reserve
   does not fit is not made), 60 s a call, a reply at most 60 KiB, and an
   apply line within Days' 64 KiB (else an empty proposal).
-- **Yielding:** speech heard, a line handed on, or the slide closing drops
-  the call in flight within 20 ms and applies nothing; the day is asked
-  again at a later look. The dropped call still counts.
+- **Yielding:** the slide closing drops the call in flight within 20 ms and
+  applies nothing; the day is asked again at a later look, and the dropped
+  call still counts. Speech does not drop it: the call is on a connection of
+  its own, away from the answers. Days answers one ask at a time, so what
+  the call read is given to it (`nightly_apply`) only once no turn is open.
 - **A day is read when a reply was read,** not when a call was made. After a
   timeout or a reply that did not read nothing is applied: the day stays
   unread in Days and is set aside until the local day turns, so the other
@@ -5124,8 +5126,8 @@ night away).
   nights kept.
 - **Tests:** `nightly::tests` (the hours, a turn and the slide, each reason
   said once; a day of weeks ago read, the oldest first; people and days;
-  batches; the call, byte and token caps and a new night; speech and the
-  slide during a call; a timeout and an unread reply leaving the day unread
+  batches; the call, byte and token caps and a new night; the slide during a
+  call; speech during one, which finishes and is given once the turn ends; a timeout and an unread reply leaving the day unread
   until the next day; one more try after a failure, set aside after a
   second, within the caps; the switches passed through; counts-only journal;
   with `PAI_NIGHTLY_ANY_QUIET`: a missed night by day, never while someone

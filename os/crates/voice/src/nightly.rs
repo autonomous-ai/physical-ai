@@ -38,9 +38,11 @@
 //! news line itself.
 //!
 //! A call is bounded by [`CALL_TIMEOUT`] and stops at once, the call in
-//! flight dropped and nothing applied, when anyone speaks, a line is
-//! handed on, or the slide closes; the batch is asked again at a later
-//! look (Days gives the same job back). A day is read when a reply was
+//! flight dropped and nothing applied, when the slide closes; the batch is
+//! asked again at a later look (Days gives the same job back). Speech does
+//! not stop it: the call is away from the answers, on a connection of its
+//! own, and what it brings is given to Days once no turn is open, so Days
+//! has only the answers to serve meanwhile. A day is read when a reply was
 //! read, never because a call was made: after a reply the voice cannot
 //! read, or a call that timed out, nothing is applied, and the day is set
 //! aside until the next local day, so the other days go on and nothing is
@@ -187,14 +189,16 @@ pub fn chapters_from_environment() {
         CHAPTERS.store(true, Ordering::Relaxed);
     }
 }
-/// Speech, a line, or the slide closing: each moves it on.
+/// Speech or a line: each moves it on.
 static STIRS: AtomicU64 = AtomicU64::new(0);
+/// The slide closing: each time moves it on.
+static SHUTS: AtomicU64 = AtomicU64::new(0);
 static OPEN_AT_US: AtomicU64 = AtomicU64::new(0);
 /// Someone is speaking to the lamp or being answered.
 static TALKING: AtomicBool = AtomicBool::new(false);
 
-/// Someone spoke, or a line was handed on: the night's call in flight
-/// stops at once. Off, one load.
+/// Someone spoke, or a line was handed on: whoever the eyes know at the
+/// lamp has a day to read. Off, one load.
 pub fn stir() {
     if ON.load(Ordering::Relaxed) {
         STIRS.fetch_add(1, Ordering::Relaxed);
@@ -228,7 +232,7 @@ pub fn privacy(open: bool) {
     if open {
         OPEN_AT_US.store(pai_ipc::monotonic_us(), Ordering::Relaxed);
     } else if OPEN_AT_US.swap(0, Ordering::Relaxed) != 0 {
-        STIRS.fetch_add(1, Ordering::Relaxed);
+        SHUTS.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -239,8 +243,10 @@ pub fn switched_on(value: Option<&str>) -> bool {
 
 /// What the lamp is doing, as the night reads it.
 pub trait Lamp: Send {
-    /// Moves on with every stir and every closing of the slide.
+    /// Moves on with every stir ([`stir`]).
     fn stirs(&self) -> u64;
+    /// Moves on with every closing of the slide.
+    fn shuts(&self) -> u64;
     /// Someone is speaking to the lamp or being answered now ([`talk`]).
     fn talking(&self) -> bool;
     /// The slide open, and told so within [`OPEN_FRESH`].
@@ -259,6 +265,9 @@ pub struct Told;
 impl Lamp for Told {
     fn stirs(&self) -> u64 {
         STIRS.load(Ordering::Relaxed)
+    }
+    fn shuts(&self) -> u64 {
+        SHUTS.load(Ordering::Relaxed)
     }
     fn talking(&self) -> bool {
         TALKING.load(Ordering::Relaxed)
@@ -605,7 +614,7 @@ pub enum Step {
     Retrying(Emptied),
     /// Applied, but Days' answer was not read.
     Unanswered,
-    /// Someone spoke or the slide closed during the call: dropped, nothing
+    /// The slide closed during the call: dropped, nothing
     /// applied, asked again at a later look.
     Stopped,
 }
@@ -930,7 +939,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             };
         };
         let after_id = self.after.get(&(day, person.clone())).copied().unwrap_or(0);
-        let stirs = self.lamp.stirs();
+        let shuts = self.lamp.shuts();
         // Habits grow across nights for the owner only (#9425).
         let knowledge = self.switches.patterns && self.lamp.owners().contains(&person);
         let prepared = self
@@ -965,7 +974,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             system.push_str(crate::nightly_prompt::KNOWLEDGE_RULE);
         }
         let input = crate::nightly_prompt::user(&prepared.input);
-        let (proposal, emptied) = match self.ask(&system, &input, stirs) {
+        let (proposal, emptied) = match self.ask(&system, &input, shuts) {
             Ok(asked) => asked,
             Err(step) => return self.told(step),
         };
@@ -1009,7 +1018,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         &mut self,
         system: &str,
         input: &str,
-        stirs: u64,
+        shuts: u64,
     ) -> Result<(Value, Option<Emptied>), Step> {
         let size = (system.len() + input.len()) as u64;
         let reserve = size / BYTES_A_TOKEN + REPLY_TOKENS;
@@ -1021,7 +1030,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             self.calls = self.bounds.calls;
             return Err(Step::Spent);
         }
-        if self.lamp.stirs() != stirs || self.in_the_way().is_some() {
+        if self.lamp.shuts() != shuts || !self.lamp.open() {
             return Err(Step::Stopped);
         }
         self.calls += 1;
@@ -1035,7 +1044,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                     biased;
                     done = &mut call => break Some(done),
                     () = tokio::time::sleep(STOP_CHECK) => {
-                        if lamp.stirs() != stirs || !lamp.open() {
+                        if lamp.shuts() != shuts || !lamp.open() {
                             // The call in flight is dropped with this
                             // future: cancelled.
                             break None;
@@ -1054,22 +1063,27 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 let (text, tokens) = reply.map_or((String::new(), None), |r| (r.text, r.tokens));
                 self.bytes += text.len() as u64;
                 self.tokens += tokens.unwrap_or(size + text.len() as u64);
-                if self.lamp.stirs() != stirs || !self.lamp.open() {
-                    return Err(Step::Stopped);
-                }
                 match proposal_of(&text) {
                     Some(proposal) => (proposal, None),
                     None => (json!({}), Some(Emptied::Unread)),
                 }
             }
         };
+        // Days answers one ask at a time, and the person's own go first:
+        // what was read is given to it once no turn is open.
+        while self.lamp.talking() && self.lamp.open() {
+            std::thread::sleep(STOP_CHECK);
+        }
+        if self.lamp.shuts() != shuts || !self.lamp.open() {
+            return Err(Step::Stopped);
+        }
         Ok((proposal, emptied))
     }
 
     /// A week's chapter for `person`: prepared, asked and applied once;
     /// the week is let go whatever came of it.
     fn chapter(&mut self, monday: i64, person: &str) -> Step {
-        let stirs = self.lamp.stirs();
+        let shuts = self.lamp.shuts();
         let line = json!({"op":"weekly_prepare","person":person,"week":day_name(monday)});
         let input = match self.memory.weekly(&line) {
             Some(answer) if answer["ok"] == true && answer["reason"] == "nothing" => {
@@ -1091,7 +1105,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         };
         let system = crate::nightly_prompt::chapter_system();
         let user = crate::nightly_prompt::chapter_user(&input);
-        let (proposal, emptied) = match self.ask(system, &user, stirs) {
+        let (proposal, emptied) = match self.ask(system, &user, shuts) {
             Ok(asked) => asked,
             Err(step) => return self.told(step),
         };
@@ -1200,7 +1214,7 @@ fn told(step: &Step) -> String {
         }
         Step::Unanswered => "applied; the memory's answer did not read".into(),
         Step::Stopped => {
-            "stopped: someone spoke or the slide closed; the call dropped, nothing applied".into()
+            "stopped: the privacy slide closed; the call dropped, nothing applied".into()
         }
     }
 }

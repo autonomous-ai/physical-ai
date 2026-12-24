@@ -2946,10 +2946,12 @@ phiên. Không có gì được nói ra hay hiển thị.
 theo quyết định của người phụ trách trí nhớ. Mỗi ngày đã qua mà chưa ai đọc,
 dù đã bao lâu, của mỗi người đã biết được gửi qua relay tới mô hình một lần
 nữa, ngày cũ nhất trước, và Days giữ những gì qua được kiểm tra, từng mục
-một. Lượt đêm chạy bên cạnh các câu trả lời và dừng ngay khi có người nói,
-nên không chờ yên lặng: nó chỉ chờ khi có người đang nói với đèn hoặc đang
-được trả lời, khi công tắc riêng tư đóng, hoặc khi đã hết ngân sách của ngày
-(16 lần gọi, 1 MiB, 200 nghìn token). Trong lúc còn ngày chờ, nhật ký nói nó
+một. Lượt đêm chạy bên cạnh các câu trả lời, không bao giờ cản chúng, nên
+không chờ yên lặng: nó chỉ không bắt đầu khi có người đang nói với đèn hoặc
+đang được trả lời, khi công tắc riêng tư đóng, hoặc khi đã hết ngân sách của ngày
+(16 lần gọi, 1 MiB, 200 nghìn token). Lần gọi đã bắt đầu thì chỉ công tắc
+riêng tư mới dừng được; những gì nó đọc được đưa cho Days khi không còn ai
+đang được trả lời. Trong lúc còn ngày chờ, nhật ký nói nó
 đang chờ và vì sao, mỗi lần đổi lý do một dòng. Một ngày chỉ được coi là đã
 đọc khi đọc được câu trả lời của mô hình: lần gọi hỏng thì không áp dụng gì,
 và ngày đó được hỏi lại vào ngày hôm sau. Không nói hay hiện gì; nhật ký chỉ
