@@ -77,6 +77,25 @@ class RecordedRound(unittest.TestCase):
         self.assertEqual(r["heard_pct"], 67)  # "folded" was heard as something else
         self.assertEqual(r["first_sound_ms"], 1380)
 
+    def test_the_pieces_said_and_answers_of_another_request_are_counted_beside(self):
+        # Counts only, beside said_n: every voice/said piece in the window, and the finished answers
+        # whose request isn't the turn's (the morning check's "time": a reply said under another id).
+        r = self.by["posture"]
+        self.assertGreaterEqual(r["said_pieces_n"], r["said_n"])
+        self.assertEqual(r["said_other_request_n"], 0)
+        played = [{"id": "time", "start_ms": 1000, "end_ms": 2000, "said": "x", "tz_min": 0}]
+        spec = [{"id": "time", "expect": {"said_time": True}}]
+        rec = [json.dumps({"recording": {"recv_us": 0, "recv_unix_ms": 0}}),
+               json.dumps({"header": {"topic": "voice/said", "source": "pai-voice"}, "recv_us": 2_500_000,
+                           "payload_b64": base64.b64encode(json.dumps({"text": "Half past four.", "request": 99, "finished": True}).encode()).decode()})]
+        jr = [json.dumps({"__REALTIME_TIMESTAMP": "2100000", "_SYSTEMD_UNIT": side.VOICE, "_PID": "7",
+                          "MESSAGE": "pai-voice second: request 12 heard 4 words, the last 100 ms after the line ended"})]
+        out = side.analyze(rec, jr, played, spec)["lines"][0]
+        # With nothing under the turn's own request, the answer under the other is the line's, and says so.
+        self.assertEqual((out["request"], out["said_n"], out["said_pieces_n"], out["said_other_request_n"]), (12, 1, 1, 1))
+        self.assertIs(out["said_under_other_request"], True)
+        self.assertNotIn("said_under_other_request", r)  # the fixture's answers are under the turn's own
+
     def test_the_light_change_is_read_on_light_state(self):
         r = self.by["light"]
         self.assertEqual((r["act"], r["act_done"], r["outcome"]), ("light", True, "played"))
