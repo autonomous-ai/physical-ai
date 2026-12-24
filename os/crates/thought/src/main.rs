@@ -686,6 +686,18 @@ fn run(args: Args) -> Result<(), String> {
         signal_hook::flag::register(signal, Arc::clone(&stop))
             .map_err(|error| format!("signal: {error}"))?;
     }
+    if let Some(chat) = &chat {
+        let model: Arc<dyn Model> = Arc::new(chat.clone().at_temperature(0.0));
+        let (bus, handle, stop) = (bus.clone(), runtime.handle().clone(), Arc::clone(&stop));
+        std::thread::Builder::new()
+            .name("said-to-me".into())
+            .spawn(move || {
+                if let Err(error) = pai_thought::said_to_me::serve(&bus, &model, &handle, &stop) {
+                    eprintln!("pai-thought: said to me? stopped: {error}");
+                }
+            })
+            .map_err(|error| format!("said-to-me thread: {error}"))?;
+    }
     eprintln!("pai-thought: started, a step on thought/step as soon as the last ends while awake");
     runtime.block_on(async {
         let mut thinking = Thinking::default();

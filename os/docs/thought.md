@@ -583,6 +583,19 @@ words. `pai-call` calls the line on a yes.
 - **A line no step will see** gets its no with no `step`: heard asleep or offline, let go by a forget, or
   let go as too many waited.
 
+### Said to me? The question asked beside it
+
+`said_to_me.rs` asks "was it said to me?" ([mind.md](mind.md)) about each line with words that no name
+and no touch called, once it is over: the stream's model, at temperature 0, one short ask a line, as
+no part of a step. Nobody acts on the answer. The journal has it as a code, with the line's id, how
+long it took and how many lines it was told from before, and never a word of what was said:
+
+    pai-thought: said to me? line h-1.2-3: person after 310 ms, 4 lines before it
+
+`pai-call` writes its own verdict there under the same id ("line h-1.2-3 settled: not called"), so a
+day's journal tells how often the two agree on lines really said near the lamp. A `care` line isn't
+asked about. It goes out again when the one mind asks the question itself.
+
 ## Awake, asleep, and the feeling held
 
 `pai-thought` alone says whether the lamp is awake and what it feels, both on `mood/state`

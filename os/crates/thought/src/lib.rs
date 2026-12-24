@@ -14,6 +14,7 @@ pub mod moment;
 pub mod record;
 pub mod rest;
 pub mod route;
+pub mod said_to_me;
 pub mod seen;
 pub mod stream;
 pub mod thinking;
