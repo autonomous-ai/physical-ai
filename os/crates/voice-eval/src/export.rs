@@ -814,6 +814,7 @@ const BUS_TOPICS: &[&str] = &[
     "mind/hear/request",
     "mind/moment/reply",
     "mind/moment/request",
+    "mind/state",
     "mind/words/reply",
     "mind/words/request",
     "robot/did",
