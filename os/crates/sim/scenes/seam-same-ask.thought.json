@@ -2,10 +2,11 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "when": "came close",
+      "when": "someone has been here with you",
       "first_ms": 1500,
       "every_ms": 5,
-      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: he is here\nthought: ask him about the tea\nhabits: nothing\naction selection: ask him about the tea\nlearning: nothing\nactions:\n- talk: ask him if he likes the tea"
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: he is here\nthought: ask him about the tea\nhabits: nothing\naction selection: ask him about the tea\nlearning: nothing\nactions:\n- talk: ask him if he likes the tea",
+      "again": true
     },
     {
       "again": true,

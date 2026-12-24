@@ -661,6 +661,11 @@ pub struct HeardSound {
     /// Nova, whole, before it is answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard_by: Option<HeardBy>,
+    /// Its words are those speech to text had while the line was being said:
+    /// its reading of the whole line came back empty, so some may be wrong or
+    /// missing (contract 0.133).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub early: bool,
 }
 
 /// The speech-to-text model that heard a line ([`HeardSound::heard_by`]).
@@ -745,6 +750,17 @@ pub struct HearingLine {
     pub called: Called,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
+    /// The eyes' own id of the face `who` is (`humans/faces/tracked`' `id`, as `pai-world` makes a
+    /// code of it): `who` is a place, nearest first, and can be somebody else's by the time the
+    /// line is over; this can't. A passing id, never a name. Absent with no `who`, and from a
+    /// writer before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<String>,
+    /// Someone was turned to the lamp as it was said ([`crate::FacedLooks`]), said with the final
+    /// line: a fact of the room, whoever it was and whoever the line was for (contract 0.141).
+    /// Not typed: nobody was heard.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub faced: bool,
     /// When the person began it.
     pub start_us: u64,
     /// What was said, only once the line is final; absent when no words were
@@ -793,8 +809,14 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
-        if !self.r#final && (self.words.is_some() || self.sound.is_some()) {
-            return invalid("a line has its words and sound only once it is final".into());
+        if let Some(face) = &self.face {
+            check_code("face", face)?;
+            if self.who.is_none() {
+                return invalid("a line has the face of who said it only with who".into());
+            }
+        }
+        if !self.r#final && (self.words.is_some() || self.sound.is_some() || self.faced) {
+            return invalid("a line has its words, sound and faced only once it is final".into());
         }
         if let Some(words) = &self.words
             && (words.trim().is_empty() || words.len() > Self::WORDS_MOST)
@@ -807,10 +829,14 @@ impl HearingLine {
         // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at
         // once, so it is said once, final, and nobody was seen saying it.
         if self.called.why == Some(CalledWhy::Typed)
-            && (!self.r#final || self.words.is_none() || self.who.is_some() || self.sound.is_some())
+            && (!self.r#final
+                || self.words.is_none()
+                || self.who.is_some()
+                || self.sound.is_some()
+                || self.faced)
         {
             return invalid(
-                "a typed line is its words, final at once, with no who or sound".into(),
+                "a typed line is its words, final at once, with no who, sound or faced".into(),
             );
         }
         Ok(())
@@ -1402,12 +1428,63 @@ impl MindDecision {
     }
 }
 
+/// One of the body's motors, as it reads itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Motor {
+    /// The joint it turns, as `body/joint_states` names it.
+    pub name: String,
+    /// Its own reading, in degrees Celsius.
+    pub temperature_c: u8,
+    /// How hard it pushes now, of all it can: 0 to 1.
+    pub load: f64,
+}
+
+/// How the body's motors are (`body/motors`, contract 0.144), written by `pai-body` alone, once a
+/// second: readings, and no word for them. Whether that is warm, or tired, is for who reads it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BodyMotors {
+    pub motors: Vec<Motor>,
+    /// The body sits down by itself, whatever was asked, once any motor reads this.
+    pub folds_at_c: u8,
+}
+
+impl BodyMotors {
+    pub const TYPE: &str = "pai_msgs/BodyMotors";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "body/motors";
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Good for three periods.
+    pub const LASTS: Duration = Duration::from_secs(3);
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = BodyLease::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.motors.is_empty() {
+            return invalid("no motor is told".into());
+        }
+        for motor in &self.motors {
+            check_code("motor", &motor.name)?;
+            if !(0.0..=1.0).contains(&motor.load) {
+                return invalid(format!("load is {}: 0 to 1", motor.load));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Brain v3's topics: what `declaration_of` finds for each.
 pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     let mut topics = vec![
         (BodyPosture::TOPIC, BodyPosture::declaration()),
         (BodyLease::TOPIC, BodyLease::declaration()),
         (BodyNow::TOPIC, BodyNow::declaration()),
+        (BodyMotors::TOPIC, BodyMotors::declaration()),
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),

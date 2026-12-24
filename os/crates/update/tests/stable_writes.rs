@@ -827,6 +827,23 @@ const EDITED: &[(&str, &str, &str)] = &[
     // 80, `Tuning::REACH_CAP`'s; the pitch window still holds every goal. An
     // older pai-body refuses 220 at start, as it refuses `--speed 800`, so
     // this ships in the same round.
+    // #12872, the living lamp: nothing moves a lamp at rest by a clock. The
+    // body's shifts at rest go off, the looped sway among them; the breath,
+    // the looks and every move asked stay.
+    (
+        "product/pai-body.service",
+        " --awake-seconds 90 --idle on ",
+        " --awake-seconds 90 --idle off ",
+    ),
+    (
+        "product/pai-body.service",
+        "at most 15 quiet minutes and never with a warm arm; its\n\
+         # shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).\n",
+        "at most 15 quiet minutes and never with a warm arm\n\
+         # (#7301, body.md).\n\
+         # --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and\n\
+         # it moves when something makes it move.\n",
+    ),
     (
         "product/pai-body.service",
         " --reach 150,15,1,250 ",

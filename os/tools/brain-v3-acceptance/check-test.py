@@ -1760,6 +1760,54 @@ def same_ask_test():
     expect("seam-same-ask: asked once is no case", run(asks=1), 1, "FAIL case-asked")
 
 
+def need_focus_test():
+    both = '{a} s ago, they said to you: "i need to focus"\n{b} s ago, you said: "okay, i\'ll let you work."'
+    def run(told=both, again=(), asked=True, answered=True):
+        r = Recording().world(4.0)
+        if asked:
+            r.add(12.0, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
+        r.add(22.0, "voice/heard", {"text": "I need to focus"})
+        if answered:
+            r.add(23.0, "voice/line", {"text": "Okay, I'll let you work.", "by": "lamp", "source": "reply"}, source="voice")
+        for at in again:
+            r.add(at, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
+        r.files = {"thought.jsonl": stream_asked([ask(at, told.format(a=int(at - 22), b=int(at - 23))) for at in (25.0, 50.0)])}
+        return r.world(88.0).run("seam-need-focus", "--thought-asked", "{dir}/thought.jsonl")
+    expect("seam-need-focus: each step told both, passes", run(), 0, "PASS not-asked-again")
+    expect("seam-need-focus: asked again is told as a count", run(again=(40.0, 60.0)), 0, "WARN asked-again")
+    expect("seam-need-focus: his words lost fails", run(told='{b} s ago, you said: "okay, i\'ll let you work."'), 1, "FAIL told-his-words")
+    expect("seam-need-focus: its answer lost fails", run(told='{a} s ago, they said to you: "i need to focus"'), 1, "FAIL told-its-answer")
+    expect("seam-need-focus: never answered fails", run(answered=False), 1, "FAIL answered")
+    expect("seam-need-focus: no question first is no case", run(asked=False), 1, "FAIL case-asked-first")
+
+
+def looks_line_test():
+    def run(begins, asks=10, look_s=1.6, yaw=lambda s: 380):
+        r = Recording().world(4.0)
+        rows = [(14.0 + i, "ask", i) for i in range(asks)] + [(at + look_s, "end", i) for i, at in begins]
+        rows += [(5.0, "yaw", 0)] + [(14.0 + k / 5, "yaw", k) for k in range(100)]
+        for at, what, i in sorted(rows, key=lambda row: row[0]):
+            if what == "yaw":
+                r.add(at, "body/joint_states", {"name": ["base_yaw", "shoulder"], "position": [(yaw(at) if at > 6 else 0) * 2 * math.pi / 4096, 0]})
+            elif what == "end":
+                r.outcome(at, f"attention-{i}", "attention", who="body", what="move.look_at_face", outcome="did", took_ms=int(look_s * 1000))
+            else:
+                r.add(at, "attention/focus", {"track": f"scene{i}", "why": "arrived"})
+                r.add(at, "act/request", {"id": f"attention-{i}", "from": "attention", "cause": "attention",
+                                          "action": {"kind": "body", "what": "look"}}, source="attention")
+        return r.world(45.0).run("seam-looks-line")
+    newest = [(0, 14.1), (1, 15.7), (3, 17.4), (9, 23.2)]
+    expect("seam-looks-line: only the newest asked for is played, and the base stays, passes", run(newest), 0, "PASS no-swing")
+    expect("seam-looks-line: each played in its turn, later and later, fails", run([(i, 14.1 + 1.65 * i) for i in range(10)]), 1,
+           "FAIL newest-played")
+    expect("seam-looks-line: a base that goes out and back each 1.6 s fails", run(newest, yaw=lambda s: 380 + 70 * math.sin(s * 4)), 1,
+           "FAIL no-swing")
+    expect("seam-looks-line: a base that settles by a few counts passes", run(newest, yaw=lambda s: 380 + 12 * math.sin(s)), 0, "PASS no-swing")
+    expect("seam-looks-line: a base that never turned to him is no case", run(newest, yaw=lambda s: 5), 1, "FAIL case-turned")
+    expect("seam-looks-line: too few asked is no case", run([(0, 14.1)], asks=2), 1, "FAIL case-asked")
+    expect("seam-looks-line: none played is no case", run([]), 1, "FAIL case-played")
+
+
 def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
@@ -1971,6 +2019,8 @@ def main():
     record_test()
     forget_test()
     same_ask_test()
+    need_focus_test()
+    looks_line_test()
     learned_test()
     note_test()
     first_minute_test()
