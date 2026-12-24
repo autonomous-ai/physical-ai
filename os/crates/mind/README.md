@@ -49,7 +49,8 @@ failure by its short code: never the words.
 
 `mind/moment` (private, `pai-act.service` as `pai`, and off Linux or in the virtual lamp's container (`LAMPOS_CONTAINER=1`) the mind's own user; `pai_msgs::MindMomentRequest`): the choice lets
 the impulses with words through at an opening (`{impulses, opening, deadline_ms}`) and asks the mind
-to say them. The mind reads the standing impulses (`skills/impulses`, kept),
+to say them. None stands on a lamp any more: nothing says `skills/impulses` since the mind picks
+when a skill runs, so `pai-act` asks with an empty list and this half goes with it. In a test it
 takes the asked ones with words that are a `moment` or the lamp's `own` (the hello, its line for
 company), words them in one model call from their skill, kind and facts (numbers and states only)
 and the world view, and says them through the voice (`voice/say`, `skill: mind`, exact). It answers

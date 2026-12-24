@@ -92,7 +92,7 @@ pub const RECALL_BYTES: u64 = 1_500;
 
 /// The world view and memory, read on the bus.
 pub struct BusSenses {
-    /// The topics read (the world view, the impulses), on the mind's clock.
+    /// The topics read (the world view), on the mind's clock.
     bus: Bus,
     /// Memory's ask and the skills' brief, on the host's clock, as their servers judge a request's
     /// time on their own.
@@ -848,23 +848,6 @@ impl Senses for BusSenses {
             .as_ref()
             .filter(|step| step.at_us > forgot_us && fresh(step.at_us, now))
             .and_then(|step| crate::awareness(step, now))
-    }
-
-    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
-        // The skills' kept set, in date.
-        let now = crate::clock::now_us();
-        self.bus
-            .latest(pai_msgs::Impulses::TOPIC)
-            .ok()
-            .flatten()
-            .into_iter()
-            .filter(|message| !message.expired)
-            .filter_map(|message| message.parse::<pai_msgs::Impulses>().ok())
-            // Held to the contract's checks: an unchecked fact's free text never reaches the model.
-            .filter(|set| set.check().is_ok())
-            .flat_map(|set| set.impulses)
-            .filter(|impulse| impulse.until_us > now)
-            .collect()
     }
 
     fn doing(&self) -> Option<(String, f32)> {
