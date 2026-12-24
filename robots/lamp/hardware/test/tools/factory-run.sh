@@ -49,6 +49,10 @@
 # A passed v2 unset run ends with hatv2/hatv2-setup.sh (HATV2_*): what the
 # lamp needs to run lampOS until lampOS has v2 support (#9865).
 #
+# The bench script that starts the run sends which kit it is (KIT=<commit>,
+# recorded) and the end0 address of the board it is for (END0): on any other
+# board the run stops with nothing written.
+#
 # Needs in /home/orangepi: steps.sh, factory-voice.py, head-nudge.py,
 # input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py,
 # device-tests.sh, hatv2/; the prompts in /var/lib/lamp-test/prompts.
@@ -136,6 +140,12 @@ card_check() {
 if [[ $(hostname) != "lamp-$ID" ]]; then
   say "this lamp is $(hostname), not lamp-$ID: nothing written"; exit 1
 fi
+# Names repeat (the last four digits of a board's serial: three names on seven boards so far), so the board too, by the
+# address the run was started for (END0, bench/frun.sh): another lamp of the same name can have its IP after a reboot.
+end0=$(cat /sys/class/net/end0/address 2>/dev/null)
+if [[ -n ${END0:-} && $end0 != "$END0" ]]; then
+  say "this run was started for the lamp-$ID whose end0 is $END0, and this one's is ${end0:-not readable}: nothing written"; exit 1
+fi
 
 if [[ $MODE == note ]]; then
   shift 2; rec "$@"; say "noted: $*"; exit 0
@@ -156,12 +166,21 @@ rec "LAMP_ID=$ID" "HOSTNAME=$(hostname)" \
 # record, so the Device Tests API has it with every run (the payload is the whole record).
 LAMP_COLOR=$(printf %s "${LAMP_COLOR:-charcoal}" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')
 rec "LAMP_COLOR=${LAMP_COLOR:-charcoal}"
+# Which kit runs (24 Dec: an older copy still passed lamps, and nothing said so). The pass-mode reset asks for it, and for
+# the PASS below to be this kit's. A self-test's is kept apart, as it gives no unset PASS.
+KIT=$(printf %s "${KIT:-}" | tr -cd '0-9a-z+')
+if [[ $MODE == unset ]]; then rec "KIT=${KIT:-not sent}"; else rec "KIT_${MODE^^}=${KIT:-not sent}"; fi
 say "start $MODE on $(hostname), lamp $ID"
 # Each network interface's MAC address, kept with the record (kyle-aus 30 Nov:
 # the team traces a lamp by its MAC as well as its name).
 for n in wlan0 end0 eth0; do
   [[ -r /sys/class/net/$n/address ]] && rec "MAC_${n^^}=$(cat /sys/class/net/$n/address)"
 done
+# The bench Mac knows another board, or more, by this name (bench/frun.sh, results.py boards): kept with this one's, no stop.
+if [[ -n ${END0_OTHERS:-} ]]; then
+  rec "MAC_END0_OTHERS=$END0_OTHERS (other boards with this name in the bench's records)"
+  say "WARN lamp-$ID is the name of another board too: end0 $END0_OTHERS; this one's is ${end0:-not readable}"
+fi
 # The record goes to the Device Tests API when the run ends, however it ends.
 began_run=$(date +%s); reported=""; log_from=$(wc -l < "$LOG")
 report() {
@@ -917,6 +936,7 @@ if (( ${#not_tested[@]} )); then
   [[ $spoke_done == yes ]] || speak factory_failed
   exit 1
 fi
-rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$(date '+%F %T %z')"
+at=$(date '+%F %T %z')
+rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$at" "RESULT_UNSET_KIT=${KIT:-not sent} $at"   # this PASS is this kit's
 status "PASS unset"
 [[ $spoke_done == yes ]] || speak factory_all_done

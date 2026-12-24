@@ -13,7 +13,9 @@ case $MODE in
   # from before the CPU verdict, or a v2 one without the fan test, is not enough
   pass) P grep -q '^RESULT_UNSET=PASS' $E || no "factory record not PASS"
         P grep -q '^SERVO_STRESS_CPU_RESULT=PASS' $E || no "no CPU stress PASS in the record: run factory env again"
-        P grep -q '^HAT=v2' $E && { P grep -q '^FAN_TEST=PASS' $E || no "HAT v2 with no fan test PASS in the record: run factory env again"; };;
+        P grep -q '^HAT=v2' $E && { P grep -q '^FAN_TEST=PASS' $E || no "HAT v2 with no fan test PASS in the record: run factory env again"; }
+        k=$(P sed -n 's/^KIT=//p' $E); [[ $k =~ ^[0-9a-f]{7,40}(\+changed)?$ ]] && P grep -qF "RESULT_UNSET_KIT=$k $(P sed -n 's/^RESULT_UNSET_AT=//p' $E)" $E ||
+          no "the record does not say which kit gave this PASS (KIT): run factory env again with this kit (bench/frun.sh)";;
   ship) P grep -q '^RESULT_UNSET=PASS' $E || P grep -q '^SHIP_VERDICT=lead ships' $E || no "not PASS and no ship verdict";;
   any) ;;
   *) no "unknown mode '$MODE'";;

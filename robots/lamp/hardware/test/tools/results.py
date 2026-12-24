@@ -12,6 +12,10 @@
 #   results.py                 one line a lamp: its last factory run (or, of a
 #                              lamp with none, its last test)
 #   results.py ID              every test of one lamp, then its last record
+#   results.py boards ID [END0]  the other end0 addresses this Mac's records
+#                              have for that name, on one line: a name is the
+#                              last four digits of a board's serial number, and
+#                              repeats. bench/frun.sh warns and records them
 #   results.py --key KEY[,KEY] those keys of every lamp's last record
 #       --fail, --pass, --since YYYY-MM-DD   only those lamps
 #
@@ -300,6 +304,14 @@ def save(lamp, ip):
 
 # --- questions ----------------------------------------------------------------
 
+def boards(lamp, end0):
+    """The end0 addresses the records here have for this lamp's name, but for `end0`."""
+    seen = {(e.get("payload") or {}).get("MAC_END0") for e in kept_entries(lamp)}
+    for folder, _, files in os.walk(lamp_dir(lamp)):
+        seen.update(read_env(os.path.join(folder, f)).get("MAC_END0") for f in files if f.endswith(".env"))
+    return sorted(m for m in seen if m and m != end0)
+
+
 def tests_of(lamp):
     """Every test of one lamp, oldest first, from this Mac: the lamp's records and the backend's entries."""
     out = {}
@@ -401,8 +413,8 @@ def show_keys(args):
 
 def main():
     ap = argparse.ArgumentParser(description="Every lamp's test results (see the header).")
-    ap.add_argument("what", nargs="?", help="save, pull, or a lamp's ID")
-    ap.add_argument("rest", nargs="*", help="save: ID [IP]")
+    ap.add_argument("what", nargs="?", help="save, pull, boards, or a lamp's ID")
+    ap.add_argument("rest", nargs="*", help="save: ID [IP]; boards: ID [END0]")
     ap.add_argument("--key")
     ap.add_argument("--fail", dest="failed", action="store_true")
     ap.add_argument("--pass", dest="passed", action="store_true")
@@ -421,6 +433,11 @@ def main():
         except Failed as e:
             print(f"results: {e}", file=sys.stderr)
             return 2
+        return 0
+    if args.what == "boards":
+        if not 1 <= len(args.rest) <= 2:
+            ap.error("boards ID [END0]")
+        print(",".join(boards(lamp_name(args.rest[0]), args.rest[1] if len(args.rest) > 1 else None)))
         return 0
     if args.what:
         return show_lamp(lamp_name(args.what))

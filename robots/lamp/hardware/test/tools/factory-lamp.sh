@@ -174,6 +174,7 @@ saved() { LAMP_PASS=$PASS STATE=$STATE KH=$KH PC=$PC python3 "$HERE/results.py" 
 unit() { echo "systemctl reset-failed factory-run >/dev/null 2>&1; systemctl is-active -q factory-run && { echo ALREADY RUNNING; exit 3; }; $*"; }
 
 LC=$(printf %s "${LAMP_COLOR:-charcoal}" | tr "[:upper:] " "[:lower:]-" | tr -cd "a-z0-9-"); LC=${LC:-charcoal}  # the lamp colour (the lead, each run)
+KIT=$(bash "$HERE/kit-id.sh")                 # which kit runs: in the lamp's record, and the pass-mode reset asks for it
 case $MODE in
 jump-home)
   [[ -n $JUMP ]] || die "set JUMP to the jump's IP"
@@ -183,8 +184,13 @@ start)
     [[ $id =~ ^[0-9a-f]{4}$ ]] || { say "$id: not a lamp ID"; continue; }
     hotspot "$id" || { say "lamp-$id: its hotspot can't be joined (set up already, or off?)"; continue; }
     n=$(name); [[ $n == "lamp-$id" ]] || { say "lamp-$id: the lamp at $HOST says it is '$n': skipped"; continue; }
+    # the board as well as the name, which repeats: the run stops on any other (as bench/frun.sh)
+    e=$(lamp "cat /sys/class/net/end0/address" | grep -oE '([0-9a-f]{2}:){5}[0-9a-f]{2}' | tail -1)
+    others=""; if [[ -n $e ]]; then others=$(STATE=$STATE python3 "$HERE/results.py" boards "$id" "$e")
+    else say "WARN lamp-$id: its end0 address cannot be read, so nothing tells this board from another of its name"; fi
+    [[ -z $others ]] || say "WARN lamp-$id is the name of another board too (end0 $others in this Mac's records); this one is $e"
     kit || { say "lamp-$id: the kit could not be copied: skipped"; continue; }
-    lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=GAZE=${GAZE:-755,555} --setenv=NUDGE_TARGET=${NUDGE_TARGET:-2010} --setenv=BODY_V2=${BODY_V2:-no} --setenv=LAMP_COLOR=$LC /home/orangepi/factory-run.sh unset $id && echo STARTED")" | grep -q STARTED \
+    lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=GAZE=${GAZE:-755,555} --setenv=NUDGE_TARGET=${NUDGE_TARGET:-2010} --setenv=BODY_V2=${BODY_V2:-no} --setenv=LAMP_COLOR=$LC --setenv=KIT=$KIT --setenv=END0=$e --setenv=END0_OTHERS=$others /home/orangepi/factory-run.sh unset $id && echo STARTED")" | grep -q STARTED \
       && say "lamp-$id: started; it says each step itself (follow: factory-lamp.sh follow $id)" \
       || say "lamp-$id: not started (a run is already going, or systemd-run failed)"
   done ;;
@@ -213,7 +219,7 @@ selftest)
     saved "$id"; sv=$?                       # RESET=yes resets the lamp by itself: what it holds so far
     # a lamp whose results did not reach this Mac is not reset (0 saved; 2 saved here, the backend later)
     [[ ${RESET:-no} != yes || $sv == 0 || $sv == 2 ]] || { say "$n: not started: RESET=yes and its results are not saved on this Mac (results.py exit $sv)"; exit; }
-    lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=RESET=${RESET:-no} /home/orangepi/factory-run.sh selftest $id && echo STARTED")" | grep -q STARTED \
+    lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=RESET=${RESET:-no} --setenv=KIT=$KIT /home/orangepi/factory-run.sh selftest $id && echo STARTED")" | grep -q STARTED \
       && say "$n ($HOST): self-test started (reset: ${RESET:-no})" || say "$n ($HOST): not started"
   ) & done; wait ;;
 collect)
