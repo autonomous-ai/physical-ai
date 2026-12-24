@@ -1,7 +1,8 @@
 #!/bin/bash
 # servo-bench-loop.sh ID — on the lamp, as root, as the unit servo-bench-loop: servo-bench.sh blocks of 25 min, one after
 # another, without the processor load, until the file "stop" is there (bench/servo-bench.sh ID IP stop). The lamp's body and
-# updates stay off for the whole loop. After each block its log is summed up (blocks.csv), then packed.
+# updates stay off for the whole loop and after it, until the next boot: hands may be on the arm once it is let go (24 Dec:
+# lifting the hold at the end made the body start four times under a hand). After each block its log is summed up (blocks.csv), then packed.
 # A servo at its heat limit: the arm lies let go until all five are under COOL_C, then the loop goes on; three in a row end it.
 # Anything else that stops a block (a strain, a swing held up, a servo that does not answer) ends the loop: a person looks first.
 ID=$1; H=${BENCH_HOME:-/home/orangepi}; R=${BENCH_DIR:-/var/lib/lamp-test/servo-bench}; U=${BENCH_UNITS:-/etc/systemd/system}; RUN=${BENCH_RUN:-/run}
@@ -14,10 +15,8 @@ while systemctl is-active -q servo-bench; do sleep "${BENCH_STEP:-5}"; done
 [ -e "$R/stop" ] && { st "ENDED before the first block"; exit 0; }
 B=lamp-body; [ -f $U/pai.target ] && [ ! -L $U/pai.target ] && B=pai-body
 BF=$RUN/lamp-test/hold-body; BH=$RUN/systemd/system/$B.service.d/zz-bench-hold.conf
-upd=$(systemctl is-active lamp-update); systemctl stop lamp-update
+systemctl stop lamp-update
 mkdir -p "${BF%/*}" "${BH%/*}"; : > "$BF"; printf '[Unit]\nConditionPathExists=!%s\n' "$BF" > "$BH"; systemctl daemon-reload
-back() { rm -f "$BF" "$BH"; systemctl daemon-reload; [ "$upd" = active ] && systemctl start lamp-update; }
-trap back EXIT
 systemctl stop $B
 n=0; heat=0
 while [ ! -e "$R/stop" ]; do
@@ -42,4 +41,4 @@ while [ ! -e "$R/stop" ]; do
     *) st "PROBLEM in block $n: ${why:-no result, see $D/run.log}"; exit 1 ;;
   esac
 done
-st "ENDED by the stop, after $n blocks; the arm is folded and let go"
+st "ENDED by the stop, after $n blocks; the arm is folded and let go; the lamp's own body and updates stay off until the next boot"

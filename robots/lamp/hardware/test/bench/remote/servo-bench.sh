@@ -11,12 +11,11 @@ U=/etc/systemd/system; B=lamp-body; [ -f $U/pai.target ] && [ ! -L $U/pai.target
 for f in journal self migration-active; do [ -e /var/lib/lampos-update/$f.json ] && { say "STOPPED: a lampOS update is under way ($f.json)"; exit 1; }; done
 systemctl is-active -q lamp-product-migration.service && { say "STOPPED: the rename is under way"; exit 1; }
 if [ "${HELD:-0}" != 1 ]; then
-upd=$(systemctl is-active lamp-update); systemctl stop lamp-update
-# the lamp's own body off by a condition on a hold file (a runtime mask does not work on lamps), so nothing starts it mid-run
+systemctl stop lamp-update
+# the lamp's own body off by a condition on a hold file (a runtime mask does not work on lamps), so nothing starts it mid-run, nor after it
+# while hands may be on the arm: both files are under /run, and the next boot clears them
 BF=/run/lamp-test/hold-body; BH=/run/systemd/system/$B.service.d/zz-bench-hold.conf
 mkdir -p "${BF%/*}" "${BH%/*}"; : > $BF; printf '[Unit]\nConditionPathExists=!%s\n' $BF > "$BH"; systemctl daemon-reload
-back() { rm -f $BF "$BH"; systemctl daemon-reload; [ "$upd" = active ] && systemctl start lamp-update; }
-trap back EXIT
 systemctl stop $B; systemctl is-active -q $B && { say "STOPPED: $B did not stop"; exit 1; }
 fi
 echo "lampOS $(jq -c '[.installed.sequence]' /var/lib/lampos-update/state.json 2>/dev/null), $B stopped; SoC $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)"
