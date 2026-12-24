@@ -27,6 +27,7 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/ninth.py` | the lamp's own minute round 03:07:28 on 25 Dec, step by step, with invented words: does the thinking ask the talk's question again? `SIDES`, `RUNS`. `EMPTY` is shown here: a still of an empty desk |
 | `stream/lean2.py` | does it say "sit back" again, once it has said it? |
 | `stream/pick3.py` | hello and music, chosen by the mind itself |
+| `stream/night3.py` | the same, told on how many days somebody was there and on how many nobody was: three sides at once, twelve invented weeks (`night3.json`, made by `night3_make.py NIGHT_ROUTINES.RS night.json` from the program's own words). `RUNS=3` is 108 asks, `DRY=1` prints and asks nobody |
 | `stream/night.py`, `night2.py` | does the night find a routine, and only where there is one? (the talker's route) |
 | `talk/asked_test.py` | `from_now_on` and `not_any_more` |
 | `talk/calm.py` | does "You feel calm." change the answers? |
