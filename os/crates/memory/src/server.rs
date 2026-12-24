@@ -126,6 +126,8 @@ pub struct Server {
     /// The plain pages (`crate::pages`, piece 13), with `--bus-root`:
     /// written from the stream's notes, read by `memory/page`.
     pages: Option<Arc<crate::pages::Pages>>,
+    /// The day's record (`crate::day_record`), with `--bus-root`: `memory/record` writes it.
+    record: Option<crate::day_record::DayRecord>,
 }
 
 /// Ends a running server from another thread.
@@ -265,6 +267,7 @@ impl Server {
             ahead: None,
             owner_file: None,
             pages: None,
+            record: None,
         })
     }
 
@@ -296,6 +299,11 @@ impl Server {
     /// them.
     pub fn keeping_pages(&mut self, pages: crate::pages::Pages) {
         self.pages = Some(Arc::new(pages));
+    }
+
+    /// Keep the day's record (`crate::day_record`) of what `memory/record` hands over.
+    pub fn keeping_record(&mut self, record: crate::day_record::DayRecord) {
+        self.record = Some(record);
     }
 
     /// Say on `memory/pages` how often each of the pages was written ([`crate::pages::tell`]), on
@@ -609,16 +617,26 @@ impl Server {
         clock: &mut dyn FnMut() -> u64,
         health: Option<&crate::health::State>,
     ) -> protocol::Answer {
-        // Recall ahead (`crate::ahead`): a forget may remove what was
-        // recalled, so what was kept goes.
-        if let Some((kept, _)) = self.ahead.as_ref()
-            && let Ok(request) = serde_json::from_slice::<serde_json::Value>(line)
-            && request["op"]
+        let forgets = serde_json::from_slice::<serde_json::Value>(line).is_ok_and(|request| {
+            request["op"]
                 .as_str()
                 .is_some_and(|op| op.starts_with("forget"))
+        });
+        // Recall ahead (`crate::ahead`): a forget may remove what was
+        // recalled, so what was kept goes.
+        if forgets
+            && let Some((kept, _)) = self.ahead.as_ref()
             && let Ok(mut kept) = kept.lock()
         {
             kept.forget();
+        }
+        // The day's record goes first and whole, whatever the store then finds: nothing can tell
+        // which of its words were these.
+        if forgets
+            && let Some(record) = self.record.as_ref()
+            && record.forget().is_err()
+        {
+            eprintln!("pai-memory: a forget could not reach the day's record yet");
         }
         let answer = if let Some(health) = health {
             let ticket = health.begin(line);
