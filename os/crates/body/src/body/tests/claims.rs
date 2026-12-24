@@ -1892,3 +1892,133 @@ fn a_turn_the_body_cut_at_its_own_reach_is_not_a_servo_that_failed() {
         assert_eq!(ends, [false], "{turned:?}");
     }
 }
+
+/// How a drawn move given the head by `pai-act` and what was asked `after` it began each ended, by
+/// ask, and how many blends were made. `next` is what the second says it takes the place of; without
+/// one it comes as a person's by the mood socket, and has no ask.
+fn after_a_turn(
+    after: Duration,
+    next: Option<Value>,
+) -> (Vec<(String, Went, Option<String>)>, u32) {
+    let mut f = Fixture::new("pai-act.service");
+    let mut frames = vec![[0i16; 5]; 31];
+    for (at, frame) in frames.iter_mut().enumerate() {
+        let part = at as f32 / 30.0 * std::f32::consts::PI;
+        frame[2] = (part.sin() * 100.0).round() as i16;
+    }
+    let drawn = json!({"step_ms": 100, "frames": frames, "hand_over_at_ms": 2_000});
+    let claim = |by: Priority| {
+        json!({"source": "mind", "priority": by,
+            "clock_id": pai_bus::kernel_boot_id().unwrap(),
+            "until_us": pai_bus::monotonic_us() + 25_000_000})
+    };
+    // The first at `person`, the second at `skill`: ranked, the second would never play.
+    let first = json!({"instead": null, "claim": claim(Priority::Person)});
+    assert!(f.draw("dance", "wave", &drawn, first).accepted);
+    let mut first = f.door.borrow().take();
+    let by_socket = next.is_none();
+    let mut second = next.map(|instead| {
+        let more = json!({"instead": instead, "claim": claim(Priority::Skill)});
+        assert!(f.draw("next", "wave-2", &drawn, more).accepted);
+        f.door.borrow().take().unwrap()
+    });
+    if by_socket {
+        second = Some((
+            clips::named("nod").unwrap(),
+            Priority::Person,
+            Source::new("person").unwrap(),
+        ));
+    }
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let began = std::cell::Cell::new(None);
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        blend_limits(None),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        || {
+            let quiet = Asked {
+                deadlines: f.door.borrow().deadlines(),
+                ..Asked::default()
+            };
+            let due = if time.get() < Duration::from_secs(9) {
+                None
+            } else if first.is_some() {
+                first.take()
+            } else if began.get().is_some_and(|at| time.get() >= at + after) {
+                second.take()
+            } else {
+                None
+            };
+            match due {
+                Some((clip, by, source)) => {
+                    let asked = Asked {
+                        gesture: Some(clip),
+                        ..quiet
+                    };
+                    (asked, by, Some(source))
+                }
+                None => (quiet, Priority::Conversation, None),
+            }
+        },
+        |g| {
+            if g.gesture == Some("wave") && began.get().is_none() {
+                began.set(Some(seen_at.get()));
+            }
+            f.door.borrow_mut().step(g, &[]);
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled);
+    let mut ends: Vec<_> = (0..2)
+        .map(|_| f.next())
+        .map(|end| (end.ask, end.outcome, end.why))
+        .collect();
+    ends.sort_by(|a, b| a.0.cmp(&b.0));
+    (ends, report.blends.taken)
+}
+
+/// Stage 1, seam 1: an ask by `pai-act` says which move it takes the place of, and the body weighs no
+/// rank: it checks that this is what plays. On its way home the old one is blended over, before that
+/// it eases out. Another's move there, or one from the mood socket, leaves what plays alone.
+#[test]
+fn an_ask_takes_the_place_of_the_move_it_names_and_of_no_other() {
+    let ms = Duration::from_millis;
+    let said = |ends: &[(String, Went, Option<String>)]| -> Vec<(String, Went, String)> {
+        let end = |(ask, went, why): &(String, Went, Option<String>)| {
+            (ask.clone(), *went, why.clone().unwrap_or_default())
+        };
+        ends.iter().map(end).collect()
+    };
+    let is = |ask: &str, went: Went, why: &str| (ask.to_owned(), went, why.to_owned());
+    // Named, in its middle: eased out, then the next plays whole.
+    let (ends, blends) = after_a_turn(ms(1_000), Some(json!("dance")));
+    let cut = is("dance", Went::Cut, "replaced");
+    let did = is("next", Went::Did, "");
+    assert_eq!((said(&ends), blends), (vec![cut.clone(), did.clone()], 0));
+    // Named, on its way home: one runs into the other.
+    let (ends, blends) = after_a_turn(ms(2_100), Some(json!("dance")));
+    assert_eq!((said(&ends), blends), (vec![cut, did.clone()], 1));
+    // Asked with nothing there, or for one that is over, while the first plays.
+    for instead in [Value::Null, json!("long-gone")] {
+        let (ends, _) = after_a_turn(ms(1_000), Some(instead));
+        let first = is("dance", Went::Did, "");
+        let next = is("next", Went::Dropped, Request::PLAYING);
+        assert_eq!(said(&ends), [first, next]);
+    }
+    // A person's nod by the mood socket has no turn: it is told so, and cuts nothing.
+    let (ends, _) = after_a_turn(ms(1_000), None);
+    let ends = said(&ends);
+    assert!(ends.contains(&is("dance", Went::Did, "")), "{ends:?}");
+    let nod = ends.iter().find(|end| end.0 != "dance").unwrap();
+    assert_eq!((nod.1, nod.2.as_str()), (Went::Dropped, Request::PLAYING));
+    // The same, once the first is really over.
+    let (ends, _) = after_a_turn(ms(5_000), Some(json!("dance")));
+    assert_eq!(said(&ends), [is("dance", Went::Did, ""), did]);
+}

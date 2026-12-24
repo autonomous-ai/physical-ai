@@ -4,7 +4,7 @@ use crate::{
     body::Glimpse,
     bus_out::ToldNews,
     clips::{self, Clip},
-    moves::{self, Loaded, MoveTag, Priority, Sent, Source},
+    moves::{self, Instead, Loaded, MoveTag, Priority, Sent, Source},
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
 use pai_msgs::{
@@ -37,6 +37,11 @@ pub(crate) const CALLERS: &[Writer] = &[
 
 fn tag(source: Option<Source>) -> Option<MoveTag> {
     source?.claim
+}
+
+/// Whether an ask says what it takes the place of ([`Instead`]).
+pub(crate) fn in_turn(source: Option<Source>) -> bool {
+    tag(source).is_some_and(|tag| tag.instead != Instead::Unsaid)
 }
 // Ownership, not the array index, decides who can close or renew a slot.
 // A stale servo result cannot release the next tenant after a timeout.
@@ -118,6 +123,34 @@ impl Deadlines {
             if key == t.ticket { until } else { t.until_us }
         })
     }
+    /// Whether `source`'s ask still waits for its outcome. A lean's is told once it is in, and it plays
+    /// its way back after that.
+    fn open(&self, source: Source) -> bool {
+        source
+            .claim
+            .is_some_and(|tag| self.0[slot(tag.ticket)].0 == tag.ticket)
+    }
+
+    /// Whether an ask that says what it takes the place of ([`Instead`]) may take that of `there`, what
+    /// plays or waits to. None when it doesn't say, and the claims are ranked.
+    pub(crate) fn may_take(&self, new: Option<Source>, there: Option<Source>) -> Option<bool> {
+        let named = tag(new)?.instead;
+        // A move that came another way has no ticket, and no ask can name it.
+        let holds = there.filter(|&there| there.claim.is_none() || self.open(there));
+        match named {
+            Instead::Unsaid => None,
+            Instead::Nothing => Some(holds.is_none()),
+            Instead::Ticket(ticket) => {
+                Some(holds.is_none_or(|there| tag(Some(there)).is_some_and(|t| t.ticket == ticket)))
+            }
+        }
+    }
+
+    /// Whether `owner`'s move has the head by a turn `pai-act` gave, and isn't over.
+    pub(crate) fn holds_turn(&self, owner: Option<Source>) -> bool {
+        in_turn(owner) && owner.is_some_and(|owner| self.open(owner))
+    }
+
     pub fn expired(&self, source: Option<Source>) -> bool {
         source
             .and_then(|s| self.until(s))
@@ -291,6 +324,8 @@ fn admitted(
         ticket,
         until_us: c.until_us,
         asked_at_us: ask.asked_at_us,
+        // The door knows which asks are open, and says which one this names.
+        instead: Instead::Unsaid,
     });
     Ok((clip, c.priority, source))
 }
@@ -335,8 +370,10 @@ fn reason(why: &str) -> &'static str {
         "anti_tip"
     } else if why == crate::aim_run::NOT_CLEAR {
         "collides"
-    } else if why == crate::moves::REPLACED {
+    } else if [moves::REPLACED, moves::HANDED_ON, moves::TURN_OVER].contains(&why) {
         "replaced"
+    } else if why == moves::TURN_TAKEN {
+        BodyMoveRequest::PLAYING
     } else if why.contains("servo reads in a row were missed") {
         "blind"
     } else if why.contains(EXPIRED) {
@@ -981,7 +1018,16 @@ impl Door {
                                     return Err(REFUSED);
                                 };
                                 let key = ticket * LIMIT as u64 + index as u64;
-                                motion.2.claim.as_mut().unwrap().ticket = key;
+                                let instead = match &ask.instead {
+                                    None => Instead::Unsaid,
+                                    Some(None) => Instead::Nothing,
+                                    Some(Some(id)) => accepted
+                                        .iter()
+                                        .find(|(_, active)| active.ask.id == *id)
+                                        .map_or(Instead::Nothing, |(&key, _)| Instead::Ticket(key)),
+                                };
+                                let tag = motion.2.claim.as_mut().unwrap();
+                                (tag.ticket, tag.instead) = (key, instead);
                                 deadlines[index]
                                     .until
                                     .store(ask.claim.until_us, Ordering::Release);
@@ -1222,6 +1268,7 @@ mod person_tests {
             ticket,
             until_us: 1,
             asked_at_us: None,
+            instead: crate::moves::Instead::Unsaid,
         });
         Some(source)
     }
@@ -1274,6 +1321,7 @@ mod person_tests {
             r#move: "nod".into(),
             drawn: None,
             asked_at_us: None,
+            instead: None,
             level: None,
         };
         let taken = |unit: &str, ask: &BodyMoveRequest| {

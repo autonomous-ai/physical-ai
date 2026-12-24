@@ -9688,6 +9688,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // alone by now (above, `moves::from_control`), and its
             // `control:` name only pai-control may give (the intake).
             let from_holder = asked_now.replace;
+            // Its turn was given by `pai-act`, which says what it takes the place of: that is checked,
+            // and no rank is weighed. A shift at rest gives way to it as to any ask.
+            let in_turn = crate::claims::in_turn(asked_source);
+            let there = pending
+                .map(|(old, _)| (old, pending_by.1))
+                .or_else(|| playing.map(|(old, _)| (old, playing_by.1)))
+                .filter(|(old, _)| !idle::is_move(old));
             let dropped = if deadlines.expired(asked_source) {
                 Some(("dropped: claim expired", None))
             } else if asked_now.paused {
@@ -9749,6 +9756,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some((crate::moves::PERSON_USING, None))
             } else if standing.is_none() {
                 Some(("dropped: it does not stand this run", None))
+            } else if in_turn {
+                there.and_then(|(old, owner)| {
+                    if !from_outside(old) {
+                        Some((crate::moves::REFLEX_PLAYS, Source::new("body")))
+                    } else if deadlines.may_take(asked_source, owner) == Some(true) {
+                        None
+                    } else {
+                        Some((crate::moves::TURN_TAKEN, owner))
+                    }
+                })
+            } else if asked_source.is_none_or(|source| source.claim.is_none())
+                && !asked_now.replace
+                && asked_by != Priority::Safety
+                && let Some((_, owner)) = there
+                && deadlines.holds_turn(owner)
+            {
+                // What still comes by the mood socket or `body/request` never cuts a turn `pai-act`
+                // gave, until it asks there too. A computer holding the body still may.
+                Some((crate::moves::TURN_TAKEN, owner))
             } else if !(playing.is_none() || idling) {
                 let by = playing
                     .filter(|(clip, _)| from_outside(clip))
@@ -9897,12 +9923,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         let ended_old = from_outside(old) && on_its_way;
                         let handed_on = !asked_now.replace
                             && on_its_way
-                            && (asked_by == Priority::Skill || repeat_now);
+                            && (asked_by == Priority::Skill || repeat_now || in_turn);
                         // On its way home, over a calm standing lamp: the old
                         // one keeps playing while the sum is looked at, a few
                         // ticks a step; it ends when the look is done.
                         let wanted = ended_old
-                            && (asked_by == Priority::Skill || repeat_now)
+                            && (asked_by == Priority::Skill || repeat_now || in_turn)
                             && from_outside(clip)
                             && settled
                             && !was_yielding
@@ -9929,6 +9955,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                             crate::moves::REPLACED
                                         } else if handed_on {
                                             crate::moves::HANDED_ON
+                                        } else if in_turn {
+                                            crate::moves::TURN_OVER
                                         } else {
                                             crate::moves::ended(asked_by)
                                         },
