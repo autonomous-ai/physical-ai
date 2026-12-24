@@ -129,7 +129,13 @@ soon as a new `pai-call` is on `diagnostics`. A mute or the slide drops them.
 A line whose words or verdict come after a newer one has begun is still asked if
 it was called, once, in the newer line's turn (`second_provider/overtaken.rs`):
 beside it as a line of its own (`mind/hear`'s `earlier`), or alone when that one
-isn't called or had none. The newer turn waits for the older line. A stop, a pause or a mute lets the older one go.
+isn't called or had none. It is asked while the newer sound is still open, and
+said over it once the answer can begin, if that sound has no word of its own so
+far. A line in a care turn waits for the newer line's end. A stop, a pause or a
+mute lets the older one go.
+A sound that cut an answer in its middle, and is itself overtaken before it is
+judged, hands the rest on: the newer line asks the mind what is said now. If
+the first sound had words after all, the rest is let go.
 Words of self-harm are asked whatever their verdict, and the turn that asks them
 is a care turn.
 

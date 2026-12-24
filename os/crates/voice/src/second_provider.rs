@@ -10659,6 +10659,9 @@ impl Engine {
         let Some(turn) = self.turn.take() else {
             return;
         };
+        if !turn.task.is_finished() {
+            kept_round::rest_goes_on(&self.shared, turn.request);
+        }
         // Its words go nowhere but there: nobody waits at this end.
         let (nobody, _) = tokio::sync::oneshot::channel();
         let ended = turn.marks.ended_at.lock().is_ok_and(|at| at.is_some());
@@ -10687,6 +10690,7 @@ impl Engine {
             && let Some(line) = self.shared.overtaken.apart(turn.request)
         {
             let (request, overtaken) = (turn.request, self.shared.overtaken.clone());
+            kept_round::rest_is_over(&self.shared, request);
             let every = line.owed.lock().ok().and_then(|mut every| every.take());
             if let Some(every) = every {
                 every(request, &line.words);
@@ -12100,6 +12104,9 @@ async fn spoken(
             .filter(|_| !marks.in_the_next.load(Ordering::Acquire))
             .map(|words| persons_words(&shared, request, words, &said, &marks));
         if let Some(words) = &own {
+            if !words.trim().is_empty() {
+                kept_round::rest_is_over(&shared, request);
+            }
             owed.tell(words);
         }
         // Heard out ([`Engine::hear_out`]): for that alone.

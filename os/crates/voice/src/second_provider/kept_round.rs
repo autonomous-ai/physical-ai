@@ -673,6 +673,11 @@ pub(super) fn answer_counted(
     else {
         return;
     };
+    // Counted already, at the start of the line that cut it, and handed on to
+    // this one ([`rest_goes_on`]).
+    if kept.from.is_some() && kept.sayer == line {
+        return;
+    }
     let unheard = cut.is_some_and(|cut| {
         cut.request == kept.playing
             && (cut.samples == 0
@@ -735,6 +740,28 @@ pub(super) fn answer_goes_on(shared: &Shared, from: u64, to: u64) {
 fn stopped_short(shared: &Shared, kept: &KeptAnswer) -> bool {
     kept.stopped.load(Ordering::Acquire)
         && shared.words_whole.load(Ordering::Relaxed) != kept.request
+}
+
+/// `line`, which cut the agent's answer in its middle, is over before anyone
+/// knows whether it had words, as a newer one has begun: what comes next is
+/// that newer line's to ask ([`cut_in_part`]), as it would have been this
+/// one's.
+pub(super) fn rest_goes_on(shared: &Shared, line: u64) {
+    if let Ok(mut slot) = shared.kept_answer.lock()
+        && let Some(kept) = slot
+            .as_mut()
+            .filter(|kept| kept.sayer == line && kept.from.is_some())
+    {
+        kept.sayer = line + 1;
+    }
+}
+
+/// `line` had words after all: an answer it cut in its middle is over, as it
+/// is for a line whose words come in time.
+pub(super) fn rest_is_over(shared: &Shared, line: u64) {
+    if let Ok(mut slot) = shared.kept_answer.lock() {
+        slot.take_if(|kept| kept.request < line && kept.sayer > line && kept.from.is_some());
+    }
 }
 
 /// The line whose answer from the agent `request`, a line of no words, cut in
