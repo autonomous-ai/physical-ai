@@ -1,0 +1,22 @@
+[package]
+name = "pai-lamps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+serde_json.workspace = true
+
+[dev-dependencies]
+pai-bus = { path = "../bus", features = ["test-seam"] }
+tempfile = "3"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pai-lamps"
+path = "src/main.rs"

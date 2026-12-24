@@ -1,0 +1,36 @@
+# lampOS lamps: the lamps on one network, talking (lampOS/docs/lamps.md). It carries messages between them and
+# says on the bus what was heard; it decides nothing. UDP on LAMPS_PORT (7756), the physical LAN only, open to every
+# lamp on it: no keys, no pairing. A test port is set by a drop-in (Environment=LAMPS_PORT=...).
+[Unit]
+Description=lampOS lamps (pai-lamps)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+Nice=10
+ExecStart=/opt/pai/lamps/current/pai-lamps --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=10s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-lamps
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+InaccessiblePaths=-/run/pai-eyes-image
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET
+
+[Install]
+WantedBy=pai.target
