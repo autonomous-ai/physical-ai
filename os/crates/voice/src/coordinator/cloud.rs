@@ -190,7 +190,9 @@ impl CloudRequest {
                 Ok(())
             }
             // A whole request in writing is its own start and end.
-            ProviderInput::Written { session, .. } | ProviderInput::Reminder { session, .. }
+            ProviderInput::Written { session, .. }
+            | ProviderInput::Talk { session, .. }
+            | ProviderInput::Reminder { session, .. }
                 if !self.start_submitted && *session == self.session =>
             {
                 Ok(())
@@ -224,7 +226,9 @@ impl CloudRequest {
             | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. } => {}
-            ProviderInput::Written { .. } | ProviderInput::Reminder { .. } => {
+            ProviderInput::Written { .. }
+            | ProviderInput::Talk { .. }
+            | ProviderInput::Reminder { .. } => {
                 self.start_submitted = true;
                 self.input_end_submitted = true;
             }

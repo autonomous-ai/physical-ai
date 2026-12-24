@@ -31,7 +31,7 @@ use std::{
     io,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
         mpsc,
     },
     thread,
@@ -58,6 +58,7 @@ pub(super) const TOO_LATE: &str = "too_late";
 
 mod ask;
 mod gate;
+mod talk;
 
 #[derive(Clone)]
 pub(super) struct Lines {
@@ -65,6 +66,8 @@ pub(super) struct Lines {
     pub open: Arc<AtomicUsize>,
     pub recordings: Arc<Recordings>,
     pub folders: Arc<Folders>,
+    /// What the speaker played of each answer.
+    pub phrases: Arc<crate::phrases::Phrases>,
 }
 
 pub(super) struct Endpoint {
@@ -89,6 +92,8 @@ impl Endpoint {
                 Writer::new("pai-voice.service", "root"),
                 // Brain v3: the mind says its moments (the hello, the lamp's own line) here (#11867).
                 Writer::new("pai-mind.service", "pai"),
+                // The talks of either mind, a piece at a time ([`talk`]).
+                Writer::new("pai-act.service", "pai"),
             ],
         )?;
         Self::serve(&bus, server, lines)
@@ -99,6 +104,7 @@ impl Endpoint {
         let stopping = stop.clone();
         let teller = Teller::start(bus);
         let gate = Gate::new(bus);
+        let mut talks = talk::Talks::on(bus, lines.phrases.clone());
         let worker = thread::Builder::new()
             .name("voice-say-action".into())
             .spawn(move || {
@@ -122,9 +128,12 @@ impl Endpoint {
                             // A line that ended during the wait holds no
                             // claim the goal must give way to.
                             active.retain_mut(|pending| !pending.finished(&mut server, &teller));
-                            if let Some(pending) =
+                            let taken = if talk::is_piece(&goal.body) {
+                                talks.accept(&lines, &mut server, goal, &active, &teller, &gate)
+                            } else {
                                 lines.accept(&mut server, goal, &active, &teller, &gate)
-                            {
+                            };
+                            if let Some(pending) = taken {
                                 active.push(pending);
                             }
                         }
@@ -343,6 +352,7 @@ impl Lines {
             ask,
             asked_us: read_at_us,
             begun: false,
+            heard: None,
         })
     }
 
@@ -405,6 +415,8 @@ struct Pending {
     asked_us: u64,
     /// Whether its turn has begun, as its feedback said.
     begun: bool,
+    /// Of a talk: how many of its characters were heard, told before its end.
+    heard: Option<Arc<AtomicU32>>,
 }
 
 impl Pending {
@@ -444,7 +456,13 @@ impl Pending {
     /// today's asks.
     fn tell(&self, teller: &Teller, end: End) {
         if let Some(ask) = &self.ask {
-            teller.tell(ask.ended(end, self.asked_us, pai_ipc::monotonic_us()));
+            teller.tell(pai_msgs::RobotOutcome {
+                heard: self
+                    .heard
+                    .as_ref()
+                    .map(|heard| heard.load(Ordering::Acquire)),
+                ..ask.ended(end, self.asked_us, pai_ipc::monotonic_us())
+            });
         }
     }
 }

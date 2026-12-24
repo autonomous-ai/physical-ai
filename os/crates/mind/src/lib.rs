@@ -1441,14 +1441,14 @@ impl Mind {
             app_tools::offered(&running, &named, &line.all_words(), &taken)
         };
         tools.extend(app_tools::functions(&apps));
-        if let Some(tasks) = &self.tasks {
+        if self.tasks.is_some() {
             let waiting = if self.declined(line, answer) {
                 system.push_str("\n\n");
                 system.push_str(tasks::DECLINED_NOTE);
                 false
-            } else if self.waiting(line) {
+            } else if let Some(target) = self.waiting(line) {
                 system.push_str("\n\n");
-                system.push_str(&tasks::pending_note(&tasks.target()));
+                system.push_str(&tasks::pending_note(&target));
                 true
             } else {
                 false
@@ -1957,7 +1957,6 @@ impl Mind {
                 continue;
             }
             let actors = self.actors.clone();
-            let said_us = line.said_us();
             let (ask, cause, settings, call) = (
                 format!("{id}-a{}", at + 1),
                 cause.to_owned(),
@@ -1965,7 +1964,7 @@ impl Mind {
                 call.clone(),
             );
             let done = tokio::task::spawn_blocking(move || {
-                acts::act(actors.as_ref(), &settings, &call, &ask, (&cause, said_us))
+                acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
             })
             .await;
             match done {
@@ -2057,19 +2056,18 @@ impl Mind {
     /// Whether a yes on this line could start the prepared work waiting
     /// ([`tasks::unconfirmable`]), with time left for the model's answer
     /// ([`tasks::ANSWER_MARGIN`]): only then is the model told of it and offered
-    /// [`tasks::CONFIRM_TASK`]. A lapsed offer is let go here.
-    fn waiting(&self, line: &Line) -> bool {
-        let Ok(mut offer) = self.offer.lock() else {
-            return false;
-        };
-        match offer.as_ref() {
-            None => false,
-            Some(held) if held.at.elapsed() <= tasks::CONFIRM_WITHIN => {
-                tasks::unconfirmable(held, &line.line, tasks::ANSWER_MARGIN).is_none()
+    /// [`tasks::CONFIRM_TASK`]. Gives where the work goes. A lapsed offer is let go here.
+    fn waiting(&self, line: &Line) -> Option<String> {
+        let mut offer = self.offer.lock().ok()?;
+        match offer.as_ref()? {
+            held if held.at.elapsed() <= tasks::CONFIRM_WITHIN => {
+                tasks::unconfirmable(held, &line.line, tasks::ANSWER_MARGIN)
+                    .is_none()
+                    .then(|| held.prepared.target.clone())
             }
-            Some(_) => {
+            _ => {
                 *offer = None;
-                false
+                None
             }
         }
     }
@@ -2148,8 +2146,8 @@ impl Mind {
     /// one waits for a yes once this answer ends whole. [`tasks::CONFIRM_TASK`] takes the offer
     /// out, so no overlapping line can start or let it go while it runs, only on a later line than the
     /// offer's, within [`tasks::CONFIRM_WITHIN`], with no check of who said it (R12, as the
-    /// voice's `may_confirm` and contract 0.6's consent); otherwise nothing is asked. A run refused with a code that proves nothing ran
-    /// ([`tasks::NOTHING_RAN`]) puts the offer back for the next yes, unless a start or a no
+    /// voice's `may_confirm` and contract 0.6's consent); otherwise nothing is asked. A run that surely
+    /// started nothing ([`tasks::NotRun::waits`]) puts the offer back for the next yes, unless a start or a no
     /// revoked it meanwhile (then it is let go); any other end forgets it, since the work may
     /// run. Work let go is never cancelled in pai-tasks (pai-mind is no caller of
     /// `tasks/cancel`): it lapses there. Each ask carries its id, its cause (this line) and a claim at the
@@ -2235,10 +2233,15 @@ impl Mind {
                 "pai-mind: tasks: line {}: a yes from slot {:?} starts the work offered by slot {:?}",
                 line.line, line.who, offer.who
             );
-            let ran = blocking(move || tasks.run(&ask, &prepared)).await;
-            if let Err(code) = &ran
-                && tasks::NOTHING_RAN.contains(&code.as_str())
-            {
+            let ran = tokio::task::spawn_blocking(move || tasks.run(&ask, &prepared))
+                .await
+                .unwrap_or_else(|_| {
+                    Err(tasks::NotRun {
+                        why: "failed".to_owned(),
+                        waits: false,
+                    })
+                });
+            if ran.as_ref().is_err_and(|not| not.waits) {
                 // Revoked meanwhile, or replaced: let go.
                 if let Ok(mut held) = self.offer.lock() {
                     let revoked = self.revoked.load(Ordering::SeqCst) != generation;
@@ -2247,7 +2250,7 @@ impl Mind {
                     }
                 }
             }
-            ("run", ran)
+            ("run", ran.map_err(|not| not.why))
         };
         let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
         let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());

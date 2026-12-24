@@ -5,7 +5,7 @@
 The lamp's words, and what it does because a person asked.
 
 - **Every line the lamp says in its own words:** the answer to a person (`mind/hear`, `mind/words`), and a talk the stream asks for (`mind/moment`). It speaks as the same character as the stream: both read one file, `character.md`.
-- **Which act a person's line asks for.** The model may call a short list of functions: a move, a skill, the volume, the light, a timer, a task, a search, remember, forget, and what they ask of the lamp from now on. The code decides what is on that list.
+- **Which act a person's line asks for.** The model may call a short list of functions: a move, a skill, the volume, the light, a timer, a task, a search, remember, forget. The code decides what is on that list.
 - **The moves and lights inside its words.** The model marks them; `pai-mind` takes the marks out and sends them on `act/request`.
 - **An answer that was cut:** its words are kept after a "wait", so the next line can go on with them. A yes to a task counts only on a later line.
 - **What it decided for each line,** on `mind/decision`: codes and times, never words.
@@ -66,8 +66,8 @@ The lamp's words, and what it does because a person asked.
 
 | It asks | Answered by |
 |---|---|
+| `act/ask` | `pai-act` |
 | `actions/call` | `pai-actions` |
-| `body/move` | `pai-body` |
 | `consent/ask` | `pai-voice` |
 | `eyes/who` (not yet) | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
@@ -76,10 +76,9 @@ The lamp's words, and what it does because a person asked.
 | `memory/remember` | `pai-memory` |
 | `search/ask` | `pai-search` |
 | `skills/brief` | `pai-skills` |
-| `skills/run` | `pai-skills` |
-| `tasks/prepare` | `pai-tasks` |
-| `tasks/run` | `pai-tasks` |
-| `tasks/status` | `pai-tasks` |
+| `tasks/prepare` (not yet) | `pai-tasks` |
+| `tasks/run` (not yet) | `pai-tasks` |
+| `tasks/status` (not yet) | `pai-tasks` |
 | `voice/say` | `pai-voice` |
 
 ## Its code and tests

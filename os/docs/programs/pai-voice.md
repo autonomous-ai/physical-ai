@@ -146,7 +146,8 @@ To the hardware: the speaker.
 | It answers | Asked by |
 |---|---|
 | `consent/ask` | `pai-mind` |
-| `voice/say` | `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/say` | `pai-act`, `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/talk` | no program |
 
 | It asks | Answered by |
 |---|---|
@@ -158,6 +159,7 @@ To the hardware: the speaker.
 | `search/ask` | `pai-search` |
 | `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
+| `voice/talk` | – |
 
 ## Its code and tests
 
