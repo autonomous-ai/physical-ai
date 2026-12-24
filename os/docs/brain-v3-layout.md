@@ -73,8 +73,9 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.109 | the stream offers a task or a timer, and it starts only on a person's yes | I | World, Quiet 2 | #12812 | yes |
 | 0.110 | a cut that no words came of: the voice asks the talker, which goes on, asks or stays quiet | the 24 Dec build | Quiet 2, Hearing | waits for the PM's yes | no |
 | 0.111 | nobody reads a mood from the face any more: `pai-eyes`' `humans/seems` goes, and with it the planned `pai-eyes-seems` as a reader of `camera/decoded` and `humans/faces/marks` and a caller of `camera/ring` (the PM's 00:00, item 3) | the 24 Dec build | Scholes | its first number, 0.104, had landed with another change | no |
+| 0.112 | `mind/hear` may carry `goes_on`, the id of the line that comes first in its words, so a sentence with a pause in it is answered once | I | Hearing | being read | no |
 
-The next free number is 0.112: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
+The next free number is 0.113: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12464; a number read off this page may already be taken.
 
 ## The action list
 
