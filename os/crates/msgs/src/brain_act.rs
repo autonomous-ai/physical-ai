@@ -37,7 +37,7 @@ pub struct ActTurn {
     pub kind: ActionKind,
     /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
     /// (waits for the move before it), `waits` (a talk waiting for its
-    /// line's verdict), or `passed` (not sent; `why` says why).
+    /// line's verdict, or a person's ask waiting for its device), or `passed` (not sent; `why` says why).
     pub turn: String,
     /// Why it was passed over, one of [`ActTurn::WHYS`]. A line not for the
     /// lamp is said `held` here, as it may leave the lamp: the journal keeps

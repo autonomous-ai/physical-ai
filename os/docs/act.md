@@ -75,7 +75,14 @@ light and a paired computer's moves go as before.
 - **One turn per device:** the head, the voice, the skills, the tasks
   and the notes. A request that ranks before the turn holding its
   device is sent at once, under its higher claim, and the part cuts the one
-  before, as it does today. One that doesn't is passed over as `busy`.
+  before, as it does today. One that doesn't is passed over as `busy`, unless
+  a person asked for it.
+- **What a person asked for waits its turn** (`waits`): a request with
+  `asked_by`, or a talk with `answers`, once its line is called. Several go in
+  the order they came, each when its device is free, and before the lamp's own
+  next idea. The holds are weighed again as it goes, and a stop ends it. This
+  is the first step of "One turn-giver, and it queues" in
+  `brain-v3-contract.md`.
 - **A step's later moves** (the same `cause`, the same rank) follow in order:
   each goes once the one before ended `did`. One that ended `cut`, `dropped`
   or `failed` passes over what waited, and so does a higher rank taking the
