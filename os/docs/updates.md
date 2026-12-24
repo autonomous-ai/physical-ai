@@ -3468,6 +3468,23 @@ too, only with no unit there. A v1 lamp's slide is active-low and it has
 no kit drop-in, so its pins never gain it. A build before #11342 reads
 past the section (controls.md).
 
+**A HAT v2 lamp that reads its slide with v1's map is wired for its board**
+(`apply::follow_board`, after the merge, in both the round and
+`lamp-update-apply`). A new HAT v2 lamp set up from the app has no file of
+the kit, so before the board was asked it renamed itself with the build's v1
+pins (#12192), and nothing on it said v2: privacy ON read open. So when the
+pins' `privacy` is the build's own, exactly, and isn't v2's, the board is
+asked (`hat_board.rs`). A clear v2 gets v2's slide (`active_low: false`),
+and `button_chip` in place of the build's v1 `buttons` and `reset`. The
+buttons stay as they are when one of them is the lamp's own, or when a unit
+not the kit's own holds BT_3; the slide is put right all the same. Every
+other key is kept, the head pads and their calibration among them. A v1
+board, one that cannot be told and one that isn't there change nothing; the
+one that cannot be told is asked again at the next build. It is said as
+`wired PATH for HAT v2, which its board says it is: …`, isn't recorded, so it
+is the lamp's own from then on, and a put-back restores the old file, so the
+slide reads backwards again until a build is kept. Sound is not part of it.
+
 Tests (`crates/update/tests/round/install_settings.rs`):
 `a_round_over_an_older_installed_expression_gives_the_builds`,
 `a_lamps_own_pins_survive_a_round_and_gain_the_builds_new_keys`,

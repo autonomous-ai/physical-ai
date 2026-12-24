@@ -2035,9 +2035,18 @@ impl Run<'_, '_> {
                 .map_err(Outcome::Refused)?;
             }
             if settings {
-                apply::merge_own(&self.config.root, &mut steps).map_err(|error| {
-                    Outcome::Failed(format!("the settings cannot be read: {error}"))
-                })?;
+                apply::merge_own(&self.config.root, &mut steps)
+                    .and_then(|()| {
+                        apply::follow_board(
+                            &self.config.root,
+                            &manifest.settings,
+                            &mut steps,
+                            || crate::hat_board::board(&self.config.root),
+                        )
+                    })
+                    .map_err(|error| {
+                        Outcome::Failed(format!("the settings cannot be read: {error}"))
+                    })?;
             }
             crate::head_touch::verify(
                 &self.config.root,

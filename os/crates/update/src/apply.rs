@@ -43,6 +43,7 @@
 //! `self.json` is: their fields keep their meaning, and a field one side
 //! does not know is ignored.
 use crate::{
+    hat_board::Board,
     image,
     manifest::{self, ImageFile, Setting},
     records::{State, sync_folder, unix_ms, write_whole},
@@ -422,11 +423,88 @@ pub fn merge_own(root: &Path, steps: &mut [Step]) -> io::Result<()> {
     Ok(())
 }
 
+/// The lamp's own Controls pins, wired for its board when that is HAT v2 and
+/// they read the slide as the build's v1 map does. Such a lamp renamed itself
+/// with no file of the kit on it (#12192, c8022344962): no file says it is v2,
+/// so no update ever put its slide right, and privacy ON read open. `board`
+/// ([`crate::hat_board`]) is asked only of pins that read the build's slide,
+/// and only a clear v2 changes them; one that cannot be told is asked again
+/// at the next update. Run after [`merge_own`] by the round and by
+/// `lamp-update-apply` alike.
+pub fn follow_board(
+    root: &Path,
+    settings: &[Setting],
+    steps: &mut Vec<Step>,
+    board: impl FnOnce() -> Board,
+) -> io::Result<()> {
+    let object = |text: &str| match serde_json::from_str(text) {
+        Ok(serde_json::Value::Object(object)) => Some(object),
+        _ => None,
+    };
+    let Some(setting) = settings
+        .iter()
+        .find(|setting| crate::head_touch::is_pins(&setting.path) && !setting.removed)
+    else {
+        return Ok(());
+    };
+    let Some(build) = setting.text.as_deref().and_then(object) else {
+        return Ok(());
+    };
+    let at = steps
+        .iter()
+        .position(|step| step.setting.path == setting.path);
+    // The pins as this update would leave them.
+    let text = match at.map(|at| &steps[at]) {
+        Some(step) if matches!(step.act, Act::Write | Act::Merge(_)) => step.setting.text.clone(),
+        _ => match fs::read_to_string(on_root(root, &setting.path)) {
+            Ok(text) => Some(text),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => {
+                return Err(io::Error::new(
+                    error.kind(),
+                    format!("{}: {error}", setting.path),
+                ));
+            }
+        },
+    };
+    let Some(mut pins) = text.as_deref().and_then(object) else {
+        return Ok(());
+    };
+    if !crate::hatv2_buttons::reads_builds_slide(&pins, &build) || board() != Board::V2 {
+        return Ok(());
+    }
+    let buttons = crate::hatv2_buttons::stand_in_allows(root);
+    crate::hatv2_buttons::wire(&mut pins, &build, buttons);
+    let mut wired =
+        serde_json::to_string_pretty(&serde_json::Value::Object(pins)).map_err(io::Error::other)?;
+    wired.push('\n');
+    let mut setting = setting.clone();
+    setting.sha256 = Some(manifest::sha256_hex(wired.as_bytes()));
+    setting.text = Some(wired);
+    let step = Step {
+        setting,
+        act: Act::Merge(V2_WIRED.into()),
+    };
+    match at {
+        Some(at) => steps[at] = step,
+        None => steps.push(step),
+    }
+    Ok(())
+}
+
+/// What a merge names when it wired the pins for a HAT v2 board.
+pub const V2_WIRED: &str = "HAT v2's wiring";
+
 /// What a merge names when it gave HAT v2's buttons, no build's section.
 pub const BUTTON_CHIP_ADDED: &str = "button_chip (HAT v2's BT_2 and BT_3, #9865)";
 
 /// The journal line of a merged setting.
 pub fn merged_line(path: &str, added: &str) -> String {
+    if added == V2_WIRED {
+        return format!(
+            "wired {path} for HAT v2, which its board says it is: the slide was read backwards; the lamp's other values are kept"
+        );
+    }
     format!("merged {path}: added the build's {added}; this lamp's own values are kept")
 }
 
@@ -870,6 +948,10 @@ fn apply(
         &mut steps,
     )?;
     merge_own(root, &mut steps).map_err(|error| error.to_string())?;
+    follow_board(root, &signed.settings, &mut steps, || {
+        crate::hat_board::board(root)
+    })
+    .map_err(|error| error.to_string())?;
     crate::head_touch::verify(
         root,
         &root.join("etc/systemd/system"),
@@ -1803,6 +1885,120 @@ mod tests {
             lamp.run(Op::Back, 2, None).unwrap();
             assert_eq!(lamp.read(PINS).as_deref(), Some(own.as_str()));
         }
+    }
+
+    const V1_PINS: &str = include_str!("../../../deploy/product/settings/controls-pins.json");
+    const NEW_PINS: &str = "/etc/pai/controls/controls-pins.json";
+
+    /// The pins an update leaves on a lamp whose board says `board`, with
+    /// `own` on it and the build's v1 map carried: the lamp's file unless a
+    /// step writes it.
+    fn left(lamp: &Lamp, own: &str, recorded: bool, board: Board) -> (serde_json::Value, bool) {
+        lamp.write(NEW_PINS, own);
+        let settings = [Setting::new(NEW_PINS, V1_PINS)];
+        let recorded: BTreeMap<_, _> = recorded
+            .then(|| {
+                (
+                    NEW_PINS.to_owned(),
+                    manifest::sha256_hex(V1_PINS.as_bytes()),
+                )
+            })
+            .into_iter()
+            .collect();
+        let none = BTreeMap::new();
+        let mut steps = plan(&lamp.root, &settings, &recorded, &none, &BTreeMap::new()).unwrap();
+        merge_own(&lamp.root, &mut steps).unwrap();
+        follow_board(&lamp.root, &settings, &mut steps, || board).unwrap();
+        assert!(steps.len() < 2, "{steps:?}");
+        let wired = steps
+            .iter()
+            .find(|step| step.act == Act::Merge(V2_WIRED.into()));
+        if let Some(step) = wired {
+            let text = step.setting.text.as_deref().unwrap();
+            let sha = manifest::sha256_hex(text.as_bytes());
+            assert_eq!(step.setting.sha256.as_deref(), Some(sha.as_str()));
+        }
+        let text = wired.and_then(|step| step.setting.text.as_deref());
+        (
+            serde_json::from_str(text.unwrap_or(own)).unwrap(),
+            wired.is_some(),
+        )
+    }
+
+    /// A HAT v2 lamp set up from the app renamed itself with v1's map, the
+    /// build's own bytes (#12192, c8022344962): an update has it read its
+    /// slide and its buttons as its board is wired, once, and keeps the rest.
+    #[test]
+    fn a_renamed_hat_v2_lamp_with_v1s_map_is_wired_as_its_board_says() {
+        let lamp = Lamp::new();
+        let v1: serde_json::Value = serde_json::from_str(V1_PINS).unwrap();
+        for recorded in [true, false] {
+            let (pins, wired) = left(&lamp, V1_PINS, recorded, Board::V2);
+            assert!(wired, "recorded {recorded}");
+            assert_eq!(pins["privacy"], crate::hatv2_buttons::v2_privacy());
+            assert_eq!(pins["button_chip"], crate::hatv2_buttons::button_chip());
+            assert_eq!(pins["buttons"], serde_json::json!([]));
+            assert!(pins.get("reset").is_none());
+            for kept in ["chip", "head_pads", "every_ms"] {
+                assert_eq!(pins[kept], v1[kept], "{kept}");
+            }
+            // The next update finds nothing to do, whatever the board says.
+            let (again, wired) = left(&lamp, &pins.to_string(), recorded, Board::V2);
+            assert!(!wired);
+            assert_eq!(again, pins);
+        }
+        // Its factory head calibration is the lamp's own, and stays.
+        let mut own = v1.clone();
+        own["head_rest"] = serde_json::json!([1, 2]);
+        let (pins, wired) = left(&lamp, &own.to_string(), true, Board::V2);
+        assert!(wired);
+        assert_eq!(pins["head_rest"], own["head_rest"]);
+        assert_eq!(pins["privacy"], crate::hatv2_buttons::v2_privacy());
+    }
+
+    /// v1's slide is never turned round: not on a v1 board, nor on one that
+    /// cannot be told or isn't there; nor is a slide wired by hand on v2.
+    #[test]
+    fn only_a_clear_v2_board_changes_the_builds_slide() {
+        let lamp = Lamp::new();
+        for board in [Board::V1, Board::Unsure("busy".into()), Board::NoChip] {
+            let (pins, wired) = left(&lamp, V1_PINS, true, board.clone());
+            assert!(!wired, "{board:?}");
+            assert_eq!(
+                pins,
+                serde_json::from_str::<serde_json::Value>(V1_PINS).unwrap()
+            );
+        }
+        let mut hand: serde_json::Value = serde_json::from_str(V1_PINS).unwrap();
+        hand["privacy"]["line"] = serde_json::json!(11);
+        let (pins, wired) = left(&lamp, &hand.to_string(), true, Board::V2);
+        assert!(!wired);
+        assert_eq!(pins, hand);
+    }
+
+    /// The slide is the harm, so it is put right even where the buttons can't
+    /// be: a button of the lamp's own, or another program on BT_3.
+    #[test]
+    fn a_v2_lamps_slide_is_put_right_when_its_buttons_must_stay() {
+        let lamp = Lamp::new();
+        let mut own: serde_json::Value = serde_json::from_str(V1_PINS).unwrap();
+        own["buttons"][0]["line"] = serde_json::json!(70);
+        let (pins, wired) = left(&lamp, &own.to_string(), true, Board::V2);
+        assert!(wired);
+        assert_eq!(pins["privacy"], crate::hatv2_buttons::v2_privacy());
+        assert_eq!(pins["buttons"], own["buttons"]);
+        assert_eq!(pins["reset"], own["reset"]);
+        assert!(pins.get("button_chip").is_none());
+
+        lamp.write(
+            crate::hatv2_buttons::STAND_IN_PATH,
+            "[Service]\nExecStart=/usr/local/bin/mine\n",
+        );
+        let (pins, wired) = left(&lamp, V1_PINS, true, Board::V2);
+        assert!(wired);
+        assert_eq!(pins["privacy"], crate::hatv2_buttons::v2_privacy());
+        assert!(pins.get("button_chip").is_none());
+        assert_eq!(pins["reset"]["line"], 100);
     }
 
     /// Controls' own `controls.json` gains every key of the build's it lacks.

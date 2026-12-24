@@ -167,6 +167,32 @@ pub fn given_text(text: &str, v2: bool) -> Option<String> {
     Some(text)
 }
 
+/// Whether `pins` read the slide exactly as `build`'s do, and that isn't
+/// v2's way: on a HAT v2 board, backwards.
+pub fn reads_builds_slide(pins: &Map<String, Value>, build: &Map<String, Value>) -> bool {
+    pins.get("privacy")
+        .is_some_and(|slide| build.get("privacy") == Some(slide) && *slide != v2_privacy())
+}
+
+/// `pins`, which read the slide as the build's v1 map does
+/// ([`reads_builds_slide`]), wired for the HAT v2 board they are on: v2's
+/// slide, and with `buttons` BT_2 and BT_3 in place of the build's own v1
+/// button and reset. A button or a reset that isn't the build's is the
+/// lamp's own and keeps its buttons as they are; so does every other key,
+/// the head pads among them.
+pub fn wire(pins: &mut Map<String, Value>, build: &Map<String, Value>, buttons: bool) {
+    pins.insert("privacy".into(), v2_privacy());
+    let builds = |key: &str| pins.get(key).is_none_or(|own| build.get(key) == Some(own));
+    if buttons && builds("buttons") && builds("reset") {
+        let mut wired = pins.clone();
+        wired.insert("buttons".into(), json!([]));
+        wired.remove("reset");
+        if give(&mut wired, true) {
+            *pins = wired;
+        }
+    }
+}
+
 /// Whether the kit's dev drop-in is on the lamp under `root`: its `[Unit]`
 /// and its two copies, as `hatv2-setup.sh` wrote them. Only the kit writes
 /// it, and only on a HAT v2 lamp.
