@@ -153,7 +153,7 @@ export declare const topics: {
   readonly eyes_light: Topic<"eyes/light", EyesLight>;
   /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
   readonly eyes_near: Topic<"eyes/near", EyesNear>;
-  /** `said`: `gate/stop` was said for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice */
+  /** `said`: the stop was asked for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice */
   readonly gate_ask_stop_reply: Topic<"gate/ask_stop/reply", GateAskStopReply>;
   /** The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop. */
   readonly gate_ask_stop_request: Topic<"gate/ask_stop/request", GateAskStopRequest>;
@@ -161,8 +161,6 @@ export declare const topics: {
   readonly gate_hold: Topic<"gate/hold", GateHold>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
-  /** A person's stop, said once by `pai-gate` (contract 0.57): `id`, `by` (`said`: a line `pai-call` judged a stop; `touch`: a press the controls read as one), `at_us` (when the gate took it: a reader p… */
-  readonly gate_stop: Topic<"gate/stop", GateStop>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   readonly hearing_turn: Topic<"hearing/turn", HearingTurn>;
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
@@ -459,7 +457,7 @@ export type AccountState = { signed_out: boolean; for_s?: number };
 export type ActAskReply = { turn: string; behind?: string | null; why?: string | null; next?: string | null; result?: unknown | null };
 
 /** Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks (the design's row 19, the PM's 09:39 and 10:05 on #12464). */
-export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "skill";
+export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "skill" | "gate";
 
 /** One act that holds a device, or waits for it. */
 export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
@@ -485,7 +483,7 @@ export type ActionCoverage = { version: number; server: ActionServer; producer_b
 export type ActionDone = { server: ActionServer; caller: ActionCaller; operation: string; outcome: ActionOutcome; reason?: ActionReason | null; elapsed_us: number; request_id: number };
 
 /** What kind of act an action is, and so which actor `pai-choice` asks. */
-export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer" | "call" | "withdraw";
+export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer" | "call" | "withdraw" | "stop";
 
 /** Done means the server's existing success receipt, not physical completion. */
 export type ActionOutcome = "done" | "refused" | "failed";
@@ -829,9 +827,6 @@ export type GateHold = { scopes: Array<string>; why?: string | null };
 
 /** Whether the senses may take anything in (`gate/senses`). */
 export type GateSenses = { open: boolean; why?: string | null };
-
-/** A person's stop (`gate/stop`, contract 0.57), written by `pai-gate` alone: every output's act under way when it comes ends now, a person's own included, which no `gate/hold` scope ever holds. */
-export type GateStop = { id: string; by: StopBy; at_us: number; said_us?: number | null };
 
 export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 
@@ -1303,9 +1298,6 @@ export type StepKind = "call" | "reply" | "error" | "prompt";
 /** The person at the desk stood up and left: the face rose and grew smaller, then was lost. */
 export type StoodUp = { sitting_s: number; side?: Side | null };
 
-/** What said a person's stop on `gate/stop`. */
-export type StopBy = "said" | "touch";
-
 /** "Stop", "wait" or "hold on" was heard in what the microphone hears (`stop/heard`, #828): by `pai-stop`, the stop model (`stop.onnx`) as its own sense (contract 0.50). */
 export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null };
 
@@ -1392,7 +1384,7 @@ export type UpdateCheck = { retry?: number | null; now?: boolean | null };
 export type UpdateRefused = { sequence: number; reason: string; at_unix_ms: number };
 
 /** One round's end. */
-export type UpdateResult = { cause?: UpdateCause | null; outcome: string; sequence?: number | null; at_unix_ms: number; reason?: string | null; started_at_unix_ms?: number | null };
+export type UpdateResult = { cause?: UpdateCause | null; outcome: string; sequence?: number | null; at_unix_ms: number; reason?: string | null; detail?: string | null; started_at_unix_ms?: number | null };
 
 /** Installation attempts for a target put back after a failed start. */
 export type UpdateRetry = { sequence: number; cause: string; attempts: number };

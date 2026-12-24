@@ -100,7 +100,7 @@ impl From<&pai_msgs::CallVerdict> for LineWas {
 pub struct CutHeard {
     /// The line it answered.
     pub line: String,
-    /// The characters of it played to their end, spaces left out.
+    /// How many of its characters were played, to the last word before the cut, spaces left out.
     pub heard: u32,
     /// None of it was played at all, as the line came first (0.131). `heard` 0 without it is an
     /// answer cut in its first words.
@@ -505,6 +505,11 @@ pub trait Senses: Send + Sync + 'static {
     /// The line `line` as it was heard, words and all (`hearing/line`), handed to the mind or not:
     /// none by default, or for one with no words, too old, or forgotten.
     fn heard_line(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
+        None
+    }
+    /// The line `line`, over with no words in it (`hearing/line`): none by default, or for one with
+    /// words, too old, or forgotten.
+    fn heard_sound(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
         None
     }
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
@@ -1193,7 +1198,7 @@ impl Mind {
         let ended = if wordless && line.cut.is_none() {
             quiet::NO_WORDS
         } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
-            self.answer_no_words(turn, cut, &mut answer).await
+            self.answer_no_words(turn, &line, cut, &mut answer).await
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
@@ -1479,12 +1484,16 @@ impl Mind {
     async fn answer_no_words(
         &self,
         turn: u64,
+        line: &Line,
         cut: &CutHeard,
         answer: &mut Answer,
     ) -> &'static str {
         // The last lines first: they let go of an answer from before a forget.
         let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
-        let Some(asked) = self.held.for_no_words(cut) else {
+        // The voice tells the line before it asks, so it is here by now.
+        let heard = self.senses.heard_sound(&line.line);
+        let sound = held::sound(heard.as_ref(), line.was.as_ref());
+        let Some(asked) = self.held.for_no_words(cut, &sound) else {
             return quiet::NO_WORDS;
         };
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);

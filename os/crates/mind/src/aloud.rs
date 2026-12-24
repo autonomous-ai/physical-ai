@@ -7,7 +7,7 @@
 
 use crate::moment::LineEnd;
 use crate::{BEGINS_WITHIN, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, new_id};
-use crate::{CutHeard, EarlierLine};
+use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
     AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, HearingLine, MindHearRequest, TalkPiece,
@@ -75,10 +75,12 @@ pub fn serve(
         };
         let mind = Arc::clone(&mind);
         // Kept as it was heard, before anyone had judged it. None after a restart, or a forget.
-        let heard = mind.senses.heard_line(&verdict.line);
+        let sound = mind.senses.heard_sound(&verdict.line);
+        let heard = sound.or_else(|| mind.senses.heard_line(&verdict.line));
         if let Some(sound) = heard.as_ref().filter(|heard| no_words(heard, &verdict)) {
             let (line, start_us) = (sound.line.clone(), sound.start_us);
-            runtime.spawn(async move { mind.hear_no_words(line, start_us).await });
+            let was = LineWas::from(&verdict);
+            runtime.spawn(async move { mind.hear_no_words(line, start_us, was).await });
             continue;
         }
         let Some(id) = ours(&verdict) else { continue };
@@ -265,9 +267,9 @@ impl Mind {
     }
 
     /// `sound`, begun at `start_us` and with no words, cut the last answer: the model says what is
-    /// said now, in the turn the voice keeps open for that sound. Nothing when it cut none; no words
-    /// when a line was said since, or a stop.
-    pub async fn hear_no_words(&self, sound: String, start_us: u64) -> Option<Heard> {
+    /// said now, in the turn the voice keeps open for that sound, and is told what the lamp `was` at
+    /// as it came. Nothing when it cut none; no words when a line was said since, or a stop.
+    pub async fn hear_no_words(&self, sound: String, start_us: u64, was: LineWas) -> Option<Heard> {
         let _turn = self.aloud_turn.lock().await;
         self.let_go_of_the_waiting();
         let cut = self.last_cut.lock().ok()?.clone()?;
@@ -286,7 +288,7 @@ impl Mind {
             cut: Some(cut),
             earlier: Vec::new(),
             care: false,
-            was: None,
+            was: Some(was),
             early: false,
         };
         let (heard, _) = self.answer_as(line, &ids, start_us).await;
@@ -345,7 +347,7 @@ impl Mind {
         }
     }
 
-    /// Whether the person said stop or "wait" (`call/verdict`), or pressed stop (`gate/stop`), after
+    /// Whether the person said stop or "wait" (`call/verdict`), or pressed stop (`act/request`), after
     /// a line asked at `said_us`. The stop's own line, which may ask more, is no older than the stop.
     /// The voice ends by it only what it is saying.
     fn stopped_since(&self, said_us: u64) -> bool {

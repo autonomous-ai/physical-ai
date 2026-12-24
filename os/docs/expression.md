@@ -914,10 +914,9 @@ reads and says follows the scene: the arrival, faces and presence its light
 answers come stamped on the scene's clock and boot, and a reader on the host's
 clock alone drops them as another boot's. It steps on the scene's monotonic
 and wall clocks both, since an input's age is judged by its wall stamp. The
-light's asks (`light/request`, the feeling's glow and the first answer to
-a person) stay on the host's clock and boot, their stamp and `until_us` taken
-over with the same time left, because `pai-light` reads `light/request` on the
-host's clock and refuses a claim on another. The body is the host's too: its
+light's asks (`act/request`, the feeling's glow and the first answer to a person)
+are on the scene's too, where `pai-act` reads them; it claims the ring on the
+host's clock. The body is the host's: its
 `body/joint_states` are read and aged on the host's clock, and
 `expression/body` goes out on it, its lease and gaze taken over the same way.
 `pai-sim` gives it the pair on a
@@ -932,7 +931,7 @@ channel and does not change type or ownership.
 | Topic / type | Subscriber and action |
 |---|---|
 | `expression/body` / `ExpressionBody` | Body: bounded relative offsets or a stillness request. The current consumer takes head pitch/roll and base yaw, ignores arms and the optional normalized gaze, and stirs settled rest only with `--rest-glance on` (the product's) |
-| `expression/light` / `ExpressionLight` | **No longer published (Brain v3):** no program read it. Expression still plans the face and the brightness multiplier (`Output::light`, `expression/state`'s `light`), for its `light/request` to `pai-light` once there is one |
+| `expression/light` / `ExpressionLight` | **No longer published (Brain v3):** no program read it. Expression still plans the face and the brightness multiplier (`Output::light`, `expression/state`'s `light`), and asks for light on `act/request` |
 | `expression/rest_state` / `ExpressionRestState` | The receipt for each rest asked for, taken or refused with a reason |
 | `expression/unplug_state` | With `PAI_UNPLUG=on`: Expression's answer to the unplug ([unplug.md](unplug.md)) |
 | `expression/state` / `ExpressionState` | Operator/model/recorder: enabled/shadow, planned behaviors, missing inputs and warnings; not proof of execution |

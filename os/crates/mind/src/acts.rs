@@ -535,6 +535,7 @@ pub fn act(
             drawn: None,
             work: None,
             piece: None,
+            said_us: None,
         }))
     };
     let refused = |why: &str| (None, json!({"ok": false, "why": why}));
@@ -639,6 +640,7 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
         drawn: None,
         work: None,
         piece: None,
+        said_us: None,
     }
 }
 

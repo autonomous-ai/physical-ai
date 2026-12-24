@@ -210,7 +210,7 @@ by a model, with the words as backup, and `pai-call` decides.
   that asks nothing, the lamp neither speaking, moving nor running a skill, or
   paused already, is said in the journal.
 - **The verdict** has the `kind`, and `open: false`: it is acted on, never
-  answered. `pai-gate` says a stop on `gate/stop`; the pause is the talker's.
+  answered. `pai-gate` asks a stop on `act/request`; the pause is the talker's.
 - **The newest verdict on a line stands.** A line over the lamp's words is
   called by the window as it begins, then stopped. If its words then ask
   more ("stop, what time is it?"), or the model was wrong, one more verdict

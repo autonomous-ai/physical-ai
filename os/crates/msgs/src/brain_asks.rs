@@ -470,7 +470,7 @@ pub struct BodyMoveRequest {
     pub drawn: Option<DrawnMove>,
     /// When what it was made for was asked, on the lamp's one clock
     /// (`act/request`'s `at_us`; stage 1, seam 1): a move asked before a
-    /// person's stop (`gate/stop`'s `at_us`) never plays after it. Absent,
+    /// person's stop ([`crate::GateStop::at_us`]) never plays after it. Absent,
     /// not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_at_us: Option<u64>,

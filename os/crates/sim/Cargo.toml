@@ -69,7 +69,7 @@ pai-tasks = { path = "../tasks" }
 # The tasks stand-in's run, played against the action layer's own client (`tasks/run/tests.rs`): tested
 # against, never linked into pai-sim.
 pai-act = { path = "../act" }
-# The reader of a real voice's settings: tested against, never linked.
+# The mind reads the keys' `second.json` too: a test of real_voice.rs holds the file to it.
 pai-mind = { path = "../mind" }
 # A stand-in on a test bus: a private service's caller is named only by a test.
 pai-bus = { path = "../bus", features = ["test-seam"] }

@@ -139,6 +139,10 @@ pub struct AtDesk {
     pub state: Activity,
     /// Since when, to the second the eyes give it in.
     pub since_us: u64,
+    /// Since when they have sat there, to the second too, a short look away forgiven
+    /// ([`crate::RoomActivity::SITTING_GAP_S`]). None while nobody sits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sitting_since_us: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -2922,7 +2922,7 @@ fn a_talk_is_told_once_in_order_with_its_words() {
     assert_eq!(list.entries[2].went.as_ref().unwrap().what, "move.nod");
     assert!(
         list.entries[2].since_us < list.entries[2].at_us,
-        "since when it began"
+        "since when it was asked for"
     );
     // Nothing of it is on `world/events` or anywhere else in the view.
     let view = beside_the_list(run.world.view(T0 + 5 * S, false));
@@ -3453,6 +3453,29 @@ fn leaning_in_standing_up_and_a_pat_are_told_while_they_last() {
     assert_eq!((later.desk, later.stood_up), (None, None));
 }
 
+/// Since when somebody sits is one time through a sitting, whatever their face shows and though the
+/// eyes count in whole seconds; a count begun again is another sitting, and an empty chair has none.
+#[test]
+fn a_sitting_has_one_beginning_until_another_begins() {
+    let mut run = Replay::new();
+    let mut sat = |at: u64, state: &str, sitting_s: u32| {
+        let seen = json!({"state": state, "for_s": 0, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        assert_eq!(run.counts.unreadable, 0);
+        let desk = run.world.view(at, false).signals.unwrap().desk;
+        desk.unwrap().sitting_since_us
+    };
+    let began = Some(T0 - 300 * S);
+    assert_eq!(sat(T0, "at_desk", 300), began);
+    assert_eq!(sat(T0 + 900 * MS, "leaning_in", 300), began);
+    assert_eq!(sat(T0 + 1_800 * MS, "at_desk", 301), began);
+    // Somebody else sits down.
+    assert_eq!(sat(T0 + 3 * S, "at_desk", 0), Some(T0 + 3 * S));
+    assert_eq!(sat(T0 + 4 * S, "away", 0), None);
+    // Back within the look away the eyes forgive: the same sitting.
+    assert_eq!(sat(T0 + 6 * S, "at_desk", 3), Some(T0 + 3 * S));
+}
+
 /// With everything at its most, the message still fits the bus: the oldest entries go, never the
 /// newest.
 #[test]
@@ -3521,6 +3544,54 @@ fn a_line_is_told_with_the_face_that_said_it() {
     let heard = list.entries[0].heard.as_ref().unwrap();
     assert_eq!(heard.face.as_deref(), Some("f7"));
     assert!(heard.faced && heard.who == Some(1));
+    assert_eq!(heard.person, None);
+}
+
+/// Who said a line is told by the face that said it, also under a later id of the same face, and
+/// never by who else is in view: a visitor's line and one with no face are nobody's.
+#[test]
+fn a_line_is_told_with_who_said_it_and_never_with_a_guess() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0,
+        json!({ "faces": [face_json("f1", 0.3, true, None), face_json("f2", 0.2, true, None)] }),
+    );
+    let mut follows = face_json("f3", 0.3, true, None);
+    follows["follows"] = json!("f1");
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0 + S,
+        json!({ "faces": [follows, face_json("f2", 0.2, true, None)] }),
+    );
+    let person = "p-0123456789abcdef";
+    run.world.known_face(Some(crate::known::KnownFace {
+        face: "f3".into(),
+        person: person.into(),
+    }));
+    for (n, face) in [Some("f1"), Some("f3"), Some("f2"), Some("f9"), None]
+        .into_iter()
+        .enumerate()
+    {
+        let at = T0 + (2 + n as u64) * S;
+        let mut line = over(&format!("l-{n}"), Some("Forget about me."), at);
+        if let Some(face) = face {
+            line["face"] = json!(face);
+            line["who"] = json!(1);
+        }
+        run.feed(Input::HearingLine, "voice", at, line);
+    }
+    let list = run.world.happened();
+    list.check().unwrap();
+    let who: Vec<_> = list
+        .entries
+        .iter()
+        .filter_map(|told| told.heard.as_ref())
+        .map(|heard| heard.person.as_deref())
+        .collect();
+    assert_eq!(who, [Some(person), Some(person), None, None, None]);
 }
 
 /// The voice's own words as it says them, a reply by its request and a fixed line with neither

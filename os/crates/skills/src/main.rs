@@ -1692,7 +1692,7 @@ fn serve(
         pai_skills::gate::start(&bus);
         // Brain v3: a person's stop ends every run under way.
         if let Err(error) = pai_skills::stops::listen(&bus) {
-            eprintln!("pai-skills: gate/stop is not read, so a stop ends no run here: {error}");
+            eprintln!("pai-skills: act/request is not read, so a stop ends no run here: {error}");
         }
         // Brain v3: and each is this actor's own robot/outcome. On a scene's
         // clock its times are the scene's and its headers say so, as the
@@ -6418,7 +6418,7 @@ impl Stopped {
         }
     }
 
-    /// A person's stop: `gate/stop` is nobody else's.
+    /// A person's stop: `pai-gate`'s, on `act/request`, and nobody else's.
     fn by_a_stop() -> Self {
         Self::by_a_person(stops::WHY, "stop")
     }

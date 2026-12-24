@@ -7388,13 +7388,15 @@ async fn a_long_answer_is_said_whole_in_pieces_until_it_is_cut() {
     // A sound with no words did that: the model says what is said now, in the turn the voice keeps
     // open for that sound.
     let sound = "h-1.2-4".to_owned();
-    let went_on = mind.hear_no_words(sound, crate::clock::now_us()).await;
+    let was = LineWas {
+        stop_sound: true,
+        ..LineWas::default()
+    };
+    let went_on = mind.hear_no_words(sound, crate::clock::now_us(), was).await;
     assert!(went_on.expect("asked").decision.said);
-    assert!(
-        model.asked()[1]
-            .words
-            .contains("They heard: \"On night 1 the")
-    );
+    let asked = model.asked()[1].words.clone();
+    assert!(asked.contains("They heard: \"On night 1 the"), "{asked}");
+    assert!(asked.contains("it might be a stop"), "{asked}");
     let said = stage.said_answers.lock().unwrap().clone();
     assert_eq!(
         said,
@@ -7914,6 +7916,64 @@ async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() 
     }
 }
 
+/// On the bus: a sound with no words that cut the answer is settled as said to nobody, and still the
+/// model is asked, with what `hearing/line` and that verdict say of it.
+#[tokio::test]
+async fn a_settled_sound_with_no_words_is_told_with_all_that_is_known_of_it() {
+    use pai_msgs::{CallVerdict, HearingLine};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Cut),
+        heard: Some(14),
+        ..Stage::default()
+    });
+    let model = Scripted::new(vec![
+        Turn::says(&["Once upon a time. ", "Then a ship came."]),
+        Turn::says(&["Yes?"]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(bus_door::BusSenses::new(bus.clone())),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    mind.hear_aloud(said_ago("h-1.2-3", "tell me a story", 2))
+        .await
+        .expect("answered");
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let serving = {
+        let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+        let handle = tokio::runtime::Handle::current();
+        std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop))
+    };
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut call = bus
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    let start_us = crate::clock::now_us();
+    let sound = json!({"line": "h-1.2-4", "final": true, "called": {"open": false},
+        "start_us": start_us, "sound": {"for_ms": 640}});
+    voice.publish_json(start_us, &sound).unwrap();
+    let settled = json!({"line": "h-1.2-4", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
+        "settled": true, "stop_sound": true, "over": ["words", "move"]});
+    // Said again until the reader has begun: a kept topic holds the newest only.
+    let by = std::time::Instant::now() + Duration::from_secs(5);
+    while model.asked().len() < 2 {
+        assert!(std::time::Instant::now() < by, "never asked");
+        call.publish_json(crate::clock::now_us(), &settled).unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    stop.store(true, Ordering::SeqCst);
+    serving.join().unwrap().unwrap();
+    let asked = model.asked()[1].words.clone();
+    let known = "Of that sound you know: what sounded like speech in it lasted 0.6 s; it sounded as if \
+it might be a stop; you were moving too, which makes a sound of its own. ";
+    assert!(asked.contains(known), "{asked}");
+}
+
 /// A `talk` names the line it answers by id only: its words are read from the lines the mind heard
 /// lately, and a line it never heard is answered by the instruction alone.
 #[tokio::test]
@@ -7994,6 +8054,63 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
         heard("h-1.2-5", Some("my secret"), 1);
         assert!(ask("h-1.2-5").ends_with("It answers what the person just said to you."));
     }
+}
+
+/// A sound with no words that cut the answer reaches the model with what its own `hearing/line` told
+/// of it, by the bus, and one that line says nothing of is told as before.
+#[tokio::test]
+async fn the_model_is_told_what_the_sound_that_cut_it_was() {
+    use pai_msgs::HearingLine;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = Arc::new(bus_door::BusSenses::new(bus.clone()));
+    let mut heard = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let model = Scripted::new(vec![
+        Turn::says(&["Once upon a time. ", "Then a ship came."]),
+        Turn::says(&["[quiet]"]),
+        Turn::says(&["[quiet]"]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    hear(&mind, line("l-1", "tell me a story")).await;
+    for (id, more) in [
+        (
+            "l-2",
+            json!({"faced": true, "sound": {"for_ms": 640, "over_room_db": 21}}),
+        ),
+        ("l-3", json!({})),
+    ] {
+        let mut told = json!({"line": id, "final": true, "called": {"open": false}, "start_us": 1});
+        for (key, value) in more.as_object().unwrap() {
+            told[key] = value.clone();
+        }
+        heard.publish_json(crate::clock::now_us(), &told).unwrap();
+        assert!(senses.heard_words(id).is_none(), "it has no words");
+        let sound = Line {
+            cut: Some(CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+                unheard: false,
+            }),
+            ..line(id, "")
+        };
+        hear_how(&mind, sound).await;
+    }
+    let asked = model.asked();
+    let known = "Of that sound you know: what sounded like speech in it lasted 0.6 s; it was 21 dB louder than the room; \
+somebody was turned to you as it came. ";
+    assert!(asked[1].words.contains(known), "{}", asked[1].words);
+    assert!(
+        !asked[2].words.contains("Of that sound"),
+        "{}",
+        asked[2].words
+    );
 }
 
 /// "Forget about the party" lets go of every line heard in the room and all the lamp said, its answer
