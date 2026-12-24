@@ -1430,7 +1430,8 @@ impl Stream {
         if !fresh.lines.is_empty() {
             self.words_us = Some(now_us);
         }
-        if let Some(said) = fresh.said.iter().map(|said| said.at_us).max() {
+        // Its own words count too; they went to `self.said` above.
+        if let Some(said) = self.said.iter().map(|said| said.at_us).max() {
             self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
         }
         self.words_us.get_or_insert(now_us);
