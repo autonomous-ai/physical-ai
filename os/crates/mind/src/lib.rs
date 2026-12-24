@@ -840,6 +840,7 @@ impl Mind {
             after_acts: false,
             id: id.clone(),
             cause_id: line.line.clone(),
+            asked_us: line.said_us(),
             also: line.also(),
             told_acts: None,
             first: None,
@@ -1143,6 +1144,10 @@ impl Mind {
         ask: Ask,
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
+        let may_stop = ask
+            .tools
+            .iter()
+            .any(|tool| tool["function"]["name"] == acts::STOP);
         let mut pieces = self.model.ask(ask);
         answer.rounds.push(Round {
             asked: answer.asked_at(),
@@ -1175,6 +1180,18 @@ impl Mind {
                 // Words heard promise the acts that follow them: the rest of the round is read
                 // for its calls. None heard: nothing was promised, and it ends here.
                 if !answer.heard {
+                    if may_stop && !self.taken_back(turn) {
+                        if let Some(Piece::Calls(asked)) = piece {
+                            calls.extend(asked);
+                        }
+                        tokio::spawn(stop_found_late(
+                            self.actors.clone(),
+                            pieces,
+                            calls,
+                            (answer.cause_id.clone(), answer.asked_us),
+                            format!("{}-late", answer.id),
+                        ));
+                    }
                     return Err(quiet::SUPERSEDED);
                 }
                 answer.stopped = Some(quiet::SUPERSEDED);
@@ -1219,6 +1236,11 @@ impl Mind {
                 None => return Err(answer.stopped.unwrap_or(quiet::MODEL_FAILED)),
             }
         }
+    }
+
+    /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).
+    fn taken_back(&self, turn: u64) -> bool {
+        self.said_no.load(Ordering::SeqCst) > turn
     }
 
     /// The model's words sent on, each mark among them kept until the words it stands before.
@@ -1426,6 +1448,21 @@ impl Mind {
         // A round of only moves and heights doesn't wait: asked twice, the body plays one again,
         // and nothing is set twice (the main test lamp, 23 Dec 16:12: a look asked for came 14 s
         // late, behind an 11 s line of room sound).
+        // A stop goes before that wait and before all that is asked beside it, wherever the model put
+        // it. A newer line, or the voice letting this answer go, doesn't keep it: it ends only what
+        // was asked before its own line ended (contract 0.122). Taken back by a newer line, or in a
+        // program's note, it isn't asked.
+        let stopped = match calls.iter().position(|call| call.name == acts::STOP) {
+            None => Value::Null,
+            Some(_) if line.is_note() => serde_json::json!({"ok": false, "why": "not_asked"}),
+            Some(_) if self.taken_back(turn) => {
+                serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED})
+            }
+            Some(at) => {
+                let asked = (line.line.clone(), line.said_us());
+                stop(self.actors.clone(), asked, format!("{id}-a{}", at + 1)).await
+            }
+        };
         if calls
             .iter()
             .any(|call| !acts::is_harmless_twice(&call.name))
@@ -1435,46 +1472,31 @@ impl Mind {
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
-        // A stop first, wherever the model put it: what is asked beside it is asked after it.
-        let mut order: Vec<usize> = (0..calls.len()).collect();
-        order.sort_by_key(|&at| calls[at].name != acts::STOP);
-        for &at in &order {
-            let call = &calls[at];
+        for (at, call) in calls.iter().enumerate() {
+            if call.name == acts::STOP {
+                results.push(stopped.clone());
+                continue;
+            }
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
             // line took them back.
-            let promised = answer.stopped.is_some() && self.said_no.load(Ordering::SeqCst) <= turn;
-            let not_asked =
-                if line.is_note() && matches!(call.name.as_str(), acts::FORGET | acts::STOP) {
-                    Some("not_asked")
-                } else if !promised && answer.out.is_closed() {
-                    Some(rules::why::CUT)
-                } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
-                    Some(rules::why::SUPERSEDED)
-                } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
-                    Some(rules::why::HELD)
-                } else {
-                    None
-                };
+            let promised = answer.stopped.is_some() && !self.taken_back(turn);
+            let not_asked = if line.is_note() && call.name == acts::FORGET {
+                Some("not_asked")
+            } else if !promised && answer.out.is_closed() {
+                Some(rules::why::CUT)
+            } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
+                Some(rules::why::SUPERSEDED)
+            } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
+                Some(rules::why::HELD)
+            } else {
+                None
+            };
             if let Some(why) = not_asked {
                 results.push(serde_json::json!({"ok": false, "why": why}));
                 continue;
             }
             if call.name == search::NAME {
                 results.push(self.web_search(line, call).await);
-                continue;
-            }
-            if call.name == acts::STOP {
-                let (actors, line_id, said_us) =
-                    (self.actors.clone(), cause.to_owned(), line.said_us());
-                let ask = format!("{id}-a{}", at + 1);
-                let asked = tokio::task::spawn_blocking(move || {
-                    acts::stop(actors.as_ref(), &line_id, said_us, &ask)
-                });
-                results.push(
-                    asked
-                        .await
-                        .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"})),
-                );
                 continue;
             }
             if let Some(app) = apps.iter().find(|app| app.function == call.name) {
@@ -1520,7 +1542,7 @@ impl Mind {
                         } else {
                             outcomes::OUTCOME_WAIT
                         };
-                        awaited.push((at, format!("{id}-a{}", at + 1), most));
+                        awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
                     answer.forgot |= calls[at].name == acts::FORGET && result["ok"] == true;
                     answer.acts.extend(act);
@@ -1529,10 +1551,6 @@ impl Mind {
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
             }
         }
-        // Each beside its own call again.
-        let mut placed: Vec<(usize, Value)> = order.into_iter().zip(results).collect();
-        placed.sort_by_key(|&(at, _)| at);
-        let mut results: Vec<Value> = placed.into_iter().map(|(_, result)| result).collect();
         // The words after the acts say only what the outcomes say (checklist test 35): waited
         // for together, so a round's acts wait no longer than one of them.
         // No words follow a stopped answer's acts: nothing waits for their outcomes.
@@ -1970,6 +1988,8 @@ struct Answer {
     after_acts: bool,
     id: String,
     cause_id: String,
+    /// When its line was asked ([`Line::said_us`]).
+    asked_us: u64,
     /// The earlier lines it answers too.
     also: Vec<String>,
     /// How many acts the decision held when it was said at the first words.
@@ -2015,6 +2035,37 @@ pub type WordMarks = Arc<std::sync::Mutex<Vec<pai_msgs::WordMark>>>;
 /// The most a stopped answer waits for the rest of its model's round: what its words promised
 /// is asked within this, or not at all.
 pub const PROMISED_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The model's stop, asked of `pai-gate` off the answer's task: what the model is told of it.
+async fn stop(actors: Arc<dyn acts::Actors>, asked: (String, u64), ask: String) -> Value {
+    tokio::task::spawn_blocking(move || acts::stop(actors.as_ref(), &asked.0, asked.1, &ask))
+        .await
+        .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}))
+}
+
+/// An answer a newer line ended before a word of it was heard: what is left of its model's round is
+/// read for a stop alone, beside the newer line's answer, and `calls` are those already read. "Be
+/// quiet." stays asked when somebody says "Okay." a second later. It ends as the model's client does.
+async fn stop_found_late(
+    actors: Arc<dyn acts::Actors>,
+    mut pieces: mpsc::Receiver<Piece>,
+    mut calls: Vec<Call>,
+    asked: (String, u64),
+    ask: String,
+) {
+    while !calls.iter().any(|call| call.name == acts::STOP) {
+        match pieces.recv().await {
+            Some(Piece::Text(_)) => {}
+            Some(Piece::Calls(more)) => calls.extend(more),
+            Some(Piece::Done | Piece::Failed(_) | Piece::UsageLimit(_)) | None => return,
+        }
+    }
+    let line = asked.0.clone();
+    let told = stop(actors, asked, ask).await;
+    eprintln!(
+        "pai-mind: line {line}: a newer line came, and its stop is asked all the same: {told}"
+    );
+}
 
 /// A blocking ask of pai-tasks, off the answer's task.
 async fn blocking<T: Send + 'static>(
