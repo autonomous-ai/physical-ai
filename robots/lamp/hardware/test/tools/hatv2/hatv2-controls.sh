@@ -15,36 +15,82 @@
 # way's drop-in and its privacy reader, unit and program, are deleted: the updater holds a lamp that still has the reader.
 # The early way ("dev") before that build, whose Controls refuses any section but v1's: lamp-dev-privacy reads the slide, and
 # a drop-in has lamp-controls take it from there (--privacy-from) and copy the kit's two files in place at each start.
-# way: only says which one this lamp takes, "pai" (renamed: lampOS reads v2 itself), "lampos" or "dev"; changes nothing.
+# The renamed lampOS ("pai", from 23970): its Controls reads all of v2 itself, the main button and BT_3's reset too, when
+# /etc/pai/controls/controls-pins.json has them in lampOS's own form (the updater's hatv2_buttons.rs): the slide as above,
+# button_chip with BT_2 on chip 1 line 12 and BT_3 on line 5, no button beside them, and Touch 2. A lamp from a card has v1's
+# pins there, and so has one that renamed itself before the kit had seen it: only that one file is written, the pad under the
+# first name controls.json has (Controls would not start on another), and only when it is not right already. The kit's own two
+# readers are for the old names: here they would hold the lines Controls needs, so one still there is deleted.
+# way: only says which one this lamp takes, "pai", "lampos" or "dev"; changes nothing.
 # Prints RECORD lines; exit 1 with the reason in RECORD PRIVACY_PINS=FAIL, the files then as they were.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-C=${LAMP_CONTROLS_DIR:-/etc/lampOS/controls}; SD=${LAMP_UNITS:-/etc/systemd/system}
+. "$HERE/../lamp-names.sh" 2>/dev/null; [ -n "${PRE:-}" ] || { echo "RECORD PRIVACY_PINS=FAIL: no lamp-names.sh in ${HERE%/*}: copy the kit again"; exit 1; }
+C=${LAMP_CONTROLS_DIR:-${PINS%/*}}; SD=${LAMP_UNITS:-/etc/systemd/system}
 STATE=${LAMP_STATE:-/var/lib/lampos-update/state.json}; LIBEXEC=${LAMP_LIBEXEC:-/usr/local/libexec}
 V2_PRIVACY_FROM_BUILD=${V2_PRIVACY_FROM_BUILD-19998}
 V2_PRIVACY='{"chip":"/dev/gpiochip1","line":9,"active_low":false,"pull":"up"}'
+V2_BUTTONS='{"chip":"/dev/gpiochip1","buttons":[{"name":"primary","line":12,"active_low":true,"pull":"up"}],"reset":{"name":"reset","line":5,"active_low":true,"pull":"up"}}'
 DEV_DROPIN=$SD/lamp-controls.service.d/zz-hatv2-dev.conf
 fail() { rm -f "$C"/controls.json.hatv2-new "$C"/controls-pins.json.hatv2-new; echo "RECORD PRIVACY_PINS=FAIL: $*"; exit 1; }
 
-start_line=$(systemctl cat lamp-controls 2>/dev/null | grep '^ExecStart=/' | grep -v -- --privacy-from | tail -1)
+[ $KIND != mixed ] || fail "$MIXED"
+start_line=$(systemctl cat $PRE-controls 2>/dev/null | grep '^ExecStart=/' | grep -v -- --privacy-from | tail -1)
 bin=${start_line#ExecStart=}; bin=${bin%% *}
 build=$(jq -r .installed.sequence "$STATE" 2>/dev/null)
 case $start_line in
-  *"pai-controls serve"*) WAY=pai ;;    # lampOS renamed: lamp-controls is pai-controls' alias
+  *"pai-controls serve"*) WAY=pai; grep -qa button_chip "$bin" || fail "this lampOS's pai-controls (build ${build:-unknown}) does not read HAT v2's buttons (button_chip). Flash the lamp with a newer image" ;;
   *"lamp-controls serve"*)
     if [[ $V2_PRIVACY_FROM_BUILD =~ ^[0-9]+$ && $build =~ ^[0-9]+$ ]] && (( build >= V2_PRIVACY_FROM_BUILD )); then WAY=lampos
     else WAY=dev; grep -qa -- '--privacy-from' "$bin" || fail "this lampOS's lamp-controls has no --privacy-from (build ${build:-unknown}): its slide cannot be read the right way round. Flash the lamp with a newer image"
     fi ;;
-  *) fail "lamp-controls' ExecStart not found" ;;
+  *) fail "$PRE-controls' ExecStart not found" ;;
 esac
 [ "${1:-}" = way ] && { echo "$WAY"; exit 0; }
-[ $WAY != pai ] || fail "this lamp runs the renamed lampOS, whose own Controls reads v2: nothing to write"
 [ "$(id -u)" = 0 ] || fail "not root"
-systemctl stop lamp-controls || fail "lamp-controls did not stop"
+systemctl stop $PRE-controls || fail "$PRE-controls did not stop"
+keep() { [ -e "$2" ] || { cp -p "$1" "$2.new" && sync && mv "$2.new" "$2"; } || fail "$1 could not be kept as $2"; }
+# asked: one tick of nothing is replayed through the two files
+starts() {   # CONTROLS.JSON PINS.JSON
+  local tick rc
+  tick=$(mktemp) && echo '{"now_us":1,"input":{"kind":"tick"}}' > "$tick"
+  said=$(PAI_PRIVACY_CONTROLS=on LAMP_PRIVACY_CONTROLS=on "$bin" replay --touch --config "$1" --pins "$2" --input "$tick" --clock-id kit 2>&1); rc=$?
+  rm -f "$tick"; return $rc
+}
+ask() { starts "$@" || fail "lampOS $build's own Controls would not start on v2's files: $(grep "$PRE-controls: " <<<"$said" | tail -1)"; }
+
+if [ $WAY = pai ]; then
+  pad=$(jq -er '.head_pads[0] // "head-1"' "$C/controls.json" 2>/dev/null) || fail "$C/controls.json cannot be read"
+  if jq -e --argjson slide "$V2_PRIVACY" --argjson buttons "$V2_BUTTONS" '.chip == "/dev/gpiochip0" and .privacy == $slide and .button_chip == $buttons
+      and (.buttons // []) == [] and (has("reset") | not) and any(.head_pads[]; .line == 98)
+      and all(.head_pads[]; (.line == 98 or .line == 99) and .active_low == true and .pull == "up")' "$C/controls-pins.json" >/dev/null 2>&1 &&
+     starts "$C/controls.json" "$C/controls-pins.json"; then
+    wrote="v2's already, in lampOS's own form (lampOS $build, renamed): $C/controls-pins.json left as it is"
+  else
+    keep "$C/controls-pins.json" "$C/controls-pins.before-hatv2-dev.json"
+    jq -nS --arg pad "$pad" --argjson slide "$V2_PRIVACY" --argjson buttons "$V2_BUTTONS" '{chip: "/dev/gpiochip0", buttons: [],
+      head_pads: [{name: $pad, line: 98, active_low: true, pull: "up"}], every_ms: 5, privacy: $slide, button_chip: $buttons}' \
+      > "$C/controls-pins.json.hatv2-new" && chmod 644 "$C/controls-pins.json.hatv2-new" || fail "controls-pins.json could not be written in $C"
+    ask "$C/controls.json" "$C/controls-pins.json.hatv2-new"
+    sync; mv -f "$C/controls-pins.json.hatv2-new" "$C/controls-pins.json" || fail "controls-pins.json could not be put in place in $C"
+    wrote="written (lampOS $build, renamed: v2's slide, main button, reset and pad $pad in $C/controls-pins.json, lampOS's own form; the lamp's own kept as controls-pins.before-hatv2-dev.json)"
+  fi
+  # After the pins: with a reader still on the slide's line Controls cannot read it and keeps the microphones closed; the
+  # other way round it would start on v1's pins for as long as a pulled plug leaves it there.
+  rm -f "$DEV_DROPIN" "$SD/pai-controls.service.d/${DEV_DROPIN##*/}"
+  for u in lamp-hatv2-reset lamp-dev-privacy; do
+    [ -e "$SD/$u.service" ] || continue
+    systemctl stop $u.service; systemctl disable -q --no-reload $u.service
+    rm -f "$SD/$u.service" "$SD/multi-user.target.wants/$u.service" "$SD/$u.service.d/zz-hatv2.conf" "$LIBEXEC/$u.py"
+  done
+  sync
+  echo "RECORD PRIVACY_MAP=v2: privacy ON = slide position 2 (PL9 high, PL4 low): $V2_PRIVACY"
+  echo "RECORD PRIVACY_PINS=$wrote"
+  exit 0
+fi
 
 # 1. the stock files, the updater's mark first. Kits before this one wrote v2's slide into the pins first: theirs is the copy then.
 stock=$(ls "$C"/controls-pins.json.before-v2-privacy-* 2>/dev/null | head -1)
-keep() { [ -e "$2" ] || { cp -p "$1" "$2.new" && sync && mv "$2.new" "$2"; } || fail "$1 could not be kept as $2"; }
 keep "${stock:-$C/controls-pins.json}" "$C/controls-pins.before-hatv2-dev.json"
 keep "$C/controls.json" "$C/controls.before-hatv2-dev.json"
 
@@ -55,11 +101,8 @@ install -m 644 "$HERE/controls-hatv2.json" "$C/controls.json.hatv2-new" &&
   jq --argjson p "$section" '.privacy = $p' "$HERE/controls-pins-hatv2.json" > "$C/controls-pins.json.hatv2-new" &&
   chmod 644 "$C/controls-pins.json.hatv2-new" || fail "controls.json and controls-pins.json could not be written in $C"
 
-# 3. asked: one tick of nothing is replayed through the two files
-tick=$(mktemp) && echo '{"now_us":1,"input":{"kind":"tick"}}' > "$tick"
-said=$(LAMP_PRIVACY_CONTROLS=on "$bin" replay --touch --config "$C/controls.json.hatv2-new" --pins "$C/controls-pins.json.hatv2-new" \
-  --input "$tick" --clock-id kit 2>&1); rc=$?; rm -f "$tick"
-[ $rc = 0 ] || fail "lampOS $build's own Controls would not start on v2's files: $(grep 'lamp-controls: ' <<<"$said" | tail -1)"
+# 3. asked
+ask "$C/controls.json.hatv2-new" "$C/controls-pins.json.hatv2-new"
 
 # The early way's files before the two, so that Controls never starts on them without its reader.
 if [ $WAY = dev ]; then
