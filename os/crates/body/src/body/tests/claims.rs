@@ -1749,6 +1749,18 @@ fn played_within(
     level: Option<u8>,
     limits: Limits,
 ) -> Vec<(Went, Option<String>, u16)> {
+    played_on(name, level, limits, |lamp| {
+        lamp.floor = stop.map(|at| (PITCH, at, 60));
+    })
+}
+
+/// As [`played_within`], on a lamp `set` as the test wants it.
+fn played_on(
+    name: &str,
+    level: Option<u8>,
+    limits: Limits,
+    set: impl FnOnce(&mut Lamp),
+) -> Vec<(Went, Option<String>, u16)> {
     let mut f = Fixture::new("pai-mind.service");
     let mut waiting = Vec::new();
     for id in ["third", "second", "first"] {
@@ -1765,7 +1777,7 @@ fn played_within(
     let (mut lamp, mut clock) = folded(Duration::from_secs(45));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
-    lamp.floor = stop.map(|at| (PITCH, at, 60));
+    set(&mut lamp);
     let time = clock.time.clone();
     let mut next = Duration::from_secs(12);
     let mut spans: Vec<(u16, u16)> = Vec::new();
@@ -1862,6 +1874,22 @@ fn a_move_the_bodys_own_bound_held_is_told_as_the_reach() {
         for (outcome, why, _) in played_within(None, name, None, held) {
             assert_eq!((outcome, why), (Went::Did, None), "{name}");
         }
+    }
+}
+
+/// A `look_up` whose shoulder and elbow are both blocked where they stand, the
+/// head with no room above it. The body wrote the whole look before it told
+/// the stalled joints to stop pushing, so it's the servos that didn't follow,
+/// never the body's own reach (Peter-actor's read, #12831 c8025395969).
+#[test]
+fn a_look_up_with_the_arm_blocked_is_not_told_as_the_bodys_reach() {
+    let ends = played_on("look_up", None, gesture_limits(), |lamp| {
+        lamp.floor = Some((PITCH, 1_904.0, 60));
+        lamp.walls = vec![(1, 2_654.0), (2, 2_604.0)];
+    });
+    for (outcome, why, _) in ends {
+        assert_ne!(outcome, Went::Did);
+        assert_ne!(why.as_deref(), Some("reach"));
     }
 }
 
@@ -2189,4 +2217,225 @@ fn a_move_whose_turn_came_waits_until_the_lamp_stands() {
         a_nod_as_it_stands(true, down),
         (Went::Failed, Some("not_standing".to_owned()))
     );
+}
+
+/// How the lamp stood each step, and how each ask ended: `(ask, went, why, by_ask)`.
+struct Stood {
+    at: Vec<(Duration, f32)>,
+    ends: Vec<(String, Went, Option<String>, Option<String>)>,
+}
+impl Stood {
+    fn when(&self, seconds: u64) -> f32 {
+        let at = Duration::from_secs(seconds);
+        self.at.iter().find(|(now, _)| *now >= at).unwrap().1
+    }
+    fn end(&self, ask: &str) -> (Went, Option<&str>, Option<&str>) {
+        let mut ends = self.ends.iter().filter(|end| end.0 == ask);
+        let (_, went, why, by_ask) = ends
+            .next()
+            .unwrap_or_else(|| panic!("{ask}: no end in {:?}", self.ends));
+        assert!(ends.next().is_none(), "{ask}: told twice");
+        (*went, why.as_deref(), by_ask.as_deref())
+    }
+}
+
+/// A lamp whose own clocks keep it up 10 s, asked by `pai-act` for these moves (when, name, and what
+/// each takes the place of, each ask with its move's name), with `more` around it.
+fn stood(
+    seconds: u64,
+    asks: &[(u64, &'static str, Option<&str>)],
+    mood: impl Fn(u64) -> Mood,
+    more: impl Fn(u64, Asked) -> Asked,
+) -> Stood {
+    let mut f = Fixture::new("pai-act.service");
+    let frames: Vec<[i16; 5]> = (0..=30)
+        .map(|at| {
+            [
+                0,
+                0,
+                ((at as f32 / 30.0 * std::f32::consts::PI).sin() * 100.0) as i16,
+                0,
+                0,
+            ]
+        })
+        .collect();
+    let drawn = json!({"step_ms": 100, "frames": frames});
+    let mut due = std::collections::VecDeque::new();
+    for (at, name, instead) in asks {
+        let mut ask = json!({"instead": instead, "claim": {
+            "source": "mind", "priority": Priority::Conversation,
+            "clock_id": pai_bus::kernel_boot_id().unwrap(),
+            "until_us": pai_bus::monotonic_us() + 25_000_000}});
+        if *name != "wave" {
+            ask["drawn"] = Value::Null;
+        }
+        let reply = f.draw(name, name, &drawn, ask);
+        assert!(reply.accepted, "{name}: {reply:?}");
+        due.push_back((Duration::from_secs(*at), f.door.borrow().take().unwrap()));
+    }
+    let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+    let heard = clock.time.clone();
+    let mut at = Vec::new();
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 10)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((mood(heard.get().as_secs()), 0)),
+        || {
+            let next = due.front().is_some_and(|(at, _)| time.get() >= *at);
+            let (clip, by, source) = match next.then(|| due.pop_front()).flatten() {
+                Some((_, (clip, by, source))) => (Some(clip), by, Some(source)),
+                None => (None, Priority::Conversation, None),
+            };
+            let asked = Asked {
+                gesture: clip,
+                deadlines: f.door.borrow().deadlines(),
+                ..Asked::default()
+            };
+            (more(time.get().as_secs(), asked), by, source)
+        },
+        |g| {
+            at.push((seen_at.get(), g.stand));
+            f.door.borrow_mut().step(g, &[]);
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let mut ends: Vec<(String, Went, Option<String>, Option<String>)> = Vec::new();
+    // Every ask's end, however far behind a loaded computer tells them, and then any told twice.
+    let all = |ends: &[(String, _, _, _)]| {
+        let told = |name: &str| ends.iter().any(|end| end.0 == name);
+        asks.iter().all(|(_, name, _)| told(name))
+    };
+    let wait = |ends: &[_]| Duration::from_millis(if all(ends) { 60 } else { 2_000 });
+    while let Some(message) = f.outcomes.recv(wait(&ends)).unwrap() {
+        let end: RobotOutcome = message.parse().unwrap();
+        end.check().unwrap();
+        ends.push((end.ask, end.outcome, end.why, end.by_ask));
+    }
+    Stood { at, ends }
+}
+
+fn resting(_: u64) -> Mood {
+    Mood::Resting
+}
+
+/// Contract 0.119: `stand` is done once the lamp is up, and it then stays up past its own clocks'
+/// 10 s; `fold` once it is down, where a face alone doesn't raise it and being spoken to does, for
+/// good. One asked for as it is already is done at once.
+#[test]
+fn a_lamp_stands_and_folds_because_it_was_asked_to_and_stays_so() {
+    let face = |now: u64, asked: Asked| Asked {
+        seen: Some(Seen {
+            face: (35..50).contains(&now).then_some(crate::gaze::Sight {
+                x: 0.0,
+                y: 0.0,
+                size: 0.2,
+                turned: 0.0,
+            }),
+        }),
+        ..asked
+    };
+    let line = |now: u64| match now {
+        52..54 => Mood::Listening,
+        _ => Mood::Resting,
+    };
+    let was = stood(80, &[(5, "stand", None), (25, "fold", None)], line, face);
+    assert_eq!(was.end("stand"), (Went::Did, None, None));
+    assert_eq!(was.end("fold"), (Went::Did, None, None));
+    let at = |seconds| was.when(seconds);
+    assert_eq!((at(4), at(12), at(24)), (0.0, 1.0, 1.0));
+    assert_eq!(
+        (at(34), at(49)),
+        (0.0, 0.0),
+        "a face alone doesn't raise it"
+    );
+    assert_eq!(
+        (at(60), at(79)),
+        (1.0, 1.0),
+        "spoken to, it stands until asked down"
+    );
+    // Folded by its own clocks, nobody having asked, the same face raises it as ever.
+    let was = stood(51, &[], resting, face);
+    assert_eq!((was.when(34), was.when(49)), (0.0, 1.0));
+    let was = stood(20, &[(5, "fold", None)], resting, |_, asked| asked);
+    assert_eq!(was.end("fold"), (Went::Did, None, None));
+    assert!(was.at.iter().all(|(_, stand)| *stand == 0.0));
+}
+
+/// With `pai-act` gone the body goes by its own clocks again.
+#[test]
+fn a_lamp_nobody_can_ask_folds_by_its_own_clocks() {
+    let gone = |now: u64, asked| Asked {
+        act_gone: now >= 25,
+        ..asked
+    };
+    let was = stood(50, &[(5, "stand", None)], resting, gone);
+    assert_eq!((was.when(24), was.when(49)), (1.0, 0.0));
+}
+
+/// Each takes the head's turn as a move does: a `fold` ends what plays, a move ends a `stand` on its
+/// way and stands the lamp itself, and then it stays up; an ask that names neither changes nothing.
+#[test]
+fn a_stand_and_a_fold_take_turns_with_the_moves() {
+    let asks = [
+        (5, "wave", None),
+        (11, "fold", Some("wave")),
+        (22, "nod", None),
+    ];
+    let was = stood(60, &asks, resting, |_, asked| asked);
+    assert_eq!(was.end("wave"), (Went::Cut, Some("replaced"), Some("fold")));
+    assert_eq!(was.end("fold"), (Went::Did, None, None));
+    assert_eq!(was.end("nod"), (Went::Did, None, None));
+    assert_eq!((was.when(21), was.when(59)), (0.0, 1.0));
+    let asks = [(5, "stand", None), (6, "nod", Some("stand"))];
+    let was = stood(30, &asks, resting, |_, asked| asked);
+    assert_eq!(was.end("stand"), (Went::Cut, Some("replaced"), Some("nod")));
+    assert_eq!(was.end("nod"), (Went::Did, None, None));
+    let was = stood(
+        30,
+        &[(5, "stand", None), (6, "nod", None)],
+        resting,
+        |_, asked| asked,
+    );
+    assert_eq!(was.end("stand"), (Went::Did, None, None));
+    assert_eq!(
+        was.end("nod"),
+        (Went::Dropped, Some("playing"), Some("stand"))
+    );
+}
+
+/// What keeps the lamp down for its own reasons fails a `stand`, with which, and it isn't kept for
+/// later; a person's stop cuts it.
+#[test]
+fn a_stand_that_cannot_be_fails_and_is_not_kept_for_later() {
+    // Asked while it is paused, and paused on its way.
+    for (asked_at, went) in [(8, "asked"), (5, "on its way")] {
+        let paused = |now: u64, asked: Asked| match now {
+            6..12 => Asked {
+                gesture: asked.gesture,
+                ..Asked::PAUSED
+            },
+            _ => asked,
+        };
+        let was = stood(40, &[(asked_at, "stand", None)], resting, paused);
+        assert_eq!(
+            was.end("stand"),
+            (Went::Failed, Some("paused"), None),
+            "{went}"
+        );
+        assert_eq!((was.when(20), was.when(39)), (0.0, 0.0), "{went}");
+    }
+    let stop = |now: u64, asked| Asked {
+        stopped: now == 6,
+        ..asked
+    };
+    let was = stood(40, &[(5, "stand", None)], resting, stop);
+    assert_eq!(was.end("stand"), (Went::Cut, Some("stop"), None));
+    assert_eq!(was.when(39), 0.0);
 }
