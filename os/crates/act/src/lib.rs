@@ -492,13 +492,21 @@ impl Act {
             .as_ref()
             .filter(|(at, _)| now_us.saturating_sub(*at) <= STALE_US)
             .and(self.world_seen.as_ref());
-        let head = self.turns.now().head;
-        let free = head == pai_msgs::ActQueue::default() && !gate.head_reflex && !gate.head_leased;
-        // What holds every move holds this one too: it is asked once that is over.
-        if let Some(request) = self.folds.due(world, free, now_us)
-            && turns::held(&request, gate).is_none()
-        {
-            self.folds.went(world);
+        let act = self.turns.now();
+        let request = fold::ask(now_us);
+        let others = act
+            .head
+            .now
+            .iter()
+            .chain(&act.head.waiting)
+            .map(|act| &act.id)
+            .chain(&gate.head_plays)
+            .any(|id| !self.folds.is(id));
+        let held = gate.head_reflex || gate.head_leased || turns::held(&request, gate).is_some();
+        if others || held {
+            self.folds.over();
+        } else if act.head.now.is_none() && self.folds.due(world, &act, now_us) {
+            self.folds.went(&request.id, world);
             (self.note)("nobody can think for the lamp and nobody is there: asked down".into());
             let taken = self.weigh(&request, gate, now_us);
             self.taken(&request, taken, now_us);
@@ -2098,6 +2106,13 @@ mod tests {
         assert_eq!(now.posture.map(|posture| posture.since_us), Some(9));
         act.fold_alone(&act.gate(10), 10);
         assert_eq!(head(&act), None, "asked once for that stand");
+        // Dropped by a stop, it isn't lost: once the gate's hold is over, it is asked again.
+        act.hold_at = Some((11, vec!["all".into()]));
+        act.fold_alone(&act.gate(11), 11);
+        assert_eq!(head(&act), None, "held");
+        act.hold_at = Some((12, Vec::new()));
+        act.fold_alone(&act.gate(12), 12);
+        assert!(head(&act).is_some(), "asked again");
         let _ = std::fs::remove_dir_all(&root);
     }
 
