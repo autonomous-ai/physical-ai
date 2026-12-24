@@ -1134,6 +1134,34 @@ the shoulder (servo 2) and the elbow (servo 3):
   none (0 to 4,095) or the stand is not inside them. Before, the floor stayed
   above such a stand, the head's bounds crossed partway up and the body
   panicked.
+- **Room for a move up, stood** (`MOVE_HEADROOM`, the PM's 21:18 and Builder
+  4's c7995803831 on #12464). The mood's head lift is a share of the
+  `--reach` pitch up: listening 0.4, thinking up to 0.7, speaking 0.2. At the
+  product's 220 that took a stood lamp's whole room. On lamp-06c1 (stand
+  pitch 1,772, floor 1,670) listening sat at 1,684 and thinking on the floor,
+  so every `perk_up` and `look_up` was cut to nothing and told failed. Stood,
+  the head's own posture (the mood, the look, Expression) now leaves 90
+  counts under its upward bound, a level-1 `perk_up`, never pushing the head
+  below its home. A move laid over it may use that room down to the floor,
+  as before. A holder's look keeps its whole reach. Folded, the pitch window
+  bounds the head, and nothing changes. Test:
+  `a_stood_head_keeps_room_for_a_move_up_whatever_its_mood`.
+- **The stood floor is the lamp's own** (Reviewer 4 on #12747). The body
+  reads the head pitch servo's own stored limit at start. Stood, the head's
+  pitch is held no nearer it than 20 counts (`OWN_RANGE_MARGIN`), in place of
+  lamp-4ace's 1,670, and never above 1,670. Brain Loop's CAD check
+  (c7994716963) found nothing meeting the lamp as a stood head lifts from
+  1,772 to 1,200, so the floor is never under 1,200 (`STOOD_FLOOR_LEAST`),
+  whatever the servo stores: a factory default or a mis-set servo storing 0
+  is held there (Reviewer 4's HOLD on #12751). As the arm rises, the floor
+  goes from the folded one to the stood one in proportion to how clear of
+  the base the head is, as its dip below does. Folded, the floor and the
+  pitch window bound the head as before. A limit not read, or 0 to 4,095, keeps 1,670, and the journal says
+  the stood floor when it differs. On lamp-52e6's 1,451 the floor is 1,471:
+  listening lifts the head its full 88 counts again and a `perk_up` plays its
+  90 over that, where the 1,670 floor left 12 counts of listening lift.
+  Tests: `a_stood_head_on_a_servo_with_a_lower_limit_lifts_to_listen_and_still_perks_up`
+  and `the_stood_floor_is_the_servos_own_limit_inside_what_the_cad_check_cleared`.
 - On such a low stand nothing the arm makes (a gesture, a lean) asks the
   shoulder or the elbow under its fold, where it lies on its stops, since it
   leaves the elbow on its fold: on lamp-f76a (14 Dec 2026) the greeting asked
@@ -1454,8 +1482,9 @@ reached it by moving all five joints together over five seconds.
 
 Without it a lamp folds 90 s after the last talk and then only breathes,
 which reads as switched off with a person still at the desk. So
-the body reads `room/presence` ([presence.md](presence.md)) at most once a
-second (`presence_in.rs`):
+the body reads `room/presence` ([presence.md](presence.md)) at most ten
+times a second (`presence_in.rs`; once a second until the Dec 22 build,
+when an arrival came to turn the head within a second of it):
 
 - **Someone there.** A fresh value (said within its 3 s) that says
   someone, or nobody for under 120 s (`presence_in::GRACE_S`, someone
@@ -1561,9 +1590,15 @@ while it speaks (`energy.rs` `TABLE`):
 |---|---|---|---|
 | 1 | the unit's (`--stand-roll`, none in the product) | none | 1.0 |
 | 2 | the unit's | none | 1.1 |
-| 3 | 106 | -10/-15 | 1.2 |
-| 4 | 153 | -20/-25 | 1.3 |
-| 5 | 200 | -25/-30 | 1.4 |
+| 3 | 106 | -35/-45 | 1.2 |
+| 4 | 153 | -40/-55 | 1.3 |
+| 5 | 200 | -45/-60 (`LEAN`, the speaking lean) | 1.4 |
+
+The listening leans were 10 to 30 counts until 23 Dec, under the 28 to 36 counts the arm holds a goal
+to (the shoulder 2.5 and the elbow 3.2 degrees at p99 on a lamp that night), so the lean never showed.
+They are now at least 35 counts and never past `LEAN`, the lean every product lamp already takes as it
+speaks. The level said when the owner kept none is 3 (`docs/chosen-voice.md`, "Energy"). The new
+leans are not yet measured on a lamp.
 
 - **Roll.** `Limits::at` raises `stand_roll` to the level's, never under the unit's. It is the head's
   roll reach once stood, so it widens the moods' bounds (listening tilts 0.85 of it, about 170 counts
@@ -1591,7 +1626,7 @@ while it speaks (`energy.rs` `TABLE`):
   its line (on the host, a stand at the line keeps the arm where level 1 has it).
 
 How often clips start of themselves per level is `energy.rs` `GESTURE`, read under the same switch by
-the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader):
+Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; the voice no longer, since ruling 1 of 23 Dec):
 
 | level | fill (answers with no cue) | fill gap, s | pause nod gap, s | `lively` cooldown | rearm |
 |---|---|---|---|---|---|
@@ -1601,14 +1636,8 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
 | 4 | 75% | 15 | 3.25 | 10 min | none |
 | 5 | every one | 8 | 3 | 6 min | none |
 
-- **Fill.** The voice (`body_link::Cue::heard_lively`): an answer whose opening `cue_for` gives no
-  gesture gets a nod, an acknowledge or a curious at the level's share, never within the gap of the
-  last fill and never the last fill again. A matched cue is sent as before at every level. At level
-  5 (#8153) every answer gets a clip, its own cue's or a fill, at least 8 s after the last fill:
-  with an answer every 25 to 45 s about 1.3 to 2.4 a minute, plus matched cues, against V1's 2.7 to
-  5.8 starts a minute by its code (an emotion clip per answer and `idle.csv` after each). At rest
-  nothing is added at any level: the shifts at rest as in the first table, no clip of its own, and
-  no V1-style return clip after a gesture (a lamp that fidgets alone reads as a machine).
+- **Fill.** None from the voice since ruling 1 of 23 Dec: its answers' fills (`body_link::Cue`) left
+  with the old brain's answer side, so the "fill" column is the brain's to use, through `pai-act`.
 - **Held while it answers (the PM's finding on #11876, 20 Dec).** While the voice thinks or speaks,
   the body holds the lamp's own fills: an acknowledge, a curious, a lively nod and the turn to a call
   that the voice asks on the mood socket as its own (`conversation`, naming no asker; a skill's, a
@@ -1677,7 +1706,8 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   `energy::sized` first plays such a clip at a slower step, never slower than its own, and where even
   its own pace would ask more, keeps the base at the clip's own size while the head and arm still
   grow (headshake, dance_chill). At level 5, 17 clips play at the full x1.5 step; headshake,
-  acknowledge, curious, dance_chill, dance_hype, dance_waltz and listening at a slower one, headshake and
+  acknowledge, curious, dance_chill, dance_hype, dance_waltz and listening at a slower one (and v1's
+  `playful`, played only by name: `clips::V1_ONLY`, contract 0.69), headshake and
   dance_hype at their own (headshake 1.02 of its level-1 time, the larger head stretched under the
   servo's speed; dance_hype all of its recording, 15.97 s). The bend is measured as the clip is played, each step at its
   own time once the servo's speed has stretched it, so a step stretched next to one that is not
@@ -1812,8 +1842,22 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
   most the level's, never longer than written; from level 4 its rearm is dropped.
 - **Under pai-control's lease.** A fill, and a lively skill's gesture or move above level 1, say
   `"lively": true` on the mood socket (`Asked::lively`): the body drops it while pai-control holds it
-  (`dropped: pai-control holds it`). Every other gesture is taken under the lease as before, so level 1
-  is today exactly.
+  (`dropped: pai-control holds it`), its holder's own too.
+- **A body held by a paired computer.** While pai-control holds the body (`held`), with or without a
+  look or a pose, every gesture and move asked at the conversation's priority or lower that isn't its
+  holder's own (`replace`) is dropped the same way (`dropped: pai-control holds it`, told `held`):
+  what `pai-act` sends through `body/move`, a skill's, and the voice's own nods. No rank below the
+  SDK's takes a held device, and speaking takes only the voice (the PM's rank, 10:05, 10:23 and 12:04
+  on #12464: 2 the SDK, above 3 turning to you, 4 speaking, 5 the brain's moves, 6 breathing; the
+  laptop team's c7976934787). A person's own ask and safety's still play; so do the holder's own,
+  through the mood socket, while someone talks with the lamp too. The holder's own is a `replace`
+  named `control:<client>`, and only `pai-control` (or the developer's own program on the virtual
+  lamp) may give that name: the intake takes it off any other sender's ask, a skill's or the
+  bridge's, so their `replace` never moves a held body (tests
+  `only_pai_control_may_name_its_asks_pai_controls`,
+  `a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks`,
+  `a_gesture_not_the_holders_is_dropped_under_the_lease`,
+  `a_replace_by_the_holder_plays_while_the_person_talks`).
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
@@ -1828,9 +1872,10 @@ self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{
 - **A plain nod only:** every other gesture, a lively one (a nod too), a skill's, and a paired computer's
   or an app's from pai-control, is dropped and said `held` (`body::QUIET_HELD`), which pai-control
   passes to its asker as the why. Nothing says why.
-- **pai-control's lease stands back** as in a conversation: `{"lease":"suspended","why":"conversation"}`,
+- **pai-control's lease stands back:** `{"lease":"suspended","why":"conversation"}`,
   so a holder's look, pose and limp wait.
-- **The face is still followed** whenever the lamp listens or speaks, as before.
+- **The face is followed again** once the gate's hold after the stop lifts (below), whenever the lamp
+  listens or speaks.
 
 Only the voice sends it. The socket lets in root and the four units named in
 [Who may ask: `senders`](#who-may-ask-senders-goal-9), and none of them passes a skill's or an app's
@@ -1840,6 +1885,59 @@ one. Expression's small
 offsets (the head's breath) go on; only its rest glances stop.
 A body built before it drops the datagram (`not a mood or a gesture this body has`) and keeps the mood.
 A mood datagram with `quiet` in it is refused whole, as any unknown field is.
+
+### A person's stop (`gate/stop`, contract 0.57)
+
+A person who says stop, or presses the button for it, is answered by the motors at once:
+`pai-gate` says it on `gate/stop` (from `pai-call`'s verdict of kind `stop`, or the press), and the
+body takes it from `pai-gate.service` alone, by datagram, never from the kept value
+(`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
+(`Asked::stopped`):
+
+- **What plays ends now,** eased out, whoever asked it: a skill's, the body's own, the
+  conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
+  `stop`, by `person` (`body::STOPPED`).
+- **What waits goes,** and so does a gesture asked in that same step: `dropped`, why `stop`, by
+  `person` (`body::STOP_DROPPED`).
+- **No shift at rest for 3 s** after it (`GateStop::HOLDS`), as `pai-gate` holds the lamp's own acts
+  that long. After that, the shifts start again.
+- **It stays alive:** the head eases back to its pose, its breath goes on, and the face is still
+  followed. A stop is not a freeze.
+
+Each stop's `id` is acted on once. A body without the bus takes none and plays as before.
+
+### Its moves held (`gate/hold`)
+
+The lamp may hear what sounds like a stop before it knows the word. Until the words say, `pai-gate`
+holds the motors: `gate/hold` with `move` (or `all`) in its scopes. The body takes it from
+`pai-gate.service` alone, by datagram, once a step (`gate_hold_in.rs`, `Asked::held_still`). While
+it holds:
+
+- **A move of its own pauses,** eased to a hold where it is: one asked at the conversation's rank or
+  under, and a shift at rest.
+- **None of its own begins:** `dropped`, why `held` (`body::HELD_STILL`). One already waiting to
+  begin waits longer, and no shift at rest begins.
+- **What a person or a program asked plays on,** and may begin: a developer's program (`pai-bridge`)
+  and a paired computer (`pai-control`), told by the unit that sent it. A hold only ever holds the lamp's
+  own acts ([the contract](brain-v3-contract.md), "What a hold holds"). So an app's move does not
+  freeze when someone nearby says something that sounds like "stop"; a real stop cuts it (above).
+  Safety's plays on too.
+- **The head stops following a face,** a turn under way too, as soon as it can slow down: a lamp that
+  heard "stop" and keeps turning looks like it didn't hear. It finishes the turn when the hold lifts.
+- **It stays alive:** the breath goes on.
+
+When it lifts, what paused goes on from where it is, and is not played again. A stop ends it
+instead (above). A conversation that began meanwhile ends a skill's gesture then, as it would have.
+A hand on the lamp ends a skill's at once.
+
+A hold is good for 3 s after it was last said, and the gate says it each second, so a gate that dies
+holding lets the body go. `own`, the lamp asleep, is not a hold on the motors: Expression keeps the
+sleeping lamp quiet. The journal says each change:
+
+```text
+pai-body: the gate holds its moves: what plays pauses
+pai-body: the gate lets its moves go: what paused goes on
+```
 
 ### A stand asked by voice
 
@@ -1863,11 +1961,28 @@ calls nothing:
   `--stand`, so the tipping guard (`cog`, 16 mm held and 22 mm moving)
   bounds it as it bounds rising. No new pose needs its own proof, and none
   goes past the stand as made: "taller" than 100 % is never asked.
+- **While an app holds the body, a change of height waits** (the PM's 20:58
+  on #12464, c7995310410, item 1: the SDK ranks above the brain's moves, and
+  only a stop cuts it). The height in force when the hold began stays, and
+  one asked since, by the stream or a person's "sit down", is taken once the
+  hold ends. An app holds the body:
+  - **By `pai-control`'s lease** (`Asked::held`).
+  - **With its own move playing through `pai-bridge`**, which takes no lease
+    (`Asked::app`, from the sender the kernel names, not the payload). The
+    move plays to its end, then the height changes. Another's move is cut by
+    a new height, as before.
+  - **An app's own height is no hold:** the bridge never takes it back when
+    the app closes, so the newest ask wins whoever sent it (blue's HOLD on
+    #12740).
+  - Tests: `a_stand_asked_while_an_app_holds_the_body_waits_for_the_hold_to_end`,
+    `a_stand_asked_while_an_apps_move_plays_waits_for_the_move_to_end` and
+    `stand_in`'s `an_apps_height_is_replaced_by_the_next_ask_like_any_other`.
 - A share is 1 to 100. Never 0: a lamp that folds is resting, and a lamp
   asked low is still awake and still looks at people. Anything else kept on
   the topic, or nothing, is the stand as made.
-- A lamp below its full stand makes no gesture. Gestures are made for a lamp
-  upright at its full height, as before; the gesture is dropped and said.
+- A lamp below its full stand still makes a gesture asked of it, once it is
+  still at the stand asked: the clip is laid on the pose it has there. Idle
+  shifts and the lean as it speaks stay for full height.
 - Rest, sleep, a pause and leaving fold it as before. When it stands again,
   it goes back to the share still kept.
 
@@ -1892,7 +2007,8 @@ The declarations are
 The body checks each datagram's kernel credentials against both the systemd
 unit and its user. Gaze accepts pai-eyes and pai-skills as `pai`.
 Mood accepts pai-voice as `root` and pai-skills as `pai`. Control sends
-moves or gestures on the socket, outside these target streams.
+moves or gestures on the socket, outside these target streams; pai-skills sends
+its own on `body/request` on a lamp ("Who may ask: `senders`" below).
 While Connect SDK is on (the default after setup), the bridge (pai-bridge.service as `pai`)
 can publish both, using the same type and lifetime even on the first send.
 A claimed source alone grants nothing. An unknown sender or unavailable
@@ -1908,10 +2024,11 @@ a same-step tie and reading retains its usual priority, except for the gaze:
 while `body/gaze_command` has said anything (a face, or no face) in the last
 second, its word is the only one, and the gaze socket's datagrams are read
 and dropped (`targets::Aims`). The gaze turns to the middle of its last three
-sights, so two sources taking turns (the eyes' datagram and pai-attention's
+sights, so two sources taking turns (a socket's datagram and pai-attention's
 aim) would swing the head between two people, or let one stray look fill two
-of the three places. A lamp whose pai-attention is missing or stopped takes
-the eyes' datagram again a second after its last word. A topic failure
+of the three places. A second after the topic's last word the socket is taken
+again. On a lamp only the developer bridge's `body/gaze` sends a face there
+since `pai-eyes` stopped (23 Dec). A topic failure
 leaves the other inputs available. Gestures, whole moves and quiet holds
 remain socket commands. The body lease remains a separate lock. All
 motion still goes through the body's readiness and movement checks.
@@ -1923,30 +2040,51 @@ Not yet run on a lamp. This is what the code does against simulated servos
 and a simulated camera.
 
 With `--gaze-socket PATH` and `--gaze YAW,PITCH` the body takes where a face
-is from `pai-eyes` ([eyes.md](eyes.md)) on that socket: one datagram a look,
-`{"face":{"x":..,"y":..,"size":..,"turned":..}}` or `{"face":null}`. Anything
-else is ignored, and only the newest waiting counts. With that socket it also
-takes `body/gaze_command` (pai-attention, pai-skills or pai-bridge, named by the
-kernel), where a skill's look comes on a lamp (#10709).
+is from `body/gaze_command` (pai-attention, pai-skills or pai-bridge, named by
+the kernel): `{"face":{"x":..,"y":..,"size":..,"turned":..}}` or
+`{"face":null}`. It takes the same text on that socket, one datagram a look,
+from the simulator's stand-in face, a skill off a lamp or the developer
+bridge's `body/gaze`. Anything else is ignored, and only the newest waiting
+counts. The eyes send the body nothing.
 
-The eyes normally send the largest near face. During an answer they send
-the one face seen asking, if the speaking evidence identifies exactly one.
-When that face leaves view, the body holds its aim
-([eyes.md](eyes.md), "Turning to the one it answers").
+`pai-attention` sends one aim after each look of the eyes, at the face the
+lamp attends to, and no face when that one isn't in the look or the looks
+stop. With no face the body holds its aim, and after a while lets it go
+([attention-focus.md](attention-focus.md), "Aiming the head").
 
-A skill's look (`pai-skills`, "look at the face") comes on the same socket
-in the same shape, and the body cannot tell it from the eyes' own: it is
+A skill's look (`pai-skills`, "look at the face") comes the same way
+in the same shape, and the body does not tell it from pai-attention's: it is
 taken or dropped by the same rules, and a look alone never stands a folded
 lamp up. A face across the room is not a reason to get up; being spoken to,
 somebody sitting in front of it for a second, or a gesture asked is. When
 whether a face in view is looked at changes, the journal says so once, with
-why (paused, asleep, folded or folding, neither listening nor speaking), and the
-face line every five seconds says it too:
+why (paused, asleep, folded or folding, held by pai-control, neither listening
+nor speaking), and the face line every five seconds says it too. Held by
+pai-control's lease, the head is the holder's even before it asks a look, or
+when it asks only a pose: the gaze doesn't turn it, and it stays where it was.
+The SDK ranks above turning to someone, and only a stop goes through (the PM's
+10:46 and 11:04 on #12464):
 
 ```text
 pai-body: step N a face is not looked at: folded or folding
 pai-body: step N a face is looked at
 ```
+
+**Turning to someone over the brain's moves** (the PM's 14:50 on #12464): `pai-attention`
+asks its turn on `act/request` when someone calls, arrives or begins to speak, and `pai-act`
+grants it at its rank 3. The gaze stream stays as it is: the body takes attention's aim as
+above, whether or not a turn holds. What the turn changes is the moves. `pai-act` answers the
+stream's and the reflexes' moves `busy` while it holds, and cuts one under way by asking
+`look_at_face` at `conversation` over the `skill` it sends the stream's moves at. The body's
+own rule does the cut (a stronger claim wins): the move under way ends `cut`, `by` its asker,
+and the head turns to the face. Two limits, both the body's rule as it stands:
+- **A tie keeps the holder.** Another move at `conversation`, such as one of `pai-act`'s own,
+  isn't cut: the turn is the ask dropped, `by` the holder. A move a person asked for by voice
+  is above the turn, not tied with it: the mind asks those at `person`, and it plays on.
+- **No face, no cut.** A `look_at_face` with no face in the body's sight is dropped `no_face`
+  as it comes, so it cuts nothing, and the move under way plays out.
+
+Test: `pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face`.
 
 The camera is in the head, so turning toward a face moves the picture too.
 The gaze (`src/gaze.rs`) therefore works in small corrections with stillness
@@ -1960,6 +2098,62 @@ between them:
   at once from what it already saw, with the listening pose, if the newest
   sight is no older than 1.5 s. Until 2026-12-15 it took three new sights
   after the pose had settled. Not yet run on a lamp.
+- Someone arriving is turned to at rest too (the Dec 22 design: the first
+  second belongs to the body). An arrival is `room/presence`'s own
+  `someone` going from a fresh `false` to `true` (`Asked::someone`,
+  `presence_in::someone_in`), the same rule as Expression's light; not
+  known (stale, missing, the camera closed) is no arrival. Presence holds
+  a reader whose face drops, so a person at the desk who looks down and up
+  is not met again. For 1.5 s after it (`gaze::ARRIVAL_US`) a lamp at rest
+  turns as it does for someone talking, once its three sights agree. With
+  the eyes looking every 250 ms at a face the turn begins about 0.5 s
+  after they come into view, after the light has lifted (tests
+  `someone_arriving_at_a_lamp_at_rest_is_turned_to_within_a_second`: 0.62 s,
+  one move; `an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still`).
+  Not under the voice's care hold (`quiet`), nor while Expression keeps
+  the lamp still for someone working (`still`), as no shift or rest glance
+  moves it then: those end the arrival's turn. A change of the gaze's turn wakes a head that a lasting rest had
+  relaxed, as a held look does; and no rest glance starts within 2.5 s of an
+  arrival. A shift at rest under way as someone arrives stops, eased from
+  the speed it had over 0.2 s (`ARRIVAL_EASE`, not cut, which jumped), and
+  none begins in the arrival's 1.5 s: the gaze takes no sight while the head
+  moves, and a `settle` held the turn back 1.2 to 1.4 s on the virtual lamp
+  (World on #12464). Now the head turns within the second (test
+  `an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second`).
+  Then it lets go as after talk. Not yet run on a lamp.
+- An arrival at a folded lamp is owed that turn (World's (a) on #11876, run 7's
+  `first-arrival`). A folded or folding lamp looks at nobody, and by the time
+  it has risen the 1.5 s are over, so it used to stand up facing ahead. Now
+  the lamp rises when it does, as before, and once it stands still the
+  arrival's 1.5 s begin again from there: it turns to the person about 0.5 s
+  later. It waits for the rise to have moved the lamp first, since the
+  body's still count is a step late and the rise's first step still reads
+  the fold's stillness. Only within 10 s of the arrival (`gaze::OWED_US`: six sights, then a
+  rise of up to 6 s); after that, once the arrival is ended (`quiet`,
+  `still`), or once presence says nobody is there, nothing is owed. An
+  arrival at a lamp already awake and moving is owed the same: a rise a tap
+  or a voice began, or a face taken up again after presence lost it for
+  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged on
+  its first two steps, since the still count is a step late: a move begun
+  on the arrival's own step (a gesture) shows on the next and is owed the
+  same, while the gaze's own turn to the person owes nothing. The turn a
+  restarted moment makes owes no other. An arrival still raises nothing by itself (test
+  `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
+- **The base turns toward them as it rises** (the PM's 09:40 on #12464, piece
+  H: turning while rising). A folded lamp rises after six sights of a face,
+  about 1.5 s in, and the rise takes up to 6 s, so a turn made only once it
+  stood came 6 to 7 s after the person did. Now, for an arrival within 3 s of
+  the rise (`gaze::RISE_TURN_US`), the first awake step turns the base by
+  `SHARE` of where the last three sights taken folded and still put the face
+  across the picture (their middle one), if no older than 1.5 s. It holds that
+  turn through the rise, instead of letting go as after talk. Only the yaw: the rise moves
+  the head's pitch, so a sight's height taken folded says nothing of where
+  the face will be. Once the lamp stands still, the owed moment makes the
+  rest of the turn as before, now a small correction. The same test, with a
+  face 200 counts to one side: one base turn of 130 to 150 counts in the
+  rise's first 0.1 s, pitch untouched, held until it stands, then the
+  correction 0.3 to 1.2 s after. Not yet run on a lamp: the folded camera's
+  picture across is taken to turn with the base as the standing one does.
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
@@ -1997,7 +2191,7 @@ how wide its camera sees or which way its joints turn the picture. The old
 runtime's own notes give its camera anything from 60 to 123 degrees across.
 
 Found on lamp-4ace on 2026-10-13, standing, by telling the body a face was to
-one side (a small script sending the eyes' datagram, no camera involved) and
+one side (a small script sending the gaze socket's datagram, no camera involved) and
 comparing one frame taken by hand before and after: 250 counts more of base
 yaw moved the scene 110 of the picture's 320 pixels of half-width to the
 left, and 120 counts more of head pitch moved it 52 of 240 pixels of
@@ -2061,9 +2255,28 @@ log and no call is taken. On unless given `off` (the product passes
   that is folded looks at nobody until it stands.
 - With no face in the last look, the lamp glances once it stands: the base
   turns about 60 counts (five degrees) to one side and the other and back,
-  in a second (`clips::CALLED`). It waits as long as rising takes; a face
+  in a second (`clips::CALLED`). The first call plays it as recorded; each
+  call after it plays one of four sizes and paces that is not the one it
+  played last (`vary::CALLS`: 0.85 to 1.15 times the size, 0.85 to 1.15 times
+  the pace), and the journal says `pai-body: called plays variant N`
+  (test `the_calls_glance_varies_and_never_plays_the_same_twice_running`).
+  It waits as long as rising takes; a face
   seen before or during it ends it, and the gaze has them. It takes the place
   of a shift at rest, never of another gesture.
+- **A line opened from rest is a call too** (`OPENED_AFTER`). When the
+  voice takes a line from rest (listening, or straight to thinking), a
+  person's line was heard on `hearing/turn` within the 3 s before
+  (`HEARD_WITHIN`), and the lamp hasn't spoken for 20 s, it is taken as a
+  call even if no `name/heard` came, so it gets the same one glance with nobody in view.
+  The morning check on 23 Dec showed why: `pai-name` scored 11 of 12
+  played "Hey Lamp"s under its bar, the voice heard each line by its words,
+  and the lamp never turned to one. A follow-up within 20 s of the lamp's
+  words is no call. Nor is the lamp's own line, written or spoken, though
+  the voice opens it the same way: no person's line is heard for it. A body
+  that starts in the middle of someone's line doesn't take it as opened: it
+  counts only once it has read the voice at rest itself. The same once in ten seconds holds, so a name heard as
+  well isn't a second glance (test
+  `a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance`).
 - It never searches: one glance, then it lets it go.
 - The body accepts a valid name signal up to 1.5 seconds old on its next
   20 ms control step. It does not wait for the voice service to start listening.
@@ -2406,15 +2619,52 @@ lamp lifts its head at a sudden sound and lets it go (the repository's
 rule 8). Without it, a lamp at rest is not stirred, exactly as before.
 A glance does not begin until 2.5 s after the last talk, call or arrival (2026-12-15): begun while the head was still at the listening pose, it took that as where the head rests and kept it there. On our test lamp, after its name was heard, the head stayed lifted at the listening pose, 60 to 100 counts above its rest, until a nod.
 
+Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, any asked gesture but the voice's small fills (a nod is one of those). The lamp holds where it was asked to look and doesn't wander off from it at once. On the main test lamp on 23 Dec at 05:15, "look over here" turned it right, and two rest glances 9 and 13 s later read as a search (CLAUDE.md rule 8). Test: `after_an_asked_look_it_holds_there_before_any_rest_glance`.
+
+**At rest the lamp breathes with its arm** (`crate::breath`, the PM's 23:07 on #12464, 23 Dec):
+- **What it does:** standing at its full height with nothing to do, the arm sinks a little along its own way to the fold and rises again, never above the height asked for. One breath is 0.13 of that way (`SWING`), about 60 counts of the shoulder, or 5 degrees asked.
+- **Why the arm:** Expression's breath lifts the head by 1.7 degrees, where a standing head has almost no room. In 69 of 109 quiet stretches of one session its goal did not change. The arm's servos mostly ignore a slow move under 30 counts, and the shoulder makes over half of one of 45 to 70, with no jump.
+- **A feeling changes only its speed and the lamp's height** (`look`, from `mood/state`'s `felt`, `crate::felt_in`):
+
+| Feeling | Top of a breath, share of the way down | One breath |
+|---|---|---|
+| none, curious, confused | 0.08 | 5.2 s |
+| excited | 0 | 3.4 s |
+| surprised | 0 | 3.8 s |
+| happy, amused, playful | 0 | 4.4 s |
+| scared | 0.16 | 3.8 s |
+| shy | 0.16 | 6.0 s |
+| sad | 0.18 | 7.5 s |
+| sleepy | 0.20 | 9.0 s |
+
+- **In a talk, or under a move of the head alone (a nod), it stops swaying where it is,** and only the height follows what is felt, over about 1.5 s: the lamp stands taller for good news and lower for sad. No motor starts because someone talks. A talk that begins without a breath goes on without one until something is felt.
+- **It goes, over 2 s,** for a move of the arm, a sit-down, an app's hold, or a head held too far down to sink under. Each of those plays from the height asked for, and under an app's hold a feeling that changes moves nothing. It comes back after.
+- **It stays exactly where it is** while a turn to someone arriving is due (`a_breathing_lamp_turns_to_someone_arriving`: the gaze needs the lamp still for 0.4 s, which a breath never is), for 3 s after a person's stop, while the lamp is kept still for someone, with a hand on the arm, and while an app's own move plays (`an_apps_own_move_plays_the_same_on_a_lamp_that_breathes`): the move has the same shape as on a lamp that does not breathe, and a feeling that changes meanwhile leaves the height as it is.
+- **Someone working under the lamp does not stop it.** A lamp asked to sit lower, a folded one, one without the bus and one with `--rest-glance off` do not breathe.
+- Tests: `a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels`, `in_a_talk_the_lamp_stands_as_tall_as_it_feels_and_does_not_sway`, `a_breath_goes_for_an_app_and_comes_back`, `a_breath_kept_still_stays_where_it_was_and_goes_on`.
+
+**With nobody in view, a line opened from rest is a call at most every 2 minutes** (`OPENED_ALONE_EVERY`):
+- **What it does:** a line the voice opens from rest within 2 minutes of the last such glance is no call at all: no glance, and no listening pose. A glance for the lamp's name still plays, and doesn't count. Expression's rest glances, breath and drift aren't touched.
+- **"Nobody in view"** means eyes that look (`Looking`) with no face in several looks running. A lamp with no eyes takes every such line as before.
+- **Why:** in an empty office the voice opens lines at sounds without words. The main test lamp heard 58 lines from 05:35 to 05:58 on 23 Dec, most of 0 or 1 words. A glance at each would read as a lamp turning at every noise (CLAUDE.md rule 8).
+- Test: `alone_a_line_opened_from_rest_is_a_call_at_most_every_two_minutes`.
+
 - **What is taken.** The head's pitch and roll only, cut first to 50 and
   25 counts (`REST_GLANCE_REACH`, about four and two degrees) and then to
   each joint's own reach and bounds; the roll is held to the reach it has
-  folded or stood (one count on lamp-52e6). Never the base's turn, never
-  the arm.
+  folded or stood (one count on lamp-52e6). A lamp that stands takes the
+  base's turn too, up to the 70 counts it takes in any other mood
+  (`rest_reach`), so that a feeling shows at rest: a stood head is already
+  near the top of its reach, and joy's wiggle and a sway are in the base.
+  The turn is laid on where the base was as it began and ends there, also
+  when it is stopped partway: kept still for someone, someone arrives, or
+  just after an asked move. A
+  folded lamp's base is never turned, and a glance never moves the arm
+  (`a_sway_asked_at_rest_turns_the_base_of_a_lamp_that_stands_and_not_of_a_folded_one`).
 - **From where it rested.** Taken out of rest, the glance is laid on where
   the head and the base came to rest, not on home, and the head goes back
   there when the requests run out, at the speed the pose follows at, and
-  rests again. The base is not written. Rising or folding, or a mood other
+  rests again. The base is written only for a turn asked of it. Rising or folding, or a mood other
   than rest, ends the glance and the lamp goes on as before. Where it
   rested is where it has rested for a second, or, as a glance begins,
   where a head already still at rest is held: the factory's self-test may
@@ -2532,6 +2782,30 @@ topic requests and 500 datagrams one step's intake took under 1.1 ms
 (25 steps in five runs, one x86 build server; the five printed lines are in
 #11519, taken from #10939), not on a lamp (the step is 20 ms); the lamp's own figure, the first ask after a body restart (p95 at most 26.6 ms, 98 or more of 100), is still owed and is not measured yet.
 
+**Who sends on `body/request`.** pai-skills does, as its first publisher
+(#10709, C8): a skill's gesture, its move sent whole and its mood held (said
+again every second) go there as events, the mood socket's JSON byte for byte,
+wherever the body can name it as `pai-skills.service` as `pai`, the same one
+check (`pai_skills::named_on_bus`) that sends its look on `body/gaze_command`.
+The topic's name, its type (`pai_msgs/BodyRequest`, an event, declared by
+`pai_msgs::body_command::request`) and the body's subscriber name on it
+(`pai_body`) are `pai_msgs::body_command::REQUESTS_TOPIC`, `REQUESTS_TYPE` and
+`REQUESTS_READER`, read by both ends: pai-skills publishes it declared, and
+pai-body subscribes expecting that type
+(`Bus::subscribe_typed_passing_callers`). Only that subscriber counts as the body: a tap, a recording or the
+bridge on the topic does not. When the body is not on the topic (a body that
+could not open the bus reads the socket alone), the same JSON goes to the mood
+socket; when it is on it and its queue did not take the request, the run says
+"the body was not reached (the body did not take body/request (dropped 1))".
+Off Linux, or not in that unit (the simulator, the virtual lamp, a Mac), the
+JSON goes to the mood socket, as before. The journal says the route at start
+(`pai-skills: a skill's moods, gestures and moves go on …`). Tests
+`a_body_request_reaches_only_the_bodys_own_subscriber` and
+`a_gesture_and_a_mood_hold_take_the_bus_route_and_fall_back_to_the_socket`.
+In one step the body reads the socket before the topic, and of two gestures
+read in one step the newer is kept at the same priority (`kept_of`), so a
+skill's gesture on the topic wins over one on the socket in the same step.
+
 `--accept-own-user on` (the virtual lamp) lets in the user the body runs as with
 no unit; on a laptop, which names no sender, an unnamed datagram is then that
 user's. The body exits with it as root or as the lamp's user.
@@ -2623,52 +2897,25 @@ asked after a second look. `excited`'s shoulder emphasis is 0.75 so that, throug
 1.0). `surprised` keeps its full head recoil with the shoulder at 0.6, 18.0 mm (25.7 before), and `dance_groove`
 is 8.8: every clip is under V1's 22 mm line (#1072) with a margin. The other clips are as before, byte for byte.
 
-The voice service asks for one on the mood socket, `{"gesture":"nod"}`, and
-so does a skill (`pai-skills`); a name that is not a clip is dropped and
-said. It asks at most once an answer, from the
-first words of what the lamp itself says (`crates/voice/src/body_link.rs`,
-`cue_for`): a nod with "yes", "sure", "of course", "okay"; a shake with "no",
-"nope", "I don't think"; a greeting with "hello", "hi", "good morning"; a
-laugh with "haha"; the shy dip with "thank you". Most answers begin with
-none of these and get no gesture (above energy level 1, a small fill:
-"How lively it moves" above). "No problem" and "no worries" get none.
-The same in Vietnamese: a nod with "ừ", "dạ", "vâng", "đúng rồi", "có chứ";
-a shake with "không", "chưa"; a greeting with "chào", "xin chào"; a laugh
-with "hihi"; the shy dip with "cảm ơn"; none for "không sao" and "không có
-gì", nor for a bare "có", which begins too many sentences that are not a
-yes.
-
-On a lamp with a body the voice writes one journal line when an answer's
-gesture is decided, with no word of the answer: `pai-voice: reply gesture:
-turn 12 nod (opening)`, `turn 13 none (no cue)`, `turn 14 curious (fill)`,
-or `turn 15 none (care hold, was greeting)`. Counting them gives how many
-answers ask for a move; whether the move fits is for people to judge.
-
-An answer whose opening gives no gesture, and whose last sentence is
-a question the lamp asks (it ends in `?`: "Would you like a biscuit?", "Bạn có
-khỏe không?"), gets the `curious` tilt once, with its own line,
-`turn 13 curious (question)`, after the `none` line. A question in quotation
-marks, one inside a link, one in the middle of an answer, an opening question
-that only echoes the person ("Nine plus two? Eleven."), and a plain "Không."
-or an answer ending in "không" with no `?` get none.
-
-Since 16 October (#985) the kept V1 emotions (above) are asked for the same
-way, checked before the nod and the shake: `surprised` with "wow", "whoa",
-"no way", "trời ơi"; `caring` with "oh no", "I'm sorry", "sorry to hear",
-"oh dear", "that sounds hard", "tiếc quá", and with the lamp's own "Sorry,
-...", "Sorry about", "Sorry for", "Sorry I", "xin lỗi" (until the body has a
-move of its own for sorry); not with "sorry" in somebody else's words
-(`"Sorry," said the fox`) or as a noun; `confused` with a bare "Sorry?",
-"Pardon?" or "Huh?" (the lamp asking again, #930); `curious` with "hmm", "ooh", "interesting", "tell me more";
-`acknowledge` with "got it", "on it", "will do", "done", "được rồi", "xong
-rồi"; `happy` with "yay", "congratulations", "awesome", "that's great",
-"that's fantastic", "wonderful", "that's amazing", "that is incredible",
-"tuyệt", "hay quá" (a bare "amazing" or "incredible" is not one); `sleepy` with "good night", "sleep well", "chúc ngủ ngon". "No way!",
-a shake before, is now a surprise.
+A gesture is asked for by name on the mood socket, `{"gesture":"nod"}`: by
+`pai-act` for the brain (a move the stream or the talker chose), by a skill
+(`pai-skills`) and by the setup walk; a name that is not a clip is dropped and
+said. **The voice asks none of its own** (ruling 1 of 23 Dec: the old brain's
+answer side left `pai-voice`). Until then it asked one an answer from the first
+words the lamp said (`body_link.rs`'s `cue_for`: a nod with "yes", a shake with
+"no", the kept V1 emotions with "wow" or "oh no", and a small fill above energy
+level 1), journaled as `pai-voice: reply gesture: …`. Moves that fit what the
+lamp says are now the brain's to choose.
 
 What the body does with the request:
 
-- A gesture plays only on a lamp standing still at its full height. Asked
+- A gesture plays only on a lamp standing still at the stand it is asked to
+  stand at: its full height, or the lower stand a person asked for
+  (`body/stand_asked`: Pose's `lower` and `sit`) or `--stand`'s share. Its clip
+  is laid on the pose it has there. (Until 21 Dec only full height counted, so
+  a lamp sitting lower dropped every gesture the mind asked as stale: "look at
+  me" at Pose's sit on the main test lamp.) Idle shifts, the lean as it speaks
+  and a held pose stay for full height. Asked
   of a folded lamp that may stand (`--stand`), it stands up for it first,
   through the same way up as for any mood other than rest (with its
   anti-tip and arm-load rules), and stays up `--awake-seconds` after; the
@@ -2678,7 +2925,10 @@ What the body does with the request:
   and never less than the gesture it replaces, and then three seconds
   more. Not stood up for, and dropped: a lamp paused (`robot/pause`), one
   a hand on the head put to sleep (`dropped: asleep`, "Asleep" below),
-  stopping, held by a hand where a joint gave way, or that let go under
+  stopping, held by a hand where a joint gave way (not a head that only
+  stopped short of its goal, never taken away from it and under its load
+  bound: it plays the move from where it is, no farther than where it
+  stopped until its two seconds of hold and that move are over, and no hand is said), or that let go under
   overload or a hand and lies where it slumped (until a mood or somebody
   in front of it stands it up), and one that may not stand. A gesture
   asked while another plays is dropped too, or, under `--arbitration on`,
@@ -2687,22 +2937,23 @@ What the body does with the request:
   of a move with `hand_over_at_ms`, and a long dance's second dance ("A
   gesture laid over the one before it"); and pai-control's `replace` (a
   paired computer's motion, docs/control.md): it
-  ends a skill's or idle gesture playing, eased out, and plays after it, but
-  never while someone is talking with the lamp (listening, thinking or
-  speaking) or over a gesture paused for that talk, when it is dropped as
-  `dropped: the person is using the lamp`. Paused after a gesture was
+  ends a skill's or idle gesture playing, eased out, and plays after it, but,
+  without the lease, never while someone is talking with the lamp (listening,
+  thinking or speaking) or over a gesture paused for that talk, when it is
+  dropped as `dropped: the person is using the lamp`. Holding the lease, it
+  plays through a talk: the SDK ranks above speaking (the PM's 12:04 on
+  #12464). Paused after a gesture was
   taken, the awake window it opened is given back, so the lamp folds as a
   paused body does: before it began, the gesture is dropped (`dropped:
   paused`); once it plays, the pause ends it there, eased out and said
   (`ended: paused`), and the lamp folds (the first builder, 29 Nov; it played
   to its end before).
 - The body has no idea of night, or of Expression's sleep: a gesture from
-  outside stands a folded lamp up at any hour. What keeps a sleeping lamp
-  down at night is only the Policy's unprompted question ("not late at
-  night or early in the morning", `crates/policy/src/moment.rs`), which a
-  skill such as Stretch break is asked under `PAI_SKILLS_ASK=policy` with
-  the hour known (`pai-policy --utc-offset-minutes` or `--zone`). With
-  `PAI_SKILLS_ASK=skip`, nothing does.
+  outside stands a folded lamp up at any hour. On Brain v3 a skill such as
+  Stretch break that starts by itself is raised as an impulse, and
+  `pai-choice` decides the moment ([skills.md](skills.md), "The ask"); the
+  old Policy's question ("not late at night or early in the morning") and
+  the ask switch went with `pai-policy` (#11999).
 - Each gesture asked, taken or dropped, is one journal line with why; one
   refused by the anti-tip rule is `dropped: it would tip`, besides its own
   line ("Not tipping over" below), and the gesture it was making when the
@@ -2964,7 +3215,7 @@ report counts. It is held to what the generator promises the clips:
   reach map read and holding,
   else one journal line at start and today's reach for every joint, and only for the
   joints the map holds, the shoulder, the elbow and the head's pitch, `body::app_reach_mapped`;
-  the head's roll and the base's yaw keep today's reach until the map covers them) a move may instead
+  the head's roll and the base's yaw keep today's reach until the map covers them; the body's own moves, never a sent one, turn the base up to 480 counts, 42°, the gaze's own turn, on a lamp given the product's 250 whose yaw servo stores its range: `own_yaw_reach`, `YAW_WITHOUT_MAP`, piece Q) a move may instead
   take each of those joints 90% of its hardware range from the pose, on each side
   (`moves::Reach::of_hardware`, `body::app_reach_of`): the head's pitch, roll
   and the base's yaw from the servos' stored ranges read at startup for a valid map, the shoulder and the elbow from the arm's
@@ -3325,8 +3576,11 @@ counts. Tests: `a_held_limp_base_turns_by_hand_and_is_taken_back_where_it_lies`,
 `the_lease_door_refuses_a_look_while_the_base_is_limp`.
 
 Said unasked when it changes:
-- `{"lease":"suspended","why":"conversation"}` while the mood is listening,
-  thinking or speaking, and `{"lease":"held"}` again after.
+- `{"lease":"suspended","why":"conversation"}` while the voice keeps the lamp
+  still for someone (the care hold above), and `{"lease":"held"}` again after.
+  A talk alone (the mood listening, thinking or speaking) no longer suspends it:
+  the SDK ranks above speaking, so its hold stays while someone talks to the
+  lamp (the PM's 10:46 on #12464, contract 0.59).
 - `{"lease":"lost","why":"hand|slumped|private|paused|asleep|lapsed"}`: a
   hand on a joint, the body let go under load or by a hand (its torque
   off) or let go waiting for a hand to set its pose right
@@ -3353,8 +3607,21 @@ held, the body takes no shift at rest and nothing from Expression (its
 offsets and the rest glance), and a standing lamp stays up past its
 `--awake-seconds`, as with someone in front of it. A hold never stands a
 folded lamp up by itself: a gesture asked does that, as any gesture does.
-Gestures and moves still come on the mood socket, at the caps above. The
+Its holder's gestures and moves still come on the mood socket, at the caps above; anyone else's at
+the conversation's priority or lower is dropped (`dropped: pai-control holds it`). The
 product unit passes it (`/run/pai-body/lease.sock`, #4568).
+
+**Who holds it, said on the bus (`body/lease`, contract 0.59).** With the bus, the body says
+the lease's state on change and once a second (`lease::Report`), so the action layer can give the
+brain's moves no turn while a paired computer holds the head through `pai-control`:
+`{"state":"held"}` while held, a talk with the lamp included; `{"state":"suspended"}` while the hold
+waits for the voice's care hold; `{"state":"free","why":...}` otherwise, `why` the reason the last hold ended (a lost why,
+`lapsed`, or `gone` when its holder went), until the next hold is taken or given back
+(`{"state":"free"}`). `since_us` is when that state began. A hold past its time is said `free`,
+`lapsed`, in the very step it runs out. It says whether the body is held, never by whom. Only
+`pai-control` takes this lease: an SDK app through `pai-bridge` moves the body by `body/mood` and
+`body/gaze` and takes none, so `body/lease` reads `free` while it does, and its moves are weighed as
+any others. Only with `--lease-socket`; without the bus, nothing is said.
 
 The holder read-budget fixture queues more than 4 KiB with one nonblocking
 write before reading its peer. It checks the line cutoff, the 4 KiB read
@@ -3445,6 +3712,118 @@ taken at all; it is not clamped to the seam, which is how an elbow goal of
 37,639 was written as 4,095 on lamp-4ace (above, "Every arm goal inside its
 window").
 
+## The whole-arm aim (`src/aim.rs`)
+
+`pai_body::aim::aim` says which five joint counts point the camera a given
+way: `across_deg` round from the lamp's front (its left positive, the way
+`look_left` turns) and `up_deg` above level. It moves every joint, not only
+the base's turn and the head's pitch, which is all a look moves today (the
+PM's 12:55 on #12464). It's a pure function: nothing in the body calls it
+yet, and a later change joins it where the body takes a look.
+
+- **The kinematics** are the anti-tip rule's own model
+  (`deploy/lamp-4ace/lean-first-software.json`, above): a count is an angle
+  about the servo's midpoint.
+- **The camera's axis** is the head's +x (Brain Loop's kinematics,
+  c7981887047). At this body's stand pose it then looks 15° up, so a
+  sitting person's face is in the 62.5°-tall picture, as the gaze finds
+  faces there. The roll alone pans the view with its height held to 3°, as
+  a device test saw ([vision-tracking.md](../../robots/lamp/docs/vision-tracking.md),
+  "Vertical centring"). V1's `desk` preset points it 41° down.
+- **The stops** are V1's, as counts by servo ID 1..5 (`aim::STOPS`): base
+  yaw its calibrated span, 847 to 3,275, and the rest V1's `SAFETY.md`
+  limits on its calibration: shoulder 2,007 to 3,419, elbow 1,823 to 3,624,
+  roll 1,148 to 2,727, head pitch 1,553 to 2,725. V1's numbers are shares of
+  each joint's calibrated span, not degrees (Mood's table, c7981443745, and
+  #12611's stops, which these match).
+- **The tipping:** a look is the lamp's own, so it leans back no farther
+  than 16 mm and sits no farther than 18.7 mm off the base's axis (85% of
+  V1's 22 mm, as the body's own clips keep), with 0.25 mm to spare. Every
+  frame of a whole-arm look then stays clear of the 22 mm at which the body
+  refuses a move as it plays, from the real stood-up pose too: held to a
+  gesture's reach, the desk look once ended at 21.7 mm and was refused.
+- **The lamp meeting itself or the desk:** every posture the search takes is
+  one the CAD sweep's grid calls clear (`crate::collide`, below), judged at
+  the base's own turn (24 of the grid's 605 colliding arm shapes collide at
+  some turns only) and in whole counts (the head's roll stops sit 0.04° past
+  the swept ±69°, so the nearest clear whole count is taken). Brain Loop's
+  CAD check of the old aim (#12717) found 32 of 396 looks with the head in
+  the base or the desk: every close look, and those 150° to 180° round from
+  80° down to 20° up. The grid's rule flags all 32. A look whose clear
+  postures all point farther off is reached as near as they come. `Aim`'s
+  `clear` says the sweep calls the pose clear. It's false only if the search
+  found no clear posture at all, and then whatever plays the aim logs it in
+  the journal or refuses it. Every look the tests try is clear, from 80°
+  down to 70° up.
+- **The shape:** of the postures within 2° of the best, the one nearest
+  V1's aim presets (`center`, `desk`, `wall`, `up`, `down`, `user`; its
+  `left` and `right` are left out, which V1 calls wrong) or the stand pose,
+  with the base turned toward the look and the head square to it. A look
+  ahead keeps the base and the roll at their middles. `close: true` takes
+  the lowest camera instead, to read a page, with the base kept near
+  square: heights are counted in 5 mm steps, and of cameras as low, the
+  base nearest square. When a step toward V1's shapes is refused (a shape
+  can lie where the lamp meets itself), the base's turn toward square is
+  still tried alone.
+- **The search:** a grid of the four arm joints with the base at its middle
+  (5,904 postures inside the stops and the tipping limits, made once), the
+  base turned toward the look, then damped least-squares steps that reach
+  it while the joints the look leaves free move toward the shape. A look
+  is about 6,000 turns of a vector and at most 3 × 60 steps of about 15
+  passes over the body model each; not yet timed on a lamp.
+
+What it reaches, by its tests:
+
+| Look | Reached | How |
+| --- | --- | --- |
+| Straight down at the desk (88° down) | within 0.1° | the camera 23 cm up |
+| The same, `close` | within 0.1° | the camera 23 cm over the desk, the base square: the 12 to 16 cm the aim took before has the head in the lamp or the desk |
+| Level ahead, 90° left or right | within 0.1° | the base turned, the head square |
+| 150° left, 143° right, level | within 0.1° | the base at its stop and the head's roll |
+| 30°, 60° and straight up (88°) | within 0.2° | standing; the ceiling straight above in the middle of the picture |
+| Behind, 28° up | within 9° | the base at its stop, 5° short of the ±105% V1's `SAFETY.md` allowed, and the head's roll and pitch as far as the sweep calls clear |
+
+Keeping clear costs the looks behind: of 420 looks (every 10° round, 80°
+down to 20° up, and a close look every 30°), 58 land more than 0.5° farther
+off than before, and 49 more than 2° off (2 before), all from 150° to 180°
+round: level and straight behind, 27° off. The grid's margin flags some
+clear postures too (Brain Loop: 20 of 364 clear looks), and a check of the
+pose itself (#12717's spheres) would give some of those back.
+
+The millimetres are V1's anti-tip rule on V1's estimated masses: the safety
+study (Brain Loop, 16:00) replaces them, and its corrected ranges are the
+cases to test against then.
+
+**Within the body's reach now** (`aim::aim_within(look, base)`): the same aim
+with the base's turn held to a span of counts, such as the body's own yaw
+reach either side of home while the lamp's reach map doesn't cover the turn
+(480 counts, 42°, #12607). A look inside the span is the same as with the
+whole stops. Past it, the base stops at the span's end and the arm and the
+head's roll do the rest: with ±480 from 2,048, 60° and 90° to the left are
+reached within 0.1° and 0.5°, and a look down to the side within 0.1°. 150°
+to the left, which once leaned back over the base, now looks 33° high: the
+postures nearer it have the head in the base. A span past the stops is
+cut to them. `aim` is `aim_within` with the base's whole stops.
+
+**Every joint held, and the five looks as moves** (`aim::aim_inside(look,
+spans)`, `aim::frames(look, pose, spans)`): `aim_inside` holds every joint to a
+span of counts, the reach the body gives a move from its pose now, and starts
+from the grid's postures inside it. `aim_within` is `aim_inside` with only the
+base's span narrowed. `aim::MOVES` names five whole-arm looks shaped like V1's
+presets: `aim_desk` (88° down, from close), `aim_user` (15° up, at the
+person's face), `aim_wall` (25° up), `aim_left` and `aim_right` (45° to each
+side, level). `frames` makes one a move the body plays from `pose`: offsets
+from the pose at 100 ms steps, eased in (smooth at both ends, at least 1 s and
+at half each joint's fastest on average), held 3 s for the eyes to take a
+settled frame, then eased back. The way back may be taken over from its start.
+From the stand with every joint's stops, `aim_desk` takes 7.3 s, `aim_user`
+and `aim_wall` 5 s, and `aim_left` and `aim_right` 7 s. All five keep a drawn
+move's bounds, and every frame of each is a pose the sweep calls clear (the
+old `aim_desk` had 43 of its 63 in colliding cells). Held to today's move reach (yaw 480, shoulder and elbow 350,
+roll 200, pitch 220 up and 80 down), the desk look stops about 45° short and
+60° to the side about 5° short: the reach the run gives decides the desk. The
+names reach `body/move` with the run's side (the live span and the hold).
+
 ## Running it
 
 ```text
@@ -3460,8 +3839,8 @@ four rows, "Without it" is what `off` leaves.
 
 | Option | Meaning | Without it | Cap |
 | --- | --- | --- | --- |
-| `--reach UP,DOWN,ROLL,YAW` | farthest a goal may be from home, in counts | 45,15,30,40 | 180,25,100,250 |
-| `--speed N` | fastest the commanded pose moves, counts a second | 50 | 300 |
+| `--reach UP,DOWN,ROLL,YAW` | farthest a goal may be from home, in counts; the head's pitch is also held to `--pitch-window` folded and to its servo's own range stood up; what people's apps meet (`body/limits`, a paired computer's look) keeps the pitch at 150 up and 15 down (`Limits::for_apps`, `APP_PITCH`: rc12's SDK) | 45,15,30,40 | 220,80,100,250 (piece Q; the pitch's 180,25 before) |
+| `--speed N` | fastest the commanded pose moves, counts a second; the head's roll never past `ROLL_SPEED` (300) whatever this is; a head held by a paired computer, and `body/limits`, keep 300 at level 1 (`Limits::for_apps`, rc12's SDK) | 50 | 800 (energy level 5's pace, piece Q; 300 before) |
 | `--servo-speed N` | goal speed written to the three servos | 150 | 1,000 |
 | `--servo-acceleration N` | acceleration written to them; each joint runs at the lower of this and its servo's own EEPROM cap (register 85, #7946), or of this and 50 when the cap can't be read, said once a start | 50 | 150 |
 | `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded; a pitch under 1,670 must be inside the head pitch servo's own limits less 20 |
@@ -3479,7 +3858,7 @@ four rows, "Without it" is what `off` leaves.
 | `--wake on` (default) | with `--home`, a joint found out of where it may start but within 400 counts of home is brought home slowly before anything else; an arm found off its way, or up on it with its head pitched farther than waking brings back, is folded first, elbow then shoulder, telling systemd how long each move takes (#5693); one whose fold would tip is let go for a hand to fold it with `--refused-let-go` when its shoulder and elbow were both found without torque, and kept held and refused otherwise; in the run, a joint held 30 to 50 counts short of its goal, still, rests where it is (see "Waking") | such a joint is refused | on or off |
 | `--let-go-at-stop on\|off` (default off; the factory's, #1682) | asked to stop (SIGINT or SIGTERM), a lamp that got down, its head within 20 counts of home and its arm of its folded counts (inside the tracking bound and the arm's goal step, so an arm left a little short of folded keeps holding), has its last goals written and is then let go, torque off on all five, so that `pai-body-measure` can read it at rest; a standing lamp folds first, as always, and one that did not get down in time keeps holding (`asked_to_stop_standing_it_folds_first_and_only_then_lets_go_with_let_go_at_stop`, `asked_to_stop_folded_at_rest_it_lets_go_only_with_let_go_at_stop`, `asked_to_stop_with_its_elbow_short_of_folded_it_keeps_holding_with_let_go_at_stop`). A let-go run (with it, no `--home`, so no `--stand`, and no `--torque on`), all it writes being torque off, may take `--folded-arm SHOULDER,ELBOW` alone; then it is not refused for a head found outside its start window (lamp-0c89 rested at pitch 1755, under 1760, held with torque on) when its shoulder and elbow are each found within 20 counts of those, the same bound the let-go at a stop uses: it is let go at once, torque off on all five and no goal written, stays let go until asked to stop, and its report says why in `let_go_outside_window`. Its arm found standing, no `--folded-arm`, or any other run is refused there as before, nothing written (`a_let_go_run_outside_the_window_with_its_arm_folded_writes_torque_off_only`, `a_let_go_run_outside_the_window_standing_or_without_folded_counts_is_refused`, `a_run_that_is_not_only_a_let_go_outside_the_window_is_still_refused`). The folded counts must come from a read the person confirmed was folded, never from this run's own read of where the arm is now. The product's unit never passes it | a stop keeps the lamp held, torque on, until the power goes | on or off |
 | `--refused-let-go on\|off` (default on, #2602) | a lamp found folded whose start is refused only because the head or the base is found out of where it may start (the head outside its start window when not waking, a joint farther from home than the start reach, or than `WAKE_REACH` (400) when waking) is let go instead of left as it was: torque off on the three it commands, and on the shoulder and the elbow too with `--stand`, no goal written. Each step while let go (every 100 ms) is watched with what it asks of a person, so the body's diagnostic on the bus is an error with that sentence and state `starting`, sent once per change, not with each read (#2938, the Reviewer-lead's P3 on #2940): every waiting step is passed on, the report goes when what it says changes, and the same again only every 2 s (`WAITING_RESEND`), so that `pai-health`, which takes a part as stale after 5 s, still has it fresh (`a_body_let_go_reports_once_per_change_and_slowly_again`); the voice says the sentence aloud once, and again when called by name ([speaking-first.md](speaking-first.md)) ("My head is tipped too far. Please move it gently back toward the middle, and I will start by myself."; "twisted" for the roll, "My base is turned too far" for the yaw), the journal says it once, and the first watched step says READY to systemd so the wait is not killed as a slow start. Once pitch, roll and yaw have been inside the start's own bounds, and all five still (3 counts a read at most), for ten reads in a row (a second), it takes hold where they are (goal, then torque, as `--torque on`) and starts as it would have, `--wake` bringing the head home slowly, each wake step watched; a joint that moves as it is taken hold of is let go again and waited for. Only what gravity already holds is let go (#2938): a head found tipped up out of range (its pitch under the range, the side it lifts toward, against its weight) keeps its torque, since let go it would drop onto the base or a hand; the roll, the base and a folded arm are let go, and it says "My head is tipped up too far, and I am holding it so it does not drop. I need someone to help me set it straight." (`refused_with_its_head_tipped_up_it_keeps_holding_the_head`). Ten minutes after it first let go in the run (`WAIT_ASKING`; a failed take-hold does not restart it), nobody having set it straight, it stops asking: it stays let go, reads every 0.5 s instead of 100 ms, and its diagnostic says "Nobody has set me straight, so I have stopped asking. I am let go, and I will start by myself once I am set straight."; set straight then, it still starts (`nobody_setting_it_straight_it_stops_asking_and_reads_less`). **A joint still held while the rest waits is judged by the run's own bounds** (El's P2 on #2940): a head tipped up keeps its pitch held, so that pitch counts steps over its load bound (`load_steps`) and at its temperature bound (`temperature_steps`) as the run does, and over either the wait ends on that stop (`Load` or `Temperature`) rather than pushing or heating on unchecked (`a_head_held_while_it_waits_is_judged_by_the_runs_load_and_heat`). **A shoulder that stops short while lowered on waking** (El's lamp-06c1 case, 22 Oct: lowered from 2,149 for 2,050, settled 2,140, past `Standing::FOUND_SLACK`, so every start ended on `Tracking` and systemd gave up after three) is let go too: the shoulder and the elbow, the head held where it is and judged by the same bounds, asking "My arm is not folded all the way down. Please fold it gently down, and I will start by myself.", and once a hand has folded it (the shoulder within `FOUND_SLACK` of folded, all still, for a second) it takes hold and starts again, the head judged then as any start's (`a_shoulder_that_stops_short_while_lowered_is_let_go_and_waited_for`). Any other stop while lowering ends the run as before. **An arm joint found limp outside its window** at a `--torque on` start (#6834: a customer lamp's elbow sagged to 3,226, its window 1,740..=2,991, after a stop let it go, so every start ended on `Window` within a second and systemd gave up) is never given that goal; what the start took hold of is let go again, as it was found, and it asks the same "My arm is not folded all the way down…", starting by itself once the shoulder is within `FOUND_SLACK` of folded and both arm joints are inside their windows, all still, for a second (`an_arm_joint_found_limp_outside_its_window_asks_to_be_folded_and_starts_once_it_is`). It does not drive the joint back into its window itself: a goal outside an arm joint's window is never written, and a person folds it. Off, it ends on `Window` as before (`an_arm_joint_taken_hold_of_outside_its_window_is_not_given_that_goal`). **A start after a wait is watched from its first step** (the Reviewer-lead's P2 on #3168): the wait has sent READY=1, so systemd's 5 s watchdog is armed; a shoulder lowered then is watched each step, and the run's schedule counts from the steps already taken, so its first step is due a tick later, never the wait's steps later (`a_shoulder_lowered_in_a_start_after_a_wait_is_watched_each_step`, `after_a_wait_its_run_is_watched_without_a_gap`; lamp-52e6's `Watchdog timeout` 4.4 s after taking hold). Asked to stop while let go, it ends let go (`Cancelled`). A lamp found up, a home given outside the start window, or any other refusal is refused as before. The exit report's `refused_let_go` holds what it last asked (`refused_for_its_pose_it_lets_go_says_so_and_stays_let_go_while_out_of_range`, `set_back_in_range_it_takes_hold_where_it_is_and_starts_by_itself`, `found_standing_out_of_range_it_folds_and_is_not_let_go`, `the_ranges_waited_for_are_the_starts_own_bounds`). It does not walk a joint home from farther than `--wake` already does: within 400 counts that is waking's job | refused with torque left as it was: on lamp-e82d a head knocked 1,060 counts from home kept torque on, systemd gave up after three starts, and only a power cut let a hand set it straight | on or off |
-| `--gaze-socket PATH` with `--gaze Y,P` | where the eyes report, and the signed counts of yaw and pitch that a half-picture is worth; the socket without `--gaze`, `--gaze-reach` given or not (a factory `lamp.env` before its gaze is measured, as the product unit passes it) takes the product's turn `760,555` (#8344); without the socket, never looks | 900 either way |
+| `--gaze-socket PATH` with `--gaze Y,P` | looking at a face: the socket taken beside `body/gaze_command`, and the signed counts of yaw and pitch that a half-picture is worth; the socket without `--gaze`, `--gaze-reach` given or not (a factory `lamp.env` before its gaze is measured, as the product unit passes it) takes the product's turn `760,555` (#8344); without the socket, never looks | 900 either way |
 | `--gaze-reach Y,P` | the farthest the gaze takes yaw and pitch; the yaw may be wider than `--reach`'s | 250,120 | 500, 200 |
 | `--look-at-name on` (default) | the lamp's name heard on the bus taken as being spoken to for two seconds, and with nobody in view one small glance once it stands (see "Turning to a call") | a call is not taken | on or off |
 | `--idle on` (default) | a standing lamp at rest shifts a little now and then | off | on or off |
@@ -4176,6 +4555,25 @@ end in ten minutes left the lamp without a body. Under `--give-way` the
 fourth give in a minute does not end the run either: a person may move
 it as often as they like.
 
+**A head or base joint that stops short of its own goal twice within a
+minute at the same place keeps that stop** (`ReachStop`): its goal stays on
+this side of it until the joint is seen past it, the arm moves or five
+minutes pass, so a pose out of its reach is not pushed at every two seconds
+through an answer (#11876). It may be no stop at all. On 23 Dec the test
+lamp's head kept one at 1,736 for five minutes, and ten `perk_up`s in a row
+went 0 of their 90 counts, though the same head reached 1,694 that evening.
+So **the first move that would go past a kept stop tries it once**, the
+lamp's own or an app's. The head gets past, and the stop is forgotten; or it
+meets it again, the stop is kept at once for its five minutes, and no other
+move tries it. A real stop costs one push more, not one a move, and moves
+away from it (a nod) still play. The lamp's
+own poses (the moods, its own look) never try it. An app that holds the body
+tries it once with each new look or pose it asks, and not with one it goes on
+asking (`a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not`). Its look no longer counts once the lamp is ending its run: the head goes home with the fold. The journal says `gesture
+perk_up tries wrist_pitch once past the stop kept at 1736`
+(`a_move_gets_past_a_kept_stop_that_is_no_longer_there`,
+`a_kept_stop_that_is_real_is_tried_by_one_move_only`).
+
 **`return`: a joint that gave way comes back,** as without the option
 ("When it stops"), once the hand has let go.
 
@@ -4772,19 +5170,114 @@ validation is claimed yet.
 
 ## Brain v3 moves
 
-When the bus is on, `body/move` accepts a named clip alongside the existing
-socket. The [contract](brain-v3-contract.md) defines the request and reply.
-The seven contract names are `nod`, `headshake`, `look_left`, `look_right`,
-`look_up`, `look_down` and `look_at_face`. A claimed look takes precedence over a
-recording of the same name. A directional look turns the base up to 60 counts or pitches
-the head up to 40 counts, pauses briefly and returns in 1.2 seconds total
-at nominal pace. The claimed `look_up` is separate from the idle shift.
+When the bus is on, `body/move` accepts a named clip, or a move a skill drew,
+alongside the existing socket. The [contract](brain-v3-contract.md) defines the request and reply.
+The contract names are `nod`, `headshake`, `look_left`, `look_right`,
+`look_up`, `look_down`, `look_at_face`, `lean` (contract 0.39) and the curious moves below. `lean` is a
+small lean toward the person: the shoulder and the elbow take the posture the
+lamp leans into while it speaks (`body::LEAN`, -45 and -60 counts), eased in
+over 0.8 s, held a second and eased back over one, with the head and the base
+left as they are (`clips::LEAN`). It's held to V1's anti-tip rule at every
+level, as the clips are. **A lean and the look after it overlap** (the PM's 05:58 item 1 on #12464):
+- **Said done once it's in.** Its `robot/outcome` is `did` 35 body steps (0.7 s) after it begins playing (`clips::LEAN_IN_STEPS`), all the way in, and its later end isn't said again: the ask's slot takes one end. `pai-choice`'s next move of the step (a "lean, then look") then follows a beat later, over the lean's way back. Before this, the look waited for the whole 2.9 s.
+- **It hands over 60 % in** (`clips::LEAN_HANDS_OVER`, 4 of its 29 frames), the one built-in clip with a hand-over point (`blend::hand_over_at`), at the same share at any pace it's played. A newer move from there is laid over its way back, so the arm eases back while the head turns, the way a person leaning in turns their head as they lean.
+- **The same asker's next claim takes it over there.** A claimed move of the same rank and the same claim source (`pai-choice`'s look after its own lean) takes over a claimed move past its hand-over point. Another asker's stays `busy`, as before, and so does one asked before that point.
+- **A call ends a lean rather than pausing it**, as it does every gesture with a hand-over point.
+- Tests: `a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back`, `a_lean_is_said_done_once_in_and_its_end_is_not_said_again`.
+
+**The curious moves** (contract 0.64, piece Q, the PM's 10:10 on #12464): `peek`, `tilt`, `perk_up` and `bob` are contract names too, a curious kid's body language the stream asks for, each at the `level` it chooses (`crate::curious`). There's no timer: only an ask plays one.
+
+| move | at level 1 | |
+|---|---|---|
+| `peek` | the base 70 counts (about 6°) toward a side and the head 25 up, out over 0.3 s, held 0.2 s, back over 0.35 s | one side, then the other |
+| `tilt` | the head's roll 60 counts and 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn; on a unit whose roll reach is 1 count (the product's) only the lift shows |
+| `perk_up` | the head 90 counts up, out over 0.4 s, held 0.6 s, back over 0.5 s | |
+| `bob` | two dips of the head, 35 counts, 0.3 s each | |
+
+- **The head and the base only.** The arm isn't asked to move, so a curious move never leans the lamp. Each is eased (smoothstep) at both ends.
+- **`level`, 1 to 5, sizes and paces it** the way the energy level does a built-in clip (`energy::TABLE`'s `clip_size` and `clip_pace`, #8153): level 5 is 1.6 times its size and 1.5 times as quick. No `level` means level 1. A `level` outside 1 to 5 is refused by the request's check.
+- **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
+- Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (every contract name).
+
+**v1's recorded moves by v1's names** (contract 0.65, piece Q, the PM's 12:28 and 12:32 on #12464; `crate::v1_moves`):
+- **The names:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` and `stretching`, as v1 named its recordings (`hal/recordings/NAME.csv`).
+- **What plays:** each is the body's own clip cut from that recording (`fear` is `scared`, `happy_wiggle` `happy`, `sad` `caring`, `shock` `surprised`), at the asker's `level`. Without a level it plays as recorded: level 5, the whole recording at about v1's swing and pace (`energy::livelier`). So an excited move is quick and big, and a sleepy one slow.
+- **Its outcome** is reported under the name asked (`move.fear`).
+- **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.
+- **`goodbye` and `playful`** (contract 0.69) are cut from their recordings by the same generator but kept out of `clips::ALL` (`clips::V1_ONLY`), so the mood socket's gestures and the names an app's own move may not take stay rc12's. The energy levels size them as the others.
+- **`nod` and `headshake`** take a `level` by these names too; without one they play as the conversation's always have (level 1).
+- **`idle`** (contract 0.86, the calm feeling's move) is asked by name as the others are, as recorded without a `level`. The body's own shift at rest is cut from the same recording and has the same name. The asked one is told apart by which clip it is (`v1_moves::is_asked_idle`), so it gets its `robot/outcome` and gives way only as an asked move does.
+- **v1's eight dances** (contract 0.107) play by its files' names: `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock` and `music_waltz`.
+  - Five are the mood socket's clips (`music_chill` is `dance_chill`, and so on). `classical`, `hiphop` and `rock` are cut for these names alone (`clips::V1_ONLY`).
+  - `classical` is cut at 0.36 of its recorded size and `hiphop` at 0.50. Fitted to the reach, `hiphop` leaned the lamp 18.9 mm off the base's axis, over a clip's 18.7 mm, and `classical` swung the elbow 503 counts.
+  - From the stand, no frame of the eight, at any level, is a pose the CAD sweep doesn't call clear (`the_eight_dances_stay_clear_of_the_lamp_and_the_desk`), and all eight play whole as recorded.
+- **Not here:** `thinking_deep`, whose recording holds every joint still for its 15 s.
+
+A claimed look takes precedence over a
+recording of the same name. `look_left`, `look_right` and `look_down` are looks at a thing on
+that side: the base turns up to 200 counts (about 18 degrees) or the head goes
+down up to 100 (about 9), stays there 1.2 seconds and comes back, 2.4 seconds
+in all (`clips::LOOKS_AT`), so someone in the room sees where the lamp looks
+and its eyes get a picture. **At `level` 1 each is a glance:** 60 counts of the
+base or 40 of the head, 1.2 seconds in all (`clips::LOOKS`), as `pai-act` asks
+for a `glance`. `look_up` is the glance's size at any level, since a standing
+head has no room above it. The claimed `look_up` is separate from the idle shift.
 The socket's list of gestures is unchanged.
+
+A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
+if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
+send one. It is held to what the mood socket holds one to: this lamp's reach,
+the clips' speeds, 1.5 to 10 seconds, and beginning and ending at nothing. A
+name the body plays itself, the twelve contract names included, is refused. A drawn move
+the body can't play is answered `unplayable`, and the journal says why. Every
+other refusal is answered `refused`. A renewal sends the same frames again. An
+ask refused because eight are open, or as a wrong renewal, leaves no move kept.
+`body/move` keeps the moves sent to it beside the mood socket's, each with its
+own bound (`MOST_MOVES` names, `MOST_REPLACED_BYTES` of changed ones).
+
+**Whole-arm looks** (contract 0.71, piece Q; Builder 4's `aim`, the run's side in `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` and `aim_right` point the camera the way v1's aim presets did.
+- **How it's made:** the door takes a still marker for each, and the motor loop swaps it, as it does `look_at_face`'s, for the move `aim::frames` makes from the pose the lamp is in. The reach it's held to:
+  - the base inside the body's own span around home (`own_yaw_reach`, up to 42°);
+  - the head inside its bounds, and the arm inside its window;
+  - none farther than a gesture may take it.
+- **How it plays:** it eases in, holds 3 s, and eases back, and a newer move may take its way back (`blend::register`). Each pose and span is made once and kept.
+- **The aim's grid** is made off the motor loop when the door starts (`aim_run::warm`). On M2 the first aim took 15 ms, and each after under 1 ms.
+- **Every pose on the way is clear of the lamp and the desk, or the look is refused.** The aim ends in a pose the CAD sweep calls clear when one is in reach, but from another pose than the stand, or with little reach, there may be none, and the way there may cross one that isn't. So each frame is judged as the move is made (`crate::collide`), the pose it starts from too. One not clear, and nothing plays: `dropped: it would meet the lamp or the desk`, `why` `collides` (Reviewer 4's HOLD on #12656; the PM's ruling 2). From every height between the fold and the stand all five are made.
+- **V1's anti-tip rule still holds each as it plays,** and may refuse one whole. From the tests' stood-up pose all five play. `aim_desk` was refused there until the aim kept to the sweep's clear poses (#12729).
+- **Tests:** `with_no_clear_pose_in_reach_no_look_is_made`, `a_look_whose_way_there_is_not_clear_is_not_made`, `from_the_fold_to_the_stand_every_look_is_made`, and through the motor loop `a_whole_arm_look_with_no_clear_way_is_refused_and_nothing_plays`.
+
+**The lamp meeting itself or the desk** (piece Q, the backlog's line 3; Peter-actor's terms on #12464; `crate::collide`): Brain Loop's CAD sweep (#12648) found 4,142 of a 22,400-pose grid over v1's clamp where the head meets the desk, arm-1, the swivel or the base shell. The grid is `crates/body/data/grid_overlaps.json`.
+- **Judged whole, on what plays:** each frame of a gesture is checked on the pose the 22 mm rule judges, turned into the sweep's units (URDF degrees from each span's middle, the zeros from `lean-first-software.json`, as the study's `units.py` does).
+- **The margin:** the grid steps about 15° to 18°, so a pose counts as colliding if any corner of its grid cell collides.
+- **Outside the sweep:** a pose past the swept range on a joint other than the base's turn is "outside", never called clear. The base spins freely.
+- **Counted, refusing nothing,** in the run's `Tipping`: `collides`, `outside_sweep` and the last of each.
+- **The whole-arm aim keeps to the clear set** (above, "The whole-arm aim"): on Brain Loop's CAD check of the old aim (#12717), the rule flags all 32 colliding looks, `aim_desk` among them, and 20 of the 364 clear ones.
+- **Tests:** every one of the sweep's 4,142 poses is judged colliding from its own counts, a pose between a colliding point and a clear one collides, v2's stand is clear, and past the sweep is outside.
+
+**A move the person asked for, asked again** (piece Q, the PM's 14:59 on #12464): the talker asks a move at the person's rank, only under the line it answers. A newer such ask from the same asker takes over the person's own older one still playing, which ends as cut, and the newer one plays at once (`claims::wins`, `by_the_person_again`). Before, it was dropped "busy, person": "do a curious move" said again while the 10 s one played was dropped 3 times in 5. Another asker's, and the brain's own moves at the conversation's rank, still give way as before. Test: `the_persons_newer_ask_takes_over_their_own_and_nothing_else`.
+
+**A look the stream asks for, and following** (piece Q, the PM's 12:25 on #12464: "the body is moving a lot but it's not very natural"):
+- **The look starts the following.** A `look_at_face` with a face in view makes the gaze follow that face from then on, whatever the mood, in its small corrections with stillness between (`Gaze::look_asked`), as it follows someone talking.
+- **When it ends:** once no face has been seen for 1.5 s (`FRESH_US`; one empty sight, as attention says after any look that missed, isn't gone), or when a look is asked elsewhere (a direction or a `peek`: `Gaze::look_away`). The head then lets go as after talk.
+- **A look at a face the head is already on is no new move.** Within `ALREADY_LOOKING` (40 counts of yaw and 30 of pitch, about 3.5° and 2.6°), the look plays still and is said done as a look is, rather than turning out and back. A face farther off is turned to as before.
+- Tests: `at_rest_the_streams_look_is_followed_until_the_face_is_gone` and `asked_to_look_at_a_face_it_is_already_on_it_turns_nothing`. Without the change, the latter turns the base 20 counts out and back.
 
 For `look_at_face`, Body uses the face already selected by the gaze feed,
 with the same camera calibration and six-second sight limit as the lease.
-An explicit empty sight clears it immediately. Without a usable sight or
-calibration the claim ends once as `dropped` with reason `no_face`. Body
+An explicit empty sight doesn't clear it: `pai-attention` says one after any
+look that misses its focused face, and that wiped a face seen a quarter of a
+second before (17 of 25 looks dropped on the main test lamp, 23 Dec). The face
+lapses at the sight limit instead. A sight taken while the head
+moves (the arrival's turn, a gesture) is no new aim, but it doesn't clear
+the aim taken while still either: that aim is where the face is, so a look
+asked during the arrival's turn turns to the face, not `no_face`. Without a usable sight or
+calibration the claim ends once as `dropped` with reason `no_face`. Under `--look-at-name`,
+with nobody in view it then glances once toward the voice, as for a call (`clips::CALLED`, when
+nothing else plays or waits), and lets it go. It keeps the call's rate and counts as one with it
+(`CALLED_EVERY`, 10 s): "Hey Lamp, look at me" glances once, and a look asked again and again
+doesn't turn it at each. A person asked "look at me" in the dark turns toward
+the voice once (the morning check's look on 23 Dec: the line came inside a conversation, so no call
+glanced). Test: `asked_to_look_with_nobody_in_view_it_glances_once_toward_the_voice`. Body
 never searches. It samples the direction once, rounds to 20-count steps
 within 240 counts of yaw and 200 of pitch, and checks the resulting clip
 like any other move. It turns for 0.6 s, holds for 0.4 s and returns for
@@ -4797,7 +5290,18 @@ away. Skills may ask up to `skill`. Mind may ask up to `conversation`, or
 place. When a socket gesture competes with a claim, Body caps the
 socket's unverified priority at `skill`. Two socket gestures still use their
 existing rules. A stop, fold or protective sit that interrupts playback
-reports `cut`. Only a clip that runs out of frames can report `did`.
+reports `cut`. Only a clip that runs out of frames can report `did`, and only
+if the lamp made it: when every joint it asks 20 counts or more of went less
+than half as far as asked, the move ends `failed`, `why` `servo`, and the
+journal names the joint (`travel.rs`). So a `look_up` on a head already at the
+highest it lifts is `failed`, and a `nod` there, which still goes down, is `did`.
+When the body's own bounds held it, so that no such joint's written goal went
+half as far as asked either (the head's upward floor or window, the reach),
+the `why` is `reach`, not `servo`, and the journal adds the goal the bounds
+held it to (Peter-actor on #12464, c7994411350). A goal written and not
+followed stays `servo`.
+What Body itself cuts from a turn, at the base's own reach, is not counted as
+asked.
 Expiry drops a waiting move or eases a playing one out. Hand, pause,
 reach and anti-tip checks still apply.
 A move received while waiting for a hand to set the pose or paused for

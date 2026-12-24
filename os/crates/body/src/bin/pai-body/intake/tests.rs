@@ -632,6 +632,36 @@ fn a_claim_above_the_senders_unit_is_lowered_on_the_way_in() {
     }
 }
 
+/// Only pai-control may name its asks `control:<client>`, the name the body
+/// takes a `replace` and the lease holder's own by: a skill's or the
+/// bridge's such name is taken off on the way in, pai-control's is kept
+/// (Reviewer 4's HOLD on #12570).
+#[test]
+fn only_pai_control_may_name_its_asks_pai_controls() {
+    let test = Judged::new(None);
+    let moves = pai_body::moves::Loaded::default();
+    let asked = br#"{"gesture":"nod","replace":true,"source":"control:c_9","priority":"skill"}"#;
+    for (unit, kept) in [
+        ("pai-control.service", true),
+        ("pai-skills.service", false),
+        ("pai-bridge.service", false),
+    ] {
+        let named = Caller {
+            pid: 4242,
+            uid: u32::MAX - 1,
+            unit: Some(unit.to_owned()),
+        };
+        let mut sent = pai_body::moves::Sent::default();
+        let taken = test
+            .door
+            .mood_from(asked, Some(named), &moves, &mut sent, false, None)
+            .unwrap();
+        assert!(matches!(taken.heard, Heard::Gesture(_)), "{unit}");
+        let source = taken.asker.source.as_deref();
+        assert_eq!(source == Some("control:c_9"), kept, "{unit} {source:?}");
+    }
+}
+
 /// The bridge claiming the person's or safety's priority is lowered to the
 /// conversation's, not refused (the SDK lead, #10592), and counted: the
 /// minute's line says how many claims were lowered, with no payload in it.
@@ -676,4 +706,49 @@ fn a_bridge_claim_of_safety_or_person_is_lowered_and_counted_not_refused() {
         !line.contains("nod") && !line.contains("person"),
         "no payload: {line}"
     );
+}
+
+/// A program's ask is told by the unit the kernel named, never by a name the
+/// sender wrote: the gate's hold lets the PhysicalAI SDK's bridge and
+/// pai-control play on, and stills a skill that calls itself one.
+#[test]
+fn a_programs_ask_is_told_by_its_unit_and_not_by_the_name_it_writes() {
+    let test = Judged::new(None);
+    let moves = pai_body::moves::Loaded::default();
+    let mut sent = pai_body::moves::Sent::default();
+    for (unit, source, program) in [
+        ("pai-bridge.service", None, true),
+        ("pai-bridge.service", Some("tutorial"), true),
+        ("pai-control.service", Some("control:c_1"), true),
+        ("pai-control.service", None, true),
+        ("pai-skills.service", Some("control:c_1"), false),
+        ("pai-skills.service", Some("skill:dance"), false),
+        ("pai-voice.service", Some("pai-control/control:c_1"), false),
+    ] {
+        let mut ask = serde_json::json!({"gesture": "nod", "priority": "skill"});
+        if let Some(source) = source {
+            ask["source"] = source.into();
+        }
+        let caller = Caller {
+            pid: 4242,
+            uid: u32::MAX - 1,
+            unit: Some(unit.to_owned()),
+        };
+        let heard = test
+            .door
+            .mood_from(
+                ask.to_string().as_bytes(),
+                Some(caller),
+                &moves,
+                &mut sent,
+                true,
+                None,
+            )
+            .unwrap();
+        assert!(
+            matches!(heard.heard, Heard::Gesture(_)),
+            "{unit} {source:?}"
+        );
+        assert_eq!(heard.program, program, "{unit} {source:?}");
+    }
 }

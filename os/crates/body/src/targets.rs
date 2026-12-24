@@ -28,14 +28,16 @@ pub const GAZE: &[Writer] = &[ATTENTION, SKILLS, BRIDGE];
 const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), SKILLS, BRIDGE];
 
 /// Which aim the body takes in a step, of the topic's (`body/gaze_command`:
-/// pai-attention's aim, a skill's look) and the eyes' own datagram on the
-/// gaze socket. The gaze turns to the middle of its last three sights, so two
+/// pai-attention's aim, a skill's look) and the gaze socket's datagram (the
+/// simulator's stand-in face, a skill's look off a lamp, the developer bridge's
+/// `body/gaze`; the eyes send none).
+/// The gaze turns to the middle of its last three sights, so two
 /// sources taking turns would decide it between them: two people near swing
 /// the head from one to the other, and one stray look sent twice fills two of
 /// the three places. So while the topic has said anything, a face or no face,
 /// within [`Aims::TOPIC_HOLDS`], its word is the only one: the socket is
-/// still read and its datagrams are dropped. A lamp whose pai-attention is
-/// missing or stopped goes back to the eyes' aim a second after its last word.
+/// still read and its datagrams are dropped, until a second after the topic's
+/// last word.
 #[derive(Debug, Default)]
 pub struct Aims {
     /// When the topic last said something, on the body's monotonic clock.
@@ -115,6 +117,9 @@ pub struct Targets<T> {
     input: Subscriber,
     expected: &'static str,
     decode: fn(&Message) -> Option<T>,
+    /// A virtual lamp's scene ([`Targets::on_scene`]): the same topic read
+    /// on the scene's clock, for what the scene's parts stamp on it.
+    scene: Option<Subscriber>,
 }
 
 impl Targets<MoodCommand> {
@@ -155,7 +160,29 @@ impl<T> Targets<T> {
             input,
             expected,
             decode,
+            scene: None,
         })
+    }
+
+    /// On a scene (`pai-sim scene-clock`), the topic is read on the scene's
+    /// clock too (`scene`: a bus on it, [`crate::claims::SceneClock::bus`]).
+    /// The contract's "On a scene's clock" puts the topics a part reads and
+    /// publishes there, so `pai-attention`'s aim comes stamped as the scene's
+    /// boot, which a reader on the host's clock takes for another boot's and
+    /// drops unseen. A target on the host's clock (a skill's look, the
+    /// bridge's) is still read on the host's. On a lamp there is no scene,
+    /// and nothing changes.
+    pub fn on_scene(mut self, scene: Option<&Bus>) -> io::Result<Self> {
+        if let Some(scene) = scene {
+            let writers = self.input.writers().unwrap_or_default();
+            self.scene = Some(scene.subscribe_from(
+                self.input.topic(),
+                crate::ask::SOURCE,
+                self.expected,
+                writers,
+            )?);
+        }
+        Ok(self)
     }
 
     /// At most one sample per step: the newest of what is already queued.
@@ -169,27 +196,49 @@ impl<T> Targets<T> {
     /// them, rejected traffic included. `deadline` bounds only the look for
     /// what arrived while the queue was read.
     fn newest_before(&mut self, deadline: Instant, most: usize) -> Option<T> {
+        let (expected, decode) = (self.expected, self.decode);
+        let host = Self::newest_of(&mut self.input, expected, decode, deadline, most);
+        // On a scene its parts' word is the scene's, and taken first.
+        let scene = self
+            .scene
+            .as_mut()
+            .and_then(|input| Self::newest_of(input, expected, decode, deadline, most));
+        scene.or(host)
+    }
+
+    fn newest_of(
+        input: &mut Subscriber,
+        expected: &'static str,
+        decode: fn(&Message) -> Option<T>,
+        deadline: Instant,
+        most: usize,
+    ) -> Option<T> {
         let mut target = None;
         let mut left = most;
-        while let Ok(Some(message)) = self.input.recv_queued(&mut left) {
-            target = self.accept(&message).or(target);
+        while let Ok(Some(message)) = input.recv_queued(&mut left) {
+            target = Self::accept(input, expected, decode, &message).or(target);
         }
         for _ in 0..left {
-            let Ok(Some(message)) = self.input.recv_with_deadline(Duration::ZERO, deadline) else {
+            let Ok(Some(message)) = input.recv_with_deadline(Duration::ZERO, deadline) else {
                 break;
             };
-            target = self.accept(&message).or(target);
+            target = Self::accept(input, expected, decode, &message).or(target);
         }
         target
     }
 
-    fn accept(&self, message: &Message) -> Option<T> {
+    fn accept(
+        input: &Subscriber,
+        expected: &'static str,
+        decode: fn(&Message) -> Option<T>,
+        message: &Message,
+    ) -> Option<T> {
         let h = &message.header;
         let wanted = h.kind == Kind::Latest
-            && h.type_name.as_deref() == Some(self.expected)
-            && fresh(h, self.input.now())
+            && h.type_name.as_deref() == Some(expected)
+            && fresh(h, input.now())
             && message.payload.len() <= 512;
-        wanted.then(|| (self.decode)(message)).flatten()
+        wanted.then(|| decode(message)).flatten()
     }
 }
 
@@ -297,8 +346,7 @@ mod tests {
     }
 
     /// The head's aim is pai-attention's (Brain v3): its sight is taken, and
-    /// the same from pai-eyes, whose own aim goes by its datagram until that
-    /// goes, is refused on the topic.
+    /// the same from pai-eyes, which sends no aim, is refused on the topic.
     #[test]
     fn the_aim_is_taken_from_attention_and_not_from_the_eyes() {
         let sight = Seen {
@@ -342,7 +390,7 @@ mod tests {
     }
 
     /// A listening lamp for `seconds`, stepped every 20 ms with a look every
-    /// 260 ms: at each look `socket` gives the eyes' datagram, and 40 ms later
+    /// 260 ms: at each look `socket` gives a datagram's sight, and 40 ms later
     /// `topic` gives pai-attention's aim, each from where a person is (across
     /// the picture at the start) and where the head has turned since. The
     /// yaw offset after each step.
@@ -442,7 +490,7 @@ mod tests {
         assert!(yaw.iter().all(|y| *y == 0.0), "{yaw:?}");
     }
 
-    /// pai-attention stopped: a second after its last word, the eyes' aim is
+    /// pai-attention stopped: a second after its last word, the socket's is
     /// taken again.
     #[test]
     fn a_second_after_the_topics_last_word_the_socket_is_taken_again() {
@@ -467,6 +515,71 @@ mod tests {
         assert_eq!(gaze.newest(), None);
         assert_eq!(gaze.input.refused(), 1);
         assert_eq!(gaze.newest(), None);
+    }
+
+    /// On a virtual lamp's scene, pai-attention's aim comes stamped on the
+    /// scene's clock and boot: read on that clock, where a reader on the
+    /// host's alone drops it as another boot's (run 4 of #12358's
+    /// `thought-step`: "no face in view"). A skill's look on the host's clock
+    /// is taken either way, and a stale aim on the scene's clock is stale.
+    #[test]
+    fn on_a_scene_an_aim_stamped_on_its_clock_is_taken() {
+        const ATTENTION_AS_ROOT: &[Writer] = &[Writer::new("pai-attention.service", "root")];
+        for on_scene in [false, true] {
+            let root = Scratch::new();
+            let host = || {
+                Bus::new(&root.0)
+                    .unwrap()
+                    .boot_id(Some("boot"))
+                    .clocks(|| 9_000, || 9_000_000)
+            };
+            let scene = || {
+                Bus::new(&root.0)
+                    .unwrap()
+                    .boot_id(Some("pai-sim-scene"))
+                    .clocks(|| 1_000, || 2_000_000)
+            };
+            let bus = host();
+            let targets = Targets::gaze(&bus).unwrap();
+            let gaze = fixture(&bus, targets, "pai-attention.service", 0);
+            let scene_bus = scene();
+            let mut gaze = gaze.on_scene(on_scene.then_some(&scene_bus)).unwrap();
+            assert_eq!(gaze.scene.is_some(), on_scene);
+            if on_scene {
+                // The scene's reader, named as the fixture names the host's.
+                gaze.scene = Some(
+                    scene_bus
+                        .subscribe_from_naming(
+                            Seen::TOPIC,
+                            "fixture",
+                            Seen::TYPE,
+                            ATTENTION_AS_ROOT,
+                            Box::new(|_| {
+                                Some(pai_bus::caller::Caller {
+                                    unit: Some("pai-attention.service".into()),
+                                    uid: 0,
+                                    pid: std::process::id(),
+                                })
+                            }),
+                        )
+                        .unwrap(),
+                );
+            }
+            let mut attention = scene()
+                .publisher_declared(Seen::TOPIC, &Seen::declaration(), "attention")
+                .unwrap();
+            assert!(attention.stamp_monotonic_clock());
+            attention.publish_json(2_000_000, &face_at(0.2)).unwrap();
+            assert_eq!(gaze.newest(), on_scene.then(|| face_at(0.2)));
+            attention.publish_json(1_000_000, &face_at(0.3)).unwrap();
+            assert_eq!(gaze.newest(), None);
+            let mut skill = host()
+                .publisher_declared(Seen::TOPIC, &Seen::declaration(), "skill")
+                .unwrap();
+            assert!(skill.stamp_monotonic_clock());
+            skill.publish_json(9_000_000, &face_at(0.4)).unwrap();
+            assert_eq!(gaze.newest(), Some(face_at(0.4)));
+        }
     }
 
     #[test]

@@ -9,7 +9,7 @@ from copy import deepcopy
 
 from . import sim_examples, sim_files
 from .sim_goals import Goal, matches
-from .sim_room import Room, distance, facing
+from .sim_room import Room, distance
 from .testing import FakeBridge, _think_fast
 
 WORK = ("work/calendar", "work/build", "work/mail", "work/review", "work/agent", "work/docs")
@@ -346,17 +346,6 @@ class Player:
                 name = s["text"].lower().startswith(("hey lamp", "lamp"))
                 if name:
                     self.send("name/heard", {"score": 0.93, "ago_ms": 0})
-                close = distance(p) <= 1.5
-                self.send(
-                    "attention/addressed",
-                    {
-                        "addressed": close and facing(p),
-                        "near": close,
-                        "facing_close": close and facing(p),
-                        "request": request,
-                        "name_score": 0.93 if name else 0,
-                    },
-                )
                 words = s["text"].split()
                 for n in range(1, min(len(words), int(takes / 0.6) + 1)):
                     if n * 0.6 < takes:
@@ -531,7 +520,7 @@ class Player:
 # judged moment a program may not send these (FakeBridge.refused_publish), nor any topic the moment's steps send
 # (sent_by). Named one by one: a room's world has topics a program also sends as commands (home/scene), which stay its.
 ROOM_SAYS = frozenset((
-    *WORK, "kitchen/recipe", "health/today", "camera/caption", "camera/jpeg", "air/state", "attention/addressed",
+    *WORK, "kitchen/recipe", "health/today", "camera/caption", "camera/jpeg", "air/state",
     "body/hand", "body/joint_states", "controls/pet", "controls/touch", "ears/classes", "ears/level", "ears/sudden",
     "eyes/light", "eyes/near", "humans/faces/tracked", "humans/familiar", "name/heard", "room/activity",
     "room/presence", "room/state", "room/stood_up", "voice/heard", "world/state",

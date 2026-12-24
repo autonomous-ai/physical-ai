@@ -7,8 +7,12 @@
 //! [`WorldView`] writes them. A reader of today's state reads a view as
 //! one and passes over the fields it does not know; a reader of the view
 //! reads today's state with every addition absent.
-use crate::brain_v3::{Actor, Opening, Stand, Went, check_code, check_id, check_name, check_unit};
-use crate::{AirFeel, FamiliarLevel, FeltKind, Invalid, TouchGesture, WorldState, invalid};
+use crate::brain_v3::{
+    Actor, AskedStand, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
+};
+use crate::{
+    AirFeel, FamiliarLevel, FeltKind, Invalid, MusicStyle, TouchGesture, WorldState, invalid,
+};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -75,20 +79,23 @@ pub struct SelfMood {
     pub felt: Option<FeltKind>,
 }
 
-/// The lamp's needs, each from 0 (met) to 1 (built up all the way).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Needs {
-    pub company: f32,
-    pub rest: f32,
-    pub curiosity: f32,
-}
-
 /// The lamp's posture, as `body/posture` last said it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelfPosture {
     pub stand: Stand,
     /// From folded (0) to standing (100), in percent.
     pub share: u8,
+    /// When `stand` became what it is, on the host's monotonic clock, as
+    /// `body/posture` said it (contract 0.82); 0 when it didn't.
+    #[serde(default)]
+    pub since_us: u64,
+    /// The stand a person asked, which the body holds in place of its own,
+    /// or null (contract 0.82).
+    #[serde(default)]
+    pub asked: Option<AskedStand>,
+    /// A hand left it where it is, as `body/posture` said it (contract 0.82).
+    #[serde(default)]
+    pub by_hand: bool,
 }
 
 /// Whether a hand is pushing the lamp, as `body/hand` last said it from
@@ -119,8 +126,6 @@ pub struct WorldSelf {
     pub last: Vec<LastAct>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mood: Option<SelfMood>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub needs: Option<Needs>,
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
@@ -170,11 +175,6 @@ impl WorldSelf {
             check_unit("self.mood.awake", mood.awake)?;
             check_unit("self.mood.energy", mood.energy)?;
             check_unit("self.mood.warmth", mood.warmth)?;
-        }
-        if let Some(needs) = &self.needs {
-            check_unit("self.needs.company", needs.company)?;
-            check_unit("self.needs.rest", needs.rest)?;
-            check_unit("self.needs.curiosity", needs.curiosity)?;
         }
         if let Some(health) = &self.health {
             check_code("self.health", health)?;
@@ -233,8 +233,26 @@ pub struct WorldFocus {
     pub why: FocusWhy,
 }
 
+/// Whether someone is at the lamp, as `room/presence` says it, held a minute
+/// past its nobody: out of the camera's view is not a leaving, and one stay
+/// keeps its `since_us` through it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldHere {
+    pub someone: bool,
+    /// Since when it has been so, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
+/// Where the line a person is saying to the lamp is, as `hearing/turn` says
+/// it: absent with no line open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldTurn {
+    pub state: TurnState,
+    pub since_us: u64,
+}
+
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
-/// beside it the people, the opening, the lamp itself, the touch, the air
+/// beside it the people, whether someone is here, their line, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
 /// type and declaration as [`WorldState`]. No words.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -245,7 +263,9 @@ pub struct WorldView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub people: Vec<WorldPerson>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub open: Option<Opening>,
+    pub here: Option<WorldHere>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<WorldTurn>,
     #[serde(rename = "self", default, skip_serializing_if = "Option::is_none")]
     pub lamp: Option<WorldSelf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -256,6 +276,69 @@ pub struct WorldView {
     pub hold: Vec<WorldHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<WorldFocus>,
+    /// The room lately: its voices and its music.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<WorldHeard>,
+    /// What someone near showed the lamp lately, from `pai-eyes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<WorldSeen>,
+    /// What changed lately, in one short line of `pai-world`'s own words, each with how long ago
+    /// (contract 0.90): never a word a person said, never a name. Absent when nothing did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub news: Option<String>,
+}
+
+/// The room lately (`world/state`'s `heard`). Ages only: no sound and no words. A laugh and music,
+/// from `pai-ears`, are hints beside the words and the frames, never alone (the Dec 22 build,
+/// piece 16; contract 0.102).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldHeard {
+    /// How long ago a laugh was last heard in the room (`ears/classes`),
+    /// at most [`WorldHeard::LAUGH_KEPT_MS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laughed_ms_ago: Option<u64>,
+    /// How long music has been playing in the room, in whole seconds
+    /// (`ears/classes`): only while it plays, once it has for
+    /// [`WorldHeard::MUSIC_HELD_S`]. Never the lamp's own sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_playing_s: Option<u64>,
+    /// Which styles that music sounds most like, likeliest first
+    /// (`ears/classes`' `styles`): an order, not a sureness, and there is one
+    /// for music that is none of the four too. Its name says so, since a model
+    /// reads it as it is. Only while music is told.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub music_style_guess_best_first: Vec<MusicStyle>,
+    /// How long ago a person's words were last heard in the room, said to the lamp or not
+    /// (contract 0.90). Kept however long the quiet is; absent until someone has spoken since
+    /// `pai-world` began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spoke_ms_ago: Option<u64>,
+}
+
+impl WorldHeard {
+    /// A laugh is told this long after it.
+    pub const LAUGH_KEPT_MS: u64 = 60_000;
+    /// Music is told once it has played this long: not a ringtone, nor a
+    /// moment of talk that sounded like it.
+    pub const MUSIC_HELD_S: u64 = 10;
+}
+
+/// What someone near the lamp showed it lately (`world/state`'s `seen`),
+/// from `pai-eyes`' hands. Ages only: never where the hand was, how sure
+/// the eyes were or who raised it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldSeen {
+    /// How long ago the eyes last said a raised hand (`humans/gestures`), at
+    /// most [`WorldSeen::HAND_KEPT_MS`]. They say it once it has been held
+    /// long enough, and not again while they follow it, so a hand still up
+    /// grows old too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raised_hand_ms_ago: Option<u64>,
+}
+
+impl WorldSeen {
+    /// A raised hand is told this long after it.
+    pub const HAND_KEPT_MS: u64 = 60_000;
 }
 
 impl WorldView {
@@ -266,6 +349,8 @@ impl WorldView {
     pub const PEOPLE_MOST: usize = 4;
     /// The most holds.
     pub const HOLDS_MOST: usize = 16;
+    /// The longest `news`, in bytes.
+    pub const NEWS_MOST: usize = 200;
     /// The field of `self` that stays on the lamp, as a dotted path.
     pub const FELT: &str = "self.mood.felt";
 
@@ -274,12 +359,16 @@ impl WorldView {
         Self {
             state,
             people: Vec::new(),
-            open: None,
+            here: None,
+            turn: None,
             lamp: None,
             touch: None,
             air: None,
             hold: Vec::new(),
             focus: None,
+            heard: None,
+            seen: None,
+            news: None,
         }
     }
 
@@ -289,6 +378,11 @@ impl WorldView {
 
     pub fn check(&self) -> Result<(), Invalid> {
         self.state.check()?;
+        if let Some(news) = &self.news
+            && (news.is_empty() || news.len() > Self::NEWS_MOST || news.contains('\n'))
+        {
+            return invalid(format!("news: one line of 1 to {} bytes", Self::NEWS_MOST));
+        }
         if self.people.len() > Self::PEOPLE_MOST {
             return invalid(format!(
                 "{} people: at most {}",
@@ -329,7 +423,8 @@ impl WorldView {
     }
 }
 
-/// What happened, as the world saw it.
+/// What happened or changed, as the world saw it. A fact, never what it
+/// means for the lamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorldEventKind {
@@ -342,11 +437,96 @@ pub enum WorldEventKind {
     HandOn,
     /// The hand let go.
     HandOff,
+    /// A face came into view; `ref` is its track, as for the six after it.
+    FaceCame,
+    FaceGone,
+    /// The eyes recognise them.
+    Known,
+    /// Turned to the lamp.
+    Facing,
+    FacingAway,
+    /// Within reach of the lamp.
+    Near,
+    MovedBack,
+    /// Someone began to talk, to the lamp or not.
+    Talking,
+    TalkingOver,
+    /// A talk with the lamp opened.
+    Conversation,
+    ConversationOver,
+    RoomQuiet,
+    RoomBusy,
+    /// The air feels different.
+    Air,
+    TaskBegan,
+    TaskEnded,
+    Muted,
+    Unmuted,
+    /// The microphone slide.
+    SlideShut,
+    SlideOpen,
+    QuietHours,
+    QuietHoursOver,
+    /// The lamp's health is another.
+    Health,
+    /// A laugh began in the room (`ears/classes`), after none for
+    /// a few seconds (the Dec 22 build, piece 16).
+    Laughed,
+    /// It heard its name (`name/heard`): one each time, also in the middle
+    /// of a conversation.
+    Called,
+    /// A line said by someone turned to the lamp is over (`hearing/line`,
+    /// final), whoever it was for; `ref` is the line's id. One heard with
+    /// nobody turned to the lamp says nothing here.
+    FacedLine,
+    /// Someone near raised a hand to the lamp (`humans/gestures`), after none
+    /// for a few seconds.
+    HandRaised,
+    /// A short sound rose suddenly out of the room's quiet (`ears/sudden`: a
+    /// knock, a clap, something dropped), after none for a few seconds and
+    /// not while a gesture of the lamp's own played.
+    SuddenSound,
 }
 
-/// Something that happened (`world/events`). Each also shows in the kept
-/// state, so a lost event costs nothing. Written by `pai-world`, read by
-/// `pai-mood` and `pai-skills`.
+impl WorldEventKind {
+    /// The lamp's own doing, not news from the room: the end of one of its
+    /// acts, or a task it began. A thought begun at once on one could act
+    /// again and never stop: it is for the next moment. A task's end is
+    /// news: its result came.
+    pub fn is_the_lamps_own(self) -> bool {
+        matches!(self, Self::Outcome | Self::TaskBegan)
+    }
+
+    /// Whether the stream starts a step at once on it (the PM's list,
+    /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
+    /// face comes into view, a touch, its name, a laugh, a hand raised to it,
+    /// a sudden sound. All else waits for
+    /// the next step, a task's end too: the talker says its news at once.
+    /// Any line heard brings several events (`talking`, `paused`,
+    /// `conversation` and their ends), and in a room full of talk a step on
+    /// each would leave no rhythm: only a line said by someone turned to the
+    /// lamp starts one, as their look does (c7973968596).
+    pub fn starts_a_step(self) -> bool {
+        matches!(
+            self,
+            Self::Arrived
+                | Self::Left
+                | Self::FaceCame
+                | Self::Facing
+                | Self::Touch
+                | Self::Called
+                | Self::Laughed
+                | Self::FacedLine
+                | Self::HandRaised
+                | Self::SuddenSound
+        )
+    }
+}
+
+/// Something that happened, or a change in the picture (`world/events`).
+/// Each also shows in the kept state, so a lost event costs nothing. Written
+/// by `pai-world`; `pai-thought` steps at once on some
+/// ([`WorldEventKind::starts_a_step`]), and `pai-learn` reads them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldEvent {
     pub kind: WorldEventKind,
@@ -390,7 +570,7 @@ pub enum NoteWhat {
 }
 
 /// What happened next (`learn/notes`). Written by `pai-learn` (later),
-/// read by `pai-policy` and `pai-mood`.
+/// read by `pai-choice`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LearnNote {
     /// The outcome's ask id.
@@ -431,6 +611,15 @@ impl GateSenses {
     pub const TYPE: &str = "pai_msgs/GateSenses";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "gate/senses";
+    /// A value older than this means nothing: a sense that hears no fresh
+    /// `gate/senses` takes nothing in (contract, "A sense with no gate takes
+    /// nothing in").
+    pub const LASTS: Duration = GATE_LASTS;
+    /// The one unit a sense takes it from: `pai-gate.service`, run as `pai`
+    /// (`deploy/product/pai-gate.service`). Any other part, root in another
+    /// unit and a login shell are refused, so nothing but the gate can open
+    /// the senses (`pai_bus::Bus::subscribe_from`; bus.md, "Writers checked").
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-gate.service", "pai")];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -444,6 +633,72 @@ impl GateSenses {
             None if self.open => Ok(()),
             None => invalid("shut senses say why".into()),
         }
+    }
+}
+
+/// What said a person's stop on `gate/stop`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopBy {
+    /// A line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`).
+    Said,
+    /// A press the controls read as a stop (`controls/state`'s
+    /// `latest_stop`).
+    Touch,
+}
+
+/// A person's stop (`gate/stop`, contract 0.57), written by `pai-gate` alone:
+/// every output's act under way when it comes ends now, a person's own
+/// included, which no `gate/hold` scope ever holds. After it the gate also
+/// holds `all` (why `stop`) until someone speaks to the lamp or touches it,
+/// and for [`GateStop::HOLDS`] at least, so the lamp's own acts don't start
+/// back up by themselves. Kept, and said once for each stop: a reader
+/// acts on each `id` once, and only on one read within [`GateStop::FRESH`] of
+/// `at_us`, so a reader that starts late never stops for an old one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateStop {
+    /// The stop's id: the line's for a stop said on a line, `said-<at_us>`
+    /// (the verdict's) for one said before any line began, `touch-<n>` for a
+    /// press.
+    pub id: String,
+    pub by: StopBy,
+    /// When the gate took it, on the host's monotonic clock.
+    pub at_us: u64,
+}
+
+impl GateStop {
+    pub const TYPE: &str = "pai_msgs/GateStop";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "gate/stop";
+    /// A stop, or the verdict that says it, older than this when read is not
+    /// acted on.
+    pub const FRESH: Duration = Duration::from_secs(1);
+    /// How long `gate/hold` holds `all` after a stop at the least: past it,
+    /// until someone speaks to the lamp or touches it.
+    pub const HOLDS: Duration = Duration::from_secs(3);
+    /// `gate/hold`'s why while it holds after a stop.
+    pub const WHY: &str = "stop";
+    /// Its one writer, as `gate/senses`' ([`GateSenses::WRITERS`]): a reader
+    /// that ends what it does on a stop takes it from `pai-gate` alone.
+    pub const WRITERS: &[pai_bus::Writer] = GateSenses::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("id", &self.id)?;
+        if self.at_us == 0 {
+            return invalid("at_us is 0".into());
+        }
+        Ok(())
+    }
+
+    /// Whether it is fresh enough to act on at `now_us`, on the gate's
+    /// clock: taken within [`GateStop::FRESH`]. A reader also keeps the last
+    /// `id` it acted on, so it never acts on one stop twice.
+    pub fn fresh(&self, now_us: u64) -> bool {
+        now_us.saturating_sub(self.at_us) < Self::FRESH.as_micros() as u64
     }
 }
 
@@ -528,6 +783,10 @@ impl GateHold {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "gate/hold";
     pub const SCOPES_MOST: usize = 16;
+    /// `why` while it holds `move` because the lamp may have been told to
+    /// stop (contract 0.67): the stop model heard "stop" or "wait" and the
+    /// line's words haven't told which.
+    pub const MAYBE_STOP: &str = "maybe_stop";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -654,6 +913,7 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
         (LearnNote::TOPIC, LearnNote::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
+        (GateStop::TOPIC, GateStop::declaration()),
         (MemoryAhead::TOPIC, MemoryAhead::declaration()),
     ]
 }

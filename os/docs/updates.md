@@ -85,6 +85,19 @@ now have neither. An older binary on a newer unit, or a newer
 one on an older unit, takes the line it does not know or misses one it does
 not need, as updates.md's one-build-apart rule asks.
 
+**Units the product no longer carries** (`install::RETIRED`, Brain v3, 20 Dec
+2026: `pai-addons.service` with `/opt/pai/addons`, and `pai-policy.service`
+with `/opt/pai/policy` and its decision logs in `/var/lib/pai-policy`) are
+taken off a lamp only by `lamp-update install`: each is stopped and disabled,
+its drop-ins and folders go, and its unit file last, so an install cut short
+finishes at the next one. A round's `plan` skips an installed part whose
+binary the new build lacks, so **a lamp that only takes rounds keeps a
+retired unit running** until `install` runs once. Lamps moving from 21233 are
+not affected: the migration retires `lamp-addons.service` and
+`lamp-policy.service` itself (`catalog::RETIRED`). The development lamps on
+22896 need `lamp-update install` once after the build that removes them; a
+round doing it is a follow-up (Reviewer 4 on #11999).
+
 The app's photo of a person comes to the eyes in parts on the bus's
 `eyes/photo` (#10152): the folder pai-cloud and the eyes shared,
 `/run/pai-photos`, goes from `pai.conf` and from every unit that named
@@ -123,6 +136,56 @@ its `pai-skills.service` drops `PAI_EYES_WHO_SOCKET` and its comment
 the voice would have no eyes); `stable_writes.rs` takes these as `EDITED`
 pieces for the eyes and skills and the voice's digest pin. No unit names
 `/run/pai-eyes/who.sock` now, and its row in `paths.tsv` is `moved`.
+
+pai-cloud asks pai-skills on the bus's private `skills/state` for the
+skills turned off, the owner's camera and seen_more yeses and the runs
+counted (#10709), so the product's `pai-cloud.service` adds
+`InaccessiblePaths=-/var/lib/pai-skills-state` and a comment after the
+camera image's (`stable_writes.rs`, `EDITED`). An older pai-cloud on the
+newer unit reads those files as it did and finds them hidden: as files that
+can't be read, the page's `off` is null and no camera or seen_more yes
+holds, Share says the skill is not on, and the report counts no runs and
+every skill on for that reading, as an older one did with an unreadable
+file. A newer pai-cloud with an older pai-skills, which serves no
+`skills/state`, waits a second for each ask and is told nothing: the page's
+`off` is null and no yes holds, Share says it can't check now, and the
+report counts no runs and no skill on or off for that reading. Returning to
+21233 restores the unit without the line.
+
+pai-cloud asks pai-skills on the bus's private `skills/catalog` for every
+skill folder as pai-skills loads it (#10709, E3), and loads none itself for
+the skills page or the report, so the product's `pai-cloud.service`
+rewords the first two lines of the comment over its four copied loading
+switches: they stay, for Share's packer, which still loads the skill it
+packs (`stable_writes.rs`, `EDITED`). The unit's settings are unchanged, so
+an older pai-cloud on the newer unit loads the folder as it did. A newer
+pai-cloud with an older pai-skills, which serves no `skills/catalog`, is
+told at once that nothing serves it (no server bound): the page, a remove,
+a file read and Share say "the lamp's skills can't be read now", and the
+report counts no skill on or off for that reading. A newer pai-skills'
+entries are read leniently by this pai-cloud: a grant it doesn't know is
+left out of a row's `may_use`, a field it doesn't know is passed over, and
+a group it doesn't know is listed as `unknown`, not removable from the app,
+so one skill never makes the whole page unreadable. Returning to 21233
+restores the comment's old words.
+
+pai-voice asks pai-skills on the bus's private `skills/call` for its skill
+calls, made runs and stops (#10709 F4 F5), where it dialled
+`/run/pai-skills/call.sock` before; no unit line changes. The two ship in
+one build, but a put-back that fails half way, or `deploy.sh` with the voice
+alone, can pair them across the move:
+
+- **A newer pai-voice with an older pai-skills**, which serves no
+  `skills/call`: every skill call, made run and stop fails at once (no
+  server) and the person hears that the skills are unavailable, as with
+  pai-skills down. Nothing waits; the next start of a newer pai-skills
+  answers them. The voice's `audio_authorize` and `audio_finish` still go
+  on the socket, which an older pai-skills serves.
+- **An older pai-voice with a newer pai-skills**: the older voice dials
+  `call.sock` as it did, and the newer pai-skills still answers the voice
+  there with the same handler (`answer_call`), so nothing changes for it.
+
+Returning both to one build ends the pairing; no data moves.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
@@ -171,6 +234,18 @@ account, with a comment saying why, and gets an empty `account` credential
 `ExecStartPre` stops os-server only when setup's account is there. The test
 applies just those three edits (`CHANGED`). Returning to 21233 restores its
 unit, which again needs the account.
+
+`pai-skills-manage@.service` says the skills folder on the bus's
+`skills/folder` after each request (#10709, docs/skills.md, "The skills
+folder on the bus"). Its header's writable paths name the bus, its
+`ReadWritePaths` gains `-/run/pai-bus` with a comment, and it gets
+`SupplementaryGroups=pai` with a comment, so a topic folder it makes keeps
+the bus's set-group-ID bit and its kept value stays readable to
+`pai-skills`. The test applies just those three edits (`CHANGED`).
+Returning to 21233 restores its unit and that build's helper, which says
+nothing on the bus, and that build's `pai-skills` looks at its folder
+every 2 s, as it always did; a kept `skills/folder` left from the newer
+build is read by nothing.
 
 Codex's and Claude Code's namespace scripts and OpenClaw's wrapper read
 their engine's own forwarder token, `engine-token-<engine>`, before
@@ -1643,8 +1718,19 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   switch is well. A switch cut short puts them back at the next start from
   the journal. A build that changes no part here but its product skills
   writes them without a quiet moment or a restart (pai-skills reloads its
-  folder by itself), putting back what it wrote if a file fails, and is the
-  lamp's build.
+  folder once the round says it on `skills/folder`, below), putting back
+  what it wrote if a file fails, and is the lamp's build.
+- **Said on the bus** (#10709): after each round that acts (`serve`,
+  `once`), the folder as it is goes on the bus's kept `skills/folder`
+  (`product_skills::say_folder`, the path and a fingerprint, never the
+  files) when the bus does not keep it so already: what the round placed
+  or put back, and after a start, as the bus keeps nothing across a
+  reboot, the folder as it is. pai-skills reads the folder again when it
+  changes, and the voice takes the folder from it ([skills.md](skills.md),
+  "The skills folder on the bus"). A round's write in the middle of a
+  switch is said when the round ends; a restarted pai-skills reads the
+  whole folder as it starts. `lamp-update install` says nothing: it writes
+  onto a root with the services stopped, often an image's.
 - **The sandbox:** `lamp-update.service` has `-/var/lib/lampOS/skills` in
   `ReadWritePaths`. A round with files to write first makes and removes
   `.lamp-update-probe` there; one that can't (a unit from before) fails,
@@ -4013,7 +4099,8 @@ a new voice changes nothing for it; under a new unit, which hides the
 folder, it would read no, the safe side, but the update brings each unit
 with its build. A new reader beside an old voice hears
 no message and takes every yes for no (no face read, no room sounds
-classified, no desk picture, no gaze for skills) until the new voice says
+classified, no desk picture, no gaze for skills, the four seen reactions
+shown not allowed on the app's skills page, #10709) until the new voice says
 it, within a second of its start: the safe side. Root's helper no longer
 restarts pai-ears after the app's room sounds yes (pai-ears follows the
 topic); an old pai-ears beside a new helper, which read that yes only at
@@ -4143,7 +4230,7 @@ the file is never read back.
 | memory | old journal and kept files, imported once, `/var/lib/pai-memory/<person>/journal-*.jsonl`, `kept.jsonl` | JSONL | none | read, dropped (`Exchange`, `Kept` take no `deny_unknown_fields`) | — | a line that doesn't read is only counted, then the file is deleted (`days.rs:228-295`, `308-324`): **dropped**. Not changed by #1680: an older build's files, not a newer one's, and a line that doesn't read is a cut or broken one; keeping it would keep a journal past `keep_days` and past a forget |
 | memory | a tidy job's input and result (`jobs` table) | JSON in TEXT | none | refused (`tidy.rs:52-93`; `#[should_panic]` test `tidy.rs:395`) | refused (`Category`, `tidy.rs:44`) | not at start: that tidy fails "stored tidy input is invalid" (`days.rs:976`, `1127`, `1147`). The job clears a day after it was prepared, as every job does: `maintain` runs at start and before every request (`days.rs:344-347`, `days_protocol.rs:245`); until then it counts toward the 8 pending (`MAX_PENDING`) |
 | eyes | forgets waiting, `/var/lib/pai-eyes/set-aside/forgets-pending` | JSON | none | read | n/a | set aside as `forgets-pending.unreadable-<unix s>` with a line, never counted as records, and forgetting goes on; merged back at a start once it can be read (`who.rs` `pending`, #1680) |
-| skills | skills the person turned off, `/var/lib/pai-skills-state/off` (cloud reads it too, `cloud/src/skills.rs:81`) | text lines | none | n/a | n/a | a line that isn't a plain name is skipped with no line (`skills/src/lib.rs:3158-3170`) and gone at the next rewrite (`lib.rs:3178-3190`) |
+| skills | skills the person turned off, `/var/lib/pai-skills-state/off` (pai-cloud asks for it on `skills/state`, `skills/src/kept.rs`, #10709; the manage helper writes it, and the voice reads it, `voice/src/skill_about.rs:225`) | text lines | none | n/a | n/a | a line that isn't a plain name is skipped with no line (`skills/src/lib.rs:3158-3170`) and gone at the next rewrite (`lib.rs:3178-3190`) |
 | cloud | login a ping rotated, `/var/lib/pai-cloud/rotated.json` | JSON | none | read (`cloud/src/account.rs:14`) | n/a | unreadable falls back to setup's account silently (`main.rs:124-128`); the next rotation overwrites it whole |
 | records | voice sessions, `/var/lib/pai/voice/sessions` | folders | n/a | an extra file in a session is refused (`records/src/store.rs:22-28`, `394-396`) | n/a | that session is kept and reported and the run exits 1 (`run.rs:253-261`); a newer voice's sessions are never pruned |
 | eyes | faces from photos, `<people>.from-photos` (whenever the eyes remember faces since #10152; before, only with `--photo-dir`, in the product unit since 9 Nov, #5750) | JSON | `version` 1; any other **deletes the file** (`eyes/src/photo.rs:136-150`) | read | n/a | dropped with a line. On in the product |
@@ -5001,7 +5088,7 @@ withdrawn private copies and clears the verification key and personal proofs.
 The previous setup program can then reset its original stores on its own.
 A cleanup failure keeps the services stopped for recovery.
 
-The updater maps 60 static unit names in `migration/original-units.txt`.
+The updater maps 68 static unit names in `migration/original-units.txt`.
 One of them, `lamp-eyes-camera-helper.service`, no lamp has: its new unit was
 added after 21233 (#10152), so the move adds it as it adds a region watch an
 older lamp lacks (`catalog::ADDED`, `Graph::adding_unit`): the file and its

@@ -422,6 +422,53 @@ fn a_window_the_lamp_spoke_into_is_its_own_and_the_next_is_unknown() {
     worker.join().unwrap();
 }
 
+/// The styles are an order over the music so far: none for its first 5 s, a
+/// second that says otherwise doesn't turn it, and the lamp's own voice, a
+/// patch without music and other music after a pause are never mixed in.
+#[test]
+fn the_styles_are_an_order_over_the_last_music_and_never_one_second() {
+    let mut styles = Styles::default();
+    let mut at_us = 0;
+    let mut told = |styles: &mut Styles, music: f32, own: bool, each: [f32; 4]| {
+        at_us += 500_000;
+        let mut heard = Heard::from(QUIET);
+        heard.scores.music = music;
+        heard.styles = each;
+        let patch = Patch {
+            bounds: bounds(0),
+            start_us: at_us,
+            end_us: at_us + 960_000,
+            capture_epoch: 1,
+            fence: 0,
+            own,
+            quiet: false,
+        };
+        styles.told(&heard, &patch)
+    };
+    use MusicStyle::{Classical, HipHop, Jazz, Rock};
+    // Small scores, as the model's are.
+    let jazz = [0.02, 0.0, 0.04, 0.01];
+    for _ in 0..STYLES_FROM - 1 {
+        assert_eq!(told(&mut styles, 0.9, false, jazz), []);
+    }
+    let order = [Jazz, Classical, Rock, HipHop];
+    assert_eq!(told(&mut styles, 0.9, false, jazz), order);
+    let rock = [0.0, 0.0, 0.0, 0.2];
+    assert_eq!(told(&mut styles, 0.9, true, rock), [], "its own voice");
+    assert_eq!(told(&mut styles, 0.1, false, rock), [], "no music");
+    assert_eq!(told(&mut styles, 0.9, false, rock)[0], Jazz, "one second");
+    // Other music in time turns it.
+    for _ in 0..STYLES_OVER {
+        told(&mut styles, 0.9, false, rock);
+    }
+    assert_eq!(told(&mut styles, 0.9, false, rock)[0], Rock);
+    // After a pause it begins again.
+    for _ in 0..13 {
+        told(&mut styles, 0.0, false, rock);
+    }
+    assert_eq!(told(&mut styles, 0.9, false, jazz), []);
+}
+
 /// A patch that never rises over the room's quiet is not run through the
 /// model and says nothing heard; one with sound in it is scored (#5770: the
 /// classifier's cost in a silent room).
@@ -528,7 +575,7 @@ fn the_pinned_model_scores_a_patch_in_time() {
         let bounds = bounds(first_frame % 300);
         let started = Instant::now();
         let features = frontend.features(&signal, 0, bounds).unwrap();
-        let scores = model.score(&features).unwrap();
+        let scores = model.score(&features).unwrap().scores;
         times.push(started.elapsed().as_micros());
         for score in [scores.speech, scores.music, scores.laughter] {
             assert!(score.is_finite() && (0.0..=1.0).contains(&score));

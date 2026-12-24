@@ -301,7 +301,11 @@ fn an_unsure_line_makes_nothing_and_asks_nothing() {
     made_skill::set_english_here(Some(true));
     made_skill::set_asks_here(Some(true));
     let (root, keeping) = keeping("no-asks-unsure");
-    let (url, served) = service_sent(vec![(200, MOON_TIME.to_owned()), (200, "No.".to_owned())]);
+    let (url, served) = service_sent(vec![
+        (200, MOON_TIME.to_owned()),
+        (200, "No.".to_owned()),
+        (200, "No.".to_owned()),
+    ]);
     let told = make_with(
         7,
         Some(FOURTEEN),
@@ -311,7 +315,7 @@ fn an_unsure_line_makes_nothing_and_asks_nothing() {
         NOW,
         || None,
     );
-    assert_eq!(served.join().unwrap().len(), 2);
+    assert_eq!(served.join().unwrap().len(), 3);
     assert_eq!(told["error"], NOT_ACTED, "{told}");
     assert_eq!(told["next"], NOT_ACTED_NEXT);
     assert!(!told.to_string().contains('?'), "{told}");

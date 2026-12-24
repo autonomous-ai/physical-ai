@@ -94,14 +94,8 @@ kho mã nguồn và đường dẫn cài trên đèn có thể khác nhau.
 | [Tên gọi](../../../models/name/SOURCE.md) | `pai-name` nhận ra “Hey Lamp”, “Lamp ơi” và “Lamp” đứng đầu câu. `name.onnx` có cùng định dạng với mô hình đang dùng. |
 | [Phát hiện giọng nói](../../../models/speech/SOURCE.md) | `pai-eyes` đọc `silero_vad_16k_op15.onnx` (1.250.932 byte) với `PAI_EYES_SPEECH_OWN=on`. Có thể chỉ định tệp bằng `PAI_EYES_SPEECH_OWN_MODEL`. Bài kiểm thử trên máy tính tìm tệp trong `os/.cache/speech/`. |
 
-[Chính sách](../../../models/policy/SOURCE.md). Từ `os/`, xuất dữ liệu khởi tạo
-nhúng sẵn rồi kiểm tra SHA-256. Chọn đường dẫn chưa tồn tại. Lệnh này không huấn luyện mô hình.
-
-```sh
-cargo run --release -p pai-policy --bin pai-policy-fit --offline -- \
-  --seed /tmp/lamp-policy-seed-new.json
-shasum -a 256 /tmp/lamp-policy-seed-new.json
-```
+Chính sách: đã gỡ bỏ cùng `pai-policy` (quyết định của chủ sản phẩm, 20/12/2026). Dữ liệu khởi tạo
+`models/policy/local-weights.json` và `pai-policy-fit` không còn nữa.
 
 [YuNet](../../../models/training/npu-yunet/README.md). Thao tác `faces` của
 `pai-npu` dùng YuNet. Ảnh cắt từ bản ghi do `pai-eyes-replay` tạo.

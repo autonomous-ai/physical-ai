@@ -941,3 +941,40 @@ mod spread_day {
         assert_eq!(ids(&send(&mut store, ask)), room);
     }
 }
+
+/// #10672: a fused recall that names the agent ("Hermes") as well as the
+/// task finds an old task line, though many of today's lines name the
+/// agent too. The names list keeps the keyword hits' order, so today's
+/// lines no longer outrank the line the keyword search put first.
+#[test]
+fn a_fused_recall_naming_the_agent_finds_the_old_task_line() {
+    const OWNER: &str = "p-0000000000000ea2";
+    let scratch = Scratch::new("names-rank");
+    let mut store = scratch.open();
+    store.enable_recall_fused();
+    let owner = Person::new(OWNER).unwrap();
+    let task = store
+        .remember(
+            &owner,
+            NOW - 40 * DAY,
+            "They asked Hermes to order a bird feeder; the task finished.",
+        )
+        .unwrap();
+    for at in 0..12 {
+        store
+            .append(
+                &owner,
+                NOW - 3_600_000 + at * 90_000,
+                &format!("Hey Lamp, did Hermes finish the list number {at}?"),
+                "Hermes finished the fern list.",
+                &[],
+            )
+            .unwrap();
+    }
+    let answer = send(
+        &mut store,
+        json!({"op":"search","person":OWNER,"query":"bird feeder Hermes","limit":6,
+               "recall_v2":true,"stem":true,"fused":true}),
+    );
+    assert_eq!(ids(&answer).first(), Some(&task), "{answer}");
+}

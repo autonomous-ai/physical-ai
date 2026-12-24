@@ -82,12 +82,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/AppTriggers"
   },
-  "attention/addressed": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
-  },
   "board/heat": {
    "count": 1,
    "example": {
@@ -369,18 +363,6 @@
    "lamp_kind": "latest",
    "seconds": 4.0,
    "type": "pai_msgs/CameraClosed"
-  },
-  "goals/set": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
-  },
-  "goals/state": {
-   "count": 1,
-   "lamp_kind": "latest",
-   "seconds": 4.0,
-   "type": "pai_msgs/Goals"
   },
   "humans/doing": {
    "count": 0,
@@ -760,12 +742,6 @@
    "lamp_kind": "latest",
    "seconds": 4.0,
    "type": "pai_msgs/PersonActivity"
-  },
-  "voice/arrival": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
   },
   "voice/decision": {
    "count": 0,

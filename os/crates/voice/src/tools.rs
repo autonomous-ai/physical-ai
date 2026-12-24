@@ -15,8 +15,8 @@
 //!   counts, and what it costs an ordinary answer, has not been measured.
 //! - **The executive's**, read from the file it keeps in its directory
 //!   (`tools.json`) each time a session opens, so that they appear when the
-//!   executive starts and go when its directory does. A call is sent to its
-//!   socket (`call.sock`) and waited for no longer than [`ASK_DEADLINE`];
+//!   executive starts and go when its directory does. A call goes to its socket
+//!   (`call.sock`; a skill's to the bus's `skills/call`), waited for at most [`ASK_DEADLINE`];
 //!   with the executive gone, late or unreadable the model is told so in
 //!   words it can say, and the voice goes on. The voice never waits on the
 //!   executive for anything else.
@@ -140,18 +140,33 @@ pub(crate) fn recall_waits_until(request: u64, until: Option<Instant>) {
     }
 }
 
+/// The instant `request`'s turn waits for its memory until
+/// ([`recall_waits_until`]), if one is set and not yet passed: on the
+/// turn's one clock from the words (#10529), its searches' end and then
+/// round 1's ([`crate::second_provider`]'s `spoken`). Passed, none: a later
+/// round's search keeps the first-round bound from its own start.
+pub(crate) fn recall_wait(request: u64) -> Option<Instant> {
+    recall_wait_set(request).filter(|until| *until > Instant::now())
+}
+
+/// [`recall_wait`], passed or not: the turn's memory searches end at the
+/// instant their turn set even when their work began after it (the
+/// blocking pool busy), never at a fresh bound from that late start
+/// (Reviewer 4 on #11323).
+pub(crate) fn recall_wait_set(request: u64) -> Option<Instant> {
+    let waits = RECALL_WAITS.lock().ok()?;
+    waits
+        .iter()
+        .find(|(asked, _)| *asked == request)
+        .map(|(_, until)| *until)
+}
+
 /// How long `call` of `request` waits: [`ASK_DEADLINE`], or for a recall
 /// its turn waits over ([`RECALL_WAITS`]), what is left of the turn's bound
 /// when that is longer.
 pub(crate) fn deadline_for(call: &ToolCall, request: u64) -> Duration {
     let until = (call.name == crate::remember::RECALL)
-        .then(|| {
-            let waits = RECALL_WAITS.lock().ok()?;
-            waits
-                .iter()
-                .find(|(asked, _)| *asked == request)
-                .map(|(_, until)| *until)
-        })
+        .then(|| recall_wait(request))
         .flatten();
     until.map_or(ASK_DEADLINE, |until| {
         until
@@ -1096,11 +1111,6 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.clock {
         tools.push(the_time(settings.places));
     }
-    // Goals set by voice with the Policy (`PAI_VOICE_GOALS`, #9152): off,
-    // nothing more.
-    if crate::policy_goals::on() {
-        tools.push(crate::policy_goals::tool());
-    }
     if settings.memory.is_some() {
         tools.extend(crate::remember::tools());
         // A record's source fetched (`PAI_SERVICE_RECORDS_SOURCE`).
@@ -1250,6 +1260,8 @@ pub fn skills_folders(settings: &Settings) -> Vec<PathBuf> {
 /// The executive's and the services' catalogs are not the skills': they
 /// stay `CATALOG_FILE` in their own folders.
 pub fn skills_catalog(folder: &Path) -> PathBuf {
+    #[cfg(not(test))] // The voice's `skills/call` caller made off any call.
+    pai_ipc::skills_call::make_soon_here();
     skills_catalog_on(pai_bus::Bus::from_environment().ok().as_ref(), folder)
 }
 
@@ -1313,9 +1325,6 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || crate::seen_yes::is_tool(name)
         || crate::services::is_tool(name)
         || crate::desk_time::is_tool(name)
-        // Only while it is offered (`PAI_VOICE_GOALS`): off, a skill's
-        // tool of that name is the skill's.
-        || (crate::policy_goals::is_tool(name) && crate::policy_goals::on())
 }
 
 /// The skills' folder that runs `name`, when the executive does not.
@@ -1463,10 +1472,6 @@ pub enum Route {
     /// #7694): answered here, at once, from the bus's latched value, and
     /// only for a line heard at the lamp.
     DeskTime,
-    /// A goal set or cleared with the Policy ([`crate::policy_goals`],
-    /// `PAI_VOICE_GOALS`): answered at once by its socket, within
-    /// [`crate::policy_goals::ASK_DEADLINE`].
-    Goals,
     /// Nobody here runs that.
     Nobody,
 }
@@ -1656,10 +1661,6 @@ pub fn route(settings: &Settings, name: &str) -> Route {
             Route::Nobody
         };
     }
-    // Only with its switch: off, the name is any skill's, routed below.
-    if crate::policy_goals::is_tool(name) && crate::policy_goals::on() {
-        return Route::Goals;
-    }
     if let Some(read) = crate::devices_tools::read_of(name) {
         return if settings.devices {
             Route::Devices(read)
@@ -1772,7 +1773,7 @@ fn keep_back_if_kept_nothing(
 /// One call answered to the end, for a voice route that waits for each
 /// call's answer before it goes on: the time from the lamp's clock, a
 /// decline answered, a call nobody here runs told so, any other run by
-/// [`run_call`]. Blocking: for a thread of its own. `not_for_me` itself is
+/// [`run_call_routed`]. Blocking: for a thread of its own. `not_for_me` itself is
 /// the route's to act on before this.
 pub fn answer(settings: &Settings, call: &ToolCall, request: u64, heard: bool) -> Value {
     answer_inner(settings, call, request, heard, None, None, false).told
@@ -1902,7 +1903,6 @@ fn answer_inner(
         Route::Decline => ToolAnswer::plain(declined()),
         // Only for a line heard at the lamp: never volunteered (#7694).
         Route::DeskTime => ToolAnswer::plain(crate::desk_time::told_now(heard)),
-        Route::Goals => ToolAnswer::plain(crate::policy_goals::answer(call)),
         Route::Sleep => {
             let onboarding = crate::sleep_asked::during_onboarding(request);
             ToolAnswer {
@@ -2211,7 +2211,7 @@ fn tools_files(settings: &Settings) -> Vec<Value> {
     files
 }
 
-/// The context is forwarded only through a verified Skills socket. Translating
+/// The context is forwarded only on pai-skills' private `skills/call`. Translating
 /// `use_skill` preserves the original call identity and its original deadline.
 #[cfg(test)]
 pub(crate) fn run_spoken_call(
@@ -2273,13 +2273,10 @@ fn run_spoken_call_inner(
             .and_then(|skill| desk_stop_as_heard(settings, skill, request, heard));
         match (translated, stop) {
             (_, Some(stop)) => {
-                let (whom, (told, answered)) = run_call_with_scope(
-                    &self::route(settings, &stop.name),
-                    &stop,
-                    request,
-                    heard,
-                    lease,
-                );
+                let found = self::route(settings, &stop.name);
+                let skills = is_skills(settings, &found);
+                let (whom, (told, answered)) =
+                    run_call_routed(&found, &stop, request, heard, lease, skills);
                 (whom, ToolAnswer::plain(told), answered)
             }
             (Ok(skill), None) => match self::route(settings, &skill.name) {
@@ -2329,6 +2326,7 @@ fn run_spoken_call_inner(
             ASK_DEADLINE,
             context,
             Some((request, heard, lease)),
+            true,
         );
         if spoken_scope_current(lease, request, context) {
             walk_runtime::finish(
@@ -2342,7 +2340,8 @@ fn run_spoken_call_inner(
         }
         ("the executive", answer, answered)
     } else {
-        let (whom, (mut told, answered)) = run_call_with_scope(route, call, request, heard, lease);
+        let (whom, (mut told, answered)) =
+            run_call_routed(route, call, request, heard, lease, false);
         face_gone_with_everything(settings, route, &told);
         // A similarly named field from another service is never authority and
         // must not leak its private path or ticket into the model's conversation.
@@ -2381,32 +2380,6 @@ pub fn unavailable() -> Value {
 /// What the model is told when it declines.
 pub fn declined() -> Value {
     json!({"ok": true})
-}
-
-/// Run one call on the part its route names, waiting at most
-/// [`ASK_DEADLINE`] where the part takes a deadline ([`crate::agent_tasks::DEADLINE`]
-/// for the tasks part). Blocking: for a thread
-/// of its own. Shared by every voice route's worker, so that a call is run
-/// the same way whichever model asked. Returns who answered, in the words
-/// the log uses, with what to tell the model and whether that part answered.
-/// `heard` is false for a request the lamp wrote itself.
-pub fn run_call(
-    route: &Route,
-    call: &ToolCall,
-    request: u64,
-    heard: bool,
-) -> (&'static str, (Value, bool)) {
-    run_call_with_scope(route, call, request, heard, None)
-}
-
-pub fn run_call_scoped(
-    route: &Route,
-    call: &ToolCall,
-    request: u64,
-    heard: bool,
-    lease: &crate::memory_scope::ScopeLease,
-) -> (&'static str, (Value, bool)) {
-    run_call_with_scope(route, call, request, heard, Some(lease))
 }
 
 fn scope_current(lease: Option<&crate::memory_scope::ScopeLease>, request: u64) -> bool {
@@ -2469,21 +2442,18 @@ pub(crate) fn forget_personal_records(
     told
 }
 
-fn run_call_with_scope(
-    route: &Route,
-    call: &ToolCall,
-    request: u64,
-    heard: bool,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-) -> (&'static str, (Value, bool)) {
-    run_call_routed(route, call, request, heard, lease, false)
-}
-
-/// [`run_call_with_scope`], with `skills`: the route is a skills folder
-/// ([`is_skills`]), so a call of the owner's newest make carries the
-/// voice's word on it ([`just_made_for`], #10046); any other
-/// executive's call (a light) reads nothing for it.
-fn run_call_routed(
+/// Run one call on the part its route names, waiting at most
+/// [`ASK_DEADLINE`] where the part takes a deadline ([`crate::agent_tasks::DEADLINE`]
+/// for the tasks part). Blocking: for a thread of its own. Shared by every
+/// voice route's worker, so that a call is run the same way whichever model
+/// asked. Returns who answered, in the words the log uses, with what to tell
+/// the model and whether that part answered. `heard` is false for a request
+/// the lamp wrote itself; `lease` is the request's memory scope. `skills`:
+/// the route is a skills folder ([`is_skills`]), so the call goes on
+/// `skills/call` and a call of the owner's newest make carries the voice's
+/// word on it ([`just_made_for`], #10046); any other executive's call (a
+/// light) goes on its socket and reads nothing for it.
+pub(crate) fn run_call_routed(
     route: &Route,
     call: &ToolCall,
     request: u64,
@@ -2951,6 +2921,7 @@ fn run_call_routed(
                 deadline,
                 None,
                 skills.then_some((request, heard, lease)),
+                skills,
             );
             ("the executive", (answer.told, answered))
         }
@@ -3250,14 +3221,12 @@ fn run_call_routed(
                 .ok()
                 .and_then(|skill| desk_stop_as_heard(settings, skill, request, heard));
             match (translated, stop) {
-                (_, Some(stop)) => run_call_with_scope(
-                    &crate::tools::route(settings, &stop.name),
-                    &stop,
-                    request,
-                    heard,
-                    lease,
-                ),
-                // Only ever a skills' socket, in either folder (the reviewer
+                (_, Some(stop)) => {
+                    let found = crate::tools::route(settings, &stop.name);
+                    let skills = is_skills(settings, &found);
+                    run_call_routed(&found, &stop, request, heard, lease, skills)
+                }
+                // Only ever the skills' `skills/call`, in either folder (the reviewer
                 // on #1696, #1656).
                 (Ok(skill), None) => match crate::tools::route(settings, &skill.name) {
                     found @ Route::Executive(_) if is_skills(settings, &found) => {
@@ -3300,7 +3269,6 @@ fn run_call_routed(
         | Route::Sleep
         | Route::Language
         | Route::DeskTime
-        | Route::Goals
         | Route::Nobody => ("nobody", (unavailable(), false)),
     };
     // The native action's receipt was frozen while its request was current.
@@ -3322,20 +3290,6 @@ fn run_call_routed(
     } else {
         (result.0, (unavailable(), false))
     }
-}
-
-/// Ask the executive to run one call and wait at most `deadline` for its
-/// answer, connecting included. Blocking: for a thread of its own. Always
-/// returns what to tell the model; the second value says whether the
-/// executive answered.
-///
-/// One line out, `{"op":"call","spoken_ask":false,"name":...,"args":{...}}`
-/// for a model call (true only for the named call in [`spoken_ask`]), and one line
-/// back: `{"ok":true,"result":{...}}`, whose result goes to the model as it
-/// is, or `{"ok":false,"error":"..."}`, whose words do.
-pub fn ask(directory: &Path, call: &ToolCall, deadline: Duration) -> (Value, bool) {
-    let (answer, answered) = ask_with_context(directory, call, deadline, None, None);
-    (answer.told, answered)
 }
 
 /// The desk noticing's stop ([`crate::seen_yes::STOP`]) for `skill`, a
@@ -3417,8 +3371,8 @@ pub const JUST_MADE: &str = "just_made";
 /// The owner's newest make here ([`JUST_MADE`]) when `call`, with the
 /// voice's word `spoken_ask` on it, is a run of it, for the line's request,
 /// whether it was heard and its memory scope (`asker`): `use_skill` or the
-/// skill's own function, as a run now of it is. With no asker (a bare
-/// [`ask`]), never.
+/// skill's own function, as a run now of it is. With no asker (not the
+/// skills' route), never.
 fn just_made_for(
     call: &ToolCall,
     spoken_ask: Option<bool>,
@@ -3442,6 +3396,7 @@ fn ask_with_context(
     deadline: Duration,
     context: Option<&pai_msgs::RequestedAudioContext>,
     asker: Option<(u64, bool, Option<&crate::memory_scope::ScopeLease>)>,
+    skills: bool,
 ) -> (ToolAnswer, bool) {
     let mut line = json!({"op":"call","name":call.name,"args":call.args});
     if let Some(context) = context {
@@ -3457,11 +3412,14 @@ fn ask_with_context(
     if let Some(made) = just_made_for(call, spoken_ask, asker) {
         line[JUST_MADE] = json!(made);
     }
-    let told = exchange(&directory.join(CALL_SOCKET), &line, deadline).and_then(|answer| {
-        match answer.get("ok").and_then(Value::as_bool)? {
-            true => Some(answer.get("result").cloned().unwrap_or_else(|| json!({}))),
-            false => Some(json!({"error": answer.get("error").and_then(Value::as_str)?})),
-        }
+    // The skills' route ([`is_skills`]) on `skills/call`, another's its socket.
+    let answer = match skills {
+        true => ask_skills(directory, &line, deadline),
+        false => exchange(&directory.join(CALL_SOCKET), &line, deadline),
+    };
+    let told = answer.and_then(|answer| match answer.get("ok").and_then(Value::as_bool)? {
+        true => Some(answer.get("result").cloned().unwrap_or_else(|| json!({}))),
+        false => Some(json!({"error": answer.get("error").and_then(Value::as_str)?})),
     });
     match told {
         // What the link would refuse to send is never offered to it: an
@@ -3563,6 +3521,34 @@ fn schedule_uncertain() -> Value {
 pub fn sendable(told: &Value) -> bool {
     told.to_string().len() + 16 <= pai_gemini::MAX_TOOL_JSON_BYTES
 }
+
+/// One line to pai-skills on their private `skills/call` (#10709 F4 F5).
+#[cfg(not(test))]
+pub(crate) fn ask_skills(_: &Path, line: &Value, deadline: Duration) -> Option<Value> {
+    pai_ipc::skills_call::ask_here(line, deadline, MAX_ANSWER_BYTES)
+}
+
+/// [`ask_skills`] in a test: on the bus a test gave `folder`
+/// ([`SKILLS_BUS_FOR`]), on any thread; with none, on its stand-in's socket
+/// in `folder`.
+#[cfg(test)]
+pub(crate) fn ask_skills(folder: &Path, line: &Value, deadline: Duration) -> Option<Value> {
+    let given = SKILLS_BUS_FOR
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(at, _)| at == folder)
+        .cloned();
+    let Some((_, root)) = given else {
+        return exchange(&folder.join(CALL_SOCKET), line, deadline);
+    };
+    pai_ipc::skills_call::ask(&root, line, deadline, MAX_ANSWER_BYTES)
+}
+
+/// The skills' folders a test asks on a bus of its own, and the bus.
+#[cfg(test)]
+pub(crate) static SKILLS_BUS_FOR: std::sync::Mutex<Vec<(PathBuf, PathBuf)>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// One line of JSON to a local stream socket and one line back, inside
 /// `deadline`, connecting included. `None` for a socket nobody answers on,
@@ -3718,6 +3704,47 @@ fn fault(tool: &Tool, described: usize) -> String {
 mod tests {
     use super::*;
 
+    /// Ask the executive to run one call and wait at most `deadline` for its
+    /// answer, connecting included. Blocking: for a thread of its own. Always
+    /// returns what to tell the model; the second value says whether the
+    /// executive answered.
+    ///
+    /// One line out, `{"op":"call","spoken_ask":false,"name":...,"args":{...}}`
+    /// for a model call (true only for the named call in [`spoken_ask`]), and one line
+    /// back: `{"ok":true,"result":{...}}`, whose result goes to the model as it
+    /// is, or `{"ok":false,"error":"..."}`, whose words do.
+    pub fn ask(directory: &Path, call: &ToolCall, deadline: Duration) -> (Value, bool) {
+        let (answer, answered) = ask_with_context(directory, call, deadline, None, None, false);
+        (answer.told, answered)
+    }
+
+    /// #10529 (RL's P3 on #11323): a turn's memory wait is read only
+    /// while it lasts; once passed, none, so a later round's search keeps
+    /// the first-round bound from its own start.
+    #[test]
+    fn a_passed_memory_wait_is_none() {
+        const LATER: u64 = 10_532;
+        const PASSED: u64 = 10_533;
+        let until = Instant::now() + Duration::from_secs(60);
+        recall_waits_until(LATER, Some(until));
+        assert_eq!(recall_wait(LATER), Some(until));
+        let gone = Instant::now()
+            .checked_sub(Duration::from_millis(1))
+            .unwrap();
+        recall_waits_until(PASSED, Some(gone));
+        assert_eq!(recall_wait(PASSED), None);
+        // Passed, it is still the turn's for its searches (Reviewer 4 on
+        // #11323): set again if another test's wait let it go meanwhile.
+        let kept = (0..10).any(|_| {
+            recall_waits_until(PASSED, Some(gone));
+            recall_wait_set(PASSED) == Some(gone)
+        });
+        assert!(kept);
+        recall_waits_until(PASSED, None);
+        recall_waits_until(LATER, None);
+        assert_eq!(recall_wait(LATER), None);
+    }
+
     /// #10709: the skills' tools file is where pai-skills says on
     /// `skills/tools`, in the skills folder; another folder's is never
     /// read; with nothing said (an older pai-skills), the folder's own.
@@ -3794,12 +3821,12 @@ mod tests {
         };
         let route = Route::Memory(PathBuf::from("/missing-memory.sock"), None, None, None);
         assert_eq!(
-            run_call_scoped(&route, &call, 2, true, &lease),
+            run_call_routed(&route, &call, 2, true, Some(&lease), false),
             ("nobody", (unavailable(), false))
         );
         owner.revoke();
         assert_eq!(
-            run_call_scoped(&route, &call, 1, true, &lease),
+            run_call_routed(&route, &call, 1, true, Some(&lease), false),
             ("nobody", (unavailable(), false))
         );
     }
@@ -3822,7 +3849,7 @@ mod tests {
                 name: name.into(),
                 args: json!({"name": "Sam"}),
             };
-            let (whom, (told, answered)) = run_call(&route, &call, 1, false);
+            let (whom, (told, answered)) = run_call_routed(&route, &call, 1, false, None, false);
             assert_eq!(whom, "the eyes");
             assert_eq!(told["error"], FACES_IN_PERSON, "{name}");
             assert!(!answered);
@@ -3837,13 +3864,13 @@ mod tests {
             name: crate::known_faces::FORGET.into(),
             args: json!({"name": "Sam"}),
         };
-        let (_, (told, answered)) = run_call(&route, &call, 2, true);
+        let (_, (told, answered)) = run_call_routed(&route, &call, 2, true, None, false);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
         assert!(answered);
         let known = crate::known_faces::known_of(&socket);
         crate::eyes_known::name(&known, "Sam", None);
         crate::eyes_known::face(&known, Some("f1"));
-        let (_, (told, _)) = run_call(&route, &call, 2, true);
+        let (_, (told, _)) = run_call_routed(&route, &call, 2, true, None, false);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
         // Request numbers of this test's own: the lines seen are the
         // process's.
@@ -3857,7 +3884,7 @@ mod tests {
             })
         };
         seen(request, "f2");
-        let (_, (told, _)) = run_call(&route, &call, request, true);
+        let (_, (told, _)) = run_call_routed(&route, &call, request, true, None, false);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
         assert!(
             reached_none(),
@@ -3866,10 +3893,10 @@ mod tests {
         seen(request + 1, "f1");
         // Each call reads its own request's line, not the newest: the
         // first line is still another face's (El on #3038).
-        let (_, (told, _)) = run_call(&route, &call, request, true);
+        let (_, (told, _)) = run_call_routed(&route, &call, request, true, None, false);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
         assert!(reached_none(), "a call read a later request's line");
-        let (_, (told, _)) = run_call(&route, &call, request + 1, true);
+        let (_, (told, _)) = run_call_routed(&route, &call, request + 1, true, None, false);
         {
             let asked = asked.lock().unwrap();
             assert_eq!(asked.len(), 1, "a heard forget never reached the eyes");
@@ -3921,7 +3948,7 @@ mod tests {
         let ask = |request: u64, until: Option<Duration>| {
             recall_waits_until(request, until.map(|until| Instant::now() + until));
             let began = Instant::now();
-            let (_, (told, answered)) = run_call(&route, &call, request, false);
+            let (_, (told, answered)) = run_call_routed(&route, &call, request, false, None, false);
             (told, answered, began.elapsed())
         };
         // Before any line: cut at ASK_DEADLINE, as before.
@@ -3937,7 +3964,7 @@ mod tests {
         );
         // Another request's wait is not this one's.
         recall_waits_until(11_006_003, Some(Instant::now() + Duration::from_secs(5)));
-        let (_, (told, answered)) = run_call(&route, &call, 11_006_004, false);
+        let (_, (told, answered)) = run_call_routed(&route, &call, 11_006_004, false, None, false);
         assert_eq!((told, answered), (crate::remember::gone(), false));
         // Past the turn's bound: memory not answering, never "nothing found".
         let (told, answered, took) = ask(11_006_005, Some(Duration::from_millis(2_000)));
@@ -3978,10 +4005,10 @@ mod tests {
         };
         let mailbox =
             || std::fs::read_to_string(crate::onboarding::mailbox_of(&file)).unwrap_or_default();
-        let (_, (told, _)) = run_call(&route, &remember("Alex"), 1, true);
+        let (_, (told, _)) = run_call_routed(&route, &remember("Alex"), 1, true, None, false);
         assert_ne!(told["ok"], true, "{told}");
         assert_eq!(mailbox(), "", "a refused save tells nothing");
-        let (_, (told, _)) = run_call(&route, &remember("Sam"), 2, true);
+        let (_, (told, _)) = run_call_routed(&route, &remember("Sam"), 2, true, None, false);
         assert_eq!(told["ok"], true, "{told}");
         let lines: Vec<Value> = mailbox()
             .lines()
@@ -4011,7 +4038,7 @@ mod tests {
                 name: crate::known_faces::FORGET.into(),
                 args: json!({"name": name}),
             };
-            run_call_scoped(route, &call, request, true, &owner.lease())
+            run_call_routed(route, &call, request, true, Some(&owner.lease()), false)
                 .1
                 .0
         };
@@ -4020,7 +4047,7 @@ mod tests {
             name: crate::known_faces::FORGET.into(),
             args: json!({"name": "Sam"}),
         };
-        let (_, (told, _)) = run_call(&route, &unscoped, 3, true);
+        let (_, (told, _)) = run_call_routed(&route, &unscoped, 3, true, None, false);
         assert_ne!(told["ok"], true, "{told}");
         let told = forget(&route, "Alex", 4);
         assert_ne!(told["ok"], true, "{told}");
@@ -4037,7 +4064,7 @@ mod tests {
         );
         // With no onboarding file, a save writes nothing anywhere.
         let none = Route::Faces(socket.clone(), Default::default(), None);
-        let _ = run_call(&none, &remember("Sam"), 6, true);
+        let _ = run_call_routed(&none, &remember("Sam"), 6, true, None, false);
         let _ = forget(&none, "Sam", 7);
         assert_eq!(mailbox().lines().count(), 2);
         let _ = std::fs::remove_dir_all(&dir);
@@ -4090,9 +4117,16 @@ mod tests {
             args: json!({"name": "Sam"}),
         };
         for name in [TELL, DONT_TELL] {
-            let unheard = run_call(&route, &call(name), 1, false).1.0;
+            let unheard = run_call_routed(&route, &call(name), 1, false, None, false)
+                .1
+                .0;
             assert_eq!(unheard["error"], FACES_IN_PERSON, "{name}");
-            assert_eq!(run_call(&route, &call(name), 1, true).1.0, unavailable());
+            assert_eq!(
+                run_call_routed(&route, &call(name), 1, true, None, false)
+                    .1
+                    .0,
+                unavailable()
+            );
             assert!(tools.iter().all(|tool| tool.name != name));
         }
     }
@@ -4757,7 +4791,7 @@ mod tests {
             let served = executive(&dir, b"{\"ok\":true,\"result\":{}}\n", Duration::ZERO);
             crate::stop_scope::set_heard_here(Some(Some("Stop the water and eye nudges.")));
             let (_, (_, answered)) =
-                run_call_with_scope(&Route::Executive(dir.clone()), &call, 9, heard, None);
+                run_call_routed(&Route::Executive(dir.clone()), &call, 9, heard, None, false);
             crate::stop_scope::set_heard_here(None);
             assert!(answered);
             assert_eq!(served.join().unwrap()["args"], sent, "heard {heard}");
@@ -4832,8 +4866,8 @@ mod tests {
             name: crate::made_skill::MAKE.into(),
             args: json!({crate::made_change::CHANGE: "rain check", "request": "at seven thirty"}),
         };
-        let (whom, (changed, answered)) = run_call_with_scope(&route, &asked, 1, true, None);
-        let (_, (as_made, _)) = run_call_with_scope(&route, &made, 2, true, None);
+        let (whom, (changed, answered)) = run_call_routed(&route, &asked, 1, true, None, false);
+        let (_, (as_made, _)) = run_call_routed(&route, &made, 2, true, None, false);
         assert_eq!(whom, "the lamp's own model");
         assert!(answered);
         assert_eq!(changed, as_made);
@@ -4852,9 +4886,9 @@ mod tests {
         };
         let route = Route::MakeLocal(None);
         crate::skill_about::set_on_here(Some(false));
-        let (_, (off, _)) = run_call_with_scope(&route, &call, 1, true, None);
+        let (_, (off, _)) = run_call_routed(&route, &call, 1, true, None, false);
         crate::skill_about::set_on_here(Some(true));
-        let (whom, (on, answered)) = run_call_with_scope(&route, &call, 2, true, None);
+        let (whom, (on, answered)) = run_call_routed(&route, &call, 2, true, None, false);
         crate::skill_about::set_on_here(None);
         assert_eq!(whom, "the lamp's own model");
         assert!(answered);
@@ -4890,7 +4924,7 @@ mod tests {
             );
             crate::skill_about::set_on_here(Some(on));
             let (whom, (told, answered)) =
-                run_call_with_scope(&Route::Schedule(dir.clone()), &call, 1, true, None);
+                run_call_routed(&Route::Schedule(dir.clone()), &call, 1, true, None, false);
             crate::skill_about::set_on_here(None);
             assert_eq!(whom, "the schedule through the executive");
             assert!(answered);
@@ -4939,7 +4973,7 @@ mod tests {
             let dir = schedule_directory("how-long-refused");
             crate::stop_scope::set_heard_here(Some(Some(heard)));
             let (_, (told, answered)) =
-                run_call_with_scope(&Route::Schedule(dir.clone()), &call, 1, true, None);
+                run_call_routed(&Route::Schedule(dir.clone()), &call, 1, true, None, false);
             crate::stop_scope::set_heard_here(None);
             let error = told["error"].as_str().unwrap_or_default();
             assert!(error.contains(ask), "{heard}: {told}");
@@ -4977,7 +5011,7 @@ mod tests {
             crate::stop_scope::set_heard_here(Some(Some(heard)));
             let call = set("set_timer", json!({"text":"Timer","seconds":seconds}));
             let (_, (told, answered)) =
-                run_call_with_scope(&Route::Schedule(dir.clone()), &call, 1, true, None);
+                run_call_routed(&Route::Schedule(dir.clone()), &call, 1, true, None, false);
             crate::stop_scope::set_heard_here(None);
             assert!(answered, "{heard}: {told}");
             assert_eq!(told["status"], "committed");
@@ -5126,7 +5160,7 @@ mod tests {
             crate::stop_scope::set_heard_here(Some(Some(heard)));
             crate::reminders::set_asked_here(Some(asked));
             let (_, (told, answered)) =
-                run_call_with_scope(&Route::Schedule(dir.clone()), call, 1, true, None);
+                run_call_routed(&Route::Schedule(dir.clone()), call, 1, true, None, false);
             crate::stop_scope::set_heard_here(None);
             crate::reminders::set_asked_here(None);
             if let Some(served) = served {
@@ -5273,7 +5307,7 @@ mod tests {
                 serde_json::from_str::<Value>(&line).unwrap()
             });
             let (_, answered) =
-                ask_with_context(&dir, call, ASK_DEADLINE, None, Some((7, heard, None)));
+                ask_with_context(&dir, call, ASK_DEADLINE, None, Some((7, heard, None)), true);
             assert!(answered);
             let line = served.join().unwrap();
             std::fs::remove_dir_all(dir).unwrap();
@@ -5414,7 +5448,7 @@ mod tests {
         );
         let generic = || {
             let route = route(&settings, crate::use_skill::NAME);
-            let (_, (_, answered)) = run_call_with_scope(&route, &by_use_skill, 2, true, None);
+            let (_, (_, answered)) = run_call_routed(&route, &by_use_skill, 2, true, None, false);
             assert!(answered);
         };
         assert!(word(&skills, &generic));
@@ -5424,7 +5458,7 @@ mod tests {
         let lit = || {
             let route = route(&settings, &light.name);
             assert!(!is_skills(&settings, &route), "{route:?}");
-            let (_, (_, answered)) = run_call_with_scope(&route, &light, 3, true, None);
+            let (_, (_, answered)) = run_call_routed(&route, &light, 3, true, None, false);
             assert!(answered);
         };
         assert!(!word(&dir, &lit));
@@ -6534,49 +6568,6 @@ mod tests {
         assert!(declared(&Settings::default()).is_empty());
     }
 
-    /// `lamp_goal` is the voice's own only with `PAI_VOICE_GOALS=on`: off,
-    /// an executive's tool of that name is declared and routed as its own
-    /// (Reviewer-three's P2 on #9164).
-    #[test]
-    fn lamp_goal_is_the_voices_own_only_with_its_switch() {
-        let dir = schedule_directory("lamp-goal");
-        std::fs::write(
-            dir.join(CATALOG_FILE),
-            json!({"tools": [{"name": crate::policy_goals::NAME, "description": "A skill's own goals"}]})
-                .to_string(),
-        )
-        .unwrap();
-        let settings = Settings {
-            exec: Some(dir.clone()),
-            ..Settings::default()
-        };
-        let declared_goal = |settings: &Settings| {
-            declared(settings)
-                .into_iter()
-                .find(|tool| tool.name == crate::policy_goals::NAME)
-                .map(|tool| tool.description)
-        };
-        crate::policy_goals::set_on_here(Some(false));
-        assert!(!voices_own(crate::policy_goals::NAME));
-        assert_eq!(
-            declared_goal(&settings).as_deref(),
-            Some("A skill's own goals")
-        );
-        assert_eq!(
-            route(&settings, crate::policy_goals::NAME),
-            Route::Executive(dir.clone())
-        );
-        crate::policy_goals::set_on_here(Some(true));
-        assert!(voices_own(crate::policy_goals::NAME));
-        assert_eq!(
-            declared_goal(&settings),
-            Some(crate::policy_goals::tool().description)
-        );
-        assert_eq!(route(&settings, crate::policy_goals::NAME), Route::Goals);
-        crate::policy_goals::set_on_here(None);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
     #[test]
     fn the_time_is_declared_and_answered_here_only_when_switched_on() {
         assert_eq!(
@@ -6870,11 +6861,11 @@ mod tests {
             answer.told,
             json!({"error": crate::skill_about::CANT_CHECK})
         );
-        let (whom, (told, answered)) = run_call_with_scope(&route, &call, 2, true, None);
+        let (whom, (told, answered)) = run_call_routed(&route, &call, 2, true, None, false);
         assert_eq!(whom, crate::skill_about::WHOM);
         assert!(answered);
         assert_eq!(told, json!({"error": crate::skill_about::CANT_CHECK}));
-        let (_, (told, _)) = run_call_with_scope(&route, &call, 3, false, None);
+        let (_, (told, _)) = run_call_routed(&route, &call, 3, false, None, false);
         assert_eq!(told, json!({"error": crate::skill_about::NOT_ASKED_ALOUD}));
         crate::skill_about::set_on_here(Some(false));
         let (whom, answer, _) = run_spoken_call(&settings, &route, &call, 4, true, None);
@@ -7567,7 +7558,7 @@ mod tests {
     /// A call of `use_skill` reaches the skill's own socket as the skill's
     /// own call, its choice and yes-or-no under the skill's own names, and
     /// the skill's answer goes to the model: on the cascade's path
-    /// ([`answer`]) as on the Live worker's ([`run_call`]). One naming no
+    /// ([`answer`]) as on the Live worker's ([`run_call_routed`]). One naming no
     /// skill is told so, and nobody is asked.
     #[test]
     fn a_use_skill_call_is_asked_of_its_skill_as_its_own() {
@@ -7600,7 +7591,8 @@ mod tests {
             args: json!({"skill":"check_my_work"}),
             ..call.clone()
         };
-        let (whom, (_, answered)) = run_call(&route(&settings, &check.name), &check, 7, true);
+        let (whom, (_, answered)) =
+            run_call_routed(&route(&settings, &check.name), &check, 7, true, None, false);
         assert_eq!(whom, "the executive");
         assert!(answered);
         assert_eq!(
@@ -7623,7 +7615,14 @@ mod tests {
         );
         // Told by the voice itself: the journal names use_skill, which
         // answered, not the skills (the reviewer on #1706).
-        let (whom, (_, answered)) = run_call(&route(&settings, &juggle.name), &juggle, 7, true);
+        let (whom, (_, answered)) = run_call_routed(
+            &route(&settings, &juggle.name),
+            &juggle,
+            7,
+            true,
+            None,
+            false,
+        );
         assert_eq!((whom, answered), (crate::use_skill::NAME, true));
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -7685,7 +7684,7 @@ mod tests {
     /// told to call again with the next place, so its answer through
     /// `use_skill` carries no "already ran" note, and a second look in the
     /// same request runs: on the cascade's path ([`answer`]) as on the Live
-    /// worker's ([`run_call`]). `dance`, with no search, is still told it
+    /// worker's ([`run_call_routed`]). `dance`, with no search, is still told it
     /// ran; pai-skills' refusal of a run under way is not.
     #[test]
     fn a_search_skill_through_use_skill_is_not_told_it_already_ran() {
@@ -7730,7 +7729,8 @@ mod tests {
         // The second, to the left, in the same request: it runs, no note.
         let served = executive(&dir, next, Duration::ZERO);
         let left = look("left");
-        let (whom, (told, answered)) = run_call(&route(&settings, &left.name), &left, 7, true);
+        let (whom, (told, answered)) =
+            run_call_routed(&route(&settings, &left.name), &left, 7, true, None, false);
         assert_eq!((whom, answered), ("the executive", true));
         assert!(told.get(crate::use_skill::RAN).is_none(), "{told}");
         assert_eq!(
@@ -7762,7 +7762,8 @@ mod tests {
             b"{\"ok\":false,\"error\":\"I'm still doing that.\"}\n",
             Duration::ZERO,
         );
-        let (_, (told, answered)) = run_call(&route(&settings, &dance.name), &dance, 7, true);
+        let (_, (told, answered)) =
+            run_call_routed(&route(&settings, &dance.name), &dance, 7, true, None, false);
         assert!(answered);
         assert_eq!(told, json!({"error": "I'm still doing that."}));
         served.join().unwrap();
@@ -9369,7 +9370,7 @@ mod tests {
                 },
                 crate::memory_scope::ScopeSnapshot::of("Ann"),
             );
-            let (_, (told, _)) = run_call_scoped(
+            let (_, (told, _)) = run_call_routed(
                 &services,
                 &call(
                     crate::services::READ,
@@ -9377,12 +9378,13 @@ mod tests {
                 ),
                 request,
                 true,
-                &owner.lease(),
+                Some(&owner.lease()),
+                false,
             );
             assert!(told.get("error").is_none(), "{said}: {told}");
             assert_eq!(crate::services::pending_for_test_is_some(), sends, "{said}");
             let before = asked.lock().unwrap().len();
-            let (_, (told, _)) = run_call_scoped(
+            let (_, (told, _)) = run_call_routed(
                 &services,
                 &call(
                     crate::services::WRITE,
@@ -9390,7 +9392,8 @@ mod tests {
                 ),
                 request,
                 true,
-                &owner.lease(),
+                Some(&owner.lease()),
+                false,
             );
             let sent: Vec<Value> = asked.lock().unwrap()[before..]
                 .iter()
@@ -9437,7 +9440,7 @@ mod tests {
                 },
                 crate::memory_scope::ScopeSnapshot::of("Ann"),
             );
-            let (_, (told, _)) = run_call_scoped(
+            let (_, (told, _)) = run_call_routed(
                 &services,
                 &call(
                     crate::services::READ,
@@ -9445,7 +9448,8 @@ mod tests {
                 ),
                 request,
                 true,
-                &owner.lease(),
+                Some(&owner.lease()),
+                false,
             );
             assert!(told.get("error").is_none(), "on {on}: {told}");
             assert_eq!(
@@ -9459,7 +9463,7 @@ mod tests {
             );
             let before = asked.lock().unwrap().len();
             for action in ["delete_event", "update_event"] {
-                let (_, (told, _)) = run_call_scoped(
+                let (_, (told, _)) = run_call_routed(
                     &services,
                     &call(
                         crate::services::WRITE,
@@ -9468,7 +9472,8 @@ mod tests {
                     ),
                     request,
                     true,
-                    &owner.lease(),
+                    Some(&owner.lease()),
+                    false,
                 );
                 assert_eq!(
                     told["error"],
@@ -9546,7 +9551,7 @@ mod tests {
         crate::known_faces::owner_for_test(Some(Some("Ann".into())));
         // The owner's own heard line reads, marked as quoted data.
         let owner = scoped(crate::memory_scope::ScopeSnapshot::of("Ann"), 4_710_001);
-        let (whom, (told, answered)) = run_call_scoped(
+        let (whom, (told, answered)) = run_call_routed(
             &services,
             &call(
                 crate::services::READ,
@@ -9554,7 +9559,8 @@ mod tests {
             ),
             4_710_001,
             true,
-            &owner.lease(),
+            Some(&owner.lease()),
+            false,
         );
         assert_eq!(whom, "the services");
         assert!(answered);
@@ -9571,22 +9577,24 @@ mod tests {
             ),
             (&Route::Executive(dir.clone()), "set_light"),
         ] {
-            let (_, (told, _)) = run_call_scoped(
+            let (_, (told, _)) = run_call_routed(
                 route,
                 &call(name, json!({"service":"gmail","action":"send","text":"x"})),
                 4_710_001,
                 true,
-                &owner.lease(),
+                Some(&owner.lease()),
+                false,
             );
             assert_eq!(told["error"], crate::services::AFTER_READ, "{name}");
         }
         assert_eq!(asked.lock().unwrap().len(), before, "nothing was asked");
-        let (_, (told, _)) = run_call_scoped(
+        let (_, (told, _)) = run_call_routed(
             &services,
             &call(crate::services::CONNECTED, json!({})),
             4_710_001,
             true,
-            &owner.lease(),
+            Some(&owner.lease()),
+            false,
         );
         assert_eq!(told["connected"][0]["code"], "gmail", "another read runs");
         // A guest's, an unknown face's, the room's, a line held by a gap, a
@@ -9606,7 +9614,7 @@ mod tests {
         ];
         for scope in &refused {
             for name in [crate::services::READ, crate::services::WRITE] {
-                let (_, (told, _)) = run_call_scoped(
+                let (_, (told, _)) = run_call_routed(
                     &services,
                     &call(
                         name,
@@ -9614,27 +9622,31 @@ mod tests {
                     ),
                     4_710_010,
                     true,
-                    &scope.lease(),
+                    Some(&scope.lease()),
+                    false,
                 );
                 assert_eq!(told["error"], crate::services::OWNER_ONLY, "{name}");
             }
         }
-        let (_, (told, _)) = run_call(
+        let (_, (told, _)) = run_call_routed(
             &services,
             &call(crate::services::READ, json!({"service":"gmail"})),
             4_710_011,
             true,
+            None,
+            false,
         );
         assert_eq!(told["error"], crate::services::OWNER_ONLY, "no scope");
         // A scheduled run, not heard, reaches no service at all.
         let scheduled = scoped(crate::memory_scope::ScopeSnapshot::of("Ann"), 4_710_012);
         for name in crate::services::NAMES {
-            let (_, (told, _)) = run_call_scoped(
+            let (_, (told, _)) = run_call_routed(
                 &services,
                 &call(name, json!({"service":"gmail"})),
                 4_710_012,
                 false,
-                &scheduled.lease(),
+                Some(&scheduled.lease()),
+                false,
             );
             assert_eq!(told["error"], crate::services::NOT_HEARD, "{name}");
         }
@@ -9644,12 +9656,26 @@ mod tests {
             crate::services::WRITE,
             json!({"service":"gmail","send_id":"s1","said":"send"}),
         );
-        let (_, (told, _)) = run_call_scoped(&services, &write, 4_710_004, true, &send.lease());
+        let (_, (told, _)) = run_call_routed(
+            &services,
+            &write,
+            4_710_004,
+            true,
+            Some(&send.lease()),
+            false,
+        );
         assert_eq!(told["error"], crate::services::NO_SEND_HERE);
         // On the second route, a send with nothing prepared: nothing sent,
         // and the model told to prepare it again.
         crate::services::judging_voices(std::sync::Arc::new(|_| Some(0.9)));
-        let (_, (told, _)) = run_call_scoped(&services, &write, 4_710_004, true, &send.lease());
+        let (_, (told, _)) = run_call_routed(
+            &services,
+            &write,
+            4_710_004,
+            true,
+            Some(&send.lease()),
+            false,
+        );
         assert_eq!(told["error"], crate::services::NOTHING_WAITING);
         assert_eq!(
             asked.lock().unwrap().len(),
@@ -9662,7 +9688,7 @@ mod tests {
             use_skill: true,
             ..on.clone()
         };
-        let (_, (told, _)) = run_call(
+        let (_, (told, _)) = run_call_routed(
             &Route::UseSkill(Box::new(wrapped)),
             &call(
                 crate::use_skill::NAME,
@@ -9670,6 +9696,8 @@ mod tests {
             ),
             4_710_005,
             true,
+            None,
+            false,
         );
         assert!(told.get("error").is_some(), "{told}");
         assert_eq!(asked.lock().unwrap().len(), before);
@@ -9796,7 +9824,7 @@ mod tests {
         let told = crate::remember::RECALL_TASKS_TOLD;
         assert!(told.contains("call this for each piece they ask about"));
         assert!(told.contains("even when this talk already told of others"));
-        assert!(told.contains("never tell an outcome no call gave you"));
+        assert!(told.contains("unless a line you were given states it: never guess an outcome"));
         let second = crate::second_provider::MOST_DESCRIPTION_BYTES;
         let on_second = recall(true, second);
         assert!(
@@ -9810,5 +9838,228 @@ mod tests {
         // Live: told only within its 1,024, never past it.
         let live = recall(true, pai_gemini::MOST_DESCRIPTION_BYTES);
         assert!(live.validate().is_ok(), "{} bytes", live.description.len());
+    }
+
+    /// #10709 F4 F5: the voice's tool call, its made run and its stop go to
+    /// pai-skills on its private `skills/call`, each the line the socket
+    /// took, and each answer comes back as the socket's did: the result, the
+    /// refusal's own words, the run stopped. No `call.sock` is there, so
+    /// nothing reaches the skills without the service. With no server
+    /// bound, a call is unavailable at once, as with no socket.
+    #[test]
+    fn the_skills_calls_go_on_skills_call_and_come_back_as_the_socket_gave_them() {
+        let root = pai_ipc::eyes_who::test_root();
+        let dir = schedule_directory("skills-call");
+        SKILLS_BUS_FOR
+            .lock()
+            .unwrap()
+            .push((dir.clone(), root.clone()));
+        let call = ToolCall {
+            id: "model-1".into(),
+            name: "wave".into(),
+            args: json!({"style": "calm"}),
+        };
+        // Made off the turn, as `skills_call::make_soon` makes it.
+        pai_ipc::private_call::make(
+            &root,
+            pai_ipc::skills_call::SKILLS_CALL,
+            pai_ipc::skills_call::SKILLS_CALL_TYPE,
+            pai_ipc::skills_call::SERVER,
+            "voice",
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        let began = Instant::now();
+        let (none, answered) =
+            ask_with_context(&dir, &call, ASK_DEADLINE, None, Some((7, true, None)), true);
+        assert!(!answered);
+        assert_eq!(none.told, unavailable());
+        assert!(
+            began.elapsed() < Duration::from_millis(500),
+            "{:?}",
+            began.elapsed()
+        );
+        let mut answers = vec![
+            json!({"ok": true, "result": {"next": "Say you waved."}}),
+            json!({"ok": false, "error": "That skill is off."}),
+            json!({"ok": true, "result": {"stopped": "mail-made", "ms": 12}}),
+        ]
+        .into_iter();
+        let served = pai_ipc::private_call::fake_server(
+            &root,
+            (
+                pai_ipc::skills_call::SKILLS_CALL,
+                pai_ipc::skills_call::SKILLS_CALL_TYPE,
+            ),
+            "pai-skills.service",
+            3,
+            move |_| answers.next(),
+        );
+        let (told, answered) =
+            ask_with_context(&dir, &call, ASK_DEADLINE, None, Some((7, true, None)), true);
+        assert!(answered);
+        assert_eq!(told.told, json!({"next": "Say you waved."}));
+        assert_eq!(
+            crate::made_run::ran_by(&dir, "mail-made", Some(true), None),
+            Err("That skill is off.".to_owned())
+        );
+        let stopped =
+            crate::made_run::cancel_run(&dir, "mail-made".into(), Instant::now(), "a test's stop")
+                .unwrap()
+                .join()
+                .unwrap();
+        assert_eq!(stopped, Some(("mail-made".to_owned(), 12)));
+        assert_eq!(
+            served.join().unwrap(),
+            vec![
+                json!({"op": "call", "name": "wave", "args": {"style": "calm"}, SPOKEN_ASK: false}),
+                json!({"op": crate::made_run::OP, "skill": "mail-made", SPOKEN_ASK: true}),
+                json!({"op": crate::made_run::CANCEL_OP, "skill": "mail-made"}),
+            ]
+        );
+        assert!(!dir.join(CALL_SOCKET).exists());
+        SKILLS_BUS_FOR.lock().unwrap().retain(|(at, _)| at != &dir);
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// #10709 (RL's P2-A on #12219): a call on a skills route goes on
+    /// `skills/call` from each path that runs it, not only the spoken one:
+    /// `run_call_routed` with `skills` (the stop branches pass
+    /// [`is_skills`]) and the Live route's `answered_scoped`, which reads
+    /// [`is_skills`] from its settings and route itself. No
+    /// `call.sock` is in the folder. The desk noticing's stop itself is
+    /// the voice's own seen route, never a skills folder's.
+    #[test]
+    fn a_skills_route_call_goes_on_skills_call_from_every_path() {
+        let root = pai_ipc::eyes_who::test_root();
+        let dir = schedule_directory("skills-route");
+        SKILLS_BUS_FOR
+            .lock()
+            .unwrap()
+            .push((dir.clone(), root.clone()));
+        let served = pai_ipc::private_call::fake_server(
+            &root,
+            (
+                pai_ipc::skills_call::SKILLS_CALL,
+                pai_ipc::skills_call::SKILLS_CALL_TYPE,
+            ),
+            "pai-skills.service",
+            2,
+            |_| Some(json!({"ok": true, "result": {"next": "Say you waved."}})),
+        );
+        let call = ToolCall {
+            id: "1".into(),
+            name: "wave".into(),
+            args: json!({}),
+        };
+        let route = Route::Executive(dir.clone());
+        let (_, (told, answered)) = run_call_routed(&route, &call, 1, true, None, true);
+        assert!(answered, "{told}");
+        assert_eq!(told, json!({"next": "Say you waved."}));
+        let scope = crate::memory_scope::RequestScope::new(
+            crate::memory_scope::RequestKey {
+                worker: pai_turn_owner::BootId::new([9; 16]).unwrap(),
+                session: 1,
+                request: 1,
+            },
+            crate::memory_scope::ScopeSnapshot::room(),
+        );
+        let settings = Settings {
+            skills: Some(dir.clone()),
+            ..Default::default()
+        };
+        let (_, live, answered, _) = crate::provider_worker::answered_scoped(
+            &settings,
+            &route,
+            &call,
+            1,
+            true,
+            &scope.lease(),
+        );
+        assert!(answered, "{live}");
+        let asked = served.join().unwrap();
+        assert_eq!(asked.len(), 2);
+        assert!(
+            asked
+                .iter()
+                .all(|line| line["op"] == "call" && line["name"] == "wave")
+        );
+        assert!(!dir.join(CALL_SOCKET).exists());
+        let (on, _) = take(&crate::seen_yes::arguments(Some("on"), None)).unwrap();
+        let stop = super::route(&on, crate::seen_yes::STOP);
+        assert!(!is_skills(&on, &stop), "{stop:?}");
+        SKILLS_BUS_FOR.lock().unwrap().retain(|(at, _)| at != &dir);
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// #10709 (RL's P2-2 on #12219): through `run_spoken_call`, the product's
+    /// path, a spoken call of a skill in the skills' own folder and a
+    /// `use_skill` call of it each go on `skills/call`, and so does a
+    /// `use_skill` call on the Live route's runner (`run_call_routed`);
+    /// nothing dials a socket: there is none in the folder. Fails if the
+    /// spoken skills branch or either `use_skill` branch sends its call as
+    /// another executive's.
+    #[test]
+    fn a_spoken_and_a_use_skill_call_go_on_skills_call() {
+        let root = pai_ipc::eyes_who::test_root();
+        let skills = schedule_directory("spoken-skills-call");
+        std::fs::write(
+            skills.join(CATALOG_FILE),
+            json!({"tools":[{"name":"wave","description":"A wave."}]}).to_string(),
+        )
+        .unwrap();
+        SKILLS_BUS_FOR
+            .lock()
+            .unwrap()
+            .push((skills.clone(), root.clone()));
+        let served = pai_ipc::private_call::fake_server(
+            &root,
+            (
+                pai_ipc::skills_call::SKILLS_CALL,
+                pai_ipc::skills_call::SKILLS_CALL_TYPE,
+            ),
+            "pai-skills.service",
+            3,
+            |_| Some(json!({"ok": true, "result": {"next": "Say you waved."}})),
+        );
+        let settings = Settings {
+            skills: Some(skills.clone()),
+            use_skill: true,
+            ..Default::default()
+        };
+        let own = ToolCall {
+            id: "model-1".into(),
+            name: "wave".into(),
+            args: json!({}),
+        };
+        let found = route(&settings, &own.name);
+        assert!(is_skills(&settings, &found), "{found:?}");
+        let (_, answer, answered) = run_spoken_call(&settings, &found, &own, 1, true, None);
+        assert!(answered, "{}", answer.told);
+        let by_use_skill = ToolCall {
+            id: "model-2".into(),
+            name: crate::use_skill::NAME.into(),
+            args: json!({"skill": "wave"}),
+        };
+        let generic = route(&settings, crate::use_skill::NAME);
+        let (_, answer, answered) =
+            run_spoken_call(&settings, &generic, &by_use_skill, 2, true, None);
+        assert!(answered, "{}", answer.told);
+        // And `use_skill` on the Live route's own runner, as its worker runs
+        // a call with no spoken context.
+        let (_, (told, answered)) = run_call_routed(&generic, &by_use_skill, 3, true, None, false);
+        assert!(answered, "{told}");
+        let asked = served.join().unwrap();
+        assert_eq!(asked.len(), 3, "{asked:?}");
+        assert!(asked.iter().all(|line| line["name"] == "wave"), "{asked:?}");
+        assert!(!skills.join(CALL_SOCKET).exists());
+        SKILLS_BUS_FOR
+            .lock()
+            .unwrap()
+            .retain(|(at, _)| at != &skills);
+        let _ = std::fs::remove_dir_all(skills);
+        let _ = std::fs::remove_dir_all(root);
     }
 }

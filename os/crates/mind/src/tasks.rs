@@ -30,6 +30,10 @@ pub const CONFIRM_TASK: &str = "confirm_agent_task";
 /// `TARGET_ENVIRONMENT` and `DEFAULT_TARGET` (`crates/voice/src/agent_tasks.rs`).
 pub const TARGET_ENVIRONMENT: &str = "PAI_TASKS_TARGET";
 pub const DEFAULT_TARGET: &str = "office";
+/// The lamp's own target (pai-tasks' `PAI_TARGET`, the voice's #5978): Hermes or OpenClaw on the
+/// lamp itself. Work goes there when no target is set and pai-tasks has no [`DEFAULT_TARGET`]
+/// (a lamp with no computer paired), as the voice's lamp alone is offered then (#6547).
+pub const OWN_TARGET: &str = "lamp";
 /// A yes counts this long after the work was prepared: a copy of the voice's `CONFIRM_WITHIN`
 /// and pai-tasks' `CONFIRM_MS`, past which the prepared work has expired.
 pub const CONFIRM_WITHIN: Duration = Duration::from_secs(120);
@@ -254,9 +258,13 @@ pub const AGAIN_AFTER: Duration = Duration::from_millis(100);
 /// the run's outcome. No `tasks/cancel`: pai-mind is no caller of it.
 pub struct BusTasks {
     bus: Bus,
-    target: String,
+    /// The target work was last prepared on: [`TARGET_ENVIRONMENT`]'s, else [`DEFAULT_TARGET`]
+    /// until pai-tasks refuses it, then [`OWN_TARGET`].
+    target: std::sync::Mutex<String>,
+    /// Whether [`TARGET_ENVIRONMENT`] named the target: then it is the only one asked.
+    named_target: bool,
     /// A test's: each reply named as `pai-tasks.service`'s in the kernel's place.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-seam"))]
     named: bool,
 }
 
@@ -264,22 +272,23 @@ impl BusTasks {
     /// The target from [`TARGET_ENVIRONMENT`], else [`DEFAULT_TARGET`], as the voice reads it. The
     /// voice's pick of the lamp's own target when pai-tasks has one (#5978) is not made here.
     pub fn new(bus: Bus) -> Self {
-        let target = pai_env::var(TARGET_ENVIRONMENT)
+        let named = pai_env::var(TARGET_ENVIRONMENT)
             .ok()
-            .filter(|target| !target.is_empty())
-            .unwrap_or_else(|| DEFAULT_TARGET.to_owned());
+            .filter(|target| !target.is_empty());
         Self {
             bus,
-            target,
-            #[cfg(test)]
+            named_target: named.is_some(),
+            target: std::sync::Mutex::new(named.unwrap_or_else(|| DEFAULT_TARGET.to_owned())),
+            #[cfg(any(test, feature = "test-seam"))]
             named: false,
         }
     }
 
     /// [`Self::new`] whose requests take only `pai-tasks.service`'s replies, each reply's sender
     /// named so by the bus's test seam (root here: `pai` is no user on a test machine), so a test
-    /// runs the lamp's path on Linux too.
-    #[cfg(test)]
+    /// runs the lamp's path on Linux too; with `test-seam`, another crate's test (pai-sim's tasks
+    /// stand-in).
+    #[cfg(any(test, feature = "test-seam"))]
     pub fn named_for_test(bus: Bus) -> Self {
         Self {
             named: true,
@@ -297,7 +306,7 @@ impl BusTasks {
         // Off Linux no reply's sender is named, and a named server's reply is never taken.
         #[cfg(not(target_os = "linux"))]
         let client = Client::new_private(&self.bus, &name, &stem, SOURCE);
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-seam"))]
         let client = if self.named {
             const NAMED: &[Writer] = &[Writer::new("pai-tasks.service", "root")];
             let namer = Box::new(|_: Option<&pai_bus::service::Caller>| {
@@ -400,10 +409,32 @@ impl Tasks for BusTasks {
         let id = &ask.id;
         let until = Instant::now() + TASK_LIMIT;
         let status = self.status(until, &format!("{id}-s"))?;
-        let prepare = json!({"guard": guard(&status, "p")?, "text": task,
-            "target": self.target, "cause": ask.cause, "claim": ask.claim});
+        let prepare = |target: &str| -> Result<Value, String> {
+            Ok(json!({"guard": guard(&status, "p")?, "text": task,
+                "target": target, "cause": ask.cause, "claim": ask.claim}))
+        };
+        let target = self.target();
         // The ask's bus call id is its ask id (contract 0.6).
-        let prepared = self.ask(until, id, "prepare", &prepare)?;
+        let prepared = match self.ask(until, id, "prepare", &prepare(&target)?) {
+            // No target set and none of that alias here (a lamp with no computer paired: "prepare
+            // refused: target" on the main test lamp, 21 Dec): the lamp's own, once, under a
+            // call id of its own, since the bus gives a call id's first reply back. The refusal
+            // changed nothing, so the same status's guard holds.
+            Err(code) if code == "target" && !self.named_target && target != OWN_TARGET => {
+                let prepared = self.ask(
+                    until,
+                    &format!("{id}-lamp"),
+                    "prepare",
+                    &prepare(OWN_TARGET)?,
+                )?;
+                *self
+                    .target
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = OWN_TARGET.to_owned();
+                prepared
+            }
+            other => other?,
+        };
         match (
             prepared["id"].as_u64(),
             prepared["prepared_digest"].as_str(),
@@ -439,6 +470,9 @@ impl Tasks for BusTasks {
     }
 
     fn target(&self) -> String {
-        self.target.clone()
+        self.target
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 }

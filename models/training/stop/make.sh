@@ -40,6 +40,13 @@ for i in 00 01 02 03 04 05 06 07 08 09 10 11 12 13; do
     "https://huggingface.co/datasets/openslr/librispeech_asr/resolve/main/all/train.clean.100/00$i.parquet"
 done
 m=https://huggingface.co/datasets/MLCommons/ml_spoken_words/resolve/main/data
+# FLEURS, Vietnamese (CC BY 4.0): talk with none of the three words in it.
+mkdir -p "$d/fleurs-vi"
+for split in train test; do
+  f="https://huggingface.co/datasets/google/fleurs/resolve/main/data/vi_vn"
+  get "$d/fleurs-vi/$split.tar.gz" "$f/audio/$split.tar.gz"
+  get "$d/fleurs-vi/$split.tsv" "$f/$split.tsv"
+done
 get "$d/mswc/splits.tar.gz" "$m/splits/en/splits.tar.gz"
 for pair in train:35 train:66 train:78 dev:4 dev:8 dev:10 test:4 test:8 test:10; do
   split=${pair%%:*}; shard=${pair##*:}
@@ -64,17 +71,26 @@ sh run.sh unpack.py mswc test-clean test-other dev-clean dev-other
 # 2. Generated speech (speak.py).
 sh make_speech.sh
 # 3. Real speech, aligned, cut and split by speaker.
-sh run.sh clips.py sc mswc words libri more piper
+sh run.sh clips.py sc mswc words libri more vi piper
 # models/training/name's make.sh stops here, with the hour of validation talk it shares.
 if [ -n "$STOP_ONLY_CLIPS" ]; then
   sh make_inputs.sh check-talk
   exit 0
 fi
-# 4. Training inputs, three processes of two threads.
-sh make_inputs.sh
+# 4. Training inputs, three processes of two threads. The last is a room's own sound, from the
+# folder of WAVs STOP_OFFICE names: ours is kept on one machine and is not in the repository.
+[ -n "$STOP_OFFICE" ] || { echo "set STOP_OFFICE to a folder of a lamp's room sound"; exit 1; }
+sh make_inputs.sh words talk talk-more talk-vi check check-talk office
 # 5. Train and write the model.
-# Three threads, as it was made; one seed (0). Another thread count may change the last bits.
-OMP_NUM_THREADS=3 sh run.sh train.py --out "$here/../../stop/stop.onnx"
+# Three models, one seed (0), then their average. The first is the one of 14 October 2026, made on
+# three threads without the room or the Vietnamese; the others on a Mac's GPU (--device mps).
+# Another device or thread count changes the last bits.
+mkdir -p "$cache/models"
+OMP_NUM_THREADS=3 sh run.sh train.py --talk 'talk-[0-9m]*' --words 'words-[0-9]*' --out "$cache/models/first.onnx"
+OMP_NUM_THREADS=3 sh run.sh train.py --device mps --hidden 128 --steps 24000 --against 6 --office 0.3 --over 0.6 --out "$cache/models/long.onnx"
+OMP_NUM_THREADS=3 sh run.sh train.py --device mps --hidden 128 --office 0.3 --over 0.6 --out "$cache/models/short.onnx"
+sh run.sh average.py "$here/../../stop/stop.onnx" --bar 0.906 \
+  "0.34:$cache/models/first.onnx" "0.33:$cache/models/long.onnx" "0.33:$cache/models/short.onnx"
 # 6. Measure it on held-out speakers.
 # Two halves side by side, three threads each.
 OMP_NUM_THREADS=3 sh run.sh evaluate.py "$here/../../stop/stop.onnx" --only catches &

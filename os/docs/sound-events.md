@@ -73,7 +73,16 @@ results. Neither checks privacy authority, clock identity or current capture
 epoch: those remain required at the publisher/consumer boundary. Unknown JSON
 fields are refused, so an unavailable message cannot hide stale scores.
 `door` and `footsteps` were added to version 1 (#2562): a message without
-them, from an older `pai-ears`, reads both as 0, no door and no footsteps. The
+them, from an older `pai-ears`, reads both as 0, no door and no footsteps.
+`styles` was added to version 1 too: beside `scores`, the four styles of music
+the lamp has a dance for that the model can name (`classical`, `hip_hop`,
+`jazz`, `rock`), likeliest first. It is an order, not a sureness: on 160 songs
+the top style scored under 0.1 on 122 of them. There is an order for music that is none
+of the four too, and none for a waltz, which the model has no class for. It is
+made from the last 20 s of music (patches scoring `music` 0.5 or more, without
+the lamp's own voice), left out until 5 s were heard, and begun again after
+5 s without. Since unknown fields are refused, a `pai-ears` that says `styles`
+needs its readers (`pai-world`, `pai-skills`) from the same build. The
 only publisher is Ears behind its switch, below.
 
 There is no `safe_to_act` field. Consumer gates also require fresh voice state,
@@ -233,8 +242,10 @@ repeat.
 above. Its display names are AudioSet's ontology, which Google publishes under
 [CC BY-SA 4.0](https://research.google.com/audioset/download.html). The
 AudioSet labels and segments themselves are CC BY 4.0. The lamp ships no
-label file. It ships five class indices and their names in the code and in
-this document (Speech, Music, Laughter, Walk/footsteps, and the door group).
+label file. It ships the indices of the classes it uses and their names in the
+code and in this document (Speech, Music, Laughter, Walk/footsteps, the door
+group, and the four music styles': Classical music, Opera, Hip hop music, Jazz,
+Swing music, and Rock music with its six kinds).
 
 **Recommended: we convert it ourselves, from Google's file.**
 - **Steps:** run torch_audioset's `convert_yamnet.py` at `daed697ddc` on

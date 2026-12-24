@@ -1481,6 +1481,9 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
         "light": {"on": True, "colour": "blue", "level": 2},
     },
+    # A hidden line shows no face, so not every field at once (expression.rs,
+    # `RingTurn::check`).
+    "RingTurn": {"face": "listening"},
     # A read that names a mood is the expression read's (#1671): FER+ never
     # says one.
     "HumanSeems": {"kind": "negative", "confidence": 0.7, "from": "expression", "mood": "sad"},
@@ -1594,7 +1597,7 @@ TOPIC_NOTES: dict[str, str] = {
 # at its first publish, so a lamp lists each from the first time its publisher ran, until it restarts
 # (a confirmed fold turns the product lamp off, which clears the bus); on a lamp at build 18890, 9 Dec,
 # only `body/unplug_state` was listed. Declared by their parts, in `crates/body/src/unplug.rs`,
-# `crates/expression/src/unplug.rs`, `crates/voice/src/ring_unplug.rs` and `crates/skills/src/unplug.rs`,
+# `crates/expression/src/unplug.rs`, `crates/ring-loop/src/ring_unplug.rs` and `crates/skills/src/unplug.rs`,
 # not in `pai-msgs`' catalogues, so written here; each entry is read from those files. None is a
 # program's to publish (`_UNPLUG_WARNING`): the bridge lets a client publish or declare them, and the
 # readers take a message of any source (the body's `startup`, Expression, the skill's `begin`, the

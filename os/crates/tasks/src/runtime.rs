@@ -5623,14 +5623,26 @@ fn serve_client(
                             if let Some(slot) = slot {
                                 // A thread that cannot start drops the
                                 // stream: the client reads no answer, which
-                                // it takes as a stop not confirmed.
-                                let _ = thread::Builder::new()
+                                // it takes as a stop not confirmed. The
+                                // stop is with the owner already, so its
+                                // act still ends, `failed` as `uncertain`
+                                // ([`stop_unanswered`]).
+                                let parked = Arc::new(Mutex::new(Some((call, act))));
+                                let theirs = Arc::clone(&parked);
+                                let spawned = thread::Builder::new()
                                     .name("tasks-stop-reply".into())
                                     .spawn(move || {
                                         let reply = awaited(&rx, deadline);
-                                        write_reply(&mut stream, &reply, write_by, call, act);
+                                        if let Some((call, act)) = take_parked(&theirs) {
+                                            write_reply(&mut stream, &reply, write_by, call, act);
+                                        }
                                         drop(slot);
                                     });
+                                if spawned.is_err()
+                                    && let Some((call, act)) = take_parked(&parked)
+                                {
+                                    stop_unanswered(call, act);
+                                }
                                 return;
                             }
                             awaited(&rx, deadline)
@@ -5660,6 +5672,29 @@ fn serve_client(
         ),
     };
     write_reply(&mut stream, &reply, write_by, call, act);
+}
+
+/// A stop's call and act, parked for the thread that answers it.
+type Parked = Arc<Mutex<Option<(Call, Option<pai_ipc::robot_outcome::Act>)>>>;
+
+/// The parked call and act, taken once: by the stop's thread, or, when that
+/// thread could not start, by [`stop_unanswered`].
+fn take_parked(parked: &Parked) -> Option<(Call, Option<pai_ipc::robot_outcome::Act>)> {
+    parked
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+}
+
+/// A stop the owner took whose answer no thread could wait for: its
+/// receipt and its `robot/outcome` end `failed`, `uncertain`, as a stop
+/// whose answer did not come in time does (Brain v3: every act ends with one
+/// outcome).
+fn stop_unanswered(call: Call, act: Option<pai_ipc::robot_outcome::Act>) {
+    if let Some(act) = act {
+        act.end(pai_msgs::Went::Failed, Some("uncertain"), None);
+    }
+    call.finish(ActionOutcome::Failed, Some(ActionReason::Uncertain));
 }
 
 /// The owner's answer on `rx`, waited for until `deadline`.
@@ -6496,6 +6531,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
     }
     // The brain's hops mirrored on the bus (#10724 step 3), off every
     // turn's path: a failure here leaves them off, never the part.
+    // The night's tidy: the owner's routines found in their pages once a day, when nobody
+    // is around (`night_routines`). A failure here leaves it off, never the part.
+    if let Err(error) = crate::night_routines::start(&bus, &config.dir) {
+        eprintln!("[pai-tasks] the night's tidy is off: {error}");
+    }
     if let Err(error) = crate::brain_bus::start(&bus, &config.dir) {
         eprintln!("tasks: brain mirrors off: {error}");
     }

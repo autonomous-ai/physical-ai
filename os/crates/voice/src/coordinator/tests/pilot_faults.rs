@@ -1271,6 +1271,7 @@ impl Peers {
                     | ProviderInput::Onboarding { .. }
                     | ProviderInput::LongMakeHeard { .. }
                     | ProviderInput::WalkUnderWay { .. }
+                    | ProviderInput::LampSaid { .. }
                     | ProviderInput::TurnOpened { .. }
                     | ProviderInput::LookHeld { .. }
                     | ProviderInput::LookLetGo { .. },

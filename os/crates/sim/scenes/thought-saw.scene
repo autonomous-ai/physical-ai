@@ -1,0 +1,8 @@
+# What a look sees reaches the stream (the PM's 13:07; core-loop-m2's #12612, `eyes/saw`, contract 0.66): someone sits
+# and writes; the stream's step asks the head to look down at the desk; the body's look is `did`; the eyes say what they
+# saw there, in words, on `eyes/saw` for that look's ask; the stream's next ask carries it under "What you saw when you
+# last looked", with how long ago. Needs a sender of `eyes/saw` on the virtual lamp (it has no vision model's key).
+# Run it with `pai-sim run DIR --brain --thought-script thought-saw.thought.json`.
+0:05 arrive
+0:08 sit
+0:40 end

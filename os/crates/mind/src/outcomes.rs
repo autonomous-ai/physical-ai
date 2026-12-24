@@ -23,6 +23,9 @@ use std::time::{Duration, Instant};
 /// The most the words after a round's acts wait for those acts' outcomes, all of them together.
 /// A setting's outcome comes as its reply does; a nod's at its end, about a second on.
 pub const OUTCOME_WAIT: Duration = Duration::from_millis(1_500);
+/// The most they wait for a motion's ([`crate::acts::goes_on`]) when the person has heard nothing
+/// yet: it goes on for seconds, so a longer wait is only silence. Time for one refused at once.
+pub const MOTION_WAIT: Duration = Duration::from_millis(300);
 /// Outcomes kept, the newest last: a line asks at most [`crate::acts::MOST_ACTS`] acts, and
 /// other parts' asks end on the same topic meanwhile.
 pub const KEPT: usize = 64;
@@ -86,12 +89,18 @@ impl Kept {
 }
 
 /// The actors whose outcomes are taken, as their units run (`deploy/product`): those the mind asks,
-/// and the two that end its words.
-#[cfg(target_os = "linux")]
+/// pai-tasks among them (the run of an agent task), pai-light (how a light asked for went, contract
+/// 0.28), and the two that end its words. A writer left out has its outcomes refused by the bus
+/// here, unseen.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const ACTORS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new("pai-body.service", "pai"),
     pai_bus::Writer::new("pai-actions.service", "pai"),
     pai_bus::Writer::new("pai-skills.service", "pai"),
+    pai_bus::Writer::new("pai-tasks.service", "pai"),
+    // How each light asked with an `id` went: the main test lamp's mind refused them all
+    // (23 Dec 06:47, Builder 3's journal read on #12464).
+    pai_bus::Writer::new("pai-light.service", "pai"),
     // The voice ends the mind's words it says, and pai-world a reply the voice said for a line.
     pai_bus::Writer::new("pai-voice.service", "root"),
     pai_bus::Writer::new("pai-world.service", "pai"),
@@ -166,6 +175,57 @@ pub fn told(mut taken: Value, outcome: Option<&RobotOutcome>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every actor the mind asks writes its own `robot/outcome`, and the mind takes each, as its
+    /// product unit runs it: pai-tasks' was refused until it was listed (the agent task's run).
+    #[test]
+    fn every_actor_the_mind_asks_is_taken_as_its_unit_runs() {
+        let units = [
+            (
+                "pai-body",
+                include_str!("../../../deploy/product/pai-body.service"),
+            ),
+            (
+                "pai-actions",
+                include_str!("../../../deploy/product/pai-actions.service"),
+            ),
+            (
+                "pai-skills",
+                include_str!("../../../deploy/product/pai-skills.service"),
+            ),
+            (
+                "pai-tasks",
+                include_str!("../../../deploy/product/pai-tasks.service"),
+            ),
+            (
+                "pai-light",
+                include_str!("../../../deploy/product/pai-light.service"),
+            ),
+            (
+                "pai-voice",
+                include_str!("../../../deploy/product/pai-voice.service"),
+            ),
+            (
+                "pai-world",
+                include_str!("../../../deploy/product/pai-world.service"),
+            ),
+        ];
+        for (name, unit) in units {
+            let user = unit
+                .lines()
+                .find_map(|line| line.strip_prefix("User="))
+                .unwrap_or("root")
+                .trim();
+            let unit_name = format!("{name}.service");
+            assert!(
+                ACTORS
+                    .iter()
+                    .any(|writer| writer.unit == unit_name && writer.user == user),
+                "{unit_name} as {user}"
+            );
+        }
+        assert_eq!(ACTORS.len(), units.len());
+    }
     use pai_msgs::Actor;
     use serde_json::json;
 

@@ -35,11 +35,10 @@ pub const MODEL_GAZE: &str = "755,555";
 const MICROPHONES: [(&str, &str); 1] = [("device_micro2", "mic2")];
 const SPEAKER: (&str, &str) = ("allwinnerhdmi", "Speaker");
 const VOICE_OPTIONS: &str = "--noise-suppression off --turn-taking duplex --microphone {mic} --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --end-silence-ms 600 --endpoint smart-turn-fast --call-wait-ms 2000";
-const PARTS: [&str; 9] = [
+const PARTS: [&str; 8] = [
     "voice",
     "eyes",
     "body",
-    "policy",
     "name",
     "controls",
     "expression",

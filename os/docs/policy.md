@@ -1,5 +1,11 @@
 # The policy: deciding what the lamp does
 
+**Removed from `first/brain-v3` (the owner's split, 20 Dec 2026).** Its choice became its own program, `pai-choice` ([choice.md](choice.md)), and what was left, the old decision model, is gone: its crate, its unit, its judges (Jev and the local judge), its questions (the hello, progress news, attention, the moment and goals) and their switches, and the three development binaries (`pai-policy-fit`, `pai-policy-judges`, `pai-policy-replay`). An install takes `pai-policy.service`, `/opt/pai/policy` and its log folder `/var/lib/pai-policy` off a lamp that has them (`install::RETIRED`; the migration retires `lamp-policy.service` the same way). Nothing read what it published by then:
+- `pai-skills` raised impulses for the choice in place of asking `skills/ask`;
+- `pai-voice`'s readers sat behind switches no product unit set, and its two writers for the policy alone (`attention/addressed`, and `goals/set` for goals set by voice) went with it.
+
+Not yet removed: the judge's key, which setup and install still write to `/etc/pai/policy/jev.key`. What follows is the design as it was built, kept for the record.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 `pai-policy` (`crates/policy`) is the part that decides what the lamp
@@ -389,8 +395,8 @@ in conversation labelled as well (#873's `pai-policy-replay --again …
 and `attention::tests::the_next_judgement_raises_a_reply_to_the_lamp_in_conversation_only`.
 
 **The rule alone for kinds it is certain of: `--rule-decides` (#705).**
-A call the voice holds for the Policy's decision (`PAI_POLICY_HOLDS_ACTIONS`)
-waits for Jev's answer: 0.55 s median and 0.97 s p90 on lamp-4ace on
+A call the voice held for the Policy's decision (`PAI_POLICY_HOLDS_ACTIONS`,
+gone with the old Policy since) waited for Jev's answer: 0.55 s median and 0.97 s p90 on lamp-4ace on
 18 Oct, which left a held call waiting 0.18 s median and 0.47 s p90, and
 the rule (`attention::fallback`) would have said the same on 45 of the 51
 that waited. With `--rule-decides KIND[;KIND…]`, an attention question of
@@ -436,8 +442,8 @@ log, to be laid beside what the lamp did.
 With `--act attention` the attention decisions are published, and written
 down, with `shadow: false`; the start line says `shadow=false` and
 `act=attention`, and so does the diagnostics' `shadow`. The voice, with
-`PAI_POLICY_HOLDS_ACTIONS=on`
-([attention.md](attention.md#the-policy-holds-the-lamps-actions-800)), then
+`PAI_POLICY_HOLDS_ACTIONS=on` (gone since)
+([attention.md](attention.md#the-policy-held-the-lamps-actions-800-gone)), then
 holds each call that changes the lamp (the volume, the light) or sets or
 takes away a timer or reminder until its turn's decision, paired by the
 turn's number (`request`): on `stay_quiet` with the lamp's name not heard
@@ -740,8 +746,8 @@ the service its own copy (`LoadCredential`); the log is in
 **The hello on a home lamp** (the first builder, 30 Oct, on the launch
 testers' findings and on #4625): the product unit passes `--zone system
 --hello --act hello --gate --hello-by-rule --rules`, so Welcome back's hello, which
-pai-skills asks on `skills/ask` even with `PAI_SKILLS_ASK=skip`
-([skills.md](skills.md)), is decided here by the hard rules alone (talking,
+pai-skills asked on `skills/ask` (on Brain v3 that ask switch is gone and
+`pai-choice` weighs every triggered run, [skills.md](skills.md)), is decided here by the hard rules alone (talking,
 twenty minutes since the last hello, one an hour to each person, kept
 rules): a pass is `say_now` at once, with no wait for the model. The judge
 is still asked for each pass, in shadow, off the answer's path, and its
@@ -959,8 +965,9 @@ the old executable; it does not produce a graceful receipt.
 
 ### Inputs and weights
 
-The single data file is [`local-weights.json`](../../models/policy/local-weights.json),
-with licence, SHA-256 and reproduction in its [SOURCE.md](../../models/policy/SOURCE.md).
+The single data file was `models/policy/local-weights.json`, with licence,
+SHA-256 and reproduction in its `SOURCE.md` beside it; both were removed with
+`pai-policy` (20 Dec 2026).
 Each question has an intercept and eight feature coefficients; a separate
 local choice head combines its seven probabilities after subtracting their
 all-unknown priors. Every unknown feature contributes **exactly zero**.
@@ -1248,8 +1255,9 @@ and test were not changed by this task.
 
 The core loop (#9152; its terms and target are `core-loop.md`, #9156) makes the
 policy the one chooser for everything the lamp starts itself. The skills already
-propose on `skills/ask` and wait for the decision that names their ask
-(`PAI_SKILLS_ASK=policy`, [skills.md](skills.md)). With `--gate-by-rule` the
+propose on `skills/ask` and wait for the decision that names their ask (on
+Brain v3 the ask switch is gone and `pai-choice` weighs every triggered
+run, [skills.md](skills.md)). With `--gate-by-rule` the
 moment question decides those asks by rules, in milliseconds, with no model asked.
 It reads the person's goals and keeps a budget of nudges, and the hello question
 holds a greeting by the same goals.
@@ -1280,7 +1288,8 @@ holds a greeting by the same goals.
      or the last day;
   5. `kept_rule`: with `--rules`, as before.
 
-  Then the rule ([`fallback`](../crates/policy/src/moment.rs)) decides. A nudge
+  Then the rule (`fallback`, in `crates/policy/src/moment.rs`, removed with
+  `pai-policy` on 20 Dec 2026) decides. A nudge
   spends the budget only when it is said for real (`say_now`, not shadow), so one
   held while someone talked and said after the pause counts once. Only the nudges
   said in the last day are remembered, at most 255 (the largest budget a day).
@@ -1723,7 +1732,7 @@ when the lamp speaks first, and until now it decided nothing. **Off unless
   published with `shadow: true` as before, in the same process. The log
   line of each progress decision says `"shadow":false`; the log is written
   for every question either way.
-- **Who acts on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on`
+- **Who acted on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on` (gone with the old Policy since)
   ([tasks.md](tasks.md#the-voices-side-of-progress-news-752)): a `say_now`
   at most 60 s old, of the store and about the newest change `tasks/status`
   shows, is fetched and told under the voice's own gates. A `wait` does

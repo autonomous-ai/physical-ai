@@ -27,13 +27,9 @@ fn options(
         name_in_passing_ignored: false,
         cut_in_told: false,
         scoped_session: false,
-        misheard_hum: false,
-        policy_holds: None,
-        follows_run: false,
         wait_for_room: false,
         staff_note: false,
         desk_noticing: None,
-        ask_unclear: false,
         spoken_to,
         voices: None,
         catalog: None,
@@ -396,6 +392,7 @@ async fn after_the_lamps_own_turn(own: OwnTurn) -> bool {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         })
         .unwrap();
     assert!(matches!(
@@ -497,6 +494,7 @@ async fn after_queued_news(cancelled: bool) -> bool {
             quoted: false,
             news: false,
             look_of: None,
+            typed: false,
         })
         .unwrap();
     assert!(matches!(
@@ -2030,8 +2028,6 @@ async fn a_child_still_loading_its_model_takes_nothing_from_the_worker() {
 enum Answer {
     /// Turns the volume up, and says nothing.
     Done,
-    /// The same, and the Policy judges the turn not the lamp's.
-    PolicyHeld,
     /// Asks the time, then says the line was not for it.
     LookedUpThenNotForMe,
 }
@@ -2044,8 +2040,8 @@ enum Answer {
 async fn after_a_line_answered_by(answer: Answer) -> (bool, bool) {
     let _mark = OwnMark::kept();
     let _room = OwnRoom::fresh();
-    let mut desk = super::policy_holds::Desk::new("sto");
-    let mut with = desk.options(true);
+    let desk = super::executive::Desk::new("sto");
+    let mut with = desk.options();
     with.tools.decline = true;
     with.tools.clock = true;
     with.attention = Some(attention_now);
@@ -2060,12 +2056,7 @@ async fn after_a_line_answered_by(answer: Answer) -> (bool, bool) {
     let five = rig.speak(&mut dial, false, true).await;
     dial.service.send(heard("Yes, give me five minutes.")).await;
     match answer {
-        Answer::Done | Answer::PolicyHeld => {
-            let choice = match answer {
-                Answer::PolicyHeld => "stay_quiet",
-                _ => "answer",
-            };
-            desk.decide(Some(five), choice);
+        Answer::Done => {
             dial.service.send(function_call("c1", "volume_up")).await;
             rig.service_message(&mut dial).await;
         }
@@ -2097,17 +2088,6 @@ async fn after_a_line_answered_by(answer: Answer) -> (bool, bool) {
 #[tokio::test]
 async fn with_the_switch_a_line_answered_by_an_action_alone_keeps_the_conversation() {
     assert_eq!(after_a_line_answered_by(Answer::Done).await, (true, true));
-}
-
-/// An action the Policy held is not an answer: the line was left alone,
-/// the second since the lamp spoke, and the conversation has ended (the
-/// reviewer on #1069 at 18:08).
-#[tokio::test]
-async fn with_the_switch_an_action_the_policy_held_is_no_answer() {
-    assert_eq!(
-        after_a_line_answered_by(Answer::PolicyHeld).await,
-        (false, false)
-    );
 }
 
 /// Nor is a lookup followed by "not for me" (the reviewer on #1069 at
@@ -2155,6 +2135,7 @@ async fn an_agent_task_news_note_reaches_the_service_untagged() {
             look_of: None,
             news: true,
             moment: false,
+            typed: false,
         })
         .unwrap();
     assert!(matches!(

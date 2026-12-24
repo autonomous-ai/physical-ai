@@ -103,7 +103,9 @@ turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `ac
   every 10 ms saying the lamp is not private. It serves `voice/say` on the bus as well (`voice/say_action.rs`), as the
   real voice does, to this computer's user: a line asked there is said in its turn with the say socket's, and an ask
   with a `cause` or a `claim` (the mind's words at a moment) is checked as the real voice checks one and ended with one
-  `robot/outcome`, on the scene's clock on a scene.
+  `robot/outcome`, on the scene's clock on a scene. Its asks are taken on the host's clock, as every ask is (contract
+  0.12): only what is said follows the scene's. Taken on the scene's clock, an ask stamped on the host's was judged by
+  the two wall clocks, which a scene sets apart (`--at`, or played fast), and dropped unseen.
 - A MuJoCo body (`pai-sim run DIR --mujoco SOCKET`, `crates/sim/src/mujoco.rs`, off unless given): the five
   simulated servos keep their registers, goals and speed caps, and after each step take their present position
   and load from a MuJoCo world (`tools/mujoco`) listening on SOCKET. So the real `pai-body` reads what the
@@ -331,7 +333,7 @@ making a path longer than 200 bytes) and the `/run` paths it uses instead; a pro
 
 Policy: the real `pai-policy` runs beside `pai-skills` with the product unit's arguments (`--hello --act hello --gate --hello-by-rule --rules`). It
 answers one thing, Welcome back's hello, by hard rules in code (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours
-rules), so the virtual lamp says its hello on arrival when a lamp would. Every other skill acts at once and asks nothing (`PAI_SKILLS_ASK=skip`, as on a lamp).
+rules), so the virtual lamp says its hello on arrival when a lamp would. On Brain v3 every other run a skill starts by itself is raised as an impulse for `pai-choice`, as on a lamp; there is no ask switch.
 The judge model, which a lamp asks in shadow, is not here: its key is the product's alone, the key file is a placeholder (in the container's private folder, never
 a key, never sent) and the judge's address is a closed port on this computer, so nothing leaves it; the judge's question fails and is logged. The decisions are
 on `policy/decisions`, the log in the container's private folder.
@@ -360,17 +362,17 @@ caller's move against both columns: a part that moves must still answer under `p
 | Part | `pai-sim run` (desktop) | The container's entrypoint |
 |---|---|---|
 | `pai-body`, `pai-control` (the door) | always (`main.rs`) | through `pai-sim run` |
-| `pai-world`, `pai-posture`, `pai-gate`, `pai-attention` (Brain v3) | always, when the binary is beside pai-sim; without one the lamp goes on and says so (`kit_parts.rs` `world_view`, `posture`, `gate`, `attention`) | through `pai-sim run` |
+| `pai-world`, `pai-posture`, `pai-gate`, `pai-attention`, `pai-choice` (Brain v3) | always, when the binary is beside pai-sim; without one the lamp goes on and says so (`kit_parts.rs` `world_view`, `posture`, `gate`, `attention`, `choice`) | through `pai-sim run` |
 | `pai-controls` | with `--controls` or `--real-voice` (`controls.rs`); also as a `--kit` part | through `pai-sim run` |
 | `pai-voice`, the real voice | with `--real-voice` (`real_voice.rs`) | through `pai-sim run` |
 | `pai-ears`, `pai-name` | with the microphone on and the weights there (`sounds.rs`) | through `pai-sim run` |
 | `pai-schedule` | with `--kit`, unless `--services-outside` (`kit_parts.rs`) | itself (`:172`), when the binary is in the image |
 | `pai-expression` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:181`), when the body's `PAI_EXPRESSION_BODY` is on |
 | `pai-actions` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:191`) |
-| `pai-skills` | with `--kit`, unless `--services-outside` (`kit_skills.rs`) | itself (`:212`; a second one for run steps at `:319` when the first is missing) |
-| `pai-memory`, `pai-policy` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself: `pai-memory` when a memory folder is mounted (`:334`), `pai-policy` beside `pai-skills` when the binary is there (`:223`) |
+| `pai-skills` | with `--kit`, unless `--services-outside` (`kit_skills.rs`), with the container's switches and its marker `LAMPOS_CONTAINER=1` (`VIRTUAL_LAMP`), so on a native Linux desktop too it takes `skills/run` and `consent/state` from this user, as in the container | itself (`:212`; a second one for run steps at `:319` when the first is missing) |
+| `pai-memory` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself, when a memory folder is mounted (`:334`). `pai-policy` is gone (#11999) |
 | `pai-tasks`, the real one | with `--agent` and the developer's relay key (`agent.rs`) | itself, with `--tasks-outside` (the full image and a relay key, `:299`) or with no key for a skill's run steps (`:314`) |
-| `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`) | never |
+| `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`). It answers pai-control, and Brain v3's mind as pai-tasks does: `tasks/status`, `tasks/prepare` and the `tasks/run` goal, each run ended with one `robot/outcome` (`tasks/run.rs`) | never |
 | `pai-bridge`, the kit's door | with `--kit` (`kit.rs`) | itself, with the kit on (`:375`) |
 | `pai-phonon` | with `--kit`, unless the run is silent (`phonon_run.rs`) | itself, with no relay key and no silent run (`:125`) |
 | Stand-ins: think fast, `eyes/who` | in pai-sim with `--kit` (`kit_stand_ins.rs`) | `think-standin.mjs` and `pai-sim kit-who` (`:325`, `:360`) |

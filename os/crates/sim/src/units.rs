@@ -89,24 +89,43 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-gate.service"),
     ),
     (
+        "pai-light",
+        include_str!("../../../deploy/product/pai-light.service"),
+    ),
+    (
         "pai-attention",
         include_str!("../../../deploy/product/pai-attention.service"),
-    ),
-    (
-        "pai-mood",
-        include_str!("../../../deploy/product/pai-mood.service"),
-    ),
-    (
-        "pai-choice",
-        include_str!("../../../deploy/product/pai-choice.service"),
     ),
     (
         "pai-learn",
         include_str!("../../../deploy/product/pai-learn.service"),
     ),
-    // Brain v3's mind keeps its unit beside its crate until it ships in the
-    // product list; the virtual lamp starts it with `--brain`.
-    ("pai-mind", include_str!("../../mind/pai-mind.service")),
+    // Brain v3's mind, in the product list since ruling 1 of 23 Dec 2026; the
+    // virtual lamp starts it with `--brain`.
+    (
+        "pai-mind",
+        include_str!("../../../deploy/product/pai-mind.service"),
+    ),
+    // Its verdict is taken from its own unit alone (`CallVerdict::WRITERS`).
+    (
+        "pai-call",
+        include_str!("../../../deploy/product/pai-call.service"),
+    ),
+    // The stream (Dec 22); `thought/step` has its unit as its one writer.
+    (
+        "pai-thought",
+        include_str!("../../../deploy/product/pai-thought.service"),
+    ),
+    // The shared action layer: the parts take its asks by its name.
+    (
+        "pai-act",
+        include_str!("../../../deploy/product/pai-act.service"),
+    ),
+    // The mind's web look-ups: it takes `search/ask` answers from this unit alone.
+    (
+        "pai-search",
+        include_str!("../../../deploy/product/pai-search.service"),
+    ),
 ];
 
 /// The user a unit file runs its service as: its `User=`, or root without
@@ -152,7 +171,8 @@ pub fn open(bus_root: &Path) -> io::Result<()> {
 /// A part another launcher started itself, `pid` running `program` (the
 /// container's entry script, `pai-sim units started BUS PID PROGRAM`, for
 /// pai-schedule, pai-actions, pai-skills, pai-expression, pai-tasks and
-/// pai-memory): its row in the table in the bus root `bus_root`, with the
+/// pai-memory), or a pai-sim of its own standing for one (the stand-in
+/// voice's hand-over and a scene's `--mind`, for pai-voice): its row in the table in the bus root `bus_root`, with the
 /// unit and user its product unit names, as pai-sim's own parts have.
 pub fn started_outside(bus_root: &Path, pid: u32, program: &str) -> io::Result<()> {
     if !bus_root.is_absolute() {
@@ -236,6 +256,12 @@ mod tests {
         assert!(users.contains(&("pai-control", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
         assert!(users.contains(&("pai-mind", "root")), "{users:?}");
+        assert!(users.contains(&("pai-thought", "root")), "{users:?}");
+        // The stream's row is what the bus names as `thought/step`'s writer.
+        assert_eq!(
+            part_of(&Command::new("/opt/bin/pai-thought")),
+            Some(("pai-thought.service".into(), "root"))
+        );
         // A part run through the watching shell is its argument.
         let mut watched = Command::new("sh");
         watched.args([
@@ -340,7 +366,7 @@ mod tests {
         {
             let (folder, bus) = (dir.join("tasks"), bus.clone());
             std::thread::spawn(move || {
-                let _ = crate::tasks::serve(&folder, &bus);
+                let _ = crate::tasks::serve(&folder, &bus, &bus);
             });
         }
         let served = root.join("tasks/status/request/subs/service.sock");

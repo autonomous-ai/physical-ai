@@ -1,7 +1,7 @@
 use super::*;
 use crate::say::{AS_WRITTEN, Says, Ticket};
 use pai_bus::{action::Client, service::Caller as Peer};
-use pai_msgs::{Actor, Priority, RobotOutcome, Went};
+use pai_msgs::{Actor, GateHold, Priority, RobotOutcome, Went};
 use std::{fs, path::PathBuf, time::Instant};
 
 const WAIT: Duration = Duration::from_secs(4);
@@ -20,6 +20,7 @@ struct Fixture {
     client: Client,
     outcomes: pai_bus::Subscriber,
     says: Says,
+    bus: Bus,
     _root: Root,
 }
 
@@ -104,8 +105,28 @@ impl Fixture {
             client,
             outcomes,
             says,
+            bus,
             _root: root,
         }
+    }
+
+    /// `gate/hold` said by `source` with `scopes`, as pai-gate says it.
+    fn gate_by(&self, source: &str, scopes: &[&str]) {
+        let mut gate = self
+            .bus
+            .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), source)
+            .unwrap();
+        let hold = GateHold {
+            scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+            why: (!scopes.is_empty()).then(|| "asleep".to_owned()),
+        };
+        gate.publish_json(self.bus.now().monotonic_us, &hold)
+            .unwrap();
+    }
+
+    /// `gate/hold` with `scopes`, said by pai-gate.
+    fn gate(&self, scopes: &[&str]) {
+        self.gate_by("gate", scopes);
     }
 
     fn start(&mut self) -> String {
@@ -931,4 +952,197 @@ fn a_claimed_asks_line_names_its_call_id_and_todays_lines_name_none() {
         }
     }
     f.no_outcome();
+}
+
+/// Contract 0.94: a say's `marks` go beside its line, never in it or on
+/// `voice/line`; one that doesn't read is left out, and the line is still
+/// taken.
+#[test]
+fn a_says_marks_go_beside_its_line_and_a_bad_one_never_costs_the_line() {
+    let mut f = Fixture::as_unit(MIND);
+    for (call_id, marks, kept) in [
+        (
+            "one",
+            json!([{"id": "m1", "at": 0}, {"id": "m2", "at": 10}]),
+            2,
+        ),
+        (
+            "two",
+            json!([{"id": "two words", "at": 0}, {"at": 3}, {"id": "m2", "at": 1}]),
+            1,
+        ),
+        ("three", json!("m1"), 0),
+    ] {
+        let mut body = goal();
+        body["cause"] = json!("line-1");
+        body["marks"] = marks;
+        f.start_with(call_id, &body);
+        let line = &f.says.waiting.last().unwrap().request.line;
+        assert_eq!(
+            line.marks.as_ref().map_or(0, |marks| marks.len()),
+            kept,
+            "{call_id}"
+        );
+        // `take` checks that the words are the line's alone.
+        f.take().answer(Outcome::Spoken);
+        assert_eq!(told(&f.outcome()).0, call_id);
+    }
+}
+
+/// Brain v3: the lamp's own say is not taken while `gate/hold` holds its
+/// speech (`own`, `all` or `speak`): refused `held`, and a Brain v3 ask told
+/// `dropped` by the gate, once. A move's or a light's hold doesn't hold it.
+#[test]
+fn the_gate_holds_the_lamps_own_say_and_tells_it_dropped_by_the_gate() {
+    let mut f = Fixture::as_unit("pai-body.service");
+    for scope in ["own", "all", "speak"] {
+        f.gate(&[scope]);
+        assert_eq!(
+            f.client.goal(scope, &goal(), WAIT).unwrap(),
+            Err("held".into()),
+            "{scope}"
+        );
+        // Today's goal, with no cause or claim, tells nothing.
+        f.no_outcome();
+        let mut caused = goal();
+        caused["cause"] = json!("seat-1");
+        let call = format!("{scope}-caused");
+        assert_eq!(
+            f.client.goal(&call, &caused, WAIT).unwrap(),
+            Err("held".into())
+        );
+        assert_eq!(
+            told(&f.outcome()),
+            (
+                call.as_str(),
+                Some("seat-1"),
+                Went::Dropped,
+                Some("held"),
+                Some("pai-gate")
+            )
+        );
+        f.no_outcome();
+    }
+    f.says.poll(pai_ipc::monotonic_us());
+    assert_eq!(f.says.waiting(), 0, "nothing held was queued");
+    // A hold of other outputs, of a scope this voice doesn't know, or none.
+    for (call, scopes) in [
+        ("move", &["move", "light"][..]),
+        ("dream", &["dream"][..]),
+        ("none", &[][..]),
+    ] {
+        f.gate(scopes);
+        f.start_with(call, &goal());
+    }
+    // The mind's own say at `conversation` is the lamp's own too.
+    let mut f = Fixture::as_unit(MIND);
+    f.gate(&["own"]);
+    let own = claimed(Some("moment-1"), "mind", Priority::Conversation, soon());
+    assert_eq!(
+        f.client.goal("mind-own", &own, WAIT).unwrap(),
+        Err("held".into())
+    );
+    assert_eq!(
+        told(&f.outcome()),
+        (
+            "mind-own",
+            Some("moment-1"),
+            Went::Dropped,
+            Some("held"),
+            Some("pai-gate")
+        )
+    );
+}
+
+/// No hold, a hold another program said, or none of the gate's: every say
+/// is taken as today.
+#[test]
+fn without_the_gates_hold_every_say_is_taken_as_today() {
+    let mut f = Fixture::as_unit("pai-body.service");
+    // A lamp without the gate.
+    f.start_with("no-gate", &goal());
+    // Only pai-gate holds.
+    f.gate_by("mood", &["all"]);
+    f.start_with("not-the-gate", &goal());
+    f.no_outcome();
+}
+
+/// What a person asked, what is owed and what was weighed already are
+/// never held, under any scope: the mind's line for a line said to the
+/// lamp, its go from the choice at `skill`, a skill's say, the app's, and
+/// the opt-in said back.
+#[test]
+fn a_persons_an_owed_and_a_weighed_say_are_never_held() {
+    for (unit, body) in [
+        (
+            MIND,
+            claimed(Some("line-1"), "mind", Priority::Person, soon()),
+        ),
+        (MIND, claimed(Some("go-1"), "mind", Priority::Skill, soon())),
+        ("pai-skills.service", goal()),
+        (
+            "pai-skills.service",
+            claimed(Some("run-1"), "skill:water", Priority::Skill, soon()),
+        ),
+        ("pai-cloud.service", goal()),
+        ("pai-control.service", goal()),
+        ("pai-seen.service", goal()),
+        (UNIT, goal()),
+    ] {
+        let mut f = Fixture::as_unit(unit);
+        f.gate(&["own", "all", "speak", "move", "light"]);
+        f.start_with("asked", &body);
+        f.no_outcome();
+    }
+}
+
+/// The talker's own ask, as `pai-mind` makes it, read by the voice's own reader: a field one side
+/// adds and the other doesn't know refuses the whole line, and the lamp says nothing (Reviewer 4
+/// on #12775).
+#[test]
+fn the_talkers_own_say_is_one_the_voice_reads() {
+    use pai_mind::acts::Actors as _;
+    let path = PathBuf::from(format!("/tmp/vsaym{}", std::process::id()));
+    fs::create_dir(&path).unwrap();
+    let _root = Root(path.clone());
+    let bus = Bus::new(&path).unwrap();
+    let mut server = pai_bus::action::Server::bind_private_for_test(
+        &bus,
+        "voice/say",
+        "pai_msgs/Say",
+        "voice",
+        &[pai_bus::service::Writer::new("pai-mind.service", "root")],
+        pai_bus::caller::Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let actors = pai_mind::acts::BusActors::with_outcomes(bus, Default::default());
+    let asked = std::thread::spawn(move || {
+        actors.say(
+            "d-1-s1",
+            "d-1",
+            "It smells great.",
+            &[pai_msgs::WordMark {
+                id: "m1".into(),
+                at: 3,
+            }],
+            false,
+            Duration::from_secs(3),
+        )
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let goal = loop {
+        if let Some(goal) = server.recv_goal(Duration::from_millis(100)).unwrap() {
+            break goal;
+        }
+        assert!(Instant::now() < deadline, "no ask came");
+    };
+    let (mut body, _, _) = ask::split(&goal.body).unwrap();
+    assert_eq!(marks(&mut body).unwrap().len(), 1);
+    assert!(line(&body, "pai-mind.service").is_ok(), "{body}");
+    server.accept(goal).unwrap();
+    assert!(asked.join().unwrap().is_ok());
 }

@@ -8,6 +8,10 @@
 //! its line may start, and a claimed ask below a claim another say holds
 //! now is refused, `outranked`, and told `dropped` by the holder.
 //!
+//! A goal `gate/hold` holds is refused, [`gate::HELD`], and a Brain v3 ask
+//! told `dropped` by the gate ([`gate`]): only the lamp's own say, never a
+//! person's, one owed, or one its asker weighed already.
+//!
 //! A goal whose call has less than [`ANSWER_MARGIN`] left is refused,
 //! [`TOO_LATE`], whatever it carries: its answer could reach the caller after
 //! it stopped waiting, with the line said all the same.
@@ -16,6 +20,7 @@ use super::{
     STOPPED_BY_ASKER, TURN_SKILL, Watch, Words, owner_seen_alone, parse_from, prepare,
 };
 use ask::{Ask, End, Teller};
+use gate::Gate;
 use pai_bus::{
     Bus,
     action::{Outcome as ResultKind, Server},
@@ -52,6 +57,7 @@ pub(super) const ANSWER_MARGIN: Duration = Duration::from_millis(20);
 pub(super) const TOO_LATE: &str = "too_late";
 
 mod ask;
+mod gate;
 
 #[derive(Clone)]
 pub(super) struct Lines {
@@ -92,6 +98,7 @@ impl Endpoint {
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();
         let teller = Teller::start(bus);
+        let gate = Gate::new(bus);
         let worker = thread::Builder::new()
             .name("voice-say-action".into())
             .spawn(move || {
@@ -115,7 +122,8 @@ impl Endpoint {
                             // A line that ended during the wait holds no
                             // claim the goal must give way to.
                             active.retain_mut(|pending| !pending.finished(&mut server, &teller));
-                            if let Some(pending) = lines.accept(&mut server, goal, &active, &teller)
+                            if let Some(pending) =
+                                lines.accept(&mut server, goal, &active, &teller, &gate)
                             {
                                 active.push(pending);
                             }
@@ -185,7 +193,6 @@ fn line(body: &Value, unit: &str) -> Result<Request, &'static str> {
     match request.words {
         Words::Note(_)
         | Words::Text(_)
-        | Words::Quoted(_)
         | Words::Agent { .. }
         | Words::Made(_)
         | Words::Exact(_) => Ok(request),
@@ -193,16 +200,32 @@ fn line(body: &Value, unit: &str) -> Result<Request, &'static str> {
     }
 }
 
+/// The `marks` taken out of a goal's `body`: where the phrases begin that
+/// something goes with (contract 0.94). One that doesn't read is left out:
+/// the line is said all the same.
+fn marks(body: &mut Value) -> Option<Box<[pai_msgs::WordMark]>> {
+    let Value::Array(given) = body.as_object_mut()?.remove("marks")? else {
+        return None;
+    };
+    let read = given
+        .into_iter()
+        .filter_map(|mark| serde_json::from_value::<pai_msgs::WordMark>(mark).ok())
+        .filter(|mark| mark.check().is_ok())
+        .take(pai_msgs::WordMark::MOST);
+    Some(read.collect())
+}
+
 impl Lines {
     /// Take `goal` or refuse it, with `held` the says taken and not ended;
-    /// a Brain v3 ask refused for a claim held above it is told on
-    /// `teller`.
+    /// a Brain v3 ask refused for a claim held above it, or for what `gate`
+    /// holds, is told on `teller`.
     fn accept(
         &self,
         server: &mut Server,
         goal: pai_bus::action::Goal,
         held: &[Pending],
         teller: &Teller,
+        gate: &Gate,
     ) -> Option<Pending> {
         if too_late(goal.deadline, Instant::now()) {
             let _ = server.refuse(goal, TOO_LATE);
@@ -215,12 +238,22 @@ impl Lines {
             .as_deref()
             .ok_or("not allowed")
             .and_then(|unit| {
-                let (body, cause, claim) = ask::split(&goal.body)?;
-                let request = line(&body, unit)?;
+                let (mut body, cause, claim) = ask::split(&goal.body)?;
+                let marks = marks(&mut body);
+                let mut request = line(&body, unit)?;
+                request.line.marks = marks;
                 let ask = Ask::admit(&goal.call_id, cause, claim, unit, read_at_us)?;
-                Ok((request, ask))
+                // Brain v3: the lamp's own say is not taken while the gate
+                // holds its speech (`gate`). Read here, on the action's own
+                // thread, never on the speaking path.
+                let priority = ask
+                    .as_ref()
+                    .and_then(|ask| ask.claim.as_ref())
+                    .map(|claim| claim.priority);
+                let kept = gate.keeps(unit, priority);
+                Ok((request, ask, kept))
             });
-        let (mut request, ask) = match taken {
+        let (mut request, ask, kept) = match taken {
             Ok(taken) => taken,
             Err(why) => {
                 let _ = server.refuse(goal, why);
@@ -248,6 +281,13 @@ impl Lines {
         let expires_at_us = request.expires_at_us(read_at_us);
         if expires_at_us <= read_at_us {
             let _ = server.refuse(goal, "expired");
+            return None;
+        }
+        if kept {
+            let _ = server.refuse(goal, gate::HELD);
+            if let Some(ask) = &ask {
+                teller.tell(ask.ended(End::held(), read_at_us, pai_ipc::monotonic_us()));
+            }
             return None;
         }
         if let Some(ask) = &ask

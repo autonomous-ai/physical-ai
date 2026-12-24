@@ -3,7 +3,7 @@
 
 use super::{
     Asker, Gesture, Heard, heard_command, kept_of,
-    senders::{Judge, Kind},
+    senders::{Judge, Kind, Unit, Who},
 };
 use pai_bus::caller::Caller;
 use pai_ipc::actions_done::{Call, Reporter};
@@ -24,10 +24,11 @@ pub(super) const TOPIC_EACH_STEP: usize = 16;
 pub(super) struct Requests(pai_bus::Subscriber);
 
 impl Requests {
-    pub const TOPIC: &'static str = "body/request";
+    pub const TOPIC: &'static str = pai_msgs::body_command::REQUESTS_TOPIC;
 
     pub fn on(bus: &pai_bus::Bus) -> io::Result<Self> {
-        bus.subscribe_passing_callers(Self::TOPIC, "pai_body")
+        use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TYPE};
+        bus.subscribe_typed_passing_callers(Self::TOPIC, REQUESTS_READER, REQUESTS_TYPE)
             .map(Self)
     }
 
@@ -63,7 +64,13 @@ pub(super) struct MoodIntake {
     pub length: usize,
     pub heard: Heard,
     pub asker: Asker,
+    /// Sent by a program's way in: the PhysicalAI SDK's bridge, or
+    /// pai-control for a paired computer (`Asked::program`).
+    pub program: bool,
     pub selection: Option<Selection>,
+    /// Sent by `pai-bridge`, for an app of the PhysicalAI SDK, as the kernel
+    /// names the sender (not as the payload says).
+    pub app: bool,
 }
 
 pub(super) enum GazeIntake {
@@ -184,7 +191,9 @@ impl Door {
                             refusal.text()
                         )),
                         asker: Asker::default(),
+                        program: false,
                         selection: None,
+                        app: false,
                     });
                 }
             },
@@ -199,7 +208,30 @@ impl Door {
                 asker.priority = Some(priority);
             }
             asker.replace = replace;
+            // Only pai-control names its asks `control:<client>`. Another
+            // sender's such name is taken off, so its `replace` is never a
+            // paired computer's, nor the lease holder's (Reviewer 4's HOLD on
+            // #12570: a skill's could move a body held by someone else).
+            if !Judge::names_control(who)
+                && asker
+                    .source
+                    .as_deref()
+                    .is_some_and(pai_body::moves::from_control)
+            {
+                asker.source = None;
+            }
         }
+        // By the unit the kernel named. Where no unit is known (the developer's
+        // own user on the virtual lamp, or a door that judges nobody), the
+        // name it wrote is all there is.
+        let program = match who {
+            Some(Who::Part(unit)) => matches!(unit, Unit::Control | Unit::Bridge),
+            Some(Who::Root) => false,
+            Some(Who::Own) | None => asker
+                .source
+                .as_deref()
+                .is_some_and(pai_body::moves::from_control),
+        };
         call.operation(operation);
         let (selection, reason) = match &heard {
             Heard::Gesture(clip) => {
@@ -231,7 +263,9 @@ impl Door {
             length,
             heard,
             asker,
+            program,
             selection,
+            app: matches!(who, Some(Who::Part(Unit::Bridge))),
         })
     }
 

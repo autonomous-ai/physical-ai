@@ -19,7 +19,8 @@ to the docs it does not understand is seen, not dropped.
 A kept topic's value may be read when it's needed, so the bus shows no reader. For each link of a kept
 topic, `named` says whether the reader's own code names the topic: its name in quotes, or a pai-msgs
 type whose `TOPIC` it is, on a line that is neither a comment nor a test (os/crates/*, the crate whose
-Cargo.toml names the program). It is None when the checkout has no crate for the reader.
+Cargo.toml names the program, and each library that only this crate links). It is None when the checkout
+has no crate for the reader.
 
   python3 -I os/tools/brain-v3-design/brain_design.py            # this checkout's design, as a list
   python3 -I os/tools/brain-v3-design/brain_design.py --json     # as JSON
@@ -36,6 +37,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 CONTRACT = "os/docs/brain-v3-contract.md"
+NOTES = "os/docs/contract"    # the contract's changes, one 0.NN.md each
 CRATES = "os/crates"
 MSGS = "os/crates/msgs/src"
 DESIGN = "os/docs/brain-v3.md"
@@ -247,13 +249,10 @@ class Design:
     # -- the contract ----------------------------------------------------------------------------------
     def read_contract(self, text):
         lines = text.splitlines()
-        m = re.search(r"\*\*Version ([0-9.]+), ([^*(]+)\*\*", text)
-        if m:
-            self.contract_version, self.contract_date = m.group(1), m.group(2).strip()
         rows = table_after(lines, "| Name | Kind |")
         for r in rows:                                   # "every actor: `pai-voice`, ...": the group, named once
-            for c in r[2:4]:
-                g = re.match(r"every actor:\s*(.*)$", c)
+            for c in r[2:4]:                             # up to the first ";": a writer after it is no actor
+                g = re.match(r"every actor:\s*([^;]*)", c)
                 if g:
                     self.groups["every actor"] = [p for p in TICK.findall(g.group(1)) if PROG.match(p)]
         for r in rows:
@@ -545,6 +544,61 @@ def git(repo, *args):
         return ""
 
 
+# The allow lists in code: a reader that takes a topic only from named units
+# (`subscribe_from`). Each must be the list the contract's row gives that reader,
+# "`reader` (only from the units it names: ...)", and every unit on it the topic's
+# writer by the contract. A new allow list gets a line here.
+ALLOW_LISTS = [
+    ("robot/outcome", "pai-mind", "os/crates/mind/src/outcomes.rs", "ACTORS"),
+    ("body/gaze_command", "pai-body", "os/crates/body/src/targets.rs", "GAZE"),
+    ("gate/senses", "pai-voice", "os/crates/msgs/src/brain_world.rs", "WRITERS"),
+]
+
+
+def allow_list_drift(repo=REPO, lists=None):
+    """Each way an allow list in code differs from the contract's rows, as text; [] when none."""
+    with open(os.path.join(repo, CONTRACT), encoding="utf-8") as fh:
+        rows = table_after(fh.read().splitlines(), "| Name | Kind |")
+    out = []
+    for topic, reader, path, const in ALLOW_LISTS if lists is None else lists:
+        row = next((r for r in rows if len(r) >= 4 and topic in TICK.findall(r[0])), None)
+        if row is None:
+            out.append("%s: no row in the contract" % topic)
+            continue
+        writers = {p for p in TICK.findall(row[2]) if PROG.match(p)}
+        m = re.search(r"`%s` \(only from the units it names: ([^)]*)\)" % re.escape(reader), row[3])
+        named = {p for p in TICK.findall(m.group(1)) if PROG.match(p)} if m else None
+        with open(os.path.join(repo, path), encoding="utf-8") as fh:
+            code = fh.read()
+        block = re.search(r"const %s: &\[[^\]]*Writer\] = &\[(.*?)\];" % re.escape(const), code, re.S)
+        if block is None:
+            out.append("%s: %s has no allow list %s" % (topic, path, const))
+            continue
+        # a unit by name, or a `const NAME: Writer = Writer::new("pai-x.service", ..)` named in the list
+        alone = dict(re.findall(r'const ([A-Z_]+): Writer = Writer::new\("(pai-[a-z]+)\.service"', code))
+        units = set(re.findall(r'Writer::new\("(pai-[a-z]+)\.service"', block.group(1)))
+        units |= {alone[n] for n in re.findall(r"\b([A-Z_]+)\b", block.group(1)) if n in alone}
+        if named is None:
+            out.append("%s: the contract's row doesn't say %s takes it only from named units" % (topic, reader))
+        elif units != named:
+            out.append("%s: %s's %s takes it from %s, the contract's row from %s"
+                       % (topic, reader, const, sorted(units), sorted(named)))
+        for u in sorted(units - writers):
+            out.append("%s: %s's %s takes it from %s, which the contract doesn't name as a writer"
+                       % (topic, reader, const, u))
+    return out
+
+
+def newest_note(repo):
+    """The contract's version: its highest numbered note, 0.100 after 0.99; None without one."""
+    try:
+        names = os.listdir(os.path.join(repo, NOTES))
+    except FileNotFoundError:
+        return None
+    numbers = [m.group(1) for m in (re.fullmatch(r"([0-9]+\.[0-9]+)\.md", n) for n in names) if m]
+    return max(numbers, key=lambda n: [int(x) for x in n.split(".")], default=None)
+
+
 def design(repo=REPO):
     """The design of the checkout at `repo`."""
     del warnings[:]
@@ -555,6 +609,8 @@ def design(repo=REPO):
     d = Design()
     d.read_programs(texts[DESIGN])      # programs and roles first: "the choice" is a role
     d.read_contract(texts[CONTRACT])    # the contract names "every actor"
+    d.contract_version = newest_note(repo)
+    d.contract_date = git(repo, "log", "-1", "--format=%cs", "--", CONTRACT, NOTES) or None
     d.read_design()
     d.finish()
     for t in d.topics.values():
@@ -576,6 +632,9 @@ def design(repo=REPO):
 IMPL = re.compile(r"^\s*impl(?:<[^>]*>)?\s+([A-Z][A-Za-z0-9_]*)\b")
 TOPIC_CONST = re.compile(r'const\s+TOPIC\s*:\s*&(?:\'static\s+)?str\s*=\s*(?:"([^"]+)"|([A-Z][A-Za-z0-9_]*)::TOPIC)')
 CRATE_NAME = re.compile(r'^name\s*=\s*"(pai-[a-z0-9-]+)"\s*$', re.M)
+# A crate's dependencies in its program (never its tests' or its build's), and each of this repository's among them.
+DEPENDENCIES = re.compile(r"^\[(?:target\.[^\n]*\.)?dependencies\]\n(.*?)(?=^\[|\Z)", re.M | re.S)
+CRATE_DEP = re.compile(r"^([\w-]+)\s*=\s*\{[^\n]*\bpath\s*=", re.M)
 
 
 def rust_files(folder):
@@ -630,17 +689,28 @@ def topic_types(repo):
 
 
 def crates(repo):
-    """{program: its crate's src folder}, from each crate's Cargo.toml (its package or one of its binaries)."""
-    found = {}
+    """{program: the src folders of its code}, from each crate's Cargo.toml: its own (its package or one of
+    its binaries), and each library that no other crate links, as the ring's loop is the voice's code."""
+    found, linked, libraries = {}, {}, {}
     root = os.path.join(repo, CRATES)
     for c in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        folder = os.path.join(root, c)
         try:
-            with open(os.path.join(root, c, "Cargo.toml"), encoding="utf-8") as fh:
-                names = CRATE_NAME.findall(fh.read())
+            with open(os.path.join(folder, "Cargo.toml"), encoding="utf-8") as fh:
+                text = fh.read()
         except OSError:
             continue
+        names, src = CRATE_NAME.findall(text), os.path.join(folder, "src")
         for name in names:
-            found.setdefault(name, os.path.join(root, c, "src"))
+            found.setdefault(name, [src])
+        if names and "[[bin]]" not in text and not any(os.path.exists(os.path.join(src, b)) for b in ("main.rs", "bin")):
+            libraries[names[0]] = src
+        for table in DEPENDENCIES.findall(text):
+            for name in CRATE_DEP.findall(table):
+                linked.setdefault(name, set()).update(names[:1])
+    for name, src in libraries.items():
+        if len(users := linked.get(name, set())) == 1:
+            found[min(users)].append(src)
     return found
 
 
@@ -657,7 +727,7 @@ def mark_named(repo, topics):
                 e["named"] = None
                 continue
             if e["r"] not in read:
-                read[e["r"]] = code_lines(where[e["r"]])
+                read[e["r"]] = [line for folder in where[e["r"]] for line in code_lines(folder)]
             e["named"] = any(w.search(line) for line in read[e["r"]] for w in words)
 
 

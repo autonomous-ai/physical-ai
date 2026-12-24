@@ -135,18 +135,40 @@ impl Drop for KeptRound {
 enum Guard {
     /// Held only to be dropped with the stream.
     Round { _round: KeptRound },
+    /// The same, for a kept answer of the agent's.
+    Answer { _answer: KeptAnswer },
     Own {
         abort: AbortHandle,
         cut: Arc<AtomicBool>,
+    },
+    /// [`Guard::Own`], for a kept answer of the agent's: its line stopped
+    /// reading it before any cut (the turn held it back after a camera
+    /// revoke, or its speech failed), so it is marked `stopped`, never to be
+    /// said in a later line's place, and its log ends, so no reader of it
+    /// waits on a stopped task (Scholes's P2-b on #12151).
+    OwnAnswer {
+        abort: AbortHandle,
+        cut: Arc<AtomicBool>,
+        stopped: Arc<AtomicBool>,
+        log: Arc<RoundLog>,
     },
 }
 
 impl Drop for Guard {
     fn drop(&mut self) {
-        if let Guard::Own { abort, cut } = self
-            && !cut.load(Ordering::Acquire)
-        {
-            abort.abort();
+        match self {
+            Guard::Own { abort, cut } if !cut.load(Ordering::Acquire) => abort.abort(),
+            Guard::OwnAnswer {
+                abort,
+                cut,
+                stopped,
+                log,
+            } if !cut.load(Ordering::Acquire) => {
+                stopped.store(true, Ordering::Release);
+                abort.abort();
+                log.end();
+            }
+            _ => {}
         }
     }
 }
@@ -323,10 +345,389 @@ pub(super) fn take_for(
     })
 }
 
-/// Lets the kept round go, with the words it answers.
+/// Lets the kept round go, with the words it answers, and the agent's
+/// answer kept past a cut ([`KeptAnswer`]): a stop, a forget, or the words
+/// let go.
 pub(super) fn let_go(shared: &Shared) {
     if let Ok(mut slot) = shared.kept_round.lock() {
         slot.take();
+    }
+    if let Ok(mut slot) = shared.kept_answer.lock() {
+        slot.take();
+    }
+    if let Ok(mut said) = shared.kept_said.lock() {
+        said.take();
+    }
+}
+
+/// The agent's answer to a spoken line, read on past a newer line's start
+/// (the main test lamp, 21 Dec 09:50 to 10:40: of 74 calls, 11 answers
+/// were dropped before a sound for a next line of room sound with no
+/// words, and 4 more before the mind had them). A newer line's sound takes
+/// the turn before anyone knows it has words, and dropping the turn hung up
+/// on the agent, which wrote its answer into a closed line. Now the answer
+/// is read in a task of its own ([`start_answer`]), every event kept, and
+/// the line's own playback reads it back. A newer line's start marks it cut
+/// ([`answer_cut`]): from then the turn's end no longer stops it. When that
+/// line ends with no words and no sound of the answer was heard, it says the
+/// answer in its place ([`take_answer`]). A line with words lets it go, as
+/// barge-in is built: its own answer replaces it.
+///
+/// One is kept at a time: a newer one stops the older, and so the agent
+/// hears the older one cut. Never taken past [`KEPT_FOR`], by any line but
+/// the very next one (or the line that next one went on into), or once any
+/// of it was heard. The agent already did
+/// what the answer says it did, so its words are said, never asked again.
+/// [`take_answer`]'s why when no answer was kept for an older line: the
+/// common case, not worth a journal line.
+pub(super) const NONE_KEPT: &str = "none was kept";
+
+pub(super) struct KeptAnswer {
+    request: u64,
+    /// The line that may say it in its place: the one just after its own,
+    /// or one that went on from that line's sound or words
+    /// ([`answer_goes_on`]).
+    sayer: u64,
+    at: Instant,
+    log: Arc<RoundLog>,
+    task: Option<JoinHandle<()>>,
+    /// Set when a newer line began ([`answer_cut`]).
+    cut: Arc<AtomicBool>,
+    /// The turn saying it: its own line's, or the line's it was said in the
+    /// place of ([`SaidInPlace`]).
+    playing: u64,
+    /// Set once any of its sound was handed on. Handed on is not heard: cut,
+    /// it waits for the count of what was played ([`answer_counted`]).
+    sounded: Arc<AtomicBool>,
+    /// Set when its own line stopped reading it before any cut
+    /// ([`Guard::OwnAnswer`]): the turn stopped short of it on purpose, or,
+    /// written whole ([`Shared::words_whole`]), was done with it.
+    stopped: Arc<AtomicBool>,
+    /// How many of its characters, spaces left out, were heard in whole
+    /// sentences when a line cut it ([`answer_counted`]); none while no
+    /// cut heard in part has kept it.
+    from: Option<usize>,
+    /// The newest cut heard it in part and keeps it, to be said on.
+    on: bool,
+}
+
+/// A kept answer to say in a line's place ([`take_answer`]).
+pub(super) struct Kept {
+    /// The line it answers.
+    pub(super) of: u64,
+    /// The request whose saying of it was cut.
+    pub(super) cut: u64,
+    /// How many of its characters, spaces left out, were heard already; none
+    /// when none of it was, and it is said from its start.
+    pub(super) from: Option<usize>,
+    /// Its events from the first, as they come.
+    pub(super) events: BoxStream<'static, net::Result<ChatEvent>>,
+}
+
+/// A kept answer being said in a later line's place ([`take_answer`]), and
+/// that line. Kept here, not in the reader, so a newer line that cuts that
+/// saying before a word of it was heard hands the answer on
+/// ([`answer_cut`]); let go once the saying ends ([`said_done`]).
+pub(super) struct SaidInPlace {
+    by: u64,
+    answer: KeptAnswer,
+}
+
+impl KeptAnswer {
+    /// The line it answers.
+    pub(super) fn request(&self) -> u64 {
+        self.request
+    }
+}
+
+impl Drop for KeptAnswer {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+        self.log.end();
+    }
+}
+
+/// The agent's answer to `request` (`chat`), kept in
+/// [`Shared::kept_answer`] in place of any kept before, and read back for the
+/// line's own playback, which sets `sounded` once any of its sound is handed
+/// on. Not kept (a poisoned slot): the playback holds it, as before, and its
+/// end stops it.
+pub(super) fn start_answer(
+    shared: &Shared,
+    request: u64,
+    chat: BoxStream<'static, net::Result<ChatEvent>>,
+    sounded: Arc<AtomicBool>,
+) -> BoxStream<'static, net::Result<ChatEvent>> {
+    let log = Arc::new(RoundLog::new());
+    let task = tokio::spawn(drain(chat, Arc::clone(&log)));
+    let abort = task.abort_handle();
+    let cut = Arc::new(AtomicBool::new(false));
+    let stopped = Arc::new(AtomicBool::new(false));
+    let kept = KeptAnswer {
+        request,
+        sayer: request + 1,
+        playing: request,
+        at: Instant::now(),
+        log: Arc::clone(&log),
+        task: Some(task),
+        cut: Arc::clone(&cut),
+        sounded,
+        stopped: Arc::clone(&stopped),
+        from: None,
+        on: false,
+    };
+    match shared.kept_answer.lock() {
+        Ok(mut slot) => {
+            // The older one, dropped here, stops. One never heard is told
+            // in the journal: a newer line answered with its own words took
+            // its place (barge-in, as built; the main test lamp, 22 Dec
+            // 01:45: request 593's answer went so, and nothing said why).
+            if let Some(older) = slot
+                .as_ref()
+                .filter(|older| older.request < request && !older.sounded.load(Ordering::Acquire))
+            {
+                eprintln!(
+                    "pai-voice second: request {request}: request {}'s kept answer from the agent, none of it heard, is let go: this line is answered with its own",
+                    older.request
+                );
+            }
+            *slot = Some(kept);
+            let guard = Guard::OwnAnswer {
+                abort,
+                cut,
+                stopped,
+                log: Arc::clone(&log),
+            };
+            replay(log, Some(guard))
+        }
+        Err(_) => replay(log, Some(Guard::Answer { _answer: kept })),
+    }
+}
+
+/// The longest a cut answer whose sound was handed on waits for the newer
+/// line's Start, which says how much of it was played: the authority's change
+/// can come before it, by one message.
+const COUNT_WITHIN: Duration = Duration::from_secs(1);
+
+/// The turns up to `through` are over: the kept answer of one of them goes on
+/// past its own playback's end. One with sound handed on waits, at most
+/// [`COUNT_WITHIN`], for the newer line's Start to say whether any of it was
+/// heard ([`answer_counted`]); with none coming (a turn that ended with no
+/// line after it), it is let go, and the agent hears its answer cut.
+pub(super) fn answer_cut(shared: &Arc<Shared>, through: u64) {
+    // A kept answer said in a line's place, cut by a newer line, is kept
+    // again for that newer line under the same rule (the main test lamp,
+    // 22 Dec 08:29: request 1005's answer, said in request 1006's place, was
+    // cut before a sound by request 1007, of no words, and nothing more was
+    // said).
+    if let Some(said) = shared
+        .kept_said
+        .lock()
+        .ok()
+        .and_then(|mut said| said.take_if(|said| said.by <= through))
+    {
+        let sent = shared.said.lock().is_ok_and(|record| {
+            record.0 == said.by && record.1.iter().any(|piece| piece.samples > 0)
+        });
+        let SaidInPlace { by, mut answer } = said;
+        if let Ok(mut slot) = shared.kept_answer.lock()
+            && slot.is_none()
+        {
+            answer.sayer = through + 1;
+            answer.playing = by;
+            answer.sounded = Arc::new(AtomicBool::new(sent));
+            answer.on = false;
+            *slot = Some(answer);
+        }
+    }
+    let Ok(mut slot) = shared.kept_answer.lock() else {
+        return;
+    };
+    let Some(kept) = slot.as_ref().filter(|kept| kept.playing <= through) else {
+        return;
+    };
+    kept.cut.store(true, Ordering::Release);
+    if !kept.sounded.load(Ordering::Acquire) {
+        return;
+    }
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        slot.take();
+        return;
+    };
+    let (shared, playing) = (Arc::clone(shared), kept.playing);
+    runtime.spawn(async move {
+        tokio::time::sleep(COUNT_WITHIN).await;
+        if let Ok(mut slot) = shared.kept_answer.lock() {
+            slot.take_if(|kept| {
+                kept.playing == playing && kept.sounded.load(Ordering::Acquire) && !kept.on
+            });
+        }
+    });
+}
+
+/// `line` began, and `cut` says how much was played of the answer it cut. A
+/// kept answer with sound handed on is let go now if a word of it was heard
+/// (a person speaking over the lamp's answer), or if this line did not cut
+/// it. With no word of it played, it was never heard: it stays, for this
+/// line to say if it is not answered (the main test lamp, 23 Dec 11:32: a
+/// story cut three times in 10 s by lines of no words, "0 of its answer's 4
+/// words were played" each time, and never said). Heard in part and cut by a
+/// line over the lamp's voice, not a stop's (`over_the_voice`), it stays too,
+/// with how far it was heard: a line that ends with no words says the rest
+/// ([`Kept::from`]; the main test lamp, 23 Dec 23:31 and 24 Dec 00:03: two
+/// stories cut so were never said on).
+pub(super) fn answer_counted(
+    shared: &Shared,
+    line: u64,
+    cut: Option<crate::said_as_heard::HeardOfCut>,
+    over_the_voice: bool,
+) {
+    let Ok(mut slot) = shared.kept_answer.lock() else {
+        return;
+    };
+    let Some(kept) = slot
+        .as_mut()
+        .filter(|kept| kept.request < line && kept.sounded.load(Ordering::Acquire))
+    else {
+        return;
+    };
+    let unheard = cut.is_some_and(|cut| {
+        cut.request == kept.playing
+            && (cut.samples == 0
+                || shared.said.lock().is_ok_and(|said| {
+                    said.0 == cut.request
+                        && crate::said_as_heard::heard(&said.1, cut.samples).is_empty()
+                }))
+    });
+    if unheard {
+        eprintln!(
+            "pai-voice second: request {line}: request {}'s answer from the agent was cut before a word of it was heard: kept for this line",
+            kept.request
+        );
+        kept.sounded = Arc::new(AtomicBool::new(false));
+        return;
+    }
+    let heard = cut
+        .filter(|cut| over_the_voice && cut.request == kept.playing)
+        .and_then(|cut| {
+            let said = shared.said.lock().ok()?;
+            (said.0 == cut.request).then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
+        });
+    match heard {
+        // Said on already, and cut again within its first sentence: it stays
+        // cut, so a sound that keeps coming never has one sentence said over
+        // and over.
+        Some(0) if kept.from.is_some() => {
+            eprintln!(
+                "pai-voice second: request {line}: request {}'s answer, said on, was cut again within a sentence: it stays cut",
+                kept.request
+            );
+        }
+        Some(heard) => {
+            kept.from = Some(kept.from.unwrap_or(0) + heard);
+            kept.on = true;
+            // The window it may be said on in is the cutting line's, however
+            // long the answer had been playing.
+            kept.at = Instant::now();
+        }
+        None => {
+            slot.take();
+        }
+    }
+}
+
+/// Whose answer request `cut` was saying, and how many of that answer's
+/// characters were heard once `heard` of what `cut` said were: the agent
+/// knows its answer by the line it answered, not by a line it was said, or
+/// said on, in the place of ([`Shared::kept_in_place`]).
+pub(super) fn heard_of(shared: &Shared, cut: u64, heard: usize) -> (u64, usize) {
+    let in_place = shared.kept_in_place.lock().ok().and_then(|at| *at);
+    in_place
+        .filter(|(by, _, _)| *by == cut)
+        .map_or((cut, heard), |(_, of, from)| (of, from + heard))
+}
+
+/// A newer line, `to`, began going on from the line `from` (with its sound,
+/// its name or its words): a kept answer that `from` may say in its place
+/// is said by `to` instead (the main test lamp, 21 Dec 22:46: request 491's
+/// answer was cut by 492, 309 ms of sound with no words, which went on into
+/// 493 with the name heard in it, and 493 dropped the answer as not the line
+/// just before). `from` is never judged on its own then, so the answer
+/// passes along the pieces of one cut line, never to a line of its own.
+pub(super) fn answer_goes_on(shared: &Shared, from: u64, to: u64) {
+    if let Ok(mut slot) = shared.kept_answer.lock()
+        && let Some(kept) = slot.as_mut().filter(|kept| kept.sayer == from && from < to)
+    {
+        kept.sayer = to;
+    }
+}
+
+/// The kept answer for `request`, a line not answered (no words, or held
+/// back): the answer of the line just before it, or of the line before the
+/// pieces this one goes on from ([`answer_goes_on`]), cut before any of its
+/// sound was heard, begun no more than [`KEPT_FOR`] ago; or, for a line with
+/// no words at all (`wordless`), one it cut heard in part, to be said on.
+/// `Err` with why when there is none for it. Taken or not, a kept answer of
+/// an older line is let go here.
+pub(super) fn take_answer(
+    shared: &Shared,
+    request: u64,
+    wordless: bool,
+) -> Result<Kept, &'static str> {
+    let kept = shared
+        .kept_answer
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take_if(|kept| kept.request < request))
+        .ok_or(NONE_KEPT)?;
+    if kept.sayer != request {
+        return Err("it was not the line just before, nor one going on from it");
+    }
+    if !kept.cut.load(Ordering::Acquire) {
+        return Err("this line did not cut it");
+    }
+    if kept.sounded.load(Ordering::Acquire) && !(kept.on && wordless) {
+        return Err("some of it was heard");
+    }
+    // Written whole, its line was done with it, and stopped short of nothing.
+    let whole = shared.words_whole.load(Ordering::Relaxed) == kept.request;
+    if kept.stopped.load(Ordering::Acquire) && !whole {
+        return Err("its own line stopped short of it");
+    }
+    if kept.at.elapsed() > KEPT_FOR {
+        return Err("it was begun too long ago");
+    }
+    let (of, cut, from) = (kept.request, kept.playing, kept.from);
+    if let Ok(mut in_place) = shared.kept_in_place.lock() {
+        *in_place = Some((request, of, from.unwrap_or(0)));
+    }
+    let log = Arc::clone(&kept.log);
+    let saying = |events| Kept {
+        of,
+        cut,
+        from,
+        events,
+    };
+    match shared.kept_said.lock() {
+        Ok(mut said) => {
+            *said = Some(SaidInPlace {
+                by: request,
+                answer: kept,
+            });
+            Ok(saying(replay(log, None)))
+        }
+        Err(_) => Ok(saying(replay(log, Some(Guard::Answer { _answer: kept })))),
+    }
+}
+
+/// `request` said none of a kept answer in its place: the answer is let go,
+/// unless a newer line handed it on already ([`answer_cut`]). One it did say
+/// stays: its sound still plays, and a newer line may cut it.
+pub(super) fn said_done(shared: &Shared, request: u64) {
+    if let Ok(mut said) = shared.kept_said.lock() {
+        said.take_if(|said| said.by == request);
     }
 }
 
@@ -358,6 +759,59 @@ mod tests {
         assert_eq!(round.next().await, Some(text(" it's ten.")));
         assert_eq!(round.next().await, Some(Ok(ChatEvent::Done)));
         assert_eq!(round.next().await, None);
+    }
+
+    type Replay = BoxStream<'static, net::Result<ChatEvent>>;
+
+    /// An agent's answer held by [`Guard::OwnAnswer`] whose line stopped
+    /// reading it before any cut (a camera revoke, a speech failure), and one
+    /// whose line was cut first: the agent's task left running, and the
+    /// answer's two flags.
+    fn own_answer(cut: bool) -> (Arc<RoundLog>, Replay, Arc<AtomicBool>, JoinHandle<()>) {
+        let log = Arc::new(RoundLog::new());
+        log.events.lock().unwrap().push(text("I took a look,"));
+        log.state.send_replace((1, false));
+        let task = tokio::spawn(std::future::pending::<()>());
+        let stopped = Arc::new(AtomicBool::new(false));
+        let guard = Guard::OwnAnswer {
+            abort: task.abort_handle(),
+            cut: Arc::new(AtomicBool::new(cut)),
+            stopped: Arc::clone(&stopped),
+            log: Arc::clone(&log),
+        };
+        (Arc::clone(&log), replay(log, Some(guard)), stopped, task)
+    }
+
+    /// Scholes's P2-b on #12151: a line that stopped reading its agent's
+    /// answer before any cut marks it stopped, so no later line says it in
+    /// its place ([`take_answer`]), stops the agent's task, and ends its
+    /// log, so a reader of it ends instead of waiting forever.
+    #[tokio::test]
+    async fn an_answer_its_own_line_stopped_reading_is_never_said_and_never_waited_on() {
+        let (log, mut own, stopped, task) = own_answer(false);
+        assert_eq!(own.next().await, Some(text("I took a look,")));
+        drop(own);
+        assert!(stopped.load(Ordering::Acquire));
+        assert!(task.await.unwrap_err().is_cancelled());
+        let mut later = replay(log, None);
+        assert_eq!(later.next().await, Some(text("I took a look,")));
+        let end = tokio::time::timeout(Duration::from_secs(1), later.next()).await;
+        assert_eq!(end.expect("a stopped answer's log ends"), None);
+    }
+
+    /// Cut first, by a newer line's start: its line's end leaves it running,
+    /// to be said in a later line's place.
+    #[tokio::test]
+    async fn an_answer_cut_before_its_line_stopped_reading_goes_on() {
+        let (log, own, stopped, task) = own_answer(true);
+        drop(own);
+        assert!(!stopped.load(Ordering::Acquire));
+        assert!(!task.is_finished());
+        let mut later = replay(log, None);
+        assert_eq!(later.next().await, Some(text("I took a look,")));
+        let waits = tokio::time::timeout(Duration::from_millis(200), later.next()).await;
+        assert!(waits.is_err(), "still being read: {waits:?}");
+        task.abort();
     }
 
     /// Two readers, the line's own and the one in its place, each read it

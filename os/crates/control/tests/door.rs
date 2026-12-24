@@ -747,7 +747,7 @@ async fn the_last_connection_closing_or_a_revoke_stops_its_actions() {
 
 #[tokio::test]
 async fn the_bus_reaches_a_subscriber_as_events_phrases_only_and_lease_signals() {
-    use pai_control::protocol::{EventKind, LeaseWhy};
+    use pai_control::protocol::EventKind;
     use pai_control::watch::Out;
     let lamp = lamp("events").await;
     let mut socket = paired(&lamp, json!(["look", "hear", "light"]), 4).await;
@@ -775,37 +775,6 @@ async fn the_bus_reaches_a_subscriber_as_events_phrases_only_and_lease_signals()
     assert_eq!(heard["ev"], "phrase.heard");
     assert_eq!(heard["phrase"], "lights please");
     assert!(!heard.to_string().contains("now"), "{heard}");
-    // A conversation suspends its lease; resting holds it again.
-    let take = send(
-        &mut socket,
-        json!({"id": 4, "op": "lease.take", "parts": ["light"], "for_ms": 30000}),
-    )
-    .await;
-    assert_eq!(take["lease"], "l_1");
-    lamp.shared
-        .deliver(vec![Out::Suspend(None, LeaseWhy::Conversation)]);
-    assert_eq!(
-        next(&mut socket).await,
-        json!({"ev": "lease", "lease": "l_1", "state": "suspended", "why": "conversation"})
-    );
-    // Its own take meanwhile is told whose lease holds the part, not
-    // "another computer" (lamp run, 10 Nov 16:20).
-    let again = send(
-        &mut socket,
-        json!({"id": 5, "op": "lease.take", "parts": ["light"], "for_ms": 30000}),
-    )
-    .await;
-    assert_eq!(again["error"]["code"], "busy", "{again}");
-    assert_eq!(
-        again["error"]["why"],
-        "your lease on the light is suspended while someone talks to the lamp: it is yours again when they stop",
-        "{again}"
-    );
-    lamp.shared.deliver(vec![Out::Resume]);
-    assert_eq!(
-        next(&mut socket).await,
-        json!({"ev": "lease", "lease": "l_1", "state": "held"})
-    );
 }
 
 /// What the lamp says goes to a computer only with the `speech` grant it
@@ -864,42 +833,6 @@ async fn what_the_lamp_says_reaches_only_a_computer_holding_speech() {
     }]);
     let mine = next(&mut reader).await;
     assert_eq!(mine["text"], "Build passed.", "{mine}");
-}
-
-/// A look under a body lease that a conversation suspended is refused as
-/// the suspension it is, not as "take a lease on the body first": the SDK's
-/// `Lease.state` still read `held` for the moment before its event came
-/// (the lead's 4-lamp show, 10 Nov 16:50: no_lease on about 1 turn in 6).
-#[tokio::test]
-async fn an_op_under_a_suspended_body_lease_says_suspended_not_no_lease() {
-    use pai_control::protocol::LeaseWhy;
-    use pai_control::watch::Out;
-    let lamp = lamp("suspended-look").await;
-    let mut socket = paired(&lamp, json!(["body", "look"]), 5).await;
-    let take = send(
-        &mut socket,
-        json!({"id": 3, "op": "lease.take", "parts": ["body"], "for_ms": 30000}),
-    )
-    .await;
-    assert_eq!(take["lease"], "l_1", "{take}");
-    lamp.shared
-        .deliver(vec![Out::Suspend(None, LeaseWhy::Conversation)]);
-    assert_eq!(
-        next(&mut socket).await,
-        json!({"ev": "lease", "lease": "l_1", "state": "suspended", "why": "conversation"})
-    );
-    let look = send(&mut socket, json!({"id": 4, "op": "look", "at": "ahead"})).await;
-    assert_eq!(look["error"]["code"], "busy", "{look}");
-    assert_eq!(
-        look["error"]["why"],
-        "your lease on the body is suspended while someone talks to the lamp: it is yours again when they stop",
-        "{look}"
-    );
-    // Never taken at all: still no_lease.
-    lamp.shared.move_clock_on(Duration::from_millis(1_100));
-    let mut other = paired(&lamp, json!(["body", "look"]), 6).await;
-    let none = send(&mut other, json!({"id": 3, "op": "look", "at": "ahead"})).await;
-    assert_eq!(none["error"]["code"], "no_lease", "{none}");
 }
 
 /// Part 6: while a computer holds `body`, the door holds the body's own
@@ -1118,7 +1051,7 @@ async fn a_hand_on_the_bus_is_told_and_a_look_at_it_has_the_body_follow() {
     let lamp = lamp_with("hand", Box::new(parts)).await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
-    server::watch_bus(&bus, watch, lamp.shared.clone()).unwrap();
+    server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
     tokio::spawn(pai_control::body_lease::hold(
@@ -1218,7 +1151,7 @@ async fn get_body_follows_the_joint_states_on_the_bus() {
         .watching(watch.clone());
     let lamp = lamp_with("joints", Box::new(parts)).await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
-    server::watch_bus(&bus, watch, lamp.shared.clone()).unwrap();
+    server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
     let mut limits = bus
         .publisher_declared(
             pai_msgs::BodyLimits::TOPIC,
@@ -1466,11 +1399,13 @@ async fn a_late_line_from_a_dropped_body_connection_never_ends_a_newer_lease() {
 }
 
 /// What the stand-in manage helper saw: each request as it came, and the
-/// kept package and `push.json` as it read them for an install.
+/// kept package and `push.json` as it read them for an install, and the
+/// push `skills/push_kept` said on `state`'s bus at that moment (#10709).
 #[derive(Default)]
 struct Helper {
     asked: Vec<Value>,
     kept: Option<(Vec<u8>, Value)>,
+    said: Option<pai_msgs::SkillPush>,
 }
 
 /// A stand-in for root's manage helper, serving each connection on its own
@@ -1527,7 +1462,16 @@ fn manage_helper_gated(
                         &std::fs::read(state.join("push/push.json")).unwrap(),
                     )
                     .unwrap();
-                    keep.lock().unwrap().kept = Some((package, said));
+                    let on_bus = pai_bus::Bus::new(state.join("bus"))
+                        .unwrap()
+                        .latest(pai_msgs::SkillPush::TOPIC)
+                        .ok()
+                        .flatten()
+                        .and_then(|message| message.parse::<pai_msgs::SkillPush>().ok());
+                    let mut seen = keep.lock().unwrap();
+                    seen.kept = Some((package, said));
+                    seen.said = on_bus;
+                    drop(seen);
                     std::thread::sleep(install_takes);
                     json!({"done": {"name": "desk-wave", "version": "0.1.0", "on": true, "held": null}})
                 } else if request.get("list_pushed_by").is_some() {
@@ -1686,6 +1630,38 @@ async fn a_skill_is_pushed_in_parts_installed_by_the_helper_listed_removed_and_t
             json!({"remove_pushed": {"client": client, "name": "other"}}),
             off,
         ]
+    );
+}
+
+/// #10709: the door says each push it keeps on the bus's kept
+/// `skills/push_kept` (its folder and the package's SHA-256) before the
+/// helper is asked: the helper finds it said when it is asked.
+#[tokio::test]
+async fn a_push_kept_for_the_helper_is_said_on_the_bus_first() {
+    let lamp = lamp_built("push-said", Box::new(session::Unrouted), |door, dir| {
+        door.with_push_folder(dir.to_path_buf())
+            .with_push_bus(pai_bus::Bus::new(dir.join("bus")).unwrap())
+    })
+    .await;
+    let helper = manage_helper(&lamp.dir.join("manage.sock"), &lamp.dir, Duration::ZERO);
+    lamp.shared.set_manage_socket(lamp.dir.join("manage.sock"));
+    let mut socket = paired(&lamp, json!(["body", "light", "skills"]), 42).await;
+    let (_, sha256, frames) = package_frames(60_000, 10);
+    for frame in &frames {
+        send(&mut socket, frame.clone()).await;
+    }
+    assert!(helper.lock().unwrap().kept.is_some(), "never asked");
+    assert_eq!(
+        helper
+            .lock()
+            .unwrap()
+            .said
+            .clone()
+            .expect("skills/push_kept not said when the helper was asked"),
+        pai_msgs::SkillPush {
+            folder: lamp.dir.join("push").display().to_string(),
+            sha256,
+        }
     );
 }
 
@@ -2604,7 +2580,7 @@ async fn a_phrase_heard_on_the_bus_reaches_its_subscriber() {
     let lamp = lamp("phrase-bus").await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
-    server::watch_bus(&bus, watch, lamp.shared.clone()).unwrap();
+    server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
     let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 43).await;
     let subscribed = send(
         &mut socket,
@@ -2640,7 +2616,7 @@ async fn a_computers_sixteen_phrases_are_each_heard_on_the_bus() {
     let lamp = lamp("phrase-sixteen").await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
-    server::watch_bus(&bus, watch, lamp.shared.clone()).unwrap();
+    server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
     let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 44).await;
     let mut phrases: Vec<String> = [
         "start workout",
@@ -3649,10 +3625,7 @@ async fn speaking_lamp_switched(
                     Ok(())
                 }),
             )
-            .marking(
-                Arc::new(|_, _| {}),
-                Arc::new(|_| Some(std::time::Instant::now())),
-            )
+            .marking(Arc::new(|_, _| {}))
             .switched(switched),
     );
     let for_parts = speaker.clone();

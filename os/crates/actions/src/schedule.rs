@@ -252,9 +252,24 @@ pub struct Caller {
     pub everyone: bool,
 }
 
+/// Schedule on the bus, `schedule/call` (#10152): its calls from this
+/// process's threads, each on a caller of its own.
+#[derive(Clone)]
+struct OnBus(pai_bus::service::Calls);
+
+impl std::fmt::Debug for OnBus {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(self.0.name())
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Adapter {
     socket: PathBuf,
+    /// With a bus, every call goes on Schedule's bus service and never to
+    /// [`Self::socket`] ([`Self::on_bus`], [`Self::on_bus_as`]); without
+    /// one, the socket.
+    bus: Option<OnBus>,
     /// [`DEADLINE`] for every product path.
     deadline: Duration,
     /// `repeat_reminder` takes `interval` (a reminder every so often).
@@ -269,10 +284,38 @@ impl Adapter {
         client::validate_socket(&socket).map_err(io::Error::other)?;
         Ok(Self {
             socket,
+            bus: None,
             deadline: DEADLINE,
             every: true,
             hidden: true,
         })
+    }
+
+    /// The same adapter, every call on Schedule's bus service at `bus`
+    /// (`schedule/call`, as `actions`) instead of its socket: pai-actions'
+    /// own reminder tools (#10152). Answers are taken only from
+    /// pai-schedule's unit.
+    pub fn on_bus(self, bus: &pai_bus::Bus) -> Self {
+        self.on_bus_as(bus, "actions")
+    }
+
+    /// [`Self::on_bus`] as `source` (the calling part's publisher name):
+    /// pai-cloud's own calls as `cloud`.
+    pub fn on_bus_as(mut self, bus: &pai_bus::Bus, source: &str) -> Self {
+        self.bus = Some(OnBus(client::calls(bus, source)));
+        self
+    }
+
+    /// [`Self::on_bus`] with the calls given, for a test whose server is
+    /// named in the kernel's place.
+    pub fn on_bus_calls(mut self, calls: pai_bus::service::Calls) -> Self {
+        self.bus = Some(OnBus(calls));
+        self
+    }
+
+    /// Whether calls go on the bus ([`Self::on_bus`]).
+    pub fn is_on_bus(&self) -> bool {
+        self.bus.is_some()
     }
 
     /// The same adapter with reminders every so often taken as `every`, for a test.
@@ -409,7 +452,11 @@ impl Adapter {
     ) -> Result<Result<Value, Value>, Failure> {
         let mutation = request.guard().is_some();
         let value = serde_json::to_value(request).map_err(|_| Failure::Unavailable)?;
-        let reply = client::exchange(&self.socket, &value, deadline).map_err(|e| {
+        let reply = match &self.bus {
+            Some(OnBus(calls)) => client::call(calls, &value, deadline),
+            None => client::exchange(&self.socket, &value, deadline),
+        }
+        .map_err(|e| {
             if mutation && e.may_have_sent {
                 Failure::Uncertain
             } else {

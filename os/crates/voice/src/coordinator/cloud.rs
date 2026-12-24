@@ -198,6 +198,7 @@ impl CloudRequest {
             | ProviderInput::StepCall { .. }
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
+            | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::LookHeld { .. }
             | ProviderInput::LookLetGo { .. }
@@ -236,6 +237,7 @@ impl CloudRequest {
             | ProviderInput::StepCall { .. }
             | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
+            | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::LookHeld { .. }
             | ProviderInput::LookLetGo { .. }
