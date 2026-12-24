@@ -2401,6 +2401,32 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     assert!(big_args.check().is_err());
 }
 
+/// An act may name the line in which a person asked for it. One without is the lamp's own idea, and
+/// is as it was on the wire.
+#[test]
+fn an_act_says_which_line_a_person_asked_for_it_in() {
+    let ask = |asked_by: Option<&str>| -> pai_msgs::ActRequest {
+        let mut wire = serde_json::json!({"id": "r1-0", "at_us": 1, "cause": "r1", "from": "skill",
+            "action": {"kind": "body", "what": "nod"}});
+        if let Some(line) = asked_by {
+            wire["asked_by"] = line.into();
+        }
+        serde_json::from_value(wire).unwrap()
+    };
+    let asked = ask(Some("l-7"));
+    assert_eq!(asked.asked_by.as_deref(), Some("l-7"));
+    assert_eq!(asked.check(), Ok(()));
+    assert!(ask(Some("")).check().is_err());
+    let own = ask(None);
+    assert_eq!(own.check(), Ok(()));
+    assert!(
+        serde_json::to_value(&own)
+            .unwrap()
+            .get("asked_by")
+            .is_none()
+    );
+}
+
 /// A move or a light may name the phrase it goes with; a talk may not, and a
 /// request without one is as it was on the wire.
 #[test]

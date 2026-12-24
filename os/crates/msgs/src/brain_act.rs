@@ -19,7 +19,8 @@ pub fn rank(from: ActFrom) -> u8 {
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
-        ActFrom::Thought => 5,
+        // A skill's step, as the brain's own acts and the run itself.
+        ActFrom::Thought | ActFrom::Skill => 5,
         ActFrom::Expression => 6,
     }
 }

@@ -308,6 +308,8 @@ pub enum ActFrom {
     /// A person's own app or computer, once one sends here (the PM's 10:46 on #12464): until
     /// then the apps keep their own paths, and nothing sends it.
     App,
+    /// A step of a skill's run, its `cause` the run's id (stage 1, seam 1).
+    Skill,
 }
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
@@ -324,6 +326,10 @@ pub struct ActRequest {
     /// to name (the PM's 10:46 on #12464).
     #[serde(default)]
     pub cause: Option<String>,
+    /// The line in which a person asked for this act, or the touch or the app's ask that did.
+    /// None is the lamp's own idea, as a move the talker marks in its words is (stage 1, seam 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     pub from: ActFrom,
     /// The act, as a step's record gives it. Never an `intention`, which stays in the stream.
     pub action: StepAction,
@@ -366,6 +372,9 @@ impl ActRequest {
         }
         if let Some(cause) = &self.cause {
             check_id("cause", cause)?;
+        }
+        if let Some(asked_by) = &self.asked_by {
+            check_id("asked_by", asked_by)?;
         }
         if let Some(when) = &self.when {
             check_id("when.of", &when.of)?;
