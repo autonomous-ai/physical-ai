@@ -12,6 +12,9 @@ reads it, and it passes or fails nothing. It reads the joints and not the names 
   (the body plays a repeat at 0.75 to 1.2 times the size and 0.8 to 1.2 times the pace, `vary.rs`: still the same move to who
   watches). `SAME` lies between two measured things, `idle-test.py --measure`: no two different recordings of the lamp's own
   reach it (0 of 380 pairs), and 90 of 100 replays do.
+- Turns back: how often a joint that travelled `BACK_COUNTS` one way goes that far the other way. Moves with no pause between
+  them are one stretch, so a head that swings for half an hour is one long move; this says how often it swung.
+- The moves by name: what `body/gesture` said began, for those that have a name.
 - The same pose again: where the joints rest between moves, `POSE_COUNTS` apart or less on every joint.
 """
 import argparse
@@ -33,6 +36,7 @@ CHUNK_POINTS = 16
 CHUNK_STEP_S = 0.5
 PACES = (0.8, 0.9, 1.0, 1.1, 1.25)
 SAME = 0.88
+BACK_COUNTS = 60    # a breath's own way on the shoulder, so a breath is never counted for the head or the base
 POSE_COUNTS = 40   # a standing breath's half-way, and what a servo stops short by
 REST_S = 3.0       # shorter than this isn't a pose it rests in
 CAUSED_S = 1.5     # `body/now` is said each second: an ask or reflex told this near a move's beginning is its cause
@@ -40,10 +44,11 @@ GAP_S = 2.0        # joints not told for longer: the recording has a hole there
 
 
 def read(lines):
-    """The joints as [(s, five counts)], and what `body/now` told as [(s, whether an ask or a reflex had it move)]."""
-    joints, told = [], []
+    """The joints as [(s, five counts)], what `body/now` told as [(s, whether an ask or a reflex had it move)], and the names of
+    the moves that began."""
+    joints, told, named = [], [], []
     for line in lines:
-        if '"body/joint_states"' not in line and '"body/now"' not in line:
+        if not any(topic in line for topic in ('"body/joint_states"', '"body/now"', '"body/gesture"')):
             continue
         try:
             row = json.loads(line)
@@ -60,10 +65,12 @@ def read(lines):
                 joints.append((at / 1e6, [where[name] * COUNTS_A_RADIAN for name in JOINTS]))
             elif topic == "body/now":
                 told.append((at / 1e6, bool(said.get("ask") or said.get("reflex"))))
+            elif topic == "body/gesture" and said.get("state") == "began":
+                named.append(str(said.get("name")))
         except (ValueError, KeyError, TypeError):
             continue
     joints.sort(key=lambda row: row[0])
-    return joints, sorted(told)
+    return joints, sorted(told), named
 
 
 def even(joints):
@@ -110,6 +117,21 @@ def moves(path):
             else:
                 found.append([i, i])
     return [(a, b) for a, b in found]
+
+
+def turns_back(path, joint):
+    """How often the joint turned round after `BACK_COUNTS` or more one way."""
+    turns, way, far = 0, 0, path[0][joint]
+    for row in path:
+        now = row[joint]
+        if way == 0:
+            way = (now - far >= BACK_COUNTS) - (far - now >= BACK_COUNTS)
+            far = now if way else far
+        elif (now - far) * way > 0:
+            far = now
+        elif (far - now) * way >= BACK_COUNTS:
+            turns, way, far = turns + 1, -way, now
+    return turns
 
 
 def shape(path, start, secs):
@@ -182,7 +204,7 @@ def poses(resting):
 
 
 def count(lines):
-    joints, told = read(lines)
+    joints, told, named = read(lines)
     if len(joints) < 2:
         return None
     runs = even(joints)
@@ -206,9 +228,15 @@ def count(lines):
     for _, first, _ in again:
         often[first] = often.get(first, 0) + 1
     zero = joints[0][0]
+    back = [sum(turns_back(path, joint) for _, path in runs) for joint in range(3)]   # the head and the base: the arm breathes
+    names = {}
+    for name in named:
+        names[name] = names.get(name, 0) + 1
     return {
         "minutes": round(seconds / 60, 1), "holes": len(runs) - 1,
         "moves": len(begins), "moving_share": round(moved / seconds, 3) if seconds else 0,
+        "turns_back_a_minute": round(max(back) * 60 / seconds, 1) if seconds else 0, "turns_back_joint": JOINTS[back.index(max(back))],
+        "named": dict(sorted(names.items(), key=lambda n: (-n[1], n[0]))),
         "pieces": pieces, "kinds": kinds, "same_again": len(again),
         "most_repeated": max(often.values()) + 1 if often else (1 if pieces else 0),
         "most_repeated_first_s": round(max(often, key=often.get) - zero, 1) if often else None,
@@ -227,6 +255,8 @@ def table(c):
     rows = [
         ("Recording", f"{c['minutes']} min" + (f", {c['holes']} hole(s)" if c["holes"] else "")),
         ("Moves", f"{c['moves']}, {c['moving_share']:.0%} of the time"),
+        ("Turns back", f"{c['turns_back_a_minute']} a minute ({c['turns_back_joint']})"),
+        ("Moves by name", ", ".join(f"{name} {n}" for name, n in list(c["named"].items())[:5]) or "none"),
         ("The same move again", f"{c['same_again']} of {c['pieces']} pieces of {CHUNK_S:.0f} s; {c['kinds']} different; the most "
                                 f"repeated played {c['most_repeated']} times"),
         ("The same pose again", f"{c['poses']} place(s) in {c['rests']} rests; back to the main one {c['back_to_main_pose']} times"
