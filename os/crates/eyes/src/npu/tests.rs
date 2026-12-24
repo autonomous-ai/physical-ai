@@ -1215,7 +1215,8 @@ fn print_on_uses_the_npus_print_clear_of_the_bars_and_the_cpus_at_a_bar() {
     assert_eq!(print::PRINT_BORDER, 0.005);
 }
 
-/// A face that isn't worth the CPU's time: the NPU's print, and nothing when the NPU fails or doesn't decide.
+/// A face that isn't worth the CPU's time: the NPU's print, and nothing when
+/// the NPU fails or doesn't decide.
 #[test]
 fn a_print_by_the_npu_alone_never_asks_the_cpu() {
     let answers = |mode, ok: bool| {

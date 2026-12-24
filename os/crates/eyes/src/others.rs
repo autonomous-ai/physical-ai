@@ -5,7 +5,7 @@
 //! nothing here changes it. The others are matched at the same check, on the
 //! NPU alone (`npu::print::Prints::print_npu_alone`), and are known only while
 //! they match: no hold, no lower bar, no second try.
-use crate::who::People;
+use crate::{identity::Bars, npu::print::PRINT_BORDER, who::People};
 
 /// One other near face: its passing id, and its print.
 pub struct Seen {
@@ -13,19 +13,20 @@ pub struct Seen {
     pub print: Vec<f32>,
 }
 
-/// Whose each of `seen` is, as (passing id, memory's id). A likeness must be
-/// `bar`, and one person is on one face: the more alike. `nearest`, the one
+/// Whose each of `seen` is, as (passing id, memory's id). A likeness must
+/// reach the bar a match has in `bars`, and by the NPU's border more, so that the
+/// CPU's print would say the same. One person is on one face: the more alike. `nearest`, the one
 /// known at the lamp, is on nobody else.
 pub fn known(
     people: &People,
     seen: &[Seen],
     nearest: Option<&str>,
-    bar: f32,
+    bars: Bars,
 ) -> Vec<(String, String)> {
     let mut matched: Vec<(&str, String, f32)> = seen
         .iter()
         .filter_map(|seen| {
-            let (name, alike) = people.who_at(&seen.print, bar)?;
+            let (name, alike) = people.who_at(&seen.print, bars.same + PRINT_BORDER)?;
             let theirs = nearest.is_some_and(|nearest| crate::who::same_name(nearest, &name));
             (!theirs).then(|| Some((seen.face.as_str(), people.id_of(&name)?, alike)))?
         })
@@ -43,7 +44,7 @@ pub fn known(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::who::{PRINT, SAME_PERSON};
+    use crate::{identity::STRICT_SAME, who::PRINT};
 
     /// A print `alike` to `axis`'s, the rest of it like nobody's.
     fn print(axis: usize, alike: f32) -> Vec<f32> {
@@ -72,18 +73,14 @@ mod tests {
             faces.iter().map(one).collect()
         };
         let known = |faces: &[(&str, usize, f32)], nearest: Option<&str>| {
-            let mut known = known(&people, &seen(faces), nearest, SAME_PERSON);
+            let mut known = known(&people, &seen(faces), nearest, Bars::STRICT);
             known.sort();
             known
         };
         let on = |face: &str, who: usize| (face.to_owned(), ids[who].clone());
 
-        // Two known people beside the nearest, and a visitor under the bar.
-        let three = [
-            ("f2", 1, 0.8),
-            ("f3", 2, 0.6),
-            ("f4", 0, SAME_PERSON - 0.01),
-        ];
+        // Two known people beside the nearest, and a visitor just at the bar.
+        let three = [("f2", 1, 0.8), ("f3", 2, 0.6), ("f4", 0, STRICT_SAME)];
         assert_eq!(known(&three, None), [on("f2", 1), on("f3", 2)]);
         // The one known at the lamp is on no other face.
         assert_eq!(known(&three, Some("generated two")), [on("f3", 2)]);

@@ -3925,7 +3925,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 rest.sort_by(|a, b| heights[*b].total_cmp(&heights[*a]));
                                 rest.truncate(pai_msgs::WorldView::PEOPLE_MOST - 1);
                                 let mut seen = Vec::new();
-                                let mut bar = pai_eyes::who::SAME_PERSON;
                                 if pai_eyes::npu::print::may_ask(
                                     false,
                                     who.unconfirmed
@@ -3936,25 +3935,26 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 {
                                     for index in rest {
                                         let id = bus_out.as_ref().and_then(|bus| bus.speaking_id(index));
-                                        if let Some(face) = id
-                                            && let Some(aligned) = pixels.align(
-                                                picture.filled,
-                                                &faces[index].marks,
-                                                full_crop,
-                                            )
-                                            && let Some((print, clear)) =
-                                                prints.print_npu_alone(&aligned)
-                                        {
-                                            bar = clear;
-                                            seen.push(pai_eyes::others::Seen { face, print });
-                                        }
+                                        let aligned = pixels.align(
+                                            picture.filled,
+                                            &faces[index].marks,
+                                            full_crop,
+                                        );
+                                        let Some((face, aligned)) = id.zip(aligned) else {
+                                            continue;
+                                        };
+                                        // An NPU that fails is asked no more this look.
+                                        let Some(print) = prints.print_npu_alone(&aligned) else {
+                                            break;
+                                        };
+                                        seen.push(pai_eyes::others::Seen { face, print });
                                     }
                                 }
                                 let others = pai_eyes::others::known(
                                     &who.people,
                                     &seen,
                                     who.known.as_ref().map(|known| known.0.as_str()),
-                                    bar,
+                                    who.bars,
                                 );
                                 who.known_now.keep_others(others, checked);
                                 push_known(who);

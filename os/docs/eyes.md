@@ -2196,8 +2196,10 @@ no longer pass it.
     The CPU's print takes about 165 ms, so without the NPU's there is nobody
     in `faces`. As with the nearest one's, the NPU isn't asked while a face
     from a photo waits for its person's yes.
-  - **At the match's bar,** plus the NPU's border (`PRINT_BORDER`) in place of
-    the CPU's second look: a likeness too near the bar is nobody's.
+  - **At the bar of the nearest one's match** (`identity::Bars`, 0.45 with
+    `PAI_FACE_STRICT_MATCH`), plus the NPU's border (`PRINT_BORDER`) in place of
+    the CPU's second look: a likeness too near the bar is nobody's. An
+    NPU that fails is asked no more at that check.
   - **One person is on one face:** the more alike, and never the one known at
     the lamp.
   - **Never held:** somebody who turns away isn't in it at the next check.
