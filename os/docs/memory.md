@@ -188,6 +188,23 @@ They start with `--bus-root`.
   it learnt into the place and self pages through memory. Its routines part is
   in `pai-tasks`.
 
+### The day's record
+
+What the lamp did today and why (contract 0.124), a row at a time, on the
+private ask `memory/record` from `pai-thought.service`, `pai-mind.service` and
+`pai-act.service` alone (`crate::day_record`; the sender is
+`pai_ipc::day_record`). `Record/day.<hour>.jsonl` under `--dir`, a line of JSON
+a row, at most 24 hours and 256 MiB. It never touches the store, and nothing
+here reads it back.
+
+- **Any forget takes all of it, before the store forgets,** whatever the store
+  then finds. A file that can't go is tried again each minute, and no row is
+  written until it has.
+- **`withheld` on a row** says why it has no words: `care`, `forgot` (it began
+  before the last forget) or `restart` (it began before this process did).
+- **Written on a thread of its own,** so no other caller waits for the disk.
+  With 64 rows waiting, the next is refused as `full`.
+
 ## The process
 
 Its own process, so that the lamp talks on, without recalling earlier days,
