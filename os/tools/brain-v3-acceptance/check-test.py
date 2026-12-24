@@ -474,6 +474,13 @@ def note_test():
         expect("thought-note: an opening without yesterday's page fails", run(note_scene(), note_pages(folder),
                                                                                asked=(plain,)), 1,
                "FAIL opening-yesterday")
+    late = lambda s: ask(5.6 + s, "your page for yesterday, 2026-12-22:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: memory up a moment late, the page 7 s after the first request, passes",
+               run(note_scene(), note_pages(folder), asked=(plain, late(7))), 0, "PASS opening-yesterday")
+    with tempfile.TemporaryDirectory() as folder:
+        expect("thought-note: the page 30 s after the first request fails",
+               run(note_scene(), note_pages(folder), asked=(plain, late(30))), 1, "FAIL opening-yesterday")
     expect("thought-note: no --pages only warns on the pages", run(note_scene()), 0, "WARN pages")
     # run-scene.py puts the same line on yesterday's page that the check looks for.
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-scene.py"), encoding="utf-8") as source:
@@ -887,6 +894,30 @@ def first_minute_test():
             r.add(15.6, "mind/decision", {"cause": "line", "said": True})
             r.add(said_s, "voice/state", {"state": "speaking"})
         return r
+    def two_talking(facing=False, called=False, butts_in=False, glance="did", answer_s=48.5):
+        r = Recording()
+        r.add(12.5, "world/state", {"people": [{"track": 1, "speaking": True, "facing": facing, "near": True}], **facts("busy")})
+        for i, (at, text) in enumerate(((16.0, "so did you see the new budget"), (22.0, "yes and I think we should cut the travel part"),
+                                        (29.0, "the lamp on my desk turns to look when you come in"))):
+            r.add(at, "voice/heard", {"text": text, "finished": True})
+            r.add(at, "hearing/line", {"line": f"l{i}", "final": True, "called": {"open": False}, "start_us": int((at - 2) * S)})
+            r.add(at + 0.4, "call/verdict", {"line": f"l{i}", "called": {"open": called and i == 2, "why": None}, "waited_ms": 400,
+                                             "at_us": int((at + 0.4) * S)})
+            if i == 0:
+                r.add(17.0, "act/request", {"id": "s1-0", "cause": "s1", "from": "thought", "action": {"kind": "body", "what": "glance"}})
+                r.outcome(18.0, "s1-0", "s1", who="body", what="move.glance", outcome=glance, took_ms=800)
+        if butts_in:
+            r.add(30.0, "voice/state", {"state": "speaking"})
+        r.add(47.0, "voice/heard", {"text": "Hey Lamp, what time is it?", "finished": True})
+        if answer_s:
+            r.add(answer_s, "voice/state", {"state": "speaking"})
+        return r.run("first-two-talking")
+    expect("first-two-talking: a glance, no word, then the call answered, passes", two_talking(), 0, "PASS answers-when-called")
+    expect("first-two-talking: a word while they talk fails", two_talking(butts_in=True), 1, "FAIL no-butting-in")
+    expect("first-two-talking: a line of theirs taken as a call fails", two_talking(called=True), 1, "FAIL not-called")
+    expect("first-two-talking: a glance that never plays fails", two_talking(glance="dropped"), 1, "FAIL one-glance")
+    expect("first-two-talking: the call never answered fails", two_talking(answer_s=None), 1, "FAIL answers-when-called")
+    expect("first-two-talking: said to the lamp's face doesn't make the case", two_talking(facing=True), 1, "FAIL looked-away")
     expect("first-unnamed: looking away, heard, not answered, passes", unnamed().run("first-unnamed"), 0, "PASS not-answered")
     expect("first-unnamed: answered fails", unnamed(answered=True).run("first-unnamed"), 1, "FAIL nothing-said")
     expect("first-unnamed: said facing the lamp doesn't make the case", unnamed(facing=True).run("first-unnamed"), 1,
