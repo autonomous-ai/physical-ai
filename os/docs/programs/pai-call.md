@@ -22,13 +22,15 @@ One question for each line heard: was it for the lamp? The answer is `call/verdi
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `body/lease` | kept | `pai-body` |
+| `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `controls/touch` | – | `pai-controls` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |
-| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `skills/events` | – | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
 | `thought/listening` | – | `pai-thought` |
