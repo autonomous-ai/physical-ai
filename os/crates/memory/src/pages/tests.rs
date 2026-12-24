@@ -772,6 +772,36 @@ fn a_change_ends_the_wait_for_one() {
     writes.join().unwrap();
 }
 
+/// Each way to forget gives another mark, a page written doesn't, and a restart keeps it: a program
+/// that was down compares it with the one it kept.
+#[test]
+fn each_forget_has_its_own_mark_and_a_restart_keeps_it() {
+    let dir = Scratch::new("mark");
+    let open = || Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap();
+    let pages = open();
+    let mut last = pages.forgot();
+    pages.learned(&["Has a dog.".to_owned()]).unwrap();
+    assert_eq!(pages.forgot(), last, "nothing was forgotten");
+    let forgets: [&dyn Fn(&Pages); 4] = [
+        &|p| p.forget_list().unwrap(),
+        &|p| p.forget_person("anyone").unwrap(),
+        &|p| {
+            p.forget_about(&[vec!["dog".to_owned()]]).unwrap();
+        },
+        &|p| p.forget_all().unwrap(),
+    ];
+    for (which, forget) in forgets.iter().enumerate() {
+        forget(&pages);
+        let now = pages.forgot();
+        assert_ne!(now, last, "forget {which}");
+        assert_eq!(open().forgot(), now, "after a restart, forget {which}");
+        last = now;
+    }
+    // One that can't be read is never taken for the last.
+    std::fs::write(dir.0.join(DIR).join("forgot"), "").unwrap();
+    assert_ne!(open().forgot(), last);
+}
+
 /// A change is said on the bus, and again each second for a reader that came late.
 #[test]
 fn a_changed_page_is_told_on_the_bus() {
@@ -802,7 +832,12 @@ fn a_changed_page_is_told_on_the_bus() {
     };
     assert_eq!(told.pages.learned, first.pages.learned + 1);
     assert_eq!(told.run, first.run);
+    assert_eq!(told.forgot, first.forgot, "nothing was forgotten");
     assert_eq!(next(&mut heard), told, "said again, unchanged");
+    pages.forget_list().unwrap();
+    let mark = pages.forgot();
+    assert_ne!(mark, first.forgot);
+    while next(&mut heard).forgot != mark {}
     stop.store(true, Ordering::Relaxed);
     telling.join().unwrap();
 }

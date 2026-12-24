@@ -47,6 +47,8 @@ pub const MOST_DAY_BYTES: u64 = 256 * 1024;
 pub const MOST_PERSON_BYTES: u64 = 64 * 1024;
 /// `pai-learn`'s list's page (contract 0.100), beside the place's and the lamp's own.
 pub const LEARNED_FILE: &str = "learned.md";
+/// Holds the newest forget's mark ([`Pages::forgot`]), and nothing of what went.
+const FORGOT_FILE: &str = "forgot";
 /// The most entries the `learned` page keeps, as `pai-learn`'s engine gives at most.
 pub const MOST_LEARNED_ENTRIES: usize = 40;
 /// The most characters of one entry of the `learned` page.
@@ -86,6 +88,8 @@ pub struct Pages {
     /// When something was last forgotten, on the wall clock, 0 for not since the start: set under
     /// `people`. A moment whose picture is from before it is refused ([`Self::moment`]).
     forgot_ms: AtomicU64,
+    /// [`Self::forgot`].
+    forgot: std::sync::Mutex<String>,
     /// The `learned` list's mark ([`Self::list_mark`]).
     mark: AtomicU64,
     /// How often each page was written ([`Self::counts`]).
@@ -118,8 +122,14 @@ impl Pages {
                 ));
             }
         }
+        let forgot = match fs::read_to_string(root.join(FORGOT_FILE)) {
+            Ok(mark) if is_mark(&mark) => mark,
+            // None yet, or none that can be read: a new one, so what was kept under another goes.
+            _ => new_mark(&root, "")?,
+        };
         Ok(Self {
             root,
+            forgot: std::sync::Mutex::new(forgot),
             local,
             keep_days: keep_days.max(1),
             pruned: AtomicI64::new(i64::MIN),
@@ -130,6 +140,26 @@ impl Pages {
             counts: std::sync::Mutex::default(),
             counted: std::sync::Condvar::new(),
         })
+    }
+
+    /// The newest forget's mark, for `memory/pages` (contract 0.115): another one after each
+    /// forget, and the same after a restart.
+    pub fn forgot(&self) -> String {
+        self.forgot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Something is being forgotten. On the disk before any page goes, so a forget cut short is
+    /// told too.
+    fn mark_forgot(&self) -> io::Result<()> {
+        let mut forgot = self
+            .forgot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *forgot = new_mark(&self.root, &forgot)?;
+        Ok(())
     }
 
     /// How often each page was written since the start, for `memory/pages` (contract 0.115).
@@ -558,9 +588,10 @@ impl Pages {
     /// these can yet be told apart by person (no tidy strips one person's
     /// lines, and a picture may show them).
     pub fn forget_person(&self, who: &str) -> io::Result<()> {
+        let marked = self.mark_forgot();
         let done = self.forget_person_now(who);
         self.all_changed();
-        done
+        done.and(marked)
     }
 
     fn forget_person_now(&self, who: &str) -> io::Result<()> {
@@ -596,10 +627,11 @@ impl Pages {
     /// again from the talk that's left.
     pub fn forget_list(&self) -> io::Result<()> {
         self.mark.fetch_add(1, Ordering::Relaxed);
+        let marked = self.mark_forgot();
         self.changed(|n| n.learned += 1);
         match fs::remove_file(self.root.join(LEARNED_FILE)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+            _ => marked,
         }
     }
 
@@ -744,9 +776,10 @@ impl Pages {
     /// `learned` list goes whole when anything did ([`Self::forget_list`]). How
     /// many lines went.
     pub fn forget_about(&self, subjects: &[Vec<String>]) -> io::Result<usize> {
+        let marked = self.mark_forgot();
         let done = self.forget_about_now(subjects);
         self.all_changed();
-        done
+        marked.and(done)
     }
 
     fn forget_about_now(&self, subjects: &[Vec<String>]) -> io::Result<usize> {
@@ -807,9 +840,10 @@ impl Pages {
 
     /// Remove every page: a forget of everything the lamp remembers.
     pub fn forget_all(&self) -> io::Result<()> {
+        let marked = self.mark_forgot();
         let done = self.forget_all_now();
         self.all_changed();
-        done
+        done.and(marked)
     }
 
     fn forget_all_now(&self) -> io::Result<()> {
@@ -921,6 +955,24 @@ fn replace(file: &Path, bytes: &[u8]) -> io::Result<()> {
     out.write_all(bytes)?;
     out.sync_data()?;
     fs::rename(&new, file)
+}
+
+/// A mark that isn't `last`, on the disk in `root`.
+fn new_mark(root: &Path, last: &str) -> io::Result<String> {
+    let mut at = forgets_from();
+    let mut mark = format!("{at:x}");
+    if mark == last {
+        at = at.wrapping_add(1);
+        mark = format!("{at:x}");
+    }
+    replace(&root.join(FORGOT_FILE), mark.as_bytes())?;
+    // Its name too, so a power loss never brings the last one back.
+    fs::File::open(root)?.sync_all()?;
+    Ok(mark)
+}
+
+fn is_mark(text: &str) -> bool {
+    !text.is_empty() && text.len() <= 16 && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn remove_files(dir: &Path) -> io::Result<()> {
@@ -1051,6 +1103,7 @@ pub fn tell(
             let mut said = MemoryPages {
                 run: format!("{:x}", forgets_from()),
                 pages: pages.counts(),
+                forgot: pages.forgot(),
                 at_us: pai_ipc::monotonic_us(),
             };
             let mut day = pages.local.day(now_unix_ms());
@@ -1067,6 +1120,7 @@ pub fn tell(
                 let now = pages.counts_after(&said.pages, MemoryPages::EVERY);
                 if now != said.pages {
                     said.pages = now;
+                    said.forgot = pages.forgot();
                     said.at_us = pai_ipc::monotonic_us();
                 }
                 let today = pages.local.day(now_unix_ms());
