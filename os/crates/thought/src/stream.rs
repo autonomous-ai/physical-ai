@@ -205,6 +205,17 @@ pub struct Posture {
     pub since_us: Option<u64>,
     /// The share a person asked the body to hold in place of its own.
     pub asked: Option<u64>,
+    /// Who had it stand or fold so ([`Now::chosen`]); none when that isn't known.
+    pub chosen: Option<Chosen>,
+}
+
+/// Whose `stand` or `fold` the posture is (contract 0.119).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chosen {
+    /// A person asked for it.
+    Asked,
+    /// A step of the stream's own.
+    Own,
 }
 
 impl Now {
@@ -239,6 +250,7 @@ impl Now {
             share: lamp["posture"]["share"].as_u64().unwrap_or(0).min(100),
             since_us: since(&lamp["posture"]),
             asked: lamp["posture"]["asked"]["share"].as_u64(),
+            chosen: None,
         });
         let hand = (lamp["hand"]["pushed"].as_bool() == Some(true))
             .then(|| since(&lamp["hand"]))
@@ -251,6 +263,20 @@ impl Now {
             posture,
             hand,
             light: pai_mind::light_of(world),
+        }
+    }
+
+    /// Who chose the posture, from `act/now`'s last `stand` or `fold` while that is still why the
+    /// body is so ([`pai_msgs::ActNow::why_so`]). For `pai-act`'s own, nobody is named.
+    pub fn chosen(&mut self, act: &pai_msgs::ActNow) {
+        if let Some(posture) = &mut self.posture
+            && let Some(last) = act.why_so(&posture.stand)
+        {
+            posture.chosen = match last.from {
+                _ if last.asked_by.is_some() => Some(Chosen::Asked),
+                pai_msgs::ActFrom::Thought => Some(Chosen::Own),
+                _ => None,
+            };
         }
     }
 
@@ -285,6 +311,11 @@ impl Now {
             if let Some(asked) = posture.asked {
                 text.push_str(&format!(" (holding the {asked}% a person asked for)"));
             }
+            text.push_str(match posture.chosen {
+                Some(Chosen::Asked) => ", because a person asked you to",
+                Some(Chosen::Own) => ", because you chose to",
+                None => "",
+            });
             text.push_str(".\n");
         }
         if let Some(since) = self.hand {

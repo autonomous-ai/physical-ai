@@ -1149,6 +1149,9 @@ pub struct Asked {
     /// goal following where it lies. Taken back, where it lies, as soon as
     /// this or `held` ends. Base yaw only: it cannot fall.
     pub limp: bool,
+    /// `act/now` has gone stale (`crate::act_in`): `pai-act` is gone, and
+    /// nobody chooses how the lamp stands, so the body goes by its own clocks.
+    pub act_gone: bool,
     /// Under `Limits::strain_guard` (#4501): a person held the head or a
     /// button a second, or a health check started, since the lamp was
     /// seated. It may stand again.
@@ -1279,6 +1282,7 @@ impl Asked {
         aim: None,
         limp: false,
         unseat: false,
+        act_gone: false,
         aim_from_home: false,
         replace: false,
         lively: false,
@@ -1320,6 +1324,7 @@ impl Asked {
         aim: None,
         limp: false,
         unseat: false,
+        act_gone: false,
         aim_from_home: false,
         replace: false,
         lively: false,
@@ -6177,6 +6182,7 @@ pub(crate) fn run_looking(
         aim: None,
         limp: false,
         unseat: false,
+        act_gone: false,
         aim_from_home: false,
         replace: false,
         lively: false,
@@ -8033,6 +8039,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut was_present = false;
     // The window presence last renewed, if it still is the lamp's (#7313).
     let mut presence_until: Option<Duration> = None;
+    // How it was last asked to be, up or down (contract 0.119), while that holds; and the `stand` or
+    // `fold` on its way there, with whose it is.
+    let mut chosen: Option<bool> = None;
+    let mut turning: Option<(&'static Clip, Option<Source>)> = None;
+    let mut turning_by = Priority::Idle;
     let mut idle_size = 1.0f32;
     // The energy level taken (`crate::energy`, #6893): 1 is the limits and
     // the stand's pace this body was given, exactly.
@@ -9038,6 +9049,50 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             || cannot_lift.is_some()
             || seated.is_some()
             || rest_waits.is_some();
+        // How it stands by choice (contract 0.119): the last `stand` or `fold` asked holds, whatever the
+        // clocks below say, until another, a person or its own safety changes it. None is the clocks'.
+        if let Some((clip, source)) = turning {
+            let over = if slumped || leaving.is_some() {
+                Some(crate::moves::CANT_STAND)
+            } else if asked_now.stopped {
+                Some(STOPPED)
+            } else if deadlines.expired(source) {
+                Some("ended: claim expired")
+            } else if !std::ptr::eq(clip, &clips::STAND) {
+                None
+            } else if asked_now.paused {
+                Some(PAUSE_ENDED)
+            } else if asked_now.asleep {
+                Some("ended: asleep")
+            } else {
+                kept_down.then_some(crate::moves::CANT_STAND)
+            };
+            if let Some(why) = over {
+                (turning, chosen) = (None, None);
+                gesture_fates.push_told((clip.name, why), Told { source, by: None });
+            }
+        }
+        if chosen == Some(false)
+            && (asked_now.called
+                || asked_now.woken
+                || (spoken_to && matches!(mood, Mood::Listening | Mood::Thinking)))
+        {
+            chosen = Some(true);
+            if let Some((clip, source)) = turning.take() {
+                gesture_fates
+                    .push_told((clip.name, crate::moves::RAISED), Told { source, by: None });
+            }
+        }
+        // Down for a reason of its own it stands by nobody's choice, nor with an arm that is warm: it
+        // folds calmly, as below. And with `pai-act` gone nobody could choose again.
+        let warm = report.last.is_some_and(|last| {
+            ARM.iter()
+                .any(|joint| last[joint.index()].temperature >= crate::bus_out::WARM)
+        });
+        let not_up = kept_down || slumped || asked_now.paused || asked_now.asleep || warm;
+        if turning.is_none() && (asked_now.act_gone || (chosen == Some(true) && not_up)) {
+            chosen = None;
+        }
         // This step's answer of `far_head_holds_fold`: a step that never asks it (the arm slumped) holds nothing, and a wait
         // under way ends there.
         let mut fold_waits_for_head = false;
@@ -9137,8 +9192,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 awake_until = None;
                 presence_until = None;
             }
+            match chosen {
+                Some(true) => awake_until = Some(now + up.awake),
+                Some(false) => {
+                    awake_until = None;
+                    presence_until = None;
+                    pending_window = None;
+                }
+                None => {}
+            }
             window_before_ask = awake_until;
-            if asked_now.gesture.is_some()
+            if asked_now
+                .gesture
+                .is_some_and(|clip| !clips::is_posture(clip))
                 && !asked_now.paused
                 && !asked_now.asleep
                 && leaving.is_none()
@@ -9484,6 +9550,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     .map_or(up.share, |asked| asked.min(up.share));
                 share > 0.0 && stand > 0.0 && stand >= share && stand_velocity == 0.0
             });
+        // A `stand` or a `fold` is over once the lamp is there.
+        let there = turning.filter(|&(clip, _)| {
+            if std::ptr::eq(clip, &clips::STAND) {
+                settled
+            } else {
+                stand <= 0.0 && stand_velocity == 0.0
+            }
+        });
+        if there.is_some() {
+            turning = None;
+        }
         // A gesture may begin.
         let ready = settled && !blind;
         let upright = stood_still && !blind;
@@ -9743,7 +9820,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let there = pending
                 .map(|(old, _)| (old, pending_by.1))
                 .or_else(|| playing.map(|(old, _)| (old, playing_by.1)))
-                .filter(|(old, _)| !idle::is_move(old));
+                .filter(|(old, _)| !idle::is_move(old))
+                .or(turning);
             let dropped = if deadlines.expired(asked_source) {
                 Some(("dropped: claim expired", None))
             } else if asked_now.paused {
@@ -9824,6 +9902,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // What still comes by the mood socket or `body/request` never cuts a turn `pai-act`
                 // gave, until it asks there too. A computer holding the body still may.
                 Some((crate::moves::TURN_TAKEN, owner))
+            } else if let Some((_, owner)) = turning {
+                // Its asker named no turn, nor did this one: the claims rank them.
+                let wins = crate::claims::wins((asked_by, asked_source), (turning_by, owner), true);
+                (wins != Some(true)).then(|| (crate::moves::busy(turning_by), owner))
             } else if !(playing.is_none() || idling) {
                 let by = playing
                     .filter(|(clip, _)| from_outside(clip))
@@ -9925,7 +10007,65 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         by,
                     },
                 ),
+                None if clips::is_posture(clip) => {
+                    let ended = |old: &Clip, source, why| {
+                        (
+                            (old.name, why),
+                            Told {
+                                source,
+                                by: asked_source,
+                            },
+                        )
+                    };
+                    let after = "dropped: another was asked after it";
+                    let why = if in_turn {
+                        crate::moves::TURN_OVER
+                    } else {
+                        crate::moves::ended(asked_by)
+                    };
+                    if let Some((old, source)) = turning {
+                        let (fate, told) = ended(old, source, why);
+                        gesture_fates.push_told(fate, told);
+                    }
+                    if let Some((held, (_, source), ..)) = repeat.take() {
+                        let (fate, told) = ended(held, source, after);
+                        gesture_fates.push_told(fate, told);
+                    }
+                    if let Some((old, _)) = playing.filter(|(old, _)| !idle::is_move(old)) {
+                        if from_outside(old) {
+                            let (fate, told) = ended(old, playing_by.1, why);
+                            gesture_fates.push_told(fate, told);
+                        }
+                        (playing, paused, resumed) = (None, None, None);
+                        yielding = true;
+                        easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
+                    }
+                    if let Some((old, _)) = pending.filter(|(old, _)| from_outside(old)) {
+                        let (fate, told) = ended(old, pending_by.1, after);
+                        gesture_fates.push_told(fate, told);
+                    }
+                    (pending, pending_window, planning) = (None, None, None);
+                    turning = Some((clip, asked_source));
+                    turning_by = asked_by;
+                    chosen = Some(std::ptr::eq(clip, &clips::STAND));
+                }
                 None => {
+                    if let Some((old, source)) = turning.take() {
+                        let why = if in_turn {
+                            crate::moves::TURN_OVER
+                        } else {
+                            crate::moves::ended(asked_by)
+                        };
+                        gesture_fates.push_told(
+                            (old.name, why),
+                            Told {
+                                source,
+                                by: asked_source,
+                            },
+                        );
+                    }
+                    // A move stands a folded lamp up first, and it then stays up until one asks it down.
+                    chosen = chosen.map(|_| true);
                     // The move is the head's to make too, from where it is,
                     // on its own side of where it stopped.
                     for index in 0..3 {
@@ -12387,15 +12527,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some(_) => None,
             },
             face,
-            gesture: playing.map(|(clip, _)| clip.name),
-            gesture_finished: std::mem::take(&mut gesture_finished),
+            gesture: turning
+                .map(|(clip, _)| clip.name)
+                .or(playing.map(|(clip, _)| clip.name)),
+            gesture_finished: std::mem::take(&mut gesture_finished) || there.is_some(),
             gesture_short: std::mem::take(&mut gesture_short),
             gesture_held: std::mem::take(&mut gesture_held),
             answered_name,
-            gesture_source: playing
-                .filter(|(clip, _)| from_outside(clip))
-                .and(playing_by.1),
-            gesture_asked: playing.is_some_and(|(clip, _)| from_outside(clip)),
+            gesture_source: match turning {
+                Some((_, source)) => source,
+                None => playing
+                    .filter(|(clip, _)| from_outside(clip))
+                    .and(playing_by.1),
+            },
+            gesture_asked: turning.is_some() || playing.is_some_and(|(clip, _)| from_outside(clip)),
             kept_where_put: report.kept_where_put,
             stalls: report.stalls,
             released: report.released.len().try_into().unwrap_or(u16::MAX),

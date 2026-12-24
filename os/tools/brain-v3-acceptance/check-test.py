@@ -1796,6 +1796,45 @@ def nobody_test():
     expect("seam-nobody-told: the talker never asked fails", run(nobody_scene(asked=False)), 1, "FAIL talker-asked")
 
 
+def stand_scene(asked="because a person asked you to", own="because you chose to", raised=False, sinks=False, cause="unanswered",
+                twice=False, last="did", early=False):
+    """Asked down at 21 s, a knock at 55 s has it stand, he is gone at 157 s, and with no model it is asked down at 160 s."""
+    r = Recording().world(4.0)
+    r.add(20.0, "voice/heard", {"text": "Hey Lamp, please sit down"})
+    pose = lambda at, stand: r.add(at, "body/posture", {"stand": stand, "share": 0 if stand == "folded" else 100})
+    end = lambda at, ask, what, how, why: r.add(at, "robot/outcome", {"ask": ask, "cause": why, "who": "body", "what": what, "outcome": how, "at_us": int(at * S)})
+    end(27.0, "d-1-a1", "move.fold", "did", "d-1")
+    for at in (28.0, 40.0, 54.0):
+        pose(at, "rising" if raised and at == 40.0 else "folded")
+        r.add(at, "world/state", {"people_in_view": 1})
+    r.add(55.0, "world/events", {"kind": "sudden_sound", "at_us": 55 * S})
+    end(62.0, "s3-0", "move.stand", "did", "s3")
+    for at in (63.0, 100.0, 156.0):
+        pose(at, "folding" if at == 63.0 else "folded" if sinks and at == 156.0 else "standing")
+    r.add(157.0, "world/events", {"kind": "left", "at_us": 157 * S})
+    r.add(150.0 if early else 160.0, "act/turns", {"id": "act-fold-1", "turn": "given", "kind": "body", "from": "expression"})
+    end(166.0, "act-fold-1", "move.fold", last, "nobody-can-choose-" + cause)
+    pose(167.0, "folded")
+    if twice:
+        end(180.0, "act-fold-2", "move.fold", "did", "nobody-can-choose-" + cause)
+    r.world(200.0, stand="folded")
+    r.files = {"thought.jsonl": stream_asked([ask(35, "Your body: folded, 0% up, for 8 s, " + asked + "."), ask(90, "Your body: standing, 100% up, for 28 s, " + own + ".")])}
+    return r
+
+
+def stand_test():
+    run = lambda r: r.run("seam-stand-fold", "--thought-asked", "{dir}/thought.jsonl")
+    expect("seam-stand-fold: passes", run(stand_scene()), 0, "PASS ends-down")
+    expect("seam-stand-fold: a face raises it fails", run(stand_scene(raised=True)), 1, "FAIL stays-down")
+    expect("seam-stand-fold: the clocks fold it fails", run(stand_scene(sinks=True)), 1, "FAIL stays-up")
+    expect("seam-stand-fold: not told he asked fails", run(stand_scene(asked="low")), 1, "FAIL told-he-asked")
+    expect("seam-stand-fold: not told it chose fails", run(stand_scene(own="high")), 1, "FAIL told-its-own")
+    expect("seam-stand-fold: another reason fails", run(stand_scene(cause="gone")), 1, "FAIL says-why")
+    expect("seam-stand-fold: asked down twice fails", run(stand_scene(twice=True)), 1, "FAIL asked-once")
+    expect("seam-stand-fold: a fold that failed fails", run(stand_scene(last="failed")), 1, "FAIL nobody-chooses-did")
+    expect("seam-stand-fold: asked down before he left fails", run(stand_scene(early=True)), 1, "FAIL not-before-he-left")
+
+
 def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
@@ -1857,6 +1896,7 @@ def main():
     waits_test()
     age_test()
     nobody_test()
+    stand_test()
     record_test()
     learned_test()
     note_test()
