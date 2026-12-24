@@ -215,8 +215,9 @@ apart; the last is the newest (0 s ago).`, and the pictures follow them in the s
 as `image_url` parts (`data:image/jpeg;base64,…`, `Conversation::ask_seeing`). The history holds no
 picture, only `a picture` on the line. None is shown once the newest is older than `PICTURE_KEEPS` = 3 s (a mute
 closed the eyes, the camera stopped), nor one more than that before the newest, and a forget starts with none. **Pictures come with what the
-stream saw before:** beside them, the moment gives the last whole step's own `seeing` answer
-(`What you saw before, 3 s ago: "…"`, by when that step began), so what is new in front of it is
+stream saw before:** beside them, the moment gives the `seeing` answer of the last whole step
+that was shown one (`What you saw before, 3 s ago: "…"`, by when that picture was taken; a step
+shown none says the same on `thought/step`, as `last_saw`, contract 0.123), so what is new in front of it is
 what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
 happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the

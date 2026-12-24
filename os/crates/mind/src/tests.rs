@@ -2501,14 +2501,21 @@ rest you haven't seen yet): A vase of flowers on the desk."
         words.starts_with("You feel happy, since 10 s ago.\n4 s ago: Sam"),
         "{words}"
     );
-    // A step shown no picture says what it last saw, with no age it can't know.
+    // A step shown no picture has seen nothing itself: what the last picture showed is told, by
+    // when that one was taken, whatever the step wrote (contract 0.123).
     saw.answers.awareness.clear();
+    saw.answers.seeing = "nothing, my camera is shut".into();
     saw.seen_at_us = None;
+    assert_eq!(told(&saw, 49_000_000), None);
+    saw.last_saw = Some(pai_msgs::StepSaw {
+        at_us: 9_000_000,
+        what: "A vase of flowers on the desk.".into(),
+    });
     assert_eq!(
         told(&saw, 49_000_000).as_deref(),
         Some(
-            "You feel calm.\nWhat you last saw, and all you saw (the rest you haven't seen yet): A \
-vase of flowers on the desk."
+            "You feel calm.\nWhat you saw 40 s ago, and all you saw (the rest you haven't seen \
+yet): A vase of flowers on the desk."
         )
     );
     let long = "é".repeat(MOST_AWARE_CHARS + 5);

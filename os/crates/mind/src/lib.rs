@@ -686,17 +686,19 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
     let since = |at_us: u64| ago(Duration::from_micros(now_us.saturating_sub(at_us)));
     let aware = step.answers.awareness.trim();
     let seeing = step.answers.seeing.trim();
-    let sees = match step.seen_at_us {
-        _ if seeing.is_empty() => SEES_NOTHING.to_owned(),
-        Some(at_us) => format!(
-            "What you saw {}, and all you saw (the rest you haven't seen yet): {seeing}",
-            since(at_us)
-        ),
-        // It was shown no picture: its words are from an earlier one.
-        None => {
-            format!("What you last saw, and all you saw (the rest you haven't seen yet): {seeing}")
-        }
+    // Shown no picture, a step's own `seeing` is from none: what the last picture showed is told,
+    // by when that one was taken.
+    let saw = match (step.seen_at_us, &step.last_saw) {
+        (Some(at_us), _) if !seeing.is_empty() => Some((at_us, seeing)),
+        (None, Some(saw)) => Some((saw.at_us, saw.what.trim())),
+        _ => None,
     };
+    let sees = saw.map_or(SEES_NOTHING.to_owned(), |(at_us, saw)| {
+        format!(
+            "What you saw {}, and all you saw (the rest you haven't seen yet): {saw}",
+            since(at_us)
+        )
+    });
     let mood = step
         .answers
         .mood
@@ -711,7 +713,7 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
         .chain([sees])
         .collect();
     // A feeling alone is no awareness: the newest step that had some stays.
-    let some = !aware.is_empty() || !seeing.is_empty();
+    let some = !aware.is_empty() || saw.is_some();
     some.then(|| parts.join("\n"))
 }
 

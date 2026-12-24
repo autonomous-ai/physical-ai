@@ -1470,6 +1470,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         id: "r1-7".into(),
         at_us: 5,
         seen_at_us: None,
+        last_saw: None,
         felt: None,
         cause: Cause::Clock,
         cause_id: None,
@@ -2611,22 +2612,22 @@ fn the_cameras_permission_holds_only_while_the_voice_says_yes() {
 /// #12464, item 1).
 #[tokio::test]
 async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() {
-    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let settle = || tokio::time::sleep(Duration::from_millis(20));
-    // The first step, with no picture: its record says what it saw.
-    stream.poll(1_000_000, &awake(), Fresh::default());
-    settle().await;
-    // Nothing else came, and a new picture is due: it comes with what was seen before.
-    let picture = Fresh {
+    let picture = |at_us: u64| Fresh {
         frames: vec![Frame {
-            at_us: 4_000_000,
+            at_us,
             jpeg: b"rose".to_vec(),
             changed_pct: None,
         }],
         ..Fresh::default()
     };
-    // The step says when its newest picture was taken, and nothing when it was shown none.
+    // The first step's record says what it saw.
+    stream.poll(1_000_000, &awake(), picture(1_000_000));
+    settle().await;
+    // Nothing else came, and a new picture is due: it comes with what was seen before.
+    // The step says when its newest picture was taken.
     let seen = |out: Vec<Out>| -> Vec<Option<u64>> {
         out.iter()
             .filter_map(|out| match out {
@@ -2635,7 +2636,8 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
             })
             .collect()
     };
-    assert_eq!(seen(stream.poll(4_000_000, &awake(), picture)), [None]);
+    let out = stream.poll(4_000_000, &awake(), picture(4_000_000));
+    assert_eq!(seen(out), [Some(1_000_000)]);
     settle().await;
     let out = stream.poll(4_000_001, &awake(), Fresh::default());
     assert_eq!(seen(out), [Some(4_000_000)]);
@@ -2651,6 +2653,25 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
     );
     assert!(words.contains("only the picture is new."), "{words}");
     assert!(!words.contains("Nothing new since"), "{words}");
+    // The camera gives no more: a step shown none says so, with what it last saw and when.
+    let mut blind = None;
+    for at_us in (5..14).map(|s| s * 1_000_000) {
+        settle().await;
+        for out in stream.poll(at_us, &awake(), Fresh::default()) {
+            if let Out::Step(step, _) = out {
+                assert_eq!(step.check(), Ok(()));
+                assert!(step.seen_at_us.is_none() || step.last_saw.is_none());
+                blind = blind.or(Some(step).filter(|step| step.seen_at_us.is_none()));
+            }
+        }
+    }
+    assert_eq!(
+        blind.expect("a step with no picture").last_saw,
+        Some(pai_msgs::StepSaw {
+            at_us: 4_000_000,
+            what: "a man at the desk, typing".into(),
+        })
+    );
 }
 
 /// A long quiet with someone there is told: a minute or more with no words heard or said.
@@ -2746,21 +2767,21 @@ async fn a_forget_drops_what_it_saw_before() {
     let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let settle = || tokio::time::sleep(Duration::from_millis(20));
-    stream.poll(1_000_000, &awake(), Fresh::default());
-    settle().await;
-    stream.poll(1_000_001, &awake(), Fresh::default());
-    settle().await;
-    // A forget: the step under way, if any, goes with it.
-    let _cut = stream.afresh("opening".into());
-    let picture = Fresh {
+    let picture = |at_us: u64| Fresh {
         frames: vec![Frame {
-            at_us: 5_000_000,
+            at_us,
             jpeg: b"rose".to_vec(),
             changed_pct: None,
         }],
         ..Fresh::default()
     };
-    stream.poll(5_000_000, &awake(), picture);
+    stream.poll(1_000_000, &awake(), picture(1_000_000));
+    settle().await;
+    stream.poll(1_000_001, &awake(), Fresh::default());
+    settle().await;
+    // A forget: the step under way, if any, goes with it.
+    let _cut = stream.afresh("opening".into());
+    stream.poll(5_000_000, &awake(), picture(5_000_000));
     settle().await;
     stream.poll(5_000_001, &awake(), Fresh::default());
     let asked = model.asked();

@@ -880,9 +880,9 @@ pub struct Stream {
     notes: std::collections::VecDeque<(u64, String)>,
     /// When the last whole step ended: a moment with nothing new says how long ago.
     last_whole_us: Option<u64>,
-    /// What the last whole step said it saw (its `seeing` answer): told beside a new picture,
-    /// so the stream can tell what in it is new (the PM's 21:18 on #12464, item 1). With when
-    /// that step began.
+    /// What the last whole step that was shown a picture said it saw (its `seeing` answer): told
+    /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
+    /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<(u64, String)>,
     /// The feeling its steps name, and when the first of them began: told in every moment and said
     /// with every step (contract 0.116). None while calm.
@@ -1741,6 +1741,12 @@ impl Stream {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
                                 seen_at_us: running.seen_at_us,
+                                last_saw: (self.last_seeing.as_ref())
+                                    .filter(|_| running.seen_at_us.is_none())
+                                    .map(|(at_us, what)| pai_msgs::StepSaw {
+                                        at_us: *at_us,
+                                        what: what.clone(),
+                                    }),
                                 felt: self.felt,
                                 cause: running.cause,
                                 cause_id: running.cause_id,
@@ -1749,9 +1755,12 @@ impl Stream {
                             };
                             let rest = step.actions.is_empty();
                             self.last_whole_us = Some(now_us);
-                            if !step.answers.seeing.trim().is_empty() {
+                            // Only a step that was shown a picture saw anything, when it was taken.
+                            if let Some(at_us) = step.seen_at_us
+                                && !step.answers.seeing.trim().is_empty()
+                            {
                                 self.last_seeing =
-                                    Some((step.at_us, step.answers.seeing.trim().to_owned()));
+                                    Some((at_us, step.answers.seeing.trim().to_owned()));
                             }
                             // Its running notes are what this step left; "nothing" clears them,
                             // and a step that wrote no such line leaves them as they were.
