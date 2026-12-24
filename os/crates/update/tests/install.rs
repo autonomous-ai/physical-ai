@@ -2250,27 +2250,6 @@ fn the_product_memory_unit_turns_about_me_more_on() {
     }
 }
 
-/// A rich note holds the person's newest said nightly facts (`PAI_MEMORY_NOTE_LEARNED`, #10740):
-/// set `=on` exactly once in pai-memory's unit, and named by no other product unit.
-#[test]
-fn the_product_memory_unit_turns_note_learned_on() {
-    const SWITCH: &str = "PAI_MEMORY_NOTE_LEARNED";
-    let line = format!("Environment={SWITCH}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(SWITCH))
-            .count();
-        let want = usize::from(*unit == "pai-memory.service");
-        assert_eq!(on, want, "{unit}: {line}");
-        assert_eq!(mentioned, want, "{unit}: {SWITCH}");
-    }
-}
-
 /// `about_me` answers fact and thread lines too (`PAI_MEMORY_ABOUT_ME_THREADS`, #9774): set
 /// `=on` exactly once in pai-memory's unit, which reads it from its own
 /// environment, and named by no other product unit (the voice passes

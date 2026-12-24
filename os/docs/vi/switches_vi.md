@@ -144,20 +144,6 @@ trong bộ nhớ cục bộ đều tạo lại vector của câu hỏi.
 Đã bỏ tuỳ chọn đưa ghi chú bộ nhớ lên đầu yêu cầu. Như trước đây trên đèn,
 ghi chú vẫn nằm sau các lượt hội thoại, cùng với giờ và thông tin về phòng.
 
-## Điều đã học trong ghi chú bộ nhớ (#10740, `PAI_MEMORY_NOTE_LEARNED`)
-
-`PAI_MEMORY_NOTE_LEARNED` (`pai-memory`, cùng `--memory-days`): chỉ nhận
-`on`; mặc định tắt; bật trong sản phẩm (`pai-memory.service`). pai-memory
-tự đọc từ môi trường của nó. Khi bật, ghi chú `rich` của một người đã biết
-có thêm `"learned"`: tối đa 32 điều hằng đêm mới nhất của chính họ, được lưu
-`said`, không có ngày hết hạn, không phải của app, không dẫn tới thứ được giữ
-(chỉ theo nhãn đêm đã lưu, không kiểm tra theo từ), tối đa 4.096 byte trong
-phần các điều của ghi chú để lại. Chỉ ghi chú của chính người đó, không bao
-giờ của căn phòng hay khách; không nằm trong `source_ids`. Tắt thì mọi ghi
-chú giống hệt trước, từng byte. Chưa đo trên đèn. Chi tiết:
-[memory-days_vi.md](memory-days_vi.md), "Điều đã học trong ghi chú của một
-người".
-
 ## Tiếp lời sau câu trả lời của đèn (13/12/2026)
 
 Đã bỏ thử nghiệm chặn câu tiếp lời không liên quan đến câu trả lời trước

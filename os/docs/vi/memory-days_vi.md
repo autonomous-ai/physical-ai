@@ -746,10 +746,9 @@ giống hệt trước, từng byte. Memory cũ từ chối trường này (`bad
 Bản tiếng Anh: [memory-days.md](../memory-days.md), "Habits in a person's
 note".
 
-## Điều đã học trong ghi chú của một người (`rich`, #10740, `PAI_MEMORY_NOTE_LEARNED`)
+## Điều đã học trong ghi chú của một người (`rich`, #10740, không có công tắc riêng)
 
-`PAI_MEMORY_NOTE_LEARNED` là công tắc riêng của pai-memory, bật trong unit
-sản phẩm. Khi bật và có `rich:true`, ghi chú riêng của một người đã biết
+Với `rich:true`, ghi chú riêng của một người đã biết
 (id `p-`) có thêm trường `"learned"` (`[{id,text}]`, `Days::note_learned`):
 các điều hằng đêm mới nhất của chính họ, để câu hỏi kiểu "bạn đã biết gì về
 tôi?" tìm được một điều nói từ vài tuần trước mà không cần gọi công cụ (RCA
@@ -776,7 +775,7 @@ thích để lại của giới hạn: những thứ đó được chọn trư�
 byte của tuyến Live chỉ cho phần còn lại. Điều đầu tiên không vừa thì dừng;
 điều cũ hơn để recall tìm. Không phải điều: không nằm trong `source_ids` (64
 nguồn của voice như trước), không bao giờ đánh dấu đã dùng; quên một điều thì
-ghi chú đã đóng băng mất hiệu lực. Tắt, không có `rich` hoặc không có điều
+ghi chú đã đóng băng mất hiệu lực. Không có `rich` hoặc không có điều
 nào như vậy thì ghi chú giống hệt trước, từng byte. Chưa đo trên đèn. Bản
 tiếng Anh: [memory-days.md](../memory-days.md), "Learned facts in a person's
 note".

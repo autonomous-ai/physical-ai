@@ -1685,21 +1685,36 @@ mod tests {
             .collect()
     }
 
-    /// With `PAI_MEMORY_NOTE_LEARNED` (#10740), a known person's rich note
+    /// A known person's rich note (#10740)
     /// holds their newest nightly facts in `"learned"`: at most
     /// [`crate::days::LEARNED_MOST`], newest first, by the night's stored
     /// labels only. Each left-out fact is newer than every told one, so
     /// each filter bites alone: another person's, an inactive one, an
     /// app's, a `maybe`, a `plan`, one with an end day, and one citing a
     /// kept thing or what rests on one (only such a fact may name a private
-    /// kind). Not in `source_ids`. Off, in a note without `rich` or in the
+    /// kind). Not in `source_ids`; the note's facts are the ones it had
+    /// before the facts were filed. In a note without `rich` or in the
     /// room's, no field.
     #[test]
     fn a_rich_note_holds_the_persons_newest_said_facts_in_learned() {
         let mut s = Scratch::new("note-learned");
-        let lines: Vec<(&str, String, u64)> = [
+        let kept: Vec<(&str, String, u64)> = [
             (MAI, "Mai kept thing.", NOW + 1),
             (MAI, "Mai profile line.", NOW + 2),
+        ]
+        .into_iter()
+        .map(|(person, text, at)| (person, text.to_owned(), at))
+        .collect();
+        learned_facts(&mut s, &kept);
+        for sql in [
+            "UPDATE entries SET kind='observation',category='profile' WHERE text='Mai profile line.'",
+            "INSERT INTO sources(child,parent) SELECT f.rid,k.rid FROM entries f,entries k WHERE f.text='Mai profile line.' AND k.text='Mai kept thing.'",
+        ] {
+            s.1.db.execute(sql, []).unwrap();
+        }
+        let (before, _) = open_note(&mut s, Some(MAI), "before", true, 16_384);
+        assert!(before.get("learned").is_none(), "{before}");
+        let lines: Vec<(&str, String, u64)> = [
             (LAN, "Lan fact.", NOW + 100),
             (MAI, "Mai gone fact.", NOW + 101),
             (MAI, "Mai app fact.", NOW + 102),
@@ -1717,16 +1732,11 @@ mod tests {
         for sql in [
             "UPDATE entries SET active=0 WHERE text='Mai gone fact.'",
             "INSERT INTO app_facts(rid,source,kept_day) SELECT rid,'app','2026-10-13' FROM entries WHERE text='Mai app fact.'",
-            "UPDATE entries SET kind='observation',category='profile' WHERE text='Mai profile line.'",
             "INSERT INTO sources(child,parent) SELECT f.rid,k.rid FROM entries f,entries k WHERE f.text='Mai pays $40 a week fact.' AND k.text='Mai kept thing.'",
-            "INSERT INTO sources(child,parent) SELECT f.rid,k.rid FROM entries f,entries k WHERE f.text='Mai profile line.' AND k.text='Mai kept thing.'",
             "INSERT INTO sources(child,parent) SELECT f.rid,k.rid FROM entries f,entries k WHERE f.text='Mai rests on the profile fact.' AND k.text='Mai profile line.'",
         ] {
             s.1.db.execute(sql, []).unwrap();
         }
-        let (off, _) = open_note(&mut s, Some(MAI), "off", true, 16_384);
-        assert!(off.get("learned").is_none(), "{off}");
-        s.1.enable_note_learned();
         let (note, ids) = open_note(&mut s, Some(MAI), "mai", true, 16_384);
         let newest: Vec<String> = (8..40).rev().map(|n| format!("Mai fact {n}.")).collect();
         assert_eq!(learned_texts(&note), newest, "{note}");
@@ -1734,7 +1744,7 @@ mod tests {
         for fact in note["learned"].as_array().unwrap() {
             assert!(!ids.as_array().unwrap().contains(&fact["id"]), "{ids}");
         }
-        assert_eq!(note["facts"], off["facts"], "{note}");
+        assert_eq!(note["facts"], before["facts"], "{note}");
         let (lan, _) = open_note(&mut s, Some(LAN), "lan", true, 16_384);
         assert_eq!(learned_texts(&lan), ["Lan fact."], "{lan}");
         let (plain, _) = open_note(&mut s, Some(MAI), "plain", false, 1_200);
@@ -1745,24 +1755,26 @@ mod tests {
 
     /// The band adds at most [`crate::days::LEARNED_BYTES`], and on a small
     /// cap (the Live route's 1,200 bytes) it takes only what the promises,
-    /// kept things and preferences leave: their facts are the same as with
-    /// the switch off, the note stays within the cap, and the band is the
+    /// kept things and preferences leave: their facts are the same as
+    /// before the facts were filed, the note stays within the cap, and the band is the
     /// newest that fit, ended by the first that does not.
     #[test]
     fn the_learned_band_keeps_its_byte_bound_and_leaves_the_notes_facts_first() {
         let mut s = Scratch::new("note-learned-bytes");
         let pad = "x".repeat(250);
-        let lines: Vec<(&str, String, u64)> = (0..4)
+        let kept: Vec<(&str, String, u64)> = (0..4)
             .map(|n| (MAI, format!("Mai kept thing {n}."), NOW + 1 + n))
-            .chain((0..32).map(|n| (MAI, format!("Mai fact {n} {pad}."), NOW + 10 + n)))
+            .collect();
+        learned_facts(&mut s, &kept);
+        let (before, _) = open_note(&mut s, Some(MAI), "before", true, 1_200);
+        let lines: Vec<(&str, String, u64)> = (0..32)
+            .map(|n| (MAI, format!("Mai fact {n} {pad}."), NOW + 10 + n))
             .collect();
         learned_facts(&mut s, &lines);
         let newest: Vec<String> = (0..32)
             .rev()
             .map(|n| format!("Mai fact {n} {pad}."))
             .collect();
-        let (off, _) = open_note(&mut s, Some(MAI), "off", true, 1_200);
-        s.1.enable_note_learned();
         let (wide, _) = open_note(&mut s, Some(MAI), "wide", true, 16_384);
         let told = learned_texts(&wide);
         assert!(
@@ -1774,7 +1786,7 @@ mod tests {
         assert!(band <= crate::days::LEARNED_BYTES, "{band}");
         assert!(band + 300 > crate::days::LEARNED_BYTES, "{band}");
         let (live, _) = open_note(&mut s, Some(MAI), "live", true, 1_200);
-        assert_eq!(live["facts"], off["facts"], "{live}");
+        assert_eq!(live["facts"], before["facts"], "{live}");
         assert_eq!(live["facts"].as_array().unwrap().len(), 4, "{live}");
         let told = learned_texts(&live);
         assert!(!told.is_empty() && told.len() < 4, "{live}");
