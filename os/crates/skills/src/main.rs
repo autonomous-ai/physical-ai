@@ -3762,9 +3762,7 @@ struct Tasks {
 /// An add-on's run proposes, and nothing takes its proposals: their judge,
 /// pai-addons, is gone (Brain v3, 20 Dec 2026). Add-ons aren't loaded, so
 /// this is said only of a run that came some other way.
-fn propose() -> String {
-    "not proposed: add-ons don't run on this lamp".to_owned()
-}
+const NOT_PROPOSED: &str = "not proposed: add-ons don't run on this lamp";
 
 /// A path given by its flag, or else by the environment's `name`, unless
 /// that is empty.
@@ -4368,8 +4366,7 @@ fn start(
         let who_bus = runner.watching.borrow().eyes.bus().map(Path::to_owned);
         let _ = made.send(());
         std::thread::spawn(move || {
-            let words = read_service(&skill, &read, &sockets, bus, who_bus, local_time);
-            let went = RunWent::of_words(&words);
+            let (words, went) = read_service(&skill, &read, &sockets, bus, who_bus, local_time);
             let _ = finished.send(RunOver::of(skill, words, went));
         });
         return made_rx;
@@ -4388,8 +4385,7 @@ fn start(
         });
         let _ = made.send(());
         std::thread::spawn(move || {
-            let words = write_service(&skill, &write, &sockets, agent);
-            let went = RunWent::of_words(&words);
+            let (words, went) = write_service(&skill, &write, &sockets, agent);
             let _ = finished.send(RunOver::of(skill, words, went));
         });
         return made_rx;
@@ -4397,10 +4393,11 @@ fn start(
     // An add-on's run proposes, and nothing else: written for the judge at
     // once, on this thread, as it holds no output to wait on.
     if !calls.is_empty() && calls.iter().all(|call| matches!(call, Call::Propose(_))) {
-        let words = propose();
-        let went = RunWent::of_words(&words);
+        let went = RunWent::not_made("no_addons");
         let _ = made.send(());
-        let _ = runner.finished.send(RunOver::of(skill, words, went));
+        let _ = runner
+            .finished
+            .send(RunOver::of(skill, NOT_PROPOSED.to_owned(), went));
         return made_rx;
     }
     // A run waits on the voice for as long as the say takes (until the
@@ -7988,16 +7985,17 @@ fn read_service(
     bus: Bus,
     who_bus: Option<PathBuf>,
     local_time: Option<Arc<pai_local_time::LocalTime>>,
-) -> String {
+) -> (String, RunWent) {
     use pai_skills::service_read;
     if !service_read::on() {
-        return format!("not made: {} is not on", service_read::ENVIRONMENT);
+        let words = format!("not made: {} is not on", service_read::ENVIRONMENT);
+        return (words, RunWent::not_made("not_on"));
     }
     if let Some(why) = sockets
         .may
         .refuses(&Call::ServiceRead(Box::new(read.clone())))
     {
-        return why;
+        return (why, RunWent::not_made("not_allowed"));
     }
     let day = local_time.as_ref().map(|local| local.day(clock::wall_ms()));
     {
@@ -8005,7 +8003,8 @@ fn read_service(
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         if day.is_some() && days.get(skill) == day.as_ref() {
-            return "not made: its read came due once today already".into();
+            let words = "not made: its read came due once today already".to_owned();
+            return (words, RunWent::not_made("read_today"));
         }
         if let Some(day) = day {
             days.insert(skill.to_owned(), day);
@@ -8013,7 +8012,7 @@ fn read_service(
     }
     let mut room = lamp_room(skill, sockets, bus, who_bus, local_time, read.quiet);
     let outcome = service_read::run(read, &mut room);
-    tell_gate(&service_read::answer_news(skill, &outcome));
+    tell_gate(&service_read::answer_news(skill, &outcome.0));
     outcome
 }
 
@@ -9154,19 +9153,21 @@ fn write_service(
     write: &pai_skills::service_write::WriteStep,
     sockets: &Sockets,
     agent: Option<(Option<PathBuf>, Option<PathBuf>)>,
-) -> String {
+) -> (String, RunWent) {
     use pai_skills::service_write;
     if !service_write::on() {
-        return format!("not made: {} is not on", service_write::ENVIRONMENT);
+        let words = format!("not made: {} is not on", service_write::ENVIRONMENT);
+        return (words, RunWent::not_made("not_on"));
     }
     if service_write::stopped(skill) {
-        return "not made: its writes are stopped: its link changed or is gone".into();
+        let words = "not made: its writes are stopped: its link changed or is gone".to_owned();
+        return (words, RunWent::not_made("link_gone"));
     }
     if let Some(why) = sockets
         .may
         .refuses(&Call::ServiceWrite(Box::new(write.clone())))
     {
-        return why;
+        return (why, RunWent::not_made("not_allowed"));
     }
     // Through the lamp's agent, or straight when it couldn't take it.
     if let Some((folder, socket)) = agent {
@@ -9201,12 +9202,26 @@ fn hand_write_over(socket: &Path, line: &str) -> Result<String, pai_skills::serv
 /// `skill`'s fixed write sent straight on `pai-services`' tools socket
 /// (#6066), which sends it only as the owner said yes to it; a refusal
 /// that says its link is gone or another's stops its writes.
-fn send_write(skill: &str, write: &pai_skills::service_write::WriteStep) -> String {
-    use pai_skills::service_write;
+fn send_write(skill: &str, write: &pai_skills::service_write::WriteStep) -> (String, RunWent) {
     let services = pai_env::var_os(SERVICES_SOCKET_ENVIRONMENT)
         .map_or_else(|| PathBuf::from(SERVICES_SOCKET), PathBuf::from);
-    let asked = || -> io::Result<serde_json::Value> {
-        let mut stream = UnixStream::connect(&services)?;
+    send_write_to(&services, skill, write)
+}
+
+/// [`send_write`], on the socket `services`.
+fn send_write_to(
+    services: &Path,
+    skill: &str,
+    write: &pai_skills::service_write::WriteStep,
+) -> (String, RunWent) {
+    use pai_skills::service_write;
+    let not_reached = |error: io::Error| {
+        Err(format!(
+            "not sent: the lamp's services were not reached ({})",
+            error.kind()
+        ))
+    };
+    let asked = |mut stream: UnixStream| -> io::Result<serde_json::Value> {
         stream.set_read_timeout(Some(SERVICES_TIMEOUT))?;
         stream.set_write_timeout(Some(ACTIONS_TIMEOUT))?;
         writeln!(stream, "{}", write.line(skill))?;
@@ -9215,19 +9230,28 @@ fn send_write(skill: &str, write: &pai_skills::service_write::WriteStep) -> Stri
         serde_json::from_str(&line)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
     };
-    let answer = match asked() {
-        Err(error) => Err(format!(
-            "not sent: the lamp's services were not reached ({})",
-            error.kind()
-        )),
-        Ok(answer) if answer["ok"] == true => Ok(answer["result"].clone()),
-        Ok(answer) => Err(answer["error"].as_str().unwrap_or("refused").to_owned()),
+    let (answer, went) = match UnixStream::connect(services) {
+        Err(error) => (not_reached(error), RunWent::not_made("not_reached")),
+        Ok(stream) => match asked(stream) {
+            // Asked, and no answer: it may have been sent.
+            Err(error) => (
+                not_reached(error),
+                RunWent::over(Went::Failed, "not_known", None),
+            ),
+            Ok(answer) if answer["ok"] == true => {
+                (Ok(answer["result"].clone()), RunWent::default())
+            }
+            Ok(answer) => (
+                Err(answer["error"].as_str().unwrap_or("refused").to_owned()),
+                RunWent::not_made("refused"),
+            ),
+        },
     };
     let (said, stops) = service_write::outcome(answer, &write.service);
     if stops {
         service_write::stop(skill);
     }
-    said
+    (said, went)
 }
 
 /// The lamp as a skill's read sees it ([`pai_skills::service_read::Room`]).
@@ -15824,5 +15848,46 @@ mod tests {
             refused_before_a_run(&engine, &nothing, &pose.name, &[Call::Stand(30)], false),
             None
         );
+    }
+
+    /// A linked service's write says how it ended as a fact, and one that may have been sent is
+    /// never told as not sent (contract 0.115).
+    #[test]
+    fn a_write_says_how_it_ended() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("call.sock");
+        let write = toml::from_str::<pai_skills::service_write::WriteFile>(
+            "service = \"gmail\"\naction = \"send_mail\"\nto = [\"a@b.test\"]\nsubject = \"In\"\ntext = \"Hi\"",
+        )
+        .unwrap()
+        .step()
+        .unwrap();
+        let ended = || {
+            let (_, went) = send_write_to(&path, "write-ends", &write);
+            let (went, why, _) = went.ended();
+            (went, why.map(str::to_owned))
+        };
+        let why = |code: &str| Some(code.to_owned());
+        assert_eq!(ended(), (Went::Dropped, why("not_reached")));
+        let services = UnixListener::bind(&path).unwrap();
+        let waiting = json!({"ok": false, "error": pai_services::skill_writes::WAITING});
+        for (answer, end) in [
+            (
+                json!({"ok": true, "result": {}}).to_string(),
+                (Went::Did, None),
+            ),
+            (waiting.to_string(), (Went::Dropped, why("refused"))),
+            (String::new(), (Went::Failed, why("not_known"))),
+        ] {
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let (mut asked, _) = services.accept().unwrap();
+                    let mut line = String::new();
+                    BufReader::new(&asked).read_line(&mut line).unwrap();
+                    writeln!(asked, "{answer}").unwrap();
+                });
+                assert_eq!(ended(), end, "{answer}");
+            });
+        }
     }
 }

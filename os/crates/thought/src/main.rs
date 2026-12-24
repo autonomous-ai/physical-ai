@@ -350,8 +350,10 @@ struct Told {
 
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
 /// words and how they sounded once piece 4 adds them), its times left out, and `who`, a place that
-/// means nothing later, told as whether the lamp knows them (`sayers`, contract 0.130). Whether it called the lamp is `pai-call`'s word, which the stream puts in as it tells the
-/// line.
+/// means nothing later, told as whether the lamp knows them (`sayers`, contract 0.130). Whether it
+/// called the lamp is `pai-call`'s word, which the stream puts in as it tells the line. The voice's
+/// own "not called" says only that it heard no name and felt no touch, and is left out: the model,
+/// told it of a line it is itself to judge, would read a no that nobody has said.
 fn line_told(
     message: &Message,
     sayers: &mut stream::Sayers,
@@ -375,6 +377,9 @@ fn line_told(
     if line.words.is_some() || line.who.is_some() {
         let seen = stream::seen_saying(said_by);
         fields.insert("said_by".to_owned(), seen.into());
+    }
+    if !line.called.open {
+        fields.remove("called");
     }
     let heard = line.words.map(|text| stream::Heard {
         at_us: now_us,
@@ -757,6 +762,9 @@ fn run(args: Args) -> Result<(), String> {
                     } else {
                         if let Some(reference) = &event.r#ref {
                             fresh.cause_id = Some(reference.clone());
+                            if event.kind == WorldEventKind::FacedLine {
+                                fresh.faced.push(reference.clone());
+                            }
                         }
                         fresh.events.push(event_told(&event));
                     }

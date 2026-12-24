@@ -706,27 +706,6 @@ impl RunWent {
         self
     }
 
-    /// The end of a run told in words alone: a linked service's read or write, an add-on's
-    /// proposal ([`outcome_of_run`]).
-    pub fn of_words(words: &str) -> Self {
-        let cut = match outcome_of_run(words) {
-            ("did", _) => None,
-            (went, why) => Some(RunCut {
-                went: if went == "failed" {
-                    Went::Failed
-                } else {
-                    Went::Dropped
-                },
-                why: why.unwrap_or_else(|| "not_known".to_owned()),
-                by: None,
-            }),
-        };
-        Self {
-            cut,
-            ..Self::default()
-        }
-    }
-
     /// The whole run's end, with why and by whom, for `robot/outcome`. What cut the run is its end.
     /// Else a run whose say wasn't spoken ends as that say did, and one of which nothing was made
     /// ends as its first step did. Any other run is done, and [`RunWent::undone`] says what of it
@@ -785,23 +764,6 @@ pub fn claim_refused(
         return Some("claim_too_long");
     }
     None
-}
-
-/// How a run told in words alone went ([`RunWent::of_words`]): `did` unless they say it was
-/// refused, dropped, let go or failed.
-pub fn outcome_of_run(why: &str) -> (&'static str, Option<String>) {
-    let why = why.to_ascii_lowercase();
-    for word in ["superseded", "refused", "dropped", "expired", "unsaid"] {
-        if why.contains(word) {
-            return ("dropped", Some(word.into()));
-        }
-    }
-    for word in ["not reached", "failed", "error"] {
-        if why.contains(word) {
-            return ("failed", Some(word.replace(' ', "_")));
-        }
-    }
-    ("did", None)
 }
 
 #[cfg(test)]
@@ -923,22 +885,6 @@ mod tests {
         let id = impulses.raise(hello_run(), 100 * S, None).unwrap();
         assert!(impulses.take_run(&id).is_some());
         assert!(impulses.get(&id).is_none());
-    }
-
-    #[test]
-    fn a_runs_outcome_is_did_unless_a_step_was_not_made() {
-        assert_eq!(
-            outcome_of_run("body.gaze: sent; gesture: played"),
-            ("did", None)
-        );
-        assert_eq!(
-            outcome_of_run("gesture: dropped (another skill holds the body)").0,
-            "dropped"
-        );
-        assert_eq!(
-            outcome_of_run("the body's socket was not reached").0,
-            "failed"
-        );
     }
 
     #[test]
@@ -1135,13 +1081,6 @@ mod tests {
                 "cut",
                 Some("hand"),
             ),
-            // A linked service's end is still told in words.
-            (
-                RunWent::of_words("read: refused, not yours"),
-                "dropped",
-                Some("refused"),
-            ),
-            (RunWent::of_words("read: 3 mails"), "did", None),
         ];
         for (n, (went, outcome, why)) in cases.into_iter().enumerate() {
             let (told, code, _) = went.ended();

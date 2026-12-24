@@ -179,8 +179,10 @@ pub struct View {
 pub struct Now {
     /// Since when someone has been here, while they are.
     pub here: Option<u64>,
-    /// With nobody seen here: when it last saw a face, and when someone last spoke or touched it,
-    /// by the talker's words ([`pai_mind::unseen`], contract 0.123).
+    /// With nobody here: when it last saw a face, and when someone last spoke or touched it, by the
+    /// talker's words ([`pai_mind::unseen`], contract 0.123). Not while someone is here and only
+    /// their face is out of view, as they look down or the head turns: told so, the model took the
+    /// face's coming back for their coming back, and greeted them.
     pub unseen: Option<String>,
     /// The person's line to the lamp, its state, and since when.
     pub turn: Option<(String, u64)>,
@@ -270,7 +272,9 @@ impl Now {
             .flatten();
         Self {
             here,
-            unseen: pai_mind::unseen(world),
+            unseen: (world["here"]["someone"] == false)
+                .then(|| pai_mind::unseen(world))
+                .flatten(),
             turn,
             doing,
             posture,
@@ -484,6 +488,8 @@ pub struct Fresh {
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
+    /// The ids of lines said by someone turned to the lamp (`world/events`' `faced_line`).
+    pub faced: Vec<String>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
     /// The words of those that had any, each with when it was heard: told in every moment for
@@ -1077,6 +1083,8 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
+    /// The newest lines said by someone turned to the lamp ([`Fresh::faced`]).
+    faced: Vec<String>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
     /// next moment may show.
     recent: std::collections::VecDeque<Frame>,
@@ -1189,6 +1197,7 @@ impl Stream {
             lines: Vec::new(),
             line_ids: Vec::new(),
             called: Vec::new(),
+            faced: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
             images_refused: 0,
@@ -1239,21 +1248,27 @@ impl Stream {
         }
     }
 
-    /// The lines waiting, each with whether it called the lamp as `pai-call` last said it. One it
-    /// has said nothing of is told as `hearing/line` had it.
+    /// The lines waiting, each with whether it called the lamp as `pai-call` last said it, and
+    /// whether whoever said it was turned to the lamp. One `pai-call` has said nothing of is told as
+    /// `hearing/line` had it: called by a name or a touch, or with no word on it.
     fn lines_told(&self) -> Vec<(u64, String)> {
         self.lines
             .iter()
             .enumerate()
             .map(|(n, (at_us, line))| {
-                let called = self
-                    .line_ids
-                    .get(n)
+                let id = self.line_ids.get(n);
+                let called = id
                     .and_then(|id| self.called.iter().find(|(of, _)| of == id))
                     .and_then(|(_, called)| serde_json::to_value(called).ok());
-                let told = match (serde_json::from_str::<Value>(line), called) {
-                    (Ok(Value::Object(mut fields)), Some(called)) => {
-                        fields.insert("called".to_owned(), called);
+                let faced = id.is_some_and(|id| self.faced.contains(id));
+                let told = match serde_json::from_str::<Value>(line) {
+                    Ok(Value::Object(mut fields)) if faced || called.is_some() => {
+                        if let Some(called) = called {
+                            fields.insert("called".to_owned(), called);
+                        }
+                        if faced {
+                            fields.insert(TURNED_TO_YOU.to_owned(), true.into());
+                        }
                         Value::Object(fields).to_string()
                     }
                     _ => line.clone(),
@@ -1764,6 +1779,8 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
+        self.faced.append(&mut fresh.faced);
+        keep_newest(&mut self.faced, MOST_KEPT);
         for did in &fresh.did {
             self.acts.push_back((did.ask.clone(), did.what.clone()));
         }
@@ -2298,6 +2315,9 @@ fn offered(mut record: record::Record, about: Option<String>) -> record::Record 
     }
     record
 }
+
+/// What a line's field says of whoever said it, turned to the lamp as they did.
+pub const TURNED_TO_YOU: &str = "said_turned_to_you";
 
 /// How the model says, at the start of its `listening` answer, that what it heard was said to the
 /// lamp (`deploy/robots/lamp/thought/record.md`).
