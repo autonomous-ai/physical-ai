@@ -12,15 +12,13 @@
 use std::collections::BTreeMap;
 
 use pai_msgs::{
-    BodyMoveRequest, LampsAct, LampsActKind, LampsInvited, LampsNo, LampsPlan, LampsPlanState,
-    is_lamp_name,
+    BodyMoveRequest, LampsAct, LampsActKind, LampsAsk, LampsInvited, LampsNo, LampsPlan,
+    LampsPlanState, is_lamp_name,
 };
 use serde_json::{Value, json};
 
 use crate::link::same_lamp;
 
-/// How long after the ask the lamps start, when the ask names no time.
-pub const DEFAULT_IN_MS: u64 = 12_000;
 /// The inviter stops taking a yes this long before the start, so the last
 /// `index` still arrives in time.
 const CLOSE_BEFORE_US: u64 = 1_000_000;
@@ -182,7 +180,7 @@ impl Invitations {
         if !now.synced {
             return Err("clock_not_set");
         }
-        let in_us = in_ms.unwrap_or(DEFAULT_IN_MS).saturating_mul(1000);
+        let in_us = in_ms.unwrap_or(LampsAsk::IN_MS).saturating_mul(1000);
         if in_us <= CLOSE_BEFORE_US || in_us > FAR_US {
             return Err("bad_time");
         }

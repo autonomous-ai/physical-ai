@@ -25,7 +25,7 @@ The types are in `os/crates/msgs/src/brain_lamps.rs`, and the topics in [the con
 | `args.do` | `what` | Also |
 |---|---|---|
 | `tell` | the text, at most 400 characters | `to`, one lamp's name; without it, every lamp |
-| `invite` | the move's name, or `light` for a light alone | `to`; `light`, a light's word or `{what, args}`; `in_ms`, how long until it begins (12 s without it) |
+| `invite` | the move's name, or `light` for a light alone | `to`; `light`, a light's word or `{what, args}`; `in_ms`, how long until it begins (9 s without it) |
 | `join` | the invitation's code | |
 | `decline`, `stop` | the invitation's code | `why`, in a few words |
 
@@ -66,7 +66,7 @@ JSON over UDP broadcast, port 7756, in the frames `lamp-brain-lite` uses, so the
 
 ## Not done
 
-- **A plan far ahead.** Every "stop" said in the room counts while a plan waits. Plans are 12 s ahead today; before a mind can ask for `in_ms`, settle that one far ahead doesn't make every "stop" until then count.
+- **A plan far ahead.** Every "stop" said in the room counts while a plan waits. Plans are 9 s ahead today; before a mind can ask for `in_ms`, settle that one far ahead doesn't make every "stop" until then count.
 - **`pai-lamps` gone in the middle of a plan** leaves it agreed for `pai-call`, and for `pai-act`, which still starts it.
 
 - **A move's version is only its name today.** The clips themselves are not compared, so two lamps with different recordings of one move would each play their own.

@@ -9,6 +9,8 @@ impl Catalog for Has {
 }
 
 const V1: Has = Has("v1");
+/// The tests' times are written for a start 12 s on.
+const LONG: Option<u64> = Some(12_000);
 
 fn at(s: f64) -> Now {
     Now {
@@ -94,7 +96,7 @@ fn deliver(lamps: &mut [Lamp], from: usize, out: Vec<Out>, now: Now) {
 fn invite(lamps: &mut [Lamp], who: usize, ask: &str, code: &str, to: &str) {
     let out = lamps[who]
         .inv
-        .invite(ask, code, nod(), to, None, at(0.0), &V1)
+        .invite(ask, code, nod(), to, LONG, at(0.0), &V1)
         .unwrap();
     deliver(lamps, who, out, at(0.0));
 }
@@ -170,11 +172,11 @@ fn both_invite_at_once_and_the_lower_code_stays() {
     let mut l = pair();
     let a = l[0]
         .inv
-        .invite("i", "bbbb", nod(), "", None, at(0.0), &V1)
+        .invite("i", "bbbb", nod(), "", LONG, at(0.0), &V1)
         .unwrap();
     let b = l[1]
         .inv
-        .invite("k", "aaaa", nod(), "", None, at(0.0), &V1)
+        .invite("k", "aaaa", nod(), "", LONG, at(0.0), &V1)
         .unwrap();
     deliver(&mut l, 0, a, at(0.0));
     deliver(&mut l, 1, b, at(0.0));
@@ -193,7 +195,7 @@ fn unknown_actions_and_other_versions_are_told_and_cannot_be_joined() {
     let mut l = pair();
     let jump: Vec<LampsAct> =
         serde_json::from_value(json!([{"kind": "body", "what": "jump"}])).unwrap();
-    let refused = l[0].inv.invite("i", "c1", jump, "", None, at(0.0), &V1);
+    let refused = l[0].inv.invite("i", "c1", jump, "", LONG, at(0.0), &V1);
     assert_eq!(refused, Err("unknown_action"));
     let heard = |data: Value, late, now, have: &dyn Catalog| {
         let mut b = lamp("b");
@@ -452,4 +454,19 @@ fn a_lost_index_is_asked_for_again_and_told_again() {
     assert_eq!(l[0].plan().unwrap().of, 2);
     assert_eq!(l[1].plan().unwrap().of, 2);
     assert!(l[1].inv.tick(at(6.0)).is_empty());
+}
+
+#[test]
+fn an_invitation_with_no_time_starts_in_the_default() {
+    assert_eq!(LampsAsk::IN_MS, 9_000);
+    let mut a = lamp("a");
+    a.inv
+        .invite("i", "c1", nod(), "", None, at(0.0), &V1)
+        .unwrap();
+    // It takes no more a second before the start.
+    assert!(a.inv.tick(at(7.9)).is_empty());
+    assert!(matches!(
+        &a.inv.tick(at(8.0))[..],
+        [Out::Ended { did: false, .. }]
+    ));
 }

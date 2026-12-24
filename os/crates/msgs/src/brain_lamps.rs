@@ -200,7 +200,7 @@ impl LampsAsk {
     pub const CALLERS: &[Writer] = &[Writer::new("pai-act.service", "pai")];
     /// How long after the asking an invitation's acts begin, when it doesn't say: time for the
     /// other lamps' minds to answer.
-    pub const IN_MS: u64 = 12_000;
+    pub const IN_MS: u64 = 9_000;
     /// The furthest ahead: a day.
     pub const IN_MS_MOST: u64 = 86_400_000;
     /// An invitation's `what` in an act of [`ActionKind::Lamps`] that is a light alone.

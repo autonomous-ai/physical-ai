@@ -245,11 +245,14 @@ pub fn tools() -> Vec<Value> {
         ),
         function(
             TOGETHER,
-            "Do a move or a dance at the same moment as other lamps, when someone asks you to do one \
+            &format!(
+                "Do a move or a dance at the same moment as other lamps, when someone asks you to do one \
              with them. This call alone reaches them: a move of your own you make alone. \"invite\" \
-             asks them to do `move`, or a `light`, with you: those that say yes begin with you about 12 seconds \
+             asks them to do `move`, or a `light`, with you: those that say yes begin with you about {} seconds \
              later. \"join\" and \"decline\" answer a lamp that asked you, and \"stop\" calls off \
              what was agreed, each with its `code`.",
+                pai_msgs::LampsAsk::IN_MS / 1000
+            ),
             json!({
                 "do": {"type": "string", "enum": [INVITE, ANSWERS[0], ANSWERS[1], ANSWERS[2]]},
                 "move": {"type": "string", "enum": crate::acts::offered()},
