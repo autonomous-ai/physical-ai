@@ -12962,6 +12962,32 @@ async fn spoken(
     // said after it (#9784).
     let called =
         called || (shared.name_alone_greeted && greeted_name_alone(&text)) || name_heard_as(&text);
+    // And one word pai-name surely heard as the name where the line begins, whatever it was written
+    // as: "Hey Lamp" came back as one other word, was answered at once, and then the question after
+    // it too (lamp-dbda, 24 Dec, 07:33:00 and 07:37:01). Never the answer to what the lamp asked,
+    // a plain short word ("Yes."), or a line over the lamp's own voice.
+    let called = called
+        || {
+            let window = said.lock().map_or((0, 0), |said| *said);
+            let clear = !marks.over_the_lamps_voice
+                && !own_echo::in_the_tail(window.0, shared.said_until_us.load(Ordering::Relaxed));
+            let heard = (shared.name_carries
+                && name_of.is_none()
+                && !heard_none
+                && past_a_greeting(&text).len() == 1
+                && !name_first(&text)
+                && !whole_already(&text)
+                && !crate::not_speech::short_word(&text)
+                && !shared.asked.as_ref().is_some_and(|asked| asked(request)))
+            .then(|| called_at_its_start(shared.name_in_line.as_ref(), window, clear))
+            .flatten();
+            if let Some(score) = heard {
+                eprintln!(
+                    "pai-voice second: request {request}: its one word isn't the name, but pai-name heard it called at its start at {score:.3}: taken as only the lamp's name (PAI_SECOND_NAME_CARRIES)"
+                );
+            }
+            heard.is_some()
+        };
     let name_again = shared.name_alone_looks && name_of.is_some() && (called || name_alone(&text));
     // A detector-only call between a service read-back and its answer
     // deserves a prompt acknowledgment. Never turn it into consent.

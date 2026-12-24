@@ -2045,6 +2045,14 @@ order is kept. A written turn is the same from the chat on.
     of request N: <why>; it is judged as its own`, or `request N: no line
     came after its name: answered as a call` (`as it is`); a call kept for
     its words, and a start that may not carry the name, say so.
+  - **The name written as another word** (lamp-dbda, 24 Dec): a line of one
+    word that isn't the name is taken as only the name when pai-name heard
+    the name where it begins, at its bar (`called_at_its_start`). It waits
+    for the line after it as above, and with none it is asked as the name.
+    Before, "Hey Lamp" written as one other word was answered at once, and
+    then the question too. Never a plain short word ("Yes."), a stop, the
+    answer to what the lamp asked, or a line over the lamp's own voice.
+    Test: `one_word_heard_surely_as_the_name_waits_for_the_question`.
   - **What it costs:** a lone call, or a short line begun with the name
     that isn't whole ("Lamp, can"), is answered up to 2.5 s later than
     before; every other line is as it was.

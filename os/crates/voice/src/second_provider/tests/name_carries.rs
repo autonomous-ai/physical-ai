@@ -243,6 +243,64 @@ async fn the_lamps_name_alone_is_answered_as_a_call_after_the_wait() {
     }
 }
 
+/// lamp-dbda, 24 Dec, 07:33:00 and 07:37:01: "Hey Lamp" came back as one word that isn't the name,
+/// though pai-name heard it surely, and was answered at once, then the question after it too. It
+/// waits for the question, which is asked once, as said by the name; alone, it's asked as the name.
+/// Not with no sure hearing, a plain short word, or an answer to what the lamp asked.
+#[tokio::test(start_paused = true)]
+async fn one_word_heard_surely_as_the_name_waits_for_the_question() {
+    let sure = Some(0.988);
+    for (word, best, lamp_asked, waits) in [
+        ("Eleven.", sure, false, true),
+        ("Hey, Elon.", sure, false, true),
+        ("Eleven.", Some(0.6), false, false),
+        ("Eleven.", None, false, false),
+        ("Yes.", sure, false, false),
+        ("Eleven.", sure, true, false),
+        ("Eleven minutes.", sure, false, false),
+    ] {
+        let case = format!("{word} {best:?} {lamp_asked}");
+        let hearing = |script: &Arc<Script>| {
+            let (engine, now) = lamp(script, true, &Judged::default());
+            let engine = engine
+                .knowing_the_name_in_a_line(Arc::new(move |_| best))
+                .answering_the_lamp(Arc::new(move |_| lamp_asked));
+            (engine, now)
+        };
+        let alone = script(&[word]);
+        let (mut engine, _) = hearing(&alone);
+        say_the_name(&mut engine, false, false);
+        if !waits {
+            let heard = turn_within(&mut engine, Duration::from_millis(100)).await;
+            assert_eq!(heard.last().unwrap(), "complete", "{case}: no wait");
+            continue;
+        }
+        tokio::time::sleep(Duration::from_millis(2_400)).await;
+        assert!(asked(&alone).is_empty(), "{case}: still waiting at 2.4 s");
+        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+        let asked_alone = asked(&alone);
+        assert_eq!(asked_alone.len(), 1, "{case}");
+        assert_eq!(
+            last_words(&asked_alone[0]),
+            Some(&Message::user(super::super::CALLED_WORDS)),
+            "{case}"
+        );
+
+        let both = script(&[word, "are you there?"]);
+        let (mut engine, now) = hearing(&both);
+        say_the_name(&mut engine, false, false);
+        say_after(&mut engine, &now, Duration::from_millis(1_700)).await;
+        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+        let asked_both = asked(&both);
+        assert_eq!(asked_both.len(), 1, "{case}: the name got no answer");
+        assert_eq!(
+            last_words(&asked_both[0]),
+            Some(&Message::user("Lamp, are you there?")),
+            "{case}"
+        );
+    }
+}
+
 /// A short sound that doesn't begin with the name is still held at once
 /// without the coordinator's `Called`: a sound, a word that isn't the name,
 /// "So I"; and a line that begins with the name and goes on past 3 words
