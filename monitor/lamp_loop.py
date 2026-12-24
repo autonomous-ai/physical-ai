@@ -51,9 +51,9 @@ import time
 ROOT = "/run/pai-bus"
 TRIAL = "/opt/pai-brain-trial/"   # where the Brain v3 trial's programs run from
 TICK_S = 2.0             # a full snapshot
-BATCH_S = 1.0            # a batch of real messages
-# The listener empties its sockets about once a second, in the main loop: the kernel's stamps keep each
-# message's exact send time, and a second of the busiest topic (~90) is well under a socket's 512.
+BATCH_S = 0.5            # a batch of real messages: the page is to be less than a second behind the robot
+# The listener empties its sockets twice a second, in the main loop: the kernel's stamps keep each
+# message's exact send time, and what the busiest topic sends meanwhile (~45) is well under a socket's 512.
 DASH = "dash"            # this listener's name on the bus
 # --exclude PREFIX (repeatable): topic families the listener leaves alone (serve.py's latency rule may ask it)
 EXCLUDE = tuple(sys.argv[i + 1] for i, a in enumerate(sys.argv[:-1]) if a == "--exclude")
@@ -77,10 +77,9 @@ MARKERS = {"subs", "pubs", "latest", "declaration"}
 # names them, and a topic added there is left alone here at once); and the mind's thread of the talk, the one
 # Brain v3 topic with words. Without the list the loop does not run.
 STAYS = {sys.argv[i + 1] for i, a in enumerate(sys.argv[:-1]) if a == "--stay"} | {"mind/thread"}
-# --debug (serve.py --debug, the owner's visual debugger, PM 11:52 on #12464): every message of every topic but
-# the sound streams and private services' asks is also sent whole, up to WHOLE_MOST bytes, in the batch's "w";
-# the topics that stay on the lamp too, in this mode only. serve.py holds them in memory for 10 minutes, on
-# loopback, and never writes them down. Without --debug nothing here changes.
+# --debug (serve.py always gives it): every message of every topic but the sound streams and private services' asks is
+# also sent whole, up to WHOLE_MOST bytes, in the batch's "w"; the topics that stay on the lamp too, in this mode only.
+# serve.py holds them in memory for 10 minutes, on loopback, and never writes them down. Without it none of that is sent.
 DEBUG = "--debug" in sys.argv
 # The thread of the talk is private to pai-memory and pai-learn by name (the contract): never read, --debug too.
 PRIVATE_THREAD = "mind/thread"
@@ -1279,7 +1278,7 @@ def main():
     synced_walk = -1
     while time.monotonic() - started < LIFETIME_S:
         beat += 1
-        # every second: the real messages since the last batch
+        # every batch: the real messages since the last one
         try:
             listener.drain()
         except Exception:
@@ -1298,7 +1297,7 @@ def main():
                 for p in v:
                     if p != "0":
                         recent[int(p)] = now_m            # a sender's unit is told on the next snapshot
-        if beat % 2 == 1:
+        if beat % int(TICK_S / BATCH_S) == 1:
             c0 = time.process_time()
             now_ms = int(time.time() * 1000)
             alive.reset()
@@ -1338,7 +1337,8 @@ def main():
             except (OSError, ValueError):
                 rss_kb = None
             total = time.process_time() - cpu_start
-            snap = {"v": 1, "k": "s", "n": n, "t": now_ms, "host": host, "tick_s": TICK_S,
+            snap = {"v": 1, "k": "s", "n": n, "t": now_ms, "mono_ms": now_ms - int(time.time() * 1000)
+                    + time.monotonic_ns() // 1000000, "host": host, "tick_s": TICK_S,
                     "static": {"topics": bus_static, "units": unit_static, "procs": with_static},
                     "loop": {"cpu_s": round(total, 3), "up_s": round(time.monotonic() - started, 2),
                              "rss_kb": rss_kb, "pid": os.getpid(), "sec_ms": sec,

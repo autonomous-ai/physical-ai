@@ -2,7 +2,8 @@
 #
 # It is sent on standard input (media.py's REMOTE: its length on one line, then itself), so nothing is installed on
 # the lamp. After it, standard input carries one line back for each frame that reached the computer: the next frame is
-# sent only then, so frames never queue on a slow link and the newest one is the one on the page. It runs only while a camera or audio pane is open (media.py ends it 20 s after the last pane stops asking).
+# sent only then, so frames never queue on a slow link and the newest one is the one on the page. It runs only while a
+# page is open (media.py ends it 20 s after the last one stops asking).
 # It runs as root because the eyes' frame file is the `lampos` user's alone and the bus is the `pai` group's;
 # it writes nothing on the lamp but its own subscriber sockets, which it gives the topic folder's group, as a
 # subscriber of that group would have them, and removes as it ends.
@@ -18,8 +19,9 @@
 #                                                            hearing/line (line, final, called, who, start_us),
 #                                                            voice/heard and voice/said (text, finished, request:
 #                                                            a piece of a line's words), controls/touch (source,
-#                                                            gesture, pads, position, released, enabled)
-#   {"k": "forgot", "t": ms}                                 memory/forgot: a forget came (never whose)
+#                                                            gesture, pads, position, released, enabled),
+#                                                            voice/line (each line it says: text, by, ask, answers, cut)
+#   {"k": "forgot", "t": ms}                                 memory/forgot or forgot_one: a forget came (never whose)
 #   {"k": "air", "t": ms, "fresh": bool, "f": {...}}          air/state, the air sensor's newest reading
 #   {"k": "st", "t": ms, "cam": bool, "subs": {topic: why}}  every 2 s: what it can read now
 # Never sound: no audio topic is touched. The words heard and said (voice/heard, voice/said) are for the page on
@@ -44,8 +46,9 @@ LEVEL = "ears/level"
 AIR = "air/state"
 SPEECH = ("voice/heard", "voice/said")
 TOUCH = "controls/touch"
-FORGOT = "memory/forgot"
-EVENTS = ("name/heard", "name/rising", "stop/heard", "hearing/line") + SPEECH + (TOUCH, FORGOT)
+FORGOT = ("memory/forgot", "memory/forgot_one")
+LINE = "voice/line"
+EVENTS = ("name/heard", "name/rising", "stop/heard", "hearing/line", LINE) + SPEECH + (TOUCH,) + FORGOT
 TEXT_MOST = 2000
 SOURCES = {"primary", "reset", "head", "strip"}
 GESTURES = {"touch", "tap", "stroke", "hold", "slide"}
@@ -53,7 +56,7 @@ PAD = re.compile(r"^[A-Za-z0-9_ -]{1,24}$")
 NAME = "dash-media"
 LIFETIME_S = 3 * 3600
 ID = re.compile(r"^[A-Za-z0-9_.:@-]{1,64}$")
-WHY = {"name", "window", "touch", "computer"}
+WHY = {"name", "window", "touch", "computer", "for_me", "typed"}
 SPEAKING = {"yes", "no", "unknown"}
 SO_TIMESTAMP = getattr(socket, "SO_TIMESTAMP", 29)
 STAMP = struct.Struct("qq").unpack_from
@@ -153,6 +156,11 @@ def event_fields(topic, body):
         text, req = body.get("text"), body.get("request")
         return {"text": text[:TEXT_MOST] if isinstance(text, str) else None, "finished": flag(body.get("finished")),
                 "request": req if isinstance(req, int) and not isinstance(req, bool) and req >= 0 else None}
+    if topic == LINE:
+        text = body.get("text")
+        out = {k: body[k] for k in ("by", "source", "app", "ask", "own", "answers")
+               if isinstance(body.get(k), str) and ID.match(body[k])}
+        return dict(out, text=text[:TEXT_MOST] if isinstance(text, str) else None, cut=flag(body.get("cut")) or False)
     if topic == TOUCH:
         pads = body.get("active_names") if isinstance(body.get("active_names"), list) else []
         return {"source": body.get("source") if body.get("source") in SOURCES else None,
@@ -243,7 +251,7 @@ class Subs:
                 if n > 65536:
                     continue
                 _, body = split(bytes(self.buf[:n]))
-                if topic == FORGOT:
+                if topic in FORGOT:
                     emit({"k": "forgot", "t": ms})
                 elif body is not None:
                     emit({"k": "ev", "topic": topic, "t": ms, "f": event_fields(topic, body)})

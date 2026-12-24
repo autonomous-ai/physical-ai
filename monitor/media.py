@@ -1,35 +1,37 @@
-"""media.py: the camera and audio panes' side of serve.py (the visual debugger, the PM's 11:52 on #12464).
+"""media.py: the robot's camera and microphone for the page, serve.py's side.
 
-serve.py hands it every path starting /media (after its own loopback Host check):
-  /media.js          the drawing, for the page's own elements: Media.mount({camera, audio}), Media.unmount()
-  /media/frame.jpg   the eyes' newest frame, as the camera made it (204 while there is none: the camera is shut, or
-                     no session is live). However old it is, it is served: state.json gives its time, and the page
-                     says its age
-  /media/state.json  the faces on that frame, the room's level for the last 15 s, the last name, stop, line and
-                     touch events, the air's newest reading, and the session's state
+serve.py hands it every path starting /media/ (after its own loopback Host check):
+  /media/frame.jpg       the eyes' newest frame, as the camera made it (204 while there is none: the camera is shut, or
+                         no session is live). However old it is, it is served: state.json gives its time
+  /media/frame.jpg?at=T  the kept frame nearest T, a time in ms on the robot's clock; X-Taken-At says when it was taken
+  /media/state.json      the faces on the newest frame, the room's level for the last 15 s, the last name, stop, line and
+                         touch events, the words heard and said, the air's newest reading, and the session's state
 
-The lamp is read by media_loop.py, in an SSH session of its own beside serve.py's, which runs only while a pane
+The robot is read by media_loop.py, in an SSH session of its own beside serve.py's, which runs only while a page
 asks: it starts at the first ask and ends 20 s after the last. While another holds the lamp under lamp-lock.sh it
-does not connect, as serve.py doesn't (unless --beside-the-lock). Everything is kept in this process's memory,
-the newest frame and the last 15 s only: no frame, level or event is ever written to a file or a log.
+does not connect, as serve.py doesn't (unless --beside-the-lock). Everything is kept in this process's memory: the
+frames and words of the last 10 minutes, so a moment opens with what it had, and the last 15 s of the level. A forget
+clears the frames and the words. No frame, level or event is ever written to a file or a log.
 """
 import base64
 import collections
 import json
 import os
+import re
 import subprocess
 import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOOP_PY = os.path.join(HERE, "media_loop.py")
-SCRIPT = os.path.join(HERE, "media.js")
 IDLE_S = 20             # the session outlives the last ask by this long
 LEVEL_KEEP_S = 15
 EVENTS_KEEP = 80
 SPEECH = ("voice/heard", "voice/said")
+LINE = "voice/line"     # each line the lamp says, whole, with the act or the heard line it answers
+SHOWN_MOST = 96 << 20   # the pictures of the last 10 minutes, in memory
 TEXT_MOST = 2000        # a line's words, joined from its pieces, are cut here
-WORDS_KEEP_S = 600      # a line's words go after 10 minutes, as the page's other messages do (debug.py)
+WORDS_KEEP_S = 600      # a line's words go after 10 minutes, as the page's other messages do (kept.py)
 FORGOT = "memory/forgot"
 STALL_S = 15            # no line for this long: the session is taken for dead (the loop says its state every 2 s)
 # The loop comes on standard input after a line with its length; the input stays open for the line the loop waits for
@@ -43,10 +45,13 @@ def now_ms():
 
 
 class Media:
-    def __init__(self, ssh=None, lamp=None, lock_state=None, beside_lock=False, log=None, replay=None):
+    def __init__(self, ssh=None, lamp=None, lock_state=None, beside_lock=False, log=None, replay=None, tell=None):
         self.ssh, self.lamp, self.lock_state, self.beside_lock = ssh, lamp, lock_state, beside_lock
         self.log = log or (lambda msg: None)
         self.replay = replay
+        self.tell = tell or (lambda topic, at, body: None)     # a line the lamp said, for the moments (kept.py)
+        self.shown = collections.deque()    # the last 10 minutes' pictures: (the lamp's time, bytes)
+        self.shown_bytes = 0
         self.lock = threading.Lock()
         self.asked_at = 0.0
         self.thread = None
@@ -94,7 +99,19 @@ class Media:
                     "subs": self.status.get("subs") or {},
                     "frame": None if fr is None else {"t": fr[1], "w": fr[2], "h": fr[3], "seq": fr[4]},
                     "faces": self.faces, "level": list(self.level), "events": [dict(e, f=dict(e["f"])) for e in self.events],
-                    "air": self.air, "words": words}
+                    "air": self.air, "words": words, "skew": 0 if self.replay else self.skew or 0}
+
+    def keep(self, at, data):
+        """The picture, for the moments that were shown it: 10 minutes of them, and never more than SHOWN_MOST."""
+        self.shown.append((at, data))
+        self.shown_bytes += len(data)
+        while self.shown and (at - self.shown[0][0] > WORDS_KEEP_S * 1000 or self.shown_bytes > SHOWN_MOST):
+            self.shown_bytes -= len(self.shown.popleft()[1])
+
+    def frame_at(self, at):
+        """The kept picture taken nearest a time on the lamp's clock, as (its time, bytes), or None."""
+        with self.lock:
+            return min(self.shown, key=lambda x: abs(x[0] - at), default=None)
 
     def frame_bytes(self):
         with self.lock:
@@ -107,6 +124,10 @@ class Media:
         if self.replay or not isinstance(t, int):
             return now_ms()
         return t + (self.skew or 0)
+
+    def there(self, t):
+        """The lamp's own time of a line; in a replay, now."""
+        return now_ms() if self.replay or not isinstance(t, int) else t
 
     def line(self, raw):
         k = raw.get("k")
@@ -124,6 +145,7 @@ class Media:
                     return
                 self.seq += 1
                 self.frame = (data, self.here(raw.get("t")), raw.get("w"), raw.get("h"), self.seq)
+                self.keep(self.there(raw.get("t")), data)
             elif k == "faces" and isinstance(raw.get("f"), list):
                 self.faces = {"t": self.here(raw.get("t")), "fresh": raw.get("fresh") is not False,
                               "f": raw["f"][:16]}
@@ -134,8 +156,13 @@ class Media:
                 # A forget (memory/forgot, never whose): everything heard, said or seen before it goes at once.
                 self.events.clear()
                 self.open_line.clear()
+                self.shown.clear()
+                self.shown_bytes = 0
             elif k == "air" and isinstance(raw.get("f"), dict):
                 self.air = dict(raw["f"], t=self.here(raw.get("t")), fresh=raw.get("fresh") is not False)
+            elif k == "ev" and raw.get("topic") == LINE and isinstance(raw.get("f"), dict):
+                if self.replay or self.status.get("subs", {}).get(FORGOT) == "ok":     # as every word: only while
+                    self.tell(LINE, self.there(raw.get("t")), raw["f"])                                 # forgets are heard
             elif k == "ev" and isinstance(raw.get("f"), dict) and raw.get("topic") in SPEECH:
                 self.speech(raw["topic"], self.here(raw.get("t")), raw["f"])
             elif k == "ev" and isinstance(raw.get("f"), dict):
@@ -249,6 +276,8 @@ class Media:
             backoff = min(60, backoff * 2)
         with self.lock:
             self.reset()
+            self.shown.clear()              # no session hears a forget: no picture stays
+            self.shown_bytes = 0
         self.set_conn("idle")
         self.log("media: nobody watching: no session")
 
@@ -288,27 +317,23 @@ class Media:
 
     # -- HTTP ------------------------------------------------------------------------------------------------
     def handle(self, handler, path):
-        """Serve a /media path for serve.py's handler; False for any other path."""
-        if path == "/media.js":
-            try:
-                with open(SCRIPT, "rb") as f:
-                    handler.send_body(200, "text/javascript; charset=utf-8", f.read())
-            except OSError:
-                handler.send_body(404, "text/plain", b"no media.js")
-            return True
+        """Serve a /media/ path for serve.py's handler; False for any other path."""
         if path == "/media/state.json":
             self.asked()
             handler.send_body(200, "application/json", json.dumps(self.state(), separators=(",", ":")).encode())
             return True
         if path == "/media/frame.jpg":
             self.asked()
-            data = self.frame_bytes()
+            asked = re.search(r"[?&]at=(\d{1,15})(?:&|$)", handler.path)
+            data, at = self.frame_bytes(), None
+            if asked:
+                at, data = self.frame_at(int(asked.group(1))) or (None, None)
             if data is None:
                 handler.send_response(204)
                 handler.send_header("Content-Length", "0")
                 handler.send_header("Cache-Control", "no-store")
                 handler.end_headers()
             else:
-                handler.send_body(200, "image/jpeg", data)
+                handler.send_body(200, "image/jpeg", data, {"X-Taken-At": str(at)} if at else None)
             return True
         return False

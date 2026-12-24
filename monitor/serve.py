@@ -1,35 +1,36 @@
 #!/usr/bin/env python3
-"""serve.py: Brain v3's live dashboard for one lamp, served on this computer and read from the lamp over SSH.
+"""serve.py: Robot Monitor's server, on this computer: it reads one robot over SSH and serves one page.
 
-    python3 os/tools/brain-dash/serve.py --lamp lamp-XXXX [--port 8770] [--state DIR] [--ssh CMD]
-    python3 os/tools/brain-dash/serve.py --replay FILE.jsonl [--port 8779]      # no lamp: recorded lines
+    pai monitor lamp-XXXX                         # the way to start it, from a checkout
+    python3 monitor/serve.py lamp-XXXX --open     # the same, without the pai command
+    python3 monitor/serve.py --replay FILE.jsonl  # no robot: recorded lines
 
-Then open http://127.0.0.1:8770/ (loopback only): Inside the lamp (inside.html), the one page. It reads the lamp
-only with --debug (every message whole, the camera and microphone); without it the page says so. With it:
-  /debug/events     server-sent events: every message kept (the last 10 minutes), then each newer one
-  /debug/kept.json  the same at once (a screenshot, a test)
-  /media...         the camera and the microphone (media.py)
+The page is at http://127.0.0.1:8770/ (this computer only). What it is served:
+  /events       server-sent events: every message kept (the last 10 minutes), then each newer one
+  /kept.json    the same at once (a test)
+  /media...     the pictures, the sound's level and the words (media.py)
+  /say          a line typed on the page, handed to pai-voice on the robot
 
-The lamp is reached the way os/tools/lamp-lock.sh reaches it: PAI_SSH (the ssh command; default ssh with
+The robot is reached the way os/tools/lamp-lock.sh reaches it: PAI_SSH (the ssh command; default ssh with
 BatchMode, a 15 s connect timeout and a keepalive), PAI_SSH_OPTS (extra options, such as -J for a jump host),
-PAI_USER (default orangepi), and the host <lamp>.local; or --ssh, a whole command that ends with the host.
-The login user needs `sudo -n` on the lamp, as the bench's does. Nothing is installed on the lamp: one SSH
+PAI_USER (default orangepi), and the host <robot>.local; or --ssh, a whole command that ends with the host.
+The login user needs `sudo -n` on the robot, as the bench's does. Nothing is installed there: one SSH
 session runs lamp_loop.py (sent on standard input, as the `pai` user, the bus's group) and journal_filter.py
-(its source text given to python3 -c, as the login user). Every message is read whole (the owner's ask), but
-mind/thread, the sound streams, voice/ and private services' asks; it is held 10 minutes in memory, never written
-down. See README.md for what leaves the lamp and what never does.
+(its source text given to python3 -c, as the login user), another runs media_loop.py. Every message is read
+whole but mind/thread, the sound streams and private services' asks; of voice/, only the lines heard and said.
+All of it is held 10 minutes in memory, here alone, and never written down. See README.md for what leaves the
+robot and what never does.
 
-The session runs only while a page is open and watching (its event stream), and ends 60 s after the last one
-closes: with nobody watching, nothing runs on the lamp. If it drops, it connects again with backoff (2 s
+The sessions run only while a page is open and watching (its event stream), and end 60 s after the last one
+closes: with nobody watching, nothing runs on the robot. If one drops, it connects again with backoff (2 s
 doubling to 60 s). When lamp_loop.py or journal_filter.py changes, the session is renewed with the new code;
 it needs no restart of this server.
 
-Its log, serve.log, goes in --state, by default ~/.cache/brain-dash/<lamp>; nothing else is written down.
+Its log, serve.log, goes in --state, by default ~/.cache/robot-monitor/<robot>; nothing else is written down.
 """
 import argparse
 import collections
 import http.server
-import importlib
 import json
 import os
 import re
@@ -40,14 +41,18 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:        # `python3 -I serve.py` leaves the script's folder off the path: its own modules
-    sys.path.insert(0, HERE)    # (collect, debug, media and the rest) are imported from here all the same
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+    sys.path.insert(0, HERE)    # (kept, media) are imported from here all the same
+import kept  # noqa: E402
+import media  # noqa: E402
+
+REPO = os.path.dirname(HERE)
 HOST_ADDR = "127.0.0.1"
 LOOP_PY = os.path.join(HERE, "lamp_loop.py")
-LOCK_SCRIPT = os.path.join(os.path.dirname(HERE), "lamp-lock.sh")
+LOCK_SCRIPT = os.path.join(REPO, "os", "tools", "lamp-lock.sh")
 LOCK_WAIT_S = 60        # while another holds the lamp, ask again this often
 FILTER_PY = os.path.join(HERE, "journal_filter.py")
 GRACE_S = 60            # the session outlives the last watching page by this long
@@ -57,7 +62,7 @@ STALL_S = 20            # no line for this long: the session is taken for dead
 EXCLUDE = ("voice/", "mic2/")
 A_LAMP = r"^lamp-[0-9a-z]+$"
 # Typing to the lamp (the PM's 15:14 on #12464): a typed line handed to pai-voice on the lamp itself, which puts it
-# on hearing/line marked typed (Builder 2b's side). Only with --debug, only from this page (Handler.from_this_page),
+# on hearing/line marked typed (Builder 2b's side). Only from this page (Handler.from_this_page),
 # one at a time. The command ends with the line as JSON; it prints one line, pai-voice's answer.
 SAY_COMMAND = "sudo -n /opt/pai/voice/current/pai-voice type"     # #12673; it answers {accepted, line, request, why}
 SAY_MOST = 300
@@ -69,7 +74,7 @@ STATE = None            # this lamp's folder of kept files (--state)
 REPLAY = None           # --replay FILE: lines recorded from lamp_loop.py, played again (a test, no lamp)
 LAMP = None
 SSH = None              # the ssh command, as a list, the host last
-DEBUG = None            # --debug: Inside the lamp's memory (debug.Debug), and the listener sends every message whole
+KEPT = None             # the last 10 minutes, in memory only (kept.Kept)
 BESIDE_LOCK = False     # --beside-the-lock: watch even while another holds the lamp
 PORT = 8770
 _redact = []            # strings never written to a log or a page (the lamp's host as ssh is given it)
@@ -174,7 +179,7 @@ def remote_command():
     if not STAYS:
         raise ValueError("no stays-on-the-lamp list: the loop is not sent without it")
     loop = ("exec sudo -n -u pai /usr/bin/python3 -u -" + "".join(" --exclude " + shlex.quote(x) for x in EXCLUDE)
-            + "".join(" --stay " + shlex.quote(x) for x in STAYS) + (" --debug" if DEBUG else ""))
+            + "".join(" --stay " + shlex.quote(x) for x in STAYS) + " --debug")
     return "python3 -u -c %s 1>&2 & %s" % (shlex.quote(filt), loop)
 
 
@@ -203,6 +208,7 @@ class Hub:
         self.units_at = 0
         self.units_since = None          # when this server first saw them, and each one's restart count then
         self.nr0 = {}
+        self.clocks, self.clocks_at = None, 0     # the lamp's wall clock less its monotonic one, in ms
 
     # -- who is watching ---------------------------------------------------------------------------------
     def watch(self, delta=0):
@@ -227,10 +233,21 @@ class Hub:
     # -- lines from the lamp -------------------------------------------------------------------------------
     def line(self, raw):
         if raw.get("k") == "m":
-            if DEBUG and raw.get("w"):
-                DEBUG.wire(raw["w"], now_ms())
-        elif DEBUG and raw.get("k") == "s" and isinstance(raw.get("units"), list):
-            self.take_units(raw["units"], raw.get("t") if isinstance(raw.get("t"), int) else now_ms())
+            if raw.get("w"):
+                KEPT.wire(raw["w"], now_ms())
+        elif raw.get("k") == "s":
+            at = raw.get("t") if isinstance(raw.get("t"), int) else now_ms()
+            if isinstance(raw.get("mono_ms"), int):
+                self.take_clocks(at - raw["mono_ms"], at)
+            if isinstance(raw.get("units"), list):
+                self.take_units(raw["units"], at)
+
+    def take_clocks(self, less, at):
+        """What to add to the lamp's monotonic clock (each message's `at_us`) for its wall clock (each message's
+        send time), so a moment finds the picture it was shown. Sent when it moves by 50 ms, and once a minute."""
+        if self.clocks is None or abs(less - self.clocks) >= 50 or at - self.clocks_at >= 60000:
+            self.clocks, self.clocks_at = less, at
+            KEPT.clocks({"unix_less_mono_ms": less}, at, now_ms())
 
     def take_units(self, rows, at):
         """The done bar's restarts: each service's state, restart count and main pid, as an item when any
@@ -244,14 +261,12 @@ class Hub:
                 self.nr0[name] = u[2]
         if units != self.units or at - self.units_at >= 60000:
             self.units, self.units_at = units, at
-            DEBUG.units({"units": units, "since": self.units_since, "nr0": dict(self.nr0)}, at, now_ms())
+            KEPT.units({"units": units, "since": self.units_since, "nr0": dict(self.nr0)}, at, now_ms())
 
     def journal_line(self, text):
         if text.startswith("J {") and text != "J {}":
             try:
-                ev = json.loads(text[2:])
-                if DEBUG:
-                    DEBUG.journal(ev, now_ms())
+                KEPT.journal(json.loads(text[2:]), now_ms())
             except Exception as e:
                 log("journal line error: %s" % type(e).__name__)
 
@@ -284,8 +299,7 @@ class Hub:
                     ev = dict(raw["e"])
                     if isinstance(ev.get("at"), int):
                         ev["at"] += shift              # a recorded journal event, as if it came now
-                    if DEBUG:
-                        DEBUG.journal(ev, now_ms())
+                    KEPT.journal(ev, now_ms())
                     continue
                 try:
                     self.line(raw)
@@ -295,12 +309,6 @@ class Hub:
 
     # -- the SSH session ----------------------------------------------------------------------------------
     def run(self):
-        if not DEBUG:
-            # Inside the lamp reads the lamp's messages whole, the topics that stay on the lamp too: only when the
-            # person running it chose that, with --debug (the PM's 11:52 on #12464). Without it, no session.
-            self.set_conn("off")
-            log("no --debug: Inside the lamp reads nothing from the lamp")
-            return
         if REPLAY:
             return self.replay()
         backoff = 2
@@ -422,18 +430,23 @@ class Hub:
 
 
 HUB = None
-MEDIA = None            # media.Media: the camera and audio panes (/media, media.py)
+MEDIA = None            # media.Media: the pictures, the sound's level and the words (/media, media.py)
+# Every file the page is made of; nothing else of this folder is served
+PAGE = {"/": ("page.html", "text/html"), "/page.css": ("page.css", "text/css")}
+PAGE.update({"/" + n: (n, "text/javascript") for n in ("moments.js", "page.js", "sections.js", "media.js")})
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    server_version = "brain-dash"
+    server_version = "robot-monitor"
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
         pass
 
-    def send_body(self, code, ctype, body):
+    def send_body(self, code, ctype, body, headers=None):
         self.send_response(code)
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -448,17 +461,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_body(403, "text/plain", b"only http://127.0.0.1:%d/ or http://localhost:%d/" % (PORT, PORT))
             return
         path = self.path.split("?", 1)[0]
-        if path.startswith("/media") and MEDIA is not None and MEDIA.handle(self, path):
+        if path.startswith("/media/") and MEDIA.handle(self, path):
             return
-        if path in ("/", "", "/inside.html"):
-            with open(os.path.join(HERE, "inside.html"), "rb") as f:
-                self.send_body(200, "text/html; charset=utf-8", f.read())
-        elif path == "/debug/on" and DEBUG:           # the page asks: was this server started with --debug?
-            self.send_body(200, "text/plain", b"on")
-        elif path == "/debug/events" and DEBUG:
-            self.debug_stream()
-        elif path == "/debug/kept.json" and DEBUG:       # everything kept at once (a screenshot, a test)
-            items, _ = DEBUG.since(0)
+        if path in PAGE:
+            with open(os.path.join(HERE, PAGE[path][0]), "rb") as f:
+                self.send_body(200, PAGE[path][1] + "; charset=utf-8", f.read())
+        elif path == "/events":
+            self.event_stream()
+        elif path == "/kept.json":                      # everything kept at once (a test)
+            items, _ = KEPT.since(0)
             self.send_body(200, "application/json; charset=utf-8",
                            ("[" + ",".join("[%d,%s]" % (k, t) for k, t in items) + "]").encode())
         else:
@@ -466,10 +477,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     # -- typing to the lamp ----------------------------------------------------------------------------------
     def from_this_page(self):
-        """A POST from Inside the lamp itself: our own Origin, and a header a plain form or a page elsewhere can't
+        """A POST from this page itself: our own Origin, and a header a plain form or a page elsewhere can't
         send without the browser asking first (which this server never answers), so no other site can type."""
         origins = ("http://127.0.0.1:%d" % PORT, "http://localhost:%d" % PORT)
-        return self.headers.get("Origin") in origins and self.headers.get("X-Inside-The-Lamp") == "1" \
+        return self.headers.get("Origin") in origins and self.headers.get("X-Robot-Monitor") == "1" \
             and (self.headers.get("Content-Type") or "").startswith("application/json")
 
     def say(self, text):
@@ -497,11 +508,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.headers.get("Host") not in ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT):
             self.send_body(403, "text/plain", b"only http://127.0.0.1:%d/ or http://localhost:%d/" % (PORT, PORT))
             return
-        if self.path.split("?", 1)[0] != "/say" or not DEBUG:
+        if self.path.split("?", 1)[0] != "/say":
             self.send_body(404, "text/plain", b"not found")
             return
         if not self.from_this_page():
-            self.send_body(403, "text/plain", b"only from Inside the lamp")
+            self.send_body(403, "text/plain", b"only from Robot Monitor")
             return
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -523,8 +534,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             SAY_LOCK.release()
         self.send_body(200 if "error" not in out else 502, "application/json", json.dumps(out).encode())
 
-    def debug_stream(self):
-        """The debugger's stream: everything kept (the last 10 minutes) at once, then each newer item; each event
+    def event_stream(self):
+        """The page's stream: everything kept (the last 10 minutes) at once, then each newer item; each event
         is a list of [number, [kind, topic, at_ms, body, pid]]."""
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -540,7 +551,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if HUB.conn_n != conn_seen:      # the lamp's session: live, idle, held by a test, down
                     conn_seen = HUB.conn_n
                     self.wfile.write(("event: lamp\ndata: %s\n\n" % json.dumps(dict(HUB.conn, lamp=LAMP))).encode())
-                items, newest = DEBUG.since(seen, wait=2)
+                items, newest = KEPT.since(seen, wait=2)
                 for i in range(0, len(items), 400):
                     part = items[i:i + 400]
                     self.wfile.write(("data: [" + ",".join("[%d,%s]" % (k, t) for k, t in part) + "]\n\n").encode())
@@ -553,38 +564,34 @@ class Handler(http.server.BaseHTTPRequestHandler):
         finally:
             HUB.watch(-1)
 
+
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
 
 def main(argv=None):
-    global STATE, REPLAY, LAMP, SSH, HUB, BESIDE_LOCK, PORT, STAYS, DEBUG
-    ap = argparse.ArgumentParser(description="Brain v3's live dashboard for one lamp (see the top of this file).")
-    ap.add_argument("--lamp", help="the lamp, e.g. lamp-XXXX")
+    global STATE, REPLAY, LAMP, SSH, HUB, BESIDE_LOCK, PORT, STAYS, KEPT, MEDIA
+    ap = argparse.ArgumentParser(description="Robot Monitor: one page to see how a robot works (see README.md).")
+    ap.add_argument("robot", nargs="?", help="the robot's name, e.g. lamp-XXXX")
     ap.add_argument("--port", type=int, default=8770)
-    ap.add_argument("--state", help="this lamp's folder, for the log (default ~/.cache/brain-dash/<lamp>)")
+    ap.add_argument("--state", help="this lamp's folder, for the log (default ~/.cache/robot-monitor/<robot>)")
     ap.add_argument("--ssh", help="the whole ssh command to the lamp, its last word the host "
                                   "(default: PAI_SSH, PAI_SSH_OPTS, PAI_USER and <lamp>.local, as lamp-lock.sh)")
     ap.add_argument("--media-replay", help="play recorded media_loop.py lines again in the camera and audio panes")
     ap.add_argument("--beside-the-lock", action="store_true",
                     help="watch even while another holds the lamp under lamp-lock.sh (only where the PM said so)")
     ap.add_argument("--replay", help="play recorded lamp lines again (a test of the pages; no lamp, no files)")
-    ap.add_argument("--debug", action="store_true",
-                    help="read the lamp for Inside the lamp: every message whole, the lamp-only topics too, and the "
-                         "camera and microphone, kept 10 minutes in memory only (the owner's visual debugger); "
-                         "without it the page says so and nothing is read")
+    ap.add_argument("--open", action="store_true", help="open the page in your browser once it is served")
     args = ap.parse_args(argv)
-    if args.debug:
-        import debug
-        DEBUG = debug.Debug()
+    KEPT = kept.Kept()
     if args.replay:
         REPLAY = os.path.abspath(args.replay)
-        LAMP = args.lamp or "replay"
+        LAMP = args.robot or "replay"
     else:
-        if not args.lamp or not re.match(A_LAMP, args.lamp):
-            ap.error("--lamp lamp-XXXX is needed (a lamp's name: lamp- and letters or digits)")
-        LAMP = args.lamp
+        if not args.robot or not re.match(A_LAMP, args.robot):
+            ap.error("name the robot, such as lamp-XXXX (pai robots lists those near you)")
+        LAMP = args.robot
         SSH = ssh_argv(LAMP, args.ssh)
     BESIDE_LOCK, PORT = args.beside_the_lock, args.port
     if not REPLAY:
@@ -593,16 +600,13 @@ def main(argv=None):
         except (OSError, ValueError) as e:
             sys.exit("serve.py: pai_msgs' STAYS_ON_THE_LAMP can't be read from this checkout (%s): "
                      "not reading the lamp without it" % e)
-    STATE = os.path.abspath(os.path.expanduser(args.state or os.path.join("~/.cache/brain-dash", LAMP)))
+    STATE = os.path.abspath(os.path.expanduser(args.state or os.path.join("~/.cache/robot-monitor", LAMP)))
     private_folder(STATE)
     HUB = Hub()
-    global MEDIA
-    # The camera and the microphone (section 1 of the page): only with --debug or a media replay, their own
-    # session, also only while watched. Without either, /media answers 404 and no session reaches the lamp.
-    if args.debug or args.media_replay:
-        MEDIA = importlib.import_module("media").Media(
-            ssh=SSH, lamp=LAMP, lock_state=lock_state, beside_lock=BESIDE_LOCK, log=log,
-            replay=os.path.abspath(args.media_replay) if args.media_replay else None)
+    # The camera and the microphone: a session of their own, also only while watched
+    MEDIA = media.Media(ssh=SSH, lamp=LAMP, lock_state=lock_state, beside_lock=BESIDE_LOCK, log=log,
+                        tell=lambda topic, at, body: KEPT.wire([[topic, at, body]], now_ms()),
+                        replay=os.path.abspath(args.media_replay) if args.media_replay else None)
     server = None
     err = None
     for _ in range(25):             # a restart's new process may come up while the old one still holds the port
@@ -618,17 +622,18 @@ def main(argv=None):
     def stop(signum, frame):
         log("stopping (signal %d)" % signum)
         HUB.stop()
-        if MEDIA is not None:
-            MEDIA.stop()
+        MEDIA.stop()
         threading.Thread(target=server.shutdown, daemon=True).start()
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     threading.Thread(target=HUB.run, daemon=True).start()
     log("serving http://%s:%d/ for %s (pid %d)" % (HOST_ADDR, args.port, LAMP, os.getpid()))
-    print("brain-dash: http://%s:%d/ for %s; its log: %s" % (HOST_ADDR, args.port, LAMP,
-                                                             "stderr" if REPLAY else os.path.join(STATE, "serve.log")),
-          flush=True)
+    address = "http://%s:%d/" % (HOST_ADDR, args.port)
+    print("Robot Monitor for %s: %s  (Ctrl-C ends it; its log: %s)"
+          % (LAMP, address, "stderr" if REPLAY else os.path.join(STATE, "serve.log")), flush=True)
+    if args.open:
+        webbrowser.open(address)
     try:
         server.serve_forever(poll_interval=0.5)
     finally:

@@ -307,6 +307,17 @@ It prints:
 http://192.168.1.42:8765/
 ```
 
+## `monitor` · Watch a robot think
+
+Opens Robot Monitor: the last 10 minutes of a robot's thought as a strip of moments, and one of
+them open, with what it had, what it made of it, and what came of it. It is for people who work on
+the robot's own programs: it runs from a PhysicalAI checkout and reads the robot over your SSH
+login. Ctrl-C ends it. [monitor/README.md](../../monitor/README.md) says what it reads.
+
+```sh
+pai monitor lamp-1a2b
+```
+
 ## `forward` · Reach the robot through this computer
 
 For a Mac terminal that Local Network keeps from the lamp (under tmux, SSH or an agent). In a

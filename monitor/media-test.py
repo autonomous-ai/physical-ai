@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """media-test.py: the camera and audio panes' checks, with no lamp (media_loop.py's fields, media.py's state)."""
 import base64
-import http.client
 import subprocess
 import tempfile
 import importlib.util
@@ -232,40 +231,26 @@ check("a lamp clock 9 s behind still shows its frame", m2.frame_bytes() == jpg)
 
 
 
-# serve.py serves /media only with --debug or --media-replay: in the plain dashboard it is 404 and no session starts
-def media_status(extra, port):
-    with tempfile.TemporaryDirectory() as d:
-        empty = os.path.join(d, "empty.jsonl")
-        open(empty, "w").close()
-        args = [sys.executable, "-B", os.path.join(HERE, "serve.py"), "--replay", empty, "--port", str(port)]
-        if extra == "media-replay":
-            args += ["--media-replay", empty]
-        proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(100):
-                try:
-                    c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
-                    out = {}
-                    for path in ("/media.js", "/media/state.json", "/media/frame.jpg"):
-                        c.request("GET", path, headers={"Host": "127.0.0.1:%d" % port})
-                        r = c.getresponse()
-                        r.read()
-                        out[path] = r.status
-                    return out
-                except OSError:
-                    time.sleep(0.1)
-            return None
-        finally:
-            proc.terminate()
-            proc.wait(timeout=10)
+# the picture a moment had: the kept one nearest its time, ten minutes of them, and none after a forget
+m3 = media.Media()
+for n in range(3):
+    m3.line({"k": "cam", "t": now - 300000 + n * 1000, "w": 640, "h": 480, "b": base64.b64encode(jpg + bytes([n])).decode()})
+check("a moment finds the picture nearest its time", m3.frame_at(now - 298900) == (now - 299000, jpg + b"\1"))
+m3.line({"k": "cam", "t": now + 301500, "w": 640, "h": 480, "b": base64.b64encode(jpg).decode()})
+check("pictures over 10 minutes old go", [t for t, _ in m3.shown] == [now - 298000, now + 301500])
+m3.line({"k": "forgot", "t": now})
+check("a forget takes every kept picture", m3.frame_at(now) is None and m3.shown_bytes == 0)
 
+# the robot's own lines go to the moments, whole, only while forgets are heard
+told = []
+m4 = media.Media(tell=lambda *line: told.append(line))
+said = loop.event_fields("voice/line", {"text": "Hi.", "by": "lamp", "answers": "h-9", "cut": True, "other": 1})
+m4.line({"k": "ev", "topic": "voice/line", "t": now, "f": said})
+m4.line({"k": "st", "t": now, "cam": True, "subs": {"memory/forgot": "ok"}})
+m4.line({"k": "ev", "topic": "voice/line", "t": now, "f": said})
+check("a line it says names what it answers, and is told only while forgets are heard",
+      told == [("voice/line", now, {"text": "Hi.", "by": "lamp", "answers": "h-9", "cut": True})])
 
-plain = media_status(None, 8791)
-check("the plain dashboard answers 404 on every /media path", plain == {"/media.js": 404,
-                                                                         "/media/state.json": 404,
-                                                                         "/media/frame.jpg": 404})
-replayed = media_status("media-replay", 8792)
-check("with --media-replay the panes are served", replayed is not None and replayed["/media.js"] == 200 and replayed["/media/state.json"] == 200)
 
 print("%d failed" % len(FAILS) if FAILS else "all passed")
 sys.exit(1 if FAILS else 0)

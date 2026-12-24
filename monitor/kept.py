@@ -1,9 +1,9 @@
-"""The visual debugger's memory (serve.py --debug, the owner's ask, PM 11:52 on #12464).
+"""kept.py: Robot Monitor's memory, the last WINDOW_MS of what the robot said, newest last.
 
-With --debug the lamp's listener sends every message whole (lamp_loop.DEBUG, the batch's "w"), and the journal
-filter's step events come as always. This keeps the last WINDOW_MS of both, newest last, in this server's memory
-only: never written down, served on loopback only (serve.py's Host check), and gone on a restart. A page asks
-for everything kept when it opens (so it can step back at once) and then for what is newer.
+The robot's listener sends every message whole (lamp_loop.py, the batch's "w"), and the journal filter each step's
+time and end. Both are kept in this server's memory only: never written down, served on loopback only (serve.py's
+Host check), and gone on a restart. A page asks for everything kept when it opens (so it can step back at once) and
+then for what is newer.
 """
 import collections
 import json
@@ -11,10 +11,10 @@ import threading
 
 WINDOW_MS = 10 * 60 * 1000       # what the page can step back through
 MOST_BYTES = 96 * 1024 * 1024    # and never more than this in memory, the oldest going first
-FORGOT = "memory/forgot"          # a forget: everything kept before it goes
+FORGOT = ("memory/forgot", "memory/forgot_one")      # a forget: everything kept before it goes
 
 
-class Debug:
+class Kept:
     def __init__(self):
         self.cond = threading.Condition()
         self.items = collections.deque()     # (n, at_ms, size, json text of [kind, topic|null, at_ms, body, pid])
@@ -39,10 +39,17 @@ class Debug:
             for w in wholes or []:
                 if isinstance(w, list) and len(w) >= 3 and isinstance(w[0], str) and isinstance(w[1], int) \
                         and isinstance(w[2], dict):
-                    if w[0] == FORGOT:
+                    if w[0] in FORGOT:
                         self.items.clear()
                         self.bytes = 0
                     self._add("m", w[0], w[1], w[2], w[3] if len(w) > 3 else None)
+            self._trim(now)
+            self.cond.notify_all()
+
+    def clocks(self, body, at, now):
+        """What takes the robot's monotonic clock to its wall clock: {"unix_less_mono_ms": n}."""
+        with self.cond:
+            self._add("o", None, at, body, None)
             self._trim(now)
             self.cond.notify_all()
 
