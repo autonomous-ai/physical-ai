@@ -917,6 +917,9 @@ pub enum ProviderOutput {
     AnswerReady {
         request: u64,
         ready: bool,
+        /// When the newest of its sound that speech to text has listened to
+        /// was read from the microphone. It says so again as it listens on.
+        listened_us: u64,
     },
     TurnFailed {
         request: u64,

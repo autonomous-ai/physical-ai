@@ -333,6 +333,18 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-same-ask --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "the repeat: a question, 'I need to focus' and a quiet minute, each told once"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py repeat-focus --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a quiet half hour: the history grows by what happened, not by the clock"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py repeat-quiet --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a long conversation: what was said ten minutes ago is still known"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py repeat-long --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "the face's id changes each second: no turn is played to one the lamp no longer attends to"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-looks-line --root "$HOME/.lampsim" --no-build
