@@ -87,6 +87,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.123 | the lamp's own pictures and what it last saw, each with its age, and `changed` and `seen` as lines of their own | stage 2 | Builder 2b, core-loop-m2 | Builder 2b's half built; the group after #12830 | in part |
 | 0.124 | the day's record: what each of the lamp's acts was, who asked, what the model was given and answered, and what became of it. On the lamp only | the owner's order, 24 Dec (#12841) | Quiet 2, core-loop-m2, World, Brain Loop | the lines are being read | no |
 | 0.125 | `age_ms` on `humans/faces/tracked` and `body/gaze_command`: how old the picture of a face was, so the body aims from where its head pointed then | stage 1, seam 4 | Builder 4, tests-9674 | the lines are being written | no |
+| 0.128 | a note says who said it, and can take the place of a line on a person's page | stage 1, seams 3 and 4 | Brain Loop, core-loop-m2 | the lines are being read | no |
 
 The next free number is 0.126: the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 
