@@ -9924,7 +9924,11 @@ fn conversation_with_gate_inner(
                     )?;
                     let held_refused = refused_hold
                         && model_refusing.holds(monotonic_us())
-                        && !(limit_local && model_refusing.only_rate_limited());
+                        // At its model's usage limit the mind still takes
+                        // each line, and the route says so in the owner's
+                        // language (`agent_reply::say_the_limit`).
+                        && !((limit_local || agent_route(&rig.provider.role))
+                            && model_refusing.only_rate_limited());
                     let Some(provider_session) = cloud.ready_session().filter(|_| {
                         provider_control_empty && !submission_draining && !held_refused
                     }) else {

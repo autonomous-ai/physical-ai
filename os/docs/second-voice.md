@@ -647,7 +647,13 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   is a usage limit at once (`net::Error::UsageLimit`). Its time back is the
   body's `reset_at` (RFC 3339), else `now + retry-after` seconds (at most
   30 days). The journal: `the service's usage limit (HTTP 429, usage_limit)
-  resets at <unix s> (in N s)`, with no key and no account. Without that
+  resets at <unix s> (in N s)`, with no key and no account. With the mind on
+  the bus (`PAI_SECOND_AGENT_URL=bus:mind/hear`), `pai-mind` reads that word
+  and gives it on `mind/words` (`why: "usage_limit"` and `back_at`, contract
+  0.93), and the voice says the same line (`agent_reply::say_the_limit`): to
+  every spoken line let in, each time. In every language each line still goes
+  to the mind, never held for 429s alone, and no light, volume or timer is
+  done without it. A written line has no such line, as before. Without that
   word (an older relay, another service, a body that isn't JSON), the
   fallback is persistence: the route keeps when the first 429 before any
   word came, and a 429 that comes `LIMIT_AFTER` (2 min) or more after it,
