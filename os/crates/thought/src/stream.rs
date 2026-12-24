@@ -4,11 +4,11 @@
 //! and the skills). Each step appends the new moment: the picture, the events and the lines heard
 //! since the last step, and the frames. The model answers with a record ([`crate::record`]).
 //! After each step the moment is kept in the history as one short line with the model's record,
-//! never a whole picture. A run of steps that end in rest (no action) is folded into one
-//! exchange, the newest rest's line marked "(N quiet moments like this)" and its own record, so
-//! the history shows rest as often as it happened and a long quiet stays one exchange. Kept as
-//! a count alone, every answer in view was an action and the model copied them: 4% rest on the
-//! desk, against 99% with the rests kept (tests-9674, #12464 c7983432178).
+//! never a whole picture. A step whose moment held nothing new (no event, no line heard) isn't
+//! kept, whether it acted or not: the model copies its own answers in view. With only acts there
+//! it rested 4% of the time on the desk (tests-9674, #12464 c7983432178); with its rests there it
+//! did one thing in 93 steps alone (24 Dec, c8012207926). What it did and noted in those steps
+//! comes in the moment itself.
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
@@ -636,8 +636,6 @@ pub struct Conversation {
     summary: Option<String>,
     /// Each step's moment as one line, and the model's answer.
     history: Vec<(String, String)>,
-    /// How many plain quiet moments the newest exchange folds (0: it isn't a run of them).
-    rests: usize,
 }
 
 /// A user message's content with pictures: its words, then each as an `image_url` part
@@ -657,7 +655,6 @@ impl Conversation {
             opening,
             summary: None,
             history: Vec::new(),
-            rests: 0,
         }
     }
 
@@ -694,32 +691,9 @@ impl Conversation {
         ask
     }
 
+    /// Keeps a step's line and record. The step's own caller leaves out one whose moment held
+    /// nothing new.
     pub fn keep(&mut self, line: String, answer: String) {
-        self.history.push((line, answer));
-        self.rests = 0;
-    }
-
-    /// A step that ended in rest: kept like any other, but a run of plain ones (a moment with
-    /// nothing new: no event, line heard or frame) folds into one exchange, the newest moment's
-    /// line with how many quiet moments it stands for and the newest record, so the history
-    /// shows rest without growing a line a second. A rest whose moment held something keeps its
-    /// own exchange, so a muttered line or a buzz stays in view (tests-9674, #12641
-    /// c7983976973).
-    pub fn keep_rest(&mut self, line: String, answer: String, plain: bool) {
-        if !plain {
-            self.history.push((line, answer));
-            self.rests = 0;
-            return;
-        }
-        if self.rests > 0 {
-            self.history.pop();
-        }
-        self.rests += 1;
-        let line = if self.rests == 1 {
-            line
-        } else {
-            format!("({} quiet moments like this) {line}", self.rests)
-        };
         self.history.push((line, answer));
     }
 
@@ -765,9 +739,6 @@ impl Conversation {
     pub fn swap(&mut self, summary: String, older: usize) {
         let older = older.min(self.history.len());
         self.history.drain(..older);
-        if self.history.is_empty() {
-            self.rests = 0;
-        }
         self.summary = Some(summary);
     }
 }
@@ -1480,7 +1451,6 @@ impl Stream {
                                 answers: record.answers,
                                 actions: record.actions,
                             };
-                            let rest = step.actions.is_empty();
                             self.last_whole_us = Some(now_us);
                             if !step.answers.seeing.trim().is_empty() {
                                 self.last_seeing = Some(step.answers.seeing.trim().to_owned());
@@ -1509,13 +1479,10 @@ impl Stream {
                                     Refused("a step the contract refuses"),
                                 )),
                             }
-                            // A rest is kept too, folded with the rests just before it: the model
-                            // copies the answers it sees, so rest must be among them.
+                            // Only a step whose moment held something is kept: the model copies
+                            // the answers it sees, and a quiet second has nothing to answer.
                             // A picture alone is no news: the camera streams, as eyes do.
-                            if rest {
-                                let plain = running.took.0 == 0 && running.took.1 == 0;
-                                self.conversation.keep_rest(running.line, text, plain);
-                            } else {
+                            if running.took.0 > 0 || running.took.1 > 0 {
                                 self.conversation.keep(running.line, text);
                             }
                         }

@@ -218,19 +218,16 @@ moment kept, the journal says `images refused (N so far)`, and pictures rest for
 `PICTURES_PAUSE` = 10 min before they are tried again (the PM's 15:35 on #12464). A refusal of
 the step without its picture is the usual one: its moment goes.
 
-At most 12 of each are told; older ones are counted. After a step that did something (one action
-or more) the moment stays in the history as one line, without the picture, with the model's
-record. **A step that ends in rest is kept too, a run of plain ones folded into one exchange**
-(`Conversation::keep_rest`): the newest rest's line, marked `(N quiet moments like this)`, and its
-own record (`actions: none`). A plain rest is one whose moment held nothing new (no event, line
-heard or frame). A rest whose moment held something keeps its own exchange, so a muttered line or
-a buzz stays in view and the quiet after it starts a new run (tests-9674, #12641 c7983976973). An
-act ends the run and keeps its own exchange. The model copies the
-answers it sees, so rest has to be among them: kept as a count alone ("(N quiet steps since)", the
-PM's 08:01), every answer in view was an action, and on the desk in the lamp's exact moment shape
-the stream rested 4% of the time against 99% with the rests kept (tests-9674, #12464
-c7983432178). A long quiet still stays one exchange: 300 quiet steps around an arrival are three
-exchanges, under 2,000 characters, and ask no summary.
+At most 12 of each are told; older ones are counted. A step whose moment held something new (an
+event or a line heard; a picture alone isn't, as the camera streams) stays in the history as one line,
+without the picture, with the model's record, whether it acted or rested: a muttered line or a buzz
+stays in view (tests-9674, #12641 c7983976973). **A step whose moment held nothing new isn't kept,
+whether it acted or not.** The model copies the answers it sees. With only its acts in view it rested
+4% of the time on the desk (tests-9674, #12464 c7983432178); with its rests there too, folded into one
+exchange, it did one thing in 93 steps in a room left alone for three minutes, on the lamp (24 Dec,
+c8012207926). What it needs from those steps comes in the moment itself: its running notes, what its
+body and light did, and what it said. A long quiet costs the history nothing: 300 quiet steps around an
+arrival leave one exchange, and ask no summary.
 
 **Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
 the next step starts as soon as the last one ends, about one a second, each carrying everything

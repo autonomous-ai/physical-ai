@@ -116,7 +116,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "the stream never words a line"
     );
     let examples = openings_examples();
-    assert_eq!(examples.len(), 3, "{examples:?}");
+    assert_eq!(examples.len(), 4, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(example.answers.mood, "excited");
     assert_eq!(
@@ -136,8 +136,13 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         .collect();
     assert_eq!(acts, [(Kind::Body, "lean"), (Kind::Light, "dim")]);
     assert_eq!(sad.actions[2].kind, Kind::Talk);
+    // Alone, it stays with what it found and has the next thing in mind. An example that ends in a
+    // move is copied: a move every 3 s in an empty room (core-loop-m2, 24 Dec).
+    let staying = record::parse(examples[2]).unwrap();
+    assert_eq!(staying.answers.mood, "curious");
+    assert!(staying.actions.is_empty());
     // A step where a curious kid would do nothing takes no action.
-    let quiet = record::parse(examples[2]).unwrap();
+    let quiet = record::parse(examples[3]).unwrap();
     assert_eq!(quiet.answers.selection, "no action");
     assert!(quiet.actions.is_empty());
 }
@@ -512,7 +517,7 @@ async fn a_step_is_published_and_kept_as_one_line() {
     let model = Scripted::new(vec![Turn::says(&[RECORD])]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     // The first look awake steps on the clock.
-    assert!(stream.poll(1_000, &awake(), Fresh::default()).is_empty());
+    assert!(stream.poll(1_000, &awake(), heard("mm")).is_empty());
     assert!(stream.stepping());
     let out = until_said(&mut stream, 2_000, &awake()).await;
     let [Out::Step(step, _)] = out.as_slice() else {
@@ -538,7 +543,10 @@ async fn a_step_is_published_and_kept_as_one_line() {
     // The history holds the moment as a line, without the picture.
     let next = stream.conversation().ask("now");
     assert_eq!(next.messages.len(), 4);
-    assert_eq!(next.messages[1]["content"], "A moment (clock)");
+    assert_eq!(
+        next.messages[1]["content"],
+        "A moment (clock). heard: \"mm\""
+    );
     assert_eq!(next.messages[2]["content"], RECORD);
 }
 
@@ -598,9 +606,11 @@ async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
         asked[1].words
     );
     assert!(asked[2].words.contains("\"lamp?\"") && !asked[2].words.contains("\"mm\""));
-    // Every step whole, each its own exchange: the second rest heard the five "mm"s, so it is
-    // never folded into the first; the third acts.
-    assert_eq!(stream.conversation().exchanges(), 3);
+    // The first step's moment held nothing, so it isn't kept. The second rested but heard the five
+    // "mm"s, so a muttered line stays in view (tests-9674, #12641 c7983976973).
+    assert_eq!(stream.conversation().exchanges(), 2);
+    let kept = stream.conversation().ask("now").messages[1].to_string();
+    assert!(kept.contains("mm"), "{kept}");
 }
 
 /// Memory's pages that come later go into the opening in place: the history stays.
@@ -732,12 +742,13 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     );
 }
 
-/// Polls at one instant until `done` holds of what was said, or 3 s pass; all that was said.
+/// Polls at one instant, a word heard each time so that every step is kept, until `done` holds of
+/// what was said, or 3 s pass; all that was said.
 async fn polled_until(stream: &mut Stream, done: impl Fn(&[Out]) -> bool) -> Vec<Out> {
     let began = Instant::now();
     let mut said = Vec::new();
     while !done(&said) && began.elapsed() < Duration::from_secs(3) {
-        said.extend(stream.poll(2, &awake(), Fresh::default()));
+        said.extend(stream.poll(2, &awake(), heard("mm")));
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
     said
@@ -759,7 +770,7 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     turns.push(Turn::says(&[RECORD]));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(1, &awake(), Fresh::default());
+    stream.poll(1, &awake(), heard("mm"));
     let said = polled_until(&mut stream, summarised).await;
     // The fifth exchange took the history past its size: the summary was asked beside the
     // sixth step, and swapped in once it ended.
@@ -978,16 +989,19 @@ async fn nonstop_steps_back_to_back_and_a_failure_waits() {
     assert_eq!(crate::stream::failed_wait(9), Duration::from_secs(60));
 }
 
-/// Rests are kept in the history, a run of them folded into one exchange with its count and the
-/// newest record (tests-9674, #12464 c7983432178: kept as a count alone, the model saw only
-/// actions and copied them). 300 quiet steps back to back stay under 2,000 characters and ask no
-/// summary, and an arrival in the middle keeps its own exchange between the two runs.
+/// A step whose moment held nothing new isn't kept, whether it acted or not: the model copies the
+/// answers it sees, so it froze on its rests and repeated one move on its acts (24 Dec, #12464
+/// c8012919236). 300 of them around an arrival leave the arrival's exchange alone in the history,
+/// and what they noted still comes in the next moment.
 #[tokio::test]
-async fn three_hundred_quiet_steps_fold_into_two_exchanges_around_the_arrival() {
+async fn three_hundred_quiet_steps_leave_only_the_arrival_in_the_history() {
     let rest = "seeing: an empty desk\nthought: nothing new\nactions: none\n";
-    let mut turns: Vec<Turn> = (0..150).map(|_| Turn::says(&[rest])).collect();
+    let look =
+        "thought: what is up there\nmy notes: the ceiling is next\nactions:\n- body: look up\n";
+    let quiet = |at: usize| Turn::says(&[if at.is_multiple_of(5) { look } else { rest }]);
+    let mut turns: Vec<Turn> = (1..=150).map(quiet).collect();
     turns.push(Turn::says(&[RECORD]));
-    turns.extend((0..150).map(|_| Turn::says(&[rest])));
+    turns.extend((1..=150).map(quiet));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let arrival = Fresh {
@@ -1024,28 +1038,14 @@ async fn three_hundred_quiet_steps_fold_into_two_exchanges_around_the_arrival() 
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
     assert_eq!(steps, 301, "every step ended");
-    assert_eq!(stream.conversation().exchanges(), 3);
-    assert!(
-        stream.conversation().chars() < 2_000,
-        "{}",
-        stream.conversation().chars()
-    );
+    assert_eq!(stream.conversation().exchanges(), 1);
     let next = stream.conversation().ask("now");
     let content = |at: usize| next.messages[at]["content"].as_str().unwrap().to_owned();
-    // The first run of rests: its count, and the rest's own record, "actions: none".
-    assert!(
-        content(1).starts_with("(150 quiet moments like this) A moment (clock)"),
-        "{}",
-        content(1)
-    );
-    assert!(content(2).contains("actions: none"), "{}", content(2));
-    // The arrival, which acted, between the two runs.
-    assert!(content(3).contains("arrived (track-1)"), "{}", content(3));
-    assert!(
-        content(5).starts_with("(150 quiet moments like this) A moment (clock)"),
-        "{}",
-        content(5)
-    );
+    assert!(content(1).contains("arrived (track-1)"), "{}", content(1));
+    assert_eq!(content(2), RECORD);
+    // The looks alone in the room are told by their notes, not shown as records.
+    let last = model.asked().last().unwrap().words.clone();
+    assert!(last.contains("the ceiling is next"), "{last}");
 }
 
 #[tokio::test]
@@ -1146,7 +1146,7 @@ async fn a_failed_summary_is_not_asked_again_until_the_history_grows() {
     turns.push(Turn::says(&["He worked all morning."]));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(1, &awake(), Fresh::default());
+    stream.poll(1, &awake(), heard("mm"));
     let said = polled_until(&mut stream, summarised).await;
     assert_eq!(
         said.last(),
@@ -1264,7 +1264,7 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
     .unwrap()
     .telling_refusals();
     let mut stream = Stream::new(std::sync::Arc::new(chat), "opening".into());
-    stream.poll(1_000, &awake(), Fresh::default());
+    stream.poll(1_000, &awake(), heard("mm"));
     tokio::time::sleep(Duration::from_millis(80)).await;
     // Mid-step: a line, then a call. Neither cuts the step. (A refused step that carried a
     // picture goes on without it: `a_refused_picture_steps_on_without_it`.)
@@ -1316,8 +1316,8 @@ async fn a_refused_step_says_why_and_never_stops_the_stream() {
         !next.contains("newest picture") && !next.contains("what time is it?"),
         "{next}"
     );
-    // Only the whole steps are kept.
-    assert_eq!(stream.conversation().exchanges(), 2);
+    // The first step is kept; the refused one isn't, nor the last, whose moment held nothing.
+    assert_eq!(stream.conversation().exchanges(), 1);
 }
 
 /// A message's words: its content, or its text parts when it also holds pictures.
@@ -1826,62 +1826,6 @@ async fn a_quiet_moment_says_nothing_new_and_tells_its_own_notes() {
     until_said(&mut stream, 10_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(!words.contains("Notes you wrote"), "{words}");
-}
-
-/// A run of rests folds into one exchange with its count and the newest record; an act ends the
-/// run, and the next rest starts a new one.
-#[test]
-fn a_run_of_rests_folds_into_one_exchange() {
-    let mut conversation = Conversation::new("opening".into());
-    conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
-    conversation.keep_rest(
-        "A moment (clock)".into(),
-        "thought: still quiet\nactions: none".into(),
-        true,
-    );
-    conversation.keep(
-        "A moment (change). events: arrived (t-1)".into(),
-        RECORD.into(),
-    );
-    conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
-    assert_eq!(conversation.exchanges(), 3);
-    let ask = conversation.ask("now");
-    assert_eq!(
-        ask.messages[1]["content"],
-        "(2 quiet moments like this) A moment (clock)"
-    );
-    assert_eq!(
-        ask.messages[2]["content"],
-        "thought: still quiet\nactions: none"
-    );
-    assert_eq!(ask.messages[5]["content"], "A moment (clock)");
-}
-
-/// A rest whose moment held something (a line heard, an event) keeps its own exchange: the
-/// quiet seconds after it start a new run instead of folding it away (tests-9674, #12641
-/// c7983976973).
-#[test]
-fn a_rest_that_heard_something_is_never_folded_away() {
-    let mut conversation = Conversation::new("opening".into());
-    conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
-    conversation.keep_rest(
-        "A moment (change). heard: 'dear Anna, I hope'".into(),
-        "thought: he's reading to himself\nactions: none".into(),
-        false,
-    );
-    conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
-    conversation.keep_rest("A moment (clock)".into(), "actions: none".into(), true);
-    assert_eq!(conversation.exchanges(), 3);
-    let ask = conversation.ask("now");
-    assert_eq!(ask.messages[1]["content"], "A moment (clock)");
-    assert_eq!(
-        ask.messages[3]["content"],
-        "A moment (change). heard: 'dear Anna, I hope'"
-    );
-    assert_eq!(
-        ask.messages[5]["content"],
-        "(2 quiet moments like this) A moment (clock)"
-    );
 }
 
 /// What `light/show` says, as the moment tells it: what shows and whose it is.
@@ -2720,7 +2664,7 @@ fn every_move_the_opening_names_is_a_move() {
         .lines()
         .filter_map(|line| line.strip_prefix("my notes: "))
         .collect();
-    assert_eq!(notes.len(), 4, "{notes:?}");
+    assert_eq!(notes.len(), 5, "{notes:?}");
     assert!(
         notes[1..].iter().all(|note| note.starts_with('(')),
         "{notes:?}"
