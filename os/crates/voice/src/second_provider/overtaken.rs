@@ -1,4 +1,4 @@
-//! Lines a newer one began over before they were asked (contract 0.114).
+//! Lines a newer one began over before they were asked (contract 0.117).
 //!
 //! Such a line still gets its words and `pai-call`'s verdict. Settled as
 //! called, it is asked in the newer line's turn, once, as a line of its own:
@@ -89,6 +89,16 @@ impl Overtaken {
                 lines.called.push(line);
                 lines.called.sort_by_key(|line| line.request);
             }
+        }
+        self.changed.send_replace(());
+    }
+
+    /// `lines`, taken by a turn that was overtaken before it asked them.
+    pub(super) fn put_back(&self, lines: Vec<Overtook>) {
+        {
+            let mut kept = self.lines();
+            kept.called.extend(lines);
+            kept.called.sort_by_key(|line| line.request);
         }
         self.changed.send_replace(());
     }
@@ -192,6 +202,8 @@ mod tests {
             [called(1, "What's the weather?"), called(2, "and tomorrow?")]
         );
         assert_eq!(overtaken.take(3).await, []);
+        overtaken.put_back(vec![called(2, "and tomorrow?")]);
+        assert_eq!(overtaken.take(4).await, [called(2, "and tomorrow?")]);
     }
 
     /// Not called, with no words, its turn dropped, or let go: nothing asked,

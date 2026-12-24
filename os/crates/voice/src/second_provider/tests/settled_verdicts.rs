@@ -179,3 +179,63 @@ async fn a_called_line_overtaken_by_a_newer_one_is_still_asked() {
         assert_eq!(beside, if both { vec![story] } else { vec![] }, "{newer:?}");
     }
 }
+
+/// A line called while an older one's words are still out, and overtaken in its
+/// turn: the third sound's turn asks both, each as itself, once.
+#[tokio::test(start_paused = true)]
+async fn two_called_lines_overtaken_in_turn_are_both_asked() {
+    let _thread = thread_held();
+    let base = 9_501;
+    let script = Arc::new(Script {
+        agent_route: true,
+        finish_after: Some(Duration::from_millis(800)),
+        heard: Mutex::new(
+            ["Tell me a story.", "A long one.", ""]
+                .map(|words| Ok(words.to_owned()))
+                .into(),
+        ),
+        chats: Mutex::new([vec![text("Once."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let settled = Arc::new(Settled::default());
+    let (told, judge) = (settled.clone(), settled.clone());
+    let mut engine = engine
+        .telling_every_line(Arc::new(move |request, _| {
+            let line = format!("settled-line-{request}");
+            crate::hearing::line_is(request, Some(&line));
+            let why = (request < base + 2).then_some(CalledWhy::Window);
+            told.take(verdict(&line, why, None));
+        }))
+        .heeding(Arc::new(move |request, _, _, _, _| {
+            let said = judge.now(request).expect("judged only once settled");
+            match crate::settled::answered(&said) {
+                crate::attention::Verdict::Play(_) => None,
+                crate::attention::Verdict::Hold(why) => Some(why),
+            }
+        }))
+        .settling(settled);
+    for request in base..base + 3 {
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+        if request < base + 2 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    }
+    turn_within(&mut engine, Duration::from_secs(5)).await;
+    assert_eq!(
+        *script.asked.lock().unwrap(),
+        [vec![Message::user("A long one.".to_owned())]]
+    );
+    assert_eq!(
+        engine
+            .shared
+            .overtaken
+            .beside(base + 2)
+            .iter()
+            .map(|line| line.words.as_str())
+            .collect::<Vec<_>>(),
+        ["Tell me a story."]
+    );
+}

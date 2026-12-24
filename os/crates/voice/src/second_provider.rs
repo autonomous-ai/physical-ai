@@ -14421,7 +14421,13 @@ async fn spoken(
         // And the lines called before it that were never asked, beside it
         // ([`overtaken`]).
         if settles {
+            // Overtaken too while it waits, the next line's turn asks them all.
+            shared.overtaken.judging(request, words.clone());
             let older = shared.overtaken.take(request).await;
+            if !shared.overtaken.still_judging(request) {
+                shared.overtaken.put_back(older);
+                return;
+            }
             for line in &older {
                 eprintln!(
                     "pai-voice second: request {request}: request {} was called and never asked: asked with this line",
