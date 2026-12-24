@@ -92,6 +92,10 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+REPEAT_FOCUS = os.path.join(SCENE_FILES, "repeat-focus.thought.json")
+REPEAT_QUIET = os.path.join(SCENE_FILES, "repeat-quiet.thought.json")
+REPEAT_LONG = os.path.join(SCENE_FILES, "repeat-long.model.json")
+SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
 SEAM_WAITS_THOUGHT = os.path.join(SCENE_FILES, "seam-answer-waits.thought.json")
 SEAM_WAITS_MIND = os.path.join(SCENE_FILES, "seam-answer-waits.model.json")
@@ -99,8 +103,15 @@ SEAM_AGE_THOUGHT = os.path.join(SCENE_FILES, "seam-sight-age.thought.json")
 SEAM_AGE_MIND = os.path.join(SCENE_FILES, "seam-sight-age.model.json")
 SEAM_NOBODY_THOUGHT = os.path.join(SCENE_FILES, "seam-nobody-told.thought.json")
 SEAM_NOBODY_MIND = os.path.join(SCENE_FILES, "seam-nobody-told.model.json")
+SEAM_FOCUS_THOUGHT = os.path.join(SCENE_FILES, "seam-need-focus.thought.json")
+SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
+SEAM_SAME_THOUGHT = os.path.join(SCENE_FILES, "seam-same-ask.thought.json")
+SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
+SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
 SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
 SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
+SEAM_OFFER_THOUGHT = os.path.join(SCENE_FILES, "seam-offer-yes.thought.json")
+SEAM_OFFER_MIND = os.path.join(SCENE_FILES, "seam-offer-yes.model.json")
 SEAM_ENDS_THOUGHT = os.path.join(SCENE_FILES, "seam-asks-end.thought.json")
 SEAM_ENDS_MIND = os.path.join(SCENE_FILES, "seam-asks-end.model.json")
 SEAM_GIVER_THOUGHT = os.path.join(SCENE_FILES, "seam-one-giver.thought.json")
@@ -140,6 +151,14 @@ SCENES = {
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
     # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
+    # The repeat, held by the programs (the PM's c8030143274 on #12831): what a model is sent grows by what happened.
+    "repeat-focus": dict(file="repeat-focus.scene", at="10:00", speed=1,
+                         run=LOOP + ("--thought-script", REPEAT_FOCUS, "--mind-script", SEAM_FOCUS_MIND)),
+    "repeat-quiet": dict(file="repeat-quiet.scene", at="10:00", speed=10, run=("--brain", "--thought-script", REPEAT_QUIET)),
+    "repeat-long": dict(file="repeat-long.scene", at="10:00", speed=5,
+                        run=("--brain", "--thought-script", REPEAT_QUIET, "--mind-script", REPEAT_LONG)),
+    "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
+                            run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
     "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),
@@ -153,8 +172,17 @@ SCENES = {
     "seam-stand-fold": dict(file="seam-stand-fold.scene", at="10:00", speed=1,
                             run=("--brain", "--thought-script", SEAM_FOLD_THOUGHT, "--mind-script", SEAM_FOLD_MIND)),
     # The one record of what the lamp does and why (contract 0.124), read from memory's own folder.
+    "seam-need-focus": dict(file="seam-need-focus.scene", at="10:00", speed=1,
+                            run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
+    "seam-same-ask": dict(file="seam-same-ask.scene", at="10:00", speed=1,
+                          run=LOOP + ("--thought-script", SEAM_SAME_THOUGHT, "--mind-script", SEAM_SAME_MIND)),
+    "seam-forget": dict(file="seam-forget.scene", at="10:00", speed=1, record=True,
+                        run=LOOP + ("--mind-script", SEAM_FORGET_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
     "seam-record": dict(file="seam-record.scene", at="10:00", speed=1, record=True,
                         run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
+    # Work the lamp offers by itself waits for his yes, and starts on it (contract 0.109).
+    "seam-offer-yes": dict(file="seam-offer-yes.scene", at="10:00", speed=1,
+                           run=("--brain", "--tasks", "--mind-script", SEAM_OFFER_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
     "seam-asks-end": dict(file="seam-asks-end.scene", at="10:00", speed=1,
                           run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Alone, the looks round the room its model chooses are seen: left, right, up and down.
@@ -217,7 +245,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-")))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-")))
 # A Unix socket's name holds 103 bytes, and the lamp adds up to 57 to the folder's (the bus's
 # `/bus/humans/faces/tracked/subs/attention.PID.N.sock`: 104 bytes at a 49-byte folder, 8x5090, 21 Dec).
 LONGEST_FOLDER = 44

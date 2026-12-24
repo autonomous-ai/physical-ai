@@ -1,0 +1,40 @@
+# The head goes to someone and stays there, whatever their face's id does (the test lamp, 24 Dec 16:05 to 16:34, c8028589169
+# on #12831: 882 looks, half of them over 45 s late, the head swinging out and back each 1.7 s). He sits at the right, at a
+# place in the room, and looks at his work, not at the lamp (someone who faces it is asked no turn). From 0:20 the eyes lose
+# and find his face every second, each time under a new id, so the lamp's attention asks for one turn after another, faster
+# than a turn plays. Each turn played must be the newest asked for, and the base mustn't swing: it is on him already. Run it
+# with `pai-sim run DIR --kit --full --brain --thought-script seam-looks-line.thought.json`.
+0:05 arrive right there
+0:08 sit
+0:09 look away
+0:20 face new
+0:21 face new
+0:22 face new
+0:23 face new
+0:24 face new
+0:25 face new
+0:26 face new
+0:27 face new
+0:28 face new
+0:29 face new
+0:30 face new
+0:31 face new
+0:32 face new
+0:33 face new
+0:34 face new
+0:35 face new
+0:36 face new
+0:37 face new
+0:38 face new
+0:39 face new
+0:40 face new
+0:41 face new
+0:42 face new
+0:43 face new
+0:44 face new
+0:45 face new
+0:46 face new
+0:47 face new
+0:48 face new
+0:49 face new
+1:05 end

@@ -1,14 +1,21 @@
 //! The stream: one conversation with the model, kept open all day, one step at a time.
 //!
 //! The conversation starts with a fixed opening (the character, the person, yesterday's page
-//! and the skills). Each step appends the new moment: the picture, the events and the lines heard
-//! since the last step, and the frames. The model answers with a record ([`crate::record`]).
+//! and the skills), then the day so far. Each step is asked with that and the new moment: the
+//! picture, the events and the lines heard since the last step, the frames, what was said by both
+//! sides, what the body did and the step's own notes. The model answers with a record
+//! ([`crate::record`]).
+//!
+//! **Its own old answers aren't sent back to it.** It copied them, whatever it was told: on a lamp
+//! 488 of 624 steps heard, noticed and thought word for word what the step before had, and after
+//! "I need to focus" it asked the same question for 48 s, with his words in front of it. Off the
+//! lamp, from that state, it asked again in 9 of 12 runs with them and in none of 12 without
+//! (core-loop-m2, #12831 c8028512954). tests-9674 found the same of rests (#12464 c7983432178).
+//!
 //! After each step the moment is kept in the history as one short line with the model's record,
-//! never a whole picture. A run of steps that end in rest (no action) is folded into one
-//! exchange, the newest rest's line marked "(N quiet moments like this)" and its own record, so
-//! the history shows rest as often as it happened and a long quiet stays one exchange. Kept as
-//! a count alone, every answer in view was an action and the model copied them: 4% rest on the
-//! desk, against 99% with the rests kept (tests-9674, #12464 c7983432178).
+//! never a whole picture, for the day so far alone. A run of steps that end in rest (no action) is
+//! folded into one exchange, the newest rest's line marked "(N quiet moments like this)" and its
+//! own record, so a long quiet stays one exchange.
 //!
 //! When to step: nonstop, the next step as soon as the last ends while awake, each carrying all
 //! that is new (the product owner's "streaming means nonstop", 23 Dec, #12464); a failed step
@@ -680,12 +687,14 @@ pub enum Out {
     EarlyYesUnanswered(u64),
 }
 
-/// The conversation: the opening, the day so far, and the exchanges since.
+/// The conversation: the opening, the day so far, and the exchanges the next page of it is written
+/// from.
 #[derive(Clone, Debug)]
 pub struct Conversation {
     opening: String,
     summary: Option<String>,
-    /// Each step's moment as one line, and the model's answer.
+    /// Each step's moment as one line, and the model's answer: for the day so far, never sent back
+    /// to a step.
     history: Vec<(String, String)>,
     /// How many plain quiet moments the newest exchange folds (0: it isn't a run of them).
     rests: usize,
@@ -719,18 +728,25 @@ impl Conversation {
         }
     }
 
-    /// The request for a step: the conversation so far, then the whole new moment.
+    /// The request for a step: the opening with the day so far, then the whole new moment. Never
+    /// its own old answers: it copies them over what it is told (the module's page).
     pub fn ask(&self, moment: &str) -> Ask {
-        let mut messages = vec![json!({"role": "system", "content": self.system()})];
-        for (line, answer) in &self.history {
-            messages.push(json!({"role": "user", "content": line}));
-            messages.push(json!({"role": "assistant", "content": answer}));
-        }
-        messages.push(json!({"role": "user", "content": moment}));
         Ask {
-            messages,
+            messages: vec![
+                json!({"role": "system", "content": self.system()}),
+                json!({"role": "user", "content": moment}),
+            ],
             tools: Vec::new(),
         }
+    }
+
+    /// The exchanges kept for the day so far, each line and its answer in turn.
+    #[cfg(test)]
+    pub(crate) fn kept(&self) -> Vec<&str> {
+        self.history
+            .iter()
+            .flat_map(|(line, answer)| [line.as_str(), answer.as_str()])
+            .collect()
     }
 
     /// The ask for `moment` with pictures: the moment's user message holds its words and then
@@ -753,7 +769,7 @@ impl Conversation {
     /// A step that ended in rest: kept like any other, but a run of plain ones (a moment with
     /// nothing new: no event, line heard or frame) folds into one exchange, the newest moment's
     /// line with how many quiet moments it stands for and the newest record, so the history
-    /// shows rest without growing a line a second. A rest whose moment held something keeps its
+    /// doesn't grow a line a second. A rest whose moment held something keeps its
     /// own exchange, so a muttered line or a buzz stays in view (tests-9674, #12641
     /// c7983976973).
     pub fn keep_rest(&mut self, line: String, answer: String, plain: bool) {
