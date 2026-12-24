@@ -1,0 +1,9 @@
+# "I need to focus", and the lamp goes on asking (the owner at the test lamp, 24 Dec; the PM's 16:26 on #12831): the lamp asks him
+# something, he says he needs to focus, the lamp answers him, and for a minute more the stream asks its question at each step.
+# The scene shows whether each step is told what he said and what the lamp answered, with how long ago, and how often the
+# question is said after it. The models are scripted: it can't show what the real one would choose. Run it with `pai-sim run DIR
+# --kit --full --brain --thought-script seam-need-focus.thought.json --mind-script seam-need-focus.model.json`.
+0:05 arrive
+0:08 sit
+0:22 say I need to focus
+1:28 end

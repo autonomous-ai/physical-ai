@@ -99,6 +99,13 @@ SEAM_AGE_THOUGHT = os.path.join(SCENE_FILES, "seam-sight-age.thought.json")
 SEAM_AGE_MIND = os.path.join(SCENE_FILES, "seam-sight-age.model.json")
 SEAM_NOBODY_THOUGHT = os.path.join(SCENE_FILES, "seam-nobody-told.thought.json")
 SEAM_NOBODY_MIND = os.path.join(SCENE_FILES, "seam-nobody-told.model.json")
+SEAM_FOCUS_THOUGHT = os.path.join(SCENE_FILES, "seam-need-focus.thought.json")
+SEAM_FOCUS_MIND = os.path.join(SCENE_FILES, "seam-need-focus.model.json")
+SEAM_SAME_THOUGHT = os.path.join(SCENE_FILES, "seam-same-ask.thought.json")
+SEAM_SAME_MIND = os.path.join(SCENE_FILES, "seam-same-ask.model.json")
+SEAM_FORGET_MIND = os.path.join(SCENE_FILES, "seam-forget.model.json")
+SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
+SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
 SEAM_ENDS_THOUGHT = os.path.join(SCENE_FILES, "seam-asks-end.thought.json")
 SEAM_ENDS_MIND = os.path.join(SCENE_FILES, "seam-asks-end.model.json")
 SEAM_GIVER_THOUGHT = os.path.join(SCENE_FILES, "seam-one-giver.thought.json")
@@ -147,6 +154,18 @@ SCENES = {
                            run=("--brain", "--thought-script", SEAM_AGE_THOUGHT, "--mind-script", SEAM_AGE_MIND)),
     "seam-nobody-told": dict(file="seam-nobody-told.scene", at="10:00", speed=1,
                              run=("--brain", "--thought-script", SEAM_NOBODY_THOUGHT, "--mind-script", SEAM_NOBODY_MIND)),
+    # The lamp stands and folds because it chose to (contract 0.119), and folds when nobody can choose.
+    "seam-stand-fold": dict(file="seam-stand-fold.scene", at="10:00", speed=1,
+                            run=("--brain", "--thought-script", SEAM_FOLD_THOUGHT, "--mind-script", SEAM_FOLD_MIND)),
+    # The one record of what the lamp does and why (contract 0.124), read from memory's own folder.
+    "seam-need-focus": dict(file="seam-need-focus.scene", at="10:00", speed=1,
+                            run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
+    "seam-same-ask": dict(file="seam-same-ask.scene", at="10:00", speed=1,
+                          run=LOOP + ("--thought-script", SEAM_SAME_THOUGHT, "--mind-script", SEAM_SAME_MIND)),
+    "seam-forget": dict(file="seam-forget.scene", at="10:00", speed=1, record=True,
+                        run=LOOP + ("--mind-script", SEAM_FORGET_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
+    "seam-record": dict(file="seam-record.scene", at="10:00", speed=1, record=True,
+                        run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     "seam-asks-end": dict(file="seam-asks-end.scene", at="10:00", speed=1,
                           run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Alone, the looks round the room its model chooses are seen: left, right, up and down.
@@ -470,6 +489,8 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
         command += ["--thought-asked", thought_asked]
     if SCENES[scene].get("pages"):
         command += ["--pages", os.path.join(folder, "memory", "Pages")]
+    if SCENES[scene].get("record"):
+        command += ["--record", os.path.join(folder, "memory", "Record")]
     done = subprocess.run(command, capture_output=True, text=True)
     report = done.stdout + done.stderr
     with open(os.path.join(folder, "check.log"), "w") as out:
