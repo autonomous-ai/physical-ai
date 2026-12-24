@@ -1412,8 +1412,8 @@ pub struct Onboarding {
     /// Intro turns not heard this walk: past [`MOST_UNSAID`] the intro is
     /// kept as said anyway, so it is not repeated forever.
     opener_unsaid: u8,
-    /// The ask whose intro was just cut, waiting for what cut it: the
-    /// voice's wordless line or a person's words ([`Self::ask_cut_intro_again`]).
+    /// The ask whose intro was just cut, waiting for what cut it: a
+    /// person's words ([`Self::ask_cut_intro_again`]).
     intro_cut: Option<Option<u64>>,
     seen_us: Option<u64>,
     read_us: Option<u64>,
@@ -3967,19 +3967,11 @@ impl Onboarding {
 
     /// The lamp's own words, as they come: whether "who you are"'s face
     /// question was said, by the worker's own rule
-    /// (`known_faces::asks_for_the_face`), so the walk never asks it again;
-    /// and whether the intro just cut was cut by a sound with no words: the
-    /// voice answers such a cut-in with its fixed line
-    /// (`PAI_CUT_IN_WORDLESS_ASKS`), and the intro is asked again
-    /// ([`Self::ask_cut_intro_again`]). And, while "who you are" is asked,
+    /// (`known_faces::asks_for_the_face`), so the walk never asks it again.
+    /// And, while "who you are" is asked,
     /// they are kept until the person's next line ([`Self::heard`]) to read
     /// whether the lamp said the name back (#5669), never recorded.
     pub fn lamp_words(&mut self, text: &str) {
-        if self.intro_cut.is_some()
-            && text.trim() == crate::language::fixed_in(self.language, crate::cut_in_wordless::LINE)
-        {
-            self.ask_cut_intro_again("cut_wordless");
-        }
         if let Some(led) = self
             .led
             .as_mut()
@@ -13673,7 +13665,7 @@ mod tests {
         }
         // Cut: each counts toward [`MOST_UNSAID`]; the pause drops the step
         // before a wordless cut's re-say would come
-        // ([`an_intro_cut_with_no_words_is_said_again_once`]).
+        // ([`an_intro_cut_by_words_is_said_again_once`]).
         let mut room = Room::new("opener-unheard");
         for last in [false, false, true] {
             assert_eq!(
@@ -13688,23 +13680,15 @@ mod tests {
     }
 
     /// An intro's first cut is asked again fresh, once, after the chat's
-    /// answer, whether a sound with no words cut it (lamp-52e6, build 11372:
-    /// a wordless cut-in stopped it after 100 ms and the step ended on the
-    /// face, so nobody heard "Four quick steps") or words did, heard after
-    /// the cut or before it (#6217: a noise heard as "And you're late." was
+    /// answer, when words cut it, heard after the cut or before it (#6217: a noise heard as "And you're late." was
     /// answered and the step ended on the face). The re-said intro cut again
     /// is never said a third time; a touch stop (no line, no words) leaves it
     /// said once. No ask comes within [`START_QUIET_US`] of the lamp's last
     /// words, so the answer plays first.
     #[test]
-    fn an_intro_cut_with_no_words_is_said_again_once() {
-        for (case, intros_said) in [
-            ("wordless", 2),
-            ("words", 2),
-            ("words-before", 2),
-            ("touch", 1),
-        ] {
-            let mut room = Room::new("opener-cut-wordless");
+    fn an_intro_cut_by_words_is_said_again_once() {
+        for (case, intros_said) in [("words", 2), ("words-before", 2), ("touch", 1)] {
+            let mut room = Room::new("opener-cut");
             let mut notes = Vec::new();
             let mut cut_at = None;
             while room.at < 16 * S {
@@ -13714,7 +13698,6 @@ mod tests {
                 if cut_at.is_some_and(|at| room.at >= at + S) {
                     cut_at = None;
                     match case {
-                        "wordless" => room.walk.lamp_words(crate::cut_in_wordless::LINE),
                         "words" => room.walk.heard_line("And you're late."),
                         _ => {}
                     }

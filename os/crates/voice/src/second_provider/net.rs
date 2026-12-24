@@ -22,7 +22,7 @@ pub use gemini_tts::GeminiTts;
 pub use pcm_tts::{LIMITED, PcmTts};
 pub use phonon_tts::PhononTts;
 pub use stt::{
-    Early, Listened, Replies, SttStream, check as stt_check, sent_floor_arguments, take_sent_floor,
+    Listened, Replies, SttStream, check as stt_check, sent_floor_arguments, take_sent_floor,
 };
 #[cfg(test)]
 pub(crate) use tts::{

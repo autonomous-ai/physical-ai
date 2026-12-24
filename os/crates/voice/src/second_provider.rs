@@ -52,7 +52,7 @@ use std::{
     collections::VecDeque,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -128,10 +128,6 @@ mod tests;
 #[cfg(test)]
 pub(crate) use tests::whole_turn_engine;
 
-/// Said once before the first answer after a quiet spell, so the person
-/// knows the different voice is the lamp's. Never said when this route is
-/// the lamp's only voice ([`Engine::announcing`]).
-pub const ANNOUNCEMENT: &str = "My voice sounds a little different just now.";
 /// What the lamp says when that round has no words either: never silence
 /// after the person waited through every round.
 pub(crate) const UNFINISHED_LINE: &str = "Sorry, I couldn't finish that. Could you ask me again?";
@@ -143,34 +139,11 @@ pub(crate) const UNFINISHED_LINE: &str = "Sorry, I couldn't finish that. Could y
 /// done has to be said, or the person asks again and it is done twice
 /// (Second on #1049).
 pub const BEGIN_WITHIN: Duration = Duration::from_secs(3);
-/// With the wait's sound (#8615 item 2, a customer: "speech
-/// pauses at random"): a spoken turn that has said a lead-in and asked a
-/// further chat round (its calls running, or a round asked), and whose
-/// next audio has not begun this long after the lead-in's audio ended,
-/// makes the wait sound once, whether or not that round's words came
-/// (row-8646: words in time, first audio 1.3 s late): never twice in a
-/// reply, never over a newer line, never right after another wait sound.
-/// On 70 journals of 24-25 Nov, 113 of
-/// 122 sentence boundaries had no gap; those of 300 ms or more were nearly
-/// all such a round (7 cases, p50 1.4 s, p90 4.0 s), each of its waits
-/// under [`CUE_AFTER`].
-pub const GAP_CUE_AFTER: Duration = Duration::from_secs(1);
-/// A spoken turn with a wait clip allows 7 s after the scheduled cue
-/// (#10046), or 8.5 s from the words with [`CUE_AFTER`], in every region.
-pub const BEGIN_WITHIN_AFTER_CUE: Duration = Duration::from_secs(7);
-/// Mainland China allows a slower first event when no cue is available (#6414).
-pub const CN_BEGIN_WITHIN: Duration = Duration::from_secs(5);
 /// Where the voice reads the region the backend places the lamp in (#6414):
 /// the file pai-cloud keeps in its state folder from the ping's reply,
 /// `CN` or empty. Unset: [`REGION_FILE`].
 pub const REGION_FILE_ENVIRONMENT: &str = "PAI_REGION_FILE";
 pub const REGION_FILE: &str = "/var/lib/pai-cloud/region";
-
-/// Whether the region file's text (`None`: missing or unreadable) places
-/// the lamp in mainland China.
-pub fn in_china(region: Option<&str>) -> bool {
-    region.is_some_and(|region| region.trim() == "CN")
-}
 
 /// The region file's text, from [`REGION_FILE_ENVIRONMENT`] or
 /// [`REGION_FILE`].
@@ -183,15 +156,6 @@ pub fn region_from_file() -> Option<String> {
         .flatten()
 }
 
-/// First-round timeouts without a cue and after a scheduled cue.
-pub fn begin_limits(in_china: bool) -> (Duration, Duration) {
-    let without_cue = if in_china {
-        CN_BEGIN_WITHIN
-    } else {
-        BEGIN_WITHIN
-    };
-    (without_cue, BEGIN_WITHIN_AFTER_CUE)
-}
 /// What the lamp says when a look's first round has not begun within
 /// [`LOOK_BEGIN_WITHIN`]: after "Let me look.", silence reads as broken.
 pub const COULD_NOT_LOOK: &str = "I couldn't get a good look.";
@@ -368,11 +332,6 @@ pub(crate) const DOWN_LINES: [&str; 4] = [
 /// old 4 s bound on lamp-c0a4 on 30 Oct (`the down line is 4000 ms`), cut.
 /// Three kept lines are at most about 1.2 MB.
 const DOWN_LINE_MOST_SAMPLES: usize = 8 * 24_000;
-/// The sounds, said by this route's own voice, so at the reply's level.
-pub const CUE_WORDS: [&str; 3] = ["Hmm.", "Mm.", "Hm."];
-/// A sound is at most 0.6 s, its last 30 ms faded out.
-const CUE_MOST_SAMPLES: usize = net::TTS_SAMPLE_RATE as usize * 6 / 10;
-const CUE_FADE_SAMPLES: usize = net::TTS_SAMPLE_RATE as usize * 3 / 100;
 
 /// Microphone packets (10 ms each) held while speech-to-text connects:
 /// 30 s, more than its 10 s connect bound and as much as the coordinator
@@ -736,12 +695,7 @@ pub type Exchanges = Arc<dyn Fn(pai_msgs::VoiceExchange, bool) + Send + Sync>;
 /// (`PAI_SAME_VOICE_MODEL`, `worker::Heeding::hear`): its start, said over
 /// the lamp's voice or not, its samples, and its end.
 pub enum Heard<'a> {
-    Began {
-        over_the_lamps_voice: bool,
-    },
-    /// Begun over nothing of the lamp's but the last request's wait sound:
-    /// in the clear, but not printed for the same-voice check.
-    BeganOverTheWaitSound,
+    Began { over_the_lamps_voice: bool },
     Samples(&'a [i16]),
     Ended,
 }
@@ -954,8 +908,6 @@ pub type NameFired = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 struct Shared {
     services: Arc<dyn Services>,
     clock: Clock,
-    /// When answer audio was last sent.
-    answered_at: Mutex<Option<Instant>>,
     /// When the words sent so far will have been played ([`Did::Said`]).
     said_until_us: AtomicU64,
     /// [`Self::said_until_us`] as a spoken stop left it, silent since: a stop
@@ -1000,9 +952,6 @@ struct Shared {
     /// chained after it, and that earlier request: `(request, host)`, for
     /// its decision's `host_request`.
     hosted: Mutex<Option<(u64, u64)>>,
-    /// A first round's bounds, without and with the wait's sound
-    /// ([`begin_limits`], [`Engine::in_china`]).
-    begin: (Duration, Duration),
     measure_stages: bool,
     hearing: Option<Hearing>,
     /// Told each line's span once it ends, words or none
@@ -1029,10 +978,6 @@ struct Shared {
     sound_carries: Option<Asked>,
     /// `PAI_SIMPLE_CALL` ([`Engine::taking_simple_calls`]).
     simple_call: bool,
-    /// The sounds made while a first round is awaited, when switched on.
-    cues: Option<Arc<Cues>>,
-    /// With it, the request whose tool calls made their round's sound.
-    tool_cued: Mutex<Option<u64>>,
     /// [`DOWN_LINE`], when switched on.
     down: Option<Arc<DownLine>>,
     /// The owner's language, read at start (`None`: English): every fixed
@@ -1048,9 +993,6 @@ struct Shared {
     /// a stop that names the agent's work skip [`Self::spoken_stop_ends`]'s
     /// line, and only while work handed over may be going.
     task_stops: bool,
-    /// A cut-in that ended the lamp's answer with no words is answered
-    /// [`crate::cut_in_wordless::LINE`] (`PAI_CUT_IN_WORDLESS_ASKS`).
-    wordless_asks: bool,
     /// The privacy switch closed or the microphone muted, as the worker's
     /// authority last said ([`Engine::privacy`]; so too before any): no
     /// prompt's words are journaled ([`Self::prompt_log`]).
@@ -1168,10 +1110,6 @@ struct Shared {
     warmed: Mutex<Option<u64>>,
     /// The request begun last, with its session, for a look asked by a call.
     begun: Mutex<Option<(u64, u64)>>,
-    /// The request whose only sound so far is its wait sound
-    /// ([`CUE_AFTER`]): a line begun over it is begun in the clear
-    /// ([`Shared::only_its_wait_sound`]).
-    wait_sound_only: Mutex<Option<u64>>,
     /// The spoken request being answered and its words, until any of its
     /// answer is heard or its turn ends.
     in_flight: Mutex<Option<Carried>>,
@@ -2391,63 +2329,6 @@ struct StopToTell {
     asked: bool,
 }
 
-/// The wait's sounds, rendered once by [`Services::speak`] and kept in
-/// memory; none is written anywhere.
-#[derive(Default)]
-struct Cues {
-    clips: Mutex<Vec<Vec<i16>>>,
-    rendering: AtomicBool,
-    pause: ahead::Pause,
-    /// The clip played last, so the next is another.
-    last: AtomicU64,
-}
-
-impl Cues {
-    /// Render the sounds the first time a turn may need them.
-    fn render(self: &Arc<Self>, services: &Arc<dyn Services>) {
-        if self.pause.on() || self.rendering.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let cues = self.clone();
-        let services = services.clone();
-        tokio::spawn(async move {
-            for words in CUE_WORDS {
-                let mut clip = Vec::new();
-                let mut speech = services.speak(words.to_owned());
-                while let Some(Ok(packet)) = speech.next().await {
-                    clip.extend(packet);
-                    if clip.len() >= CUE_MOST_SAMPLES {
-                        break;
-                    }
-                }
-                if let Ok(mut clips) = cues.clips.lock()
-                    && !clip.is_empty()
-                {
-                    clips.push(soft(clip));
-                }
-            }
-            // None came (speech failed): tried again at a later turn.
-            if cues.clips.lock().is_ok_and(|clips| clips.is_empty()) {
-                eprintln!(
-                    "pai-voice second: the wait's sounds could not be said; trying again at the next turn after {} s",
-                    cues.pause.failed().as_secs()
-                );
-                cues.rendering.store(false, Ordering::Release);
-            }
-        });
-    }
-
-    /// The next sound, never the one played last; none until rendered.
-    fn next(&self) -> Option<Vec<i16>> {
-        let clips = self.clips.lock().ok()?;
-        if clips.is_empty() {
-            return None;
-        }
-        let index = (self.last.fetch_add(1, Ordering::Relaxed) as usize + 1) % clips.len();
-        clips.get(index).cloned()
-    }
-}
-
 /// [`DOWN_LINE`] and [`DOWN_LINE_AGAIN`], rendered by [`Services::speak`]
 /// after a turn, while the relay answers, and kept in memory, so they can be
 /// said when the chat no longer does.
@@ -2518,8 +2399,7 @@ impl DownLine {
     }
 }
 
-/// The route's fixed answers ([`crate::spoken_stop::LINE`],
-/// [`crate::cut_in_wordless::LINE`]), each rendered once in the owner's
+/// The route's fixed answers ([`crate::spoken_stop::LINE`]), each rendered once in the owner's
 /// language as the worker starts and kept in memory, so one is played at
 /// once, never rendered after the cut it answers ([`render_fixed`] then).
 #[derive(Default)]
@@ -2831,9 +2711,6 @@ impl Shared {
     fn asks_ahead_again(&self) {
         self.fixed_clips.pause.end();
         self.care_pause.end();
-        if let Some(cues) = &self.cues {
-            cues.pause.end();
-        }
         if let Some(down) = &self.down {
             down.pause.end();
         }
@@ -2871,21 +2748,6 @@ async fn clip_up_to(
             clip.truncate(most);
             break;
         }
-    }
-    clip
-}
-
-/// At most [`CUE_MOST_SAMPLES`], at half the reply's level (about -6 dB),
-/// its end faded out.
-fn soft(mut clip: Vec<i16>) -> Vec<i16> {
-    clip.truncate(CUE_MOST_SAMPLES);
-    for sample in &mut clip {
-        *sample /= 2;
-    }
-    let len = clip.len();
-    let fade = CUE_FADE_SAMPLES.min(len);
-    for (index, sample) in clip[len - fade..].iter_mut().enumerate() {
-        *sample = (i32::from(*sample) * (fade - index) as i32 / fade as i32) as i16;
     }
     clip
 }
@@ -3361,7 +3223,6 @@ impl Engine {
             shared: Arc::new(Shared {
                 services,
                 clock,
-                answered_at: Mutex::new(None),
                 said_until_us: AtomicU64::new(0),
                 stopped_until_us: AtomicU64::new(0),
                 rest_said_by: AtomicU64::new(0),
@@ -3376,7 +3237,6 @@ impl Engine {
                 decisions: None,
                 exchanges: None,
                 hosted: Mutex::new(None),
-                begin: begin_limits(false),
                 measure_stages: false,
                 hearing: None,
                 line_heard: None,
@@ -3390,13 +3250,10 @@ impl Engine {
                 asked: None,
                 sound_carries: None,
                 simple_call: false,
-                cues: None,
-                tool_cued: Mutex::new(None),
                 down: None,
                 language: crate::language::at_start(),
                 spoken_stop_ends: false,
                 task_stops: false,
-                wordless_asks: false,
                 private_now: AtomicBool::new(true),
                 setup_authority: Mutex::new(None),
                 fixed_clips: Arc::default(),
@@ -3436,7 +3293,6 @@ impl Engine {
                 spares: AtomicU64::new(0),
                 warmed: Mutex::new(None),
                 begun: Mutex::new(None),
-                wait_sound_only: Mutex::new(None),
                 in_flight: Mutex::new(None),
                 kept_round: Mutex::new(None),
                 kept_answer: Mutex::new(None),
@@ -4412,15 +4268,6 @@ impl Engine {
         tokio::spawn(self.shared.services.warm());
     }
 
-    /// Set the regional first-round deadline before any turn. The wait
-    /// after a cue is the same in every region.
-    pub fn in_china(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.begin = begin_limits(on);
-        }
-        self
-    }
-
     /// A spoken turn's words are judged with `heed` before they are answered.
     /// Before any turn only: the turns share it.
     pub fn heeding(mut self, heed: Heed) -> Self {
@@ -4496,16 +4343,6 @@ impl Engine {
     pub fn offering_task_stops(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.task_stops = on;
-        }
-        self
-    }
-
-    /// A cut-in that ended the lamp's answer and came back with no words is
-    /// answered [`crate::cut_in_wordless::LINE`], in a quiet room only, the
-    /// model not asked (`PAI_CUT_IN_WORDLESS_ASKS`). Before any turn only.
-    pub fn asking_after_wordless_cut_ins(mut self, on: bool) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.wordless_asks = on;
         }
         self
     }
@@ -4686,19 +4523,6 @@ impl Engine {
         self
     }
 
-    /// A spoken turn whose first round is slow makes one soft sound
-    /// (sixth-P3; always on a lamp). Before any turn only.
-    pub fn waiting_with_a_sound(mut self, on: bool) -> Self {
-        if on {
-            let shared = Arc::get_mut(&mut self.shared);
-            debug_assert!(shared.is_some(), "the wait sound is set before any turn");
-            if let Some(shared) = shared {
-                shared.cues = Some(Arc::default());
-            }
-        }
-        self
-    }
-
     /// Words cut short by a held line are let go, not answered in its
     /// place, when they open with a word said to a person ("Ma'am, could
     /// …") or the held line does ("Sir, what time is this?"): talk between
@@ -4749,14 +4573,10 @@ impl Engine {
     /// Take one input. Must run inside a tokio runtime: a turn is a task.
     /// Input for a retired request, or for a request other than the
     /// current one, is dropped; the worker loop has checked authority.
-    /// The wait sounds and the down lines rendered now, as the worker
-    /// starts, so the first turn after a restart has its "hmm" ready and
-    /// the speech connection is warm (#3755). Each renders once; one that
+    /// The down lines rendered now, as the worker starts, so the speech
+    /// connection is warm (#3755). Each renders once; one that
     /// fails is tried again at the next line. In a runtime only.
     pub fn render_lines(&self) {
-        if let Some(cues) = &self.shared.cues {
-            cues.render(&self.shared.services);
-        }
         if let Some(down) = &self.shared.down {
             down.render(&self.shared.services, self.shared.language);
         }
@@ -4773,7 +4593,6 @@ impl Engine {
                 shared.spoken_stop_ends,
                 crate::make_skill_local::WONT_MAKE_LINE,
             ),
-            (shared.wordless_asks, crate::cut_in_wordless::LINE),
             // The one-face forget's "Okay, I'll keep it." (#8185), the same
             // way: in the owner's language only from its clip.
             (
@@ -4850,25 +4669,6 @@ impl Engine {
                     self.shared.unheard(cut.request);
                 }
                 let previous = self.begun_last;
-                // Begun over nothing of the lamp's but the last request's
-                // wait sound: the person going on after a pause, not a
-                // cut-in (lamp-4ace on 21 Oct at 18:36, the first builder on
-                // #2602). Begun in the clear for the room's talk, the
-                // conversation and the cut-in note, but with no voice print:
-                // the sound is in its first samples, and on lamp-52e6 (21 Oct
-                // 22:14-22:16) one such line of three read 0.17 against its
-                // own voice and was held.
-                let over_the_wait_sound = over_the_lamps_voice
-                    && previous.is_some_and(|(previous, _)| {
-                        let only = self.shared.only_its_wait_sound(previous);
-                        if only {
-                            eprintln!(
-                                "pai-voice second: request {request} began over only request {previous}'s wait sound: taken as begun in the clear"
-                            );
-                        }
-                        only
-                    });
-                let over_the_lamps_voice = over_the_lamps_voice && !over_the_wait_sound;
                 // The coordinator's call just before, its words not back:
                 // kept running for them, unless its newer owner's authority
                 // came first and kept it already (`PAI_SECOND_NAME_CARRIES`).
@@ -4941,16 +4741,11 @@ impl Engine {
                         room.began_over_the_lamp(request);
                     }
                 });
-                if over_the_lamps_voice {}
                 if let Some(hearing) = &self.shared.hearing {
                     hearing(
                         request,
-                        if over_the_wait_sound {
-                            Heard::BeganOverTheWaitSound
-                        } else {
-                            Heard::Began {
-                                over_the_lamps_voice,
-                            }
+                        Heard::Began {
+                            over_the_lamps_voice,
                         },
                     );
                 }
@@ -4969,12 +4764,6 @@ impl Engine {
                 }
                 // And the fixed answers, one failed at the start tried again.
                 self.render_fixed_answers();
-                // The wait sounds too, as the line begins, not only once its
-                // words are heard: one rendered by the time the chat is due
-                // makes its "hmm" (#3755).
-                if let Some(cues) = &self.shared.cues {
-                    cues.render(&self.shared.services);
-                }
                 // A new line is not the sentence unless it is said to be.
                 crate::thread::count_only(None);
                 // Going on from a request whose end went early and was given
@@ -5900,9 +5689,7 @@ impl Engine {
                 unstarted
                     .1
                     .iter()
-                    .filter(|text| {
-                        text.as_str() != ANNOUNCEMENT && !crate::make_skill_agent::is_opening(text)
-                    })
+                    .filter(|text| !crate::make_skill_agent::is_opening(text))
                     .cloned(),
             );
         }
@@ -6489,22 +6276,6 @@ impl Shared {
             || self.emit(ProviderOutput::PieceOver { request }).await
     }
 
-    /// Whether a line newer than `request` has begun: the person speaks
-    /// again, and no wait sound goes over their words (#7332).
-    fn newer_line_began(&self, request: u64) -> bool {
-        self.begun
-            .lock()
-            .ok()
-            .and_then(|begun| *begun)
-            .is_some_and(|(latest, _)| latest > request)
-    }
-
-    fn mark_tool_cued(&self, request: u64) {
-        if let Ok(mut cued) = self.tool_cued.lock() {
-            *cued = Some(request);
-        }
-    }
-
     async fn fail(&self, request: u64, stage: FailedStage, error: &net::Error) {
         self.emit(ProviderOutput::TurnFailed {
             request,
@@ -6536,13 +6307,8 @@ impl Shared {
         until
     }
 
-    /// A piece of `request`'s answer begins: its words, none for a wait
-    /// sound. The first of a newer request's starts its record afresh.
+    /// A piece of `request`'s answer begins: its words. The first of a newer request's starts its record afresh.
     fn said_piece(&self, request: u64, words: Option<&str>) {
-        // Any piece but the wait sound, which marks itself after this.
-        if let Ok(mut only) = self.wait_sound_only.lock() {
-            *only = None;
-        }
         if let Ok(mut said) = self.said.lock() {
             if said.0 != request {
                 *said = (request, Vec::new(), crate::not_speech::CallsLeftOut::new());
@@ -6558,14 +6324,6 @@ impl Shared {
                 samples: 0,
             });
         }
-    }
-
-    /// Whether all the lamp has sounded for `request` is its wait sound,
-    /// sounding still or not.
-    fn only_its_wait_sound(&self, request: u64) -> bool {
-        self.wait_sound_only
-            .lock()
-            .is_ok_and(|only| *only == Some(request))
     }
 
     /// `samples` more of `request`'s newest piece sent.
@@ -7813,8 +7571,7 @@ async fn spoken(
         // `PAI_PERSON_SCOPE_ONE_FACE_READS` (#5522): the line the one-face
         // rule takes is not narrowed, but told and read as theirs, its
         // forgets and yeses theirs (#10529); checked again once the line is judged, for its
-        // own voice (below). The chat begun on its early words was told as
-        // theirs, and stays.
+        // own voice (below).
         if session_theirs && scope.read_by_one_face() {
             eprintln!(
                 "pai-voice second: request {request}: the session person's face in view, no face not theirs seen speaking it: told, read and kept as theirs, its forgets and yeses theirs (PAI_SESSION_PERSON)"
@@ -8898,8 +8655,6 @@ async fn spoken(
         eprintln!(
             "pai-voice second: request {request}: another voice in the conversation, heard as it was judged: its keep, hits and name are the room's too (PAI_PERSON_SCOPE_ONE_FACE)"
         );
-        // Read as theirs until now (`PAI_PERSON_SCOPE_ONE_FACE_READS`):
-        // the chat begun on its early words was told as theirs.
     }
     // Read as its carried person's, every check on its own voice done: its
     // words are theirs so, for a held line that answers them in its place
@@ -10156,7 +9911,6 @@ fn add_line_words(line: &mut Vec<String>, words: &str) {
     line.push(words.to_owned());
 }
 
-/// The next of a listener's early words; never, once there are none.
 /// The next result's words while the line is heard; pending once there are
 /// none to come.
 async fn next_said(said: &mut Option<mpsc::UnboundedReceiver<String>>) -> Option<String> {
@@ -10290,7 +10044,6 @@ struct Times {
     stt_final_ready_us: Option<u64>,
     wire: Option<stage_clocks::Wire>,
     words: Option<u64>,
-    cue: Option<u64>,
     chat: Option<u64>,
     audio: Option<u64>,
 }
@@ -10302,7 +10055,6 @@ impl Times {
             stt_final_ready_us: None,
             wire: measure.then(stage_clocks::Wire::default),
             words: None,
-            cue: None,
             chat: None,
             audio: None,
         }))
@@ -10323,7 +10075,7 @@ impl Shared {
         let Some(stages) = times.lock().ok().map(|times| ProviderOutput::Stages {
             request,
             words_ms: times.words,
-            cue_ms: times.cue,
+            cue_ms: None,
             chat_ms: times.chat,
             audio_ms: times.audio,
             provider_clocks: times
@@ -10342,53 +10094,6 @@ impl Shared {
 }
 
 impl Shared {}
-
-/// What a turn's journal line says of its tools
-/// ([`Engine::noting_turn_tools`]): names and counts, never words.
-#[derive(Default)]
-struct TurnTools {
-    /// Each function called in any round, by name, and how many times.
-    calls: std::collections::BTreeMap<String, usize>,
-    /// Whether the turn's words are kept for its exchange (#9211): with
-    /// exchanges said and pai-peek in monitor mode when it began.
-    words: bool,
-    /// Round 1's person's line as sent, kept with [`TurnTools::words`].
-    sent: Option<pai_msgs::ExchangeWords>,
-    /// Each call in the order called, at most
-    /// [`pai_msgs::EXCHANGE_MOST_CALLS`]: its id, and the call as the
-    /// exchange says it, its words only with [`TurnTools::words`].
-    called: Vec<(String, pai_msgs::ExchangeCall)>,
-}
-
-impl TurnTools {
-    /// The turn's exchange (#9211): its calls, `reply` (the model's whole
-    /// answer) and the line sent only with words kept, and its stages'
-    /// times (`words`, `cue`, `chat`, `audio`, in ms).
-    fn exchange(
-        &self,
-        request: u64,
-        reply: Option<&str>,
-        (words_ms, cue_ms, chat_first_ms, first_answer_audio_ms): (
-            Option<u64>,
-            Option<u64>,
-            Option<u64>,
-            Option<u64>,
-        ),
-    ) -> pai_msgs::VoiceExchange {
-        pai_msgs::VoiceExchange {
-            request,
-            calls: self.called.iter().map(|(_, call)| call.clone()).collect(),
-            words_ms,
-            cue_ms,
-            chat_first_ms,
-            first_answer_audio_ms,
-            sent: self.sent.clone().filter(|_| self.words),
-            reply: reply
-                .filter(|_| self.words)
-                .map(pai_msgs::ExchangeWords::of),
-        }
-    }
-}
 
 /// A fault's category as a decision's error code (`voice/decision`,
 /// #7267): `rate_limited`, `transport`, …; never server text.
@@ -10493,82 +10198,6 @@ fn piece_audio_line(request: u64, piece: usize, samples: usize) -> String {
     )
 }
 
-/// Ready once `due` has passed with a further chat round asked
-/// (`round_out` true, [`GAP_CUE_AFTER`]); never once the answer's writing
-/// is over. Raced against the next audio: the next piece, then its first
-/// packet.
-async fn round_still_out(
-    due: tokio::time::Instant,
-    round_out: &mut tokio::sync::watch::Receiver<bool>,
-) {
-    tokio::time::sleep_until(due).await;
-    if round_out.wait_for(|out| *out).await.is_err() {
-        std::future::pending::<()>().await;
-    }
-}
-
-/// The gap's wait sound ([`GAP_CUE_AFTER`]): none over a newer line, nor
-/// right after another wait sound with no words between. It marks the
-/// request cued, so no other wait sound follows it in the same wait
-/// (`PAI_BUSY_FOLLOW_UP_RENEWS`'s, or a connected service's).
-async fn gap_cue(shared: &Shared, request: u64, cues: &Cues) -> Result<(), Stop> {
-    if shared.newer_line_began(request) || shared.only_its_wait_sound(request) {
-        return Ok(());
-    }
-    let Some(clip) = cues.next() else {
-        return Ok(());
-    };
-    shared.mark_tool_cued(request);
-    eprintln!(
-        "pai-voice second: request {request} made a sound: its next chat round was still out {} ms after its lead-in's audio ended",
-        GAP_CUE_AFTER.as_millis()
-    );
-    cue(shared, request, clip).await
-}
-
-/// One wait sound for `request`, as audio only: no words, so nothing of it
-/// is kept in the thread, and it does not count as an answer for the
-/// announcement's spell.
-async fn cue(shared: &Shared, request: u64, clip: Vec<i16>) -> Result<(), Stop> {
-    unspoken(shared, request, clip, true).await
-}
-
-/// `clip` for `request` as audio the coordinator never counts as its
-/// answer (`spoken: false`), as a wait sound is: a wait sound
-/// (`wait_sound`, [`cue`]), or a look's holding line
-/// (`PAI_LOOK_WAITS_LONGER`'s "Still looking."), so a line that cuts the
-/// look's turn after it alone finds none of the look's answer played and
-/// the look is parked (`PAI_LOOK_ANSWER_OUTLASTS`; the Reviewer-lead's P2
-/// on #9930). Nothing of it is kept in the thread.
-async fn unspoken(
-    shared: &Shared,
-    request: u64,
-    clip: Vec<i16>,
-    wait_sound: bool,
-) -> Result<(), Stop> {
-    // Its time counts in what was heard of the answer, with no words.
-    shared.said_piece(request, None);
-    if wait_sound && let Ok(mut only) = shared.wait_sound_only.lock() {
-        *only = Some(request);
-    }
-    for part in clip.chunks(PACKET_SAMPLES) {
-        let audio = ProviderOutput::Audio {
-            spoken: false,
-            request,
-            sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
-            provider_event_at_us: monotonic_us(),
-            source_frames: part.len(),
-            source_offset: 0,
-            samples: part.to_vec(),
-        };
-        if !shared.emit(audio).await {
-            return Err(Stop::Gone);
-        }
-        shared.said_samples(request, part.len());
-    }
-    Ok(())
-}
-
 /// The mind's answer to `said`, spoken, and the turn's last events.
 async fn answer(
     shared: &Shared,
@@ -10599,7 +10228,6 @@ async fn answer(
 /// An answer's bounded audio queue, delivery accounting,
 /// privacy-aware monitoring and end-of-turn events.
 struct Playback<'a> {
-    agent: bool,
     shared: &'a Shared,
     request: u64,
     asked: Asker,
@@ -10608,7 +10236,6 @@ struct Playback<'a> {
     times: &'a Mutex<Times>,
     spoke: &'a AtomicBool,
     answered: &'a AtomicBool,
-    words_out: &'a AtomicUsize,
     first_reply_ms: &'a Mutex<Option<u32>>,
 }
 
@@ -10616,7 +10243,6 @@ impl Playback<'_> {
     async fn say(
         &self,
         mut queued: mpsc::Receiver<(String, Packets, bool)>,
-        mut round_waited: tokio::sync::watch::Receiver<bool>,
     ) -> Result<String, Stop> {
         let Self {
             shared,
@@ -10627,9 +10253,7 @@ impl Playback<'_> {
             times,
             spoke,
             answered,
-            words_out,
             first_reply_ms,
-            agent,
         } = *self;
         let mut after = false;
         // The answer's words, for a holding answer's check.
@@ -10638,31 +10262,9 @@ impl Playback<'_> {
         // #4338): said with the next piece, as one, so no sentence of the
         // answer is silently dropped.
         let mut carried: Option<String> = None;
-        // When the answer's audio given so far ends, for the gap's wait
-        // sound ([`GAP_CUE_AFTER`]); spent once it sounded, once a reply.
-        let gap_cues = shared
-            .cues
-            .as_deref()
-            .filter(|_| asked == Asker::Spoken && !agent);
-        let mut audio_end: Option<tokio::time::Instant> = None;
-        let mut gap_spent = false;
         // The answer's pieces handed to the speaker, for their journal line.
         let mut pieces_said = 0;
-        loop {
-            let next = match (gap_cues, audio_end.filter(|_| !gap_spent)) {
-                (Some(cues), Some(end)) => tokio::select! {
-                    next = queued.recv() => next,
-                    () = round_still_out(end + GAP_CUE_AFTER, &mut round_waited) => {
-                        gap_spent = true;
-                        gap_cue(shared, request, cues).await?;
-                        continue;
-                    }
-                },
-                _ => queued.recv().await,
-            };
-            let Some((text, packets, ends)) = next else {
-                break;
-            };
+        while let Some((text, packets, ends)) = queued.recv().await {
             if let Ok(mut unstarted) = shared.unstarted.lock()
                 && unstarted.0 == request
             {
@@ -10670,51 +10272,24 @@ impl Playback<'_> {
             }
             // Its words, kept for a piece said with the next (#4338).
             let own = text.clone();
-            // The announcement is heard, not written: the coordinator reads
-            // an answer's opening words for its look ("Let me look.") and
-            // for the body's gesture, and they are the model's (#1075 on
-            // lamp-52e6: "My voice sounds… Let me look." took no look).
-            // Sentences come trimmed: each after the first is said after a
-            // space, so the lamp's words read "just now. Hmm," (#1014).
-            let answering = agent || text != ANNOUNCEMENT;
-            // The announcement's time counts in what was heard, its words
-            // don't: they are never kept as the lamp's. Nor are the make's
-            // opening's (#7554, [`crate::make_skill_agent::is_opening`]).
-            shared.said_piece(
-                request,
-                (answering && (agent || !crate::make_skill_agent::is_opening(&text)))
-                    .then_some(text.as_str()),
-            );
-            if answering {
-                words_out.fetch_add(text.split_whitespace().count(), Ordering::Relaxed);
-                if !agent {
-                    whole.push(' ');
-                }
-                whole.push_str(&text);
-                let words = ProviderOutput::Transcript {
-                    request: Some(request),
-                    text: if std::mem::replace(&mut after, true) && !agent {
-                        format!(" {text}")
-                    } else {
-                        text
-                    },
-                    finished: false,
-                };
-                if !shared.emit(words).await {
-                    return Err(Stop::Gone);
-                }
+            shared.said_piece(request, Some(text.as_str()));
+            whole.push_str(&text);
+            after = true;
+            let words = ProviderOutput::Transcript {
+                request: Some(request),
+                text,
+                finished: false,
+            };
+            if !shared.emit(words).await {
+                return Err(Stop::Gone);
             }
             // After a piece not said, this one is said with it, in order
             // (#4338): its own speech, already started, is let go. The two
             // go to the voice as the lamp's words, without the speech tags
             // (`PAI_SECOND_SPEECH_TAGS`) the pieces were given apart.
-            let (piece, mut packets) = match carried.take().filter(|_| answering) {
+            let (piece, mut packets) = match carried.take() {
                 Some(unsaid) => {
-                    let joined = if agent {
-                        format!("{unsaid}{own}")
-                    } else {
-                        format!("{unsaid} {own}")
-                    };
+                    let joined = format!("{unsaid}{own}");
                     eprintln!(
                         "pai-voice second: request {request}: the piece not said goes with the next one, as one piece ({} words)",
                         joined.split_whitespace().count()
@@ -10734,50 +10309,24 @@ impl Playback<'_> {
             };
             let mut played = false;
             let mut piece_samples = 0;
-            loop {
-                // Its first audio, too, is the next audio the gap's sound
-                // waits for: the piece's words may come in time and its
-                // audio not (row-8646).
-                let packet = match (gap_cues, audio_end.filter(|_| !gap_spent && !played)) {
-                    (Some(cues), Some(end)) => tokio::select! {
-                        packet = packets.next() => packet,
-                        () = round_still_out(end + GAP_CUE_AFTER, &mut round_waited) => {
-                            gap_spent = true;
-                            gap_cue(shared, request, cues).await?;
-                            continue;
-                        }
-                    },
-                    _ => packets.next().await,
-                };
-                let Some(packet) = packet else {
-                    break;
-                };
+            while let Some(packet) = packets.next().await {
                 let samples = match packet {
                     // Not started, and none of it played: kept for the
-                    // next piece (#4338). The announcement is never carried.
+                    // next piece (#4338).
                     Err(error) if services::unsaid(&error) && !played => {
-                        if answering {
-                            eprintln!(
-                                "pai-voice second: request {request}: a piece of the answer could not be started; it is said with the next piece"
-                            );
-                            carried = Some(piece);
-                        }
+                        eprintln!(
+                            "pai-voice second: request {request}: a piece of the answer could not be started; it is said with the next piece"
+                        );
+                        carried = Some(piece);
                         break;
                     }
                     packet => packet.map_err(|error| Stop::Failed(fault(&error)))?,
                 };
                 played = true;
-                if answering {
-                    piece_samples += samples.len();
-                    let now = tokio::time::Instant::now();
-                    let length = Duration::from_micros(
-                        samples.len() as u64 * 1_000_000 / u64::from(net::TTS_SAMPLE_RATE),
-                    );
-                    audio_end = Some(audio_end.map_or(now, |end| end.max(now)) + length);
-                }
+                piece_samples += samples.len();
                 for part in samples.chunks(PACKET_SAMPLES) {
                     let audio = ProviderOutput::Audio {
-                        spoken: answering,
+                        spoken: true,
                         request,
                         sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
                         provider_event_at_us: monotonic_us(),
@@ -10790,8 +10339,7 @@ impl Playback<'_> {
                     // cut could take them in, so words carried, joined and
                     // unsaid never had a sample at the speaker (El's and
                     // Fourteen's P3 on #3129).
-                    if answering
-                        && !answered.load(Ordering::Relaxed)
+                    if !answered.load(Ordering::Relaxed)
                         && let Ok(mut in_flight) = shared.in_flight.lock()
                     {
                         in_flight.take_if(|carried| carried.request == request);
@@ -10801,8 +10349,7 @@ impl Playback<'_> {
                     }
                     shared.said_samples(request, part.len());
                     spoke.store(true, Ordering::Relaxed);
-                    // The answer's, never the announcement's or a cue's.
-                    if answering && !answered.swap(true, Ordering::Relaxed) {
+                    if !answered.swap(true, Ordering::Relaxed) {
                         if let Ok(mut last) = shared.answered_request.lock() {
                             *last = Some(request);
                         }
@@ -10834,16 +10381,12 @@ impl Playback<'_> {
                             worker::name_sounded(request);
                         }
                     }
-                    if let Ok(mut at) = shared.answered_at.lock() {
-                        *at = Some((shared.clock)());
-                    }
                 }
                 // Each packet's words, as long as it plays, after the one
                 // before it or from now.
                 // Also kept for the echo's tail (`PAI_SECOND_OWN_ECHO`).
                 // And for a stop said just after it (`PAI_SPOKEN_STOP_ENDS`).
-                if answering && (shared.did.is_some() || shared.own_echo || shared.spoken_stop_ends)
-                {
+                if shared.did.is_some() || shared.own_echo || shared.spoken_stop_ends {
                     let until = shared.said_through(samples.len(), monotonic_us());
                     if let Some(did) = &shared.did {
                         did(Did::Said(request, until));
@@ -10857,7 +10400,7 @@ impl Playback<'_> {
             if !shared.piece_over(request).await {
                 return Err(Stop::Gone);
             }
-            if answering && played {
+            if played {
                 pieces_said += 1;
                 eprintln!("{}", piece_audio_line(request, pieces_said, piece_samples));
             }
@@ -10904,7 +10447,7 @@ impl Playback<'_> {
 async fn report_reply(
     playback: &Playback<'_>,
     ended: &Result<((), String), Stop>,
-    turn_tools: &Mutex<TurnTools>,
+    sent: Option<pai_msgs::ExchangeWords>,
 ) {
     let Playback {
         shared,
@@ -10917,18 +10460,15 @@ async fn report_reply(
     if !matches!(ended, Err(Stop::Gone)) {
         say_owed_care_line(shared, request, heard_at).await;
     }
-    // The turn's decision (`voice/decision`, #7267): answered, with the
-    // names its tools tally holds, once the mind finished; or failed, with
-    // the fault's category. With its first answer audio's time and the line
+    // The turn's decision (`voice/decision`, #7267): answered, once the mind
+    // finished; or failed, with the fault's category. With its first answer audio's time and the line
     // it goes on from, when known.
     if let Some(told) = shared.decisions.as_ref() {
         let decision = match ended {
             Err(Stop::Failed(fault)) => {
                 Some(pai_msgs::VoiceDecision::failed(request, &fault_code(fault)))
             }
-            Ok(_) => turn_tools.lock().ok().map(|noted| {
-                pai_msgs::VoiceDecision::answered(request, noted.calls.keys().map(String::as_str))
-            }),
+            Ok(_) => Some(pai_msgs::VoiceDecision::answered(request, [])),
             _ => None,
         };
         if let Some(mut decision) = decision {
@@ -10945,22 +10485,38 @@ async fn report_reply(
     }
     // The turn's exchange with the model (`voice/exchange`, #9211), once a
     // turn the lamp answered or that failed on its way, as its decision
-    // is: its calls and stages' times, its words if they were kept. A line
+    // is: its stages' times, its words if they were kept. A line
     // held has none, so its words go nowhere; only an answered
     // turn's words may (the first builder's condition 3 on #9211).
     if let Some(told) = shared.exchanges.as_ref() {
         let answered_here = ended.is_ok();
         let failed = matches!(ended, Err(Stop::Failed(_)));
-        if (answered_here || failed)
-            && let Ok(noted) = turn_tools.lock()
-        {
-            let stages = times
+        if answered_here || failed {
+            let (words_ms, chat_first_ms, first_answer_audio_ms) = times
                 .lock()
                 .ok()
-                .map(|times| (times.words, times.cue, times.chat, times.audio))
+                .map(|times| (times.words, times.chat, times.audio))
                 .unwrap_or_default();
-            let reply = ended.as_ref().ok().map(|(_, whole)| whole.as_str());
-            told(noted.exchange(request, reply, stages), answered_here);
+            // Its words only with the line's own kept: pai-peek was in
+            // monitor mode when the turn began.
+            let reply = ended
+                .as_ref()
+                .ok()
+                .filter(|_| sent.is_some())
+                .map(|(_, whole)| pai_msgs::ExchangeWords::of(whole));
+            told(
+                pai_msgs::VoiceExchange {
+                    request,
+                    calls: Vec::new(),
+                    words_ms,
+                    cue_ms: None,
+                    chat_first_ms,
+                    first_answer_audio_ms,
+                    sent,
+                    reply,
+                },
+                answered_here,
+            );
         }
     }
 }

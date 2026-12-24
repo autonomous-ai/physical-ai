@@ -536,25 +536,19 @@ pub(crate) fn carried_journalled_line(request: u64, count: u64) -> String {
     )
 }
 
-/// The worker's flag for a slow first round making a sound (sixth-P3,
-/// [`super::CUE_AFTER`]), right after the second route's configuration:
-/// always given by the coordinator.
-pub const WAIT_CUE_FLAG: &str = "--wait-cue";
-
 /// The worker's flag for a turn the chat never began saying
 /// [`super::DOWN_LINE`]: always given by the coordinator.
 pub const DOWN_LINE_FLAG: &str = "--down-line";
 
 /// The worker's flag when this route is the lamp's only voice
-/// (`PAI_VOICE_ROUTE=second`): it says no [`super::ANNOUNCEMENT`], as there
-/// is no other voice to differ from, says due reminders, and takes its
-/// input late as the Live worker does.
+/// (`PAI_VOICE_ROUTE=second`): it says due reminders, and takes its input
+/// late as the Live worker does.
 pub const ONLY_VOICE_FLAG: &str = "--only-voice";
 
 pub const GEMINI_SPEECH_FLAG: &str = "--gemini-speech";
 
 /// The lamp's one voice (`PAI_SECOND_SPEECH`): every sentence it says, its
-/// wait's sounds, its reminders and the skills' say, and never another's
+/// reminders and the skills' say, and never another's
 /// (the owner, 19 Oct: "it should be one voice per lamp").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpeechRoute {
@@ -567,8 +561,6 @@ pub enum SpeechRoute {
 /// only when on, in the order of the fields.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RouteFlags {
-    /// A slow first round makes a sound: always on a lamp.
-    pub wait_cue: bool,
     /// A turn the chat never began says the down line: always on a lamp.
     pub down_line: bool,
     /// `PAI_VOICE_ROUTE=second`, set by the coordinator's routes.
@@ -605,10 +597,9 @@ impl RouteFlags {
         }
     }
 
-    /// The service's own: the wait's sound and the down line always on.
+    /// The service's own: the down line always on.
     pub fn of_the_service() -> Self {
         Self {
-            wait_cue: true,
             down_line: true,
             only_voice: false,
             speech: None,
@@ -619,7 +610,6 @@ impl RouteFlags {
     pub fn flags(&self) -> Vec<&'static str> {
         let mut flags = Vec::new();
         for (on, flag) in [
-            (self.wait_cue, WAIT_CUE_FLAG),
             (self.down_line, DOWN_LINE_FLAG),
             (self.only_voice, ONLY_VOICE_FLAG),
         ] {
@@ -645,7 +635,6 @@ impl RouteFlags {
             }
             _ => false,
         };
-        let wait_cue = next(WAIT_CUE_FLAG);
         let down_line = next(DOWN_LINE_FLAG);
         let only_voice = next(ONLY_VOICE_FLAG);
         let speech = SPEECHES
@@ -654,7 +643,6 @@ impl RouteFlags {
             .map(|(speech, ..)| *speech);
         (
             Self {
-                wait_cue,
                 down_line,
                 only_voice,
                 speech,
@@ -1825,7 +1813,6 @@ pub fn serve(
         .ending_spoken_stops(files.spoken_stop_ends)
         .offering_task_stops(task_stops)
         .holding_hand_on(files.said_as_heard)
-        .waiting_with_a_sound(route.wait_cue)
         .saying_when_down(route.down_line)
         // Words cut short in talk between people are never answered in a held
         // line's place (#3945).
@@ -1839,10 +1826,6 @@ pub fn serve(
     // The owner's app-paired computers' daily notes counts (C157,
     // `PAI_SERVICE_RECORDS_SDK=on`): a thread of its own; off, nothing.
     crate::service_records::sdk_counts::start();
-    // A lamp the backend places in mainland China waits longer for a first
-    // round (#6414); read once at the worker's start.
-    let in_china =
-        crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
     // Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`, the first
     // builder on #1722, 00:08): the eyes' faces, read every 100 ms on their
     // own thread, say whose a line is when another face spoke it. Only with
@@ -2082,22 +2065,6 @@ pub fn serve(
     if run_on {
         eprintln!(
             "pai-voice second: an agent make with no answer a minute after its waiting line runs on up to 10 minutes; its person is told when it's ready, the skill off until then (PAI_MAKE_MAY_RUN_ON)"
-        );
-    }
-    // A cut-in that ended the lamp's answer with no words is asked "Did
-    // someone say something?" (`PAI_CUT_IN_WORDLESS_ASKS=on`).
-    let wordless_asks = crate::cut_in_wordless::on();
-    if wordless_asks {
-        eprintln!(
-            "pai-voice second: a cut-in that ended the lamp's answer with no words, in a quiet room, is answered with one short question, the model not asked (PAI_CUT_IN_WORDLESS_ASKS)"
-        );
-    }
-    engine = engine.asking_after_wordless_cut_ins(wordless_asks);
-    engine = engine.in_china(in_china);
-    if route.wait_cue {
-        eprintln!(
-            "pai-voice second: a spoken turn's first round may begin as late as {} ms after the wait's sound",
-            crate::second_provider::BEGIN_WITHIN_AFTER_CUE.as_millis()
         );
     }
     // As the lamp's only voice this route keeps the room itself (#1712).
@@ -5695,10 +5662,6 @@ impl Heeding {
             }
             self.tell_a_waiting_write(request, over_the_lamps_voice);
         }
-        if matches!(heard, Heard::BeganOverTheWaitSound) {
-            self.began_over = None;
-            self.began_just_after = None;
-        }
         self.printing(request, heard);
     }
 
@@ -5717,8 +5680,6 @@ impl Heeding {
             Heard::Began {
                 over_the_lamps_voice,
             } => voices.began(request, !over_the_lamps_voice),
-            // The wait sound is in its first samples: no print.
-            Heard::BeganOverTheWaitSound => voices.began(request, false),
             Heard::Samples(samples) => voices.heard(request, samples),
             Heard::Ended => voices.ended(request),
         }
@@ -19047,7 +19008,7 @@ mod tests {
     /// that last part again?" was let out only as the conversation going on,
     /// told it may be people's talk, and got `not_for_me`. A line begun over
     /// the lamp's own answer is said to it: no such note. Begun with the lamp
-    /// quiet, or over the wait sound, the same line still earns it.
+    /// quiet, the same line still earns it.
     #[test]
     fn a_line_begun_over_the_lamps_answer_is_not_told_it_may_be_peoples_talk() {
         use crate::second_provider::Heard;
@@ -19080,11 +19041,7 @@ mod tests {
             over_the_lamps_voice,
         };
         assert_eq!(noted(Some(over(true))), (None, None), "over the lamp");
-        for (heard, why) in [
-            (Some(over(false)), "the lamp quiet"),
-            (None, "not heard"),
-            (Some(Heard::BeganOverTheWaitSound), "over the wait sound"),
-        ] {
+        for (heard, why) in [(Some(over(false)), "the lamp quiet"), (None, "not heard")] {
             assert_eq!(
                 noted(heard),
                 (None, Some(super::CONVERSATION_ALONE)),

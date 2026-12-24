@@ -88,9 +88,6 @@ struct Script {
     token: Arc<()>,
     /// How many times the voice was asked to make ready ([`Services::warm`]).
     warmed: Arc<AtomicUsize>,
-    /// Each listener's early words, given as its line ends.
-    early: Mutex<VecDeque<Vec<net::Early>>>,
-    live_early: Mutex<Option<mpsc::UnboundedReceiver<net::Early>>>,
     /// The final words come this long after the line's end, as `Finalize`'s
     /// answer does.
     finish_after: Option<Duration>,
@@ -137,8 +134,6 @@ struct ScriptListener {
     recording: Option<Arc<Mutex<Vec<i16>>>>,
     heard: net::Result<String>,
     samples: Arc<AtomicUsize>,
-    early: Vec<net::Early>,
-    live_early: Option<mpsc::UnboundedReceiver<net::Early>>,
     finish_after: Option<Duration>,
     finish_gate: Option<Arc<FinishGate>>,
     closed: Arc<AtomicBool>,
@@ -232,16 +227,6 @@ impl Listener for ScriptListener {
             self.heard
         })
     }
-    fn early(&mut self) -> Option<mpsc::UnboundedReceiver<net::Early>> {
-        if let Some(early) = self.live_early.take() {
-            return Some(early);
-        }
-        let (said, early) = mpsc::unbounded_channel();
-        for words in std::mem::take(&mut self.early) {
-            let _ = said.send(words);
-        }
-        Some(early)
-    }
 }
 
 impl Services for Script {
@@ -330,8 +315,6 @@ impl Services for Script {
                     .unwrap_or_else(|| Ok(String::new())),
                 samples: self.samples_heard.clone(),
                 recording: self.recording.clone(),
-                early: self.early.lock().unwrap().pop_front().unwrap_or_default(),
-                live_early: self.live_early.lock().unwrap().take(),
                 finish_after: self.finish_after,
                 finish_gate: self.finish_gate.clone(),
                 closed: self.closed.clone(),
@@ -1159,7 +1142,7 @@ fn waiting(first_event_after: Option<Duration>, chats: Vec<Vec<net::Result<ChatE
         ..Script::default()
     });
     let (engine, _) = scripted(script);
-    engine.waiting_with_a_sound(true)
+    engine
 }
 
 /// `PAI_SECOND_EARLY_FINALIZE` (the first builder on #1722, 07:20): a
@@ -1328,24 +1311,6 @@ fn a_spoken_piece_is_journalled_with_its_audio_length() {
     );
 }
 
-/// The next sound is never the one played last.
-#[test]
-fn the_wait_sounds_take_turns() {
-    let cues = Cues::default();
-    assert!(cues.next().is_none());
-    *cues.clips.lock().unwrap() = vec![vec![1], vec![2], vec![3]];
-    let played: Vec<i16> = (0..6).map(|_| cues.next().unwrap()[0]).collect();
-    assert!(
-        played.windows(2).all(|pair| pair[0] != pair[1]),
-        "{played:?}"
-    );
-    // At most 0.6 s, and faded to quiet at its end.
-    let clip = soft(vec![1_000; 24_000]);
-    assert_eq!(clip.len(), 24_000 * 6 / 10);
-    assert_eq!(clip[0], 500, "half the reply's level");
-    assert!(clip.last().unwrap().abs() < 50);
-}
-
 /// A look on this route, which has no picture to give, tells the model it
 /// saw nothing, never the words that asked it to describe one (#1044).
 #[tokio::test]
@@ -1472,9 +1437,7 @@ async fn a_turn_spoken_over_stops_its_speech_and_sends_nothing_more() {
         endless: Some("Long story."),
         ..Script::default()
     });
-    let (mut engine, now) = scripted(script.clone());
-    // Within the spell: no announcement, the story is the first speech.
-    *engine.shared.answered_at.lock().unwrap() = Some(*now.lock().unwrap());
+    let (mut engine, _) = scripted(script.clone());
     engine.submit(written(1, "Tell me a story."));
     loop {
         if let ProviderOutput::Audio { request: 1, .. } = engine.next().await {
@@ -4350,8 +4313,6 @@ async fn the_stop_line_rendered_ahead_plays_at_once_though_the_voice_is_stuck() 
     assert_eq!(out[at + 1], format!("audio:{}", line.len()), "{out:?}");
     assert_eq!(&out[out.len() - 2..], ["generated", "complete"], "{out:?}");
     assert!(script.asked.lock().unwrap().is_empty());
-    // Played as words, so a line begun over it is over the lamp's voice.
-    assert!(!engine.shared.only_its_wait_sound(1));
 }
 
 /// Not rendered ahead, the line is said as the turn's piece as it comes;
@@ -4770,9 +4731,7 @@ async fn a_wordless_cut_says_the_rest_of_the_answer_once() {
     for busy in [true, false] {
         let script = Arc::new(Script::default());
         let (built, _) = scripted(script.clone());
-        let mut engine = built
-            .asking_after_wordless_cut_ins(true)
-            .judging_busy(Arc::new(move |_| busy));
+        let mut engine = built.judging_busy(Arc::new(move |_| busy));
         story_sent(&engine, 1);
         let out = wordless_cut_of(&mut engine, 2, 1, 1_500).await;
         assert_eq!(said(&out), rest, "busy {busy}: {out:?}");
@@ -6824,30 +6783,6 @@ async fn each_answer_asks_for_its_speech_socket_as_it_begins() {
     assert_eq!(*script.sockets_asked.lock().unwrap(), [1, 2]);
 }
 
-/// Region affects only the deadline without a cue (#6414, #10046).
-#[test]
-fn a_lamp_in_china_waits_longer_for_the_first_round() {
-    let secs = Duration::from_secs;
-    for (region, limits) in [
-        (Some("CN\n"), (secs(5), secs(7))),
-        (Some(""), (secs(3), secs(7))),
-        (Some("US"), (secs(3), secs(7))),
-        (None, (secs(3), secs(7))),
-    ] {
-        assert_eq!(begin_limits(in_china(region)), limits, "{region:?}");
-    }
-}
-
-#[tokio::test]
-async fn the_engine_keeps_the_seven_second_cue_wait_in_both_regions() {
-    for china in [true, false] {
-        let (engine, _) = scripted(Arc::new(Script::default()));
-        let engine = engine.in_china(china);
-        assert_eq!(engine.shared.begin, begin_limits(china));
-        assert_eq!(engine.shared.begin.1, Duration::from_secs(7));
-    }
-}
-
 /// #7937, lamp-9adf on 19 Nov: `daily-brief`, a made skill, had its line
 /// "Here is your daily brief." asked of the model right after a chat about
 /// a cat, with the conversation around it, and the model answered the chat
@@ -6990,7 +6925,7 @@ async fn music_outputs(engine: &mut Engine) -> Vec<ProviderOutput> {
 /// A warm connection has no words until it receives a marked audio packet.
 /// Closing or expiring an unused spare therefore cannot consume the next
 /// line's transcript, unlike a fixture that pops words in `listen`.
-type WarmWords = (i16, &'static str, Option<&'static str>);
+type WarmWords = (i16, &'static str);
 
 #[derive(Default)]
 struct WarmListenerState {
@@ -7011,8 +6946,6 @@ struct WarmScript {
 struct WarmListener {
     state: Arc<WarmListenerState>,
     words: Arc<Vec<WarmWords>>,
-    early: mpsc::UnboundedSender<net::Early>,
-    receiver: Option<mpsc::UnboundedReceiver<net::Early>>,
     finish_after: Option<Duration>,
 }
 
@@ -7031,13 +6964,8 @@ impl Listener for WarmListener {
         assert!(self.open(), "a closed spare must receive no current audio");
         let marker = *samples.first().expect("one captured packet");
         assert!(samples.iter().all(|sample| *sample == marker));
-        let line = self.words.iter().find(|line| line.0 == marker).unwrap();
+        assert!(self.words.iter().any(|line| line.0 == marker));
         let mut packets = self.state.packets.lock().unwrap();
-        if packets.is_empty()
-            && let Some(words) = line.2
-        {
-            self.early.send(net::Early::Words(words.into())).unwrap();
-        }
         packets.push(samples.to_vec());
         Ok(())
     }
@@ -7053,10 +6981,6 @@ impl Listener for WarmListener {
             Ok(words.to_owned())
         })
     }
-
-    fn early(&mut self) -> Option<mpsc::UnboundedReceiver<net::Early>> {
-        self.receiver.take()
-    }
 }
 
 impl Services for WarmScript {
@@ -7064,12 +6988,9 @@ impl Services for WarmScript {
         let state = Arc::new(WarmListenerState::default());
         self.listeners.lock().unwrap().push(state.clone());
         self.opened.notify_one();
-        let (early, receiver) = mpsc::unbounded_channel();
         let listener = WarmListener {
             state,
             words: self.words.clone(),
-            early,
-            receiver: Some(receiver),
             finish_after: self.script.finish_after,
         };
         Box::pin(async move { Ok(Box::new(listener) as Box<dyn Listener>) })
@@ -7168,7 +7089,7 @@ async fn warm_listeners_keep_exact_words() {
             "Play a different recording.",
         ];
         let script = Arc::new(WarmScript {
-            words: Arc::new(vec![(11, lines[0], None), (22, lines[1], None)]),
+            words: Arc::new(vec![(11, lines[0]), (22, lines[1])]),
             script: Arc::new(Script {
                 chats: Mutex::new(
                     [
@@ -7222,7 +7143,7 @@ async fn replaced_warm_listeners_hear_current_words() {
             "Now play the second recording.",
         ];
         let script = Arc::new(WarmScript {
-            words: Arc::new(vec![(11, lines[0], None), (22, lines[1], None)]),
+            words: Arc::new(vec![(11, lines[0]), (22, lines[1])]),
             script: Arc::new(Script {
                 chats: Mutex::new(
                     [
@@ -7291,7 +7212,7 @@ async fn replaced_warm_listeners_hear_current_words() {
 async fn written_and_say_turns_neither_open_nor_consume_a_warm_listener() {
     let words = ["Please play a quiet recording.", "Play another recording."];
     let script = Arc::new(WarmScript {
-        words: Arc::new(vec![(11, words[0], None), (22, words[1], None)]),
+        words: Arc::new(vec![(11, words[0]), (22, words[1])]),
         script: Arc::new(Script {
             chats: Mutex::new(
                 (1..=6)
@@ -8580,37 +8501,6 @@ async fn a_cut_fragment_and_its_question_need_only_one_call() {
         2 * pai_audio::CAPTURE_SAMPLES,
         "the called line's sound went first"
     );
-}
-
-/// A provisional request could already have side effects by the time a
-/// room verdict arrives. Neither that request nor a replay is allowed.
-#[tokio::test(start_paused = true)]
-async fn agent_held_turn_never_prepares_a_chat_or_acts_on_early_words() {
-    let script = Arc::new(Script {
-        heard: Mutex::new([Ok("Me.".to_owned())].into()),
-        early: Mutex::new(
-            [vec![net::Early::Words(
-                "Set a timer for five minutes.".into(),
-            )]]
-            .into(),
-        ),
-        finish_after: Some(Duration::from_millis(400)),
-        ..Script::default()
-    });
-    let (engine, _) = scripted(script.clone());
-    let (mut engine, told) = telling(engine.heeding(Arc::new(|_, _, _, _, _| Some("a busy room"))));
-    engine.submit(start(1));
-    engine.submit(audio(1, 1));
-    engine.submit(end(1));
-    assert_eq!(
-        turn(&mut engine).await,
-        ["started:1", "heard:Me.", "complete"]
-    );
-    assert_eq!(
-        *told.lock().unwrap(),
-        [(1, pai_msgs::TurnVerdict::HeldBack)]
-    );
-    assert!(script.asked.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

@@ -2962,8 +2962,6 @@ fn second_route_worker_environment(
         // A slow recall, desk time or reminder-list turn says a short line (#9784).
         // A plain due reminder said as a fixed line (#9784).
         // An empty answer to a line said by name asked again (#3704).
-        // A wordless cut-in that ended the answer asks a short question.
-        crate::cut_in_wordless::ENVIRONMENT,
         // A cut-in's prompt journaled, a debug switch (#6218).
         crate::cut_in_prompt_log::ENVIRONMENT,
         crate::remember::HITS_ENVIRONMENT,
@@ -3296,7 +3294,6 @@ mod tests {
             crate::second_config::OWN_KEYS_ENV,
             pai_actions::schedule::ASKS_HOW_LONG_SWITCH,
             crate::remember::WHOLE_ENVIRONMENT,
-            crate::cut_in_wordless::ENVIRONMENT,
             crate::cut_in_prompt_log::ENVIRONMENT,
             crate::remember::doubted::UNDOES_ENVIRONMENT,
             crate::remember::doubted::UNSURE_ENVIRONMENT,
@@ -4290,7 +4287,6 @@ mod tests {
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == pai_actions::schedule::ASKS_HOW_LONG_SWITCH
                     || name == crate::remember::WHOLE_ENVIRONMENT
-                    || name == crate::cut_in_wordless::ENVIRONMENT
                     || name == crate::cut_in_prompt_log::ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
                     || name == crate::remember::doubted::UNDOES_ENVIRONMENT
@@ -4439,7 +4435,6 @@ mod tests {
                     "PAI_CHOSEN_VOICE=on",
                     "PAI_CONVERSATION_SUMMARY=on",
                     "PAI_CUT_IN_PROMPT_LOG=on",
-                    "PAI_CUT_IN_WORDLESS_ASKS=on",
                     "PAI_DESK_OWNER_HOLD=on",
                     "PAI_EYES_SPEAKING=on",
                     "PAI_FACES_AT_DESK_ONLY=on",

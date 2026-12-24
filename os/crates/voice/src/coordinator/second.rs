@@ -192,7 +192,6 @@ mod tests {
             ]
         );
         let all = RouteFlags {
-            wait_cue: true,
             down_line: true,
             only_voice: true,
             speech: Some(SpeechRoute::Gemini),
@@ -203,7 +202,6 @@ mod tests {
             [
                 "/etc/provider.json",
                 "/etc/second.json",
-                "--wait-cue",
                 "--down-line",
                 "--only-voice",
                 "--gemini-speech",
@@ -301,7 +299,6 @@ mod tests {
             &provider,
             Path::new("/etc/second.json"),
             RouteFlags {
-                wait_cue: true,
                 speech: Some(SpeechRoute::Gemini),
                 ..RouteFlags::default()
             },
@@ -313,7 +310,6 @@ mod tests {
             [
                 "/etc/provider.json",
                 "/etc/second.json",
-                "--wait-cue",
                 "--only-voice",
                 "--gemini-speech",
                 "--tools"

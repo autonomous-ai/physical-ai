@@ -268,7 +268,7 @@ async fn one_line(
     boot: &'static str,
     seen: bool,
 ) -> Outcome {
-    one_line_eyes(what, words, chats, f1_speaks, boot, seen, true, None).await
+    one_line_eyes(what, words, chats, f1_speaks, boot, seen, true).await
 }
 
 /// [`one_line`], with `eyes_up` false set up by the worker with a reader
@@ -283,13 +283,9 @@ async fn one_line_eyes(
     boot: &'static str,
     seen: bool,
     eyes_up: bool,
-    early: Option<&str>,
 ) -> Outcome {
     let in_view = vec![("f1", f1_speaks)];
-    one_line_with(
-        what, words, chats, in_view, boot, seen, eyes_up, early, None, true,
-    )
-    .await
+    one_line_with(what, words, chats, in_view, boot, seen, eyes_up, None, true).await
 }
 
 /// [`one_line_eyes`] with `in_view` the faces in each of the eyes' looks
@@ -306,12 +302,11 @@ async fn one_line_with(
     boot: &'static str,
     seen: bool,
     eyes_up: bool,
-    early: Option<&str>,
     going_on: Option<bool>,
     named: bool,
 ) -> Outcome {
     one_line_saving(
-        what, words, chats, in_view, boot, seen, eyes_up, early, going_on, named, false,
+        what, words, chats, in_view, boot, seen, eyes_up, going_on, named, false,
     )
     .await
 }
@@ -327,7 +322,6 @@ async fn one_line_saving(
     boot: &'static str,
     seen: bool,
     eyes_up: bool,
-    early: Option<&str>,
     going_on: Option<bool>,
     named: bool,
     saves: bool,
@@ -339,7 +333,6 @@ async fn one_line_saving(
         boot,
         seen,
         eyes_up,
-        early,
         going_on,
         named,
         saves,
@@ -383,14 +376,13 @@ async fn lines_saving(
     boot: &'static str,
     seen: bool,
     eyes_up: bool,
-    early: Option<&str>,
     going_on: Option<bool>,
     named: bool,
     saves: bool,
     voice: Voice,
 ) -> Outcome {
     lines_past_silent(
-        what, lines, chats, boot, seen, eyes_up, early, going_on, named, saves, None, voice,
+        what, lines, chats, boot, seen, eyes_up, going_on, named, saves, None, voice,
     )
     .await
 }
@@ -407,7 +399,6 @@ async fn lines_past_silent(
     boot: &'static str,
     seen: bool,
     eyes_up: bool,
-    early: Option<&str>,
     going_on: Option<bool>,
     named: bool,
     saves: bool,
@@ -419,7 +410,6 @@ async fn lines_past_silent(
         lines,
         chats,
         (boot, seen, eyes_up),
-        early,
         going_on,
         named,
         saves,
@@ -443,7 +433,6 @@ async fn lines_named(
     boot: &'static str,
     seen: bool,
     eyes_up: bool,
-    early: Option<&str>,
     going_on: Option<bool>,
     named: bool,
     saves: bool,
@@ -457,7 +446,6 @@ async fn lines_named(
         lines,
         chats,
         (boot, seen, eyes_up),
-        early,
         going_on,
         named,
         saves,
@@ -482,7 +470,6 @@ async fn lines_known(
     lines: Vec<Line>,
     chats: Vec<Vec<net::Result<ChatEvent>>>,
     (boot, seen, eyes_up): (&'static str, bool, bool),
-    early: Option<&str>,
     going_on: Option<bool>,
     named: bool,
     saves: bool,
@@ -505,12 +492,6 @@ async fn lines_known(
                         .iter()
                         .any(|event| matches!(event, Ok(ChatEvent::ToolCalls(_))))
                 })
-                .collect(),
-        ),
-        early: Mutex::new(
-            early
-                .map(|early| vec![net::Early::Words(early.to_owned())])
-                .into_iter()
                 .collect(),
         ),
         silent_once: Mutex::new(SILENT_ONCE.with(std::cell::RefCell::take)),
@@ -881,7 +862,6 @@ async fn with_no_eyes_to_read_a_line_is_the_rooms() {
         BOOT,
         true,
         false,
-        None,
     )
     .await;
     assert_eq!(got.lease, None);
@@ -893,7 +873,6 @@ async fn with_no_eyes_to_read_a_line_is_the_rooms() {
         BOOT,
         false,
         false,
-        None,
     )
     .await;
     // A's own: held for their yes, never run on the ask (#3504, N3).
@@ -903,7 +882,6 @@ async fn with_no_eyes_to_read_a_line_is_the_rooms() {
 const TOKYO: &str = "I'm flying to Tokyo next week.";
 /// The scripted voice's audio label for the reply.
 const AUDIO: &str = "audio:17";
-const TOKYO_EARLY: &str = "i'm flying to tokyo next week";
 
 /// A chat that answers in words, enough for a prepared round and another.
 fn answers() -> Vec<Vec<net::Result<ChatEvent>>> {
@@ -935,51 +913,23 @@ fn spoken(got: &Outcome, why: &str) {
     );
 }
 
-/// One line with `PAI_SECOND_PREPARED` and early words.
-async fn prepared_line(what: &str, f1_speaks: bool, seen: bool) -> Outcome {
-    one_line_eyes(
-        what,
-        TOKYO,
-        answers(),
-        f1_speaks,
-        BOOT,
-        seen,
-        true,
-        Some(TOKYO_EARLY),
-    )
-    .await
-}
-
-/// Second's P2 on #3437: with `PAI_SECOND_PREPARED`, the early words
-/// would ask memory and a chat told the owner's context before the line's
-/// end shows their face never spoke it. With the switch nothing is asked
-/// for them early: memory and the one chat are the room's, on the final
-/// words, and the room's answer comes.
+/// Second's P2 on #3437: a line the silent owner's face never spoke is
+/// asked once, as the room's, and the room's answer comes.
 #[tokio::test]
-async fn an_off_camera_lines_early_words_ask_nothing_for_the_silent_owner() {
-    let got = prepared_line("early-silent", false, true).await;
+async fn an_off_camera_line_is_asked_once_and_as_the_rooms() {
+    let got = one_line("early-silent", TOKYO, answers(), false, BOOT, true).await;
     assert_eq!(got.asked, [None], "one chat, the room's");
     assert_eq!(got.lease, None);
     spoken(&got, "the room's answer comes");
 }
 
-/// The owner seen speaking: not prepared early either, and their answer is
-/// asked on the final words in their scope.
+/// The owner seen speaking: asked in their scope.
 #[tokio::test]
 async fn the_owner_seen_speaking_is_answered_as_theirs_on_the_final_words() {
     let a = crate::remember::person_id("A");
-    let got = prepared_line("early-owner", true, true).await;
+    let got = one_line("early-owner", TOKYO, answers(), true, BOOT, true).await;
     assert_eq!(got.asked, [Some(a.clone())]);
     spoken(&got, "answered as theirs");
-}
-
-/// Off, the early words prepare as before: memory asked on them for the
-/// owner, and the prepared round stands.
-#[tokio::test]
-async fn without_the_switch_the_early_words_still_prepare() {
-    let a = crate::remember::person_id("A");
-    let got = prepared_line("early-off", false, false).await;
-    assert_eq!(got.asked, [Some(a.clone())]);
 }
 
 /// Off, nothing changes: the silent owner's line stays theirs, as on
@@ -1113,7 +1063,6 @@ async fn an_unseen_line_in_their_conversation_going_on_keeps_that_conversation()
             BOOT,
             true,
             true,
-            None,
             Some(true),
             true,
         )
@@ -1141,7 +1090,6 @@ async fn a_carried_lines_memory_calls_run_for_no_one() {
         BOOT,
         true,
         true,
-        None,
         Some(true),
         true,
     )
@@ -1176,7 +1124,6 @@ async fn without_their_conversation_or_with_another_face_an_unseen_line_is_the_r
             BOOT,
             true,
             true,
-            None,
             going_on,
             true,
         )
@@ -1201,7 +1148,6 @@ async fn their_face_seen_speaking_is_theirs_not_carried() {
         BOOT,
         true,
         true,
-        None,
         Some(true),
         true,
     )
@@ -1235,7 +1181,6 @@ async fn a_rooms_line_in_their_conversation_going_on_is_carried_as_it() {
             BOOT,
             true,
             true,
-            None,
             going_on,
             false,
         )
@@ -1277,7 +1222,6 @@ async fn past_silent_line_hearing(
         BOOT,
         true,
         true,
-        None,
         Some(true),
         named,
         false,
@@ -1474,7 +1418,6 @@ async fn without_past_silent_a_silent_second_face_keeps_the_line_the_rooms() {
         BOOT,
         true,
         true,
-        None,
         Some(true),
         true,
     )
@@ -1541,7 +1484,6 @@ async fn a_lone_face_never_read_speaking_opens_no_carried_keep() {
         ],
         chats,
         (BOOT, true, true),
-        None,
         None,
         true,
         true,
@@ -1667,7 +1609,6 @@ async fn a_guests_line_beside_her_named_lone_face_opens_no_conversation_of_hers(
             chats,
             (BOOT, true, true),
             None,
-            None,
             true,
             true,
             past_silent,
@@ -1791,7 +1732,6 @@ async fn a_carried_line_that_saves_still_cannot_forget() {
             BOOT,
             true,
             true,
-            None,
             Some(true),
             true,
             true,
@@ -1831,7 +1771,6 @@ async fn a_line_not_carried_never_saves_into_their_scope() {
             BOOT,
             true,
             true,
-            None,
             going_on,
             true,
             true,
@@ -1925,7 +1864,6 @@ async fn one_face_line(
         BOOT,
         true,
         true,
-        None,
         going_on,
         true,
         false,
@@ -2111,7 +2049,6 @@ async fn whats_my_name_read(
         BOOT,
         true,
         true,
-        None,
         None,
         true,
         false,
@@ -2566,7 +2503,6 @@ async fn a_line_with_one_silent_known_face_and_no_speaking_evidence_gets_the_fac
             true,
             true,
             None,
-            None,
             true,
         )
         .await;
@@ -2634,7 +2570,6 @@ async fn carried_line(
         BOOT,
         true,
         true,
-        None,
         Some(true),
         named,
         true,
@@ -2753,7 +2688,6 @@ async fn with_carried_memory_a_carried_line_never_reads_another_persons_memory()
         BOOT,
         true,
         true,
-        None,
         Some(false),
         true,
         true,
@@ -2973,7 +2907,6 @@ async fn carried_ask_cut_by(
         BOOT,
         true,
         true,
-        None,
         Some(true),
         true,
         true,
@@ -3020,7 +2953,6 @@ async fn a_removed_name_never_carries() {
             ],
             chats,
             (BOOT, true, true),
-            None,
             Some(true),
             named,
             false,
@@ -3093,7 +3025,6 @@ async fn identity_memory_lines(
         ],
         chats,
         (BOOT, true, true),
-        None,
         None,
         true,
         false,
@@ -3230,7 +3161,6 @@ async fn session_lines(
         lines,
         chats,
         (BOOT, true, true),
-        None,
         None,
         false,
         false,
@@ -4063,7 +3993,6 @@ async fn with_carried_memory_a_carried_line_with_their_face_gone_is_not_theirs()
             ],
             chats,
             (BOOT, true, true),
-            None,
             Some(true),
             true,
             true,

@@ -87,11 +87,6 @@ pub trait Listener: Send {
     fn finish_aside(self: Box<Self>) -> BoxFuture<'static, net::Result<String>> {
         self.finish(0)
     }
-    /// The words it has before they are final, for one taker; none from a
-    /// listener that never has any.
-    fn early(&mut self) -> Option<mpsc::UnboundedReceiver<net::Early>> {
-        None
-    }
     /// Each result's words as they come, interim and final, for one taker
     /// (`PAI_SECOND_UNFINISHED_WAIT`); none from a listener that never has
     /// any.

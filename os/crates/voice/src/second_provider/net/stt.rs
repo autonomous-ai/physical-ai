@@ -33,23 +33,6 @@ const FINISH: Duration = Duration::from_secs(15);
 /// falling back to `CloseStream` (#779): on lamp-52e6 `CloseStream`'s took
 /// 0.56 to 0.66 s, so a proxy that passes `Finalize` answers well within.
 const FINALIZE: Duration = Duration::from_secs(1);
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum NovaChat {
-    Standard,
-    AtPause,
-    AtEnd,
-}
-
-impl NovaChat {
-    fn setting(value: Option<&str>) -> Self {
-        match value {
-            Some("on") => Self::AtPause,
-            Some("end") => Self::AtEnd,
-            _ => Self::Standard,
-        }
-    }
-}
-
 /// At most 10 s of 20 ms frames held: a longer quiet is sent after all.
 const MOST_HELD: usize = 500;
 /// About 6 s of 20 ms frames waiting to be written.
@@ -787,7 +770,6 @@ enum Outgoing {
     /// it is held back ([`QuietHeld`]).
     Flush {
         holds_quiet: bool,
-        preview: bool,
     },
 }
 
@@ -810,9 +792,6 @@ pub struct SttStream {
     listened: Option<mpsc::UnboundedReceiver<Listened>>,
     /// What the service has sent back so far, by kind.
     replies: Arc<Replies>,
-    /// The words a line has before they are final, until taken
-    /// ([`Self::take_early`]).
-    early: Option<mpsc::UnboundedReceiver<Early>>,
     /// Set by a request's [`Self::finish`]: its words may be `Finalize`'s
     /// answer at once when what that leaves is quiet
     /// ([`Transcript::covers_the_sound`]). A stop word's stream
@@ -820,108 +799,11 @@ pub struct SttStream {
     /// over the lamp the canceller can take a stop word under any bar, 51 of
     /// 88 with nothing over -28 dBFS left (#828).
     quiet_end: Arc<AtomicBool>,
-    /// Nova's chat timing for this stream.
-    nova_chat: NovaChat,
     /// [`QUIET_HELD_ENVIRONMENT`]: a pause's quiet is held back.
     holds_quiet: bool,
     /// The samples queued on this line, for the day's tally of what its
     /// sound came to (`crate::day_tally::line_ended`, #7347).
     queued_samples: AtomicU64,
-}
-
-/// Words a stream has before they are final, for a chat begun on them
-/// (`PAI_SECOND_PREPARED`, #1712, the first builder at 17:02): with
-/// Nova-3, at the line's end, the finals and the last interim's words while
-/// `Finalize`'s answer is still to come.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Early {
-    /// The words so far, likely the line's.
-    Words(String),
-    /// A provisional Nova transcript at a coordinator pause. Admission requires the final
-    /// words, the same words in the same case with only punctuation and spacing free
-    /// (`Prepared::matches_words`), and the same notes.
-    PauseWords(String),
-    /// An ordinary End interim in the End-only trial, checked by the same words rule.
-    EndWords(String),
-    /// The person went on: the words given are not the line's.
-    Resumed,
-}
-
-/// Only one provisional chat can be held at once. Corrected words may replace
-/// it subject to the per-line budget. Existing End/Finalize behavior is independent.
-struct PauseChat {
-    quiet: bool,
-    issued: u8,
-    words: Option<String>,
-    /// The offers a line may make.
-    most: u8,
-}
-
-impl Default for PauseChat {
-    fn default() -> Self {
-        Self {
-            quiet: false,
-            issued: 0,
-            words: None,
-            most: PAUSE_OFFERS,
-        }
-    }
-}
-
-/// A line's pause offers at most: two, or three with
-/// `PAI_SECOND_PAUSE_OFFER_SOON=on` (#9658).
-const PAUSE_OFFERS: u8 = 2;
-const SOON_PAUSE_OFFERS: u8 = 3;
-
-impl PauseChat {
-    /// With [`crate::coordinator::early_finalize::SOON_ENVIRONMENT`] `on`: up to
-    /// [`SOON_PAUSE_OFFERS`] offers a line.
-    fn soon() -> Self {
-        Self {
-            most: SOON_PAUSE_OFFERS,
-            ..Self::default()
-        }
-    }
-
-    fn most(&self) -> u8 {
-        self.most
-    }
-
-    fn update(&mut self, transcript: &Transcript, early: &mpsc::UnboundedSender<Early>) {
-        if !self.quiet || (self.issued == self.most() && self.words.is_none()) {
-            return;
-        }
-        let (words, _) = transcript.words();
-        self.offer(words, early);
-    }
-
-    /// The words at a pause: offered, if they are new and the line has offers left.
-    fn offer(&mut self, words: String, early: &mpsc::UnboundedSender<Early>) {
-        if self.words.as_ref() == Some(&words) {
-            return;
-        }
-        if self.words.take().is_some() {
-            let _ = early.send(Early::Resumed);
-        }
-        if self.issued < self.most()
-            && words
-                .split_whitespace()
-                .filter(|w| w.chars().any(char::is_alphanumeric))
-                .nth(2)
-                .is_some()
-        {
-            self.issued += 1;
-            self.words = Some(words.clone());
-            let _ = early.send(Early::PauseWords(words));
-        }
-    }
-
-    fn resumed(&mut self, early: &mpsc::UnboundedSender<Early>) {
-        self.quiet = false;
-        if self.words.take().is_some() {
-            let _ = early.send(Early::Resumed);
-        }
-    }
 }
 
 impl SttStream {
@@ -1032,23 +914,11 @@ impl SttStream {
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
     {
-        Self::start_on(socket, NovaChat::setting(None), replies)
-    }
-
-    fn start_on<S>(
-        socket: tokio_tungstenite::WebSocketStream<S>,
-        nova_chat: NovaChat,
-        replies: Replies,
-    ) -> Self
-    where
-        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
-    {
         let (audio, queued) = mpsc::channel(QUEUE);
         let words_at = Arc::new(OnceLock::new());
         let (said, words) = mpsc::unbounded_channel();
         let (final_of, finals) = mpsc::unbounded_channel();
         let (listened_to, listened) = mpsc::unbounded_channel();
-        let (early_words, early) = mpsc::unbounded_channel();
         let replies = Arc::new(Replies {
             sent: std::sync::Mutex::new(SentLevel::new(sent_level::floor())),
             ..replies
@@ -1060,13 +930,11 @@ impl SttStream {
             Arc::clone(&words_at),
             NovaOutputs {
                 said,
-                early: early_words,
                 finals: final_of,
                 listened: listened_to,
             },
             Arc::clone(&replies),
             Arc::clone(&quiet_end),
-            nova_chat,
         ));
         Self {
             audio: Some(audio),
@@ -1076,9 +944,7 @@ impl SttStream {
             finals: Some(finals),
             listened: Some(listened),
             replies,
-            early: Some(early),
             quiet_end,
-            nova_chat,
             holds_quiet: quiet_held(),
             queued_samples: AtomicU64::new(0),
         }
@@ -1137,20 +1003,15 @@ impl SttStream {
     /// relay, a short "Stop." gets no interim result at all, and its words
     /// come only once `Finalize` asks for them, 269 ms after its audio).
     pub fn flush(&self) -> Result<()> {
-        self.queue(Outgoing::Flush {
-            holds_quiet: false,
-            preview: false,
-        })
+        self.queue(Outgoing::Flush { holds_quiet: false })
     }
 
     /// The line has gone quiet for a moment (`PAI_SECOND_EARLY_FINALIZE`):
     /// its words so far are asked for ([`Self::flush`]) and the stream goes
     /// on.
     pub fn paused(&self) -> Result<()> {
-        let timing = self.nova_chat;
         self.queue(Outgoing::Flush {
             holds_quiet: self.holds_quiet,
-            preview: self.early.is_none() && timing == NovaChat::AtPause,
         })
     }
 
@@ -1371,7 +1232,6 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
 
 struct NovaOutputs {
     said: mpsc::UnboundedSender<String>,
-    early: mpsc::UnboundedSender<Early>,
     finals: mpsc::UnboundedSender<(bool, f64)>,
     listened: mpsc::UnboundedSender<Listened>,
 }
@@ -1382,13 +1242,11 @@ async fn run<S>(
     words_at: Arc<OnceLock<Instant>>,
     NovaOutputs {
         said,
-        early,
         finals,
         listened,
     }: NovaOutputs,
     replies: Arc<Replies>,
     quiet_end: Arc<AtomicBool>,
-    timing: NovaChat,
 ) -> Result<(String, Option<String>)>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
@@ -1427,16 +1285,6 @@ where
     // however soft, that its answer can't hold (Jarvis on #2102: a soft
     // "on" 31 dB under the line's peak, under `LineSound`'s bar, was lost).
     let mut sounded_since_flush = false;
-    // Early words were given from the last pause's answer: sound after
-    // them takes them back (`Early::Resumed`), so a chat begun on them
-    // stops at once rather than running on, paid, to the line's end (the
-    // reviewer on #2171).
-    let mut early_from_pause = false;
-    let mut pause_chat = if crate::coordinator::early_finalize::soon_on() {
-        PauseChat::soon()
-    } else {
-        PauseChat::default()
-    };
     // The loudest block sent since that `Finalize`, RMS, for the journal:
     // what a floor for a busy room would be set from (#2135).
     let mut loudest_since_flush = 0.0f64;
@@ -1491,10 +1339,6 @@ where
                                 loudest_since_flush = loudest_since_flush.max(level);
                                 if level > SOUND_FLOOR_RMS {
                                     sounded_since_flush = true;
-                                    pause_chat.resumed(&early);
-                                    if std::mem::take(&mut early_from_pause) {
-                                        let _ = early.send(Early::Resumed);
-                                    }
                                 }
                             }
                             sound.sent(&bytes, (samples_sent + bytes.len() / 2) as f64 / 16_000.0);
@@ -1513,7 +1357,7 @@ where
                     }
                     // Its answer comes as `from_finalize` results, read as
                     // any other; the stream goes on.
-                    Some(Outgoing::Flush { holds_quiet, preview }) => {
+                    Some(Outgoing::Flush { holds_quiet }) => {
                         write
                             .send(Message::text(r#"{"type":"Finalize"}"#))
                             .await
@@ -1526,15 +1370,11 @@ where
                         sounded_since_flush = false;
                         loudest_since_flush = 0.0;
                         held.pause(holds_quiet);
-                        pause_chat.quiet = preview;
-                        pause_chat.update(&transcript, &early);
                         continue;
                     }
                     None => {}
                 }
                 held.end();
-                // The private round may still match at final admission. End starts no new pause.
-                pause_chat.quiet = false;
                 // The end of the line. Words already settled are the
                 // answer; otherwise `Finalize` asks for the final at once
                 // (#779), and `CloseStream` only if it does not come.
@@ -1587,17 +1427,6 @@ where
                             )
                         }),
                     ));
-                }
-                // The words so far, the last interim's among them, while
-                // `Finalize`'s answer comes: a chat may begin on them.
-                let (words, interim) = transcript.words();
-                if interim && words.chars().any(char::is_alphanumeric) {
-                    let words = if timing == NovaChat::AtEnd {
-                        Early::EndWords(words)
-                    } else {
-                        Early::Words(words)
-                    };
-                    let _ = early.send(words);
                 }
                 write
                     .send(Message::text(r#"{"type":"Finalize"}"#))
@@ -1671,33 +1500,6 @@ where
                         }
                         replies.shadow(&text);
                         transcript.add_with(words, confidence(&text));
-                        // The last pause's answer before the line's end, its
-                        // finals covering the sound with nothing over the
-                        // floor since: the words the line will most likely
-                        // end on, as early words, so a chat begun on them
-                        // (`PAI_SECOND_PREPARED`) has the time left before
-                        // the end: on lamp-4ace's lines that ended on the
-                        // pause's answer, 158–233 ms on six of seven and
-                        // 4 ms on one (#2135, 10:10–10:13). The first
-                        // builder on #1722, 11:36: 0 of 14 kept at 07:12.
-                        // Only a request's
-                        // line has them taken (`SttStream::early`); the stop
-                        // words' stream never is.
-                        if timing != NovaChat::AtEnd && a_pauses
-                            && flushes_unanswered == 0
-                            && finalize_went.is_none()
-                            && !sounded_since_flush
-                            && transcript.covers_the_sound(sound.to)
-                        {
-                            let (words, _) = transcript.words();
-                            if words.chars().any(char::is_alphanumeric) {
-                                pause_chat.words = None;
-                                pause_chat.quiet = false;
-                                let _ = early.send(Early::Words(words));
-                                early_from_pause = true;
-                            }
-                        }
-                        pause_chat.update(&transcript, &early);
                         if closing && transcript.settled(sent) {
                             // `CloseStream`'s words cover all the audio sent:
                             // its close is not waited for.
@@ -1754,7 +1556,6 @@ where
                     } else if let Some(at) = speech_started(&text) {
                         replies.count(&replies.speech_started);
                         transcript.speech_started(at);
-                        pause_chat.resumed(&early);
                     } else {
                         replies.count(&replies.other);
                     }
@@ -1993,31 +1794,6 @@ mod tests {
                 format!("words 0, under 0.65: 0; search 1: best {confidence} at {start} s")
             );
         }
-    }
-
-    /// `PAI_SECOND_PAUSE_OFFER_SOON=on`: a line's pause chat may be offered a
-    /// third time; without it, two at most (#9658).
-    #[test]
-    fn soon_allows_a_third_pause_offer() {
-        let offers = |mut chat: PauseChat| {
-            let (tx, mut rx) = mpsc::unbounded_channel();
-            chat.quiet = true;
-            for words in [
-                "what time is it",
-                "what time is it now",
-                "what time is it now please",
-                "what time is it now please lamp",
-            ] {
-                chat.offer(words.to_owned(), &tx);
-            }
-            let mut n = 0;
-            while let Ok(event) = rx.try_recv() {
-                n += usize::from(matches!(event, Early::PauseWords(_)));
-            }
-            n
-        };
-        assert_eq!(offers(PauseChat::default()), 2);
-        assert_eq!(offers(PauseChat::soon()), 3);
     }
 
     #[test]
@@ -2682,27 +2458,6 @@ mod tests {
         quiet_end: bool,
         held: usize,
     ) -> (String, String, Duration, usize) {
-        let (words, at_end, took, finalizes, _) = finish_flushed_early(
-            NovaChat::Standard,
-            runs,
-            flush_after,
-            answers,
-            quiet_end,
-            held,
-        )
-        .await;
-        (words, at_end, took, finalizes)
-    }
-
-    /// The same, with the early words given before the line's end.
-    async fn finish_flushed_early(
-        timing: NovaChat,
-        runs: &[(usize, i16)],
-        flush_after: usize,
-        answers: &'static [&'static str],
-        quiet_end: bool,
-        held: usize,
-    ) -> (String, String, Duration, usize, Vec<Early>) {
         use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
         let (near, far) = tokio::io::duplex(1 << 16);
         let server = tokio::spawn(async move {
@@ -2735,12 +2490,8 @@ mod tests {
             let _ = socket.close(None).await;
             finalizes
         });
-        let mut stream = SttStream::start_on(
-            WebSocketStream::from_raw_socket(near, Role::Client, None).await,
-            timing,
-            Replies::default(),
-        );
-        let mut early = stream.early.take().unwrap();
+        let stream =
+            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
         for (run, &(blocks, sample)) in runs.iter().enumerate() {
             for _ in 0..blocks {
                 stream.send(&[sample; 320]).unwrap();
@@ -2751,79 +2502,34 @@ mod tests {
             }
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
-        let mut before_end = Vec::new();
-        while let Ok(said) = early.try_recv() {
-            before_end.push(said);
-        }
         let began = Instant::now();
         let (words, at_end) = stream.finish_told(quiet_end).await.unwrap();
         let took = began.elapsed();
-        (
-            words,
-            at_end.unwrap(),
-            took,
-            server.await.unwrap(),
-            before_end,
-        )
+        (words, at_end.unwrap(), took, server.await.unwrap())
     }
 
-    /// The first builder on #1722, 11:36 (`PAI_SECOND_PREPARED` with early
-    /// finalize): the pause's answer, in before the line's end with the
-    /// rest quiet, gives its words early, so a chat begun on them has the
-    /// time before the end; the line then ends on the same words. A pause
-    /// answered only after the end gives none before it.
+    /// A pause's answer, in before the line's end with the rest quiet or
+    /// only after it, is the line's words.
     #[tokio::test(start_paused = true)]
-    async fn a_pauses_answer_before_the_end_gives_its_words_early() {
+    async fn a_pauses_answer_before_or_after_the_end_is_the_lines_words() {
         const ANSWERED: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":0.6,"channel":{"alternatives":[{"transcript":"hello lamp"}]}}"#;
         const END: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.6,"duration":0.4,"channel":{"alternatives":[{"transcript":""}]}}"#;
-        let (words, at_end, _, _, early) = finish_flushed_early(
-            NovaChat::Standard,
-            &[(30, SOUND), (20, 0)],
-            0,
-            &[ANSWERED],
-            true,
-            0,
-        )
-        .await;
-        assert_eq!(early, [Early::Words("hello lamp".to_owned())]);
-        let (end_words, _, _, _, before_end) = finish_flushed_early(
-            NovaChat::AtEnd,
-            &[(30, SOUND), (20, 0)],
-            0,
-            &[ANSWERED],
-            true,
-            0,
-        )
-        .await;
-        assert!(
-            before_end.is_empty(),
-            "confirmed pause sent a chat before End"
-        );
-        assert_eq!(end_words, words);
+        let (words, at_end, _, _) =
+            finish_flushed_held(&[(30, SOUND), (20, 0)], 0, &[ANSWERED], true, 0).await;
         assert_eq!(words, "hello lamp");
         assert!(at_end.contains("words from=flush"), "{at_end}");
-        let (words, _, _, _, early) = finish_flushed_early(
-            NovaChat::Standard,
-            &[(30, SOUND), (20, 0)],
-            0,
-            &[ANSWERED, END],
-            true,
-            1,
-        )
-        .await;
-        assert!(early.is_empty(), "{early:?}");
+        let (words, _, _, _) =
+            finish_flushed_held(&[(30, SOUND), (20, 0)], 0, &[ANSWERED, END], true, 1).await;
         assert_eq!(words, "hello lamp");
     }
 
-    /// The reviewer on #2171: a word after the pause's answer takes its
-    /// early words back at once (`Early::Resumed`), so the chat begun on
-    /// them stops, and the line keeps every word.
+    /// The reviewer on #2171: a word after the pause's answer: the line
+    /// keeps every word.
     #[tokio::test(start_paused = true)]
-    async fn a_word_after_the_early_words_takes_them_back() {
+    async fn a_word_after_a_pauses_answer_is_kept() {
         const HANG: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":0.6,"channel":{"alternatives":[{"transcript":"hang"}]}}"#;
         const ON: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.6,"duration":0.9,"channel":{"alternatives":[{"transcript":"on"}]}}"#;
-        let (words, _, _, _, early) = finish_flushed_early(
-            NovaChat::Standard,
+        let (words, _, _, _) = finish_flushed_held(
             &[(30, SOUND), (20, 0), (15, 80), (10, 0)],
             1,
             &[HANG, ON],
@@ -2831,14 +2537,13 @@ mod tests {
             0,
         )
         .await;
-        assert_eq!(early, [Early::Words("hang".to_owned()), Early::Resumed]);
         assert_eq!(words, "hang on");
     }
 
     /// The reviewer on #2171: a word between the pause's `Finalize` and its
-    /// answer gives no early words: the answer can't hold it.
+    /// answer, which can't hold it, is in the line's words.
     #[tokio::test(start_paused = true)]
-    async fn a_word_before_the_pauses_answer_gives_no_early_words() {
+    async fn a_word_before_the_pauses_answer_is_kept() {
         use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
         const HANG: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":0.6,"channel":{"alternatives":[{"transcript":"hang"}]}}"#;
         const ON: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.6,"duration":0.9,"channel":{"alternatives":[{"transcript":"on"}]}}"#;
@@ -2862,9 +2567,8 @@ mod tests {
             }
             let _ = socket.close(None).await;
         });
-        let mut stream =
+        let stream =
             SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
-        let mut early = stream.early.take().unwrap();
         for _ in 0..30 {
             stream.send(&[SOUND; 320]).unwrap();
         }
@@ -2877,28 +2581,19 @@ mod tests {
             stream.send(&[0; 320]).unwrap();
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
-        assert!(early.try_recv().is_err(), "no early words");
         let (words, _) = stream.finish_told(true).await.unwrap();
         assert_eq!(words, "hang on");
         server.await.unwrap();
     }
 
     /// An answer short of the line's sound (a word past it not yet in a
-    /// final) gives no early words: they would not be the line's.
+    /// final) is not the line's end: the rest is waited for.
     #[tokio::test(start_paused = true)]
-    async fn a_pauses_answer_short_of_the_sound_gives_no_early_words() {
+    async fn a_pauses_answer_short_of_the_sound_is_gone_on_with() {
         const SHORT: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":0.3,"channel":{"alternatives":[{"transcript":"hello"}]}}"#;
         const REST: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.3,"duration":0.7,"channel":{"alternatives":[{"transcript":"lamp"}]}}"#;
-        let (words, _, _, _, early) = finish_flushed_early(
-            NovaChat::Standard,
-            &[(30, SOUND), (20, 0)],
-            0,
-            &[SHORT, REST],
-            true,
-            0,
-        )
-        .await;
-        assert!(early.is_empty(), "{early:?}");
+        let (words, _, _, _) =
+            finish_flushed_held(&[(30, SOUND), (20, 0)], 0, &[SHORT, REST], true, 0).await;
         assert_eq!(words, "hello lamp");
     }
 

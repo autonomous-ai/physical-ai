@@ -6519,7 +6519,7 @@ fn conversation_with_gate_inner(
     // (`PAI_SECOND_EARLY_FINALIZE`): off unless set.
     let mut early_finalize = rig
         .early_finalize
-        .then(early_finalize::EarlyFinalize::from_switches);
+        .then(early_finalize::EarlyFinalize::default);
     // A due end held while the second route's words so far end unfinished
     // (`PAI_SECOND_UNFINISHED_WAIT`): off unless set.
     let unfinished_wait = rig.unfinished_wait;

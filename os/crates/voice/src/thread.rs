@@ -3509,18 +3509,19 @@ mod tests {
         assert_eq!(thread.names_window(1), window(&before[1..]));
     }
 
-    /// Fifth's run B on #5415 (5 Nov): a wordless cut-in answered with the
-    /// lamp's fixed line came between the read-back and its yes. A silent
+    /// Fifth's run B on #5415 (5 Nov): a wordless cut-in answered with a
+    /// question came between the read-back and its yes. A silent
     /// exchange is no exchange of the window, so the read-back stays in
     /// it; the cut-in's own question stays too, and its yes is never the
     /// read-back's.
     #[test]
     fn a_wordless_cut_in_never_pushes_the_read_back_out_of_a_names_window() {
+        const WORDLESS: &str = "Did anyone say something?";
         let now = Instant::now();
         let mut thread = Thread::new();
         for (i, (said, lamp)) in [
             ("My name is Walter.", "Walter, did I get that right?"),
-            ("", crate::cut_in_wordless::LINE),
+            ("", WORDLESS),
             ("", ""),
         ]
         .iter()
@@ -3541,7 +3542,7 @@ mod tests {
                     "My name is Walter.".to_owned(),
                     "Walter, did I get that right?".to_owned()
                 ),
-                (String::new(), crate::cut_in_wordless::LINE.to_owned()),
+                (String::new(), WORDLESS.to_owned()),
             ]
         );
         // ...but a yes to "did anyone say something?" never answers the

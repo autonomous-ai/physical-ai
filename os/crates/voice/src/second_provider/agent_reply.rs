@@ -73,7 +73,6 @@ pub(super) async fn answer(
     // says only when none was heard ([`kept_round::take_answer`]).
     let spoke = Arc::new(AtomicBool::new(false));
     let playback = Playback {
-        agent: true,
         shared,
         request,
         asked,
@@ -82,17 +81,11 @@ pub(super) async fn answer(
         times: &times,
         spoke: spoke.as_ref(),
         answered: &AtomicBool::new(false),
-        words_out: &AtomicUsize::new(0),
         first_reply_ms: &Mutex::new(None),
     };
     let monitor = shared.exchanges.is_some() && pai_ipc::monitor::on();
-    let tools = Mutex::new(TurnTools {
-        words: monitor,
-        sent: monitor.then(|| pai_msgs::ExchangeWords::of(&said)),
-        ..TurnTools::default()
-    });
+    let sent = monitor.then(|| pai_msgs::ExchangeWords::of(&said));
     let (tx, rx) = mpsc::channel(SENTENCES_AHEAD);
-    let (_, waiting) = tokio::sync::watch::channel(false);
     // Every piece of the mind's answer written, for a spoken line
     // ([`Shared::words_whole`]): its line was done with it, so a line with
     // no words that cuts it from here on is still the mind's to answer
@@ -104,8 +97,8 @@ pub(super) async fn answer(
         }
         written
     };
-    let ended = tokio::try_join!(writing, playback.say(rx, waiting));
-    report_reply(&playback, &ended, &tools).await;
+    let ended = tokio::try_join!(writing, playback.say(rx));
+    report_reply(&playback, &ended, sent).await;
     finish_reply(&playback, ended).await;
 }
 

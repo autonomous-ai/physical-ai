@@ -581,21 +581,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Está bien, lo dejo aquí.",
         ],
     ),
-    // Its question when a cut-in ended its answer with no words
-    // (`PAI_CUT_IN_WORDLESS_ASKS`, on in the product): a polite opener,
-    // then the question.
-    (
-        crate::cut_in_wordless::LINE,
-        [
-            "Ừm, xin lỗi, có ai vừa nói gì không?",
-            "あの、すみません、誰か何か言いましたか？",
-            "嗯，不好意思，刚才有人说话吗？",
-            "음, 실례지만 누가 뭐라고 했어요?",
-            "Euh, pardon, quelqu'un a dit quelque chose ?",
-            "Øh, undskyld, sagde nogen noget?",
-            "Eh, perdón, ¿alguien dijo algo?",
-        ],
-    ),
     // What it says when a line by name gets no words twice
     // (`PAI_NO_WORDS_AGAIN`, off in the product; Tests' P3 on #4723).
     (

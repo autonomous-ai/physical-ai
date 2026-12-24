@@ -10605,10 +10605,10 @@ pub const HITS_ENVIRONMENT: &str = "PAI_SECOND_MEMORY_HITS";
 /// decides only whether lines come in the turn or through the recall tool:
 /// a search not answered by then is let go and the turn is told
 /// [`HITS_SLOW_NOTE`], which sends the model to `recall`, which waits for
-/// the whole answer. This, from now and outside China, is for a caller
+/// the whole answer. This, from now, is for a caller
 /// with no turn of its own ([`hits_note`]).
 fn hits_deadline() -> Instant {
-    Instant::now() + crate::second_provider::begin_limits(false).0
+    Instant::now() + crate::second_provider::BEGIN_WITHIN
 }
 
 /// What is left of `until`; none once it has passed.
@@ -17175,8 +17175,7 @@ impl DaysClient {
     /// dated follow-up, to be cut from what the model is told, unless the
     /// person's first line only greeted or the lamp had asked about it
     /// already (reviewer-two's P2 on #3059): before their first line came
-    /// (a chat begun on early words, the lamp's own turns, another
-    /// person's line), and for the rest of a session whose first line
+    /// (the lamp's own turns, another person's line), and for the rest of a session whose first line
     /// asked something. Nothing otherwise.
     pub fn event_withheld(&self) -> Option<String> {
         if !self.events.load(Ordering::Acquire) {
@@ -34570,11 +34569,11 @@ mod tests {
 
     /// #10529 (the Lead's ruling (b) of 13:48): a turn's memory searches
     /// end at the turn's own first-round bound, the same value the round is
-    /// given ([`crate::second_provider::begin_limits`]), never a timer of
+    /// given ([`crate::second_provider::BEGIN_WITHIN`]), never a timer of
     /// their own.
     #[test]
     fn the_hits_deadline_is_the_turns_first_round_bound() {
-        let (first_round, _) = crate::second_provider::begin_limits(false);
+        let first_round = crate::second_provider::BEGIN_WITHIN;
         let before = Instant::now();
         let until = hits_deadline();
         assert!(until >= before + first_round, "{:?}", until - before);
