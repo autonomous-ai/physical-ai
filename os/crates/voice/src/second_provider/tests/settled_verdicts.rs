@@ -754,7 +754,11 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
         engine.submit(end(base));
         let first = first_piece_sent(&mut engine, base).await;
         engine.submit(start_cutting(base + 1, base, first + 1));
-        engine.submit(audio(base + 1, 1));
+        // A second of it, so all of `results` is about sound sent.
+        for sequence in 1..=100 {
+            engine.submit(audio(base + 1, sequence));
+            tokio::task::yield_now().await;
+        }
         let mut ready = false;
         while let Ok(event) = tokio::time::timeout(Duration::from_secs(1), engine.next()).await {
             if let ProviderOutput::AnswerReady {
