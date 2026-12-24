@@ -665,6 +665,8 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
                 finished: true,
             } if text.is_empty() => continue,
             ProviderOutput::Stages { .. } => continue,
+            // Which of the voice's own lines it is, for `voice/line` alone.
+            ProviderOutput::OwnLine { .. } => continue,
             ProviderOutput::Transcript {
                 request: Some(_),
                 text,

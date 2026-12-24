@@ -4367,7 +4367,13 @@ impl FixedClips {
 /// whole after the cut and only then played: on lamp-06c1 on 30 Oct at
 /// 15:53:43 the stop line, its voice slow, was still unplayed when a
 /// wordless line replaced its turn 5 s later, and the person heard nothing.
-async fn say_fixed(shared: &Shared, request: u64, english: &'static str, why: &str) {
+async fn say_fixed(
+    shared: &Shared,
+    request: u64,
+    (own, english): (pai_msgs::OwnLine, &'static str),
+    why: &str,
+) {
+    shared.emit(ProviderOutput::OwnLine { request, own }).await;
     if play_fixed(shared, (request, Instant::now()), english, why, true).await {
         complete_fixed(shared, request).await;
     }
@@ -4390,6 +4396,8 @@ async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
     );
     let most = crate::say::tts_cache::MOST_FRAMES as usize;
     let why = "fixed reminder wording";
+    let own = pai_msgs::OwnLine::Reminder;
+    shared.emit(ProviderOutput::OwnLine { request, own }).await;
     if play_words(
         shared,
         (request, Instant::now()),
@@ -10101,6 +10109,8 @@ impl Engine {
                         } else {
                             crate::language::ring_words(shared.language, timer)
                         });
+                        let own = pai_msgs::OwnLine::Reminder;
+                        shared.emit(ProviderOutput::OwnLine { request, own }).await;
                         // Each validated item has its own bounded render.
                         // A long first item cannot consume the next item's budget.
                         for (index, item) in std::iter::once(&text).chain(&also).enumerate() {
@@ -10948,6 +10958,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
         | ProviderOutput::Answering { request, .. }
+        | ProviderOutput::OwnLine { request, .. }
         | ProviderOutput::PieceOver { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::StayedQuiet { request } => Some(*request),
@@ -11563,6 +11574,8 @@ async fn say_owed_care_line(shared: &Shared, request: u64, heard_at: Instant) {
         } else {
             care.said(&line, Instant::now());
             eprintln!("pai-voice second: request {request}: the care line followed its answer");
+            let own = pai_msgs::OwnLine::Care;
+            shared.emit(ProviderOutput::OwnLine { request, own }).await;
             // Its words are over again, as the answer's were: what reads
             // the lamp's words line by line ends this one too.
             let _ = shared
@@ -13863,12 +13876,15 @@ async fn spoken(
         // A stop whose words decline the make under way ends it too, by
         // the model's no's path, and says so (#7912, First on #7570); a
         // bare stop ends the speech only.
-        let line = if !quiet_run_stop
+        let (own, line) = if !quiet_run_stop
             && crate::make_skill_local::declined_over_speech(request, &text, scope.as_ref(), over)
         {
-            crate::make_skill_local::WONT_MAKE_LINE
+            (
+                pai_msgs::OwnLine::MakeLetGo,
+                crate::make_skill_local::WONT_MAKE_LINE,
+            )
         } else {
-            crate::spoken_stop::LINE
+            (pai_msgs::OwnLine::Stopped, crate::spoken_stop::LINE)
         };
         // A stop that ends the lamp's own speech says nothing: the quiet is
         // its answer (the product owner's session, 23 Dec). A run stopped
@@ -13935,7 +13951,7 @@ async fn spoken(
         say_fixed(
             &shared,
             request,
-            line,
+            (own, line),
             if quiet_run_stop {
                 "#8475"
             } else {
@@ -14449,7 +14465,7 @@ async fn spoken(
             say_fixed(
                 &shared,
                 request,
-                crate::cut_in_wordless::LINE,
+                (pai_msgs::OwnLine::NoWords, crate::cut_in_wordless::LINE),
                 "PAI_CUT_IN_WORDLESS_ASKS",
             )
             .await;
@@ -14469,7 +14485,8 @@ async fn spoken(
     // call is answered in place above. No model, service note or tool
     // gets the pending details. Real carried words keep their own path.
     if acknowledge_call && carried.is_none() {
-        say_fixed(&shared, request, CALL_ACK, "#10573").await;
+        let line = (pai_msgs::OwnLine::CallAnswered, CALL_ACK);
+        say_fixed(&shared, request, line, "#10573").await;
         return;
     }
     // `PAI_SHORT_LINE_TEXT` (#9784): only a line that is answered, past

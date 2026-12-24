@@ -3,6 +3,7 @@ use super::*;
 use crate::options::NoticeOptions;
 use pai_audio::notice::{Approval, Missing, NoticeInfo, NoticeKind, Notices};
 use pai_audio::ownership::PlaybackCursor;
+use pai_msgs::OwnLine;
 use std::sync::Arc;
 
 /// Preloaded once, before any audio worker is started. The selected recording
@@ -53,6 +54,9 @@ pub(super) struct Recording {
     /// The provisioned notice; none for a sound made here (the head tap's
     /// "hm?"), which says nothing.
     info: Option<NoticeInfo>,
+    /// For a sound with no notice behind it: which of the voice's own lines
+    /// it says, and its words ([`NoticeDelivery::saying`]).
+    own: Option<(OwnLine, String)>,
     samples: Box<[i16]>,
 }
 #[cfg(test)]
@@ -85,6 +89,7 @@ impl FailureNotices {
             loaded.get(kind, options.language()).map(|notice| {
                 Arc::new(Recording {
                     info: Some(notice.info.clone()),
+                    own: None,
                     samples: notice.samples().into(),
                 })
             })
@@ -99,6 +104,7 @@ impl FailureNotices {
             signed_out: get(NoticeKind::SignedOut),
             fallback: Some(Arc::new(Recording {
                 info: None,
+                own: None,
                 samples: crate::head_cue::breath(FALLBACK_DBFS).into_boxed_slice(),
             })),
             language: Some(options.language().to_owned()),
@@ -259,6 +265,7 @@ fn cached_line(
             frames,
             duration_ms: frames / 24,
         }),
+        own: None,
         samples: samples.into_boxed_slice(),
     })))
 }
@@ -455,6 +462,7 @@ impl NoticeDelivery {
             origin,
             recording: Arc::new(Recording {
                 info: None,
+                own: None,
                 samples: samples.into_boxed_slice(),
             }),
             cursor: 0,
@@ -464,6 +472,38 @@ impl NoticeDelivery {
             gaps: 0,
             feed: None,
         }
+    }
+    /// This sound says `own`, one of the voice's own lines, in `words`: told
+    /// on `voice/line` as it begins ([`Self::own_line`]).
+    pub(super) fn saying(mut self, own: OwnLine, words: impl Into<String>) -> Self {
+        if let Self::Selected { recording, .. } = &mut self
+            && let Some(recording) = Arc::get_mut(recording)
+        {
+            recording.own = Some((own, words.into()));
+        }
+        self
+    }
+    /// Which of the voice's own lines this sound is, and its words; none for
+    /// a sound that says nothing, or one somebody asked for.
+    pub(super) fn own_line(&self) -> Option<(OwnLine, &str)> {
+        let Self::Selected { recording, .. } = self else {
+            return None;
+        };
+        if let Some((own, words)) = &recording.own {
+            return Some((*own, words));
+        }
+        let info = recording.info.as_ref()?;
+        let own = match info.kind {
+            NoticeKind::TurnLost => OwnLine::TurnLost,
+            NoticeKind::ProviderUnavailable => OwnLine::Offline,
+            NoticeKind::BackOnline => OwnLine::BackOnline,
+            NoticeKind::VoiceServiceUnreachable => OwnLine::ServiceDown,
+            NoticeKind::ServiceRefused
+            | NoticeKind::WifiLost
+            | NoticeKind::WifiRecovering
+            | NoticeKind::SignedOut => OwnLine::Other,
+        };
+        Some((own, &info.transcript))
     }
     /// A computer's stream: played from `feed` in chunks as the sound comes,
     /// the last one at its close.
@@ -477,6 +517,7 @@ impl NoticeDelivery {
             origin,
             recording: Arc::new(Recording {
                 info: None,
+                own: None,
                 samples: Box::default(),
             }),
             cursor: 0,
@@ -851,6 +892,7 @@ impl FailureNotices {
             }
             Ok(Arc::new(Recording {
                 info,
+                own: None,
                 samples: vec![sample; 7_200].into_boxed_slice(),
             }))
         };
@@ -901,6 +943,7 @@ impl FailureNotices {
                     frames: 7_200,
                     duration_ms: 300,
                 }),
+                own: None,
                 samples,
             })),
             offline: Err(Missing::NotProvisioned),
@@ -922,6 +965,38 @@ impl FailureNotices {
 #[cfg(test)]
 mod loading_tests {
     use super::*;
+
+    /// Each recording a failed turn may play names itself and has its words;
+    /// a sound that says nothing has neither.
+    #[test]
+    fn a_notice_is_one_of_the_voices_own_lines() {
+        let catalog = FailureNotices::synthetic_offline();
+        let own = |recording: &std::result::Result<Arc<Recording>, Missing>| {
+            let mut notice = NoticeDelivery::sound(SpeechOrigin::FailureNotice, vec![1; 240]);
+            if let NoticeDelivery::Selected {
+                recording: held, ..
+            } = &mut notice
+            {
+                *held = Arc::clone(recording.as_ref().unwrap());
+            }
+            let (own, words) = notice.own_line().unwrap();
+            assert!(!words.is_empty());
+            own
+        };
+        assert_eq!(own(&catalog.selected), OwnLine::TurnLost);
+        assert_eq!(own(&catalog.offline), OwnLine::Offline);
+        assert_eq!(own(&catalog.back_online), OwnLine::BackOnline);
+        assert_eq!(own(&catalog.service_down), OwnLine::ServiceDown);
+        let breath = || NoticeDelivery::sound(SpeechOrigin::SleepBreath, vec![1; 240]);
+        assert_eq!(breath().own_line(), None);
+        assert_eq!(
+            breath()
+                .saying(OwnLine::Sleep, "Going to sleep.")
+                .own_line(),
+            Some((OwnLine::Sleep, "Going to sleep."))
+        );
+    }
+
     use sha2::{Digest, Sha256};
 
     struct Directory(PathBuf);
@@ -1075,6 +1150,7 @@ mod loading_tests {
         let mut catalog = FailureNotices::synthetic();
         catalog.wifi_lost = Ok(Arc::new(Recording {
             info: None,
+            own: None,
             samples: vec![99_i16; 7_200].into_boxed_slice(),
         }));
         assert_eq!(
@@ -1092,6 +1168,7 @@ mod loading_tests {
         );
         catalog.wifi_recovering = Ok(Arc::new(Recording {
             info: None,
+            own: None,
             samples: vec![77_i16; 7_200].into_boxed_slice(),
         }));
         assert_eq!(
