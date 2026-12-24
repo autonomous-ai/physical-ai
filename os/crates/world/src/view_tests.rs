@@ -3442,6 +3442,29 @@ fn leaning_in_standing_up_and_a_pat_are_told_while_they_last() {
     assert_eq!((later.desk, later.stood_up), (None, None));
 }
 
+/// Since when somebody sits is one time through a sitting, whatever their face shows and though the
+/// eyes count in whole seconds; a count begun again is another sitting, and an empty chair has none.
+#[test]
+fn a_sitting_has_one_beginning_until_another_begins() {
+    let mut run = Replay::new();
+    let mut sat = |at: u64, state: &str, sitting_s: u32| {
+        let seen = json!({"state": state, "for_s": 0, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        assert_eq!(run.counts.unreadable, 0);
+        let desk = run.world.view(at, false).signals.unwrap().desk;
+        desk.unwrap().sitting_since_us
+    };
+    let began = Some(T0 - 300 * S);
+    assert_eq!(sat(T0, "at_desk", 300), began);
+    assert_eq!(sat(T0 + 900 * MS, "leaning_in", 300), began);
+    assert_eq!(sat(T0 + 1_800 * MS, "at_desk", 301), began);
+    // Somebody else sits down.
+    assert_eq!(sat(T0 + 3 * S, "at_desk", 0), Some(T0 + 3 * S));
+    assert_eq!(sat(T0 + 4 * S, "away", 0), None);
+    // Back within the look away the eyes forgive: the same sitting.
+    assert_eq!(sat(T0 + 6 * S, "at_desk", 3), Some(T0 + 3 * S));
+}
+
 /// With everything at its most, the message still fits the bus: the oldest entries go, never the
 /// newest.
 #[test]
