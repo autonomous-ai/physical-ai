@@ -172,6 +172,11 @@ fn a_call_becomes_one_act_or_a_code() {
         ("nod", &json!({"what": "warm"}))
     );
     assert!(!asked.args.contains_key("to"));
+    let glow = called(&call(TOGETHER, json!({"do": "invite", "light": "warm"}))).unwrap();
+    assert_eq!(
+        (glow.what.as_str(), &glow.args["light"]),
+        ("light", &json!({"what": "warm"}))
+    );
     let joined = called(&call(TOGETHER, json!({"do": "join", "code": "ab12"}))).unwrap();
     assert_eq!(
         (joined.what.as_str(), &joined.args["do"]),
@@ -179,6 +184,8 @@ fn a_call_becomes_one_act_or_a_code() {
     );
     for (args, why) in [
         (json!({"do": "invite", "move": "rm -rf"}), "unknown_move"),
+        (json!({"do": "invite"}), "unknown_move"),
+        (json!({"do": "invite", "light": "strobe"}), "unknown_move"),
         (json!({"do": "join"}), "no_code"),
         (json!({"do": "run", "code": "x"}), "do_what"),
         (json!({}), "do_what"),
