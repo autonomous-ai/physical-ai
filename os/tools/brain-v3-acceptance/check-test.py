@@ -1455,7 +1455,7 @@ def look_stays_scene(stays=110, out=160, outcome="did", already=0):
     return r
 
 
-def learned_scene(lean="cut_in", nod="went_on", told=("cut_in, 0.6 s after lean", "went_on, 10.0 s after nod"), lean_went="cut"):
+def learned_scene(lean="cut_in", nod="went_on", told=("your act: body lean (cut); they: cut in, 0.6 s after", "they: went on, 10.0 s after your act: body nod (did)"), lean_went="cut"):
     """A laugh at 20 s, and the lean his call cuts; a look away at 40 s, and the nod he stays after. `lean` and `nod`: the
     notes said of each, several by commas."""
     r = Recording().world(5.0)
@@ -1476,7 +1476,7 @@ def learned_test():
     expect("thought-learned: a cut move noted as gone on fails", run(learned_scene(lean="went_on")), 1, "FAIL lean-noted")
     expect("thought-learned: a move noted twice fails", run(learned_scene(nod="went_on,left")), 1, "FAIL nod-noted")
     expect("thought-learned: no note at all fails", run(learned_scene().without("learn/notes")), 1, "FAIL lean-noted")
-    expect("thought-learned: a note the stream is never told fails", run(learned_scene(told=("cut_in, 0.6 s after lean", ""))), 1,
+    expect("thought-learned: a note the stream is never told fails", run(learned_scene(told=("your act: body lean (cut); they: cut in, 0.6 s after", "they: went on, 10.0 s after one of your acts"))), 1,
            "FAIL nod-told")
     expect("thought-learned: a lean his call didn't cut fails", run(learned_scene(lean_went="did")), 1, "FAIL lean-ended")
 

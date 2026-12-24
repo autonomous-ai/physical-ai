@@ -2891,8 +2891,14 @@ def scene_thought_learned(messages, report, args, requests):
             report.say("WARN", f"{word}-told", "no --thought-asked: the stream's requests were not given")
         elif noted:
             later = [r for r in args.thought_requests if request_us(r) >= noted[0].at_us]
-            told = [r for r in later if re.search(rf"\b{what}, \d", newest_text(r))]
-            report.check(bool(told), f"{word}-told", f"{len(told)} of the stream's {len(later)} requests after the note tell `{what}`")
+            # As the stream's one list tells it, on the act's own line or by the act's name: "your act: body lean (cut);
+            # they: cut in, 0.6 s after", "they: went on, 10.0 s after your act: body nod". Two moments may go in one
+            # request, so any of its messages counts, not the last alone.
+            words = what.replace("_", " ")
+            line = re.compile(rf"\b{word}\b.*\bthey: {words}, \d|\bthey: {words}, \d.*\b{word}\b")
+            told = [r for r in later if any(line.search(part) for m in r.get("body", r).get("messages") or []
+                                            for part in str(m.get("content")).splitlines())]
+            report.check(bool(told), f"{word}-told", f"{len(told)} of the stream's {len(later)} requests after the note tell `{words}`")
 
 
 # The ways the lamp comes to act that `seam-one-giver` takes, as (who did it, how its `what` begins).
