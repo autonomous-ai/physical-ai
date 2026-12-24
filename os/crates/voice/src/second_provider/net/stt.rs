@@ -1780,10 +1780,11 @@ where
                     }
                     let from = closed_by_service(&mut at_end, &transcript, sent, closing, finalize_went);
                     let (words, told) = ending(&transcript, &at_end, Some(answered), from);
-                    // Closed before it answered, with no words told: what was said is not known,
+                    // Closed before it answered, with no result that had words: what was said is not
+                    // known,
                     // which is no silence (hear-m2 on #12831, 24 Dec: 4 lines got no sign from
                     // the lamp).
-                    if !closing && words.trim().is_empty() {
+                    if !closing && replies.with_words.load(Ordering::Relaxed) == 0 {
                         return Err(Error::Transport("speech-to-text stream"));
                     }
                     return Ok((words, told));
@@ -3379,26 +3380,37 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_close_before_any_answer_is_a_failure_and_not_silence() {
         use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
-        let (near, far) = tokio::io::duplex(1 << 16);
-        let server = tokio::spawn(async move {
-            let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
-            while let Some(Ok(message)) = socket.next().await {
-                if matches!(&message, Message::Text(text) if text.contains("Finalize")) {
-                    let _ = socket.close(None).await;
-                    break;
+        // Words on the way, then an empty final that takes their place.
+        const SAID: &str = r#"{"type":"Results","is_final":false,"start":0.0,"duration":0.5,"channel":{"alternatives":[{"transcript":"when is lunch"}]}}"#;
+        const EMPTY: &str = r#"{"type":"Results","is_final":true,"speech_final":false,"start":0.0,"duration":0.5,"channel":{"alternatives":[{"transcript":""}]}}"#;
+        let ended = async |told: &'static [&'static str]| {
+            let (near, far) = tokio::io::duplex(1 << 16);
+            let server = tokio::spawn(async move {
+                let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+                let mut told = told.iter();
+                while let Some(Ok(message)) = socket.next().await {
+                    if matches!(&message, Message::Text(text) if text.contains("Finalize")) {
+                        let _ = socket.close(None).await;
+                        break;
+                    }
+                    if let Some(result) = told.next() {
+                        socket.send(Message::text(*result)).await.unwrap();
+                    }
                 }
+            });
+            let stream =
+                SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            for _ in 0..50 {
+                stream.send(&[0; 320]).unwrap();
             }
-        });
-        let stream =
-            SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
-        for _ in 0..50 {
-            stream.send(&[0; 320]).unwrap();
-        }
-        assert!(matches!(
-            stream.finish_told(true).await,
-            Err(Error::Transport(_))
-        ));
-        server.abort();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let ended = stream.finish_told(true).await;
+            server.abort();
+            ended.map(|(words, _)| words)
+        };
+        assert!(matches!(ended(&[]).await, Err(Error::Transport(_))));
+        // The line's task still has those words, and tells them as its own: no failure.
+        assert_eq!(ended(&[SAID, EMPTY]).await.unwrap(), "");
     }
 
     /// #1712: a line whose only words came in an interim result, its
