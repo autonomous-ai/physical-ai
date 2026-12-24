@@ -583,6 +583,14 @@ stay in whole minutes, so the section does not change every second.
 | `/history` | Monitor mode only: the kept turns, newest first, 50 a page (`?page=N`), as the Timeline's cards ([above](#kept-turns-7-days-across-a-restart-9211)) | `/var/lib/pai-peek/turns.jsonl` |
 | `/status` | Each `pai-*` unit and `pai.target`: its state, the build its main process runs against the build its unit starts (a row in red when they differ), and systemd's last error line about it. Then the voice's end-of-speech worker's newest state. Read at most every 30 s, and the page says how long ago. | `systemctl show`, `/proc/<pid>/exe`, `journalctl -p err`; the newest session's `endpoint_worker` records |
 
+### What the lamp did, and why (`/day`)
+
+In monitor mode alone, "what it did" shows memory's record of the day (contracts 0.124 and 0.126): for
+each thing the lamp did, who asked, what the model was given, what it answered whole, and what came of
+it, the latest first. "All of it" opens one, with every message the model was given. Memory gives it to
+`pai-peek` alone (`memory/record_read`) and this page keeps none of it, so a forget leaves nothing here.
+It shows people's words, those the model was told of though they were not said to the lamp too.
+
 ### What it never shows
 
 - **No picture.** The page never opens the camera: the eyes keep it. A box is
@@ -599,7 +607,8 @@ stay in whole minutes, so the section does not change every second.
 - **No words on `/bus`.** For `voice/heard` and `voice/said` it keeps only whether the
   piece is finished, the request number and the locale, never `text`. In
   monitor mode the Timeline shows the finished words heard and said
-  ([above](#the-timeline-from-the-bus-5883-second-piece)), and nowhere else. Of a
+  ([above](#the-timeline-from-the-bus-5883-second-piece)), and memory's record of the day, which never
+  comes by the bus ([above](#what-the-lamp-did-and-why-day)). Of a
   diagnostic it keeps the part's name and level, and the eyes' `camera`
   value. A diagnostic's message is never shown on `/bus`. The one page
   shows two sentences the lamp makes about itself: the body's own (its

@@ -314,7 +314,12 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
         }
         // What the lamp did today and why (contract 0.124), in memory's own directory.
         match pai_memory::day_record::DayRecord::open(&arguments.dir, log) {
-            Ok(record) => server.keeping_record(record),
+            Ok(record) => {
+                if record.answer_reads(root, log).is_err() {
+                    log("the day's record can't be read: memory/record_read could not be opened");
+                }
+                server.keeping_record(record);
+            }
             Err(_) => log("the day's record could not start; serving without it"),
         }
         // Not said, a reader keeps what it has.

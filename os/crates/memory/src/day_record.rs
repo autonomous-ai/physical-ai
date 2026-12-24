@@ -17,7 +17,7 @@ use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 /// Its directory, inside memory's own: named so that no store takes it for a person
@@ -62,6 +62,11 @@ impl DayRecord {
         self.to.try_send((by, row)).is_ok()
     }
 
+    /// The rows, for one that reads them on a thread of its own.
+    pub(crate) fn day(&self) -> Weak<Mutex<Day>> {
+        Arc::downgrade(&self.day)
+    }
+
     /// Something is to be forgotten: every row goes now. One that can't go is tried again at each
     /// look, and no row is written until it has gone.
     pub fn forget(&self) -> io::Result<()> {
@@ -69,7 +74,7 @@ impl DayRecord {
     }
 }
 
-fn held(day: &Mutex<Day>) -> MutexGuard<'_, Day> {
+pub(crate) fn held(day: &Mutex<Day>) -> MutexGuard<'_, Day> {
     day.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -99,7 +104,7 @@ struct Now {
     had: HashSet<String>,
 }
 
-struct Day {
+pub(crate) struct Day {
     dir: PathBuf,
     most: u64,
     now: Option<Now>,
@@ -131,6 +136,26 @@ impl Day {
             let _ = day.take_all();
         }
         Ok(day)
+    }
+
+    /// Every hour's file, the oldest first, and how much of each is written; none while a forget is
+    /// owed. With it, when something was last forgotten: what is read of them is told only while
+    /// [`Self::since`] still says the same.
+    pub(crate) fn files(&self) -> io::Result<(u64, Vec<(File, u64)>)> {
+        let mut files = Vec::new();
+        if !self.owes {
+            let now = self.now.as_ref().map(|now| now.hour);
+            for hour in self.old.iter().map(|(hour, _)| *hour).chain(now) {
+                let file = File::open(self.file(hour))?;
+                let bytes = file.metadata()?.len();
+                files.push((file, bytes));
+            }
+        }
+        Ok((self.forgot_us, files))
+    }
+
+    pub(crate) fn since(&self) -> Option<u64> {
+        (!self.owes).then_some(self.forgot_us)
     }
 
     fn file(&self, hour: u64) -> PathBuf {

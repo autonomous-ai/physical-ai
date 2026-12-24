@@ -196,6 +196,9 @@ private ask `memory/record` from `pai-thought.service`, `pai-mind.service` and
 `pai_ipc::day_record`). `Record/day.<hour>.jsonl` under `--dir`, a line of JSON
 a row, at most 24 hours and 256 MiB. It never touches the store, and nothing
 here reads it back.
+It is read by `pai-peek` alone, in monitor mode, by the private ask `memory/record_read` (contract
+0.126), on a thread of its own: no recall waits for a day to be read, and a forget in between leaves
+nothing told.
 
 - **Any forget takes all of it, before the store forgets,** whatever the store
   then finds. A file that can't go is tried again each minute, and no row is

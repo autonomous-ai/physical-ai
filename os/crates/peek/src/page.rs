@@ -86,7 +86,8 @@ pub fn main_page(words: bool, name: &str, build: &str) -> String {
     };
     // The kept turns (#9211) are kept only with words: monitor mode.
     let older = if words {
-        "<a href=\"/history\"><span class=\"icon\">⟲</span>older turns</a>"
+        "<a href=\"/day\"><span class=\"icon\">✎</span>what it did</a>\
+         <a href=\"/history\"><span class=\"icon\">⟲</span>older turns</a>"
     } else {
         ""
     };
@@ -142,7 +143,7 @@ pub fn main_page(words: bool, name: &str, build: &str) -> String {
 /// lamp's parts), `badge-blue` (the agent), `badge-green`, `badge-red` and
 /// `badge-grey`, `chip`, and the nav's `on`. Under 640 px the nav is a
 /// strip on top.
-const STYLE: &str = ":root{--bg:#0C0B09;--sidebar:#111009;--card:#17160F;--surface:#1E1D14;\
+pub(crate) const STYLE: &str = ":root{--bg:#0C0B09;--sidebar:#111009;--card:#17160F;--surface:#1E1D14;\
 --border:#2A2820;--border-hi:#3A3828;--amber:#F59E0B;--amber-dim:rgba(245,158,11,0.12);\
 --teal:#2DD4BF;--teal-dim:rgba(45,212,191,0.12);--green:#34D399;--green-dim:rgba(52,211,153,0.12);\
 --red:#F87171;--red-dim:rgba(248,113,113,0.10);--blue:#60A5FA;--blue-dim:rgba(96,165,250,0.12);\
@@ -343,7 +344,7 @@ pub const BREAK_MS: u64 = 60_000;
 /// lines, the step chips, the break between sessions and ACTIVE's pulse.
 /// A line's label never wraps: its column fits the longest, PROMPT and
 /// STAGES (#9211: PROMPT once read "PRO / MPT").
-const TURN_STYLE: &str = ".turn{padding:10px 12px}\
+pub(crate) const TURN_STYLE: &str = ".turn{padding:10px 12px}\
 .turn-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}\
 .ticon{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;\
 border-radius:5px;background:var(--surface)}.lat{font-size:12px;font-variant-numeric:tabular-nums}\
@@ -1207,7 +1208,7 @@ fn quoted(words: Option<&str>) -> String {
 }
 
 /// A wall clock time as `HH:MM:SS` UTC.
-fn clock(unix_ms: u64) -> String {
+pub(crate) fn clock(unix_ms: u64) -> String {
     let seconds = unix_ms / 1000 % 86_400;
     format!(
         "{:02}:{:02}:{:02} UTC",

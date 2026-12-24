@@ -27,6 +27,7 @@
 //! marks on the lamp are the subscriber socket each reader of an event
 //! topic has, and in monitor mode the kept turns.
 
+pub mod day;
 pub mod history;
 pub mod monitor;
 pub mod page;

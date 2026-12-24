@@ -10,7 +10,7 @@
 //! the local network, asking as the lamp's own name or address, with a
 //! session from a one-time code.
 use crate::{
-    history,
+    day, history,
     monitor::{self, Conn, Monitor, Redeemed},
     page,
     turns::{ReadFailure, Snapshot, Turns},
@@ -141,6 +141,7 @@ fn routed(peek: Arc<Peek>, stopping: tokio::sync::watch::Receiver<bool>) -> Rout
         .route("/bus", get(bus))
         .route("/status", get(status))
         .route("/history", get(kept_turns))
+        .route("/day", get(whole_day))
         .route("/token", post(token))
         .route("/in", get(way_in).post(redeem))
         .layer(middleware::from_fn_with_state(Arc::clone(&served), guard))
@@ -552,6 +553,28 @@ async fn kept_turns(State(served): State<Arc<Served>>, request: Request) -> Html
             &filter,
         )),
     }
+}
+
+/// What the lamp did today and why (contract 0.126), from memory's own record: the latest things, those
+/// before `before=`, or all there is of the one `of=` names. In monitor mode alone, and nothing of it
+/// is kept here.
+async fn whole_day(State(served): State<Arc<Served>>, request: Request) -> Html<String> {
+    let query = request.uri().query().unwrap_or_default().to_owned();
+    let asked = |key: &str| query.split('&').find_map(|pair| pair.strip_prefix(key));
+    let ask = day::ask(asked("of="), asked("before="));
+    if served.peek.monitor.is_none() {
+        return Html(day::page(&ask, Err(day::NOT_HERE)));
+    }
+    let (bus, wanted) = (served.peek.bus.clone(), ask.clone());
+    let read = tokio::task::spawn_blocking(move || day::read(&bus, &wanted)).await;
+    Html(match read {
+        Ok(Ok(shown)) => day::page(&ask, Ok(&shown)),
+        Ok(Err(error)) => {
+            eprintln!("pai-peek: the day's record can't be read: {}", error.kind());
+            day::page(&ask, Err(day::UNREADABLE))
+        }
+        Err(_) => day::page(&ask, Err(day::UNREADABLE)),
+    })
 }
 
 async fn status(State(served): State<Arc<Served>>) -> Html<String> {

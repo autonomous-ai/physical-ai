@@ -15,6 +15,42 @@ pub const SERVER: &[Writer] = &[Writer::new("pai-memory.service", "pai-memory")]
 /// The most bytes of one row, as the bus takes an attachment.
 pub const MOST_BYTES: usize = 4 << 20;
 
+/// `memory/record_read` (contract 0.126): the rows, to the lamp's own local page alone.
+pub const READ_SERVICE: &str = "memory/record_read";
+/// Its message type.
+pub const READ_TYPE: &str = "pai_msgs/MemoryRecordRead";
+/// `pai-peek`, which runs in monitor mode alone: the only program that reads the rows.
+pub const READER: &[Writer] = &[Writer::new("pai-peek.service", "pai")];
+
+/// The ids of rows that are of no one thing, each a thing of its own: a line that answered nothing,
+/// the person's own light, a stop with no line.
+pub const LOOSE: [&str; 3] = ["voice", "light", "stop"];
+
+/// What is read: one of the two.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Read {
+    /// All there is of the thing this id is of, from what began it to what came of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The latest things that ended before this, on the wall clock, without what the model was given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_ms: Option<u64>,
+}
+
+/// The answer's attachment. No `Debug`: it holds people's words.
+#[derive(Default, Serialize, Deserialize)]
+pub struct Shown {
+    /// The latest thing first; each has its rows in the order they came.
+    pub things: Vec<Vec<Map<String, Value>>>,
+    /// The long texts the rows name, by their hash.
+    #[serde(default)]
+    pub parts: Map<String, Value>,
+    /// There is more: older things, or words that didn't fit.
+    #[serde(default)]
+    pub more: bool,
+}
+
 /// One row.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
