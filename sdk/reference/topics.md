@@ -6819,7 +6819,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 | `settled` | boolean (may be absent) | — | What the line was, for good (contract 0.114): said once for every line, after `pai-mind` has read its words. |
 | `over` | list of one of `words`, `move` (may be absent) | — | With `settled` (contract 0.122): what the lamp was at as the line was said, each at most once. |
 | `stop_sound` | boolean (may be absent) | — | With `settled` (contract 0.122): `pai-stop` heard what may be a stop in the line, or just before it began. |
-| `ended_us` | integer (may be absent) | µs | With `settled`, on a stop (contract 0.122) or on a line called (0.166): when the line ended, the time of what was asked in it. |
+| `ended_us` | integer (may be absent) | µs | With `settled`, or on a stop (contract 0.122): when the line ended, the time of a stop asked in it. |
 
 Example values (made up from the type, not from a lamp):
 
