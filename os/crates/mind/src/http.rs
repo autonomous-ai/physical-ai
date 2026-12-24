@@ -233,13 +233,7 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
             // to answer (a sound, a touch): a whole answer with no words, which is staying quiet,
             // not a failure the voice would say its failure line for.
             Ok(heard)
-                if [
-                    crate::ended::WHOLE,
-                    quiet::NO_WORDS,
-                    quiet::PAUSED,
-                    quiet::STOPPED,
-                ]
-                .contains(&heard.ended) =>
+                if [crate::ended::WHOLE, quiet::NO_WORDS].contains(&heard.ended) =>
             {
                 let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n";
                 let _ = stream.write_all(head.as_bytes()).await;
