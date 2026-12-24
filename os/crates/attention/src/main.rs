@@ -7,8 +7,8 @@
 use pai_attention::{Attention, Focus, Gaze, PUBLISHER, SUBSCRIBER};
 use pai_bus::{Bus, Message, Subscriber, kernel_boot_id, monotonic_us};
 use pai_msgs::{
-    ActRequest, Actor, Bodies, CallKind, CallVerdict, Diagnostic, Faces, FacesAged, Level,
-    NameHeard, WorldState, WorldView,
+    ActRequest, Actor, Bodies, CallKind, CallVerdict, Diagnostic, Faces, FacesAged, HearingTurn,
+    Level, NameHeard, TurnState, WorldState, WorldView,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -151,6 +151,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
     // The lamp's name rising (`name/rising`, pai-name's first sign while the
     // name is still being said): the caller is glanced at before the line is.
     let mut rising = bus.subscribe_typed(NameHeard::RISING_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    // A line as it begins (`hearing/turn`), before any word of it is known: who
+    // says it is looked at, which shows them the lamp heard.
+    let mut lines = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut world = bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)?;
     let mut out = bus.publisher_declared(Focus::TOPIC, &Focus::declaration(), PUBLISHER)?;
     // The head's aim: pai-body takes it from pai-attention.service as pai
@@ -213,6 +216,9 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
                     if verdict.kind == Some(CallKind::Start) {
                         attention.line_called(&verdict.line, now());
                     }
+                    if verdict.settled {
+                        attention.line_settled(&verdict.line);
+                    }
                     true
                 }
                 _ => false,
@@ -222,6 +228,20 @@ fn run(root: PathBuf, clock: Option<Clock>) -> std::io::Result<()> {
             match message.parse::<NameHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
                     attention.name_rising(heard.ago_ms, now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut lines, &mut counts, |message| {
+            match message.parse::<HearingTurn>() {
+                Ok(turn) if turn.check().is_ok() => {
+                    if turn.state != TurnState::Ended {
+                        attention.line_heard(&turn.line, now());
+                    } else if turn.words == Some(false) {
+                        // Room sound, no words: nobody said a line.
+                        attention.line_settled(&turn.line);
+                    }
                     true
                 }
                 _ => false,
