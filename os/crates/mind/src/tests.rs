@@ -3572,7 +3572,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             also: vec![],
             acts: vec![],
             said: true,
-            says: vec![],
+            says: vec![format!("{}-s1", decision.id)],
             quiet: None,
         }]
     );
@@ -3737,8 +3737,12 @@ fn the_choice_asks_the_moment_on_the_bus() {
             answered => break answered.unwrap(),
         }
     };
-    assert_eq!(reply, json!({"taken": ["welcome-1"], "said": true}));
-    assert_eq!(stage.said.lock().unwrap()[0].1, "Welcome back.");
+    let (say, words) = stage.said.lock().unwrap()[0].clone();
+    assert_eq!(
+        reply,
+        json!({"taken": ["welcome-1"], "said": true, "say": say})
+    );
+    assert_eq!(words, "Welcome back.");
     stop.store(true, Ordering::SeqCst);
     server.join().unwrap().unwrap();
     driver.join().unwrap();
@@ -3795,8 +3799,12 @@ fn on_a_mac_the_door_pai_mind_binds_takes_the_choice() {
             answered => break answered.unwrap(),
         }
     };
-    assert_eq!(reply, json!({"taken": ["welcome-1"], "said": true}));
-    assert_eq!(stage.said.lock().unwrap()[0].1, "Welcome back.");
+    let (say, words) = stage.said.lock().unwrap()[0].clone();
+    assert_eq!(
+        reply,
+        json!({"taken": ["welcome-1"], "said": true, "say": say})
+    );
+    assert_eq!(words, "Welcome back.");
     stop.store(true, Ordering::SeqCst);
     server.join().unwrap().unwrap();
     driver.join().unwrap();
