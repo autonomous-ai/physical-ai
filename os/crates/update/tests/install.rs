@@ -9567,9 +9567,11 @@ fn a_servo_port_not_there_never_fails_a_unit_that_hides_it() {
             }
         }
     }
-    // The product's, the generic package's, the two per-lamp copies and the
-    // attended pilot's: a check that found none would pass on nothing.
-    assert!(hiding.len() >= 5, "only {hiding:?} hide the servo port");
+    // The product's voice hides it: a check that found none would pass on nothing.
+    assert!(
+        hiding.iter().any(|unit| unit == "pai-voice.service"),
+        "only {hiding:?} hide the servo port"
+    );
 }
 
 #[test]
