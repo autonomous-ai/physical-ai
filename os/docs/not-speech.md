@@ -352,7 +352,7 @@ rename, a skill's or a task's yes, a write's send), whatever its words
 (#7698: on lamp-06c1 on 18 Nov the reply to the lamp's read-back was held
 as a short sound; test
 `a_short_sound_while_the_lamp_waits_for_a_yes_is_judged_as_a_line` in
-`second_provider/tests/pause_join.rs`). Tests:
+`second_provider/tests.rs`). Tests:
 `a_short_sound_not_heard_as_a_short_word_is_held_when_sounds_are_checked`
 (`second_provider/tests.rs`: "¿Qué?" held with the chat never asked, "Yes."
 answered, and "¿Qué?" answered unchecked or unmarked),

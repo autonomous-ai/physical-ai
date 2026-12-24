@@ -6887,6 +6887,25 @@ async fn a_checked_sound_is_answered_while_a_waiting_write_asks_for_an_answer() 
     assert_eq!(sound_turn(true, true, "Send.").await.1, 0);
 }
 
+/// #7698 (lamp-06c1, 18 Nov): a short sound with a word in it, not heard as
+/// a short word, said while the lamp waits for a yes or no of its own
+/// asking (`a_yes_held`; here a task read back), is the person's reply and
+/// is judged as a line, whatever its words. With nothing waiting it is
+/// held as before.
+#[tokio::test]
+async fn a_short_sound_while_the_lamp_waits_for_a_yes_is_judged_as_a_line() {
+    let reply = "Yes, and Ada too";
+    crate::agent_tasks::awaits_yes_here(Some(std::time::Instant::now()));
+    let (labels, asked) = sound_turn(true, true, reply).await;
+    crate::agent_tasks::awaits_yes_here(None);
+    assert!(
+        labels.iter().any(|label| label.starts_with("audio:")),
+        "a yes waits: {labels:?}"
+    );
+    assert_eq!(asked, 1);
+    assert_eq!(sound_turn(true, true, reply).await.1, 0, "nothing waits");
+}
+
 /// #5962: on lamp-3e83 on 10 Nov "ok, go ahead" after a read-back got "go
 /// ahead with what?". The owner, 10 Nov: a natural agreement sends. The
 /// lamp says no line of its own for it ("Say 'send it'" is gone): the chat
