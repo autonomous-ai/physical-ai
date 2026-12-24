@@ -40,7 +40,7 @@ pub mod service_call;
 pub mod skills_call;
 pub mod stalls;
 mod wait;
-pub use clock::clock_synced;
+pub use clock::{clock_synced, ntp_synced};
 pub use wait::readable;
 
 use std::fs::{self, Permissions};

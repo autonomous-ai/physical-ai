@@ -3312,6 +3312,7 @@ name = "pai-lamps"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-ipc",
  "pai-msgs",
  "rustix",
  "serde",
