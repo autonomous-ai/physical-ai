@@ -36,6 +36,10 @@ pub struct MemoryPages {
     /// This start of memory: the counts begin again with it.
     pub run: String,
     pub pages: PageCounts,
+    /// Another one after each forget, and the same after a restart: a program that keeps what
+    /// people said or did writes it beside what it keeps, and lets that go when this differs, so a
+    /// forget it was down for reaches it too. Compared alone: it says nothing of who or what.
+    pub forgot: String,
     /// When a page last changed, on the host's monotonic clock.
     pub at_us: u64,
 }
@@ -53,7 +57,8 @@ impl MemoryPages {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        run_ok(&self.run)
+        run_ok(&self.run)?;
+        run_ok(&self.forgot)
     }
 }
 
@@ -105,13 +110,14 @@ mod tests {
                 person: 2,
                 ..PageCounts::default()
             },
+            forgot: "17f".into(),
             at_us: 5,
         };
         assert_eq!(pages.check(), Ok(()));
         let text = serde_json::to_string(&pages).unwrap();
         assert_eq!(
             text,
-            r#"{"run":"18a","pages":{"person":2,"yesterday":0,"today":0,"place":0,"self":0,"learned":0,"moments":0},"at_us":5}"#
+            r#"{"run":"18a","pages":{"person":2,"yesterday":0,"today":0,"place":0,"self":0,"learned":0,"moments":0},"forgot":"17f","at_us":5}"#
         );
         assert_eq!(serde_json::from_str::<MemoryPages>(&text).unwrap(), pages);
         let skills = SkillsChanged {
