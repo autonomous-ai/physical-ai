@@ -92,6 +92,7 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+THOUGHT_LOOKS_ALONE = os.path.join(SCENE_FILES, "thought-looks-alone.thought.json")
 FIRST_JOKE = os.path.join(SCENE_FILES, "first-joke.model.json")
 FIRST_DANCE = os.path.join(SCENE_FILES, "first-dance.model.json")
 FIRST_MUSIC_DANCE = os.path.join(SCENE_FILES, "first-music-dance.model.json")
@@ -126,6 +127,9 @@ SCENES = {
     "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
+    # Alone, the looks round the room its model chooses are seen: left, right, up and down.
+    "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
+                                run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
     # A laugh marked in the lamp's own words plays (`voice/phrase`, contract 0.94 and 0.96).
     "first-joke": dict(file="first-joke.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_JOKE)),
     # A dance he asks for is danced through, whatever move the lamp marks in its answer; `--kit` for the skills.
