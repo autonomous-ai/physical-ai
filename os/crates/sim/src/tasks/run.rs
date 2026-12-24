@@ -155,6 +155,7 @@ impl Door {
             at_us,
             took_ms: at_us.saturating_sub(ask.began_us) / 1_000,
             undone: Vec::new(),
+            heard: None,
         };
         if outcome.check().is_ok() && self.outcomes.publish_json(at_us, &outcome).is_err() {
             eprintln!("pai-sim: --tasks: a run's robot/outcome was not said");

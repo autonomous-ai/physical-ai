@@ -325,6 +325,11 @@ impl Gate {
                 privacy_generation,
                 ..
             }
+            | ProviderInput::Talk {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Reminder {
                 request,
                 privacy_generation,

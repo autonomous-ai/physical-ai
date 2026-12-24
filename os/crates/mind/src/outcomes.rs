@@ -253,6 +253,7 @@ mod tests {
             at_us: 1,
             took_ms: 900,
             undone: Vec::new(),
+            heard: None,
         }
     }
 
