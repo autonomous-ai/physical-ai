@@ -194,9 +194,7 @@ light and a paired computer's moves go as before.
     is told.
   - A light that could not be sent: `failed`, `not_sent`.
   - A `task`: `dropped`, `not_carried`, until a part takes one by itself.
-  - What `pai-skills` and `pai-actions` take or refuse, they tell. `pai-body`
-    tells what it takes, and only replies to what it refuses at its door: that
-    end isn't told yet.
+  - What `pai-body`, `pai-skills` and `pai-actions` take or refuse, they tell.
 - **A person's stop** (`gate/stop`, from `pai-gate.service` alone, each `id`
   once; the kept one found at the start only within 1 s of its `at_us`, so a
   late start never stops for an old one): every turn ends, as every part
