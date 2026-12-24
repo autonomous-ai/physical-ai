@@ -226,7 +226,7 @@ pub struct Posture {
     pub chosen: Option<Chosen>,
 }
 
-/// A motor of the body as `world/state` gives it (`pai_msgs::SelfMotor`, contract 0.143).
+/// A motor of the body as `world/state` gives it (`pai_msgs::SelfMotor`, contract 0.144).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Motor {
     pub name: String,

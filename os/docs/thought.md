@@ -173,7 +173,7 @@ move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`
 for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
-that is still why: once the lamp has been the other way since, nobody is named. Then how its body feels, as its warmest motor reads (`self.motors`, contract 0.143): `Your warmest motor, elbow: 48 degrees,
+that is still why: once the lamp has been the other way since, nobody is named. Then how its body feels, as its warmest motor reads (`self.motors`, contract 0.144): `Your warmest motor, elbow: 48 degrees,
 11 warmer than when you stood up. At 69 your body folds by itself.` No word says it is warm or tired: that is the model's to say. And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own

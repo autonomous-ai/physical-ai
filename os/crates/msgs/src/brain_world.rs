@@ -114,7 +114,7 @@ pub struct SelfHand {
     pub since_us: u64,
 }
 
-/// One of the lamp's motors, as `body/motors` last said it (contract 0.143).
+/// One of the lamp's motors, as `body/motors` last said it (contract 0.144).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelfMotor {
     pub name: String,
@@ -124,7 +124,7 @@ pub struct SelfMotor {
     pub was_c: Option<u8>,
 }
 
-/// How the lamp's motors are (`self.motors`, contract 0.143).
+/// How the lamp's motors are (`self.motors`, contract 0.144).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelfMotors {
     pub motors: Vec<SelfMotor>,
@@ -166,7 +166,7 @@ pub struct WorldSelf {
     /// A hand on the body: absent (null) while the body says nothing fresh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand: Option<SelfHand>,
-    /// How its motors are (contract 0.143): absent while the body says nothing fresh.
+    /// How its motors are (contract 0.144): absent while the body says nothing fresh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motors: Option<SelfMotors>,
     /// Its light, and whose it is (contract 0.115): absent while `pai-light`

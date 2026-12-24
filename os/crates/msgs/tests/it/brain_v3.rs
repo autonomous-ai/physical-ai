@@ -145,7 +145,7 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
     declared("body/now", BodyNow::declaration());
 }
 
-/// Contract 0.143: readings, and no word for them.
+/// Contract 0.144: readings, and no word for them.
 #[test]
 fn the_bodys_motors_are_told_as_they_read() {
     let read: BodyMotors = contract(

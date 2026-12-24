@@ -348,7 +348,7 @@ fn a_fixed_line_ends_when_the_voice_stops_speaking_or_the_next_line_begins() {
     );
 }
 
-/// `body/motors` from the body is `self.motors` (contract 0.143), each beside what it read when the
+/// `body/motors` from the body is `self.motors` (contract 0.144), each beside what it read when the
 /// lamp last stood up or folded; null once the body has said nothing for its 3 s.
 #[test]
 fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
