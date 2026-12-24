@@ -11,7 +11,10 @@
 //! piece's first word is exact.
 use crate::provider_worker::ProviderOutput;
 use pai_msgs::{PhrasesEnd, VoicePhrase, WordMark};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+};
 
 /// Samples of a spoken character ([`spoken`]), while its piece's sound is
 /// still coming: 15 a second (measured: 15.5, from 13.8 to 17.2).
@@ -45,6 +48,30 @@ struct Answer {
     seen: bool,
     /// Some of it played, or a phrase of it was told.
     sounded: bool,
+    /// The heard line it answers, if the route named it.
+    line: Option<String>,
+    /// The samples of it the speaker was last known to have.
+    handed: u64,
+}
+
+/// How a talk's words ended (`voice/say` in pieces).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TalkEnd {
+    pub how: PhrasesEnd,
+    /// Its characters played to their end, spaces left out.
+    pub heard: u32,
+}
+
+/// A talk being said, by the heard line it answers, for the say that asked
+/// it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Talk {
+    line: String,
+    /// A turn of the voice is saying it.
+    pub taken: bool,
+    /// When some of it was first known to play.
+    pub begun_us: Option<u64>,
+    pub ended: Option<TalkEnd>,
 }
 
 #[derive(Debug, Default)]
@@ -63,12 +90,66 @@ struct Held {
     line: Option<(u64, String, bool)>,
     /// The mind's own line a newer line cut, and its words not said whole.
     cut_line: Option<(u64, Vec<String>)>,
+    /// The talks the say door has open.
+    talks: Vec<Talk>,
+    /// The newest talks: a cut answer's line is told after its talk is
+    /// closed.
+    opened: VecDeque<Opened>,
+    /// The line of a talk cut before any of it was heard, and until when its
+    /// end is kept back, as [`Self::kept`]'s.
+    kept_talk: Option<(String, u64)>,
+}
+
+/// A talk the say door opened.
+#[derive(Debug)]
+struct Opened {
+    /// The heard line it answers, or a remark's own name.
+    line: String,
+    remark: bool,
+    /// The ask that said it, if it is one.
+    ask: Option<String>,
 }
 
 impl Held {
+    fn talk(&mut self, line: &str) -> Option<&mut Talk> {
+        self.talks.iter_mut().find(|talk| talk.line == line)
+    }
+
+    fn remark(&self, line: &str) -> bool {
+        self.opened
+            .iter()
+            .any(|talk| talk.remark && talk.line == line)
+    }
+
+    fn talk_over(&mut self, line: Option<&str>, end: TalkEnd) {
+        if let Some(talk) = line.and_then(|line| self.talk(line)) {
+            talk.ended.get_or_insert(end);
+        }
+    }
+
+    /// Nothing of the talk that answers `line` was heard, and it may still be
+    /// said in another line's place.
+    fn keep_talk(&mut self, line: String, now_us: u64) {
+        let until_us = now_us.saturating_add(KEPT_FOR_US);
+        if let Some((older, _)) = self.kept_talk.replace((line, until_us)) {
+            self.unheard(&older);
+        }
+    }
+
+    fn unheard(&mut self, line: &str) {
+        let how = PhrasesEnd::Cut;
+        self.talk_over(Some(line), TalkEnd { how, heard: 0 });
+    }
+
     /// `answer` was cut: its end, told now if any of it was heard.
     fn cut(&mut self, answer: Answer, now_us: u64) {
         let sounded = answer.sounded;
+        if sounded {
+            let end = answer.talk_end(PhrasesEnd::Cut);
+            self.talk_over(answer.line.as_deref(), end);
+        } else if let Some(line) = answer.line.clone() {
+            self.keep_talk(line, now_us);
+        }
         for end in answer.ended(PhrasesEnd::Cut, now_us) {
             if sounded {
                 self.gone.push(end);
@@ -178,6 +259,27 @@ fn sentences(words: &str) -> Vec<&str> {
 }
 
 impl Answer {
+    /// How much of it was heard, as it ended.
+    fn talk_end(&self, how: PhrasesEnd) -> TalkEnd {
+        let pieces: Vec<_> = self
+            .pieces
+            .iter()
+            .map(|piece| crate::said_as_heard::Piece {
+                words: Some(piece.words.clone()),
+                samples: piece.samples,
+            })
+            .collect();
+        let played = match how {
+            PhrasesEnd::Done => u64::MAX,
+            PhrasesEnd::Cut => self.handed,
+        };
+        let heard = crate::said_as_heard::heard_whole(&pieces, played);
+        TalkEnd {
+            how,
+            heard: u32::try_from(heard).unwrap_or(u32::MAX),
+        }
+    }
+
     /// Where in the answer's sound, in samples, the phrase after its first
     /// `at` characters starts; none while that isn't known.
     fn place(&self, at: u32) -> Option<u64> {
@@ -287,7 +389,11 @@ impl Phrases {
             .as_ref()
             .is_none_or(|answer| answer.request != request)
         {
+            let line = held.line.as_ref();
+            let line = line.filter(|(of, _, _)| *of == request);
             let new = Answer {
+                line: line.map(|(_, line, _)| line.clone()),
+                handed: 0,
                 request,
                 of: None,
                 marks: Vec::new(),
@@ -352,7 +458,18 @@ impl Phrases {
             }
             ProviderOutput::PieceOver { request } => self.piece_over(*request),
             ProviderOutput::Answering { request, of } if pai_msgs::is_id(of) => {
-                self.held().line = Some((*request, of.clone(), false));
+                let mut held = self.held();
+                held.line = Some((*request, of.clone(), false));
+                // One cut unheard is said after all.
+                held.kept_talk.take_if(|(line, _)| line == of);
+                if let Some(talk) = held.talk(of) {
+                    talk.taken = true;
+                }
+                if let Some(answer) = held.answer.as_mut()
+                    && answer.request == *request
+                {
+                    answer.line = Some(of.clone());
+                }
             }
             _ => {}
         }
@@ -365,11 +482,70 @@ impl Phrases {
         let mut held = self.held();
         // Over or cut: request numbers begin again after a mute, so what is
         // over is let go.
-        held.line
+        let over = held
+            .line
             .take_if(|(request, _, seen)| *seen && reply != Some(*request));
+        // Over with no word of it here: cut before its first, if it isn't
+        // told already.
+        if let Some((_, line, _)) = over
+            && held.talk(&line).is_some_and(|talk| talk.ended.is_none())
+            && held
+                .kept_talk
+                .as_ref()
+                .is_none_or(|(kept, _)| *kept != line)
+        {
+            held.keep_talk(line, pai_ipc::monotonic_us());
+        }
         let (request, of, seen) = held.line.as_mut()?;
         *seen = reply == Some(*request);
-        seen.then(|| of.clone())
+        let answering = seen.then(|| of.clone())?;
+        (!held.remark(&answering)).then_some(answering)
+    }
+
+    /// The say door opened the talk that answers `line`, as the
+    /// ask `ask` if it is one. A `remark` answers none: `line` is its own
+    /// name.
+    pub fn talk_opened(&self, line: &str, remark: bool, ask: Option<&str>) {
+        let mut held = self.held();
+        held.opened.retain(|talk| talk.line != line);
+        held.opened.push_back(Opened {
+            line: line.to_owned(),
+            remark,
+            ask: ask.map(str::to_owned),
+        });
+        if held.opened.len() > crate::say::MOST_WAITING {
+            held.opened.pop_front();
+        }
+        held.talks.retain(|talk| talk.line != line);
+        // Its turn may have begun to wait for it already.
+        let taken = held.line.as_ref().is_some_and(|(_, of, _)| of == line);
+        held.talks.push(Talk {
+            line: line.to_owned(),
+            taken,
+            ..Talk::default()
+        });
+    }
+
+    /// The ask whose talk answers `line`, for its `voice/line`: the say door
+    /// tells that ask's one outcome.
+    pub fn ask_of(&self, line: &str) -> Option<String> {
+        let held = self.held();
+        let opened = held.opened.iter().find(|talk| talk.line == line)?;
+        opened.ask.clone()
+    }
+
+    /// Whether `line` is the name of a remark, which no line was heard for.
+    pub fn is_remark(&self, line: &str) -> bool {
+        self.held().remark(line)
+    }
+
+    /// Where the talk that answers `line` is; none when it isn't open.
+    pub fn talk(&self, line: &str) -> Option<Talk> {
+        self.held().talk(line).cloned()
+    }
+
+    pub fn talk_closed(&self, line: &str) {
+        self.held().talks.retain(|talk| talk.line != line);
     }
 
     /// A phrase of `request`'s answer is marked: it is told under `of`.
@@ -495,6 +671,9 @@ impl Phrases {
         let mut told = std::mem::take(&mut held.gone);
         let let_go = held.kept.take_if(|(_, until_us)| now_us >= *until_us);
         told.extend(let_go.map(|(end, _)| end));
+        if let Some((line, _)) = held.kept_talk.take_if(|(_, until_us)| now_us >= *until_us) {
+            held.unheard(&line);
+        }
         let Some(answer) = held
             .answer
             .as_mut()
@@ -504,6 +683,14 @@ impl Phrases {
         };
         answer.seen = true;
         answer.sounded |= playing.is_some();
+        answer.handed = playing.map_or(answer.handed, |playing| playing.handed);
+        let begun = answer.sounded.then(|| answer.line.clone()).flatten();
+        if let Some(talk) = begun.and_then(|line| held.talk(&line)) {
+            talk.begun_us.get_or_insert(now_us);
+        }
+        let Some(answer) = held.answer.as_mut() else {
+            return told;
+        };
         let (Some(of), Some(playing)) = (answer.of.clone(), playing) else {
             return told;
         };
@@ -528,6 +715,8 @@ impl Phrases {
         let ended = held.answer.take_if(|answer| answer.request == request);
         ended.map_or_else(Vec::new, |answer| {
             held.over = Some(request);
+            let end = answer.talk_end(how);
+            held.talk_over(answer.line.as_deref(), end);
             answer.ended(how, now_us)
         })
     }

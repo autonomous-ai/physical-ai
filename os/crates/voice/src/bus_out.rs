@@ -1343,6 +1343,8 @@ pub struct BusOut {
     reply_alone: bool,
     /// Keep the agent’s exact spacing on the assembled line.
     reply_verbatim: bool,
+    /// Which ask said the answer to a line.
+    phrases: std::sync::Arc<crate::phrases::Phrases>,
     /// When the latest input began, for the owner scope: the owner's face
     /// must have been seen speaking since ([`crate::said_scope`]).
     input_at: Option<(u64, std::time::Instant)>,
@@ -1447,6 +1449,7 @@ impl BusOut {
             answering: None,
             reply_alone: false,
             reply_verbatim: false,
+            phrases: crate::phrases::shared(),
             input_at: None,
             owner_alone: crate::said_scope::owner_alone_now,
             health: bus.publisher_declared(
@@ -1861,6 +1864,10 @@ impl BusOut {
         if self.input_at.is_some_and(|(held, _)| held == request) {
             self.input_at = None;
         }
+        let ask = answers
+            .as_deref()
+            .and_then(|line| self.phrases.ask_of(line));
+        let answers = answers.filter(|line| !self.phrases.is_remark(line));
         let line = SaidLine {
             text: words.to_owned(),
             by: LineBy::Lamp,
@@ -1869,7 +1876,7 @@ impl BusOut {
             request: Some(request),
             cut,
             scope: self.reply_alone.then_some(pai_msgs::LineScope::Owner),
-            ask: None,
+            ask,
             own: own.map(|(_, own)| own),
             answers: answers.clone(),
         };
