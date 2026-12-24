@@ -570,6 +570,7 @@ fn only_a_computers_line_is_a_note() {
             line: "l-1".into(),
             words: "hello".into(),
             who: None,
+            face: None,
             called: pai_msgs::Called {
                 open: true,
                 why: Some(why),
@@ -715,6 +716,7 @@ fn line(id: &str, words: &str) -> Line {
         words: words.to_owned(),
         why: None,
         who: None,
+        face: None,
         start_us: 1,
         cut: None,
         earlier: Vec::new(),
@@ -4807,6 +4809,7 @@ fn tasked(turns: Vec<Turn>, handed: &Arc<Handed>) -> (Arc<Mind>, Arc<Scripted>, 
 fn said_by(id: &str, words: &str, who: Option<u8>) -> Line {
     Line {
         who,
+        face: who.map(|at| format!("f{}", at + 1)),
         ..line(id, words)
     }
 }
@@ -7969,6 +7972,7 @@ async fn a_line_with_an_earlier_one_answers_both() {
             line: "l-1".into(),
             words: "what's the weather?".into(),
             who: Some(0),
+            face: Some("f1".into()),
             called: pai_msgs::Called {
                 open: true,
                 why: Some(pai_msgs::CalledWhy::Name),
@@ -7982,11 +7986,53 @@ async fn a_line_with_an_earlier_one_answers_both() {
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].words, "when does Lan come?");
-    let told = "another person: \"what's the weather?\" (as first heard: some words may be wrong or \
+    let told = "ago, someone: \"what's the weather?\" (as first heard: some words may be wrong or \
                 missing)";
     assert!(asked[0].system.contains(told), "{}", asked[0].system);
     assert!(!asked[0].system.contains("The words of this line"));
     assert_eq!(decision.cause_id, "l-2");
     assert_eq!(decision.also, ["l-1"]);
     assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));
+}
+
+/// Who said an earlier line is told by the face, never by the place in the room: the same face is
+/// the same person wherever they stand by now, another in the same place isn't, and of a face
+/// unknown nothing is said.
+#[tokio::test]
+async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
+    for (theirs, now, told) in [
+        (
+            (Some(0), Some("f1")),
+            (Some(1), Some("f1")),
+            "ago, the same person: ",
+        ),
+        (
+            (Some(0), Some("f1")),
+            (Some(0), Some("f2")),
+            "ago, someone: ",
+        ),
+        ((Some(0), None), (Some(0), None), "ago, someone: "),
+        ((None, None), (None, None), "ago, someone: "),
+    ] {
+        let (mind, model, _) = lamp(vec![Turn::says(&["Eight degrees."])]);
+        let line = Line {
+            face: now.1.map(str::to_owned),
+            earlier: vec![pai_msgs::EarlierLine {
+                line: "l-1".into(),
+                words: "what's the weather?".into(),
+                who: theirs.0,
+                face: theirs.1.map(str::to_owned),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Name),
+                },
+                start_us: clock::now_us(),
+                early: false,
+            }],
+            ..said_by("l-2", "and tomorrow?", now.0)
+        };
+        hear(&mind, line).await;
+        let asked = model.asked();
+        assert!(asked[0].system.contains(told), "{}", asked[0].system);
+    }
 }
