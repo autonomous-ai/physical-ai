@@ -80,6 +80,8 @@
 //! - `feel KIND` and `feel KIND STRENGTH`: a test asks the lamp to feel something (`mood/feel`, served by `pai-thought`):
 //!   a feeling's name, with `small`, `medium` or `big` (small when it isn't said), or `calm`, which ends the one held. The
 //!   lamp's own stream still names feelings of its own; `mood/state`'s `felt.step` tells which is the test's.
+//! - `light COLOUR LEVEL`: the person sets their own light (`light/command`, as `pai-actions` says it for them), a level
+//!   from 1 to 5. Without one nobody has ever set a light on this lamp, and a feeling then shows none of its own in the ring.
 //! - `end`: the scene ends here (else at its last event).
 //!
 //! **The mind (`--mind`).** In a fast scene the real voice can't hear a line:
@@ -310,6 +312,8 @@ pub enum Act {
     Speak(Duration, String),
     /// A test asks the lamp to feel this, this strongly.
     Feel(String, FeltStrength),
+    /// The person sets their own light: its colour and level.
+    Light(String, u8),
     /// Laughing until this scene time.
     Laugh(Duration),
     /// A short sudden sound in the room.
@@ -428,6 +432,25 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
             ("face", "new") => Act::NewFace,
+            ("light", rest) => {
+                let light = rest
+                    .split_once(char::is_whitespace)
+                    .and_then(|(colour, level)| {
+                        let (colour, level) = (colour.to_owned(), level.trim().parse().ok()?);
+                        Some(pai_msgs::Light {
+                            on: true,
+                            colour,
+                            level,
+                        })
+                        .filter(|light| light.check().is_ok())
+                    });
+                let Some(light) = light else {
+                    return Err(bad(
+                        "light takes a colour the lamp has and a level from 1 to 5",
+                    ));
+                };
+                Act::Light(light.colour, light.level)
+            }
             ("feel", rest) if !rest.is_empty() => {
                 let (kind, strength) = rest
                     .split_once(char::is_whitespace)
@@ -455,7 +478,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, knock, camera open, camera shut, look away, look back, face new, feel KIND STRENGTH, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, knock, camera open, camera shut, look away, look back, face new, feel KIND STRENGTH, light COLOUR LEVEL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -1280,6 +1303,22 @@ pub fn play_with(
                 }
                 Act::LookAway(away) => person.looking_away = *away,
                 Act::NewFace => person.face += 1,
+                Act::Light(colour, level) => {
+                    // The light is the computer's clock's, as every program of the lamp has it in a scene.
+                    let host = options.real_body.as_ref().ok_or_else(|| {
+                        io::Error::other(
+                            "light needs the lamp's bus: run the scene with `pai-sim scene`",
+                        )
+                    })?;
+                    let topic = pai_msgs::Light::TOPICS[0];
+                    let set = pai_msgs::Light {
+                        on: true,
+                        colour: colour.clone(),
+                        level: *level,
+                    };
+                    host.publisher_declared(topic, &pai_msgs::Light::declaration(), "actions")?
+                        .publish_json(pai_bus::monotonic_us(), &set)?;
+                }
                 Act::Feel(kind, strength) => {
                     ask_to_feel(bus, kind, *strength)?;
                 }
@@ -2110,6 +2149,29 @@ mod tests {
         assert_eq!(events[3].act, Act::Feel("calm".into(), FeltStrength::Small));
         assert!(parse("5 feel").is_err());
         assert!(parse("5 feel sad huge").is_err());
+    }
+
+    /// The light a person sets is on the lamp's bus for whoever looks later, as `pai-expression` and the ring do.
+    #[test]
+    fn a_person_sets_their_light() {
+        assert!(parse("1 light warm").is_err());
+        assert!(parse("1 light warm 6").is_err());
+        assert!(parse("1 light beige 2").is_err());
+        let events = parse("1 light warm 2\n2 end\n").unwrap();
+        assert_eq!(events[0].act, Act::Light("warm".into(), 2));
+        let dir = folder("light");
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let host = Bus::new(dir.join("bus")).unwrap();
+        let options = Options {
+            real_body: Some(host.clone()),
+            ..Options::default()
+        };
+        play_with(&events, &clock, &bus, &options, |_| true).unwrap();
+        let set = host.latest(pai_msgs::Light::TOPICS[0]).unwrap().unwrap();
+        let set: pai_msgs::Light = set.parse().unwrap();
+        assert_eq!((set.colour.as_str(), set.level), ("warm", 2));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// `face new` is the same face in the same place under the next id.

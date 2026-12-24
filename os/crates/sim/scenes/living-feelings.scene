@@ -1,7 +1,8 @@
 # How each feeling looks (the living lamp, #12872): someone sits and works, and nobody talks. A test asks the lamp for each of
 # its eleven feelings by name (`mood/feel`), 8 s of calm before each and 10 s of it. The stream itself names none, so what the
-# body and the light do is that feeling's own. Run it with `pai-sim run DIR --brain --thought-script living-feelings.thought.json`,
+# body and the light do is that feeling's own. Their light is warm at 2, a low light: over none set, a feeling asks nothing of the ring. Run it with `pai-sim run DIR --brain --thought-script living-feelings.thought.json`,
 # and for a film of it `run-scene.py living-feelings --film`.
+0:03 light warm 2
 0:05 arrive
 0:08 sit
 0:30 feel calm
