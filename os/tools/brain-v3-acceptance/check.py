@@ -2501,12 +2501,12 @@ def scene_first_stop_word(messages, report, args, requests):
                  else f"a stop was answered: `mind/decision` with `said: true` at {ns(spoke)}")
 
 
-SAID_BLOCK = "what was said, oldest first"   # both sides, in the moment (seam 4; the lamp's own alone in #12595)
+SAID_AS = 'you said: \\"'   # as `request_text` has it: in the moment first, then in the history's entry for it
 
 
 def scene_thought_said(messages, report, args, requests):
-    """The lamp remembers what it said (#12595): after the talker's answer, the stream's asks carry it under "What was
-    said, oldest first", with how long ago. Prints no words: only whether the lamp's own line is there."""
+    """The lamp remembers what it said (#12595): after the talker's answer, the stream's asks carry it as its own,
+    with how long ago or, in the history, at what time. Prints no words: only whether the lamp's own line is there."""
     lines = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("text")]
     if not need(report, lines, "spoke", "a `voice/line` of the talker's answer"):
         return
@@ -2516,11 +2516,11 @@ def scene_thought_said(messages, report, args, requests):
                         else "no stream ask after the answer"):
         return
     text = spoke.payload["text"].lower()[:60]
-    told = [r for r in asks if SAID_BLOCK in request_text(r) and text in request_text(r)]
-    report.check(bool(told), "said-in-moment", f"{len(told)} of {len(asks)} ask(s) after the answer carry it under the block"
-                 if told else f"none of {len(asks)} ask(s) after the answer carries the lamp's own line under the block")
-    ago = [r for r in told if re.search(r"(\d+ (s|sec|second|min|minute)s? ago|just now)", request_text(r))]
-    report.check(bool(ago) or not told, "said-when", "with how long ago" if ago else "without how long ago")
+    told = [r for r in asks if SAID_AS + text in request_text(r)]
+    report.check(bool(told), "said-in-moment", f"{len(told)} of {len(asks)} ask(s) after the answer carry it as its own"
+                 if told else f"none of {len(asks)} ask(s) after the answer carries the lamp's own line")
+    ago = [r for r in told if re.search(r"(\d+ (s|sec|second|min|minute)s? ago|just now), you said|\bat \d\d:\d\d on ", request_text(r))]
+    report.check(bool(ago) or not told, "said-when", "with when it was" if ago else "without when it was")
 
 
 CURIOUS_MOVES = ("peek", "tilt", "perk_up", "bob")   # #12592's `body/move` names
