@@ -2152,19 +2152,23 @@ def turns_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=False):
+    def run(lose=None, change=False, late=0.05, quick=False, stop=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
         if quick:
             said.insert(1, (10.1, "turn", "hearing/turn", {"line": "l1", "state": "goes_on"}))
+        if stop:
+            said.append((16.0, "stop_heard", "stop/heard", {"score": stop[0], "ago_ms": 0}))
         r, now = Recording(), {}
         for at, name, topic, payload in said:
             r.add(at, topic, payload)
             if name == lose or quick and at == 10.0:
                 continue
             held = {**payload, "line": "l9"} if change and name == "turn" else payload
-            now = {**now, name: {**held, "at_us": 1} if name == "faces" else held}
+            if name == "stop_heard":
+                held = {**payload, "score": stop[1]}
+            now = {**now, name: {**held, "at_us": 1} if name in ("faces", "stop_heard") else held}
             r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         r.add(20.0, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step")   # any scene: this check runs in all of them
@@ -2174,6 +2178,8 @@ def signals_test():
     expect("signals-as-said: a newer one at once stands for both", run(quick=True), 0, "PASS signals-as-said")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
+    expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
+    expect("signals-as-said: another number fails", run(stop=(0.95, 0.94)), 1, "1 of `stop/heard` never came")
     expect("signals-as-said: told three seconds late fails", run(late=3.0), 1, "FAIL signals-as-said")
 
 

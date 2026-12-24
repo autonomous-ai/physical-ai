@@ -27,6 +27,7 @@ import math
 from collections import Counter
 import os
 import re
+import struct
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered", "company-answered",
@@ -534,6 +535,15 @@ SAID_AT = ("stop_heard", "sudden", "faces")   # has no time of its own, so `pai-
 SAID_AGAIN_US = 250_000   # one more of its kind this soon: the newer one stands for both
 
 
+def in_32_bits(value):
+    """`value` with each fraction as the messages hold it (`f32`): one program writes 0.95 and another 0.949999988 for the same number."""
+    if isinstance(value, dict):
+        return {k: in_32_bits(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [in_32_bits(v) for v in value]
+    return struct.unpack("f", struct.pack("f", value))[0] if isinstance(value, float) and abs(value) < 3e38 else value
+
+
 def signals_as_said(messages, report):
     """Everything the senses say goes through `pai-world`: each message is in `world/state`'s `signals` as it was said. How long it took is a count."""
     views = [m for m in on(messages, "world/state") if m.payload.get("signals")]
@@ -543,7 +553,7 @@ def signals_as_said(messages, report):
     lost, took, soon = [], [], 0
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
-        what = lambda p: {k: v for k, v in p.items() if v is not None and not (timed and k == "at_us")}
+        what = lambda p: in_32_bits({k: v for k, v in p.items() if v is not None and not (timed and k == "at_us")})
         said = [m for m in on(messages, topic) if views[0].at_us <= m.at_us <= until]
         k = 0
         for i, m in enumerate(said):
