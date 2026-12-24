@@ -14,7 +14,7 @@ use pai_bus::{Bus, service::Client};
 use pai_msgs::{
     AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, CutHeard, HearingLine, HearingTurn,
     LineBy, LineSource, MicrophonePrivacy, MindHearReply, MindHearRequest, MindWordsReply,
-    MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice, VoiceAnswer,
+    MindWordsRequest, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice, VoiceNow,
     VoicePhrase, VoiceState, WordMark,
 };
 use serde_json::{Value, json};
@@ -481,11 +481,11 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")?;
     turns.stamp_monotonic_clock();
-    let mut answers =
-        bus.publisher_declared(VoiceAnswer::TOPIC, &VoiceAnswer::declaration(), "voice")?;
-    answers.stamp_monotonic_clock();
+    let mut voice_now =
+        bus.publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")?;
+    voice_now.stamp_monotonic_clock();
     let answering = Mutex::new(None);
-    let mut answered: Option<(VoiceAnswer, u64)> = None;
+    let mut told_now: Option<VoiceNow> = None;
     // The line said last, still open on `hearing/turn`, and since when.
     let mut open_turn: Option<(HearingTurn, Instant)> = None;
     let mut speaks =
@@ -528,7 +528,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
             };
             let message = heard.recv(look)?;
             let now_us = bus.now().monotonic_us;
-            tell_answering(answering, &mut answered, &mut answers, now_us);
+            tell_answering(answering, &mut told_now, &mut voice_now, now_us);
             // A line's words come whole, so its turn is open just long enough for a reader of the newest turn alone.
             if let Some((turn, _)) =
                 open_turn.take_if(|(_, since)| message.is_some() || since.elapsed() >= TURN_OPEN)
@@ -614,31 +614,30 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
     })
 }
 
-/// Tells which line is being answered, on a change and once a second, as the real voice does (`voice/answer`).
+/// Tells which line is being answered, on a change and once a second, as the real voice does (`voice/now`).
 fn tell_answering(
     answering: &Mutex<Option<String>>,
-    told: &mut Option<(VoiceAnswer, u64)>,
-    answers: &mut pai_bus::Publisher,
+    told: &mut Option<VoiceNow>,
+    voice_now: &mut pai_bus::Publisher,
     now_us: u64,
 ) {
-    let of = answering
+    let answers = answering
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone();
-    let since_us = match told {
-        Some((last, at)) if last.of == of => {
-            if now_us.saturating_sub(*at) < 1_000_000 {
-                return;
-            }
-            last.since_us
-        }
-        _ => now_us,
+    if told.as_ref().is_some_and(|last| {
+        last.answers == answers && now_us.saturating_sub(last.at_us) < 1_000_000
+    }) {
+        return;
+    }
+    let now = VoiceNow {
+        answers,
+        at_us: now_us,
     };
-    let now = VoiceAnswer { of, since_us };
-    if let Err(error) = answers.publish_json(now_us, &now) {
+    if let Err(error) = voice_now.publish_json(now_us, &now) {
         eprintln!("pai-sim: the line answered was not told ({error})");
     }
-    *told = Some((now, now_us));
+    *told = Some(now);
 }
 
 /// How long a line's turn stays open, and how often the bus is looked at with nothing to wait for.

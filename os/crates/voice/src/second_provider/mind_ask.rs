@@ -154,7 +154,7 @@ impl MindAsk {
         };
         let request = self.request(bus, line)?;
         // Its id is chosen once, here: the voice says which line it answers
-        // (`voice/answer`) under the one the mind has.
+        // (`voice/now`) under the one the mind has.
         out.send(Ok(ChatEvent::Line(request.line.clone())))
             .map_err(|_| Stopped::Cut)?;
         let answered = clients.answer(&request, out);

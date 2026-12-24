@@ -1307,7 +1307,7 @@ pub enum ProviderOutput {
         mark: pai_msgs::WordMark,
     },
     /// `request` is answered from here on, and `of` is the line, by the id
-    /// the mind has it under (`voice/answer`).
+    /// the mind has it under (`voice/now`).
     Answering {
         request: u64,
         of: String,

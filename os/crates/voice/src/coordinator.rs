@@ -11401,7 +11401,7 @@ fn conversation_with_gate_inner(
                 });
             let turn = reply.as_ref().map(|current| current.owner.turn());
             bus.phrases(phrases.tick(turn, playing, clock), clock);
-            bus.answer(phrases.answering(turn), clock);
+            bus.answers(phrases.answering(turn), clock);
         }
         if let Some(out) = expression_out.as_mut() {
             // The first sound of an answer that has come and is not yet

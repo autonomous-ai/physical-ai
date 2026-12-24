@@ -78,23 +78,23 @@ impl VoicePhrase {
     }
 }
 
-/// `voice/answer`: which line of a person's the voice is answering now
+/// `voice/now`: which line of a person's the voice is answering now
 /// (contract 0.120), kept, so one lost is made good within a second. Never
 /// any words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VoiceAnswer {
+pub struct VoiceNow {
     /// The line, from when its answer is asked until that answer is over or
     /// cut; none while the voice answers nobody. The id is the one
     /// `mind/hear` had the line under.
-    pub of: Option<String>,
-    /// Since when, on the host's monotonic clock.
-    pub since_us: u64,
+    pub answers: Option<String>,
+    /// When it was so, on the host's monotonic clock.
+    pub at_us: u64,
 }
 
-impl VoiceAnswer {
-    pub const TYPE: &str = "pai_msgs/VoiceAnswer";
+impl VoiceNow {
+    pub const TYPE: &str = "pai_msgs/VoiceNow";
     pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "voice/answer";
+    pub const TOPIC: &str = "voice/now";
 
     /// When it changes, and once a second.
     pub fn declaration() -> Declaration {
@@ -103,7 +103,9 @@ impl VoiceAnswer {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        self.of.as_deref().map_or(Ok(()), |of| check_id("of", of))
+        self.answers
+            .as_deref()
+            .map_or(Ok(()), |line| check_id("answers", line))
     }
 }
 
@@ -114,20 +116,20 @@ mod tests {
 
     #[test]
     fn an_answer_names_its_line_or_nobodys() {
-        let answers: VoiceAnswer =
-            serde_json::from_value(json!({"of": "line-7", "since_us": 5})).unwrap();
+        let answers: VoiceNow =
+            serde_json::from_value(json!({"answers": "line-7", "at_us": 5})).unwrap();
         assert_eq!(answers.check(), Ok(()));
-        let nobody = VoiceAnswer {
-            of: None,
-            since_us: 9,
+        let nobody = VoiceNow {
+            answers: None,
+            at_us: 9,
         };
         assert_eq!(nobody.check(), Ok(()));
         assert_eq!(
             serde_json::to_value(&nobody).unwrap(),
-            json!({"of": null, "since_us": 9})
+            json!({"answers": null, "at_us": 9})
         );
-        let bad = VoiceAnswer {
-            of: Some("a line".into()),
+        let bad = VoiceNow {
+            answers: Some("a line".into()),
             ..nobody
         };
         assert!(bad.check().is_err());

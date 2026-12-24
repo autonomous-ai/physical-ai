@@ -359,7 +359,7 @@ impl Phrases {
     }
 
     /// The line the reply in hand (`reply`) answers, if it answers one
-    /// (`voice/answer`). An answer cut unheard and said after all in another
+    /// (`voice/now`). An answer cut unheard and said after all in another
     /// line's place names its own line again, for the request that says it.
     pub fn answering(&self, reply: Option<u64>) -> Option<String> {
         let mut held = self.held();

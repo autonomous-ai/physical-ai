@@ -100,7 +100,7 @@ fn exercise(cut: bool, from: Answers) -> (Run, Vec<pai_msgs::VoicePhrase>) {
     let _ = std::fs::remove_dir_all(&root);
     let bus = pai_bus::Bus::new(&root).unwrap();
     let mut told = bus.subscribe(pai_msgs::VoicePhrase::TOPIC, "test").unwrap();
-    let mut answers = bus.subscribe(pai_msgs::VoiceAnswer::TOPIC, "test").unwrap();
+    let mut answers = bus.subscribe(pai_msgs::VoiceNow::TOPIC, "test").unwrap();
     let out = crate::bus_out::BusOut::on(&bus).unwrap();
     TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, phrases)));
     let of_the_mind = (from == Answers::Mind).then(|| marks.to_vec());
@@ -143,7 +143,7 @@ fn exercise(cut: bool, from: Answers) -> (Run, Vec<pai_msgs::VoicePhrase>) {
     // its asking to its end or its cut, and nobody after it.
     let mut answered: Vec<Option<String>> = Vec::new();
     while let Some(message) = answers.recv(Duration::from_millis(20)).unwrap() {
-        answered.push(message.parse::<pai_msgs::VoiceAnswer>().unwrap().of);
+        answered.push(message.parse::<pai_msgs::VoiceNow>().unwrap().answers);
     }
     answered.dedup();
     let lines: Vec<_> = answered.iter().flatten().map(String::as_str).collect();
