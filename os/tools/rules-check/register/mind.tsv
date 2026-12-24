@@ -4,4 +4,6 @@ mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one messa
 mind/bus_door.rs READ_EVERY	plumbing	how often a thread that waits on a topic looks whether anyone still needs it; a message wakes it at once
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
+mind/lib.rs \n\nYou didn't see who this line is from, so you don't know who is speaking.	plumbing	a fact told beside the line: the eyes saw no face saying it; it asks for nothing and forbids nothing
+mind/lib.rs \n\nYou saw who said this line, and you don't know whose face it is.	plumbing	a fact told beside the line: the eyes saw the face saying it and know it as nobody's; it asks for nothing and forbids nothing
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
