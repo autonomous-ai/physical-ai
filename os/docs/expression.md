@@ -1287,10 +1287,9 @@ checks, not physical latency or microphone-readiness measurements.
 
 ## Leased skill rest requests
 
-The live service takes generic skill-owned rest requests. When the lamp
-sleeps is the sleep rule's (`mood/state`'s `asleep`,
-[alive.md](alive.md#one-sleep-rule)), so the `night-sleep` skill's rest is
-refused; every other skill's rest keeps the gate below. The existing
+The live service takes generic skill-owned rest requests, each held to the gate
+below. When the lamp sleeps by itself is the sleep rule's (`mood/state`'s
+`asleep`, [alive.md](alive.md#one-sleep-rule)). The existing
 renderer, name/touch/reminder/conversation reflexes, manual sleep and
 privacy behavior remain. `--enable` still independently
 controls actuator requests; the rest switch adds no writer or raw-joint
