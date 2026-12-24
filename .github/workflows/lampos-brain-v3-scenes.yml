@@ -306,7 +306,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-nobody-told --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "it stands and folds because it chose to, and folds when nobody can choose (contract 0.119)"
-        if: matrix.part == 1 && (success() || failure())
+        if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-stand-fold --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "alone: a look left, right, up and down is seen in the room"
