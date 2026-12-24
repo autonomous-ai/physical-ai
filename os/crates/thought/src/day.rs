@@ -199,6 +199,12 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
 pub const RETRY_FIRST: Duration = Duration::from_secs(1);
 /// The longest wait between two asks of a memory that hasn't answered yet.
 pub const RETRY_EVERY: Duration = Duration::from_secs(30);
+
+/// The wait after `wait`, for an ask missed again.
+pub fn longer(wait: Duration) -> Duration {
+    (wait * 2).min(RETRY_EVERY)
+}
+
 /// Once it has answered, memory is asked again this often, so yesterday's page follows the day's
 /// turn and a page memory changed reaches the opening.
 pub const REFRESH_EVERY: Duration = Duration::from_secs(60 * 60);
@@ -245,7 +251,7 @@ impl Refresh {
     pub fn took(&mut self, day: &Day, now: std::time::Instant) -> Option<Option<String>> {
         self.asked_at = now;
         if !day.answered {
-            self.retry = (self.retry * 2).min(RETRY_EVERY);
+            self.retry = longer(self.retry);
             return None;
         }
         self.answered = true;

@@ -82,8 +82,8 @@ second); what arrives during that ask came after the forget, and is told.
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
 it does and, for one with several steps, their names. A forget keeps it. At a switch every
-program starts at once, so a list not given in those 5 s is asked again in the background every
-30 s, never on a step's path, until `pai-skills` answers (a list, or none). Then it takes its
+program starts at once, so a list not given in those 5 s is asked again in the background as
+memory's pages are (after 1 s, up to every 30 s), never on a step's path, until `pai-skills` answers (a list, or none). Then it takes its
 place at the opening's end, the day's parts and the conversation kept. The journal says "the
 skills' list not given yet" and, later, "the opening takes the skills' list, given late: N
 skills", never a skill's words.
