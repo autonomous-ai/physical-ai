@@ -226,6 +226,10 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-unnamed --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "two people talking to each other: a glance, no butting in"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-two-talking --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "first minute: two minutes of silence and it rests"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-rest --root "$HOME/.lampsim" --no-build
@@ -277,6 +281,34 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-look-stays --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "seam 1: every act has its turn from pai-act (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-one-giver --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "seam 3: every ask ends once and says why (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-asks-end --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "seam 2: one judge of a line, one settled verdict each (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-one-judge --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "seam 1: an answer to a person waits out the lamp's own remark (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-answer-waits --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "seam 4: a sight and a line reach the model with their age (fails until the seam holds)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-sight-age --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "alone: a look left, right, up and down is seen in the room"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-looks-alone --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "what he does after the lamp's moves is noted, and the stream is told"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-learned --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "a joke: the laugh marked in the lamp's words plays as they begin"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-joke --root "$HOME/.lampsim" --no-build
@@ -305,7 +337,7 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-said --root "$HOME/.lampsim" --no-build
         continue-on-error: true
-      - name: "what a look sees: the step's look, the eyes' words for it, and the next moment tells them"
+      - name: "what the lamp sees: a picture reaches the stream while the camera is open, and none once it is shut"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-saw --root "$HOME/.lampsim" --no-build
         continue-on-error: true

@@ -220,6 +220,25 @@ fn a_key_that_cant_be_used_is_refused_and_never_told() {
     let key = folder.path().join("openai_compatible.key");
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert!(read(folder.path()).is_err());
+    // As systemd's copy can show, its user named beside root.
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o440)).unwrap();
+    assert!(read(folder.path()).unwrap().is_some());
+}
+
+/// The unit's credentials on a lamp: a blank one for each file the person hasn't set is as none,
+/// and a key among them is used.
+#[test]
+fn a_blank_file_is_as_none() {
+    let folder = tempfile::tempdir().unwrap();
+    for service in PRECEDENCE {
+        for end in ["key", "url", "model"] {
+            put(folder.path(), &format!("{}.{end}", service.id()), "\n");
+        }
+    }
+    assert!(read(folder.path()).unwrap().is_none());
+    put(folder.path(), "deepseek.key", "k");
+    let own = read(folder.path()).unwrap().expect("a key");
+    assert_eq!(own.service, Service::DeepSeek);
 }
 
 /// The person's own model at its usage limit gives way like any other failure, and is said to be

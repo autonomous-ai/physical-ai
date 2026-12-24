@@ -497,6 +497,7 @@ fn heard(words: &str) -> Fresh {
     Fresh {
         lines: vec![format!("\"{words}\"")],
         line_ids: vec!["line-3".into()],
+        worded: true,
         ..Fresh::default()
     }
 }
@@ -2565,6 +2566,55 @@ async fn a_long_quiet_with_someone_there_is_told() {
     assert!(!model.asked()[1].words.contains("Nothing has been said"));
 }
 
+/// While the lamp's own words are the last said, the moment says so and for how long: told it, the
+/// stream lets the others have their turn (core-loop-m2, #12464, 24 Dec). A line heard ends it; a
+/// sound with no words doesn't.
+#[tokio::test]
+async fn the_lamp_is_told_it_spoke_last() {
+    use crate::stream::Said;
+    let said = |at_us: u64| Fresh {
+        said: vec![Said {
+            at_us,
+            text: "Is it nearly done?".into(),
+            cut: false,
+        }],
+        ..Fresh::default()
+    };
+    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    // Each moment is told as its step starts, the last one's answer in.
+    let mut told = async |now_us: u64, fresh: Fresh| {
+        stream.poll(now_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let line = words.lines().find(|line| line.contains("spoke last"));
+        line.map(str::to_owned)
+    };
+    assert_eq!(told(1_000_000, heard("a long day")).await, None);
+    let last = told(10_000_000, said(4_000_000)).await;
+    assert_eq!(
+        last.as_deref(),
+        Some("You spoke last, 6 s ago, and nobody has answered yet.")
+    );
+    let last = told(24_000_000, Fresh::default()).await;
+    assert_eq!(
+        last.as_deref(),
+        Some("You spoke last, 20 s ago, and nobody has answered yet.")
+    );
+    // A sound with no words is nobody's answer, though it comes as a line.
+    let sound = Fresh {
+        worded: false,
+        ..heard("")
+    };
+    let last = told(27_000_000, sound).await;
+    assert_eq!(
+        last.as_deref(),
+        Some("You spoke last, 23 s ago, and nobody has answered yet.")
+    );
+    assert_eq!(told(30_000_000, heard("nearly")).await, None);
+    assert_eq!(told(40_000_000, Fresh::default()).await, None);
+}
+
 /// A forget drops what the stream said it saw: the first picture after it comes with no "What
 /// you saw before" (Reviewer 1's HOLD on #12745).
 #[tokio::test]
@@ -2889,4 +2939,62 @@ fn a_talk_goes_whatever_the_step_had_beside_it() {
         full.actions[1].args.insert(format!("k{n}"), json!(n));
     }
     assert_eq!(record::packaged(full.clone(), true), full);
+}
+
+/// Whether a line called the lamp is told as `pai-call` last said it, in the line's own shape: said
+/// before the line came, with it, or while it waited for its step (contract 0.114).
+#[tokio::test]
+async fn a_line_is_told_with_pai_calls_word_on_it() {
+    use pai_msgs::{Called, CalledWhy};
+    let by = |why: CalledWhy| Called {
+        open: true,
+        why: Some(why),
+    };
+    let line = |id: &str, words: &str| {
+        json!({"line": id, "called": {"open": false}, "words": words}).to_string()
+    };
+    let rest = "seeing: a man\nlistening: nothing\nactions: none";
+    let model = Scripted::new(vec![Turn::says(&[rest]), Turn::says(&[rest])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    // Of a line not come yet, and of one of nobody's here.
+    let early = Fresh {
+        called: vec![
+            ("line-3".into(), by(CalledWhy::Name)),
+            ("line-9".into(), by(CalledWhy::Touch)),
+        ],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), early);
+    // Two lines wait while that first step runs. The second's word comes after it, twice.
+    let two = Fresh {
+        lines: vec![line("line-3", "hey lamp"), line("line-4", "and the news")],
+        line_ids: vec!["line-3".into(), "line-4".into()],
+        called: vec![(
+            "line-4".into(),
+            Called {
+                open: false,
+                why: None,
+            },
+        )],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_001, &awake(), two);
+    let later = Fresh {
+        called: vec![("line-4".into(), by(CalledWhy::Window))],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_002, &awake(), later);
+    let began = Instant::now();
+    while model.asked().len() < 2 && began.elapsed() < Duration::from_secs(3) {
+        stream.poll(1_000_003, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let told = &model.asked()[1].words;
+    for want in [
+        json!({"line": "line-3", "called": {"open": true, "why": "name"}, "words": "hey lamp"}),
+        json!({"line": "line-4", "called": {"open": true, "why": "window"}, "words": "and the news"}),
+    ] {
+        assert!(told.contains(&format!("  - {want}\n")), "{want} in {told}");
+    }
+    assert!(!told.contains("line-9"), "{told}");
 }

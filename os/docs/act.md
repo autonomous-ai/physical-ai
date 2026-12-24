@@ -28,7 +28,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - **It reads:**
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
-    `pai-expression` (pai), and the talker (`pai-mind`, root);
+    `pai-expression` (pai), and the talker (`pai-mind`, pai);
   - `gate/senses`, `gate/hold` and `gate/stop`, from `pai-gate` alone, and `body/lease`,
     from `pai-body` alone: what holds the lamp, and the head's lease, count
     only from their one writer;

@@ -6,8 +6,8 @@ use pai_bus::{Bus, Message, Subscriber};
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, HearingLine, LearnNote, LightShow, Online, RobotOutcome, SaidLine,
-    ThoughtListening, ThoughtStep, WorldEvent, WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, LearnNote, LightShow, Online, RobotOutcome,
+    SaidLine, ThoughtListening, ThoughtStep, WorldEvent, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -305,9 +305,11 @@ fn event_told(event: &WorldEvent) -> String {
     }
 }
 
-/// A heard line as the moment tells it: every field `hearing/line` carries (its id, the call's
-/// verdict, who, and the words and how they sounded once piece 4 adds them), its times left out.
-fn line_told(message: &Message) -> Option<(String, String)> {
+/// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
+/// words and how they sounded once piece 4 adds them), its times left out. Whether it called the
+/// lamp is `pai-call`'s word, which the stream puts in as it tells the line.
+/// With its id, and whether any words were heard in it.
+fn line_told(message: &Message) -> Option<(String, String, bool)> {
     let line: HearingLine = message.parse().ok()?;
     if line.check().is_err() || !line.r#final {
         return None;
@@ -317,7 +319,24 @@ fn line_told(message: &Message) -> Option<(String, String)> {
     for timing in ["start_us", "end_us", "at_us", "final"] {
         fields.remove(timing);
     }
-    Some((line.line, told.to_string()))
+    Some((line.line, told.to_string(), line.words.is_some()))
+}
+
+/// The most line ids kept to know one said again.
+const LINES_KNOWN: usize = 32;
+
+/// Whether the line `id` is told now for the first time, by `known`, the ids
+/// told, newest last. The voice says a line again when `pai-call` comes back
+/// and never settled it (contract 0.114): the person said it once.
+fn first_told(known: &mut std::collections::VecDeque<String>, id: &str) -> bool {
+    if known.iter().any(|told| told == id) {
+        return false;
+    }
+    known.push_back(id.to_owned());
+    while known.len() > LINES_KNOWN {
+        known.pop_front();
+    }
+    true
 }
 
 /// The newest kept value on `topic`, while it hasn't run out.
@@ -522,6 +541,10 @@ fn run(args: Args) -> Result<(), String> {
     };
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
+    let mut lines_known = std::collections::VecDeque::new();
+    // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
+    // (contract 0.114).
+    let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
@@ -631,9 +654,21 @@ fn run(args: Args) -> Result<(), String> {
             // A line heard is told in the next step and starts none itself (#12464
             // c7972389981). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
-            for (id, told) in take(&mut lines).iter().filter_map(line_told) {
+            for (id, told, worded) in take(&mut lines).iter().filter_map(line_told) {
+                if !first_told(&mut lines_known, &id) {
+                    continue;
+                }
+                fresh.worded |= worded;
                 fresh.lines.push(told);
                 fresh.line_ids.push(id);
+            }
+            for message in take(&mut verdicts) {
+                if let Ok(verdict) = message.parse::<CallVerdict>()
+                    && verdict.check().is_ok()
+                    && !verdict.line.is_empty()
+                {
+                    fresh.called.push((verdict.line, verdict.called));
+                }
             }
             if let Some(show) = take(&mut lights).iter().rev().find_map(|message| {
                 message
@@ -959,6 +994,20 @@ fn run(args: Args) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The voice says a line again to a `pai-call` that came back: the model is
+    /// told once of what the person said once.
+    #[test]
+    fn a_line_said_again_is_told_once() {
+        let mut known = std::collections::VecDeque::new();
+        assert!(first_told(&mut known, "v-1"));
+        assert!(first_told(&mut known, "v-2"));
+        assert!(!first_told(&mut known, "v-1"));
+        for line in 0..LINES_KNOWN {
+            assert!(first_told(&mut known, &format!("w-{line}")));
+        }
+        assert_eq!(known.len(), LINES_KNOWN);
+    }
 
     fn given(words: &[&str]) -> Result<Args, String> {
         args(words.iter().map(|word| (*word).to_owned()))

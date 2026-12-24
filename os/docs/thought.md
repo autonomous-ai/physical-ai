@@ -110,8 +110,10 @@ moment, made of:
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings;
 - each final `hearing/line` since then, told with all its fields except its times: the line's id,
-  the call's verdict and who, and the words and how they sounded once piece 4 adds them to the
-  message.
+  who, and the words and how they sounded once piece 4 adds them to the message, with whether it
+  called the lamp and why as `pai-call` last said it (`call/verdict`, contract 0.114). The line goes
+  out before anyone has judged it, so a verdict that comes while the line waits is told with it, and
+  one that comes after its step began is not.
 
 **What the lamp itself said** is told in every moment for ten minutes, oldest first, each with
 how long ago and whether it was cut short: `What you said in the last 10 minutes, oldest first:`,
@@ -194,7 +196,9 @@ happened, it says `Nothing heard or happened since your last step (3 s ago); onl
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
 camera went unremarked). **A long quiet with someone there** is told too: `Nothing has been said
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
-in view. **A picture alone is no news to the history:** it never makes a rest keep its own
+in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`,
+while the lamp's own words are the last said, so it can leave the others their turn. A line with no
+words in it is no answer. **A picture alone is no news to the history:** it never makes a rest keep its own
 exchange or stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may

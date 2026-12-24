@@ -141,6 +141,7 @@ impl PauseIn {
             };
             if let Ok(verdict) = message.parse::<CallVerdict>()
                 && verdict.kind == Some(CallKind::Pause)
+                && !verdict.settled
                 && verdict.at_us > self.taken_at_us
                 && now_us.saturating_sub(verdict.at_us) < FRESH_US
             {
@@ -194,6 +195,7 @@ mod tests {
                 at_us,
                 kind,
                 unsure: false,
+                settled: false,
             };
             call.publish_json(at_us, &verdict).unwrap();
         };

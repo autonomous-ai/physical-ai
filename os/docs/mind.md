@@ -12,6 +12,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What | From | When | Into the prompt? |
 |---|---|---|---|
 | The person's line | the voice, by `mind/hear` | each line | yes: the user message |
+| A line said before it and not answered, as this one began over it (0.117) | `mind/hear`'s `earlier` | when there is one | yes: its words, how long ago, and whether the same person said it; the one answer is to both, and `mind/decision`'s `also` names it |
 | The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names), then in plain words how long someone has been here (`here.since_us`) and how tall the lamp stands (`self.posture`), also when the JSON is cut |
 | The lamp's local time and date | the system's zone (`pai_local_time`) and the wall clock the mind runs on: the host's, or the scene's on the virtual lamp's scene clock (`--clock-file`); the kernel says if the host's clock is set | each line and each moment, as it is asked | yes: the time exactly, the date and how it is said, as today's voice tells its second route (`time.rs`); a clock not set is told so, never a time. So "what time is it?" is answered with no round for a tool. A line's call that offers `list_reminders` is also told to call it first for the person's own timers and reminders; a moment's call has no tools, so it isn't |
 | What memory recalls for the line's words, or a moment's | `memory/recall` (private) | each line, by its words, and each moment, by its taken impulses' skills and state facts (`recall_words`); common words ("what", "my") find nothing on their own, a word finds its other forms, and what was told comes before what was asked (`recall_ask`); at most 400 ms, then answered without it | yes, at most 6 entries, 1,500 bytes, said to be from everyone who has talked with the lamp, each saying whose it is when memory's `speaker` does (`this`: the person here now, `other`: somebody else; `unknown` or none says nothing), since a name in one that isn't this person's may be somebody else's; each exchange with the day it was said, the day before it and the day after it (none for a line said today), in the lamp's zone (`time::said_day`), so "yesterday" or "tomorrow" in it reads from that day, and with the lamp's own side as "you answered then", so an old "I don't know that yet" isn't said again when the answer is in the line beside it |
@@ -68,19 +69,17 @@ no stop: the person may want the rest.
 
 - `pai-call` judges the line (`call/verdict`, `kind: "pause"`), and the voice cuts the speech at once.
   No word list here or in the voice decides it. On Linux the verdict is taken only from `pai-call`.
-- The "wait" itself, if it reaches the mind, is answered with nothing (`quiet`: `paused`), the model not
-  asked. A pause that names no line is the first line handed over within 3 s of it.
-- A line judged a stop is answered with nothing too (`stopped`), however its words were written: "stop"
-  heard as "top" is no question. A later verdict that calls the same line opens it again.
-- The verdict and the line come from the same words, and nothing orders them. So the verdict is looked at again
-  before each word and act of the answer, and a line that cut the lamp's words has nothing said for it in its
-  first 300 ms (`JUDGED_WITHIN`). The model is asked at once all the same.
+- The "wait" itself never reaches the mind, nor does a "stop": the voice hands over only a line `pai-call` settled as
+  called (contract 0.114). So the mind waits for no verdict.
 - The next line is given one note, once, in place of the cut-in's: what the person heard of the last
   answer and what they did not (`mind/hear`'s `cut`; without it, only what was being said). The model
   decides: go on from there, or answer the new thing and let the rest go.
 - Only an answer that was cut is held, and only by a pause judged after it began. A stop after it, any
   other line, or 10 minutes lets it go. An answer cut while still being written has only what was
   written: the note says there was more to say. A `mind/moment`'s words are not held yet.
+- A sound that cut the answer and brought no words (`mind/hear` with empty `words` and a `cut`, 0.110) is the
+  model's to answer too, with the same note and no functions: go on with the rest, ask whether they said
+  something, or stay quiet. Quiet, the answer stays held. A model that fails says nothing.
 - The words stay in the mind's memory: on no topic, in no log.
 
 Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do; `pai-actions`
@@ -139,7 +138,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read, a search or a task's prepare has no outcome, so it is always worded.
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
-   `model_failed`, `usage_limit`, `model_empty`, `cut`, `superseded`, `acted`, `paused`, `stopped`).
+   `model_failed`, `usage_limit`, `model_empty`, `cut`, `superseded`, `acted`).
 
 ## Moments
 
@@ -269,10 +268,11 @@ the voice reads its private files (not a link, owned by this user or root, not o
 small); a file that doesn't parse is named by line and column, never with its contents. Plain
 `http` only to a loopback address, for the scripted model.
 
-**The person's own model first** (`--own-keys`, the unit gives `/etc/pai/voice/own`;
-[own-keys.md](own-keys.md)): with a model key from the app in that folder, every answer is asked of
-the person's model, with the fields the voice asked it with. The folder is looked at as each ask
-begins, so a key given or removed counts from the next line, with no restart. The lamp's own model
+**The person's own model first** (`--own-keys`, the unit gives its credentials, copied
+from `/etc/pai/voice/own`; [own-keys.md](own-keys.md)): with a model key from the app in that folder, every answer is asked of
+the person's model, with the fields the voice asked it with. The unit's copies
+are made as it starts, so the keys helper restarts it when a model key is given or removed, at a quiet
+moment and just before the voice. The lamp's own model
 answers when there is no key, when the files can't be read, and when the person's gives no first
 word: refused, down, an empty answer, or no answer's head in 4 s (`OWN_HEAD_WITHIN`). An answer
 already begun is never asked again. Its health is the part `mind-model`, a warning while it fails.
@@ -281,10 +281,20 @@ address or a word. The stream (`pai-thought`) keeps the lamp's own model.
 
 ## Running it
 
-    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE] [--own-keys DIR] [--skills-dir DIR]
+    pai-mind --bus-root /run/pai-bus [--listen 127.0.0.1:18454] [--second-config FILE [--key-file FILE]] [--own-keys DIR] [--skills-dir DIR]
 
-Its unit, `deploy/product/pai-mind.service`, runs it as root (it reads `/etc/pai/voice`, like the
-voice), and stays beside the crate until the mind joins the product build. `pai-sim run DIR --brain`
+Its unit, `deploy/product/pai-mind.service`, runs it as `pai`, not root. The voice's `second.json` and
+its key in `/etc/pai/voice` (root's alone) reach it as the unit's credentials (`LoadCredential=`,
+systemd's copies that only its user reads, made as it starts): `--second-config` names the copy of the
+settings and `--key-file` the copy of the key, in place of the file the settings name. The person's
+own model keys come the same way, one credential for each file, with a blank one where the person set
+none. Every program that checks who it is names `pai-mind.service` as `pai`.
+On a lamp whose mind ran as root since its last reboot, the unit first gives the folders of `mind/hear`,
+`mind/words` and `mind/moment` to `pai`, as only their owner may listen there. The other way has no such
+step: a lamp put back to a build whose mind runs as root answers no line until it is rebooted, or, by the same
+rule (not yet tried on a lamp), until the folders are root's again: as root, with the mind stopped,
+`chown -h root:root` on `request` and `request/subs` of all three, then start the mind. No released
+build has a root mind; only the team's test lamps can meet this. `pai-sim run DIR --brain`
 starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 
 ## Not yet
@@ -298,7 +308,7 @@ starts it on the virtual lamp ([brain-v3-try.md](brain-v3-try.md)).
 
 ## Quick web searches
 
-For current facts, only `pai-mind.service` and `pai-voice.service` (both root) may ask `pai-search.service` (pai) over the private
+For current facts, only `pai-mind.service` (pai) and `pai-voice.service` (root) may ask `pai-search.service` (pai) over the private
 `search/ask` service. The unit uses a search-only credential from `pai-cloud`. Requests go to
 `127.0.0.1:7741/v1/search/search` with a bearer header. The proxy owns the relay key, DeepSeek
 request, rate limits and fallback. The service logs neither questions nor results.

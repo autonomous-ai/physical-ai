@@ -69,6 +69,7 @@ ACT_RANK = os.path.join(SCENE_FILES, "act-rank.thought.json")
 FIRST_PAUSE = os.path.join(SCENE_FILES, "first-pause.model.json")
 THOUGHT_MOOD = os.path.join(SCENE_FILES, "thought-mood.thought.json")
 FIRST_UNNAMED = os.path.join(SCENE_FILES, "first-unnamed.thought.json")
+FIRST_TWO_TALKING = os.path.join(SCENE_FILES, "first-two-talking.thought.json")
 THOUGHT_SAID = os.path.join(SCENE_FILES, "thought-said.model.json")
 THOUGHT_CURIOUS = os.path.join(SCENE_FILES, "thought-curious.thought.json")
 THOUGHT_SUMMARY = os.path.join(SCENE_FILES, "thought-summary.thought.json")
@@ -91,6 +92,17 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
+SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
+SEAM_WAITS_THOUGHT = os.path.join(SCENE_FILES, "seam-answer-waits.thought.json")
+SEAM_WAITS_MIND = os.path.join(SCENE_FILES, "seam-answer-waits.model.json")
+SEAM_AGE_THOUGHT = os.path.join(SCENE_FILES, "seam-sight-age.thought.json")
+SEAM_AGE_MIND = os.path.join(SCENE_FILES, "seam-sight-age.model.json")
+SEAM_ENDS_THOUGHT = os.path.join(SCENE_FILES, "seam-asks-end.thought.json")
+SEAM_ENDS_MIND = os.path.join(SCENE_FILES, "seam-asks-end.model.json")
+SEAM_GIVER_THOUGHT = os.path.join(SCENE_FILES, "seam-one-giver.thought.json")
+SEAM_GIVER_MIND = os.path.join(SCENE_FILES, "seam-one-giver.model.json")
+THOUGHT_LOOKS_ALONE = os.path.join(SCENE_FILES, "thought-looks-alone.thought.json")
+THOUGHT_LEARNED = os.path.join(SCENE_FILES, "thought-learned.thought.json")
 FIRST_JOKE = os.path.join(SCENE_FILES, "first-joke.model.json")
 
 # Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour), the speed it plays at (1 where the answer is timed or the host's own
@@ -123,6 +135,21 @@ SCENES = {
     "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
+    # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
+    "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
+                           run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
+    "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),
+    "seam-answer-waits": dict(file="seam-answer-waits.scene", at="10:00", speed=1,
+                              run=("--brain", "--thought-script", SEAM_WAITS_THOUGHT, "--mind-script", SEAM_WAITS_MIND)),
+    "seam-sight-age": dict(file="seam-sight-age.scene", at="10:00", speed=1,
+                           run=("--brain", "--thought-script", SEAM_AGE_THOUGHT, "--mind-script", SEAM_AGE_MIND)),
+    "seam-asks-end": dict(file="seam-asks-end.scene", at="10:00", speed=1,
+                          run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
+    # Alone, the looks round the room its model chooses are seen: left, right, up and down.
+    "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
+                                run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
+    # What he does after the lamp's moves is noted by `pai-learn`, and the stream is told (`docs/learn.md`).
+    "thought-learned": dict(file="thought-learned.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LEARNED)),
     # A laugh marked in the lamp's own words plays (`voice/phrase`, contract 0.94 and 0.96).
     "first-joke": dict(file="first-joke.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_JOKE)),
     # A laugh in the room reaches the stream (the Dec 22 build, piece 16).
@@ -140,6 +167,9 @@ SCENES = {
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_UNNAMED)),
+    # Two people talking to each other: a glance, no butting in (the PM's seven scenes, row 4).
+    "first-two-talking": dict(file="first-two-talking.scene", at="10:00", speed=1,
+                              run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
@@ -175,7 +205,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-")))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-")))
 # A Unix socket's name holds 103 bytes, and the lamp adds up to 57 to the folder's (the bus's
 # `/bus/humans/faces/tracked/subs/attention.PID.N.sock`: 104 bytes at a 49-byte folder, 8x5090, 21 Dec).
 LONGEST_FOLDER = 44

@@ -124,7 +124,7 @@ fn keep_calls(mut verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>)
                         if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>()
                             && verdict.check().is_ok()
                         {
-                            calls.keep(verdict);
+                            calls.keep(&verdict);
                         }
                     }
                     Ok(None) => {}
@@ -823,6 +823,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         id: decision.id.clone(),
         cause,
         cause_id: decision.cause_id.clone(),
+        also: decision.also.clone(),
         acts,
         said: decision.said,
         quiet: decision.quiet.clone(),
@@ -989,10 +990,7 @@ impl Open {
 /// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.
 fn end_of(ended: &str) -> AnswerEnd {
     match ended {
-        crate::ended::WHOLE
-        | crate::quiet::NO_WORDS
-        | crate::quiet::PAUSED
-        | crate::quiet::STOPPED => AnswerEnd::Whole,
+        crate::ended::WHOLE | crate::quiet::NO_WORDS => AnswerEnd::Whole,
         crate::quiet::CUT | crate::quiet::SUPERSEDED => AnswerEnd::Cut,
         _ => AnswerEnd::Failed,
     }

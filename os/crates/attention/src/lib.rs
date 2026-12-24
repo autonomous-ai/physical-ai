@@ -3,13 +3,13 @@
 //!
 //! It reads the eyes' faces (`humans/faces/tracked`), the lamp's name
 //! rising (`name/rising`: its first sign, while it is still being said), the
-//! heard line (`hearing/line`: called by its name) and whether a conversation
+//! verdict on a line (`call/verdict`: called by its name) and whether a conversation
 //! is open (`world/state`), and
 //! says one focus on `attention/focus`, kept: the face the lamp attends to
 //! and why. In order:
 //!
 //! 1. **called**: the one who called the lamp by its name. On the first
-//!    `hearing/line` of a line called by the name, as it is read,
+//!    `call/verdict` of a line called by the name, as it is read,
 //!    the face in view whose mouth is speaking, else the one looking at the
 //!    lamp, else the largest. Kept while a conversation is open, or for
 //!    [`CALLED_US`] after the call, while that face is in view. The name's
@@ -389,7 +389,7 @@ impl Attention {
             .map(|(id, _)| id.clone())
     }
 
-    /// A heard line called by the lamp's name (`hearing/line`), read at
+    /// A line called by the lamp's name (`call/verdict`), read at
     /// `now_us` on this part's own clock: who called is the face seen as it
     /// is read, as [`Self::name_heard`] takes it. Once per line: the same
     /// line said again (at the name, and as it ends) takes nothing more, so

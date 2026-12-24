@@ -63,7 +63,8 @@ fn service_declaration(type_name: &str) -> Declaration {
 pub struct MindHearRequest {
     /// The line's id, as `hearing/line` carries it.
     pub line: String,
-    /// What the person said.
+    /// What the person said. Empty only with `cut`: a sound cut that answer and no words came of
+    /// it, and the mind says what is said now, if anything (contract 0.110).
     pub words: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub who: Option<PersonSlot>,
@@ -74,6 +75,38 @@ pub struct MindHearRequest {
     /// before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<CutHeard>,
+    /// The lines called before this one and never asked, as this one began over them, oldest
+    /// first: each a line of its own (contract 0.117).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier: Vec<EarlierLine>,
+}
+
+/// A line asked beside a newer one ([`MindHearRequest::earlier`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EarlierLine {
+    pub line: String,
+    pub words: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<PersonSlot>,
+    pub called: Called,
+    pub start_us: u64,
+}
+
+impl EarlierLine {
+    fn check(&self) -> Result<(), Invalid> {
+        check_id("earlier.line", &self.line)?;
+        if self.words.trim().is_empty() || self.words.len() > MindHearRequest::WORDS_MOST {
+            return invalid(format!(
+                "earlier.words: 1 to {} bytes",
+                MindHearRequest::WORDS_MOST
+            ));
+        }
+        self.called.check()?;
+        if self.start_us == 0 {
+            return invalid("earlier.start_us is 0".into());
+        }
+        Ok(())
+    }
 }
 
 /// How much of a cut answer was heard ([`MindHearRequest::cut`]).
@@ -104,7 +137,9 @@ impl MindHearRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
-        if self.words.trim().is_empty() || self.words.len() > Self::WORDS_MOST {
+        if (self.words.trim().is_empty() && self.cut.is_none())
+            || self.words.len() > Self::WORDS_MOST
+        {
             return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
         }
         self.called.check()?;
@@ -113,6 +148,12 @@ impl MindHearRequest {
         }
         if let Some(cut) = &self.cut {
             check_id("cut.line", &cut.line)?;
+        }
+        for earlier in &self.earlier {
+            earlier.check()?;
+            if earlier.line == self.line {
+                return invalid("an earlier line is not this one".into());
+            }
         }
         Ok(())
     }

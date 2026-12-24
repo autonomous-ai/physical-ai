@@ -313,6 +313,16 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
     }
 }
 
+/// `allowed` with the mind as root: these tests name their caller by uid 0,
+/// as a host that builds this has no `pai`.
+fn rooted(allowed: &[Writer]) -> Vec<Writer> {
+    let root = |writer: &Writer| match *writer == MIND {
+        true => Writer::new(MIND.unit, "root"),
+        false => *writer,
+    };
+    allowed.iter().map(root).collect()
+}
+
 /// What the mind journals is recalled by its words, each entry said as the
 /// room's (`speaker: "unknown"`) when no person is named, and as the person's
 /// own (`"this"`) when one is: through the application's server loop, Days store
@@ -334,7 +344,14 @@ fn the_minds_lines_are_recalled_and_say_whose_they_are() {
                 uid: 0,
                 unit: Some(MIND.unit.into()),
             };
-            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
         })
         .unwrap();
     let stop = server.stopper();
@@ -414,7 +431,14 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                 uid: 0,
                 unit: Some(MIND.unit.into()),
             };
-            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
         })
         .unwrap();
     server
@@ -510,6 +534,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     start_us: 1,
                     words: None,
                     sound: None,
+                    opened: None,
                 },
             )
             .unwrap();
@@ -1112,7 +1137,14 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
                 uid: 0,
                 unit: Some(unit.unit.into()),
             };
-            service::Server::bind_private_for_test(&bus, name, ty, "memory", allowed, caller)
+            service::Server::bind_private_for_test(
+                &bus,
+                name,
+                ty,
+                "memory",
+                &rooted(allowed),
+                caller,
+            )
         })
         .unwrap();
     let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
@@ -1195,6 +1227,9 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     let begin = json!({"op":"learned","begin":true});
     let from = remember.call("b1", &begin, WAIT).unwrap()["from"].clone();
     let ask = json!({"op":"forget_about","about":[["Recheck","party"]]});
+    let mut page = client(&bus, Operation::Page);
+    let before = page.call("p1", &json!({"page":"today"}), WAIT).unwrap();
+    assert!(before.to_string().contains("recheck"), "{before}");
     // The line, the kept thing and the day's note.
     assert_eq!(
         forget.call("f1", &ask, WAIT).unwrap(),
@@ -1224,7 +1259,7 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         theirs.to_string().contains("My recheck party plan"),
         "{theirs}"
     );
-    let mut page = client(&bus, Operation::Page);
+    // Under the same id too: the answer from before the forget isn't given again.
     let today = page.call("p1", &json!({"page":"today"}), WAIT).unwrap()["text"].to_string();
     assert!(
         today.contains("coffee") && !today.contains("recheck"),
