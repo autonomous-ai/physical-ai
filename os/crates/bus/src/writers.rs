@@ -111,7 +111,7 @@ pub fn refused_line(
         (None, Some(uid)) => format!("no system service as uid {uid}"),
     };
     format!(
-        "pai-bus: {topic}: a message from {from} refused: only {} may write it ({refused} refused so far)",
+        "pai-bus: {topic}: a message from {from} refused: this reader takes {} alone ({refused} refused so far)",
         listed(writers)
     )
 }
@@ -321,10 +321,10 @@ mod tests {
         assert_eq!(
             *lines.lock().unwrap(),
             [
-                "pai-bus: t: a message from pai-voice.service as uid 990 refused: only pai-voice.service as root may write it (1 refused so far)",
-                "pai-bus: t: a message from pai-skills.service as uid 0 refused: only pai-voice.service as root may write it (2 refused so far)",
-                "pai-bus: t: a message from no system service as uid 0 refused: only pai-voice.service as root may write it (3 refused so far)",
-                "pai-bus: t: a message from a sender the kernel did not name refused: only pai-voice.service as root may write it (5 refused so far)",
+                "pai-bus: t: a message from pai-voice.service as uid 990 refused: this reader takes pai-voice.service as root alone (1 refused so far)",
+                "pai-bus: t: a message from pai-skills.service as uid 0 refused: this reader takes pai-voice.service as root alone (2 refused so far)",
+                "pai-bus: t: a message from no system service as uid 0 refused: this reader takes pai-voice.service as root alone (3 refused so far)",
+                "pai-bus: t: a message from a sender the kernel did not name refused: this reader takes pai-voice.service as root alone (5 refused so far)",
             ]
         );
     }

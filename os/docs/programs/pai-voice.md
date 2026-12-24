@@ -30,6 +30,7 @@
 | Topic | Kind | Written by |
 |---|---|---|
 | `account/state` | – | `pai-cloud` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `air/state` | – | `pai-air` |
 | `apps/called` | – | `pai-control` |
 | `apps/context` | – | `pai-control` |
@@ -58,7 +59,6 @@
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
-| `gate/stop` | kept | `pai-gate` |
 | `hearing/turn` | kept | – |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |

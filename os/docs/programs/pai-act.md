@@ -22,14 +22,13 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/request` | event | `pai-attention`, `pai-expression`, `pai-mind`, `pai-thought` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | `pai-call` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
-| `gate/stop` | kept | `pai-gate` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
 | `mind/decision` | event | `pai-mind` |

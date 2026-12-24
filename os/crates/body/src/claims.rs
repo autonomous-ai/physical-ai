@@ -399,6 +399,8 @@ struct End {
 fn reason(why: &str) -> &'static str {
     if why == crate::body::STOPPED || why == crate::body::STOP_DROPPED {
         "stop"
+    } else if why == crate::body::ACT_GONE || why == crate::body::ACT_GONE_DROPPED {
+        "act_gone"
     } else if why == "dropped: no face in view" {
         "no_face"
     } else if why == "dropped: waiting for a hand" {

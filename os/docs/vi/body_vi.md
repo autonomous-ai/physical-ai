@@ -20,6 +20,39 @@ sau 3 phút, rồi cứ 5 phút một lần, bộ điều khiển thử gập l�
 Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ trước đó sau
 2 giây và tiếp tục nhường nếu còn lực cản. Tư thế đã lưu không thay đổi.
 
+## Tư thế đứng thấp (lamp body v2)
+
+Một đèn có cánh tay v2 (giới hạn lưu trong servo pitch đầu chứa được tư thế đứng thấp) nhưng để ở tư thế đứng v1 nhận tư thế đứng
+thấp qua một bản cập nhật, khi không còn lần quay lại 21233 nào có thể chạy
+([updates_vi.md](updates_vi.md), "Tư thế đứng thấp của lamp body v2 cho đèn mà
+nhà máy để ở tư thế đứng v1 (#12860)").
+
+Tay của lamp body v2 gập xuống một điểm tựa, và hạ thấp hơn sẽ làm gãy tay
+(Lead, 24/12/2026, theo lời Leo; hardware lead đã xác nhận trên #12860). Với
+`--body v2`, không mục tiêu vai hay khuỷu nào được ghi thấp hơn số đếm lúc gập
+của khớp đó, hai số của `--folded-arm`, tức số đo của chính đèn; không có con
+số cố định nào khác. Hạ xuống điểm tựa là số đếm giảm xuống dưới vị trí gập:
+trên lamp-bde1 vị trí gập là 1956,2051, khuỷu ở tư thế đứng v1 là 2587 và ở tư
+thế đứng thấp v2 là 2052. Hướng này được viết ở đúng một chỗ,
+`on_arm_support` trong `crates/body/src/body.rs`.
+
+Chốt chặn nằm ở lần sync write duy nhất gửi mục tiêu của cả năm khớp
+(`Bus::write_goals`) và kẹp mục tiêu trước mọi kiểm tra có thể dừng lượt chạy;
+số đọc không bao giờ bị kẹp hay từ chối, vì tay đang nghỉ đọc lệch vài đơn vị.
+Nên khi đứng, khi chùng tay lúc nghỉ, khi gập, khi phục hồi lúc bật nguồn, khi
+nhìn theo lease và với mọi cử chỉ (kể cả cử chỉ cắt từ bản ghi V1, cái gật đầu
+đòi khuỷu thấp hơn vị trí gập 119 đơn vị), mục tiêu thấp hơn vị trí gập được
+ghi bằng vị trí gập, và journal ghi lại mỗi lần việc đó bắt đầu. Quy tắc riêng
+của tư thế đứng thấp (cử chỉ và động tác nghiêng giữ ở vị trí gập khi tư thế
+đứng có pitch dưới 1670) giữ nguyên; chốt chặn này phủ mọi đường còn lại. Một
+move (của skill, của file `--moves` hay của máy tính) có khung hình nào, đặt
+lên tư thế đèn đang đứng, đưa vai hoặc khuỷu xuống dưới vị trí gập thì bị bỏ cả
+move trước khi chạy, với lý do `dropped: it would lower the arm past its
+support`, giống một move vượt quá tầm với của đèn. Mục tiêu ghi riêng một khớp,
+giữ khớp tại chỗ vừa đọc khi nắm lại khớp, không phải chuyển động nên được ghi
+như trước. Không ghi giới hạn nào vào servo. Không có `--body v2` thì không có
+gì thay đổi.
+
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
 ## Chuyển động trong Brain v3
@@ -300,15 +333,15 @@ hết hạn. Chủ đề này chỉ cho biết thân đèn có đang bị giữ 
 `pai-control` lấy lease này: ứng dụng SDK qua `pai-bridge` điều khiển thân đèn bằng `body/mood` và
 `body/gaze` mà không lấy lease, nên lúc đó `body/lease` vẫn báo `free`. Không có bus thì không báo gì.
 
-## Khi người bảo dừng (`gate/stop`, hợp đồng 0.57)
+## Khi người bảo dừng (trên `act/request`; hợp đồng 0.57 và 0.151)
 
 Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `pai-gate` báo việc này trên
-`gate/stop`, từ phán quyết loại `stop` của `pai-call` hoặc từ cú bấm. Body chỉ nhận nó từ
+`act/request`, từ phán quyết loại `stop` của `pai-call` hoặc từ cú bấm. Body chỉ nhận nó từ
 `pai-gate.service`, qua datagram, không bao giờ từ giá trị đã lưu (`stop_in.rs`), và không chờ
 `pai-act`, Voice hay bộ chọn. Ngay trong bước nhận được (`Asked::stopped`):
 
 - **Cái đang chạy dừng ngay,** lui ra nhẹ nhàng, dù ai yêu cầu, trừ khi nó cho biết một người đã
-  yêu cầu nó không sớm hơn lệnh dừng (`said_us` của nó so với của `gate/stop`, hợp đồng 0.122;
+  yêu cầu nó không sớm hơn lệnh dừng (`said_us` của nó so với của lệnh dừng, hợp đồng 0.122;
   `claims::ended_by_stop`). `body/move` mang thông tin đó, và cử chỉ hay động tác của skill trên mood
   socket hoặc `body/request` cũng vậy; của một chương trình ở đó thì không được tin. Vì thế nó kết thúc động tác của skill, của chính đèn, của cuộc
   trò chuyện hay của chính người đó. Chỉ động tác an toàn chạy tiếp. `robot/outcome` của nó là
@@ -325,6 +358,14 @@ Mỗi lần dừng (theo `id`) chỉ được xử lý một lần. Body không 
 chạy như trước. Trong một cảnh của đèn ảo, `pai-gate` chạy theo đồng hồ của cảnh, nên body đọc lệnh dừng
 và lệnh giữ của nó theo đồng hồ ấy.
 
+## Khi `pai-act` không còn (hợp đồng 0.151)
+
+Khi `pai-act` đã tắt hoặc bị treo, không ai khác kết thúc được việc nó đã bắt đầu. Vì vậy khi `act/now`
+quá 3 s (`act_in.rs`, `ActIn::left`), cái đang chạy dừng như khi có lệnh dừng, và cái đang chờ bị bỏ:
+`robot/outcome` là `cut` hoặc `dropped`, lý do `act_gone`, không do ai (`body::ACT_GONE`). Động tác an
+toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lần, và không xảy ra khi nó chưa từng có mặt.
+Đèn vẫn sống, đứng lên hay gập xuống theo đồng hồ của chính nó.
+
 ## Khi `pai-act` chia lượt (`body/move`, `body/now`)
 
 `pai-act` là nơi duy nhất chia lượt cho cái đầu, nên thân đèn chỉ kiểm tra và báo lại:
@@ -337,7 +378,7 @@ và lệnh giữ của nó theo đồng hồ ấy.
   yêu cầu khác đang chạy thì cái mới bị bỏ, lý do `playing`. Nếu đèn đang nhìn người gọi tên nó thì bị bỏ, lý do `held`.
 - **Chờ đèn đứng dậy:** động tác có `instead` chờ đến khi đèn đứng xong, không giới hạn 3 s; chỉ claim của nó
   kết thúc việc chờ. Nếu lúc này đèn không đứng được thì `failed`, lý do `not_standing`.
-- **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối (`at_us` của `gate/stop`) bị bỏ, lý do `stop`. Yêu cầu cho biết lúc một người đòi nó (`said_us`) thì theo thời điểm ấy, so với `said_us` của lệnh dừng.
+- **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối (`at_us` của lệnh dừng) bị bỏ, lý do `stop`. Yêu cầu cho biết lúc một người đòi nó (`said_us`) thì theo thời điểm ấy, so với `said_us` của lệnh dừng.
 - **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
 - **`stand` và `fold`** (contract 0.119) đi qua `body/move` như mọi động tác và xong khi đèn đã tới nơi. Sau đó đèn
   giữ nguyên như vậy, bất kể đồng hồ riêng của thân đèn hay một khuôn mặt trước đèn, cho đến khi có `stand` hoặc

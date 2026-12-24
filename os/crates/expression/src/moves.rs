@@ -69,6 +69,7 @@ impl Moves {
             },
             when: None,
             drawn: None,
+            said_us: None,
             work: None,
             piece: None,
         })

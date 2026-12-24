@@ -22,6 +22,7 @@
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/gaze_command` | kept | `pai-attention`, `pai-skills` |
 | `body/mood_command` | – | – |
 | `body/request` | – | `pai-skills` |
@@ -35,7 +36,6 @@
 | `expression/body` | – | `pai-expression`, `pai-selftest` |
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
-| `gate/stop` | kept | `pai-gate` |
 | `hearing/turn` | kept | `pai-voice` |
 | `mood/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |

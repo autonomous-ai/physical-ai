@@ -50,6 +50,7 @@ pub fn ask(why: &str, now_us: u64) -> ActRequest {
         drawn: None,
         work: None,
         piece: None,
+        said_us: None,
     }
 }
 

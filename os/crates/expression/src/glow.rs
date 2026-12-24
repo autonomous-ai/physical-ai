@@ -121,6 +121,7 @@ pub(crate) fn ask(
         when: None,
         drawn: None,
         piece: None,
+        said_us: None,
         work: None,
     }
 }

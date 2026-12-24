@@ -4877,6 +4877,7 @@ fn gesture_run_full(
                 (Priority::Conversation, None)
             };
             let asked = Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -5049,6 +5050,7 @@ fn expression_stream(
         None,
         move || Some((mood, 60)),
         move || Asked {
+            act_left: false,
             act_gone: false,
             deadlines: Default::default(),
             toward: None,
@@ -6172,6 +6174,7 @@ fn speaking_run_with(
             })
         },
         move || Asked {
+            act_left: false,
             act_gone: false,
             deadlines: Default::default(),
             toward: None,
@@ -7019,6 +7022,7 @@ fn rest_glances_watched(
         None,
         || Some((Mood::Resting, 0)),
         move || Asked {
+            act_left: false,
             act_gone: false,
             deadlines: Default::default(),
             toward: None,
@@ -7225,6 +7229,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
             let looking = now >= Duration::from_secs(12);
             let steps = ((now.as_millis() as f32 - 12_000.0) / 200.0).floor() + 1.0;
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -8882,6 +8887,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
         None,
         || Some((Mood::Speaking, 60)),
         || Asked {
+            act_left: false,
             act_gone: false,
             deadlines: Default::default(),
             toward: None,
@@ -8969,6 +8975,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
         None,
         || Some((Mood::Speaking, 60)),
         move || Asked {
+            act_left: false,
             act_gone: false,
             deadlines: Default::default(),
             toward: None,
@@ -9074,6 +9081,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
             let due = !asked_once && time.get() >= Duration::from_secs(8);
             asked_once |= due;
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -9848,6 +9856,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                 last = now;
                 let there = (from..until).contains(&now.as_secs());
                 Asked {
+                    act_left: false,
                     act_gone: false,
                     deadlines: Default::default(),
                     toward: None,
@@ -9948,6 +9957,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 return Asked::PAUSED;
             }
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -10053,6 +10063,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 return Asked::ASLEEP;
             }
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -12723,6 +12734,7 @@ fn called_run_by(
                 last = now;
             }
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -12839,6 +12851,7 @@ fn called_standing_run(
                 last = now;
             }
             Asked {
+                act_left: false,
                 act_gone: false,
                 deadlines: Default::default(),
                 toward: None,
@@ -30831,7 +30844,7 @@ fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out()
 
 mod claims;
 
-/// Piece G (`gate/stop`, contract 0.57): a person's stop ends the gesture
+/// Piece G (contract 0.57): a person's stop ends the gesture
 /// under way at once, eased out, whoever asked it, a person's own and the
 /// conversation's too; only safety's plays on. One asked in the very step
 /// the stop comes is dropped.
@@ -30898,6 +30911,77 @@ fn a_persons_stop_ends_what_plays_whoever_asked_it() {
             );
             assert!(
                 fates.contains(&("nod", crate::body::STOP_DROPPED)),
+                "{by:?} {fates:?}"
+            );
+        }
+    }
+}
+
+/// `pai-act` gone, nobody is left to end what it began (the PM's 21:02 on 24 December, #12831): it
+/// ends as on a stop, and is not said to be a person's.
+#[test]
+fn a_lost_pai_act_ends_what_plays_as_a_stop_does_and_says_so() {
+    let secs = Duration::from_secs;
+    for by in PRIORITIES {
+        let (mut lamp, mut clock) = folded(secs(14));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let time = clock.time.clone();
+        let (mut stretched, mut stopped, mut nodded) = (false, false, false);
+        let mut fates = Vec::new();
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let stretch = !stretched && now >= secs(8);
+                stretched |= stretch;
+                let stop = !stopped && now >= secs(9);
+                stopped |= stop;
+                // It goes a second time, a nod asked in that very step.
+                let nod = !nodded && now >= secs(12);
+                nodded |= nod;
+                let asked = Asked {
+                    gesture: if stretch {
+                        Some(&crate::clips::STRETCHING)
+                    } else if nod {
+                        Some(&crate::clips::NOD)
+                    } else {
+                        None
+                    },
+                    act_left: stop || nod,
+                    ..Asked::default()
+                };
+                (asked, by)
+            },
+            |glimpse| fates.extend(glimpse.gesture_fates),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{by:?}");
+        assert!(
+            fates.contains(&("stretching", "taken: it plays")),
+            "{by:?} {fates:?}"
+        );
+        if by == Priority::Safety {
+            assert!(
+                !fates.iter().any(|(_, why)| why.contains("pai-act is gone")),
+                "{by:?} {fates:?}"
+            );
+        } else {
+            assert!(
+                fates.contains(&("stretching", crate::body::ACT_GONE)),
+                "{by:?} {fates:?}"
+            );
+            assert!(
+                fates.contains(&("nod", crate::body::ACT_GONE_DROPPED)),
                 "{by:?} {fates:?}"
             );
         }
@@ -31515,5 +31599,184 @@ fn a_stood_head_keeps_room_for_a_move_up_whatever_its_mood() {
             assert!(posture - highest >= most - 2, "{what}");
             assert!(highest >= 1_670, "under the floor: {what}");
         }
+    }
+}
+
+/// Lamp-bde1 as pai-body runs it with `--body v2`: `--home 2017,2006,2045 --folded-arm 1956,2051 --stand
+/// 1023,2006,2045,2387,2052`. `pitch` is the stand's head pitch (1023 its low stand's) and `elbow` its elbow.
+fn bde1_stand(pitch: u16, elbow: u16) -> Standing {
+    Standing::new(
+        [1_956, 2_051],
+        [pitch, 2_006, 2_045, 2_387, elbow],
+        100,
+        6,
+        60,
+        [950, 950],
+    )
+    .unwrap()
+}
+
+/// What `bde1_run` gives back: the report, the moves' fates and the arm goals as (servo, goal).
+type Bde1Run = (
+    BodyReport,
+    Vec<(&'static str, &'static str)>,
+    Vec<(u8, u16)>,
+);
+
+/// Lamp-bde1, found folded, speaking all along, asked `clip` at 12 s, with the elbow's support (`--body v2`) or without: the
+/// report, the moves' fates and every shoulder and elbow goal written (sync writes, then goals by themselves).
+fn bde1_run(up: Standing, support: bool, clip: &'static Clip) -> Bde1Run {
+    let (mut lamp, mut clock) = ranged(LAMP_F76A_RANGES, Duration::from_secs(30));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (index, at) in [
+        (0usize, 2_045),
+        (1, 1_956),
+        (2, 2_051),
+        (3, 2_006),
+        (PITCH, 2_017),
+    ] {
+        lamp.servos[index].position = f32::from(at);
+        lamp.servos[index].goal = at;
+    }
+    let time = clock.time.clone();
+    let (mut asked, mut fates) = (false, Vec::new());
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            rest_lets_go: support,
+            arm_support: support,
+            ..gesture_limits()
+        },
+        Some([2_017, 2_006, 2_045]),
+        Some(up),
+        None,
+        || Some((Mood::Speaking, 60)),
+        move || {
+            let due = !asked && time.get() >= Duration::from_secs(12);
+            asked |= due;
+            Asked {
+                gesture: Some(clip).filter(|_| due),
+                ..Asked::default()
+            }
+        },
+        |glimpse| fates.extend(glimpse.gesture_fates),
+    );
+    // Each arm goal as (servo, goal): the shoulder is 2, the elbow 3.
+    let mut goals: Vec<(u8, u16)> = lamp
+        .goals
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|(id, _)| [2, 3].contains(id))
+        .collect();
+    goals.extend(
+        lamp.registers
+            .iter()
+            .filter(|(id, address, _)| [2, 3].contains(id) && *address == 42)
+            .map(|(id, _, bytes)| (*id, u16::from_le_bytes([bytes[0], bytes[1]]))),
+    );
+    (report, fates, goals)
+}
+
+/// Whether an arm goal from `bde1_run` is under lamp-bde1's fold (1956,2051).
+fn under_bde1_fold((id, goal): &(u8, u16)) -> bool {
+    *goal < if *id == 2 { 1_956 } else { 2_051 }
+}
+
+/// Every move a skill in this repository ships (`skills/*/moves/*.json` and the virtual twin's), as the body reads them.
+fn shipped_moves() -> Vec<&'static Clip> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut moves = Vec::new();
+    for skills in [
+        root.join("skills"),
+        root.join("os/tools/sim-control/examples/twin/skills"),
+    ] {
+        for skill in std::fs::read_dir(&skills).unwrap().flatten() {
+            let folder = skill.path().join("moves");
+            if folder.is_dir() {
+                let loaded = crate::moves::load_reach(&folder, &crate::moves::Reach::ANY).unwrap();
+                assert!(loaded.refused.is_empty(), "{:?}", loaded.refused);
+                moves.extend(loaded.moves);
+            }
+        }
+    }
+    moves
+}
+
+/// Lamp body v2's arm support (#12860): every gesture the body has (those cut from V1 recordings too), every shift at rest
+/// and every move a skill ships, played on lamp-bde1's low stand and on a stand of usual pitch with the same arm, never
+/// writes a shoulder goal under 1956 or an elbow goal under 2051, its fold. The usual-pitch stand tells the guard apart:
+/// without it, some gesture asks the arm under the fold there.
+#[test]
+fn under_body_v2_no_gesture_or_shipped_move_lowers_the_arm_past_its_support() {
+    let shipped = shipped_moves();
+    assert!(shipped.len() >= 12, "{}", shipped.len());
+    let clips = crate::clips::ALL
+        .into_iter()
+        .chain(crate::idle::MOVES)
+        .chain(shipped);
+    let mut under_without = 0;
+    for clip in clips {
+        for up in [bde1_stand(1_023, 2_052), bde1_stand(1_750, 2_052)] {
+            let (report, _, goals) = bde1_run(up, true, clip);
+            assert_eq!(report.stop, Stop::Cancelled, "{}: {report:?}", clip.name);
+            let under: Vec<_> = goals.iter().filter(|goal| under_bde1_fold(goal)).collect();
+            assert!(under.is_empty(), "{}: {under:?}", clip.name);
+        }
+        let (_, _, goals) = bde1_run(bde1_stand(1_750, 2_052), false, clip);
+        under_without += usize::from(goals.iter().any(under_bde1_fold));
+    }
+    assert!(under_without > 0, "no clip asks the arm under its fold");
+}
+
+/// A skill's move that would lower the elbow past its support is dropped whole, said, and nothing under the fold is written;
+/// so is one that dips the shoulder past its own, from the shoulder's fold, 431 counts under the low stand.
+#[test]
+fn under_body_v2_a_move_past_the_arms_support_is_dropped_with_why() {
+    for (name, joint, most) in [("elbow-dip", 4usize, 3i16), ("shoulder-dip", 3, 45)] {
+        let frames: Vec<[i16; 5]> = (0..=20)
+            .map(|at: i16| {
+                let mut frame = [0; 5];
+                frame[joint] = -(10 - (at - 10).abs()) * most;
+                frame
+            })
+            .collect();
+        let sent = serde_json::json!({"move": {"name": name, "step_ms": 100, "frames": frames}});
+        let clip = crate::moves::Sent::reach(crate::moves::Reach::ANY)
+            .take(sent.to_string().as_bytes())
+            .unwrap()
+            .unwrap();
+        let (report, fates, goals) = bde1_run(bde1_stand(1_023, 2_052), true, clip);
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert!(
+            fates.contains(&(name, "dropped: it would lower the arm past its support")),
+            "{fates:?}"
+        );
+        assert_eq!(report.gestures_dropped, 1);
+        assert!(!goals.iter().any(under_bde1_fold), "{goals:?}");
+        // Without the support, nothing drops it for the support (the elbow's plays; the shoulder's would tip).
+        let (_, fates, _) = bde1_run(bde1_stand(1_023, 2_052), false, clip);
+        assert!(
+            !fates.contains(&(name, "dropped: it would lower the arm past its support")),
+            "{fates:?}"
+        );
+        assert!(
+            joint == 3 || fates.contains(&(name, "taken: it plays")),
+            "{fates:?}"
+        );
+    }
+}
+
+/// A v1 lamp, standing high on lamp-bde1's v1 stand (elbow 2587): every gesture writes the same goals with the support as
+/// without, so a lamp whose moves never come near its fold moves as it did; without `--body v2` the guard is not there at all.
+#[test]
+fn a_stand_far_over_the_support_moves_as_before() {
+    for clip in crate::clips::ALL {
+        let up = bde1_stand(1_750, 2_587);
+        let (_, _, with) = bde1_run(up, true, clip);
+        let (_, _, without) = bde1_run(up, false, clip);
+        assert_eq!(with, without, "{}", clip.name);
     }
 }

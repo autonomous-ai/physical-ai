@@ -42,6 +42,12 @@ class Recording:
         self.rows.append(row)
         return self
 
+    def stop(self, at_s, ident, at_us=None, said_us=None, by="said"):
+        """A person's stop, as `pai-gate` asks it (contract 0.151)."""
+        at_us = int(at_s * S) if at_us is None else at_us
+        return self.add(at_s, "act/request", {"id": ident, "at_us": at_us, "cause": None, "asked_by": ident, "from": "gate",
+                                              "action": {"kind": "stop", "what": by}, "said_us": at_us if said_us is None else said_us})
+
     def world(self, at_s, speaking=False, open_="settled", stand="standing", tasks_running=0):
         return self.add(at_s, "world/state", {"people": [{"track": 1, "speaking": speaking}], **facts(open_),
                                               "self": {"posture": {"stand": stand, "share": 100}},
@@ -1068,7 +1074,7 @@ def first_minute_test():
         ask(40.3, "s3-2", "s3", "lean")
         turn(40.3, "s3-1", "s3", "given")
         turn(40.3, "s3-2", "s3", "follows")
-        r.add(41.0, "gate/stop", {"at_us": int(41.0 * S)})
+        r.stop(41.0, "l-stop")
         r.outcome(41.1, "s3-1", "s3", who="body", what="move.nod", took_ms=700, outcome="cut")
         turn(41.1, "s3-2", "s3", rest_turn, rest_why if rest_turn == "passed" else None)
         r.world(55.0)
@@ -1259,7 +1265,7 @@ def first_minute_test():
         elif then == "stop":
             r.add(23.0, "voice/heard", {"text": "stop", "finished": True})
             if gate:
-                r.add(23.2, "gate/stop", {"at_us": int(23.2 * S)})
+                r.stop(23.2, "l-stop")
             r.add(23.3, "voice/state", {"state": "resting"})
             if spoke:
                 r.add(25.0, "voice/state", {"state": "speaking"})
@@ -1285,8 +1291,8 @@ def first_minute_test():
     expect("first-hold-wait: lifted at the wait, quiet, on at go on, passes", hold_scene("wait"), 0, "PASS goes-on")
     expect("first-hold-wait: still held 2 s after the wait fails", hold_scene("wait", lifts_s=None), 1, "FAIL wait-lifts")
     expect("first-hold-wait: speaking before go on fails", hold_scene("wait", spoke=True), 1, "FAIL holds")
-    expect("first-hold-stop: held, then gate/stop, quiet, passes", hold_scene("stop"), 0, "PASS stays-stopped")
-    expect("first-hold-stop: no gate/stop fails", hold_scene("stop", gate=False), 1, "FAIL gate-stop")
+    expect("first-hold-stop: held, then the stop, quiet, passes", hold_scene("stop"), 0, "PASS stays-stopped")
+    expect("first-hold-stop: no stop asked fails", hold_scene("stop", gate=False), 1, "FAIL gate-stop")
     expect("first-hold-stop: speaking after the stop fails", hold_scene("stop", spoke=True), 1, "FAIL stays-stopped")
 
     def mood_scene(felt_after_ms=300, drop_after_s=21, named="happy"):
@@ -1671,7 +1677,7 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing
             r.add(at + 3, "robot/outcome", {"ask": ident, "cause": ident[:2], "who": "body", "what": what, "outcome": outcome,
                                             "why": None if outcome == "did" else why or code or "unsaid",
                                             "by": by if outcome == "cut" else None, "at_us": int((at + 3) * S), "took_ms": 0})
-    r.add(31.0, "gate/stop", {"id": "voice-stop-1", "by": "said", "at_us": 31 * S})
+    r.stop(31.0, "voice-stop-1")
     r.files = {"thought.jsonl": stream_asked([ask(28.0, "What you are doing now: dance_jazz (body, for 1 s)."), ask(40.0, told)])}
     return r.add(96.0, "world/state", {"people": [], "self": {}})
 
@@ -1724,7 +1730,7 @@ def judge_scene(leave=None, twice=None, timer_stops=False, bus_called=False, ear
         if line == twice:
             said(at + 0.2)
     for k in range(stops):
-        r.add(36.2 + k, "gate/stop", {"id": f"l-2-{k}", "by": "said"})
+        r.stop(36.2 + k, f"l-2-{k}")
     if answered:
         r.add(83.5, "mind/decision", {"cause": "line", "said": True})
     return r
@@ -1744,7 +1750,7 @@ def asked_stop_scene(leave=None, said_us=None, went="cut", after=False, twice=Fa
         if name != leave:
             when = said_us or (start + 1000 if ended else start)
             for extra in range(2 if twice else 1):
-                r.add(at + 0.8 + extra, "gate/stop", {"id": f"l-{name}", "by": "said", "at_us": start, "said_us": when})
+                r.stop(at + 0.8 + extra, f"l-{name}", at_us=start, said_us=when)
         r.add(at + 0.9, "mind/decision", {"cause_id": f"l-{name}", "said": said})
         r.outcome(at + 0.8, f"{name}-0", name, who="body", what="move.nod", outcome=went)
         for k in (1, 2, 3):
