@@ -35,7 +35,7 @@ chỗ liên quan.
 | Yêu cầu | Nhờ ai | Để làm gì | Mang theo |
 |---|---|---|---|
 | `body/move` | `pai-body` | một động tác có tên, bất kỳ tên nào trong `BodyMoveRequest::NAMED` của contract (những tên mọi thân đèn đều làm được, gồm cả các động tác ghi sẵn của v1): khi ai đó nhờ một động tác, đó là động tác họ gọi tên hoặc gần nhất với nó | `{id, cause, claim, move}` |
-| `actions/call` (riêng tư) | `pai-actions` | cài đặt của chính đèn: âm lượng và đèn | `{op: call, name, args}` |
+| `actions/call` (riêng tư) | `pai-actions` | cài đặt của chính đèn: ánh sáng của nó | `{op: call, name, args}` |
 | `schedule/call` (riêng tư) | `pai-schedule` | danh sách hẹn giờ và lời nhắc (`list_reminders`): chỉ đọc, trả lời ngay trong lượt, không có kết quả phải chờ. Thay đổi một cái là một hành động trên `act/ask`, do `pai-schedule` kết thúc (0.173) | `{op: call, name, args}` |
 | `skills/run` (riêng tư) | `pai-skills` | một kỹ năng theo tên; đối số chỉ là số, có hay không, và tên ngắn. Mô hình được đưa hàm riêng của từng kỹ năng đã cài, kèm công dụng của nó (tối đa 32, đọc cho mỗi câu từ `tools.json` của `pai-skills`, trong thư mục riêng của nó, `/run/pai-skills` hoặc `--skills-dir`, tối đa 64 KB), nên kỹ năng của một nhà phát triển được khởi động theo công dụng. Không đưa: hàm của kỹ năng Move và Pose (đã có `move` và `set_pose`), hàm trùng tên với một hàm đã có ở đây, và các hàm không chạy kỹ năng nào (`wellbeing_nudges`, `stay_plugged_in`). Khi không đọc được danh sách, `run_skill` với một cái tên được đưa thay. Tư thế đứng mà một người yêu cầu (`set_pose`: đứng thẳng lên, trở lại bình thường, thấp xuống, ngồi) là kỹ năng Pose, `{skill: "pose", args: {pose: normal \| lower \| sit}}` (contract 0.15). Những gì hàm của một kỹ năng làm thì được làm ngay, không bao giờ chờ một câu nói: lời của chính bộ óc đi song song. Hàm chỉ có ghi chú (FAQ, ai đã ở đây) trả ghi chú đó lại trong `next`, và hàm của một kỹ năng đã cài mà còn cử động hoặc bật ánh sáng (lời động viên) cũng vậy; bộ óc diễn đạt nó ở vòng thứ hai, dù trước đó đã nói gì, không chờ kỹ năng xong khi người ta chưa nghe thấy gì. Kỹ năng giao việc cho agent (như lên kế hoạch buổi tối trong hướng dẫn) cũng được khởi động như vậy khi một người yêu cầu, và bộ óc nói nó đang bắt đầu việc gì | `{id, cause, claim, skill, args}` |
 | `apps/call`, trả lời trên `apps/called` | một ứng dụng đang chạy, qua pai-control | một công cụ của chính ứng dụng đó ([app-tools.md](../app-tools.md)), được đưa dưới tên `<app>_<tool>` khi ứng dụng đang chạy (`apps/tools`, đọc cho mỗi câu) và chỉ được gọi khi đối số khớp với schema của công cụ. Không đưa: công cụ tác động ra ngoài đèn, ứng dụng đã được báo câu này như cụm từ của chính nó, và tên mà đèn đã có. Câu trả lời của nó, chờ tối đa 5 giây, được kể như dữ liệu của ứng dụng, đã làm gọn, và vòng diễn đạt nó không gọi được gì | `{call, app, name, args}` |
@@ -61,7 +61,7 @@ lặng), rồi báo cho mô hình
 lý do của bên hành động; hoặc `started` khi chưa có kết quả (cái gật đầu còn đang làm, một kỹ năng
 dài), được nói là đang làm, không bao giờ là đã xong. Một yêu cầu bị bên hành động từ chối thì không
 có kết quả và không được chờ. Trên Linux, kết quả chỉ được nhận từ `pai-body`, `pai-actions`,
-`pai-skills`, `pai-tasks`, `pai-voice` và `pai-world`.
+`pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice` và `pai-world`.
 
 Khi người đó chen ngang lời của bộ óc, câu tiếp theo được trả lời với hiểu biết đó (bài kiểm tra
 161 trong danh sách của bộ óc, `src/repair.rs`). Bộ óc giữ các quyết định có lời đã được nói ra,
@@ -180,7 +180,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   với `person` và đầu ra của nó), đọc lại trước mỗi hành động. Mọi hành động trả lời một câu đều là
   của người đó, và không phạm vi nào giữ nó (hợp đồng 0.9, 0.10), nên lượt của một người không bao
   giờ bị giữ một phần.
-- **Chỉ cài đặt của chính đèn đến được mô hình**: âm lượng, đèn, hẹn giờ và lời nhắc (của `pai-schedule`). Mọi thứ
+- **Chỉ cài đặt của chính đèn đến được mô hình**: âm lượng (của `pai-voice`), đèn, hẹn giờ và lời nhắc (của `pai-schedule`). Mọi thứ
   khác `pai-actions` có (gửi, tác vụ, quên, đổi tên) không được đưa và không được nhờ.
 - **Chỉ giọng nói đưa câu cho nó.** Trên Linux, cửa chat tìm người gọi đúng như kernel gọi tên (socket
   trong `/proc/net/tcp`, tiến trình giữ nó, cgroup của nó). Người gọi trong bất kỳ dịch vụ systemd

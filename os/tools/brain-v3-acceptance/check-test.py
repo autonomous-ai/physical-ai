@@ -1692,8 +1692,8 @@ def ends_test():
     expect("seam-asks-end: a talk that came too late says so", run(late), 1, "by None (the talker: `late`); it was to end `did`")
     expect("seam-asks-end: an unknown move nobody ends fails", run(ends_scene(unasked=("s2-1",))), 1, "FAIL asked-no-such-move")
     timers = ends_scene().add(75.0, "robot/outcome", {"ask": "s9-0", "cause": "s9", "who": "tasks", "what": "timer", "outcome": "did", "why": None,
-                                                      "by": None, "at_us": 75 * S, "took_ms": 0}, clock="9f0c-kernel-boot", source="actions")
-    expect("seam-asks-end: a timer's end on pai-actions' own clock is no second clock", run(timers), 0, "PASS one-clock")
+                                                      "by": None, "at_us": 75 * S, "took_ms": 0}, clock="9f0c-kernel-boot", source="schedule")
+    expect("seam-asks-end: a timer's end on pai-schedule's own clock is no second clock", run(timers), 0, "PASS one-clock")
     expect("seam-asks-end: told that it was cut passes", run(ends_scene(told="  - 9 s ago: move.dance_jazz (cut)")), 0, "PASS cut-is-over")
     expect("seam-asks-end: passes", run(ends_scene()), 0, "PASS every-ask-ends")
     expect("seam-asks-end: a passed ask never told fails", run(ends_scene(leave=("s1-0",))), 1, "FAIL ends-passed")
