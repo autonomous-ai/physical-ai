@@ -2526,46 +2526,38 @@ STOP_ENDS_US = 2_500_000      # a dance ends no later than this after his stop
 
 
 def dances(messages):
-    """Each dance the body made, as `body/gesture` says it: [when it began, when it ended or None, how]. By receipt."""
-    made = []
-    for m in on(messages, "body/gesture"):
-        if not str(m.payload.get("name", "")).startswith("dance_"):
-            continue
-        state = m.payload.get("state")
-        if state == "began":
-            made.append([m.recv_us, None, "still going"])
-        elif made and made[-1][1] is None:
-            made[-1][1:] = [m.recv_us, state]
-    return made
+    """Each dance the body played, as its `robot/outcome` says it: (when it began, when it ended, did or cut), on the scene's
+    clock like his lines. Never by receipt: a loaded recorder hears seconds of messages in one go. One refused never began."""
+    ends = [m.payload for m in on(messages, "robot/outcome") if m.payload.get("who") == "body"
+            and str(m.payload.get("what", "")).startswith("move.dance_") and m.payload.get("outcome") in ("did", "cut")]
+    return [(end["at_us"] - int(end.get("took_ms") or 0) * 1000, end["at_us"], end["outcome"]) for end in ends]
 
 
 def scene_first_dance(messages, report, args, requests):
     """A dance he asks for is danced through, though the lamp marks a move in its own answer to it. The next is ended by his
     stop, and the one he asks for a few seconds after that is danced through too: its skill is free as soon as the body says
     the dance ended, not after the longest time a dance can take."""
-    lines = heard_lines(messages)
-    asked = [m for m in lines if "dance" in m.payload["text"].lower()]
-    stops = [m for m in lines if "stop" in m.payload["text"].lower()]
+    lines = [m.payload for m in on(messages, "hearing/line") if m.payload.get("final") and m.payload.get("words")]
+    asked = [line["start_us"] for line in lines if "dance" in line["words"].lower()]
+    stops = [line["start_us"] for line in lines if "stop" in line["words"].lower()]
     if not report.check(len(asked) == 3 and len(stops) == 1, "the-asks", f"he asked for {len(asked)} dances and said stop {len(stops)} time(s)"):
         return
     marked = [m for m in on(messages, "act/request") if m.payload.get("from") == "talk" and act_kind(m) == "body"]
     if not need(report, marked, "move-marked", "the talker's own move on `act/request`"):
         return
     made = dances(messages)
-    slack = args.speed
     for ask, name in zip(asked, ("first", "second", "third")):
-        mine = [d for d in made if 0 <= d[0] - ask.recv_us <= DANCE_BEGINS_US * slack]
-        if not report.check(bool(mine), f"{name}-danced", f"the {name} dance began {(mine[0][0] - ask.recv_us) / 1e6:.1f} s after he asked"
-                            if mine else f"no dance began within {DANCE_BEGINS_US // 1_000_000} s of his {name} ask"):
+        mine = [d for d in made if 0 <= d[0] - ask <= DANCE_BEGINS_US]
+        if not report.check(bool(mine), f"{name}-danced", f"the {name} dance began {(mine[0][0] - ask) / 1e6:.1f} s after he asked"
+                            if mine else f"no dance began within {DANCE_BEGINS_US // 1_000_000} s of his {name} ask and ended"):
             continue
         began, ended, how = mine[0]
         if name == "second":
-            after = None if ended is None else ended - stops[0].recv_us
-            report.check(after is not None and 0 <= after <= STOP_ENDS_US * slack, "stop-ends-it",
-                         "his stop didn't end the second dance" if after is None else f"the second dance ended {after / 1e6:.1f} s after his stop")
+            after = ended - stops[0]
+            report.check(how == "cut" and 0 <= after <= STOP_ENDS_US, "stop-ends-it",
+                         f"the second dance: {how}, {after / 1e6:.1f} s after his stop")
         else:
-            report.check(how == "over", f"{name}-whole", f"the {name} dance: {how}"
-                         + (f" after {(ended - began) / 1e6:.1f} s" if ended else ""))
+            report.check(how == "did", f"{name}-whole", f"the {name} dance: {how} after {(ended - began) / 1e6:.1f} s")
 
 
 HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")
