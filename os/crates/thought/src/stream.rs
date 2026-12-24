@@ -27,8 +27,10 @@
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
 use crate::record::{self, Refused};
+use pai_ipc::day_record::{About, DayRecord};
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_msgs::StepCause as Cause;
+use pai_msgs::memory_record::Withheld;
 use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -160,6 +162,10 @@ pub struct View {
     pub due: Vec<String>,
     /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
     pub kept: Vec<String>,
+    /// When the oldest of those was chosen: none with none kept.
+    pub kept_since_us: Option<u64>,
+    /// The `world/state` all this is from, whole, for the day's record alone (`day_rows`).
+    pub world: Value,
 }
 
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
@@ -375,6 +381,8 @@ pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -
         time: String::new(),
         due: Vec::new(),
         kept: Vec::new(),
+        kept_since_us: None,
+        world: state.clone(),
     }
 }
 
@@ -392,6 +400,8 @@ pub struct Fresh {
     /// the next step, never a change.
     pub lines: Vec<String>,
     pub line_ids: Vec<String>,
+    /// One of the lines is of self-harm (`hearing/line`'s `care`).
+    pub care: bool,
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
@@ -842,7 +852,27 @@ struct Running {
     early_line: Option<String>,
     /// Whether that early "for me" went out.
     early_sent: bool,
+    /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
+    withheld: Option<Withheld>,
+    /// Its rows in the day's record, if one is kept.
+    about: Option<About>,
     call: Call,
+}
+
+impl Running {
+    /// Writes down how it ended, with all the model wrote ([`crate::day_rows`]).
+    fn ended(&self, at_us: u64, how: &'static str, text: Option<&str>, why: Option<&str>) {
+        if let Some(about) = &self.about {
+            let took_ms = self.began.elapsed().as_millis() as u64;
+            crate::day_rows::came_back(about, at_us, took_ms, how, text, why);
+        }
+    }
+
+    /// Cut, for `why`: nothing of its answer is taken, nor was it whole.
+    fn cut(self, why: &'static str) -> Out {
+        self.ended(pai_mind::clock::now_us(), why, None, None);
+        Out::Cut(self.id)
+    }
 }
 
 struct Summarising {
@@ -931,6 +961,16 @@ pub struct Stream {
     unanswered: Vec<String>,
     /// What to say on `thought/listening`, until [`Stream::lines_answered`] takes it.
     answers: Vec<ThoughtListening>,
+    /// The day's record of what each step was given and answered, with the model's name.
+    record: Option<(DayRecord, String)>,
+    /// The steps are told of a line of self-harm (contract 0.121), or may be: their rows have ids and
+    /// times and no words, and each says so on `thought/step` ([`Stream::free_words`]).
+    withheld: Option<Withheld>,
+    /// The conversation is a fresh one since then: lines, notes and kept moments from before it are
+    /// still told.
+    carried_us: Option<u64>,
+    /// When it was last polled: nothing it is told of before a fresh conversation is newer.
+    polled_us: u64,
 }
 
 /// Lets the oldest go past [`MOST_KEPT`], and says how many, so a running step's count of what
@@ -1022,6 +1062,10 @@ impl Stream {
             cause_id: None,
             unanswered: Vec::new(),
             answers: Vec::new(),
+            record: None,
+            withheld: None,
+            carried_us: None,
+            polled_us: 0,
         }
     }
 
@@ -1117,7 +1161,7 @@ impl Stream {
     /// nothing told before is kept, not the history, the day so far or what waits for the next
     /// moment. Step ids go on, unique. The cut step's id, if one ran.
     pub fn afresh(&mut self, opening: String) -> Option<Out> {
-        let cut = self.running.take().map(|running| Out::Cut(running.id));
+        let cut = (self.running.take()).map(|running| running.cut("fresh_start"));
         self.summarising = None;
         self.ready = None;
         self.summary_failed_at = None;
@@ -1136,6 +1180,8 @@ impl Stream {
         // Sleep ends a feeling, as `mood/state` has it (Reviewer 1).
         self.felt = None;
         self.conversation = Conversation::new(opening);
+        // The history is gone. What was said and noted may still be told ([`Self::forget_said`]).
+        self.carried_us = Some(self.polled_us);
         cut
     }
 
@@ -1148,6 +1194,32 @@ impl Stream {
         self.heard.clear();
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
+        self.withheld = None;
+    }
+
+    /// When each line and note was said that a fresh conversation is still told.
+    fn told_at(&self) -> impl Iterator<Item = u64> + '_ {
+        let said = self.said.iter().map(|said| said.at_us);
+        let heard = self.heard.iter().map(|heard| heard.at_us);
+        said.chain(heard)
+            .chain(self.notes.iter().map(|(at_us, _)| *at_us))
+    }
+
+    /// Lets go of `withheld` once nothing from before a fresh conversation is told: not a line, a
+    /// note, nor a moment it chose to keep, the oldest from `kept_since_us`.
+    fn free_words(&mut self, kept_since_us: Option<u64>) {
+        if let Some(carried) = self.carried_us
+            && !(self.told_at().chain(kept_since_us)).any(|at_us| at_us <= carried)
+        {
+            self.withheld = None;
+        }
+    }
+
+    /// Keeps what each step is given and answers in the day's record (contract 0.124), with the
+    /// model's name.
+    pub fn recorded(mut self, record: DayRecord, model: &str) -> Self {
+        self.record = Some((record, model.to_owned()));
+        self
     }
 
     /// How many pictures a moment shows when something moves or someone speaks (`--pictures`),
@@ -1185,7 +1257,7 @@ impl Stream {
         // Dropping the call aborts its request; nothing of it is taken.
         let running = self.running.take()?;
         self.pending = true;
-        Some(Out::Cut(running.id))
+        Some(running.cut("camera_shut"))
     }
 
     /// Steps begun, and how many carried a picture, since the last time these were taken: the
@@ -1484,6 +1556,24 @@ impl Stream {
             Cause::Change => self.cause_id.clone(),
             Cause::Clock => None,
         };
+        self.free_words(view.kept_since_us);
+        let about = self.record.as_ref().map(|(record, model)| {
+            let mut about = record.about(&step_id(&self.run, id));
+            if let Some(why) = self.withheld {
+                about.withhold(why);
+            }
+            let given = crate::day_rows::Given {
+                cause: cause_name(cause),
+                cause_id: cause_id.as_deref(),
+                pictures: (self.recent.iter().skip(self.recent.len() - shown))
+                    .map(|frame| frame.at_us)
+                    .collect(),
+                model,
+                world: &view.world,
+            };
+            crate::day_rows::given(&about, now_us, &given, &ask);
+            about
+        });
         self.pending = false;
         // Early only for a line that started the step (Hearing's rule 1): what a clock step says
         // of a line still goes out just before the record.
@@ -1505,6 +1595,8 @@ impl Stream {
             seen_at_us,
             early_line,
             early_sent: false,
+            withheld: self.withheld,
+            about,
             call: Call::watching(&self.model, ask, STEP_WITHIN, listen),
         });
     }
@@ -1512,6 +1604,7 @@ impl Stream {
     /// One look: takes what arrived, and starts, cuts or ends a step. Call it often (every
     /// 50 ms or so), on the runtime that runs the model's calls.
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
+        self.polled_us = now_us;
         for line in &fresh.line_ids {
             if !self.unanswered.contains(line) {
                 self.unanswered.push(line.clone());
@@ -1527,6 +1620,10 @@ impl Stream {
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
         self.said.extend(std::mem::take(&mut fresh.said));
+        if fresh.care {
+            self.withheld = Some(Withheld::Care);
+            self.carried_us = None;
+        }
         self.keep_to_room();
         for (line, called) in std::mem::take(&mut fresh.called) {
             self.called.retain(|(of, _)| *of != line);
@@ -1565,7 +1662,7 @@ impl Stream {
         if !view.awake {
             // Asleep or offline: no step, and what arrives now is never told, not even later.
             if let Some(running) = self.running.take() {
-                out.push(Out::Cut(running.id));
+                out.push(running.cut("asleep"));
             }
             // Falling asleep (the rule's, or offline) forgets what was waiting too: nothing
             // said before it is told once the lamp wakes.
@@ -1675,6 +1772,18 @@ impl Stream {
                 !record.asked.is_empty() || record.actions.iter().any(talk)
             };
             let answers = matches!(&said, Ok(text) if record::parse(text).is_ok_and(|record| talked(&record)));
+            match &said {
+                Ok(text) => {
+                    let refused = record::parse(text).err();
+                    let how = if refused.is_some() {
+                        "refused"
+                    } else {
+                        "whole"
+                    };
+                    running.ended(now_us, how, Some(text), refused.map(|why| why.0));
+                }
+                Err(why) => running.ended(now_us, "failed", None, Some(why)),
+            }
             if running.early_sent && !answers {
                 out.push(Out::EarlyYesUnanswered(running.id));
             }
@@ -1748,6 +1857,7 @@ impl Stream {
                                         what: what.clone(),
                                     }),
                                 felt: self.felt,
+                                withheld: running.withheld,
                                 cause: running.cause,
                                 cause_id: running.cause_id,
                                 answers: record.answers,

@@ -6,6 +6,7 @@ use crate::stream::{
 };
 use crate::{door, route};
 use pai_mind::model::{End, Scripted, Settings, Turn};
+use pai_msgs::memory_record::Withheld;
 use serde_json::json;
 use std::time::{Duration, Instant};
 
@@ -489,7 +490,7 @@ fn awake() -> View {
         now: Default::default(),
         time: "09:32 on Tuesday".into(),
         due: vec!["- 09:30 mon-fri: coffee".into()],
-        kept: Vec::new(),
+        ..View::default()
     }
 }
 
@@ -532,6 +533,7 @@ async fn the_stream_is_told_what_came_of_a_moment_it_kept() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     let view = View {
         kept: vec!["9 s ago: \"a cake\" (kept with its picture, taken 1 s before)".into()],
+        kept_since_us: Some(1),
         ..awake()
     };
     stream.poll(1_000, &view, Fresh::default());
@@ -1472,6 +1474,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         seen_at_us: None,
         last_saw: None,
         felt: None,
+        withheld: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: record.answers,
@@ -3519,4 +3522,145 @@ async fn an_early_yes_then_no_talk_is_counted() {
             .any(|(_, out)| matches!(out, Out::EarlyYesUnanswered(1))),
         "{outs:?}"
     );
+}
+
+/// The day's record has each step's text as sent and its whole answer, under the step's own id; a line
+/// of self-harm leaves ids and times alone for as long as the conversation holds it (contract 0.124).
+#[tokio::test]
+async fn each_step_is_kept_with_what_it_was_given_and_answered() {
+    let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+    let rows = || kept.try_iter().collect::<Vec<_>>();
+    let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("r1")
+        .recorded(hand, "qwen");
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let view = View {
+        world: json!({"people_in_view": 1}),
+        ..awake()
+    };
+    stream.poll(1_000_000, &view, Fresh::default());
+    settle().await;
+    stream.poll(4_000_000, &view, Fresh::default());
+    settle().await;
+    let mut first = rows();
+    let id = crate::stream::step_id("r1", 1);
+    first.retain(|row| row.id == id);
+    let what: Vec<_> = first.iter().map(|row| row.what.as_str()).collect();
+    assert_eq!(what, ["facts", "asked", "answered"]);
+    assert!(first.iter().all(|row| row.check().is_ok()));
+    assert_eq!(first[0].words["world"]["people_in_view"], 1);
+    assert_eq!(first[1].facts["model"], "qwen");
+    let asked = model.asked();
+    let messages = first[1].words["messages"].as_array().unwrap();
+    let newest = messages.last().unwrap()["content"].as_str().unwrap();
+    assert!(newest.starts_with("A new moment") && asked[0].words.contains(newest));
+    assert_eq!(messages[0]["content"]["part"], first[1].parts[0].is);
+    assert!(first[1].parts[0].text.starts_with("opening"));
+    assert_eq!(first[2].facts["ended"], "whole");
+    assert_eq!(first[2].words["text"], RECORD);
+    // A line of self-harm: the steps that hold it leave no words, those after it too.
+    let care = Fresh {
+        lines: vec!["{\"line\":\"line-7\"}".into()],
+        line_ids: vec!["line-7".into()],
+        care: true,
+        ..Fresh::default()
+    };
+    stream.poll(5_000_000, &view, care);
+    for at_us in (6..12).map(|s| s * 1_000_000) {
+        settle().await;
+        stream.poll(at_us, &view, Fresh::default());
+    }
+    settle().await;
+    let mut held = rows();
+    held.retain(|row| row.withheld == Some(Withheld::Care));
+    let ids: std::collections::HashSet<_> = held.iter().map(|row| &row.id).collect();
+    assert!(ids.len() > 1, "{ids:?}");
+    assert!(
+        held.iter()
+            .all(|row| row.words.is_empty() && row.parts.is_empty())
+    );
+    // A fresh conversation holds it no more, but for a moment it chose to keep after that line.
+    let cut = stream.afresh("opening".into());
+    if cut.is_some() {
+        assert_eq!(rows().last().unwrap().facts["ended"], "fresh_start");
+    }
+    let keeping = View {
+        kept: vec!["9 s ago: \"what they said\" (kept with its picture)".into()],
+        kept_since_us: Some(11_000_000),
+        ..view.clone()
+    };
+    stream.poll(19_000_000, &keeping, Fresh::default());
+    let kept_told = rows();
+    assert!(!kept_told.is_empty());
+    assert!(
+        (kept_told.iter()).all(|row| row.withheld == Some(Withheld::Care) && row.words.is_empty())
+    );
+    // Cut, and the next step is told of nothing from before.
+    stream.poll(19_500_000, &View::default(), Fresh::default());
+    stream.poll(20_000_000, &view, Fresh::default());
+    let last = rows().pop().unwrap();
+    assert_eq!((last.what.as_str(), last.withheld), ("asked", None));
+    assert!(!last.words.is_empty());
+}
+
+/// After a line of self-harm the record has none of the stream's words, over a wake too, until nothing
+/// from before it is told: a forget lets it all go (contract 0.124).
+#[tokio::test]
+async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
+    let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+    let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model, "opening".into()).recorded(hand, "qwen");
+    // Two looks: a step begins, then its answer is taken. Its rows, and what it said.
+    async fn step(
+        stream: &mut Stream,
+        kept: &std::sync::mpsc::Receiver<pai_msgs::memory_record::Row>,
+        at_us: u64,
+    ) -> (Vec<pai_msgs::memory_record::Row>, Option<Withheld>) {
+        let _ = kept.try_iter().count();
+        stream.poll(at_us, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let asleep = View::default();
+        let out = stream.poll(at_us + 1_000, &awake(), Fresh::default());
+        let said = out.into_iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step.withheld),
+            _ => None,
+        });
+        // Cut what may have begun since, so the next one starts when it is asked.
+        stream.poll(at_us + 2_000, &asleep, Fresh::default());
+        (kept.try_iter().collect(), said.expect("a whole step"))
+    }
+    let (rows, said) = step(&mut stream, &kept, 1_000_000).await;
+    assert!(rows.iter().any(|row| !row.words.is_empty()) && said.is_none());
+    let care = Fresh {
+        care: true,
+        ..Fresh::default()
+    };
+    stream.poll(9_000_000, &View::default(), care);
+    let held = |rows: &[pai_msgs::memory_record::Row]| {
+        rows.len() > 1
+            && (rows.iter()).all(|row| {
+                row.withheld == Some(Withheld::Care) && row.words.is_empty() && row.parts.is_empty()
+            })
+    };
+    let (rows, said) = step(&mut stream, &kept, 10_000_000).await;
+    assert!(held(&rows) && said == Some(Withheld::Care), "{rows:?}");
+    // A wake's fresh conversation is still told what was said before it.
+    let told = Fresh {
+        said: vec![crate::stream::Said {
+            at_us: 11_000_000,
+            text: "I'm here with you".into(),
+            cut: false,
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(11_000_000, &View::default(), told);
+    let _ = stream.afresh("opening".into());
+    let (rows, said) = step(&mut stream, &kept, 20_000_000).await;
+    assert!(held(&rows) && said == Some(Withheld::Care), "{rows:?}");
+    // A forget, of one thing too, lets those go: a fresh one has its words again.
+    let _ = stream.afresh("opening".into());
+    stream.forget_said();
+    let (rows, said) = step(&mut stream, &kept, 30_000_000).await;
+    assert!(rows.iter().any(|row| !row.words.is_empty()) && said.is_none());
 }

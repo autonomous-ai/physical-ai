@@ -758,7 +758,7 @@ fn answer_lines(
             spoken
         });
         let now_us = bus.now().monotonic_us;
-        let _ = lines.publish_json(now_us, &reply_line(words, request, !spoken));
+        let _ = lines.publish_json(now_us, &reply_line(of, words, request, !spoken));
         (!spoken).then(|| heard_of(words, now_us.saturating_sub(begun_us)))
     };
     for (n, line) in handed {
@@ -892,8 +892,8 @@ fn tell_phrases(
 }
 
 /// The reply as the real voice tells it on `voice/line` once it went out (`bus_out.rs`): the lamp's, `source: reply`, its
-/// request, and `cut` when it was not spoken to its end.
-pub fn reply_line(words: &str, request: u64, cut: bool) -> SaidLine {
+/// request, the line `of` it answers, and `cut` when it was not spoken to its end.
+pub fn reply_line(of: &str, words: &str, request: u64, cut: bool) -> SaidLine {
     SaidLine {
         text: words.to_owned(),
         by: LineBy::Lamp,
@@ -904,7 +904,7 @@ pub fn reply_line(words: &str, request: u64, cut: bool) -> SaidLine {
         scope: None,
         ask: None,
         own: None,
-        answers: None,
+        answers: Some(of.to_owned()),
     }
 }
 

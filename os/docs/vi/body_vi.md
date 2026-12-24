@@ -44,9 +44,13 @@ tắc chống đổ của V1 ở mọi mức, như các clip khác. Trên dịch
 hơn bản ghi cùng tên. `look_left`, `look_right` và `look_down` là nhìn một vật ở phía ấy:
 đế xoay tối đa 200 đơn vị (khoảng 18 độ) hoặc đầu cúi tối đa 100 (khoảng 9 độ), dừng ở đó
 1,2 giây rồi trở về, tổng cộng 2,4 giây (`clips::LOOKS_AT`), để người trong phòng thấy đèn
-nhìn đi đâu và mắt đèn chụp được hình. **Ở `level` 1, mỗi động tác là một cái liếc:** đế 60 đơn vị
-hoặc đầu 40, tổng cộng 1,2 giây (`clips::LOOKS`), như `pai-act` yêu cầu cho `glance`. `look_up`
-luôn nhỏ như cái liếc ở mọi mức, vì đầu đèn đang đứng không còn chỗ để ngẩng thêm. Động tác `look_up` theo yêu cầu tách biệt với
+nhìn đi đâu và mắt đèn chụp được hình. **`look_up` do cánh tay làm**, vì đầu đèn đang
+đứng không còn chỗ để ngẩng thêm: khuỷu mở 140 đơn vị, vai đưa tới trước 45 ở bên dưới,
+cộng với 40 của đầu nếu còn chỗ (`clips::up`). Chỉ riêng cánh tay đã nâng hướng camera
+lên khoảng 8 độ, và đèn vươn lên chứ không ngả ra sau; tổng cộng 2,8 giây, trong đó dừng
+1,2 giây. Khi đèn đang gập, chỉ phần của đầu được thực hiện. **Ở `level` 1, mỗi động tác là một cái liếc:** đế 60 đơn vị
+hoặc đầu 40, tổng cộng 1,2 giây (`clips::LOOKS`), như `pai-act` yêu cầu cho `glance`. Cái liếc lên
+chỉ dùng đầu (40). Động tác `look_up` theo yêu cầu tách biệt với
 động tác lúc nghỉ. Danh sách cử chỉ qua socket không thay đổi.
 Sau khi một động tác được yêu cầu bắt đầu (nhìn, hay cử chỉ được yêu cầu; không
 tính các cử chỉ đệm nhỏ của giọng nói, như gật đầu), đèn không liếc lúc nghỉ trong 15 s
@@ -165,12 +169,14 @@ socket vẫn dùng quy tắc cũ. Nếu phải dừng, gập lại hoặc ngồi
 khớp giữa chừng, Body báo `cut`. Chỉ khi chạy hết các khung mới có thể báo
 `did`, và đèn phải thật sự làm được động tác. Nếu mọi khớp được yêu cầu đi từ 20
 đơn vị trở lên đều đi chưa tới một nửa, Body báo `failed` với `why` là `servo` và
-ghi tên khớp vào nhật ký (`travel.rs`). Vì vậy `look_up` khi đầu đèn đã ở mức cao
+ghi tên khớp vào nhật ký (`travel.rs`). Vì vậy cái liếc lên khi đầu đèn đã ở mức cao
 nhất là `failed`, còn `nod` lúc đó vẫn cúi xuống được nên là `did`. Nếu chính
 giới hạn của Body đã giữ động tác lại, tức là mục tiêu Body ghi cho mỗi khớp đó
 cũng chưa đi tới một nửa (sàn hay cửa sổ ngẩng của đầu, tầm với), thì `why` là
 `reach` chứ không phải `servo`, và nhật ký ghi thêm mức mục tiêu bị giữ lại
-(Peter-actor trên #12464, c7994411350). Mục tiêu đã ghi mà khớp không theo
+(Peter-actor trên #12464, c7994411350). Một khớp chỉ được tính là đã đi khi nó vừa
+thật sự di chuyển vừa rời khỏi tư thế bên dưới động tác, nên nhịp thở hay việc nhìn
+theo khuôn mặt không bao giờ bị tính là cái nhìn. Mục tiêu đã ghi mà khớp không theo
 vẫn là `servo`. Phần Body tự
 cắt bớt khi đế đã xoay tới giới hạn của chính nó thì không tính là được yêu cầu. Khi hết hạn, động tác đang chờ
 bị bỏ, còn động tác đang chạy thì dừng dần. Các kiểm tra khi có tay giữ,
@@ -249,7 +255,6 @@ Khi đứng thẳng và không có việc gì, cánh tay hạ xuống một chú
 | sad | 0,18 | 7,5 s |
 | sleepy | 0,20 | 9,0 s |
 
-- **Hơi thở nhanh hơn 4,4 s thì nông hơn,** nhanh hơn bao nhiêu thì nông hơn bấy nhiêu (`WHOLE_SECONDS`): khoảng 47 đơn vị ở vai khi excited, 52 khi surprised hoặc scared. Nhờ vậy mục tiêu của không khớp nào đi nhanh tới 0,1 rad mỗi giây (65 đơn vị), là mức mà `pai-stop` và `pai-call` coi là đèn đang chuyển động và lắng nghe lệnh dừng. Kiểm thử: `no_breath_goes_as_fast_as_a_move_does`, cho cánh tay có quãng gập tới 700 đơn vị.
 - **Khi đang nói chuyện, hoặc khi chỉ có đầu chuyển động (gật đầu), nó ngừng đung đưa ngay tại chỗ,** và chỉ chiều cao đi theo cảm xúc, trong khoảng 1,5 s: đèn đứng cao hơn khi có tin vui và thấp hơn khi có tin buồn. Không động cơ nào chạy chỉ vì có người nói. Cuộc nói chuyện bắt đầu khi chưa có hơi thở thì vẫn không có, cho đến khi đèn cảm thấy điều gì.
 - **Dừng dần trong 2 s** khi có động tác của cánh tay, lúc ngồi xuống, ứng dụng giữ thân, hoặc khi đầu đang cúi quá thấp. Khi ứng dụng giữ thân, cảm xúc đổi không làm đèn chuyển động. Sau đó hơi thở trở lại.
 - **Đứng yên đúng chỗ** trong 3 s sau lệnh dừng của người, khi đèn được giữ yên cho ai đó, khi có tay trên cánh tay, và khi động tác của một ứng dụng đang chạy: động tác ấy giữ nguyên hình dạng, và cảm xúc đổi trong lúc đó không đổi chiều cao.

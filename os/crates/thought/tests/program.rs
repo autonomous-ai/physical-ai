@@ -4,8 +4,9 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, MemoryForgot, MemoryForgotOne, MoodState, StepCause as Cause,
-    ThoughtListening, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
+    MoodState, PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
+    WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -275,7 +276,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     // nothing from before the forget. Off Linux only: there the kernel names this test as the
     // sender, not `pai-memory.service`, so the program rightly refuses it.
     let forgets_taken = cfg!(not(target_os = "linux"));
-    // One thing forgotten first (contract 0.108): what it saw goes, the conversation doesn't.
+    // One thing forgotten first (contract 0.108): what it saw goes, and the conversation with it.
     if forgets_taken {
         assert!(
             std::fs::read_to_string(&seen_file)
@@ -298,13 +299,69 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             );
             thread::sleep(Duration::from_millis(20));
         }
-        next_step(&mut steps, &mut program);
-        next_step(&mut steps, &mut program);
-        let asked = standin.asked();
-        assert!(
-            asked.last().unwrap().body.to_string().contains("line-7"),
-            "the conversation goes on"
-        );
+        // A step asked just before the forget may still be told of: the next ones hold nothing of it.
+        let by = Instant::now() + Duration::from_secs(5);
+        while (standin.asked().last()).is_none_or(|asked| asked.body.to_string().contains("line-7"))
+        {
+            assert!(Instant::now() < by, "the conversation went on");
+            next_step(&mut steps, &mut program);
+        }
+        // The reply to a line from before it may name what was forgotten: it isn't told. The lamp's
+        // next words are.
+        let mut line = bus
+            .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+            .unwrap();
+        for (text, answers) in [
+            ("I let the party go", Some("line-7".to_owned())),
+            ("Look, a bird", None),
+        ] {
+            let said = SaidLine {
+                text: text.into(),
+                by: LineBy::Lamp,
+                source: LineSource::Reply,
+                app: None,
+                request: None,
+                cut: false,
+                scope: None,
+                ask: None,
+                own: None,
+                answers,
+            };
+            line.publish_json(monotonic_us(), &said).unwrap();
+        }
+        let told = |words: &str| {
+            let asked = standin.asked();
+            (asked.iter()).any(|asked| asked.body.to_string().contains(words))
+        };
+        let by = Instant::now() + Duration::from_secs(5);
+        while !told("Look, a bird") {
+            assert!(Instant::now() < by, "its next words were never told");
+            next_step(&mut steps, &mut program);
+        }
+        assert!(!told("I let the party go"));
+        // Memory's mark of its last forget: this day has none of its own, so it can't tell
+        // whether it was down for that one. It is let go, and the mark is kept beside it.
+        bus.publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), "memory")
+            .unwrap()
+            .publish_json(
+                monotonic_us(),
+                &MemoryPages {
+                    run: "18a".into(),
+                    pages: PageCounts::default(),
+                    forgot: "17f".into(),
+                    at_us: monotonic_us(),
+                },
+            )
+            .unwrap();
+        let by = Instant::now() + Duration::from_secs(5);
+        while std::fs::read_to_string(seen_dir.join("forgot"))
+            .ok()
+            .as_deref()
+            != Some("17f")
+        {
+            assert!(Instant::now() < by, "memory's mark isn't kept");
+            thread::sleep(Duration::from_millis(20));
+        }
     }
     let mut forgets = bus
         .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")

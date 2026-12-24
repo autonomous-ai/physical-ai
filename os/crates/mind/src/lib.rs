@@ -205,6 +205,9 @@ pub struct Decision {
     pub acts: Vec<Act>,
     /// At least one clause went out.
     pub said: bool,
+    /// The voice's asks that carry a moment's words, in order (contract 0.115).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub says: Vec<String>,
     /// Why it said nothing: one of [`quiet`]'s codes, never with `said` (the contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
@@ -408,6 +411,11 @@ pub trait Senses: Send + Sync + 'static {
     /// As [`Senses::forgot_us`], a forget of one thing too, after which the talk goes on.
     fn any_forgot_us(&self) -> u64 {
         self.forgot_us()
+    }
+    /// The newest step, of those read by [`Senses::aware`], that was told of words the record may not
+    /// have (`thought/step`'s `withheld`): when it began, and why.
+    fn step_withheld(&self) -> Option<(u64, Withheld)> {
+        None
     }
     /// The voice's newest line, as `hearing/turn` last said it, and whether that has lapsed
     /// (a line not renewed for 500 ms is over): none by default, or where it can't be read.
@@ -891,6 +899,8 @@ impl Mind {
         let forgot_us = Some(self.senses.any_forgot_us()).filter(|at_us| *at_us > 0);
         ours.into_iter()
             .chain(forgot_us.map(|at_us| (at_us, Withheld::Forgot)))
+            // What the stream has in mind, and the talks it asks, may say them too.
+            .chain(self.senses.step_withheld())
             .max_by_key(|(at_us, _)| *at_us)
     }
 
@@ -1076,6 +1086,7 @@ impl Mind {
             cause_id: line.line,
             acts: answer.acts,
             said: answer.said,
+            says: Vec::new(),
             quiet: quiet.map(str::to_owned),
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
@@ -1458,6 +1469,7 @@ impl Mind {
                 also: answer.also.clone(),
                 acts: answer.acts.clone(),
                 said: true,
+                says: Vec::new(),
                 quiet: None,
             });
         }

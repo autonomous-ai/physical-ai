@@ -80,12 +80,14 @@ second's word. When the pages differ from the opening's, they take the opening's
 conversation, its history and the day so far stay (`Stream::set_opening`). No answer changes
 nothing, so a memory down for a moment never takes the pages out (`day::Told`).
 
-**A forget.** `pai-thought` reads `memory/forgot` from `pai-memory.service` alone. On a forget it
+**A forget,** of everything (`memory/forgot`) or of one thing (`memory/forgot_one`, contract 0.108).
+`pai-thought` reads both from `pai-memory.service` alone. On either it
 asks the pages again, which now finds none of what was forgotten, and starts the conversation
 afresh on that opening (`Stream::afresh`): a step under way is cut and its half answer dropped,
 and the history, the day so far, the lamp's own lines and what waited for the next moment all
 go. What is queued when the forget comes is let go first, before memory is asked again (up to a
-second); what arrives during that ask came after the forget, and is told.
+second); what arrives during that ask came after the forget, and is told. The lamp's reply to a
+line from before it (`voice/line`'s `answers`) may name what was forgotten, so it goes with that line.
 
 **The skills' list.** At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
 `all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
@@ -467,12 +469,33 @@ the day.
 - **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
   day at once, the description under way and the picture held, since any of them may hold what was
   forgotten; so does
-  a forget of one thing (`memory/forgot_one`, contract 0.108), which leaves the conversation. When the
-  camera closes, the one under way and the picture held go. A factory reset wipes the folder.
+  a forget of one thing (`memory/forgot_one`, contract 0.108). When the camera closes, the
+  one under way and the picture held go. A factory reset wipes the folder.
+- **A forget it was down for:** the folder also keeps memory's mark of the last forget the day was let
+  go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
   written, 2 the same, 0 failed, the longest 3100 ms`, never their words.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
   up the rest of the day (`SeenDay::look_up`).
+
+### Why it did what it did
+
+Each step's own rows go to `pai-memory` (`day_rows.rs`, [contract 0.124](contract/0.124.md)), which keeps
+them on the lamp for a day. So a sentence out of the blue can be followed back, by the step's id, to what
+the step was told. Nothing the stream does reads them, and no step waits for them.
+
+- **`facts`:** the `world/state` the moment was worded from, whole.
+- **`asked`:** the text as it was sent. The opening, the day so far and the history are kept once an hour
+  and named by a hash; the new moment is there in its own words. With it, what began the step, the model,
+  and when each picture was taken, never a picture.
+- **`answered`:** all the model wrote, and how it ended.
+- **What has no words, only ids and times:** each step while the conversation holds a line of self-harm
+  (`care` on `hearing/line`). It ends with a fresh conversation, once nothing said or noted before it, nor
+  a moment it chose to keep before it, is told either. A forget, of everything or of one thing, lets all of
+  that go. Such a step says so on `thought/step` (`withheld`), so the talker keeps what it says from it
+  out of the record too.
+- **Not in it:** the summaries of the day so far, and the descriptions of the pictures, which have their
+  own day above. A summary is in the next step's text.
 
 ### A moment kept for good
 
