@@ -755,15 +755,7 @@ impl Senses for BusSenses {
     }
 
     fn asked(&self, person: Option<&str>) -> Vec<pai_msgs::memory_asked::Asked> {
-        let topic = match person {
-            Some(person) => pai_msgs::person_topic(person),
-            None => Some(pai_msgs::memory_asked::TODAY_TOPIC.to_owned()),
-        };
-        let said = topic.and_then(|topic| self.bus.latest(&topic).ok().flatten());
-        said.filter(|message| !message.expired)
-            .and_then(|message| message.json().ok())
-            .map(|body| pai_msgs::memory_asked::list_in(&body))
-            .unwrap_or_default()
+        crate::asked::kept(&self.bus, person)
     }
 
     /// Asked anew at every line, so a forget is gone from the very next one.

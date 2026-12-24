@@ -162,6 +162,9 @@ pub struct View {
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
+    /// What everybody in view and the room asked of the lamp from then on (contract 0.171), as the
+    /// talk is told it.
+    pub asked: pai_mind::asked::Told,
     /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
     pub kept: Vec<String>,
     /// When the oldest of those was chosen: none with none kept.
@@ -470,6 +473,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -
         now: Now::of(state),
         time: String::new(),
         due: Vec::new(),
+        asked: Default::default(),
         kept: Vec::new(),
         kept_since_us: None,
         world: state.clone(),
@@ -1805,6 +1809,11 @@ impl Stream {
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
         text.push_str(&view.now.words(now_us));
+        let asked = view.asked.note(false);
+        if !asked.is_empty() {
+            text.push_str(asked.trim_start());
+            text.push('\n');
+        }
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
             text.push('\n');

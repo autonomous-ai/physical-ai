@@ -541,6 +541,33 @@ fn awake() -> View {
     }
 }
 
+/// What the people in view asked of the lamp is told in every moment, in the talk's own words and
+/// with no number, and is gone from the next once they take it back.
+#[tokio::test]
+async fn what_they_asked_of_the_lamp_is_told_in_every_moment() {
+    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let asked = View {
+        asked: pai_mind::asked::Told(vec![pai_mind::asked::List {
+            person: Some("p-0123456789abcdef".into()),
+            asked: serde_json::from_value(json!([{"id": 4, "text": "Never tell me the weather."}]))
+                .unwrap(),
+        }]),
+        ..awake()
+    };
+    stream.poll(1_000_000, &asked, Fresh::default());
+    until_said(&mut stream, 2_000_000, &asked).await;
+    until_said(&mut stream, 3_000_000, &awake()).await;
+    until_said(&mut stream, 4_000_000, &awake()).await;
+    let told = |n: usize| {
+        let words = model.asked()[n].words.clone();
+        words.matches("- Never tell me the weather.\n").count()
+    };
+    assert_eq!(told(0), 1);
+    assert!(model.asked()[0].words.contains("What they asked of you"));
+    assert_eq!(told(model.asked().len() - 1), 0);
+}
+
 /// A line heard, `line-3`: told in the next step, starting none.
 fn heard(words: &str) -> Fresh {
     Fresh {

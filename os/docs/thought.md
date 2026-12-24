@@ -196,6 +196,11 @@ since is the picture's: it changes only when the light or whose it is does, so t
 already has the light it would ask for (the PM's 16:51 on #12464: 686 light asks in 30 minutes, most
 of them for the light already showing). It starts no step.
 
+**What they asked of the lamp from then on** (`View::asked`, contract [0.171](contract/0.171.md)): what each
+person in view and the room asked it ("never tell me the weather", "be a pirate") is told in every moment, in
+the words the talk is told it in. It is a fact: the stream goes by it, no code reads one, and it starts no
+step.
+
 **What people did just after its acts** (`stream::Learned`, from `learn/notes`: `cut_in`, `corrected`, `left`,
 `thanked`, `repeated`, `went_on`, no words) is told on the act's own line, matched by its ask id, or on a line
 of its own when that act isn't in the list. So the brain learns from being cut in on or thanked. Nothing in

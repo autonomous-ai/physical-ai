@@ -2362,28 +2362,13 @@ impl Mind {
     /// What each of `people` and the room asked of the lamp.
     async fn asked_by(&self, people: Vec<String>) -> asked::Told {
         let senses = self.senses.clone();
-        let read = move || {
-            let people = people.into_iter().map(Some).chain([None]);
-            asked::Told(
-                people
-                    .map(|person| asked::List {
-                        asked: senses.asked(person.as_deref()),
-                        person,
-                    })
-                    .collect(),
-            )
-        };
+        let read = move || asked::Told::of(people, |person| senses.asked(person));
         tokio::task::spawn_blocking(read).await.unwrap_or_default()
     }
 
     /// What everybody in view and the room asked of the lamp, for words nobody's line called for.
     async fn asked_here(&self, world: Option<&Value>) -> asked::Told {
-        let people = world.and_then(|world| world["people"].as_array());
-        let people = people
-            .into_iter()
-            .flatten()
-            .filter_map(|one| one["person"].as_str().map(str::to_owned));
-        self.asked_by(people.collect()).await
+        self.asked_by(asked::people_in(world)).await
     }
 
     /// One call that changes what the person asked of the lamp ([`asked::act`]).

@@ -405,7 +405,8 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .and_then(|message| message.json().ok())
 }
 
-/// The view from the newest world state, the online word and the one sleep rule ([`Keeper`]).
+/// The view from the newest world state, the online word, the one sleep rule ([`Keeper`]) and what the
+/// people in view asked of the lamp.
 fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
     let online = bus
@@ -422,6 +423,8 @@ fn view(bus: &Bus, asleep: bool, known: &mut Known) -> View {
         view.now.chosen(&act);
         view.now.waits(&act);
     }
+    let people = pai_mind::asked::people_in(world.as_ref());
+    view.asked = pai_mind::asked::Told::of(people, |person| pai_mind::asked::kept(bus, person));
     view
 }
 

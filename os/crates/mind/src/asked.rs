@@ -3,7 +3,8 @@
 //! goes by it; nothing here reads a sense out of an entry.
 use crate::acts::{Actors, MEMORY_FORGET, MEMORY_REMEMBER};
 use crate::model::Call;
-use pai_msgs::memory_asked::{Asked, Keep, TakeBack};
+use pai_bus::Bus;
+use pai_msgs::memory_asked::{Asked, Keep, TODAY_TOPIC, TakeBack, list_in};
 use serde_json::{Value, json};
 
 /// Keeps one more.
@@ -23,11 +24,46 @@ pub struct List {
     pub asked: Vec<Asked>,
 }
 
+/// What `person` asked, or the room with nobody named, as memory keeps it on the bus: none while
+/// memory doesn't say it.
+pub fn kept(bus: &Bus, person: Option<&str>) -> Vec<Asked> {
+    let topic = match person {
+        Some(person) => pai_msgs::person_topic(person),
+        None => Some(TODAY_TOPIC.to_owned()),
+    };
+    let said = topic.and_then(|topic| bus.latest(&topic).ok().flatten());
+    said.filter(|message| !message.expired)
+        .and_then(|message| message.json().ok())
+        .map(|body| list_in(&body))
+        .unwrap_or_default()
+}
+
+/// Memory's ids of the people of `world` it knows.
+pub fn people_in(world: Option<&Value>) -> Vec<String> {
+    let people = world.and_then(|world| world["people"].as_array());
+    (people.into_iter().flatten())
+        .filter_map(|one| one["person"].as_str().map(str::to_owned))
+        .collect()
+}
+
 /// The lists an answer was told, in the order told: an entry's number is its place in them, from 1.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Told(pub Vec<List>);
 
 impl Told {
+    /// What each of `people` and the room asked, each read by `asked`.
+    pub fn of(people: Vec<String>, asked: impl Fn(Option<&str>) -> Vec<Asked>) -> Self {
+        let people = people.into_iter().map(Some).chain([None]);
+        Self(
+            people
+                .map(|person| List {
+                    asked: asked(person.as_deref()),
+                    person,
+                })
+                .collect(),
+        )
+    }
+
     fn entries(&self) -> impl Iterator<Item = (&List, &Asked)> {
         self.0
             .iter()
