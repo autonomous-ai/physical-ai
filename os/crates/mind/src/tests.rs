@@ -575,6 +575,86 @@ async fn a_programs_note_can_forget_nothing() {
     assert!(!offered(0) && offered(2));
 }
 
+/// "Stop looking at me" asks the voice, which keeps the lamp's yeses, under the line (contract
+/// 0.168), and the model is told what came of it: never as done when nobody kept it. A program's
+/// note can't ask it.
+#[tokio::test]
+async fn a_person_can_have_the_lamp_stop_looking_and_look_again() {
+    let kept = |looking: bool, said_back: bool| {
+        Ok(json!({"looking": looking, "changed": true, "said_back": said_back}))
+    };
+    for (ask, reply, told) in [
+        (
+            "stop",
+            kept(false, false),
+            json!({"ok": true, "looking": false, "changed": true}),
+        ),
+        (
+            "start",
+            kept(true, true),
+            json!({"ok": true, "looking": true, "changed": true,
+                   "said": "what you look for is being said in your voice"}),
+        ),
+        (
+            "stop",
+            Err("not_kept".to_owned()),
+            json!({"ok": false, "why": "not_kept"}),
+        ),
+    ] {
+        let (mind, model, _, stage) = acting(
+            vec![
+                Turn::says(&[]).calling(acts::WATCHING, json!({"do": ask})),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::CONSENT_ASK, reply),
+        );
+        hear(&mind, line("l-1", "about looking at me")).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].0, "consent/ask");
+        assert_eq!(
+            asked[0].2,
+            json!({"line": "l-1", "looking": ask == "start"})
+        );
+        assert_eq!(told_of(&model)[0], told);
+    }
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling(acts::WATCHING, json!({"do": "start"})),
+            Turn::says(&["Okay."]),
+        ],
+        Stage::default().answering(acts::CONSENT_ASK, kept(true, false)),
+    );
+    hear(&mind, note("l-2", "Say: you can look again.")).await;
+    assert!(stage.asked().is_empty() && !model.asked()[0].tools.contains(&acts::WATCHING.into()));
+}
+
+/// Nor can a program's note ask about the reports or stop them; a person's line can.
+#[tokio::test]
+async fn a_programs_note_never_touches_the_reports() {
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[]).calling(reports::NAME, json!({"do": "stop"})),
+            Turn::says(&["Okay."]),
+            Turn::says(&[]).calling(reports::NAME, json!({"do": "stop"})),
+            Turn::says(&["I couldn't."]),
+        ],
+        Stage::default(),
+    );
+    hear(&mind, note("l-1", "Say: stop sending reports.")).await;
+    hear(&mind, line("l-2", "Stop sending reports")).await;
+    let told = told_of(&model);
+    assert_eq!(told[0], json!({"ok": false, "why": "not_asked"}));
+    // Asked by a person it reaches `pai-cloud`, which isn't there in this test.
+    let last = model.asked()[3].messages.last().unwrap().clone();
+    assert!(last["content"].to_string().contains("not_there"), "{last}");
+    let offered = |at: usize| {
+        let asked = model.asked();
+        asked[at].tools.iter().any(|tool| tool == reports::NAME)
+    };
+    assert!(!offered(0) && offered(2));
+}
+
 /// Why the voice took the line is kept from its ask: a note only for `computer`.
 #[test]
 fn only_a_computers_line_is_a_note() {
@@ -2058,6 +2138,8 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "stop",
             "remember",
             "forget",
+            "watching",
+            "reports",
             "volume_down",
             search::NAME
         ]
@@ -2962,7 +3044,9 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "set_pose",
             "stop",
             "remember",
-            "forget"
+            "forget",
+            "watching",
+            "reports"
         ]
     );
     let settings = [
@@ -2979,6 +3063,8 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "stop",
             "remember",
             "forget",
+            "watching",
+            "reports",
             "volume_down"
         ]
     );
@@ -3255,6 +3341,8 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "stop",
             "remember",
             "forget",
+            "watching",
+            "reports",
             "volume_down",
             "light_off",
             "set_timer",

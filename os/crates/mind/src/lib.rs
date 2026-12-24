@@ -28,6 +28,7 @@ pub mod outcomes;
 pub mod own;
 mod record;
 pub mod repair;
+pub mod reports;
 pub mod rules;
 pub mod search;
 pub mod tasks;
@@ -1354,11 +1355,14 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&settings, &skills);
-        // A program's note is only worded: nobody asked for anything to be forgotten, or to stop.
+        // A program's note is only worded: nobody asked for anything to be forgotten, to stop,
+        // not to be looked at, or about the reports.
         if line.is_note() {
             tools.retain(|tool| {
                 let name = &tool["function"]["name"];
-                name != acts::FORGET && name != acts::STOP
+                ![acts::FORGET, acts::STOP, acts::WATCHING, reports::NAME]
+                    .iter()
+                    .any(|asked| name == asked)
             });
         }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
@@ -1840,7 +1844,11 @@ impl Mind {
             let promised = answer.stopped.is_some()
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
-            let not_asked = if line.is_note() && call.name == acts::FORGET {
+            let not_asked = if line.is_note()
+                && matches!(
+                    call.name.as_str(),
+                    acts::FORGET | acts::WATCHING | reports::NAME
+                ) {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)
