@@ -1498,9 +1498,6 @@ when an arrival came to turn the head within a second of it):
 - **It stays up for them.** A lamp that is up keeps its `--awake-seconds`
   window open while someone is there, as the lease does. It never stands a
   folded lamp: an arrival alone raises nothing. Bounded:
-  - by time: no more than 15 minutes (`QUIET_STAND`) after the last talk,
-    call or arrival. Then it folds calmly at the window's end with the
-    person still there, and stands again when spoken to or called;
   - by heat: not once the shoulder or the elbow reads 55 (`bus_out::WARM`),
     so it folds before the strain guard's hot sit-down at 69;
   - never through a fold of its own: a lamp resting after a load, heat or
@@ -5262,8 +5259,8 @@ the head's turn like any other move, and is over once the lamp is there: `did`, 
 `body/now` says it plays until then, and what is asked next with its id as `instead` ends it.
 
 - **`stand`** raises the lamp to the height in force, **`fold`** lowers it. What the body does once folded is as ever.
-- **No time folds a lamp that is up while `pai-act` is there to ask it down,** whatever stood it: neither
-  `--awake-seconds` nor `QUIET_STAND` counts then. A `fold` holds against a face in front of it. This changes it:
+- **No time folds a lamp that is up while `pai-act` is there to ask it down,** whatever stood it:
+  `--awake-seconds` doesn't count then. A `fold` holds against a face in front of it. This changes it:
   the next `stand` or `fold`; being called by name or spoken to, or any move, which stand a folded lamp, and it
   stays up; and the body's own safety.
 - **Kept down for a reason of its own** (a rest after a load or heat, its seat, the plug, a pause, a hand's sleep,

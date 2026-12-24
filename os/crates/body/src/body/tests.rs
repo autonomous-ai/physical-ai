@@ -8981,22 +8981,13 @@ fn waits_in(shifts: &[Shift], from: Duration, to: Duration) -> Vec<Duration> {
         .collect()
 }
 
-/// Someone at the desk keeps a standing lamp up past its 90 s: still up at
-/// nine minutes, and folding calmly once 15 minutes have passed with no
-/// talk and no arrival, the person still there. Off, or with nobody there,
-/// it folds 90 s after the talk, as today.
+/// Someone at the desk keeps a standing lamp up past its 90 s for as long as
+/// they are there: still up at 20 minutes with no talk and no arrival. Off,
+/// or with nobody there, it folds 90 s after the talk.
 #[test]
-fn someone_there_keeps_it_standing_for_fifteen_quiet_minutes() {
+fn someone_there_keeps_it_standing_while_they_are_there() {
     let (report, _, folding, _, _) = at_rest_with(true, false, 20, someone_there, None, None);
-    let folding = folding.expect("it never folded");
-    assert!(
-        folding >= Duration::from_secs(2) + QUIET_STAND,
-        "{folding:?} {report:?}"
-    );
-    assert!(
-        folding <= Duration::from_secs(2 + 90 + 1) + QUIET_STAND,
-        "{folding:?}"
-    );
+    assert_eq!(folding, None, "{report:?}");
     for (presence, asked) in [
         (false, someone_there as fn(Duration) -> Asked),
         (true, |_| Asked::default()),
@@ -9057,7 +9048,7 @@ fn a_warm_arm_folds_a_lamp_that_no_time_folds() {
     let nobody = |_| Asked::default();
     let hot = Some((Duration::from_secs(3 * 60), 1, crate::bus_out::WARM));
     let (_, _, folding, _, _) = at_rest_told(false, true, false, 20, nobody, None, None);
-    assert_eq!(folding, None, "past the 90 s and the 15 minutes");
+    assert_eq!(folding, None, "past the 90 s, with nobody there");
     let (_, _, folding, _, _) = at_rest_told(false, true, false, 8, nobody, hot, None);
     let folding = folding.expect("it never folded");
     assert!(
