@@ -11475,8 +11475,7 @@ async fn spoken(
     // Nova's from its first sound; any other line is Parakeet's, re-read by Nova from its kept
     // sound if it is answered ([`reread`]).
     let heard_by = shared.services.splits().then(|| {
-        let conversation = shared.in_the_reply_window(monotonic_us())
-            || marks.over_the_lamps_voice;
+        let conversation = shared.in_the_reply_window(monotonic_us()) || marks.over_the_lamps_voice;
         if conversation {
             crate::second_config::SttModel::Nova
         } else {
