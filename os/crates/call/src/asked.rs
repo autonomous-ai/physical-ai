@@ -11,10 +11,9 @@ const PAUSE_PAIRS: &[(&str, &str)] = &[("hold", "on"), ("hang", "on")];
 /// Words said with a stop or a pause that ask nothing more, as the voice's
 /// own list has them (`pai-voice`, `wait_words`).
 const WITH_IT: &[&str] = &[
-    "it", "please", "now", "lamp", "lamb", "lam", "hey", "hi", "hello", "talking", "telling",
-    "story", "the", "that", "that's", "is", "just", "a", "sec", "second", "moment", "minute",
-    "okay", "ok", "yeah", "yes", "alright", "right", "um", "uh", "oh", "ah", "hm", "hmm", "mm",
-    "no",
+    "it", "please", "now", "lamp", "lamb", "hey", "hi", "hello", "talking", "telling", "story",
+    "the", "that", "that's", "is", "just", "a", "sec", "second", "moment", "minute", "okay", "ok",
+    "yeah", "yes", "alright", "right", "um", "uh", "oh", "ah", "hm", "hmm", "mm", "no",
 ];
 /// Words that open a question: after a stop word they ask ("Wait, is that
 /// it").
@@ -58,38 +57,6 @@ pub fn stop_or_pause(text: &str) -> Option<CallKind> {
         at += 1;
     }
     kind
-}
-
-/// The most words a line has that [`ends_in_one`] reads.
-const SHORT: usize = 4;
-/// Words that turn a stop round: "Hey, don't stop."
-const NOT: &[&str] = &["not", "never", "no", "cannot", "dont", "cant"];
-
-/// A short line that ends in a stop or a pause ("Hey land, stop."), for a line
-/// in which the model heard one: its other words may be the name, written
-/// wrong. Of 24 "Hey Lamp, stop" played to the test lamp on 24 Dec, the words
-/// took back 4 pauses that were right (hear-m2, #12464). None if the name is
-/// in it: [`stop_or_pause`] knows "Hey Lamp, stop", and "Hey Lamp, bus stop"
-/// asks.
-pub fn ends_in_one(text: &str) -> Option<CallKind> {
-    if text.trim_end().ends_with(['?', '？']) {
-        return None;
-    }
-    let words = plain(text);
-    let turned = |word: &String| NOT.contains(&word.as_str()) || word.ends_with("n't");
-    let named = |word: &String| NAMES.contains(&word.as_str());
-    if words.len() > SHORT || words.iter().any(|word| turned(word) || named(word)) {
-        return None;
-    }
-    let last = words.last()?.as_str();
-    let before = words.iter().rev().nth(1).map_or("", String::as_str);
-    if STOPS.contains(&last) {
-        Some(CallKind::Stop)
-    } else if PAUSES.contains(&last) || PAUSE_PAIRS.contains(&(before, last)) {
-        Some(CallKind::Pause)
-    } else {
-        None
-    }
 }
 
 /// The words are the lamp's name and nothing else ("Lamp.").
@@ -201,33 +168,6 @@ mod tests {
         ] {
             assert_eq!(stop_or_pause(text), None, "{text}");
         }
-    }
-
-    #[test]
-    fn a_short_line_that_ends_in_a_stop_is_one_once_the_model_heard_it() {
-        for text in ["Hey land, stop.", "Hey Liam, stop", "Blend, stop."] {
-            assert_eq!(ends_in_one(text), Some(CallKind::Stop), "{text}");
-        }
-        for text in ["Hey land, wait.", "Hey land, hold on."] {
-            assert_eq!(ends_in_one(text), Some(CallKind::Pause), "{text}");
-        }
-        for text in [
-            "Stop the music.",
-            "Hey, don't stop.",
-            "Never stop.",
-            "Hey, should I stop?",
-            "Hey Lamp, where is the bus stop",
-            "Hey Lamp, something quiet.",
-            "Hey Lamp, bus stop.",
-            "Lamp, bus stop.",
-            "Hey Lamp.",
-            "",
-        ] {
-            assert_eq!(ends_in_one(text), None, "{text}");
-        }
-        // No model heard one: a name written wrong is no stop by itself.
-        assert_eq!(stop_or_pause("Hey land, stop."), None);
-        assert_eq!(stop_or_pause("Hey Lam, stop."), Some(CallKind::Stop));
     }
 
     #[test]
