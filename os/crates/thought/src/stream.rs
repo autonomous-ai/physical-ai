@@ -26,6 +26,7 @@
 //!
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
+mod summary;
 use crate::record::{self, Refused};
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_msgs::StepCause as Cause;
@@ -41,7 +42,7 @@ use tokio::task::JoinHandle;
 pub const STEP_WITHIN: Duration = Duration::from_secs(10);
 /// The most the day-so-far summary may take: it writes more than a step, and no step waits on it.
 pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
-/// The history's size, in characters, past which the older exchanges are summarised.
+/// The history's size, in UTF-8 bytes, past which the older exchanges are summarised.
 pub const LONG_CHARS: usize = 24_000;
 /// The newest exchanges kept as they are when the older ones are summarised.
 pub const KEEP_EXCHANGES: usize = 4;
@@ -473,8 +474,8 @@ impl Conversation {
         }
     }
 
-    fn system(&self) -> String {
-        match &self.summary {
+    fn system(&self, summary: Option<&str>) -> String {
+        match summary {
             Some(summary) => format!("{}\n\nThe day so far:\n{summary}", self.opening),
             None => self.opening.clone(),
         }
@@ -487,8 +488,12 @@ impl Conversation {
 
     /// The request for a step; the history's picture only with `picture`.
     fn ask_keeping(&self, moment: &str, picture: bool) -> Ask {
-        let mut messages = vec![json!({"role": "system", "content": self.system()})];
-        for (at, (line, answer)) in self.history.iter().enumerate() {
+        self.ask_from(moment, picture, self.summary(), 0)
+    }
+
+    fn ask_from(&self, moment: &str, picture: bool, summary: Option<&str>, start: usize) -> Ask {
+        let mut messages = vec![json!({"role": "system", "content": self.system(summary)})];
+        for (at, (line, answer)) in self.history.iter().enumerate().skip(start) {
             let content = match &self.picture {
                 Some(kept) if picture && kept.at == at => with_pictures(line, &[&kept.url]),
                 _ => json!(line),
@@ -693,19 +698,12 @@ struct Running {
     call: Call,
 }
 
-struct Summarising {
-    older: usize,
-    call: Call,
-}
-
 /// The stream's state between polls.
 pub struct Stream {
     model: Arc<dyn Model>,
     conversation: Conversation,
     running: Option<Running>,
-    summarising: Option<Summarising>,
-    /// A summary come back, waiting for a quiet moment: its text and how many exchanges it holds.
-    ready: Option<(String, usize)>,
+    summary: summary::Summary,
     next_id: u64,
     /// This run's mark in every step's id.
     run: String,
@@ -736,8 +734,6 @@ pub struct Stream {
     before_waking: Vec<(u64, String)>,
     /// The newest of those events' ref, with when, for the first step's `cause_id`.
     before_waking_cause: Option<(u64, String)>,
-    /// The history's length when a summary last failed: tried again only once it grows.
-    summary_failed_at: Option<usize>,
     /// Since the last whole step.
     events: Vec<String>,
     lines: Vec<String>,
@@ -783,8 +779,7 @@ impl Stream {
             model,
             conversation: Conversation::new(opening),
             running: None,
-            summarising: None,
-            ready: None,
+            summary: summary::Summary::default(),
             next_id: 1,
             run: String::new(),
             due_us: None,
@@ -799,7 +794,6 @@ impl Stream {
             acts: std::collections::VecDeque::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
-            summary_failed_at: None,
             events: Vec::new(),
             lines: Vec::new(),
             line_ids: Vec::new(),
@@ -838,7 +832,10 @@ impl Stream {
     /// Put `opening` in the place of the conversation's opening, keeping its history and the day so
     /// far: memory's pages came later, or changed (`day::Refresh`).
     pub fn set_opening(&mut self, opening: String) {
-        self.conversation.opening = opening;
+        if self.conversation.opening != opening {
+            self.summary.cancel_pending();
+            self.conversation.opening = opening;
+        }
     }
 
     /// Start the conversation afresh on `opening`, after memory forgot (`memory/forgot`): a step
@@ -847,9 +844,7 @@ impl Stream {
     /// moment. Step ids go on, unique. The cut step's id, if one ran.
     pub fn afresh(&mut self, opening: String) -> Option<Out> {
         let cut = self.running.take().map(|running| Out::Cut(running.id));
-        self.summarising = None;
-        self.ready = None;
-        self.summary_failed_at = None;
+        self.summary = summary::Summary::default();
         self.pending = false;
         self.events.clear();
         self.lines.clear();
@@ -1114,6 +1109,7 @@ impl Stream {
             self.did.pop_front();
         }
         if !view.awake {
+            self.summary.cancel_pending();
             // Asleep or offline: no step, and what arrives now is never told, not even later.
             if let Some(running) = self.running.take() {
                 out.push(Out::Cut(running.id));
@@ -1269,7 +1265,13 @@ impl Stream {
         }
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.
-        self.summarise(changed, &mut out);
+        let quiet = self.running.is_none() && !changed && !self.pending;
+        if let Some(older) = self
+            .summary
+            .poll(&self.model, &mut self.conversation, quiet)
+        {
+            out.push(Out::Summarised(older));
+        }
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             if changed || self.pending {
@@ -1292,41 +1294,6 @@ impl Stream {
         self.let_go = 0;
         if !self.pending {
             self.cause_id = None;
-        }
-    }
-
-    fn summarise(&mut self, changed: bool, out: &mut Vec<Out>) {
-        if let Some(summarising) = self.summarising.as_mut()
-            && let Some(said) = summarising.call.taken()
-        {
-            let older = summarising.older;
-            self.summarising = None;
-            match said.map(|text| text.trim().to_owned()) {
-                Ok(text) if !text.is_empty() => self.ready = Some((text, older)),
-                // Failed or empty: tried again only once the history has grown, never each poll.
-                _ => self.summary_failed_at = Some(self.conversation.exchanges()),
-            }
-        }
-        if self.ready.is_some() && self.running.is_none() && !changed {
-            let (summary, older) = self.ready.take().expect("a summary is ready");
-            self.conversation.swap(summary, older);
-            out.push(Out::Summarised(older));
-        }
-        if self.summarising.is_none()
-            && self.ready.is_none()
-            && self
-                .summary_failed_at
-                .is_none_or(|at| self.conversation.exchanges() > at)
-            && self.conversation.chars() > LONG_CHARS
-            && self.conversation.exchanges() > KEEP_EXCHANGES
-        {
-            let older = self.conversation.exchanges() - KEEP_EXCHANGES;
-            let ask = self.conversation.summary_ask(older);
-            self.summary_failed_at = None;
-            self.summarising = Some(Summarising {
-                older,
-                call: Call::start(&self.model, ask, SUMMARY_WITHIN),
-            });
         }
     }
 }

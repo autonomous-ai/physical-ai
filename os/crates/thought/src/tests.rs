@@ -643,7 +643,8 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     let steps = 5;
     let mut turns: Vec<Turn> = (0..steps).map(|_| Turn::says(&[long.as_str()])).collect();
     turns.push(Turn::says(&["He worked all morning."]));
-    turns.push(Turn::says(&[RECORD]));
+    turns.push(Turn::says(&[RECORD]).every(Duration::from_millis(100)));
+    turns.push(Turn::says(&["OK"]));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1, &awake(), Fresh::default());
@@ -661,8 +662,7 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
         Some("He worked all morning.")
     );
     assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES + 1);
-    // The next step is asked with the day so far and the kept exchanges. (Five long ones are
-    // still past the size, so a second summary is asked beside it.)
+    // The next step uses the day so far and all the kept exchanges.
     tokio::time::sleep(Duration::from_millis(20)).await;
     let asked = model.asked();
     let last = asked
@@ -1028,9 +1028,10 @@ async fn a_failed_summary_is_not_asked_again_until_the_history_grows() {
     // The summary, asked beside the sixth step, fails at once, before that step ends.
     turns.push(Turn::says(&[]).ending(End::Failed));
     turns.push(Turn::says(&[long.as_str()]).every(Duration::from_millis(60)));
-    // Asked again once the sixth exchange is in, beside the seventh step, which has no turn left
-    // and fails, so the stream waits there.
+    // The seventh step fails while the replacement is warmed.
     turns.push(Turn::says(&["He worked all morning."]));
+    turns.push(Turn::says(&[]).ending(End::Failed));
+    turns.push(Turn::says(&["OK"]));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1, &awake(), Fresh::default());
@@ -1047,7 +1048,7 @@ async fn a_failed_summary_is_not_asked_again_until_the_history_grows() {
         .filter(|ask| !ask.system.starts_with("opening"))
         .count();
     assert_eq!(summaries, 2);
-    assert_eq!(asked.len(), steps + 4);
+    assert_eq!(asked.len(), steps + 5);
 }
 
 #[tokio::test]

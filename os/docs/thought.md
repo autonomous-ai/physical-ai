@@ -303,11 +303,15 @@ first answer for each case.
 
 ## The day so far
 
-When the history passes 24,000 characters, a second call writes the day so far from all but the
-newest 4 exchanges, starting from the previous summary. It's swapped in at a quiet moment, with no
-step running and no change waiting. A failed summary is asked again only once the history has
-grown by another exchange. After that, the opening is followed by "The day so far" and
-the 4 newest exchanges.
+Once moment lines and replies exceed 24,000 UTF-8 bytes, a background call summarizes all
+but the newest four exchanges, starting from the previous summary. A second background call
+warms the opening, new summary and retained exchanges with the same chat model. Its reply is
+discarded. Cache reuse depends on the server. Neither call delays the next step.
+
+Between steps, with no new or queued change, the stream replaces only the summarized exchanges.
+All later exchanges survive. Each call has 30 seconds. Failure, an empty reply or a summary
+over 4,096 characters leaves history intact until another exchange is added and permits a retry.
+Going offline, falling asleep, changing the opening or forgetting cancels pending work.
 
 ## `thought/listening`
 
