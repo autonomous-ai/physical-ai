@@ -155,7 +155,7 @@ class TenMinutes(unittest.TestCase):
         self.assertEqual(numbers(a_list(1005000, entry(1, 1004900))), [[1]])          # the robot started again, and its count
         # the world itself always goes, without the list when nothing is new; the pages of memory go as their size alone
         world = lambda **more: ["world/state", 1006000, dict({"seq": 9}, **more), 7]
-        self.assertEqual(h.once([world(happened={"n": 1, "entries": [entry(1, 1004900)]}, memory={"today": "she likes tea"})], less),
+        self.assertEqual(h.once([world(happened={"n": 1, "entries": [entry(1, 1004900)]}, memory={"today": "she likes tea"}, signals={"turn": {}})], less),
                          [world(memory={"bytes": 26})])
         self.assertEqual(h.once([world()], less), [world()])
 

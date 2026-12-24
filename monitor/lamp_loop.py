@@ -938,7 +938,8 @@ class Listener:
 class Happened:
     """world/state carries the whole list of what happened each time: every entry goes to the page once, by its number.
     One from before a forget never goes: a list sent before pai-world let go of it may come after the forget. Of the
-    pages of memory beside it only their size goes: what a model was given of them is in the day's record."""
+    pages of memory beside it only their size goes: what a model was given of them is in the day's record. `signals` stays
+    behind: each of them is a message of its own, which goes to the page as it was said."""
     TOPIC = "world/state"
 
     def __init__(self):
@@ -951,6 +952,8 @@ class Happened:
                 self.forgot_us = max(self.forgot_us, (ms + mono_less_unix_ms) * 1000)
         out = []
         for topic, ms, body, pid in wholes:
+            if topic == self.TOPIC and "signals" in body:
+                body = {k: v for k, v in body.items() if k != "signals"}
             if topic == self.TOPIC and body.get("memory") is not None:
                 body = dict(body, memory={"bytes": len(json.dumps(body["memory"], ensure_ascii=False).encode())})
             if topic == self.TOPIC and "happened" in body:
