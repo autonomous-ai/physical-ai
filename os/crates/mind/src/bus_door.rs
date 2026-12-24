@@ -492,13 +492,53 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
 pub fn recall_ask(words: &str) -> Value {
     json!({
         "op": "recall",
-        "query": words,
+        "query": past_the_call(words),
         "limit": RECALL_ENTRIES,
         "max_bytes": RECALL_BYTES,
         "recall_v2": true,
         "stem": true,
         "told_first": true,
     })
+}
+
+/// `words` without the lamp's name where it only calls the lamp: "Hey Lamp, …", "Lamp, …" and
+/// "…, Lamp?". As a word to search by, it found every older line begun the same way, whatever it
+/// was about: "Hey Lamp, are you there?" brought back an old "Hey Lamp, do you want some juice?",
+/// and the first answer after the name went to that (the PM's 08:45 on #12464, 24 Dec).
+pub fn past_the_call(words: &str) -> &str {
+    let named = |word: &str| ["lamp", "lamb", "lam"].contains(&word.to_lowercase().as_str());
+    let hails =
+        |word: &str| ["hey", "hi", "hello", "ok", "okay"].contains(&word.to_lowercase().as_str());
+    // The first word, and what follows it.
+    let first = |text: &str| -> (usize, usize) {
+        let from = text.find(char::is_alphanumeric).unwrap_or(text.len());
+        let len = text[from..].find(|c: char| !c.is_alphanumeric());
+        (from, len.map_or(text.len(), |len| from + len))
+    };
+    let mut rest = words;
+    let (from, to) = first(rest);
+    let hailed = hails(&rest[from..to]);
+    let (from, to) = if hailed {
+        let (next, end) = first(&rest[to..]);
+        (to + next, to + end)
+    } else {
+        (from, to)
+    };
+    // Not hailed, the name calls only with a stop after it: "Lamp shades are ugly" is no call.
+    let stops = rest[to..].trim_start().chars().next();
+    if named(&rest[from..to])
+        && (hailed || stops.is_none_or(|next| next.is_ascii_punctuation() && next != '\''))
+    {
+        rest = &rest[to..];
+        let begins = rest.find(char::is_alphanumeric).unwrap_or(rest.len());
+        rest = &rest[begins..];
+    }
+    if let Some((before, last)) = rest.rsplit_once(',')
+        && named(last.trim_matches(|c: char| !c.is_alphanumeric()))
+    {
+        rest = before;
+    }
+    rest.trim()
 }
 
 /// The `learned` page's sentences, one a line.
@@ -776,6 +816,10 @@ impl Senses for BusSenses {
             && let Ok(reply) = client.call(&crate::new_id("ahead"), &ahead_ask(line), RECALL_LIMIT)
         {
             lines = ahead_lines(&reply, now);
+        }
+        // Only called by its name: nothing to look for.
+        if past_the_call(words).is_empty() {
+            return lines;
         }
         let id = crate::new_id("recall");
         let ask = recall_ask(words);

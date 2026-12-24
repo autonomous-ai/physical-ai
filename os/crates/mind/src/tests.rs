@@ -977,6 +977,32 @@ fn a_lines_recall_passes_over_common_words_and_finds_a_words_other_forms() {
     }
 }
 
+/// The lamp's name, where it only calls the lamp, chooses nothing that is recalled; what is said
+/// about lamps does.
+#[test]
+fn a_lines_recall_is_not_asked_by_the_name_that_calls_the_lamp() {
+    for (words, asked) in [
+        ("Hey Lamp, are you there?", "are you there?"),
+        ("hey lamp what did Biscuit chew", "what did Biscuit chew"),
+        ("Hi, Lamb. What time is it?", "What time is it?"),
+        ("Lamp, my sister is coming.", "my sister is coming."),
+        ("What did Biscuit chew, Lamp?", "What did Biscuit chew"),
+        ("Hey Lamp.", ""),
+        ("Lamp!", ""),
+        ("Lamp shades are ugly.", "Lamp shades are ugly."),
+        ("Lamp's too bright.", "Lamp's too bright."),
+        ("Hey, I got the job!", "Hey, I got the job!"),
+        (
+            "I bought a desk, a chair and a lamp.",
+            "I bought a desk, a chair and a lamp.",
+        ),
+        ("Đèn ơi, mấy giờ rồi?", "Đèn ơi, mấy giờ rồi?"),
+        ("", ""),
+    ] {
+        assert_eq!(bus_door::recall_ask(words)["query"], asked, "{words:?}");
+    }
+}
+
 /// The mind asks for what was recalled ahead only while memory says it is
 /// ready for the line.
 #[test]
