@@ -462,4 +462,57 @@ mod tests {
         assert!(told.contains(&held), "{told:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    /// A person's stop at each moment, on the lamp that invited and on the one
+    /// that joined (whose ask is the mind's own, naming no line): a plan not
+    /// begun never begins, and one whose move is under way loses its turn, all
+    /// in the one look that reads the stop, with no word from `pai-lamps`.
+    #[test]
+    fn a_stop_ends_a_plan_here_before_its_start_and_during_its_move() {
+        let joined = |at_us| {
+            request(
+                json!({"id": "a1", "at_us": at_us, "cause": "s1", "from": "thought",
+                "action": {"kind": "lamps", "what": "5f2a", "args": {"do": "join"}}}),
+            )
+        };
+        let inviting = |at_us| invite("a1", at_us);
+        let asks_of: [(&str, &dyn Fn(u64) -> ActRequest); 2] =
+            [("invited", &joined), ("inviter", &inviting)];
+        for (who, ask) in asks_of {
+            for begun in [false, true] {
+                let (root, bus, mut act, _lamps) = unanswered(&format!("lamps-{who}-{begun}"));
+                let mut asks = bus
+                    .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "test")
+                    .unwrap();
+                let now = pai_ipc::monotonic_us();
+                act.together.sent(ask(now));
+                act.together.plan(&plan("agreed", now + 100));
+                if begun {
+                    act.poll(now + 100);
+                    assert!(act.turns.has("5f2a-move"), "{who}: it moves");
+                }
+                let stop = GateStop {
+                    id: "touch-1".into(),
+                    by: StopBy::Touch,
+                    at_us: now + 101,
+                    said_us: Some(now + 101),
+                };
+                asks.publish_json(now, &stop.asks()).unwrap();
+                act.poll(now + 102);
+                assert!(!act.turns.has("5f2a-move"), "{who}, begun {begun}");
+                assert!(
+                    act.together.due(u64::MAX).is_empty(),
+                    "{who}, begun {begun}"
+                );
+                // Said agreed again before `pai-lamps` has said it off.
+                act.together.plan(&plan("agreed", now + 200));
+                act.poll(now + 200);
+                assert!(
+                    !act.turns.has("5f2a-move"),
+                    "{who}, begun {begun}, said again"
+                );
+                let _ = std::fs::remove_dir_all(&root);
+            }
+        }
+    }
 }
