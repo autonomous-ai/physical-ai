@@ -566,8 +566,9 @@ impl Call {
         }
     }
 
-    /// Its body moves or a skill runs (`body/posture`, `skills/events`), at
-    /// `now_us`.
+    /// It does what somebody or something set going, at `now_us`: a move, a
+    /// stand or a fold, a skill ([`pai_msgs::Acting::set_going`]). A breath
+    /// is none of these.
     pub fn acting(&mut self, now_us: u64) {
         self.acted_us = Some(now_us);
         for line in &mut self.lines {
