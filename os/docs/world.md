@@ -113,6 +113,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `faces` | `{at_us, age_ms, faces[]}`: the eyes' newest look as they said it, one with nobody in it too | `humans/faces/tracked` |
 | `body` | `{at_us, score, keypoints}`: the surest body in view. It names nobody: the eyes don't match a body to a face | `humans/bodies/tracked` |
 | `turn` | the line being said, and the newest one once it ended: its id, state and, at its end, whether it had words | `hearing/turn` |
+| `line` | the line being said, with its words so far, so that the mind can begin on it (contract 0.158). Gone once its final words are there: those are in `happened`, and only they count | `hearing/line`, not final |
 | `name` | `{began_us, at_us, sure}`: the lamp's name, from its first sign. `sure` once it was the name; a near miss stays unsure | `name/rising`, `name/heard` |
 | `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-call` alone |
 | `stop` | `{id, by, began_us, at_us}`: the newest stop asked for, `said` or `touch`, with when the line or the press began. What to do about it is `pai-gate`'s, which takes each `id` once | `call/verdict`, `controls/state` |

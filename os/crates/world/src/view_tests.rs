@@ -3235,6 +3235,62 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     assert!(later.body.is_none(), "so do a body's points");
 }
 
+/// Contract 0.158: a line still being said is told with its words so far, until its final ones are
+/// there, a forget comes, or the voice says no more of it. A skill is never given it.
+#[test]
+fn an_open_line_is_told_with_its_words_so_far_until_it_is_over() {
+    let mut run = Replay::new();
+    let turn = |id: &str, state: &str| json!({"line": id, "state": state, "since_us": T0});
+    let line = |id: &str, last: bool, words: &str| {
+        json!({"line": id, "final": last, "called": {"open": false}, "start_us": T0,
+            "words": words})
+    };
+    let words = |run: &mut Replay, at: u64| {
+        let signals = run.world.view(at, false).signals.unwrap();
+        signals.line.map(|line| line.words.unwrap())
+    };
+    run.feed(Input::HearingTurn, "voice", T0, turn("l-1", "pausing"))
+        .feed(
+            Input::HearingLine,
+            "voice",
+            T0,
+            line("l-1", false, "Hey Lamp,"),
+        );
+    assert_eq!(run.counts.unreadable, 0);
+    let view = run.world.view(T0, false);
+    view.check().unwrap();
+    let wire = super::wire(view).unwrap();
+    let skill = WorldView::for_skills(WorldState::TOPIC, &wire);
+    assert!(!String::from_utf8_lossy(&skill).contains("Hey Lamp"));
+    assert_eq!(words(&mut run, T0).as_deref(), Some("Hey Lamp,"));
+    // Its end waits for its final words, which are in the list alone.
+    run.feed(Input::HearingTurn, "voice", T0 + S, turn("l-1", "ended"));
+    assert_eq!(words(&mut run, T0 + S).as_deref(), Some("Hey Lamp,"));
+    let whole = line("l-1", true, "Hey Lamp, what time is it?");
+    run.feed(Input::HearingLine, "voice", T0 + S, whole);
+    assert_eq!(words(&mut run, T0 + S), None);
+    // A forget in the middle of one, and a voice that is gone.
+    let next = turn("l-2", "speaking");
+    run.feed(Input::HearingTurn, "voice", T0 + 2 * S, next)
+        .feed(
+            Input::HearingLine,
+            "voice",
+            T0 + 2 * S,
+            line("l-2", false, "a secret"),
+        );
+    // An older line's final words, late, leave it as it is.
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 2 * S,
+        line("l-0", true, "hm"),
+    );
+    assert_eq!(words(&mut run, T0 + 2 * S).as_deref(), Some("a secret"));
+    assert_eq!(words(&mut run, T0 + 60 * S), None);
+    run.feed(Input::Forgot, "memory", T0 + 2 * S, json!({}));
+    assert_eq!(words(&mut run, T0 + 2 * S), None);
+}
+
 /// A press that says stop is told with when it began, and only from controls that act on it. The
 /// slide is told as the controls have it.
 #[test]

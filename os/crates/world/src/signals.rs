@@ -2,9 +2,9 @@
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
     Bodies, CallKind, CallVerdict, CameraPermit, ControlGesture, ControlIntent, ControlsState,
-    FacesAged, HandHeld, HearingTurn, Light, MindState, MoodState, NameHeard, NameSaid, SaidAt,
-    ScheduleDue, SlideSaid, StopAsked, StopBy, StopHeard, SuddenSound, TouchEvent, TouchState,
-    TurnState, VoiceMute, WorldSignals,
+    FacesAged, HandHeld, HearingLine, HearingTurn, Light, MindState, MoodState, NameHeard,
+    NameSaid, SaidAt, ScheduleDue, SlideSaid, StopAsked, StopBy, StopHeard, SuddenSound,
+    TouchEvent, TouchState, TurnState, VoiceMute, WorldSignals,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -52,6 +52,26 @@ impl Signals {
     pub fn turn(&mut self, turn: &HearingTurn, at_us: u64) {
         self.now.turn = Some(turn.clone());
         self.turn_at = at_us;
+    }
+
+    /// A line still being said, as it is now, until it is final. An older one's final words can
+    /// come once a newer one has begun: they leave that one as it is.
+    pub fn line(&mut self, line: &HearingLine) {
+        if !line.r#final {
+            self.now.line = Some(line.clone());
+        } else if self
+            .now
+            .line
+            .as_ref()
+            .is_some_and(|open| open.line == line.line)
+        {
+            self.now.line = None;
+        }
+    }
+
+    /// Memory forgot: what was heard of the open line until now goes too.
+    pub fn forget(&mut self) {
+        self.now.line = None;
     }
 
     pub fn name(&mut self, heard: &NameHeard, sure: bool, at_us: u64) {
@@ -191,6 +211,11 @@ impl Signals {
         now.turn = now.turn.filter(|turn| {
             turn.state == TurnState::Ended || holds(self.turn_at, us(HearingTurn::LASTS))
         });
+        // A voice that is gone says no final line either: this one goes with its turn.
+        let turn = now.turn.as_ref();
+        now.line = now
+            .line
+            .filter(|line| turn.is_some_and(|turn| turn.line == line.line));
         let controls = holds(self.slide_at, lasts(&ControlsState::declaration()));
         now.slide = now.slide.filter(|_| controls);
         if !holds(self.held_at, lasts(&TouchState::declaration())) {
