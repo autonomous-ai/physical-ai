@@ -1539,6 +1539,10 @@ fn a_face_lost_for_a_look_beside_another_is_nobody_new() {
     let view = run.world.view(T0 + 62 * S, false);
     let tracks: Vec<_> = view.people.iter().map(|p| p.track.as_str()).collect();
     assert_eq!(tracks, ["f1", "f2"]);
+    // Any id a line was said under finds its person (contract 0.139).
+    let ids = &view.people[0].ids;
+    assert!(ids.contains(&"f21".into()) && ids.last() == Some(&"f22".into()));
+    assert_eq!(view.people[1].ids, ["f2"]);
 }
 
 /// The eyes count their ids from one again when they start again, so an id
