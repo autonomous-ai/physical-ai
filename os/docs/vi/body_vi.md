@@ -199,20 +199,14 @@ công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số t
 `/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
 của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
-Khi `here` trong `world/state` chuyển từ không có ai (còn mới) sang có người, đèn
-đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
-được giữ yên (`quiet` hoặc `still`). Một động tác nghỉ đang chạy khi có
-người đến thì dừng lại, êm trong 0,2 s chứ không cắt ngang, và không động
-tác nghỉ nào bắt đầu trong 1,5 s đó: đầu còn chuyển động thì chưa nhìn được
-mặt người. Đèn đang gập không nhìn ai, nên nợ
-người vừa đến cú quay đầu đó (`gaze::OWED_US`): đèn vẫn đứng dậy như trước,
-và khi đã đứng dậy xong và đứng yên thì 1,5 s quay đầu mới bắt đầu, khoảng
-0,5 s sau đèn quay về phía họ. Chỉ trong 10 s sau khi người đến; người rời
-đi, `quiet` hoặc `still` thì không còn nợ, và người đi ngang không làm đèn
-đứng dậy. Người đến khi đèn đã thức và đang chuyển động (đang đứng dậy vì
-được chạm hay gọi, hoặc thấy lại mặt sau khi mất mặt giữa lúc đứng dậy)
-cũng được nợ như vậy, kể cả khi đèn bắt đầu chuyển động (một cử chỉ) đúng
-lúc người đến; còn cú quay đầu của chính nó về phía người đó thì không nợ thêm.
+Khi có người đến, đèn đang nghỉ quay về phía họ vì `pai-attention` yêu cầu
+một cái nhìn (`look_at_face`), như với người gọi hoặc đang nói. Body không tự
+theo dõi người đến: chỉ thấy một khuôn mặt, hay `world/state` báo có người, thì
+đầu không quay. Cái nhìn đó lấy đầu khỏi động tác nghỉ đang chạy; khi đèn đang
+được giữ yên (`quiet`) thì nó bị bỏ. Đèn đang gập vẫn đứng dậy như trước, và nếu
+đã có yêu cầu nhìn thì chân đế quay về phía họ ngay khi bắt đầu đứng dậy, theo ba
+lần thấy mặt cuối lúc còn gập; đứng xong thì cái nhìn quay nốt phần còn lại.
+Không có yêu cầu nhìn thì đèn đứng dậy nhìn thẳng. Chưa chạy trên đèn thật.
 Một câu nói mà giọng nói mở ra từ lúc nghỉ (đang
 nghe, hoặc chuyển thẳng sang nghĩ) cũng được xem là một lần gọi khi có câu
 nói của người được nghe trên `hearing/turn` trong 3 s trước đó
