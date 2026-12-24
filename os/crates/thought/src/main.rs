@@ -249,7 +249,7 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 }
 
 /// The skills' list as the opening tells it, one line a skill, from `skills/brief`'s reply
-/// (`{skills: [{skill, does, on}]}`). None for none.
+/// (`{skills: [{skill, does, on, takes}]}`). None for none.
 fn skills_told(reply: &Value) -> Option<String> {
     let mut lines = Vec::new();
     for listed in reply["skills"].as_array()? {
@@ -260,18 +260,35 @@ fn skills_told(reply: &Value) -> Option<String> {
             .as_array()
             .map(|on| on.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
-        if steps.is_empty() {
-            lines.push(format!("- {skill}: {does}"));
-        } else {
-            lines.push(format!("- {skill}: {does} Steps: {}.", steps.join(", ")));
+        let mut line = format!("- {skill}: {does}");
+        if !steps.is_empty() {
+            line.push_str(&format!(" Steps: {}.", steps.join(", ")));
         }
+        for takes in listed["takes"].as_array().into_iter().flatten() {
+            let (Some(name), Some(about)) = (takes["name"].as_str(), takes["about"].as_str())
+            else {
+                continue;
+            };
+            let values: Vec<&str> = takes["one_of"]
+                .as_array()
+                .map(|one_of| one_of.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            let values = if values.is_empty() {
+                "true or false".to_owned()
+            } else {
+                values.join(", ")
+            };
+            line.push_str(&format!(" Takes `{name}` ({values}): {about}"));
+        }
+        lines.push(line);
     }
     if lines.is_empty() {
         return None;
     }
     Some(format!(
         "The skills on this lamp. A skill runs only when a step asks for it: an action of kind \
-         skill names it in `what`, and for one with steps, `args.on` names the step.\n{}",
+         skill names it in `what`, for one with steps `args.on` names the step, and what a skill \
+         takes goes in `args` by its name.\n{}",
         lines.join("\n")
     ))
 }
@@ -1116,7 +1133,11 @@ mod tests {
     fn the_skills_list_is_told_one_line_a_skill() {
         let reply = serde_json::json!({"brief": null, "skills": [
             {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
-            {"skill": "dance", "does": "Dances to the music."}
+            {"skill": "dance", "does": "Dances to the music."},
+            {"skill": "pose", "does": "Changes the height.", "takes": [
+                {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
+                {"name": "slowly", "about": "Whether to take its time."}
+            ]}
         ]});
         let told = skills_told(&reply).unwrap();
         let lines: Vec<&str> = told.lines().collect();
@@ -1125,7 +1146,9 @@ mod tests {
             lines[1..],
             [
                 "- posture: Says which part to ease. Steps: neck, trunk.",
-                "- dance: Dances to the music."
+                "- dance: Dances to the music.",
+                "- pose: Changes the height. Takes `pose` (normal, sit): How tall to stand. \
+                 Takes `slowly` (true or false): Whether to take its time."
             ]
         );
         assert_eq!(skills_told(&serde_json::json!({"brief": null})), None);
