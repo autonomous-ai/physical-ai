@@ -110,7 +110,7 @@ moment, made of:
   a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke
   and `pai-world`'s one line of what is new);
 - the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
-  told too and wait for it, among them the lamp's own doing (`outcome`, how its act went), so a
+  told too and wait for it, so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings. Each, and each line heard, says how long ago it came:
   `  - 1 s ago: arrived (track-1)`;
@@ -145,7 +145,18 @@ with how it went and how long ago: `What your body and light did in the last min
 first:`, then `  - 4 s ago: move.look_at_face (did)` (`stream::Did`, `DID_KEEPS`, at most `DID_MOST`
 = 12). They come from `robot/outcome`, the body's and the light's alone, with no words, so the
 stream knows it is already looking at someone and doesn't ask the same look again (the PM's 12:25
-on #12464: 192 looks at one still face in 7 minutes). They start no step.
+on #12464: 192 looks at one still face in 7 minutes). They start no step. One cut or failed says
+why, and by whom: `move.nod (cut, stop)`.
+
+**An ask that never began, and how every other part's act went,** are told once, among the events
+of the next moment: `your ask: move.look_at_face (dropped, busy)`, or the act alone,
+`say (did)`, when it can't be told that a step of this run asked it. So the model that asked
+learns that the ask ended, and why, and an act that wasn't done takes no place among those that
+were. They come from `robot/outcome`;
+`pai-world`'s own `outcome` event, which has only the id, is left out. They start no step.
+An action the record leaves out, a move the body doesn't have or a timer without its seconds, reaches
+no part, so the stream tells its end itself, the same way: `your ask: body somersault (dropped,
+unknown_move)`.
 
 **How long things have been so** is told in words under the picture (`stream::Now`, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
