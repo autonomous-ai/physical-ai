@@ -3170,6 +3170,13 @@ def scene_seam_looks_line(messages, report, args, requests):
     path = [((m.recv_us - zero) / 1e6, m.payload["position"][head_joints(m.payload)[0]] * COUNTS_A_RADIAN) for m in states]
     if not report.check(len(path) > 1, "case-yaw", f"`body/joint_states` said the base's place {len(path)} times"):
         return
+    first = next(m for m in on(messages, "body/joint_states") if m.payload.get("position"))
+    start = first.payload["position"][head_joints(first.payload)[0]] * COUNTS_A_RADIAN
+    where = sorted(yaw for _, yaw in path)
+    report.say("INFO", "base", f"it began at {start:.0f} counts; from the second turn on it was at {where[len(where) // 2]:.0f} in the "
+               f"middle case, {where[0]:.0f} to {where[-1]:.0f}")
+    if not report.check(abs(where[len(where) // 2] - start) >= SWING_COUNTS, "case-turned", "the base has turned to him"):
+        return
     back = turned_back(path, SWING_COUNTS)
     report.check(not back, "no-swing", f"the base swung back {len(back)} time(s), the most {max(c for _, c in back):.0f} counts, "
                  f"first at {back[0][0]:.1f} s" if back else f"the base never went {SWING_COUNTS} counts back the way it came")
