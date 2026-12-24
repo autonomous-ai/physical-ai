@@ -319,6 +319,16 @@ The model answers with one word: `lamp`, `person`, `phone`, `self`, `pet` or `ra
 word counts, and only `lamp` is a yes. Any other word, an error or an answer cut short is no answer,
 which is told apart from a no. A line with the lamp's name or a hand on it isn't asked about.
 
+## May these words leave the house?
+
+The words of a web search go to a stranger. Before the lamp looks something up of its own accord,
+`mind/src/may_leave.rs` asks the stream's model one more short question (its words in `may_leave.md`):
+does the wondering come from what somebody told about themselves or their own people, or had on their
+screen (`them`), or from a thing in the world (`world`)? It is told all `happened` still tells was
+said, what the step saw, and the query. Only `world` lets the words go: `them`, another word, an error
+or an answer cut short does not. A search somebody asked for is theirs, and isn't asked about. Nothing
+calls it yet: the stream can't search until its own `search` is built (#12831).
+
 ## The day's record
 
 What each answer was asked with and all the model wrote goes to the lamp's own record

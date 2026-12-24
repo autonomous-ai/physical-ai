@@ -270,6 +270,15 @@ Mô hình trả lời bằng một từ: `lamp`, `person`, `phone`, `self`, `pet
 được tính, và chỉ `lamp` là có. Từ khác, lỗi hay câu trả lời bị cắt là không có câu trả lời, khác với
 trả lời "không". Câu có tên đèn hoặc có bàn tay chạm đèn thì không cần hỏi.
 
+## Những lời này có được ra khỏi nhà không?
+
+Lời tìm kiếm trên web đi tới người lạ. Trước khi đèn tự ý tra cứu điều gì, `mind/src/may_leave.rs` hỏi
+mô hình của dòng suy nghĩ thêm một câu ngắn (lời hỏi ở `may_leave.md`): điều đèn thắc mắc đến từ việc ai đó
+kể về mình hay người thân, hoặc có trên màn hình của họ (`them`), hay từ một thứ ngoài đời (`world`)? Nó được kể
+mọi lời `happened` còn giữ, điều bước đó nhìn thấy, và câu định tìm. Chỉ `world` cho lời ấy đi: `them`, từ
+khác, lỗi hay câu trả lời bị cắt thì không. Câu tìm do người nhờ là của họ, không cần hỏi. Chưa có gì gọi
+tới nó: dòng suy nghĩ chưa tìm kiếm được cho tới khi `search` của nó được làm (#12831).
+
 ## Chưa có
 
 - `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).

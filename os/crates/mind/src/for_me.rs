@@ -79,19 +79,6 @@ impl Heard {
             let list = world.happened.iter().flat_map(|list| &list.entries);
             list.filter(move |entry| entry.at_us <= over_us)
         };
-        let before = entries().filter_map(|entry| {
-            let (who, words) = match (&entry.heard, &entry.said) {
-                (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
-                    (who_said(heard.face.as_deref(), world), heard.words.clone()?)
-                }
-                // The voice's own line of care is in the list without its words.
-                (_, Some(said)) if said.text.is_empty() => (Who::Lamp, UNTOLD.to_owned()),
-                (_, Some(said)) => (Who::Lamp, said.text.clone()),
-                _ => return None,
-            };
-            let ago_s = (over_us - entry.at_us) / 1_000_000;
-            Some(Before { ago_s, who, words })
-        });
         let who = who_said(line.face.as_deref(), world);
         let turned = || {
             let Who::Voice(track) = &who else { return None };
@@ -131,10 +118,31 @@ impl Heard {
                 (_, Some(look)) => View::Faces(look.it.faces.faces.len()),
                 _ => View::NotKnown,
             },
-            before: before.collect(),
+            before: said_by(over_us, world, Some(&line.line)),
             who,
         })
     }
+}
+
+/// All `happened` still tells was said by `until_us`, the lamp's own words too, but the line
+/// `except`.
+pub(crate) fn said_by(until_us: u64, world: &WorldView, except: Option<&String>) -> Vec<Before> {
+    let list = world.happened.iter().flat_map(|list| &list.entries);
+    list.filter(|entry| entry.at_us <= until_us)
+        .filter_map(|entry| {
+            let (who, words) = match (&entry.heard, &entry.said) {
+                (Some(heard), _) if except.is_none() || entry.r#ref.as_ref() != except => {
+                    (who_said(heard.face.as_deref(), world), heard.words.clone()?)
+                }
+                // The voice's own line of care is in the list without its words.
+                (_, Some(said)) if said.text.is_empty() => (Who::Lamp, UNTOLD.to_owned()),
+                (_, Some(said)) => (Who::Lamp, said.text.clone()),
+                _ => return None,
+            };
+            let ago_s = (until_us - entry.at_us) / 1_000_000;
+            Some(Before { ago_s, who, words })
+        })
+        .collect()
 }
 
 /// Whose face said it: the person who has it now or had it before, as the eyes give a face they
@@ -185,7 +193,7 @@ pub struct NoAnswer(pub String);
 
 /// "voice A", "voice B" …, in the order they are first told.
 #[derive(Default)]
-struct Voices(HashMap<String, usize>);
+pub(crate) struct Voices(HashMap<String, usize>);
 
 impl Voices {
     fn told(&mut self, who: &Who) -> String {
@@ -202,10 +210,26 @@ impl Voices {
             }
         }
     }
+
+    /// What was said, a line each, oldest first; "nothing" when nothing was.
+    pub(crate) fn lines(&mut self, said: &[Before]) -> String {
+        let mut said: Vec<&Before> = said.iter().collect();
+        said.sort_by_key(|said| std::cmp::Reverse(said.ago_s));
+        let mut text = String::new();
+        for said in &said {
+            let who = self.told(&said.who);
+            let words = quoted(&said.words);
+            let _ = writeln!(text, "- {} s ago, {who} said: {words}", said.ago_s);
+        }
+        if said.is_empty() {
+            text.push_str("- nothing\n");
+        }
+        text
+    }
 }
 
 /// Somebody's words on one line, so that nothing said can look like a line of ours.
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
     format!("\"{}\"", words.replace('"', "'"))
 }
@@ -228,16 +252,7 @@ pub fn told(heard: &Heard) -> String {
         Some(Turned::Away) => "The one who spoke is turned away from you.\n",
     });
     text.push_str("Said before, oldest first:\n");
-    let mut before: Vec<&Before> = heard.before.iter().collect();
-    before.sort_by_key(|said| std::cmp::Reverse(said.ago_s));
-    for said in &before {
-        let who = voices.told(&said.who);
-        let words = quoted(&said.words);
-        let _ = writeln!(text, "- {} s ago, {who} said: {words}", said.ago_s);
-    }
-    if before.is_empty() {
-        text.push_str("- nothing\n");
-    }
+    text.push_str(&voices.lines(&heard.before));
     let who = voices.told(&heard.who);
     let _ = write!(text, "Just now, {who} said: {}", quoted(&heard.words));
     text
@@ -261,8 +276,17 @@ fn first_word(text: &str, over: bool) -> Option<&str> {
 /// Asks who the line was said to. It answers at the first whole word; what the model may write
 /// after it isn't waited for.
 pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
-    let read = |word: &str| To::of(word).ok_or_else(|| NoAnswer("another word".into()));
-    let mut pieces = model.ask(ask_of(heard));
+    one_word(model, ask_of(heard), To::of).await
+}
+
+/// The first whole word of the model's answer, as `of` reads it.
+pub(crate) async fn one_word<T>(
+    model: &dyn Model,
+    ask: Ask,
+    of: impl Fn(&str) -> Option<T>,
+) -> Result<T, NoAnswer> {
+    let read = |word: &str| of(word).ok_or_else(|| NoAnswer("another word".into()));
+    let mut pieces = model.ask(ask);
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
